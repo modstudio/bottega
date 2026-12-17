@@ -11,11 +11,12 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { refusal } from '../../../shared/refusal.ts'
+import { validateProvisionGroups } from '../recipe/provision-group-validation.ts'
+import type { ProvisionMetadata } from '../recipe/recipe-schema.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { cloneDirectory } from './clone-directory.ts'
-import { validateProvisionGroups } from './provision-group-validation.ts'
 
-export type ProvisionEntry = {
+export type ProvisionEntry = ProvisionMetadata & {
   path: string
   method: 'link' | 'clone' | 'install'
   required?: boolean
@@ -33,11 +34,19 @@ export type ProvisionSkip = {
   path: string
   reason: 'missing source' | 'existing target'
 }
-export type CloneProvisionMeasurement = {
+type CloneProvisionMeasurement = {
+  kind: 'clone'
   path: string
   mechanism: 'clonefile' | 'cp'
   durationMs: number
 }
+type InstallProvisionMeasurement = {
+  kind: 'install'
+  path: string
+  backend: string | null
+  durationMs: number
+}
+export type ProvisionMeasurement = CloneProvisionMeasurement | InstallProvisionMeasurement
 
 const INSTALL_ENVIRONMENT_PREFIXES = ['BOTTEGA_', 'SSH_'] as const
 const INSTALL_ENVIRONMENT_SECRET_MARKERS = [
@@ -138,7 +147,7 @@ function placeProvision(
   provision: ProvisionEntry,
   declarationSource: string,
   skipped: ProvisionSkip[],
-  recordClone?: (measurement: CloneProvisionMeasurement) => void,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
   const source = join(main, provision.path)
   const target = join(tree, provision.path)
@@ -172,7 +181,8 @@ function placeProvision(
   const started = performance.now()
   const cloned = cloneDirectory(source, target)
   if (cloned.status === 'cloned') {
-    recordClone?.({
+    recordProvision?.({
+      kind: 'clone',
       path: provision.path,
       mechanism: 'clonefile',
       durationMs: performance.now() - started,
@@ -192,7 +202,12 @@ function placeProvision(
     const detail = copy.stderr.toString().trim() || `cp exited ${copy.exitCode}`
     throw new Error(`could not clone provision "${provision.path}": ${detail}`)
   }
-  recordClone?.({ path: provision.path, mechanism: 'cp', durationMs: performance.now() - started })
+  recordProvision?.({
+    kind: 'clone',
+    path: provision.path,
+    mechanism: 'cp',
+    durationMs: performance.now() - started,
+  })
 }
 
 function lockfileContent(root: string, lockfile: string): string | null {
@@ -244,14 +259,26 @@ function installProvisionGroup(
   install: string,
   entries: ProvisionEntry[],
   timeoutMs: number | undefined,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
-  const result = Bun.spawnSync(['sh', '-c', install], {
-    cwd: tree,
-    env: installEnvironment(process.env),
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: timeoutMs,
-  })
+  const started = performance.now()
+  let result: { exitCode: number; stdout: Uint8Array; stderr: Uint8Array }
+  try {
+    result = Bun.spawnSync(['sh', '-c', install], {
+      cwd: tree,
+      env: installEnvironment(process.env),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: timeoutMs,
+    })
+  } finally {
+    recordProvision?.({
+      kind: 'install',
+      path: entries[0]!.path,
+      backend: entries[0]!.backend ?? null,
+      durationMs: performance.now() - started,
+    })
+  }
   if (result.exitCode === 0) {
     for (const entry of entries) {
       if (entry.required === true && !targetExists(join(tree, entry.path))) {
@@ -308,12 +335,12 @@ function materializeInstallGroups(
   decisions: ReadonlyMap<string, ProvisionGroupDecision>,
   declarationSource: string,
   skipped: ProvisionSkip[],
-  recordClone?: (measurement: CloneProvisionMeasurement) => void,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
   for (const decision of decisions.values()) {
     if (decision.action !== 'clone-and-install') continue
     for (const entry of decision.entries)
-      placeProvision(main, tree, entry, declarationSource, skipped, recordClone)
+      placeProvision(main, tree, entry, declarationSource, skipped, recordProvision)
   }
 }
 
@@ -321,6 +348,7 @@ function runInstallGroups(
   tree: string,
   decisions: ReadonlyMap<string, ProvisionGroupDecision>,
   timeoutMs: number | undefined,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
   for (const [lockfile, decision] of decisions) {
     if (decision.action === 'provision') continue
@@ -330,6 +358,7 @@ function runInstallGroups(
       decision.entries[0]!.install!,
       decision.entries,
       timeoutMs,
+      recordProvision,
     )
   }
 }
@@ -341,12 +370,12 @@ function placeDeferredProvisions(
   decisions: ReadonlyMap<string, ProvisionGroupDecision>,
   declarationSource: string,
   skipped: ProvisionSkip[],
-  recordClone?: (measurement: CloneProvisionMeasurement) => void,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
   const handledGroups = new Set<string>()
   for (const provision of provisions) {
     if (!provision.lockfile) {
-      placeProvision(main, tree, provision, declarationSource, skipped, recordClone)
+      placeProvision(main, tree, provision, declarationSource, skipped, recordProvision)
       continue
     }
     if (handledGroups.has(provision.lockfile)) continue
@@ -354,7 +383,7 @@ function placeDeferredProvisions(
     const decision = decisions.get(provision.lockfile)!
     if (decision.action === 'install') continue
     for (const entry of decision.entries) {
-      placeProvision(main, tree, entry, declarationSource, skipped, recordClone)
+      placeProvision(main, tree, entry, declarationSource, skipped, recordProvision)
     }
   }
 }
@@ -366,7 +395,7 @@ export function provisionWorktree(
   provisions: WorktreeProvision,
   declarationSource = 'the provision declaration',
   timeoutMs?: number,
-  recordClone?: (measurement: CloneProvisionMeasurement) => void,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): ProvisionSkip[] {
   const skipped: ProvisionSkip[] = []
   const grouped = new Map<string, ProvisionEntry[]>()
@@ -381,8 +410,8 @@ export function provisionWorktree(
   // Nothing may be linked into the tree while an installer can still run. Check every
   // install target first, then clone all install groups before starting any command.
   assertInstallGroupsSafe(tree, decisions)
-  materializeInstallGroups(main, tree, decisions, declarationSource, skipped, recordClone)
-  runInstallGroups(tree, decisions, timeoutMs)
+  materializeInstallGroups(main, tree, decisions, declarationSource, skipped, recordProvision)
+  runInstallGroups(tree, decisions, timeoutMs, recordProvision)
 
   // Once every install has finished, preserve declaration order for ordinary entries and
   // lockfile groups whose content matched the source checkout.
@@ -393,7 +422,7 @@ export function provisionWorktree(
     decisions,
     declarationSource,
     skipped,
-    recordClone,
+    recordProvision,
   )
   return skipped
 }

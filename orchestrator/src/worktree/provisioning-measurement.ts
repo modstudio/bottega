@@ -5,7 +5,7 @@ import { dirname, join, relative } from 'node:path'
 import { db } from '../database/db.ts'
 import type { HostLoadSample } from '../host-load-sample.ts'
 import { STORAGE_WALK_ENTRY_LIMIT } from '../storage-walk.ts'
-import type { CloneProvisionMeasurement, ProvisionEntry } from './worktree-provision.ts'
+import type { ProvisionEntry, ProvisionMeasurement } from './worktree-provision.ts'
 
 const PROVISIONING_ENTRY_LIMIT = STORAGE_WALK_ENTRY_LIMIT
 export type ProvisioningPhase = { phase: string; name: string; durationMs: number }
@@ -89,13 +89,13 @@ export function appendProvisioningPhases(
     .run(JSON.stringify([...prior, ...phases]), runId)
 }
 
-/** Record which copy-on-write mechanism handled each declared clone entry. */
-export function cloneProvisionRecorder(runId: string) {
-  return (measurement: CloneProvisionMeasurement): void =>
+/** Record the backend or copy mechanism used by each declared provision entry. */
+export function provisionMeasurementRecorder(runId: string) {
+  return (measurement: ProvisionMeasurement): void =>
     appendProvisioningPhases(runId, [
       {
-        phase: 'clone',
-        name: `${measurement.path} (${measurement.mechanism})`,
+        phase: measurement.kind,
+        name: `${measurement.path} (${measurement.kind === 'clone' ? measurement.mechanism : (measurement.backend ?? 'default')})`,
         durationMs: measurement.durationMs,
       },
     ])

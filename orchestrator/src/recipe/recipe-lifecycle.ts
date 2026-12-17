@@ -109,7 +109,9 @@ export function trackedTeardownFailure(
   if (!failed && !stopFailure) return null
   const detail = [
     failed
-      ? `recipe teardown failed at "${failed.name}" (${failed.phase}): ${failed.detail}`
+      ? `recipe teardown failed at "${failed.name}" (${
+          failed.recipePhase ? `phase ${failed.recipePhase}` : failed.phase
+        }): ${failed.detail}`
       : null,
     stopFailure,
   ]

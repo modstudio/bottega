@@ -3,7 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
-import { configDocumentSchema } from '../recipe/recipe-schema.ts'
+import { recipeSchema } from '../recipe/recipe-schema.ts'
 import { claimRecipePortBlock } from '../resources/resource-claims.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
@@ -27,22 +27,20 @@ const tree: LifecycleResourceRecord = {
 }
 
 test('tracked change provisioning records every child before leasing or creating resources', async () => {
-  const recipe = configDocumentSchema.parse({
-    worktree: {
-      allocate: {
-        ports: ['web', 'api'],
-        databases: {
-          app: {
-            engine: 'postgres',
-            name: 'ignored_{index}',
-            provision: { from: 'template', connection: { key: 'DATABASE_URL' } },
-          },
+  const recipe = recipeSchema.parse({
+    allocate: {
+      ports: ['web', 'api'],
+      databases: {
+        app: {
+          engine: 'postgres',
+          name: 'ignored_{index}',
+          provision: { from: 'template', connection: { key: 'DATABASE_URL' } },
         },
       },
-      compose: { files: ['compose.yml'] },
-      create: [],
     },
-  }).worktree!
+    compose: { files: ['compose.yml'] },
+    create: [],
+  })
   const events: string[] = []
   const rows = new Map<string, LifecycleResourceRecord>()
   const service = {
@@ -111,22 +109,20 @@ test('tracked change provisioning records every child before leasing or creating
   expect(events.filter((event) => event.includes(':present'))).toHaveLength(3)
 })
 
-const compensatingRecipe = configDocumentSchema.parse({
-  worktree: {
-    allocate: {
-      ports: ['web'],
-      databases: {
-        app: {
-          engine: 'postgres',
-          name: 'ignored_{index}',
-          provision: { from: 'template', connection: { key: 'DATABASE_URL' } },
-        },
+const compensatingRecipe = recipeSchema.parse({
+  allocate: {
+    ports: ['web'],
+    databases: {
+      app: {
+        engine: 'postgres',
+        name: 'ignored_{index}',
+        provision: { from: 'template', connection: { key: 'DATABASE_URL' } },
       },
     },
-    compose: { files: ['compose.yml'] },
-    create: [],
   },
-}).worktree!
+  compose: { files: ['compose.yml'] },
+  create: [],
+})
 
 function compensationService(events: string[]): LifecycleService {
   let next = 0

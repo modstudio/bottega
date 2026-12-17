@@ -1,7 +1,21 @@
 // concern: architecture-manifest
 /** Small root-level orchestrator modules with narrow import surfaces. */
 
+import type { ImportBoundary } from './architecture-boundaries.ts'
+
+export const coreBoundarySpecs: ImportBoundary[] = [
+  {
+    name: 'repository-stack-boundary',
+    file: 'orchestrator/src/repository-stack.ts',
+    allowed: [],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep repository lifecycle stack inference pure and independent of setup and recipe adapters.',
+  },
+]
+
 export const coreModuleSpecs = [
+  { file: 'orchestrator/src/repository-stack.ts', allowed: [] },
   {
     file: 'orchestrator/src/caller-classification.ts',
     allowed: ['../../shared/caller-classification.ts'],

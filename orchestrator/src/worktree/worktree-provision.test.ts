@@ -15,11 +15,11 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   assertInstallTargetSafe,
-  type CloneProvisionMeasurement,
   copyDirectoryArgv,
   decideProvision,
   decideProvisionGroup,
   installEnvironment,
+  type ProvisionMeasurement,
   provisionWorktree,
   validateReadonlyProvision,
 } from './worktree-provision.ts'
@@ -123,7 +123,7 @@ test.skipIf(process.platform !== 'linux')(
     mkdirSync(join(source, 'nested'), { recursive: true })
     writeFileSync(join(source, 'nested', 'file.txt'), 'nested contents')
     symlinkSync('nested/file.txt', join(source, 'file-link'))
-    const measurements: CloneProvisionMeasurement[] = []
+    const measurements: ProvisionMeasurement[] = []
 
     provisionWorktree(
       main,
@@ -138,7 +138,7 @@ test.skipIf(process.platform !== 'linux')(
     expect(lstatSync(join(tree, 'vendor', 'file-link')).isSymbolicLink()).toBe(true)
     expect(readlinkSync(join(tree, 'vendor', 'file-link'))).toBe('nested/file.txt')
     expect(measurements).toEqual([
-      { path: 'vendor', mechanism: 'cp', durationMs: expect.any(Number) },
+      { kind: 'clone', path: 'vendor', mechanism: 'cp', durationMs: expect.any(Number) },
     ])
   },
 )
@@ -199,14 +199,26 @@ test('an explicit install decision is exactly what provisioning executes', () =>
       required: true,
       lockfile: 'bun.lock',
       install: 'test ! -e node_modules && mkdir node_modules && touch node_modules/installed',
+      backend: 'copyfile',
     },
   ]
 
   expect(decideProvisionGroup(entries, null, null)).toEqual({ action: 'install', entries })
-  provisionWorktree(main, tree, entries)
+  const measurements: ProvisionMeasurement[] = []
+  provisionWorktree(main, tree, entries, undefined, undefined, (measurement) =>
+    measurements.push(measurement),
+  )
 
   expect(readFileSync(join(tree, 'node_modules', 'installed'), 'utf8')).toBe('')
   expect(() => lstatSync(join(tree, 'node_modules', 'from-main'))).toThrow()
+  expect(measurements).toEqual([
+    {
+      kind: 'install',
+      path: 'node_modules',
+      backend: 'copyfile',
+      durationMs: expect.any(Number),
+    },
+  ])
 })
 
 test('a successful install fails when a required declared path is missing', () => {

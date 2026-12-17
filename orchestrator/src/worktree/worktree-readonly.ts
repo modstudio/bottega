@@ -11,7 +11,10 @@ import {
   targetGitEnvironment,
 } from '../git/git-environment.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
-import { cloneProvisionRecorder, measureProvisioningPhase } from './provisioning-measurement.ts'
+import {
+  measureProvisioningPhase,
+  provisionMeasurementRecorder,
+} from './provisioning-measurement.ts'
 import {
   attributeWorktree,
   type RecordWorktree,
@@ -91,7 +94,7 @@ function createReadOnlyWorktreeAt(
         provision,
         'the project register row',
         provisionTimeoutMs,
-        cloneProvisionRecorder(runId),
+        provisionMeasurementRecorder(runId),
       ),
     )
     attributeWorktree(worktree, runId, record)

@@ -180,10 +180,12 @@ function withStaleMainCheckout(
   run: (fixture: {
     repo: string
     recipePath: string
+    base: string
     upstreamTip: string
     recipeBaseTip: string
   }) => void,
   recipeAtRecipeBase = recipe,
+  baseFiles: Record<string, string> = {},
 ): void {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'trunk-base-choice-')))
   const git = (cwd: string, ...args: string[]): string => {
@@ -199,6 +201,8 @@ function withStaleMainCheckout(
     git(repo, 'config', 'user.email', 'fixture@example.com')
     writeFileSync(join(repo, recipePath), recipe)
     writeFileSync(join(repo, 'app.txt'), 'base\n')
+    for (const [path, content] of Object.entries(baseFiles))
+      writeFileSync(join(repo, path), content)
     git(repo, 'add', '.')
     git(repo, 'commit', '--quiet', '-m', 'base')
     const base = git(repo, 'rev-parse', 'HEAD')
@@ -224,11 +228,31 @@ function withStaleMainCheckout(
       .query('UPDATE project SET settings=? WHERE record_id=?')
       .run(JSON.stringify({ trunk: 'main', worktree: { recipePath } }), recordId)
 
-    run({ repo, recipePath, upstreamTip, recipeBaseTip })
+    run({ repo, recipePath, base, upstreamTip, recipeBaseTip })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
 }
+
+test('a recipe read at a commit resolves stack facts from that commit', () => {
+  withStaleMainCheckout(
+    '{ "worktree": { "phases": {} } }',
+    (fixture) => {
+      rmSync(join(fixture.repo, 'bun.lockb'))
+      writeFileSync(join(fixture.repo, 'bun.lock'), '')
+
+      const loaded = loadRecipeAtBase({
+        recipePath: fixture.recipePath,
+        repoRoot: fixture.repo,
+        baseRef: fixture.base,
+      })
+
+      expect(loaded.recipe.provision?.[0]?.lockfile).toBe('bun.lockb')
+    },
+    undefined,
+    { 'bun.lockb': '' },
+  )
+})
 
 test('a stale main checkout whose tracked recipe names a base keeps the recipe base', () => {
   withStaleMainCheckout('{ "worktree": { "create": [], "baseRef": "recipe-base" } }', (fixture) => {

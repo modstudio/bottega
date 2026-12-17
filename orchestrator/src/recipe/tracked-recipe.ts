@@ -13,8 +13,8 @@ import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
 import {
   appendProvisioningPhases,
-  cloneProvisionRecorder,
   measureProvisioningPhase,
+  provisionMeasurementRecorder,
 } from '../worktree/provisioning-measurement.ts'
 import { provisionWorktree } from '../worktree/worktree-provision.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -95,7 +95,7 @@ function provisionTrackedDependencies(
       snapshot.recipe.provision ?? [],
       `tracked recipe "${snapshot.source.path}"`,
       undefined,
-      cloneProvisionRecorder(input.runId),
+      provisionMeasurementRecorder(input.runId),
     ),
   )
 }
@@ -482,7 +482,9 @@ function failTrackedCreation(input: {
 }): never {
   const result = input.creation.failure
   const undoFailure = lifecycleFailure(input.creation.compensation)
-  const setup = `worktree setup failed at "${result.name}" (${result.phase}): ${result.detail}`
+  const setup = `worktree setup failed at "${result.name}" (${
+    result.recipePhase ? `phase ${result.recipePhase}` : result.phase
+  }): ${result.detail}`
   if (!undoFailure) {
     const removal = input.createInput.remove(input.worktree)
     settleCreateTimeBranchCleanup(input.worktree, input.createInput.runId)
@@ -519,7 +521,7 @@ function failTrackedCreation(input: {
   }
   writeSnapshot(input.createInput.runId, input.snapshot)
   throw new Error(
-    `${setup}; compensation failed at "${undoFailure.name}" (undo): ${undoFailure.detail}; tree retained at ${input.createInput.path}`,
+    `${setup}; compensation failed at "${undoFailure.name}" (${undoFailure.recipePhase ? `phase ${undoFailure.recipePhase}` : 'undo'}): ${undoFailure.detail}; tree retained at ${input.createInput.path}`,
   )
 }
 
@@ -540,7 +542,11 @@ type TrackedProvisioningResult =
   | { ok: true }
   | { ok: false; creation: { failure: StepResult; compensation: StepResult[] } }
 
-function failedProvisionStep(name: string, detail: string): StepResult {
+function failedProvisionStep(
+  name: string,
+  detail: string,
+  recipePhase?: StepResult['recipePhase'],
+): StepResult {
   return {
     name,
     phase: 'run',
@@ -549,6 +555,7 @@ function failedProvisionStep(name: string, detail: string): StepResult {
     argv: null,
     detail,
     durationMs: 0,
+    ...(recipePhase ? { recipePhase } : {}),
   }
 }
 
@@ -562,7 +569,13 @@ function prepareTrackedProvisionEnvironment(
       provisionTrackedDependencies(createInput, createInput.path, prepared.snapshot),
     )
   } catch (cause) {
-    return failedProvisionStep('provision', String((cause as Error)?.message ?? cause))
+    return failedProvisionStep(
+      'provision',
+      String((cause as Error)?.message ?? cause),
+      prepared.recipe.provision?.some((entry) => entry.recipePhase === 'prepare')
+        ? 'prepare'
+        : undefined,
+    )
   }
   const urls = databaseUrlSecrets(
     prepared.recipe,

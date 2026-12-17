@@ -3,7 +3,7 @@
 import { isAbsolute, relative, resolve } from 'node:path'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { expandedSeed } from '../worktree/worktree-template.ts'
-import type { TrackedRecipe } from './recipe-schema.ts'
+import type { RecipePhase, TrackedRecipe } from './recipe-schema.ts'
 
 export type Step = TrackedRecipe['create'][number]
 export type Command = Step['run']
@@ -28,6 +28,7 @@ export type StepResult = {
   argv: string[] | null
   detail: string
   durationMs: number
+  recipePhase?: RecipePhase
 }
 
 export type StepProcessResult = SpawnResult & {
@@ -36,6 +37,7 @@ export type StepProcessResult = SpawnResult & {
   argv: string[]
   durationMs: number
   error?: string
+  recipePhase?: StepResult['recipePhase']
 }
 
 /** Apply the execution context shared by recipe steps and built-in lifecycle commands. */
@@ -156,6 +158,7 @@ export function stepOutcome(
     argv: deciding.argv,
     detail: deciding.exitCode === 0 ? '' : failureDetail(deciding),
     durationMs,
+    ...(deciding.recipePhase ? { recipePhase: deciding.recipePhase } : {}),
   }
 }
 
@@ -182,6 +185,7 @@ function execute(
   phase: StepResult['phase'],
   plan: Extract<CommandPlan, { ok: true }>,
   spawn: Spawn,
+  recipePhase?: StepResult['recipePhase'],
 ): StepProcessResult {
   const started = performance.now()
   try {
@@ -191,6 +195,7 @@ function execute(
       argv: plan.argv,
       ...spawn(plan.argv, plan.cwd),
       durationMs: performance.now() - started,
+      ...(recipePhase ? { recipePhase } : {}),
     }
   } catch (error) {
     return {
@@ -202,6 +207,7 @@ function execute(
       stderr: '',
       error: String((error as Error)?.message ?? error),
       durationMs: performance.now() - started,
+      ...(recipePhase ? { recipePhase } : {}),
     }
   }
 }
@@ -211,22 +217,39 @@ function refused(
   phase: StepResult['phase'],
   reason: string,
   durationMs: number,
+  recipePhase?: StepResult['recipePhase'],
 ): StepResult {
-  return { name, phase, status: 'refused', exitCode: null, argv: null, detail: reason, durationMs }
+  return {
+    name,
+    phase,
+    status: 'refused',
+    exitCode: null,
+    argv: null,
+    detail: reason,
+    durationMs,
+    ...(recipePhase ? { recipePhase } : {}),
+  }
 }
 
 export function runStep(step: Step, context: StepContext, spawn: Spawn = defaultSpawn): StepResult {
   const started = performance.now()
   const runPlan = stepCommandPlan(step.run, step.exec, context, step.name, 'run')
-  if (!runPlan.ok) return refused(step.name, 'run', runPlan.reason, performance.now() - started)
-  const runResult = execute(step.name, 'run', runPlan, spawn)
+  if (!runPlan.ok)
+    return refused(step.name, 'run', runPlan.reason, performance.now() - started, step.recipePhase)
+  const runResult = execute(step.name, 'run', runPlan, spawn, step.recipePhase)
   if (runResult.exitCode !== 0 || !step.verify) return stepOutcome(runResult, null)
 
   const verifyPlan = stepCommandPlan(step.verify, step.exec, context, step.name, 'verify')
   if (!verifyPlan.ok) {
-    return refused(step.name, 'verify', verifyPlan.reason, performance.now() - started)
+    return refused(
+      step.name,
+      'verify',
+      verifyPlan.reason,
+      performance.now() - started,
+      step.recipePhase,
+    )
   }
-  return stepOutcome(runResult, execute(step.name, 'verify', verifyPlan, spawn))
+  return stepOutcome(runResult, execute(step.name, 'verify', verifyPlan, spawn, step.recipePhase))
 }
 
 export function runUndo(step: Step, context: StepContext, spawn: Spawn = defaultSpawn): StepResult {
@@ -237,9 +260,11 @@ export function runUndo(step: Step, context: StepContext, spawn: Spawn = default
       'undo',
       `step "${step.name}" declares no undo`,
       performance.now() - started,
+      step.recipePhase,
     )
   }
   const plan = stepCommandPlan(step.undo, step.exec, context, step.name, 'undo')
-  if (!plan.ok) return refused(step.name, 'undo', plan.reason, performance.now() - started)
-  return stepOutcome(execute(step.name, 'undo', plan, spawn), null)
+  if (!plan.ok)
+    return refused(step.name, 'undo', plan.reason, performance.now() - started, step.recipePhase)
+  return stepOutcome(execute(step.name, 'undo', plan, spawn, step.recipePhase), null)
 }

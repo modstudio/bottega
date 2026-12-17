@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { configDocumentSchema } from '../recipe/recipe-schema.ts'
+import { configDocumentSchema, isVersion2Recipe } from '../recipe/recipe-schema.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import { detectRepositoryToolchain } from './repository-toolchain.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
@@ -146,12 +146,27 @@ for (const entry of cases) {
     const content = inferredRecipeContent(facts)
     expect(content).not.toBeNull()
     const parsed = configDocumentSchema.parse(Bun.JSONC.parse(content!))
+    if (!parsed.worktree || isVersion2Recipe(parsed.worktree)) throw new Error('expected v1 recipe')
     expect(parsed.worktree?.create[0]?.run).toEqual({
       command: entry.expected.install[0],
       args: entry.expected.install.slice(1),
     })
   })
 }
+
+test('infers lifecycle recipe stacks from lockfiles and Compose', async () => {
+  expect(await detectRepositoryToolchain(fixture({ 'bun.lockb': '' }))).toMatchObject({
+    recipeStack: 'bun',
+  })
+  expect(
+    await detectRepositoryToolchain(
+      fixture({ 'composer.lock': '{}', 'docker-compose.yaml': 'services: {}' }),
+    ),
+  ).toMatchObject({ recipeStack: 'php-docker' })
+  expect(await detectRepositoryToolchain(fixture({ 'composer.lock': '{}' }))).toMatchObject({
+    recipeStack: null,
+  })
+})
 
 test('distinguishes the auto-discovered default config from the inferred recipe', async () => {
   const root = fixture({

@@ -1,8 +1,10 @@
 // concern: tracked worktree recipe loading
 /** Knows how to resolve, read, parse, and validate one tracked recipe, and the base a project's lifecycle declares. Must not execute it or know register persistence. */
-import { readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
+import { inferRecipeStack, type StackFileFacts, stackFileFacts } from '../repository-stack.ts'
+import { resolveConfigDocument } from './phased-recipe.ts'
 import { configDocumentSchema, type TrackedRecipe } from './recipe-schema.ts'
 
 export type LoadTrackedRecipeResult =
@@ -37,10 +39,18 @@ export function loadTrackedRecipe(
       ],
     }
   }
-  return parseTrackedRecipe(source, path)
+  return parseTrackedRecipe(
+    source,
+    path,
+    stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath))),
+  )
 }
 
-function parseTrackedRecipe(source: string, label: string): LoadTrackedRecipeResult {
+function parseTrackedRecipe(
+  source: string,
+  label: string,
+  fileFacts: StackFileFacts,
+): LoadTrackedRecipeResult {
   let parsed: unknown
   try {
     parsed = Bun.JSONC.parse(source)
@@ -53,7 +63,21 @@ function parseTrackedRecipe(source: string, label: string): LoadTrackedRecipeRes
     }
   }
   const result = configDocumentSchema.safeParse(parsed)
-  if (result.success) return { ok: true, recipe: result.data.worktree ?? null }
+  if (result.success) {
+    try {
+      const resolved = resolveConfigDocument(result.data, {
+        ...fileFacts,
+        inferredStack: inferRecipeStack(fileFacts),
+        platform: process.platform,
+      })
+      return { ok: true, recipe: resolved.worktree ?? null }
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [`tracked recipe ${label}: ${String((error as Error)?.message ?? error)}`],
+      }
+    }
+  }
   return {
     ok: false,
     errors: result.error.issues.map((issue) => {
@@ -98,7 +122,11 @@ export function loadRecipeAtBase(input: {
         `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
       )
     }
-    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`)
+    const fileFacts = stackFileFacts(
+      (relativePath) =>
+        gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
+    )
+    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`, fileFacts)
     if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
     return loaded.recipe ?? { create: [] }
   }

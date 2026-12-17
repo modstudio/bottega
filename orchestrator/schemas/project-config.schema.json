@@ -7,1828 +7,2914 @@
       "description": "Path or URL of this JSON Schema, for editors."
     },
     "worktree": {
-      "type": "object",
-      "properties": {
-        "baseRef": {
-          "type": "string"
-        },
-        "subdomains": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Lowercase host names (dot-separated DNS labels) this project's web app serves; machine tunnel setup routes <entry>.<machine> to the machine through the SSH tunnel."
-        },
-        "relativePaths": {
-          "type": "boolean",
-          "description": "Pass --relative-paths to git worktree add so Git metadata remains valid when the checkout is mounted at another root. Defaults to false."
-        },
-        "hookBranch": {
-          "type": "string",
-          "minLength": 1
-        },
-        "allocate": {
+      "anyOf": [
+        {
           "type": "object",
           "properties": {
-            "ports": {
-              "maxItems": 10,
+            "baseRef": {
+              "type": "string"
+            },
+            "subdomains": {
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "databases": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "maxLength": 28,
-                "pattern": "^[a-z0-9_]+$"
+                "type": "string"
               },
-              "additionalProperties": {
+              "description": "Lowercase host names (dot-separated DNS labels) this project's web app serves; machine tunnel setup routes <entry>.<machine> to the machine through the SSH tunnel."
+            },
+            "relativePaths": {
+              "type": "boolean",
+              "description": "Pass --relative-paths to git worktree add so Git metadata remains valid when the checkout is mounted at another root. Defaults to false."
+            },
+            "hookBranch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allocate": {
+              "type": "object",
+              "properties": {
+                "ports": {
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "databases": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "maxLength": 28,
+                    "pattern": "^[a-z0-9_]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "engine": {
+                        "type": "string",
+                        "enum": ["postgres", "mysql", "mariadb", "sqlite", "other"]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Claimed database name. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
+                      },
+                      "provision": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "connection": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                              },
+                              "file": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": ["key"],
+                            "additionalProperties": false
+                          },
+                          "reuse": {
+                            "type": "boolean"
+                          },
+                          "exec": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "host"
+                                  }
+                                },
+                                "required": ["where"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "container"
+                                  },
+                                  "service": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "service"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "as-user"
+                                  },
+                                  "user": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "user"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["from", "connection"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["engine", "name"],
+                    "additionalProperties": false
+                  }
+                },
+                "strings": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Named claimed string values. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
+                }
+              },
+              "additionalProperties": false
+            },
+            "provision": {
+              "type": "array",
+              "items": {
                 "type": "object",
                 "properties": {
-                  "engine": {
+                  "path": {
                     "type": "string",
-                    "enum": ["postgres", "mysql", "mariadb", "sqlite", "other"]
+                    "minLength": 1
                   },
+                  "method": {
+                    "type": "string",
+                    "enum": ["link", "clone", "install"]
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "lockfile": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "install": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["path", "method"],
+                "additionalProperties": false
+              },
+              "description": "Dependencies prepared in the writer tree before env files and create steps. link shares the main checkout's immediate entries, so writes through a link reach the main checkout; clone makes an independent copy-on-write copy; install runs the declared install command in the tree."
+            },
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Relative to the worktree root; absolute paths and .. segments are refused."
+                  },
+                  "contents": {
+                    "type": "string",
+                    "description": "Filled from the recipe static values, {label}, {index}, {ports.*}, {db.*}, and {alloc.*}. Secret values must never appear in errors, logs, run records, or the store."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["append", "replace", "managed-block"],
+                    "description": "Defaults to managed-block when omitted."
+                  },
+                  "inherit": {
+                    "type": "string",
+                    "description": "Optional path relative to the project root; absolute paths and .. segments are refused."
+                  },
+                  "omit": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Assignment keys removed from the inherited base before contents are applied."
+                  }
+                },
+                "required": ["path", "contents"],
+                "additionalProperties": false
+              }
+            },
+            "compose": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "envFile": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "wait": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["files"],
+              "additionalProperties": false
+            },
+            "shared": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Claimed database name. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
+                    "description": "Unique name for this shared declaration."
                   },
-                  "provision": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["path", "volume", "network", "service"]
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Existing resource owned outside this run. Paths and volumes must be relative with no .. segment; networks and services are identifiers containing no slash."
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "Location inside the tree. Must be relative with no .. segment and defaults to from's basename. Shared entries are reported only and are never created, claimed, verified, or removed by the run."
+                  }
+                },
+                "required": ["name", "kind", "from"],
+                "additionalProperties": false
+              }
+            },
+            "pre": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run": {
                     "type": "object",
                     "properties": {
-                      "from": {
+                      "command": {
                         "type": "string",
                         "minLength": 1
                       },
-                      "connection": {
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "undo": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false,
+                    "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                  },
+                  "verify": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "exec": {
+                    "oneOf": [
+                      {
                         "type": "object",
                         "properties": {
-                          "key": {
+                          "where": {
                             "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                            "const": "host"
+                          }
+                        },
+                        "required": ["where"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "container"
                           },
-                          "file": {
+                          "service": {
                             "type": "string",
                             "minLength": 1
                           }
                         },
-                        "required": ["key"],
+                        "required": ["where", "service"],
                         "additionalProperties": false
                       },
-                      "reuse": {
-                        "type": "boolean"
-                      },
-                      "exec": {
-                        "oneOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "where": {
-                                "type": "string",
-                                "const": "host"
-                              }
-                            },
-                            "required": ["where"],
-                            "additionalProperties": false
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "as-user"
                           },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "where": {
-                                "type": "string",
-                                "const": "container"
-                              },
-                              "service": {
-                                "type": "string",
-                                "minLength": 1
-                              }
-                            },
-                            "required": ["where", "service"],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "where": {
-                                "type": "string",
-                                "const": "as-user"
-                              },
-                              "user": {
-                                "type": "string",
-                                "minLength": 1
-                              }
-                            },
-                            "required": ["where", "user"],
-                            "additionalProperties": false
+                          "user": {
+                            "type": "string",
+                            "minLength": 1
                           }
-                        ]
+                        },
+                        "required": ["where", "user"],
+                        "additionalProperties": false
                       }
-                    },
-                    "required": ["from", "connection"],
-                    "additionalProperties": false
+                    ]
                   }
                 },
-                "required": ["engine", "name"],
+                "required": ["name", "run"],
                 "additionalProperties": false
               }
             },
-            "strings": {
+            "create": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "undo": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false,
+                    "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                  },
+                  "verify": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "exec": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "host"
+                          }
+                        },
+                        "required": ["where"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "container"
+                          },
+                          "service": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "service"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "as-user"
+                          },
+                          "user": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "user"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["name", "run"],
+                "additionalProperties": false
+              }
+            },
+            "refresh": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "verify": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "exec": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "host"
+                          }
+                        },
+                        "required": ["where"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "container"
+                          },
+                          "service": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "service"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "as-user"
+                          },
+                          "user": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "user"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["name", "run"],
+                "additionalProperties": false
+              }
+            },
+            "seeds": {
+              "type": "object",
+              "properties": {
+                "choices": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "default": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reseed": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "omitWhenEmpty": {
+                                    "type": "string",
+                                    "enum": [
+                                      "branch",
+                                      "name",
+                                      "base",
+                                      "seed",
+                                      "key",
+                                      "path",
+                                      "main",
+                                      "index",
+                                      "browser_host"
+                                    ]
+                                  }
+                                },
+                                "required": ["value", "omitWhenEmpty"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "expand": {
+                                    "type": "string",
+                                    "const": "seed"
+                                  }
+                                },
+                                "required": ["expand"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["command", "args"],
+                      "additionalProperties": false
+                    },
+                    "verify": {
+                      "type": "object",
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "omitWhenEmpty": {
+                                    "type": "string",
+                                    "enum": [
+                                      "branch",
+                                      "name",
+                                      "base",
+                                      "seed",
+                                      "key",
+                                      "path",
+                                      "main",
+                                      "index",
+                                      "browser_host"
+                                    ]
+                                  }
+                                },
+                                "required": ["value", "omitWhenEmpty"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "expand": {
+                                    "type": "string",
+                                    "const": "seed"
+                                  }
+                                },
+                                "required": ["expand"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["command", "args"],
+                      "additionalProperties": false
+                    },
+                    "exec": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "host"
+                            }
+                          },
+                          "required": ["where"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "container"
+                            },
+                            "service": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": ["where", "service"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "as-user"
+                            },
+                            "user": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": ["where", "user"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["name", "run"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["choices"],
+              "additionalProperties": false
+            },
+            "serve": {
               "type": "object",
               "propertyNames": {
                 "type": "string"
               },
               "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Named claimed string values. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
-            }
-          },
-          "additionalProperties": false
-        },
-        "provision": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string",
-                "minLength": 1
-              },
-              "method": {
-                "type": "string",
-                "enum": ["link", "clone", "install"]
-              },
-              "required": {
-                "type": "boolean"
-              },
-              "lockfile": {
-                "type": "string",
-                "minLength": 1
-              },
-              "install": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": ["path", "method"],
-            "additionalProperties": false
-          },
-          "description": "Dependencies prepared in the writer tree before env files and create steps. link shares the main checkout's immediate entries, so writes through a link reach the main checkout; clone makes an independent copy-on-write copy; install runs the declared install command in the tree."
-        },
-        "env": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Relative to the worktree root; absolute paths and .. segments are refused."
-              },
-              "contents": {
-                "type": "string",
-                "description": "Filled from the recipe static values, {label}, {index}, {ports.*}, {db.*}, and {alloc.*}. Secret values must never appear in errors, logs, run records, or the store."
-              },
-              "mode": {
-                "type": "string",
-                "enum": ["append", "replace", "managed-block"],
-                "description": "Defaults to managed-block when omitted."
-              },
-              "inherit": {
-                "type": "string",
-                "description": "Optional path relative to the project root; absolute paths and .. segments are refused."
-              },
-              "omit": {
                 "type": "array",
                 "items": {
-                  "type": "string"
-                },
-                "description": "Assignment keys removed from the inherited base before contents are applied."
-              }
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "omitWhenEmpty": {
+                                    "type": "string",
+                                    "enum": [
+                                      "branch",
+                                      "name",
+                                      "base",
+                                      "seed",
+                                      "key",
+                                      "path",
+                                      "main",
+                                      "index",
+                                      "browser_host"
+                                    ]
+                                  }
+                                },
+                                "required": ["value", "omitWhenEmpty"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "expand": {
+                                    "type": "string",
+                                    "const": "seed"
+                                  }
+                                },
+                                "required": ["expand"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["command", "args"],
+                      "additionalProperties": false
+                    },
+                    "undo": {
+                      "type": "object",
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "omitWhenEmpty": {
+                                    "type": "string",
+                                    "enum": [
+                                      "branch",
+                                      "name",
+                                      "base",
+                                      "seed",
+                                      "key",
+                                      "path",
+                                      "main",
+                                      "index",
+                                      "browser_host"
+                                    ]
+                                  }
+                                },
+                                "required": ["value", "omitWhenEmpty"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "expand": {
+                                    "type": "string",
+                                    "const": "seed"
+                                  }
+                                },
+                                "required": ["expand"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["command", "args"],
+                      "additionalProperties": false,
+                      "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                    },
+                    "verify": {
+                      "type": "object",
+                      "properties": {
+                        "command": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "omitWhenEmpty": {
+                                    "type": "string",
+                                    "enum": [
+                                      "branch",
+                                      "name",
+                                      "base",
+                                      "seed",
+                                      "key",
+                                      "path",
+                                      "main",
+                                      "index",
+                                      "browser_host"
+                                    ]
+                                  }
+                                },
+                                "required": ["value", "omitWhenEmpty"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "expand": {
+                                    "type": "string",
+                                    "const": "seed"
+                                  }
+                                },
+                                "required": ["expand"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["command", "args"],
+                      "additionalProperties": false
+                    },
+                    "exec": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "host"
+                            }
+                          },
+                          "required": ["where"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "container"
+                            },
+                            "service": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": ["where", "service"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "where": {
+                              "type": "string",
+                              "const": "as-user"
+                            },
+                            "user": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": ["where", "user"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["name", "run"],
+                  "additionalProperties": false
+                }
+              },
+              "description": "rule 1: every serve step \"<name>\" in mode \"<mode>\" must declare undo so teardown can stop anything the worker started."
             },
-            "required": ["path", "contents"],
-            "additionalProperties": false
-          }
-        },
-        "compose": {
-          "type": "object",
-          "properties": {
-            "files": {
-              "minItems": 1,
+            "destroy": {
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "undo": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false,
+                    "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                  },
+                  "verify": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "exec": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "host"
+                          }
+                        },
+                        "required": ["where"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "container"
+                          },
+                          "service": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "service"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "as-user"
+                          },
+                          "user": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "user"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["name", "run"],
+                "additionalProperties": false
               }
             },
-            "envFile": {
+            "verifyDown": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "undo": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false,
+                    "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                  },
+                  "verify": {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "args": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "omitWhenEmpty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch",
+                                    "name",
+                                    "base",
+                                    "seed",
+                                    "key",
+                                    "path",
+                                    "main",
+                                    "index",
+                                    "browser_host"
+                                  ]
+                                }
+                              },
+                              "required": ["value", "omitWhenEmpty"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "expand": {
+                                  "type": "string",
+                                  "const": "seed"
+                                }
+                              },
+                              "required": ["expand"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "cwd": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["command", "args"],
+                    "additionalProperties": false
+                  },
+                  "exec": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "host"
+                          }
+                        },
+                        "required": ["where"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "container"
+                          },
+                          "service": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "service"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "where": {
+                            "type": "string",
+                            "const": "as-user"
+                          },
+                          "user": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["where", "user"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["name", "run"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["create"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "baseRef": {
+              "type": "string"
+            },
+            "subdomains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Lowercase host names (dot-separated DNS labels) this project's web app serves; machine tunnel setup routes <entry>.<machine> to the machine through the SSH tunnel."
+            },
+            "relativePaths": {
+              "type": "boolean",
+              "description": "Pass --relative-paths to git worktree add so Git metadata remains valid when the checkout is mounted at another root. Defaults to false."
+            },
+            "hookBranch": {
               "type": "string",
               "minLength": 1
             },
-            "wait": {
-              "type": "boolean"
-            }
-          },
-          "required": ["files"],
-          "additionalProperties": false
-        },
-        "shared": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Unique name for this shared declaration."
+            "allocate": {
+              "type": "object",
+              "properties": {
+                "ports": {
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "databases": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "maxLength": 28,
+                    "pattern": "^[a-z0-9_]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "engine": {
+                        "type": "string",
+                        "enum": ["postgres", "mysql", "mariadb", "sqlite", "other"]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Claimed database name. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
+                      },
+                      "provision": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "connection": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                              },
+                              "file": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": ["key"],
+                            "additionalProperties": false
+                          },
+                          "reuse": {
+                            "type": "boolean"
+                          },
+                          "exec": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "host"
+                                  }
+                                },
+                                "required": ["where"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "container"
+                                  },
+                                  "service": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "service"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "as-user"
+                                  },
+                                  "user": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "user"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["from", "connection"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["engine", "name"],
+                    "additionalProperties": false
+                  }
+                },
+                "strings": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Named claimed string values. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide."
+                }
               },
-              "kind": {
-                "type": "string",
-                "enum": ["path", "volume", "network", "service"]
-              },
-              "from": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Existing resource owned outside this run. Paths and volumes must be relative with no .. segment; networks and services are identifiers containing no slash."
-              },
-              "at": {
-                "type": "string",
-                "description": "Location inside the tree. Must be relative with no .. segment and defaults to from's basename. Shared entries are reported only and are never created, claimed, verified, or removed by the run."
-              }
+              "additionalProperties": false
             },
-            "required": ["name", "kind", "from"],
-            "additionalProperties": false
-          }
-        },
-        "pre": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "run": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "undo": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false,
-                "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
-              },
-              "verify": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "exec": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "host"
-                      }
-                    },
-                    "required": ["where"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "container"
-                      },
-                      "service": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "service"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "as-user"
-                      },
-                      "user": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "user"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
-          }
-        },
-        "create": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "run": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "undo": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false,
-                "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
-              },
-              "verify": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "exec": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "host"
-                      }
-                    },
-                    "required": ["where"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "container"
-                      },
-                      "service": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "service"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "as-user"
-                      },
-                      "user": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "user"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
-          }
-        },
-        "refresh": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "run": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "verify": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "exec": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "host"
-                      }
-                    },
-                    "required": ["where"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "container"
-                      },
-                      "service": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "service"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "as-user"
-                      },
-                      "user": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "user"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
-          }
-        },
-        "seeds": {
-          "type": "object",
-          "properties": {
-            "choices": {
-              "minItems": 1,
+            "env": {
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Relative to the worktree root; absolute paths and .. segments are refused."
+                  },
+                  "contents": {
+                    "type": "string",
+                    "description": "Filled from the recipe static values, {label}, {index}, {ports.*}, {db.*}, and {alloc.*}. Secret values must never appear in errors, logs, run records, or the store."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["append", "replace", "managed-block"],
+                    "description": "Defaults to managed-block when omitted."
+                  },
+                  "inherit": {
+                    "type": "string",
+                    "description": "Optional path relative to the project root; absolute paths and .. segments are refused."
+                  },
+                  "omit": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Assignment keys removed from the inherited base before contents are applied."
+                  }
+                },
+                "required": ["path", "contents"],
+                "additionalProperties": false
               }
             },
-            "default": {
+            "compose": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "envFile": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "wait": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["files"],
+              "additionalProperties": false
+            },
+            "shared": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Unique name for this shared declaration."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["path", "volume", "network", "service"]
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Existing resource owned outside this run. Paths and volumes must be relative with no .. segment; networks and services are identifiers containing no slash."
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "Location inside the tree. Must be relative with no .. segment and defaults to from's basename. Shared entries are reported only and are never created, claimed, verified, or removed by the run."
+                  }
+                },
+                "required": ["name", "kind", "from"],
+                "additionalProperties": false
+              }
+            },
+            "stack": {
               "type": "string",
-              "minLength": 1
+              "enum": ["bun", "php-docker"]
             },
-            "reseed": {
+            "phases": {
               "type": "object",
               "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "run": {
+                "prepare": {
                   "type": "object",
                   "properties": {
-                    "command": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "args": {
+                    "install": {
                       "type": "array",
                       "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1
                           },
-                          {
+                          "lockfile": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "command": {
                             "type": "object",
                             "properties": {
-                              "value": {
-                                "type": "string"
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
                               },
-                              "omitWhenEmpty": {
-                                "type": "string",
-                                "enum": [
-                                  "branch",
-                                  "name",
-                                  "base",
-                                  "seed",
-                                  "key",
-                                  "path",
-                                  "main",
-                                  "index",
-                                  "browser_host"
-                                ]
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
-                            "required": ["value", "omitWhenEmpty"],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "expand": {
-                                "type": "string",
-                                "const": "seed"
-                              }
-                            },
-                            "required": ["expand"],
+                            "required": ["command", "args"],
                             "additionalProperties": false
                           }
-                        ]
+                        },
+                        "required": ["path", "lockfile", "command"],
+                        "additionalProperties": false
                       }
                     },
-                    "cwd": {
-                      "type": "string"
+                    "databases": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "schema": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "migrate": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false
+                          },
+                          "seed": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["schema", "migrate"],
+                        "additionalProperties": false
+                      }
                     }
                   },
-                  "required": ["command", "args"],
                   "additionalProperties": false
                 },
-                "verify": {
+                "provision": {
                   "type": "object",
                   "properties": {
-                    "command": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "args": {
+                    "steps": {
                       "type": "array",
                       "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
                           },
-                          {
+                          "run": {
                             "type": "object",
                             "properties": {
-                              "value": {
-                                "type": "string"
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
                               },
-                              "omitWhenEmpty": {
-                                "type": "string",
-                                "enum": [
-                                  "branch",
-                                  "name",
-                                  "base",
-                                  "seed",
-                                  "key",
-                                  "path",
-                                  "main",
-                                  "index",
-                                  "browser_host"
-                                ]
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
                               }
                             },
-                            "required": ["value", "omitWhenEmpty"],
+                            "required": ["command", "args"],
                             "additionalProperties": false
                           },
-                          {
+                          "undo": {
                             "type": "object",
                             "properties": {
-                              "expand": {
+                              "command": {
                                 "type": "string",
-                                "const": "seed"
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
                               }
                             },
-                            "required": ["expand"],
+                            "required": ["command", "args"],
+                            "additionalProperties": false,
+                            "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                          },
+                          "verify": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
                             "additionalProperties": false
+                          },
+                          "exec": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "host"
+                                  }
+                                },
+                                "required": ["where"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "container"
+                                  },
+                                  "service": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "service"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "as-user"
+                                  },
+                                  "user": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "user"],
+                                "additionalProperties": false
+                              }
+                            ]
                           }
-                        ]
+                        },
+                        "required": ["name", "run"],
+                        "additionalProperties": false
                       }
-                    },
-                    "cwd": {
-                      "type": "string"
                     }
                   },
-                  "required": ["command", "args"],
+                  "required": ["steps"],
                   "additionalProperties": false
                 },
-                "exec": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "host"
-                        }
-                      },
-                      "required": ["where"],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "container"
+                "start": {
+                  "type": "object",
+                  "properties": {
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false
+                          },
+                          "ports": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "ready": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "tcp": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["tcp"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "exec": {
+                                    "type": "object",
+                                    "properties": {
+                                      "command": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "args": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "omitWhenEmpty": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "branch",
+                                                    "name",
+                                                    "base",
+                                                    "seed",
+                                                    "key",
+                                                    "path",
+                                                    "main",
+                                                    "index",
+                                                    "browser_host"
+                                                  ]
+                                                }
+                                              },
+                                              "required": ["value", "omitWhenEmpty"],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "expand": {
+                                                  "type": "string",
+                                                  "const": "seed"
+                                                }
+                                              },
+                                              "required": ["expand"],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "cwd": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["command", "args"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": ["exec"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "readyTimeoutSeconds": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
                         },
-                        "service": {
-                          "type": "string",
-                          "minLength": 1
-                        }
-                      },
-                      "required": ["where", "service"],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "as-user"
-                        },
-                        "user": {
-                          "type": "string",
-                          "minLength": 1
-                        }
-                      },
-                      "required": ["where", "user"],
-                      "additionalProperties": false
+                        "required": ["name", "run", "ready"],
+                        "additionalProperties": false
+                      }
                     }
-                  ]
+                  },
+                  "required": ["services"],
+                  "additionalProperties": false
+                },
+                "teardown": {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false
+                          },
+                          "undo": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false,
+                            "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
+                          },
+                          "verify": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "args": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": "string"
+                                        },
+                                        "omitWhenEmpty": {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch",
+                                            "name",
+                                            "base",
+                                            "seed",
+                                            "key",
+                                            "path",
+                                            "main",
+                                            "index",
+                                            "browser_host"
+                                          ]
+                                        }
+                                      },
+                                      "required": ["value", "omitWhenEmpty"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "expand": {
+                                          "type": "string",
+                                          "const": "seed"
+                                        }
+                                      },
+                                      "required": ["expand"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "cwd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["command", "args"],
+                            "additionalProperties": false
+                          },
+                          "exec": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "host"
+                                  }
+                                },
+                                "required": ["where"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "container"
+                                  },
+                                  "service": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "service"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "where": {
+                                    "type": "string",
+                                    "const": "as-user"
+                                  },
+                                  "user": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["where", "user"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["name", "run"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["steps"],
+                  "additionalProperties": false
                 }
               },
-              "required": ["name", "run"],
               "additionalProperties": false
             }
           },
-          "required": ["choices"],
           "additionalProperties": false
-        },
-        "serve": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "run": {
-                  "type": "object",
-                  "properties": {
-                    "command": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "args": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "value": {
-                                "type": "string"
-                              },
-                              "omitWhenEmpty": {
-                                "type": "string",
-                                "enum": [
-                                  "branch",
-                                  "name",
-                                  "base",
-                                  "seed",
-                                  "key",
-                                  "path",
-                                  "main",
-                                  "index",
-                                  "browser_host"
-                                ]
-                              }
-                            },
-                            "required": ["value", "omitWhenEmpty"],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "expand": {
-                                "type": "string",
-                                "const": "seed"
-                              }
-                            },
-                            "required": ["expand"],
-                            "additionalProperties": false
-                          }
-                        ]
-                      }
-                    },
-                    "cwd": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["command", "args"],
-                  "additionalProperties": false
-                },
-                "undo": {
-                  "type": "object",
-                  "properties": {
-                    "command": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "args": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "value": {
-                                "type": "string"
-                              },
-                              "omitWhenEmpty": {
-                                "type": "string",
-                                "enum": [
-                                  "branch",
-                                  "name",
-                                  "base",
-                                  "seed",
-                                  "key",
-                                  "path",
-                                  "main",
-                                  "index",
-                                  "browser_host"
-                                ]
-                              }
-                            },
-                            "required": ["value", "omitWhenEmpty"],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "expand": {
-                                "type": "string",
-                                "const": "seed"
-                              }
-                            },
-                            "required": ["expand"],
-                            "additionalProperties": false
-                          }
-                        ]
-                      }
-                    },
-                    "cwd": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["command", "args"],
-                  "additionalProperties": false,
-                  "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
-                },
-                "verify": {
-                  "type": "object",
-                  "properties": {
-                    "command": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "args": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "value": {
-                                "type": "string"
-                              },
-                              "omitWhenEmpty": {
-                                "type": "string",
-                                "enum": [
-                                  "branch",
-                                  "name",
-                                  "base",
-                                  "seed",
-                                  "key",
-                                  "path",
-                                  "main",
-                                  "index",
-                                  "browser_host"
-                                ]
-                              }
-                            },
-                            "required": ["value", "omitWhenEmpty"],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "expand": {
-                                "type": "string",
-                                "const": "seed"
-                              }
-                            },
-                            "required": ["expand"],
-                            "additionalProperties": false
-                          }
-                        ]
-                      }
-                    },
-                    "cwd": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["command", "args"],
-                  "additionalProperties": false
-                },
-                "exec": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "host"
-                        }
-                      },
-                      "required": ["where"],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "container"
-                        },
-                        "service": {
-                          "type": "string",
-                          "minLength": 1
-                        }
-                      },
-                      "required": ["where", "service"],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "where": {
-                          "type": "string",
-                          "const": "as-user"
-                        },
-                        "user": {
-                          "type": "string",
-                          "minLength": 1
-                        }
-                      },
-                      "required": ["where", "user"],
-                      "additionalProperties": false
-                    }
-                  ]
-                }
-              },
-              "required": ["name", "run"],
-              "additionalProperties": false
-            }
-          },
-          "description": "rule 1: every serve step \"<name>\" in mode \"<mode>\" must declare undo so teardown can stop anything the worker started."
-        },
-        "destroy": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "run": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "undo": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false,
-                "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
-              },
-              "verify": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "exec": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "host"
-                      }
-                    },
-                    "required": ["where"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "container"
-                      },
-                      "service": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "service"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "as-user"
-                      },
-                      "user": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "user"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
-          }
-        },
-        "verifyDown": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "run": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "undo": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false,
-                "description": "Reverses this step. Must succeed when the step never ran or only partly ran: compensation after a failed create and teardown both run it without knowing how far creation got. Teardown uses the recipe recorded when the tree was built, never the current file; any failed undo or verifyDown keeps the tree and its claims."
-              },
-              "verify": {
-                "type": "object",
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "args": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string"
-                            },
-                            "omitWhenEmpty": {
-                              "type": "string",
-                              "enum": [
-                                "branch",
-                                "name",
-                                "base",
-                                "seed",
-                                "key",
-                                "path",
-                                "main",
-                                "index",
-                                "browser_host"
-                              ]
-                            }
-                          },
-                          "required": ["value", "omitWhenEmpty"],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "expand": {
-                              "type": "string",
-                              "const": "seed"
-                            }
-                          },
-                          "required": ["expand"],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "cwd": {
-                    "type": "string"
-                  }
-                },
-                "required": ["command", "args"],
-                "additionalProperties": false
-              },
-              "exec": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "host"
-                      }
-                    },
-                    "required": ["where"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "container"
-                      },
-                      "service": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "service"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "where": {
-                        "type": "string",
-                        "const": "as-user"
-                      },
-                      "user": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": ["where", "user"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": ["name", "run"],
-            "additionalProperties": false
-          }
         }
-      },
-      "required": ["create"],
-      "additionalProperties": false
+      ]
     }
   },
   "additionalProperties": false

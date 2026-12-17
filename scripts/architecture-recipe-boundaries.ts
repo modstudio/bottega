@@ -18,6 +18,23 @@ const boundary = (
 
 export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
+    'recipe-stack-adapters-boundary',
+    'orchestrator/src/recipe/stack-adapters.ts',
+    ['../repository-stack.ts', '../worktree/worktree-provision.ts'],
+    'Keep stack inference and adapter defaults pure and independent of filesystem and execution adapters.',
+  ),
+  boundary(
+    'phased-recipe-boundary',
+    'orchestrator/src/recipe/phased-recipe.ts',
+    [
+      '../repository-stack.ts',
+      '../worktree/worktree-provision.ts',
+      './recipe-schema.ts',
+      './stack-adapters.ts',
+    ],
+    'Keep phased recipe resolution pure and independent of filesystem and execution adapters.',
+  ),
+  boundary(
     'recipe-browser-host-boundary',
     'orchestrator/src/recipe/recipe-browser-host.ts',
     ['../../../shared/machine-config.ts'],
@@ -37,7 +54,14 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
     'recipe-loader-boundary',
     'orchestrator/src/recipe/recipe-loader.ts',
-    ['node:fs', 'node:path', '../git/git-environment.ts', './recipe-schema.ts'],
+    [
+      'node:fs',
+      'node:path',
+      '../git/git-environment.ts',
+      './phased-recipe.ts',
+      './recipe-schema.ts',
+      '../repository-stack.ts',
+    ],
     'Keep tracked recipe loading independent of execution, persistence, and CLI concerns.',
   ),
   boundary(
@@ -47,7 +71,7 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
       'zod',
       './database-provision-schema.ts',
       './recipe-exec-schema.ts',
-      '../worktree/provision-group-validation.ts',
+      './provision-group-validation.ts',
     ],
     'Keep the recipe schema pure and independent of file, register, and execution concerns.',
   ),

@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configDocumentSchema } from '../recipe/recipe-schema.ts'
+import type { RecipeStack } from '../repository-stack.ts'
 
 export const INFERRED_RECIPE_PATH = `.${PLATFORM_SLUG}/worktree-recipe.jsonc`
 
@@ -21,6 +22,7 @@ export type DetectedPackageManager =
 
 export type ToolchainFacts = {
   packageManager: DetectedPackageManager | null
+  recipeStack: RecipeStack | null
   lint: string | null
   typecheck: string | null
   test: string | null
