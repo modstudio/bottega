@@ -2,6 +2,13 @@
 /** Declares the lifecycle of every hosted Postgres table. */
 
 import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../hosted-hub-tables.ts'
+import {
   LIFECYCLE_KEEP,
   payload,
   entries as sharedEntries,
@@ -33,7 +40,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'doc_revision',
       'hub_day',
       'hub_note',
-      'hub_note_acknowledgement',
+      HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
       'hub_report_subscription',
       'hub_report_subscription_member',
       'hub_report_subscription_project',
@@ -41,9 +48,9 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'hub_send',
       'hub_send_recipient',
       'hub_task',
-      'hub_task_comment',
-      'hub_task_document',
-      'hub_task_status_event',
+      HOSTED_COMMENT_TABLE,
+      HOSTED_DOCUMENT_TABLE,
+      HOSTED_STATUS_EVENT_TABLE,
       'invitation',
       'landing',
       'landing_override',
@@ -124,7 +131,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
     'orchestrator/src/record/record-retention.ts#pruneRecordRetention',
     'telemetry',
   ),
-  ...entries(['hub_interval'], 'telemetry', null, 'telemetry'),
+  ...entries([HOSTED_INTERVAL_TABLE], 'telemetry', null, 'telemetry'),
   ...entries(['record_change_horizon'], 'journal', null, 'change-logs'),
   ...entries(
     ['record_change'],

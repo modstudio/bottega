@@ -1,15 +1,17 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DAY_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { hasRecordIdShape } from '../../shared/record-id.ts'
 import { TASK_SOURCES, type TaskSource } from '../../shared/task-source.ts'
 
-export const HOSTED_TASK_TABLE = 'hub_task'
-export const HOSTED_STATUS_EVENT_TABLE = 'hub_task_status_event'
-export const HOSTED_COMMENT_TABLE = 'hub_task_comment'
-export const HOSTED_DOCUMENT_TABLE = 'hub_task_document'
-export const HOSTED_INTERVAL_TABLE = 'hub_interval'
-export const HOSTED_DAY_TABLE = 'hub_day'
-export const HOSTED_NOTE_TABLE = 'hub_note'
-export const HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE = 'hub_note_acknowledgement'
 export const PUSHABLE_HUB_CHANGE_TABLES = [
   HOSTED_TASK_TABLE,
   HOSTED_STATUS_EVENT_TABLE,

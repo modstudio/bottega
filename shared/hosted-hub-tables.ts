@@ -1,0 +1,8 @@
+export const HOSTED_TASK_TABLE = 'hub_task'
+export const HOSTED_STATUS_EVENT_TABLE = 'hub_task_status_event'
+export const HOSTED_COMMENT_TABLE = 'hub_task_comment'
+export const HOSTED_DOCUMENT_TABLE = 'hub_task_document'
+export const HOSTED_INTERVAL_TABLE = 'hub_interval'
+export const HOSTED_DAY_TABLE = 'hub_day'
+export const HOSTED_NOTE_TABLE = 'hub_note'
+export const HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE = 'hub_note_acknowledgement'

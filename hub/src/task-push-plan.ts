@@ -8,8 +8,8 @@ import {
   HOSTED_NOTE_TABLE,
   HOSTED_STATUS_EVENT_TABLE,
   HOSTED_TASK_TABLE,
-  type PushableHubChangeTable,
-} from './push-contract.ts'
+} from '../../shared/hosted-hub-tables.ts'
+import type { PushableHubChangeTable } from './push-contract.ts'
 
 export type IdentitySetComparison = {
   both: number

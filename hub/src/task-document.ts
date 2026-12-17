@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { HOSTED_DOCUMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { hasRecordIdShape } from '../../shared/record-id.ts'
 import type { TaskSource } from '../../shared/task-source.ts'
@@ -8,11 +9,7 @@ import { db, nowIso, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
 import { taskDocumentIdentityByNumber } from './identity/identity.ts'
-import {
-  HOSTED_DOCUMENT_TABLE,
-  type HostedPushChange,
-  type PushedDocument,
-} from './push-contract.ts'
+import type { HostedPushChange, PushedDocument } from './push-contract.ts'
 import { hostedCreateDocument, hostedGetTask } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
 import { resolveHostedTaskDocument, resolveHostedTaskDocuments } from './task-document-hosted.ts'

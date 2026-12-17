@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import * as hostedHubTables from '../../../shared/hosted-hub-tables.ts'
 import { PLATFORM_SPACE_ID } from '../../../shared/record/schema.ts'
 import { migration, postgresSchema } from '../../test/fixtures/postgres-rls.ts'
 
@@ -59,8 +60,9 @@ describe('Postgres substrate shape', () => {
       ),
     )
     const withRls = new Set(
-      [...postgresSchema.matchAll(/pgTable\.withRLS\(\s*['"]([^'"]+)['"]/g)].map(
-        (match) => match[1],
+      [...postgresSchema.matchAll(/pgTable\.withRLS\(\s*(?:['"]([^'"]+)['"]|([A-Z_]+))/g)].map(
+        (match) =>
+          match[1] ?? (hostedHubTables as Record<string, string | undefined>)[match[2] ?? ''],
       ),
     )
     const dropped = new Set(

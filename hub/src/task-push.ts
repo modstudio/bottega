@@ -1,4 +1,14 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DAY_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { db, hostedDeliveryRefusal, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
 import { chunks } from './ingest/batches.ts'
@@ -13,14 +23,6 @@ import { loadOutboxChange } from './outbox-row.ts'
 import { memoizedPersonalRecordSpace } from './personal-record-space.ts'
 import { projects } from './projects.ts'
 import {
-  HOSTED_COMMENT_TABLE,
-  HOSTED_DAY_TABLE,
-  HOSTED_DOCUMENT_TABLE,
-  HOSTED_INTERVAL_TABLE,
-  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
-  HOSTED_NOTE_TABLE,
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
   PUSHABLE_HUB_CHANGE_TABLES,
   type PushableHubChangeTable,
   SYNCED_HUB_CHANGE_TABLES,

@@ -1,3 +1,4 @@
+import { hubIngestModuleSpecs } from './architecture-hub-ingest-modules.ts'
 import { hubMcpModuleSpecs } from './architecture-hub-mcp-modules.ts'
 import { hubRefusalModuleSpecs } from './architecture-hub-refusal-modules.ts'
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
@@ -6,6 +7,7 @@ export const hubModuleSpecs = [
   ...noteEvaluationModuleSpecs,
   ...hubMcpModuleSpecs,
   ...hubRefusalModuleSpecs,
+  ...hubIngestModuleSpecs,
   {
     file: 'hub/src/orch-view.ts',
     allowed: [
@@ -113,117 +115,19 @@ export const hubModuleSpecs = [
     file: 'hub/src/record-bigint.ts',
     allowed: ['drizzle-orm', 'drizzle-orm/pg-core', 'zod'],
   },
-  { file: 'hub/src/ingest/tracker-read-mode.ts', allowed: [] },
-  {
-    file: 'hub/src/ingest/tracker-read-state.ts',
-    allowed: [
-      '../../../shared/tracker-adaptive-pages.ts',
-      '../../../shared/trackers.ts',
-      '../db.ts',
-      './tracker-read-mode.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/tracker-result.ts',
-    allowed: [
-      '../collector-leg-state.ts',
-      '../db.ts',
-      './tracker-read-mode.ts',
-      './tracker-read-state.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/tracker-observation-times.ts',
-    allowed: ['../../../shared/tracker-status-category.ts', '../../../shared/trackers.ts'],
-  },
-  {
-    file: 'hub/src/ingest/tracker-hosted-collector.ts',
-    allowed: [
-      'bun:sqlite',
-      '../../../shared/trackers.ts',
-      '../hosted-change-sender.ts',
-      '../hosted-refusal.ts',
-      '../outbox-row.ts',
-      '../task-client.ts',
-      '../task-hosted-row.ts',
-      '../task-row.ts',
-      '../task-write-destination.ts',
-      './tracker-guarded-change.ts',
-      './tracker-row-plan.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/tracker-guarded-change.ts',
-    allowed: [
-      '../../../shared/record-timestamp.ts',
-      '../outbox-row.ts',
-      '../push-contract.ts',
-      '../task-hosted-row.ts',
-      './tracker-row-plan.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/tracker-row-plan.ts',
-    allowed: [
-      'node:crypto',
-      '../../../shared/trackers.ts',
-      '../outbox-row.ts',
-      '../task-row.ts',
-      './tracker-observation-times.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/tracker-local-collector.ts',
-    allowed: [
-      'bun:sqlite',
-      '../../../shared/trackers.ts',
-      '../db.ts',
-      '../outbox.ts',
-      '../push-contract.ts',
-      '../task-hosted-row.ts',
-      '../task-row.ts',
-      './tracker-row-plan.ts',
-    ],
-  },
-  {
-    file: 'hub/src/ingest/trackers.ts',
-    allowed: [
-      'bun:sqlite',
-      '../../../shared/record/schema.ts',
-      '../../../shared/tracker-list-scope.ts',
-      '../../../shared/tracker-task-text.ts',
-      '../../../shared/trackers.ts',
-      '../db.ts',
-      '../hosted-change-sender.ts',
-      '../../../shared/hosted-url.ts',
-      '../hosted-write-mode.ts',
-      '../mcp.ts',
-      '../outbox.ts',
-      '../outbox-row.ts',
-      '../project-record-id.ts',
-      '../projects.ts',
-      '../push-contract.ts',
-      '../task-cache.ts',
-      '../task-hosted-row.ts',
-      '../task-identity.ts',
-      '../task-row.ts',
-      '../task-write-destination.ts',
-      './tracker-read-mode.ts',
-      './tracker-read-state.ts',
-      './tracker-result.ts',
-      './tracker-hosted-collector.ts',
-      './tracker-local-collector.ts',
-      './tracker-observation-times.ts',
-      './tracker-row-plan.ts',
-    ],
-  },
   {
     file: 'hub/src/task-comment-record.ts',
-    allowed: ['./hosted-change-sender.ts', './push-contract.ts', './task-write-destination.ts'],
+    allowed: [
+      '../../shared/hosted-hub-tables.ts',
+      './hosted-change-sender.ts',
+      './push-contract.ts',
+      './task-write-destination.ts',
+    ],
   },
   {
     file: 'hub/src/hosted-push-decision.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/canonical-json.ts',
       '../../shared/record-timestamp.ts',
       './hosted-delete.ts',
@@ -331,6 +235,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-record-changes.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       'bun',
       '../../shared/record/record-changes.ts',
       './hosted-notes.ts',
@@ -348,6 +253,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-identity-set.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       'bun',
       '../../shared/record/tenant.ts',
       './hosted-tenant.ts',
@@ -359,11 +265,19 @@ export const hubModuleSpecs = [
     file: 'hub/src/identity-set-contract.ts',
     allowed: ['../../shared/record-id.ts', './push-contract.ts'],
   },
-  { file: 'hub/src/task-push-plan.ts', allowed: ['../../shared/brand.ts', './push-contract.ts'] },
+  {
+    file: 'hub/src/task-push-plan.ts',
+    allowed: ['../../shared/hosted-hub-tables.ts', '../../shared/brand.ts', './push-contract.ts'],
+  },
   { file: 'hub/src/record-timestamp-guard.ts', allowed: [] },
   {
     file: 'hub/src/push-contract.ts',
-    allowed: ['../../shared/brand.ts', '../../shared/record-id.ts', '../../shared/task-source.ts'],
+    allowed: [
+      '../../shared/hosted-hub-tables.ts',
+      '../../shared/brand.ts',
+      '../../shared/record-id.ts',
+      '../../shared/task-source.ts',
+    ],
   },
   {
     file: 'hub/src/task-row.ts',
@@ -531,6 +445,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-api.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/bounded-fetch.ts',
       '../../shared/brand.ts',
       '../../shared/hosted-secret-mask.ts',
@@ -547,6 +462,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-document.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/brand.ts',
       '../../shared/record-id.ts',
       'bun:sqlite',
@@ -588,7 +504,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-document-demotion.ts',
-    allowed: ['bun:sqlite', './outbox.ts'],
+    allowed: ['../../shared/hosted-hub-tables.ts', 'bun:sqlite', './outbox.ts'],
   },
   {
     file: 'hub/src/task-document-role.ts',
@@ -613,6 +529,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-hosted-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/record/schema.ts',
       './hosted-write-mode.ts',
       './project-record-id.ts',
@@ -744,6 +661,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-hosted-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/brand.ts',
       '../../shared/note-anchor.ts',
       '../../shared/note-label.ts',
@@ -760,6 +678,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-relink-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       './db.ts',
       './hosted-change-sender.ts',
       './note-client.ts',

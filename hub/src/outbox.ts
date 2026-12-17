@@ -1,5 +1,15 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DAY_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { storedMachineId } from '../../shared/machine-config.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
@@ -19,18 +29,7 @@ import { loadOutboxChange } from './outbox-row.ts'
 import { type OutboxProcessKind, recordOutboxTrace } from './outbox-trace.ts'
 import { personalRecordSpace } from './personal-record-space.ts'
 import { projects } from './projects.ts'
-import {
-  HOSTED_COMMENT_TABLE,
-  HOSTED_DAY_TABLE,
-  HOSTED_DOCUMENT_TABLE,
-  HOSTED_INTERVAL_TABLE,
-  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
-  HOSTED_NOTE_TABLE,
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type HostedPushOutcome,
-} from './push-contract.ts'
+import type { HostedPushChange, HostedPushOutcome } from './push-contract.ts'
 import { orderHostedPushChanges } from './push-order.ts'
 import { acquireStoredLease, holdStoredLease, StoredLeaseLostError } from './store-lease.ts'
 import { persistTaskAdoptionsOn } from './task-adoption.ts'

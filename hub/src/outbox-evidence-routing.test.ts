@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { HOSTED_INTERVAL_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { drainHostedOutbox } from './outbox.ts'
-import { HOSTED_INTERVAL_TABLE, type HostedPushChange } from './push-contract.ts'
+import type { HostedPushChange } from './push-contract.ts'
 
 const oldId = '01990000-0000-7000-8000-000000008101'
 const newId = '01990000-0000-7000-8000-000000008102'

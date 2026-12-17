@@ -2,6 +2,10 @@
 /** Owns hosted note row adaptation and direct record sends. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import type { NoteAnchorWire } from '../../shared/note-anchor.ts'
 import { formatNoteLabel } from '../../shared/note-label.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
@@ -11,12 +15,7 @@ import { mergeNoteAnchors } from './note-anchor-merge.ts'
 import type { NoteClientOptions } from './note-client.ts'
 import { noteDestinationOptions } from './note-project-space.ts'
 import type { NoteRow } from './note-row.ts'
-import {
-  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
-  HOSTED_NOTE_TABLE,
-  type PushedNote,
-  type PushedNoteAcknowledgement,
-} from './push-contract.ts'
+import type { PushedNote, PushedNoteAcknowledgement } from './push-contract.ts'
 
 export function decodeHostedNoteRevision(note: string, value: unknown): number | undefined {
   if (value === undefined) return undefined

@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test'
+import { HOSTED_INTERVAL_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { drainHostedOutbox, queueHostedChange } from './outbox.ts'
@@ -9,7 +10,6 @@ import {
   pruneOutboxTrace,
   recordOutboxTrace,
 } from './outbox-trace.ts'
-import { HOSTED_INTERVAL_TABLE } from './push-contract.ts'
 import type { HostedTaskIdentity } from './task-client.ts'
 
 const identity: HostedTaskIdentity = {

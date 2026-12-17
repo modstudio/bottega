@@ -1,22 +1,27 @@
 import type { SQL } from 'bun'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 
 export const hostedTaskRelationships = [
   {
-    table: 'hub_task_comment',
+    table: HOSTED_COMMENT_TABLE,
     idColumn: 'task_id',
     keyColumn: 'task_key',
     onTaskDelete: 'soft-delete-child',
     keyFallback: false,
   },
   {
-    table: 'hub_task_document',
+    table: HOSTED_DOCUMENT_TABLE,
     idColumn: 'task_id',
     keyColumn: 'task_key',
     onTaskDelete: 'soft-delete-child',
     keyFallback: false,
   },
   {
-    table: 'hub_task_status_event',
+    table: HOSTED_STATUS_EVENT_TABLE,
     idColumn: 'task_id',
     keyColumn: 'task_key',
     onTaskDelete: 'soft-delete-child',

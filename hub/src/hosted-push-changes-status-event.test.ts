@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import type { PGlite } from '@electric-sql/pglite'
 import type { SQL } from 'bun'
+import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { createHostedRecordFixture, pgliteSql } from '../test/hosted-record-fixture.ts'
 import { HUB_MIGRATION_BACKFILL_VALUES } from '../test/migration-values.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
@@ -13,8 +14,6 @@ import { applyMigrations } from './migrations.ts'
 import { drainHostedOutbox, queueHostedChange, retryHostedOutboxEntryCommand } from './outbox.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import {
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
   type HostedPushChange,
   type ParsedHostedPushChange,
   type PushedStatusEvent,

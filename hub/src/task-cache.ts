@@ -1,5 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { TASK_SOURCES, type TaskSource } from '../../shared/task-source.ts'
 import { applyHostedRow } from './hosted-change-family.ts'
 import { otherTaskDocumentIdentityByNumber } from './identity/identity.ts'
@@ -7,7 +12,6 @@ import { persistInstallBinding } from './install-binding.ts'
 import { adoptPendingHostedRow } from './outbox.ts'
 import { HOSTED_MACHINE_TABLES, reconcilePulledRow } from './pending-hosted-edit.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
-import { HOSTED_STATUS_EVENT_TABLE } from './push-contract.ts'
 import { isSameStatusEvent, statusEventIdentity } from './status-event-identity.ts'
 import type { hostedTaskChanges } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
@@ -409,13 +413,13 @@ export function applyHostedTaskRows(
     )
   reconcileParentRecordIds(conn)
   changes.comments.forEach((row) => {
-    applySnapshotRow(conn, failureLabel, 'hub_task_comment', row.id, row, applyHostedTaskComment)
+    applySnapshotRow(conn, failureLabel, HOSTED_COMMENT_TABLE, row.id, row, applyHostedTaskComment)
   })
   changes.documents.forEach((row) => {
-    applySnapshotRow(conn, failureLabel, 'hub_task_document', row.id, row, applyDocument)
+    applySnapshotRow(conn, failureLabel, HOSTED_DOCUMENT_TABLE, row.id, row, applyDocument)
   })
   changes.statusEvents.forEach((row) => {
-    applySnapshotRow(conn, failureLabel, 'hub_task_status_event', row.id, row, applyStatusEvent)
+    applySnapshotRow(conn, failureLabel, HOSTED_STATUS_EVENT_TABLE, row.id, row, applyStatusEvent)
   })
 }
 

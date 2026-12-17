@@ -1,14 +1,13 @@
+import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { HOSTED_UNREACHABLE_REMEDY, projectMappedToHostedSpace } from './hosted-write-mode.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
-import {
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type PushedComment,
-  type PushedStatusEvent,
-  type PushedTask,
+import type {
+  HostedPushChange,
+  PushedComment,
+  PushedStatusEvent,
+  PushedTask,
 } from './push-contract.ts'
 import type { Attribution } from './task-attribution.ts'
 import { hostedGetTask, hostedListTasks, isMissingHostedTask } from './task-client.ts'

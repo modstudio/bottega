@@ -2,6 +2,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { PGlite } from '@electric-sql/pglite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DAY_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { RECORD_ACTOR_ROLE } from '../../shared/record/schema.ts'
 import { bindTenant } from '../../shared/record/tenant.ts'
 import { STATE_HOME_ENV } from '../../shared/state-directory.ts'
@@ -13,14 +23,6 @@ import { applyHostedPushChangesInTransaction } from './hosted-push-changes.ts'
 import { HOSTED_UNREACHABLE_REMEDY } from './hosted-write-mode.ts'
 import { listHostedOutbox, queueHostedChange } from './outbox.ts'
 import {
-  HOSTED_COMMENT_TABLE,
-  HOSTED_DAY_TABLE,
-  HOSTED_DOCUMENT_TABLE,
-  HOSTED_INTERVAL_TABLE,
-  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
-  HOSTED_NOTE_TABLE,
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
   type HostedPushChange,
   type ParsedHostedPushChange,
   PUSHABLE_HUB_CHANGE_TABLES,

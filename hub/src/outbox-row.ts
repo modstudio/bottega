@@ -8,13 +8,15 @@ import {
   HOSTED_NOTE_TABLE,
   HOSTED_STATUS_EVENT_TABLE,
   HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type PushedComment,
-  type PushedDay,
-  type PushedDocument,
-  type PushedInterval,
-  type PushedNote,
-  type PushedNoteAcknowledgement,
+} from '../../shared/hosted-hub-tables.ts'
+import type {
+  HostedPushChange,
+  PushedComment,
+  PushedDay,
+  PushedDocument,
+  PushedInterval,
+  PushedNote,
+  PushedNoteAcknowledgement,
 } from './push-contract.ts'
 import { hostedTaskFromTaskRow } from './task-hosted-row.ts'
 import type { TaskRow } from './task-row.ts'

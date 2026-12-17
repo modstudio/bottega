@@ -1,12 +1,12 @@
 // concern: note relink record
 /** Sends a hosted relink trail, then applies its accepted rows to the local mirror. */
 
+import { HOSTED_COMMENT_TABLE, HOSTED_NOTE_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { db, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
 import type { NoteClientOptions } from './note-client.ts'
 import { noteChangeSendOptions, pushedNote } from './note-hosted-record.ts'
 import type { NoteRow } from './note-row.ts'
-import { HOSTED_NOTE_TABLE } from './push-contract.ts'
 import { recordNoteRelinkCommentsInTransaction } from './task.ts'
 
 export async function relinkHostedNote(
@@ -41,7 +41,7 @@ export async function relinkHostedNote(
         ...prepared.comments.map(
           (comment) =>
             ({
-              table: 'hub_task_comment',
+              table: HOSTED_COMMENT_TABLE,
               id: comment.id,
               op: 'upsert',
               row: comment,

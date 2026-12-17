@@ -2,6 +2,12 @@
 /** Materializes the hub portion of the shared record change feed through the existing serializers. */
 import type { SQL } from 'bun'
 import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
+import {
   type RecordChangeCursor,
   type RecordChangeEntry,
   type RecordChangeReadPage,
@@ -49,15 +55,15 @@ const taskReader =
 const READABLE_HUB_CHANGES = {
   hub_task: taskReader<HostedTask>('hub_task', hostedTaskPullSerializers.hub_task),
   hub_task_comment: taskReader<HostedComment>(
-    'hub_task_comment',
+    HOSTED_COMMENT_TABLE,
     hostedTaskPullSerializers.hub_task_comment,
   ),
   hub_task_document: taskReader<HostedDocument>(
-    'hub_task_document',
+    HOSTED_DOCUMENT_TABLE,
     hostedTaskPullSerializers.hub_task_document,
   ),
   hub_task_status_event: taskReader<HostedStatusEvent>(
-    'hub_task_status_event',
+    HOSTED_STATUS_EVENT_TABLE,
     hostedTaskPullSerializers.hub_task_status_event,
   ),
   hub_send: async (tx: SQL, spaceId: string, ids: readonly string[]) => {
@@ -76,7 +82,7 @@ const READABLE_HUB_CHANGES = {
     )
   },
   hub_note_acknowledgement: taskReader<HostedAcknowledgement>(
-    'hub_note_acknowledgement',
+    HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
     hostedNotePullSerializers.hub_note_acknowledgement,
   ),
 } as const

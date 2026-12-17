@@ -527,6 +527,7 @@ const declaredModules: ArchitectureModule[] = [
     './report-delivery.ts',
   ]),
   module('hub/src/hosted-report-gather.ts', [
+    '../../shared/hosted-hub-tables.ts',
     '../../shared/interval.ts',
     '../../shared/record/schema-hub.ts',
     './record-bigint.ts',

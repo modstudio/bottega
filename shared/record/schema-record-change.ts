@@ -13,6 +13,12 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../hosted-hub-tables.ts'
 import { RECORD_ACTOR_ROLE, RECORD_OWNER_ROLE, space, user } from './schema.ts'
 
 const xid8 = customType<{ data: string }>({ dataType: () => 'xid8' })
@@ -39,12 +45,12 @@ export const RECORD_CHANGE_EXCLUDED_TABLES = {
 
 export const RECORD_CHANGE_TRIGGER_TABLES = [
   'hub_task',
-  'hub_task_comment',
-  'hub_task_document',
-  'hub_task_status_event',
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
   'hub_send',
   'hub_note',
-  'hub_note_acknowledgement',
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
   'hub_send_recipient',
   'doc',
   'doc_related_subject',

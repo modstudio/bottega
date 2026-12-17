@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { db } from './db.ts'
 import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
@@ -87,8 +88,8 @@ export function applyHostedAcknowledgement(conn: Database, row: HostedAcknowledg
       .query<{ id: string }, [string, string]>(
         `SELECT id FROM hosted_outbox WHERE table_name=? AND row_id=?`,
       )
-      .get('hub_note_acknowledgement', local.record_id)
-    adoptPendingHostedRow(conn, 'hub_note_acknowledgement', local.record_id, row.id)
+      .get(HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE, local.record_id)
+    adoptPendingHostedRow(conn, HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE, local.record_id, row.id)
     conn
       .query(`UPDATE note_acknowledgement SET record_id=? WHERE record_id=?`)
       .run(row.id, local.record_id)

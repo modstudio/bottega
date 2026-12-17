@@ -19,6 +19,13 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../hosted-hub-tables.ts'
 import { MODERATION_HIDE_REASONS } from '../moderation-hide-reason.ts'
 import {
   machine,
@@ -77,7 +84,7 @@ export const hubTask = pgTable.withRLS(
 )
 
 export const hubTaskComment = pgTable.withRLS(
-  'hub_task_comment',
+  HOSTED_COMMENT_TABLE,
   {
     id: identity(),
     spaceId: spaceIdentity(),
@@ -101,12 +108,12 @@ export const hubTaskComment = pgTable.withRLS(
     index('hub_task_comment_unlinked_task_key_idx')
       .on(table.spaceId, table.taskKey)
       .where(sql`${table.taskId} IS NULL`),
-    ...tenantPolicies('hub_task_comment', table.spaceId),
+    ...tenantPolicies(HOSTED_COMMENT_TABLE, table.spaceId),
   ],
 )
 
 export const hubTaskDocument = pgTable.withRLS(
-  'hub_task_document',
+  HOSTED_DOCUMENT_TABLE,
   {
     id: identity(),
     spaceId: spaceIdentity(),
@@ -135,12 +142,12 @@ export const hubTaskDocument = pgTable.withRLS(
       sql`${table.deletedAt} IS NOT NULL OR ${table.number} IS NOT NULL`,
     ),
     check('hub_task_document_role_check', sql`${table.role} IS NULL OR ${table.role} = 'handoff'`),
-    ...tenantPolicies('hub_task_document', table.spaceId),
+    ...tenantPolicies(HOSTED_DOCUMENT_TABLE, table.spaceId),
   ],
 )
 
 export const hubTaskStatusEvent = pgTable.withRLS(
-  'hub_task_status_event',
+  HOSTED_STATUS_EVENT_TABLE,
   {
     id: identity(),
     spaceId: spaceIdentity(),
@@ -168,7 +175,7 @@ export const hubTaskStatusEvent = pgTable.withRLS(
       table.at,
     ),
     index('hub_task_status_event_task_id_idx').on(table.taskId),
-    ...tenantPolicies('hub_task_status_event', table.spaceId),
+    ...tenantPolicies(HOSTED_STATUS_EVENT_TABLE, table.spaceId),
   ],
 )
 
@@ -255,7 +262,7 @@ export const hubAppliedChange = pgTable.withRLS(
 )
 
 export const hubNoteAcknowledgement = pgTable.withRLS(
-  'hub_note_acknowledgement',
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
   {
     id: identity(),
     spaceId: spaceIdentity(),
@@ -272,7 +279,7 @@ export const hubNoteAcknowledgement = pgTable.withRLS(
   (table) => [
     unique('hub_note_ack_space_session_unique').on(table.spaceId, table.noteId, table.sessionId),
     check('hub_note_ack_sightings_check', sql`${table.sightings} > 0`),
-    ...tenantPolicies('hub_note_acknowledgement', table.spaceId),
+    ...tenantPolicies(HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE, table.spaceId),
   ],
 )
 
@@ -533,7 +540,7 @@ export const operatorWaitingEmail = pgTable.withRLS(
 )
 
 export const hubInterval = pgTable.withRLS(
-  'hub_interval',
+  HOSTED_INTERVAL_TABLE,
   {
     id: identity(),
     spaceId: spaceIdentity(),
@@ -559,7 +566,7 @@ export const hubInterval = pgTable.withRLS(
   (table) => [
     unique('hub_interval_natural_key').on(table.spaceId, table.source, table.ref, table.startAt),
     index('hub_interval_task_id_idx').on(table.taskId),
-    ...tenantPolicies('hub_interval', table.spaceId),
+    ...tenantPolicies(HOSTED_INTERVAL_TABLE, table.spaceId),
   ],
 )
 

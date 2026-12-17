@@ -2,6 +2,7 @@
 /** Builds the existing report projection from hosted record rows. */
 
 import type { SQL } from 'bun'
+import { HOSTED_STATUS_EVENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { engagedMs, human } from '../../shared/interval.ts'
 import { hubInterval } from '../../shared/record/schema-hub.ts'
 import { hostedTaskJoin } from './hosted-task-reference.ts'
@@ -174,7 +175,7 @@ export async function hostedGatherReport(
     const completed = rows<{ task_id: string }>(
       await tx`
       SELECT t.id AS task_id FROM hub_task_status_event e
-      JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_status_event', 'e')}
+      JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_STATUS_EVENT_TABLE, 'e')}
       LEFT JOIN project p ON p.id=t.project_id AND p.retired_at IS NULL
       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND e.to_status='done'
         AND e.at >= ${period.from}::timestamptz AND e.at < ${period.to}::timestamptz

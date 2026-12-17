@@ -1,5 +1,6 @@
 import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { HOSTED_DAY_TABLE } from '../../shared/hosted-hub-tables.ts'
 import type { RecordSpaceMembership } from '../../shared/record-space-membership.ts'
 import {
   recordRequestNature,
@@ -21,11 +22,7 @@ import {
   lookupHostedTasks,
   TASK_LOOKUP_KEY_LIMIT,
 } from './hosted-tasks.ts'
-import {
-  HOSTED_DAY_TABLE,
-  PUSHABLE_HUB_CHANGE_TABLES,
-  PUSHABLE_HUB_DELETE_ACCEPTANCE,
-} from './push-contract.ts'
+import { PUSHABLE_HUB_CHANGE_TABLES, PUSHABLE_HUB_DELETE_ACCEPTANCE } from './push-contract.ts'
 
 const TEST_REFUSAL = `${PLATFORM_SLUG} task API refuses real identity and database clients unless stubs are injected in tests`
 

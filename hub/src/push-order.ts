@@ -6,9 +6,8 @@ import {
   HOSTED_NOTE_TABLE,
   HOSTED_STATUS_EVENT_TABLE,
   HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type ParsedHostedPushChange,
-} from './push-contract.ts'
+} from '../../shared/hosted-hub-tables.ts'
+import type { HostedPushChange, ParsedHostedPushChange } from './push-contract.ts'
 
 function taskDepth(
   change: Extract<HostedPushChange, { table: typeof HOSTED_TASK_TABLE; op: 'upsert' }>,

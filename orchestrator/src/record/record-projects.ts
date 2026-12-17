@@ -2,6 +2,13 @@
 /** Owns tenant-bound hosted project reads and writes. Must not know local cache, CLI, or HTTP. */
 
 import type { SQL } from 'bun'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../../shared/hosted-hub-tables.ts'
 import { maskHostedTableWrite } from '../../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
@@ -76,14 +83,14 @@ async function renameHostedDocSubjects(
 
 const HUB_PROJECT_NAME_TABLES = [
   'hub_task',
-  'hub_task_comment',
-  'hub_task_document',
-  'hub_task_status_event',
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
   'hub_note',
-  'hub_note_acknowledgement',
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
   'hub_report_subscription',
   'hub_report_subscription_project',
-  'hub_interval',
+  HOSTED_INTERVAL_TABLE,
 ] as const
 
 async function renameHostedHubProjectNames(

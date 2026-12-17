@@ -1,7 +1,12 @@
 import type { Database } from 'bun:sqlite'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from './hosted-delete.ts'
 import { mergeNoteAnchors } from './note-anchor-merge.ts'
-import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE, HOSTED_NOTE_TABLE } from './push-contract.ts'
 
 export const HOSTED_MACHINE_TABLES = {
   hub_task: 'task',
@@ -160,8 +165,8 @@ export function reconcilePulledRow(
     quarantinePendingUpsert(conn, input.table, input.id, before, at)
     if (input.table === 'hub_task') {
       for (const [table, machine] of [
-        ['hub_task_comment', 'task_comment'],
-        ['hub_task_document', 'task_document'],
+        [HOSTED_COMMENT_TABLE, 'task_comment'],
+        [HOSTED_DOCUMENT_TABLE, 'task_document'],
       ] as const) {
         for (const child of conn
           .query<Record<string, unknown> & { record_id: string }, [string]>(

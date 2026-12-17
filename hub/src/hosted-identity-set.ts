@@ -1,11 +1,4 @@
 import type { SQL } from 'bun'
-import { bindTenant } from '../../shared/record/tenant.ts'
-import type { TaskIdentity } from './hosted-tenant.ts'
-import {
-  HUB_IDENTITY_SET_PAGE_SIZE,
-  type IdentitySetPage,
-  type IdentitySetRequest,
-} from './identity-set-contract.ts'
 import {
   HOSTED_COMMENT_TABLE,
   HOSTED_DAY_TABLE,
@@ -15,8 +8,15 @@ import {
   HOSTED_NOTE_TABLE,
   HOSTED_STATUS_EVENT_TABLE,
   HOSTED_TASK_TABLE,
-  type PushableHubChangeTable,
-} from './push-contract.ts'
+} from '../../shared/hosted-hub-tables.ts'
+import { bindTenant } from '../../shared/record/tenant.ts'
+import type { TaskIdentity } from './hosted-tenant.ts'
+import {
+  HUB_IDENTITY_SET_PAGE_SIZE,
+  type IdentitySetPage,
+  type IdentitySetRequest,
+} from './identity-set-contract.ts'
+import type { PushableHubChangeTable } from './push-contract.ts'
 
 function hasSoftDelete(table: PushableHubChangeTable): boolean {
   switch (table) {

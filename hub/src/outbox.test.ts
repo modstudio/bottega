@@ -3,6 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { STATE_HOME_ENV } from '../../shared/state-directory.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
@@ -20,15 +27,7 @@ import {
   showHostedOutboxEntry,
 } from './outbox.ts'
 import { listOutboxTrace } from './outbox-trace.ts'
-import {
-  HOSTED_COMMENT_TABLE,
-  HOSTED_DOCUMENT_TABLE,
-  HOSTED_INTERVAL_TABLE,
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type HostedPushOutcome,
-} from './push-contract.ts'
+import type { HostedPushChange, HostedPushOutcome } from './push-contract.ts'
 import type { HostedTaskIdentity } from './task-client.ts'
 
 const project = {
