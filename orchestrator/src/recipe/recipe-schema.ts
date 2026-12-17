@@ -266,6 +266,17 @@ export type RecipeInput = z.infer<typeof recipeShape>
 export type CommandArgument = z.infer<typeof worktreeCreateArgSchema>
 export type PhasedCommand = z.infer<typeof commandSchema>
 export type PhasedStep = z.infer<typeof stepSchema>
+type RecipePhase = 'prepare' | 'provision' | 'teardown'
+export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
+  provision?: Array<
+    NonNullable<RecipeInput['provision']>[number] & {
+      backend?: string
+      recipePhase?: 'prepare'
+    }
+  >
+  create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>
+  destroy?: Array<NonNullable<RecipeInput['destroy']>[number] & { recipePhase?: RecipePhase }>
+}
 type StepInput = z.infer<typeof stepSchema>
 type SharedInput = z.infer<typeof sharedSchema>
 
@@ -721,9 +732,7 @@ const validatedRecipeSchema = recipeShape.superRefine((recipe, context) => {
   validateShared(recipe, context)
 })
 
-export function normalizeRecipe(recipe: RecipeInput): RecipeInput
-export function normalizeRecipe(recipe: TrackedRecipe): TrackedRecipe
-export function normalizeRecipe(recipe: RecipeInput | TrackedRecipe) {
+export function normalizeRecipe(recipe: TrackedRecipe): TrackedRecipe {
   return {
     ...recipe,
     ...(recipe.compose === undefined
@@ -837,18 +846,18 @@ const version2RecipeShape = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend(
   provision: z.unknown().optional(),
 })
 
-export type PhasedRecipeInput = z.infer<typeof version2RecipeShape>
+type PhasedRecipeDeclaration = z.infer<typeof version2RecipeShape>
 
 type PhasedRecipeValidationIssue = { path: PropertyKey[]; message: string }
 
-function commandKeyIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+function commandKeyIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
   return VERSION_1_COMMAND_KEYS.filter((key) => recipe[key] !== undefined).map((key) => ({
     path: [key],
     message: `version-2 recipe: ${key} is not allowed beside phases; declare it in a phase`,
   }))
 }
 
-function databaseIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+function databaseIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
   const allocated = new Set(Object.keys(recipe.allocate?.databases ?? {}))
   return Object.keys(recipe.phases?.prepare?.databases ?? {})
     .filter((key) => !allocated.has(key))
@@ -858,7 +867,7 @@ function databaseIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[
     }))
 }
 
-function stepIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+function stepIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
   const provision = (recipe.phases?.provision?.steps ?? []).flatMap((step, index) =>
     step.undo
       ? []
@@ -882,7 +891,7 @@ function stepIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
   return [...provision, ...teardown]
 }
 
-function serviceIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+function serviceIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
   const ports = new Set(recipe.allocate?.ports ?? [])
   const names = new Set<string>()
   const issues: PhasedRecipeValidationIssue[] = []
@@ -912,7 +921,9 @@ function serviceIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[]
   return issues
 }
 
-function phasedRecipeValidationIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+function phasedRecipeValidationIssues(
+  recipe: PhasedRecipeDeclaration,
+): PhasedRecipeValidationIssue[] {
   return [
     ...commandKeyIssues(recipe),
     ...databaseIssues(recipe),
@@ -921,11 +932,27 @@ function phasedRecipeValidationIssues(recipe: PhasedRecipeInput): PhasedRecipeVa
   ]
 }
 
-const validatedVersion2RecipeSchema = version2RecipeShape.superRefine((recipe, context) => {
-  for (const issue of phasedRecipeValidationIssues(recipe)) {
-    context.addIssue({ code: 'custom', ...issue })
-  }
-})
+const validatedVersion2RecipeSchema = version2RecipeShape
+  .superRefine((recipe, context) => {
+    for (const issue of phasedRecipeValidationIssues(recipe)) {
+      context.addIssue({ code: 'custom', ...issue })
+    }
+  })
+  .transform(
+    ({
+      pre: _pre,
+      create: _create,
+      refresh: _refresh,
+      seeds: _seeds,
+      serve: _serve,
+      destroy: _destroy,
+      verifyDown: _verifyDown,
+      provision: _provision,
+      ...recipe
+    }) => recipe,
+  )
+
+export type PhasedRecipeInput = z.infer<typeof validatedVersion2RecipeSchema>
 
 const version2RecipeJsonSchema = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
   stack: z.enum(['bun', 'php-docker']).optional(),
@@ -977,19 +1004,6 @@ function validateCwd(
       message: `cwd rule: ${commandName} cwd for step "${stepName}" must be relative to the tree root and contain no .. segment`,
     })
   }
-}
-
-type NormalizedRecipe = z.infer<typeof recipeSchema>
-type RecipePhase = 'prepare' | 'provision' | 'teardown'
-export type TrackedRecipe = Omit<NormalizedRecipe, 'provision' | 'create' | 'destroy'> & {
-  provision?: Array<
-    NonNullable<NormalizedRecipe['provision']>[number] & {
-      backend?: string
-      recipePhase?: 'prepare'
-    }
-  >
-  create: Array<NormalizedRecipe['create'][number] & { recipePhase?: RecipePhase }>
-  destroy?: Array<NonNullable<NormalizedRecipe['destroy']>[number] & { recipePhase?: RecipePhase }>
 }
 
 /** Fill the validated hook-only branch template. */
