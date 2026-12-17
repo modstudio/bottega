@@ -18,10 +18,10 @@ import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-argumen
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { insertWorkflowCursor, type ListWorkflowNotesPort } from './workflow-cursor-compose.ts'
 import {
+  boundChangeTreeLine,
   foreignCursorOwnerNotice,
   formatCursorOpened,
   formatCursorResumed,
-  workflowChangeShowCommand,
 } from './workflow-cursor-format.ts'
 import { closeOpenWorkflowQuestion } from './workflow-cursor-mutation.ts'
 import { refuseInvalidServe } from './workflow-cursor-result.ts'
@@ -146,7 +146,7 @@ async function prepareStepServe(
           new Set(
             showResolvedWorkflow(
               slug,
-              input.selection.version,
+              'version' in input.selection ? input.selection.version : undefined,
               project,
               database,
             ).definition.arguments.map(({ name }) => name),
@@ -239,12 +239,6 @@ async function refreshStepServe(
   return prepared
 }
 
-function boundChangeTreeLine(expanded: ExpandedCursorArguments): string {
-  return expanded.missingTree
-    ? `\nbound change ${expanded.boundChange} has no tree resource; run ${workflowChangeShowCommand(expanded.args.key ?? '<task-key>')}`
-    : ''
-}
-
 function refuseMissingWorkflowArguments(
   composition: ReturnType<typeof composeWorkflow>,
   expanded: ExpandedCursorArguments = {
@@ -255,7 +249,7 @@ function refuseMissingWorkflowArguments(
 ): void {
   if (composition.needs.arguments)
     throw new Error(
-      `missing required arguments: ${composition.needs.arguments.map(({ name }) => name).join(', ')}${boundChangeTreeLine(expanded)}`,
+      `missing required arguments: ${composition.needs.arguments.map(({ name }) => name).join(', ')}${boundChangeTreeLine(expanded, expanded.args.key)}`,
     )
 }
 

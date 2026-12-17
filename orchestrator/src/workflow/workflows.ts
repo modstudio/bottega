@@ -27,7 +27,7 @@ import { missingWorkflowArguments, refuseUnknownWorkflowArgument } from './workf
 import { assertAutonomyCoverage } from './workflow-autonomy-coverage.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
-import { workflowChangeShowCommand } from './workflow-cursor-format.ts'
+import { boundChangeTreeLine } from './workflow-cursor-format.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import {
@@ -41,6 +41,7 @@ import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import { checkWorkflowRendering, renderCheckRefusal } from './workflow-render-check.ts'
 import { workflowPromotionReport } from './workflow-shared-promotion.ts'
 import { promoteSharedWorkflow } from './workflow-shared-promotion-store.ts'
+import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import type { WorkflowModeStepList } from './workflow-step-reference.ts'
 import {
   type ExpandedMode,
@@ -935,15 +936,12 @@ export function getWorkflowStep(
   if (selection.mode && !selectedMode)
     throw new Error(`workflow "${slug}" has no mode "${selection.mode}"`)
   if (!referenced || !step) throw new Error(`workflow "${slug}" has no step "${stepSlug}"`)
-  const missing = missingWorkflowArguments(
+  refuseMissingWorkflowStepArguments(
     definition,
     selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
     args,
+    boundChangeTreeLine(cursorBinding, args.key),
   )
-  if (missing.length)
-    throw new Error(
-      `missing required arguments: ${missing.map(({ name }) => name).join(', ')}${cursorBinding?.missingTree ? `\nbound change ${cursorBinding.boundChange} has no tree resource; run ${workflowChangeShowCommand(args.key ?? '<task-key>')}` : ''}`,
-    )
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
   const effectiveAutonomy =

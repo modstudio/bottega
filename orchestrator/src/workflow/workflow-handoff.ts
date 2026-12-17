@@ -34,6 +34,7 @@ import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-curs
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import {
+  expandChangeBoundArguments,
   expandedCursorArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
@@ -49,7 +50,7 @@ import {
   taskClaimFollowWarning,
   taskClaimReleaseWarning,
 } from './workflow-task-claim.ts'
-import { composeWorkflow, showResolvedWorkflow } from './workflows.ts'
+import { composeWorkflow } from './workflows.ts'
 
 type HandoffInput = {
   row: SelectableCursorRow
@@ -132,14 +133,19 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
   const targetArgs = handoffTargetArguments(row, input.args, d)
+  const preliminary = composeWorkflow(
+    input.workflow,
+    row.project,
+    input.mode,
+    expandChangeBoundArguments(targetArgs, { branch: null, worktree: null }, new Set()),
+    d,
+    {},
+    input.live.resolution,
+  )
   const expanded = await expandedCursorArguments(
     targetArgs,
     row.project,
-    new Set(
-      showResolvedWorkflow(input.workflow, undefined, row.project, d).definition.arguments.map(
-        ({ name }) => name,
-      ),
-    ),
+    new Set(preliminary.declaredArguments.map(({ name }) => name)),
     d,
     input.resolveChange,
   )

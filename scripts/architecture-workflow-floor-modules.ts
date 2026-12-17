@@ -14,6 +14,10 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 
 export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-arguments.ts', ['./workflow-definition.ts']),
+  module('orchestrator/src/workflow/workflow-step-arguments.ts', [
+    './workflow-arguments.ts',
+    './workflow-definition.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-cursor-transition.ts', [
     '../record/record-task-flow-contract.ts',
     './workflow-definition.ts',

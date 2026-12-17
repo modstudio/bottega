@@ -10,6 +10,15 @@ export const workflowCursorListCommand = `${PLATFORM_SLUG} workflow cursors`
 export const workflowChangeShowCommand = (key: string): string =>
   `${PLATFORM_SLUG} change show ${key}`
 
+export function boundChangeTreeLine(
+  binding: { boundChange: string | null; missingTree: boolean } | undefined,
+  key: string | undefined,
+): string {
+  return binding?.missingTree
+    ? `\nbound change ${binding.boundChange} has no tree resource; run ${workflowChangeShowCommand(key ?? '<task-key>')}`
+    : ''
+}
+
 export const workflowCursorNumberOption = (cursor: number | '<n>'): string => ` --cursor ${cursor}`
 
 export function unresolvedHubTaskKeyRefusal(key: string): string {

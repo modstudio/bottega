@@ -126,7 +126,7 @@ test('a change-bound cursor renders compose, step, next, and cursors from its tr
   expect(
     (
       await nextWorkflowStep(
-        rebound,
+        await selectWorkflowCursorByHandle(identity, composed.cursor!.id, context.session, d),
         'fixture',
         { key: 'DEV-2925' },
         'step complete',
@@ -230,7 +230,7 @@ test('an unresolvable bound change reports missing handles and the change remedy
       async () => null,
     ),
   ).rejects.toThrow(
-    'missing required arguments: branch, worktree\nbound change change-2925 has no tree resource; run bottega change show DEV-2925',
+    `missing required arguments: branch, worktree\nbound change change-2925 has no tree resource; run ${PLATFORM_SLUG} change show DEV-2925`,
   )
 })
 
