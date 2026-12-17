@@ -6,7 +6,12 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { workflowKeyOf as keyOf } from './workflow-cursor-arguments.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
-import { cursorName, shellWord, workflowCursorReference } from './workflow-cursor-format.ts'
+import {
+  cursorName,
+  shellWord,
+  userSuppliedWorkflowArguments,
+  workflowCursorReference,
+} from './workflow-cursor-format.ts'
 import {
   type CursorTrailEntry,
   completedWorkflowSummary,
@@ -96,7 +101,9 @@ function persistedAdvanceRenderFailure(input: {
   error: unknown
 }): Error {
   const { row, closed, active, error } = input
-  const carriedArgs = Object.entries(JSON.parse(row.args) as Record<string, string>)
+  const carriedArgs = Object.entries(
+    userSuppliedWorkflowArguments(JSON.parse(row.args) as Record<string, string>),
+  )
     .map(([name, value]) => ` --arg ${shellWord(`${name}=${value}`)}`)
     .join('')
   const fetch =
@@ -144,7 +151,9 @@ function renderWorkflowCursorRemedy(
   > & { ordinal: number },
   active: { n: number; slug: string },
 ): string {
-  const args = Object.entries(JSON.parse(row.args) as Record<string, string>)
+  const args = Object.entries(
+    userSuppliedWorkflowArguments(JSON.parse(row.args) as Record<string, string>),
+  )
     .map(([name, value]) => ` --arg ${shellWord(`${name}=${value}`)}`)
     .join('')
   return (
@@ -185,7 +194,7 @@ export async function renderWorkflowAdvanceResult(input: {
         slug,
         project,
         next.slug,
-        JSON.parse(row.args),
+        composition.arguments,
         d,
         {
           mode,
@@ -195,6 +204,7 @@ export async function renderWorkflowAdvanceResult(input: {
           catalogueVersionRecordId: row.catalogue_version_record_id,
         },
         cursorAutonomy(row, live),
+        composition.cursorBinding,
       ),
       row.record_id,
       d,

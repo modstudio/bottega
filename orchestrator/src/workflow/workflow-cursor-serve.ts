@@ -16,8 +16,13 @@ import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose
 import { selectWorkflowCursorForKeyAdoption } from './workflow-cursor-adoption.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import {
+  type ExpandedCursorArguments,
+  expandedCursorArguments,
+} from './workflow-cursor-change-arguments.ts'
 import { insertWorkflowCursor, type ListWorkflowNotesPort } from './workflow-cursor-compose.ts'
 import {
+  boundChangeTreeLine,
   foreignCursorOwnerNotice,
   formatCursorOpened,
   formatCursorResumed,
@@ -41,6 +46,8 @@ import {
   stepPass,
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
@@ -49,25 +56,64 @@ import { composeWorkflow, getWorkflowStep } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
 
-export function cursorComposition(
+export async function cursorComposition(
   row: SelectableCursorRow,
   database: Database,
   live?: LiveCursorAutonomy,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
+  const selection = {
+    version: row.workflow_version,
+    versionRecordId: row.workflow_version_record_id,
+    catalogueVersion: row.catalogue_version,
+    catalogueVersionRecordId: row.catalogue_version_record_id,
+  }
+  const stored = JSON.parse(row.args) as Record<string, string>
+  const autonomy = cursorAutonomy(row, live)
+  const expanded = await expandedCursorArguments({
+    stored,
+    workflow: row.workflow_slug,
+    project: row.project,
+    mode: row.mode_slug,
+    database,
+    selection,
+    autonomy,
+    resolveChange,
+  })
   return composeWorkflow(
     row.workflow_slug,
     row.project,
     row.mode_slug,
-    JSON.parse(row.args) as Record<string, string>,
+    expanded.args,
     database,
-    {
-      version: row.workflow_version,
-      versionRecordId: row.workflow_version_record_id,
-      catalogueVersion: row.catalogue_version,
-      catalogueVersionRecordId: row.catalogue_version_record_id,
-    },
-    cursorAutonomy(row, live),
+    selection,
+    autonomy,
+    expanded,
   )
+}
+
+async function expandedCompositionInput(
+  input: ReturnType<typeof decideCursorCompositionInput>,
+  row: CursorRow | null,
+  slug: string,
+  project: string,
+  mode: string,
+  database: Database,
+  live: LiveCursorAutonomy | undefined,
+  resolveChange: WorkflowChangeTreeResolver | undefined,
+): Promise<ExpandedCursorArguments> {
+  if (!(row && input.startDecision === 'reuse'))
+    return { args: input.effectiveArgs, boundChange: null, treeState: 'resolved' }
+  return expandedCursorArguments({
+    stored: input.effectiveArgs,
+    workflow: slug,
+    project,
+    mode,
+    database,
+    selection: input.selection,
+    autonomy: cursorAutonomy(row, live),
+    resolveChange,
+  })
 }
 
 async function prepareStepServe(
@@ -81,6 +127,7 @@ async function prepareStepServe(
   autonomy: AutonomyResolution | undefined,
   cursor: number | undefined,
   live?: LiveCursorAutonomy,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
   const handled =
     cursor === undefined
@@ -88,7 +135,7 @@ async function prepareStepServe(
       : await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
   const preliminary =
     handled && decideCursorStart(handled.state) === 'reuse'
-      ? cursorComposition(handled, database, live)
+      ? await cursorComposition(handled, database, live, resolveChange)
       : composeWorkflow(slug, project, mode, args, database, { mode }, autonomy)
   const preliminaryStepSlug = resolveWorkflowStepReference(stepSlug, [
     { mode, steps: preliminary.steps.map((step) => step.slug) },
@@ -115,14 +162,25 @@ async function prepareStepServe(
       ? { ...row, args: resolvedArguments.encoded, closed: resolvedArguments.closed }
       : row
   const input = decideCursorCompositionInput(compositionRow, args, mode)
+  const expanded = await expandedCompositionInput(
+    input,
+    row,
+    slug,
+    project,
+    mode,
+    database,
+    live,
+    resolveChange,
+  )
   const composition = composeWorkflow(
     slug,
     project,
     mode,
-    input.effectiveArgs,
+    expanded.args,
     database,
     input.selection,
     row && input.startDecision === 'reuse' ? cursorAutonomy(row, live) : autonomy,
+    expanded,
   )
   const resolvedStepSlug = resolveWorkflowStepReference(stepSlug, [
     { mode, steps: composition.steps.map((step) => step.slug) },
@@ -130,7 +188,16 @@ async function prepareStepServe(
   const index = composition.steps.findIndex((step) => step.slug === resolvedStepSlug)
   if (index < 0) throw new Error(`workflow "${slug}" has no step "${resolvedStepSlug}"`)
   const requested = composition.steps[index]!
-  return { row, opensCursor, composition, requested, index, input, resolvedArguments }
+  return {
+    row,
+    opensCursor,
+    composition,
+    requested,
+    index,
+    input: { ...input, effectiveArgs: expanded.args },
+    expanded,
+    resolvedArguments,
+  }
 }
 
 async function refreshStepServe(
@@ -146,6 +213,7 @@ async function refreshStepServe(
   live: LiveCursorAutonomy | undefined,
   commitCount: CommitCountPort,
   listNotes?: ListWorkflowNotesPort,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
   let prepared = await prepareStepServe(
     slug,
@@ -158,9 +226,13 @@ async function refreshStepServe(
     autonomy,
     cursor,
     live,
+    resolveChange,
   )
   if (prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire') {
-    refuseMissingWorkflowArguments(prepared.composition)
+    refuseMissingWorkflowStepArguments(
+      prepared.composition.needs.arguments ?? [],
+      boundChangeTreeLine(prepared.expanded, prepared.expanded.args.key),
+    )
     await insertWorkflowCursor(
       prepared.composition,
       context,
@@ -182,16 +254,10 @@ async function refreshStepServe(
       autonomy,
       cursor,
       live,
+      resolveChange,
     )
   }
   return prepared
-}
-
-function refuseMissingWorkflowArguments(composition: ReturnType<typeof composeWorkflow>): void {
-  if (composition.needs.arguments)
-    throw new Error(
-      `missing required arguments: ${composition.needs.arguments.map(({ name }) => name).join(', ')}`,
-    )
 }
 
 const openWorkflowCursor = (
@@ -378,6 +444,7 @@ async function servedWorkflowStep(
       database,
       prepared.input.selection,
       cursorAutonomy(row, live),
+      prepared.expanded,
     ),
     row.record_id,
     database,
@@ -398,6 +465,7 @@ async function serveWorkflowStepWithCursor(
   live?: LiveCursorAutonomy,
   commitCount: CommitCountPort = readCommitsPastLanding,
   listNotes?: ListWorkflowNotesPort,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
   await readThroughWorkflowCursorContext(project, context, database)
   await linkResolvedWorkflowTask(project, context, database)
@@ -422,6 +490,7 @@ async function serveWorkflowStepWithCursor(
     autonomy,
     preparedCursor,
     live,
+    resolveChange,
   )
   if (!(prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire'))
     serveDecision(prepared, slug, mode, args)
@@ -438,12 +507,16 @@ async function serveWorkflowStepWithCursor(
     live,
     commitCount,
     listNotes,
+    resolveChange,
   )
   let { row } = prepared
-  const { opensCursor, composition, requested, index, resolvedArguments } = prepared
+  const { opensCursor, composition, requested, index, resolvedArguments, expanded } = prepared
   const decision = serveDecision(prepared, slug, mode, args)
   if (!row) {
-    refuseMissingWorkflowArguments(composition)
+    refuseMissingWorkflowStepArguments(
+      composition.needs.arguments ?? [],
+      boundChangeTreeLine(expanded, expanded.args.key),
+    )
     row = await openWorkflowCursor(composition, context, database, autonomy, commitCount, listNotes)
   }
   await applyServeTransition(row, decision, context, database, resolvedArguments)
@@ -481,6 +554,7 @@ export async function getWorkflowStepWithCursor(
   cursor?: number,
   commitCount: CommitCountPort = readCommitsPastLanding,
   listNotes?: ListWorkflowNotesPort,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
   return serveWorkflowStepWithCursor(
     slug,
@@ -495,5 +569,6 @@ export async function getWorkflowStepWithCursor(
     live,
     commitCount,
     listNotes,
+    resolveChange,
   )
 }

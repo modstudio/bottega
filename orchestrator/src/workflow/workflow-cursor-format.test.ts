@@ -56,7 +56,11 @@ describe('workflow cursor line', () => {
           workflow_key: 'DEV-2370',
           project: 'fixture',
           mode_slug: 'default',
-          args: JSON.stringify({ key: 'DEV-2370', worktree: '/tmp/work tree' }),
+          args: JSON.stringify({
+            key: 'DEV-2370',
+            change: 'change-2370',
+            worktree: '/tmp/work tree',
+          }),
         },
         'reader-session',
       ),

@@ -17,6 +17,7 @@ import {
 } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
@@ -63,6 +64,18 @@ const repinExpected = (row: SelectableCursorRow): TaskFlowIntentInput<'repin'>['
   noOpenWorkflowQuestion: true,
 })
 
+async function currentCursorArguments(row: SelectableCursorRow, d: Database) {
+  const stored = JSON.parse(row.args) as Record<string, string>
+  return expandedCursorArguments({
+    stored,
+    workflow: row.workflow_slug,
+    project: row.project,
+    mode: row.mode_slug,
+    database: d,
+    autonomy: cursorAutonomy(row),
+  })
+}
+
 export async function repinWorkflowCursor(input: {
   row: SelectableCursorRow
   reason: string
@@ -72,15 +85,17 @@ export async function repinWorkflowCursor(input: {
   const reason = input.reason.trim()
   if (!reason) throw new Error('repin reason is required; pass --reason "<why>"')
   const d = input.database ?? db()
-  const oldComposition = cursorComposition(input.row, d)
+  const oldComposition = await cursorComposition(input.row, d)
+  const expanded = await currentCursorArguments(input.row, d)
   const nextComposition = composeWorkflow(
     input.row.workflow_slug,
     input.row.project,
     input.row.mode_slug,
-    JSON.parse(input.row.args) as Record<string, string>,
+    expanded.args,
     d,
     {},
     cursorAutonomy(input.row),
+    expanded,
   )
   const trail = JSON.parse(input.row.closed) as CursorTrailEntry[]
   const closedSteps = closedStepsFromTrail(input.row.closed)

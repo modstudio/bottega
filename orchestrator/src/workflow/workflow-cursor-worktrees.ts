@@ -51,7 +51,7 @@ export function workflowCursorBranchAndWorktree(args: string): {
   }
 }
 
-type ChangeTreeHandles = { branch: string | null; worktree: string | null }
+export type ChangeTreeHandles = { branch: string | null; worktree: string | null }
 export type WorkflowChangeTreeResolver = (
   project: string,
   changeId: string,

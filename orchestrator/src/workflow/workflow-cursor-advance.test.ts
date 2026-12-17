@@ -9,6 +9,7 @@ import {
   setStepCatalogueLocal,
 } from './step-catalogue.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
+import { bindCursorArguments } from './workflow-cursor-binding.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { selectAndNextWorkflowStep as nextWorkflowStep } from './workflow-cursor-test.fixture.ts'
 import { seedWorkflows } from './workflow-seeds.ts'
@@ -370,6 +371,7 @@ async function closeStep(
   ruling?: number,
   extra: { review?: string } = {},
   callArgs: Record<string, string> = args,
+  resolveChange?: () => Promise<{ branch: string | null; worktree: string | null } | null>,
 ): Promise<string> {
   const probe = d
     .query<{ number: number }, [string]>(
@@ -394,6 +396,8 @@ async function closeStep(
     undefined,
     undefined,
     outcome,
+    undefined,
+    resolveChange,
   )
 }
 
@@ -502,8 +506,8 @@ describe('ruling outcomes and bounded re-entry', () => {
         description: 'Exercises a render failure after a persisted close.',
         arguments: [
           { name: 'key', required: true, description: 'Task key.' },
-          { name: 'branch', required: false, description: 'Branch name.' },
-          { name: 'worktree', required: false, description: 'Worktree path.' },
+          { name: 'branch', required: true, description: 'Branch name.' },
+          { name: 'worktree', required: true, description: 'Worktree path.' },
         ],
         modes: [
           {
@@ -519,14 +523,23 @@ describe('ruling outcomes and bounded re-entry', () => {
       d,
     )
     promoteWorkflowLocal('render-failure-after-close', workflow.n, 'publish', 'test', d)
-    await open(d, 'render-failure-after-close', { ...args, branch: 'work' })
+    await open(d, 'render-failure-after-close', {
+      ...args,
+      branch: 'work',
+      worktree: '/trees/work',
+    })
+    const cursor = d
+      .query<{ record_id: string }, []>('SELECT record_id FROM workflow_cursor')
+      .get()!
+    await bindCursorArguments({ cursorRecordId: cursor.record_id, change: 'change-1422' }, d)
 
     await expect(
-      closeStep(d, 'render-failure-after-close', undefined, undefined, {}, args),
+      closeStep(d, 'render-failure-after-close', undefined, undefined, {}, args, async () => null),
     ).rejects.toThrow(
       'Step 1 repro-first closed. Step 2 repro-second is now active.\n' +
-        'unresolved workflow placeholder "worktree"; pass --arg worktree=<value> on this step or next call\n' +
-        `Fetch the now-active step with: ${PLATFORM_SLUG} workflow step render-failure-after-close repro-second --mode default --cursor 1 --project fixture --arg key=DEV-1422 --arg branch=work`,
+        'missing required arguments: branch, worktree\n' +
+        `bound change change-1422 has no tree resource; read its recorded remedy with ${PLATFORM_SLUG} change show DEV-1422\n` +
+        `Fetch the now-active step with: ${PLATFORM_SLUG} workflow step render-failure-after-close repro-second --mode default --cursor 1 --project fixture --arg key=DEV-1422`,
     )
     expect(d.query('SELECT ordinal,step_slug FROM workflow_cursor').get()).toEqual({
       ordinal: 1,

@@ -23,7 +23,11 @@ import {
 } from '../release/ship-to-reach.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
-import { workflowCursorResetRemedy } from './workflow-cursor-format.ts'
+import {
+  boundChangeTreeRemedy,
+  type CursorChangeBinding,
+  workflowCursorResetRemedy,
+} from './workflow-cursor-format.ts'
 
 export type WorkflowFactProject = Pick<Project, 'name' | 'stack' | 'settings'>
 
@@ -120,11 +124,15 @@ function mergedChangeFor(
   branch: string | undefined,
   needed: boolean,
   sources: MergedChangeSources,
+  cursorBinding?: CursorChangeBinding,
+  taskKey?: string,
 ): { changedPaths: readonly string[] } | undefined {
   if (!needed) return undefined
   if (!branch)
     throw new Error(
-      'cannot establish the merged change: this step needs the branch argument; cleared by: passing --arg branch=<branch> to the workflow',
+      cursorBinding?.boundChange
+        ? `cannot establish the merged change: ${boundChangeTreeRemedy(cursorBinding, taskKey)}`
+        : 'cannot establish the merged change: this step needs the branch argument; cleared by: passing --arg branch=<branch> to the workflow',
     )
   const mergeCommit = sources.landing(project, branch)
   if (!mergeCommit)
@@ -152,6 +160,7 @@ function shipToFact(
   autonomy: WorkflowAutonomyResolution,
   projectFacts: Record<string, unknown>,
   sources: MergedChangeSources,
+  cursorBinding?: CursorChangeBinding,
 ) {
   if (!needs.includes('ship-to')) return {}
   if (!autonomy.shipTo) {
@@ -172,7 +181,14 @@ function shipToFact(
   if (!initialDecision.allowed) throw new Error(initialDecision.refusal)
   const changeGatedReach = shipToReachNeedsMergedChange(reachableRungs, initialDecision.reach)
   const needsMergedChange = needs.includes('merged-change') && changeGatedReach
-  const merge = mergedChangeFor(project, args.branch, needsMergedChange, sources)
+  const merge = mergedChangeFor(
+    project,
+    args.branch,
+    needsMergedChange,
+    sources,
+    cursorBinding,
+    args.key,
+  )
   const decision = decideShipToReach(autonomy.shipTo.value, reachableRungs, args.depth, merge)
   if (!decision.allowed) throw new Error(decision.refusal)
   const tracker = needsCloseState ? (projectFacts.tracker as CloseTrackerFact) : undefined
@@ -207,6 +223,7 @@ export function resolveWorkflowProjectFacts(
   autonomy: WorkflowAutonomyResolution,
   extras: readonly InjectionSource[],
   sources: MergedChangeSources,
+  cursorBinding?: CursorChangeBinding,
 ) {
   const { resolved, facts: projectFacts } = resolveDeclaredFacts(
     project,
@@ -220,7 +237,16 @@ export function resolveWorkflowProjectFacts(
       ...projectFacts,
       ...beforePullRequestFact(project, needs),
       ...referenceFact(project, needs),
-      ...shipToFact(project, needs, needsCloseState, args, autonomy, projectFacts, sources),
+      ...shipToFact(
+        project,
+        needs,
+        needsCloseState,
+        args,
+        autonomy,
+        projectFacts,
+        sources,
+        cursorBinding,
+      ),
     },
   }
 }

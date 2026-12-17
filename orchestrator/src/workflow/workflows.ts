@@ -27,6 +27,7 @@ import { missingWorkflowArguments, refuseUnknownWorkflowArgument } from './workf
 import { assertAutonomyCoverage } from './workflow-autonomy-coverage.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
+import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import {
@@ -40,9 +41,9 @@ import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import { checkWorkflowRendering, renderCheckRefusal } from './workflow-render-check.ts'
 import { workflowPromotionReport } from './workflow-shared-promotion.ts'
 import { promoteSharedWorkflow } from './workflow-shared-promotion-store.ts'
-import type { WorkflowModeStepList } from './workflow-step-reference.ts'
+import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
+import { type WorkflowModeStepList, workflowModesForStep } from './workflow-step-reference.ts'
 import {
-  type ExpandedMode,
   expandWorkflowModeSteps,
   expandWorkflowSteps,
   inspectWorkflowSteps,
@@ -787,6 +788,16 @@ export function workflowModeStepLists(
   }))
 }
 
+function collectMissingWorkflowArguments(
+  needs: WorkflowNeeds,
+  definition: WorkflowDefinition,
+  mode: WorkflowMode | undefined,
+  args: Record<string, string>,
+): void {
+  const missing = missingWorkflowArguments(definition, mode ? [mode] : [], args)
+  if (missing.length) needs.arguments = missing
+}
+
 export function composeWorkflow(
   slug: string,
   projectName: string,
@@ -795,6 +806,7 @@ export function composeWorkflow(
   d: Database = db(),
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
+  cursorBinding?: CursorChangeBinding,
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -812,8 +824,7 @@ export function composeWorkflow(
     ? catalogueReferenceRefusal(slug, definition, catalogue.definition, mode.slug)
     : null
   if (refusal) throw new Error(refusal)
-  const missing = missingWorkflowArguments(definition, mode ? [mode] : [], args)
-  if (missing.length) needs.arguments = missing
+  collectMissingWorkflowArguments(needs, definition, mode, args)
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
   const selectedEntries = mode
@@ -839,6 +850,7 @@ export function composeWorkflow(
     effectiveAutonomy,
     workflowCompositionFactExtras,
     mergedChangeSources(d),
+    cursorBinding,
   )
   const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
   return {
@@ -877,33 +889,9 @@ export function composeWorkflow(
     },
     facts,
     needs,
+    cursorBinding,
     rulings: effectiveAutonomy.rulings,
     ...autonomyNoticeOutput(autonomy, projectName),
-  }
-}
-
-function workflowModesForStep(
-  definition: WorkflowDefinition,
-  sequences: StepCatalogueDefinition['sequences'],
-  selectedModeSlug: string | undefined,
-  stepSlug: string,
-) {
-  const expandedModes: ExpandedMode[] = definition.modes.map((mode) => ({
-    mode,
-    steps: expandWorkflowModeSteps(mode.steps, sequences ?? []),
-  }))
-  const selectedMode = selectedModeSlug
-    ? expandedModes.find(({ mode }) => mode.slug === selectedModeSlug)
-    : undefined
-  const containingModes = expandedModes.filter(({ steps }) =>
-    steps.some((step) => step.slug === stepSlug),
-  )
-  return {
-    selectedMode,
-    containingModes,
-    referenced: selectedMode
-      ? selectedMode.steps.some((step) => step.slug === stepSlug)
-      : containingModes.length > 0,
   }
 }
 
@@ -915,6 +903,7 @@ export function getWorkflowStep(
   d: Database = db(),
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
+  cursorBinding?: CursorChangeBinding,
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -933,13 +922,14 @@ export function getWorkflowStep(
   if (selection.mode && !selectedMode)
     throw new Error(`workflow "${slug}" has no mode "${selection.mode}"`)
   if (!referenced || !step) throw new Error(`workflow "${slug}" has no step "${stepSlug}"`)
-  const missing = missingWorkflowArguments(
-    definition,
-    selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
-    args,
+  refuseMissingWorkflowStepArguments(
+    missingWorkflowArguments(
+      definition,
+      selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
+      args,
+    ),
+    boundChangeTreeLine(cursorBinding, args.key),
   )
-  if (missing.length)
-    throw new Error(`missing required arguments: ${missing.map(({ name }) => name).join(', ')}`)
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
   const effectiveAutonomy =
@@ -958,6 +948,7 @@ export function getWorkflowStep(
     effectiveAutonomy,
     [],
     mergedChangeSources(d),
+    cursorBinding,
   )
   const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
   const keylessTrackerActionPaths = new Set<string>()

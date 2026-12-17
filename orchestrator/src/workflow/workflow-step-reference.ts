@@ -1,9 +1,38 @@
 // concern: workflows
 /** Resolves user-facing workflow step references without knowing workflow storage or execution. */
 
+import type { StepCatalogueDefinition } from './step-catalogue.ts'
+import type { WorkflowDefinition } from './workflow-definition.ts'
+import { type ExpandedMode, expandWorkflowModeSteps } from './workflow-step-sequences.ts'
+
 export type WorkflowModeStepList = {
   mode: string
   steps: readonly string[]
+}
+
+export function workflowModesForStep(
+  definition: WorkflowDefinition,
+  sequences: StepCatalogueDefinition['sequences'],
+  selectedModeSlug: string | undefined,
+  stepSlug: string,
+) {
+  const expandedModes: ExpandedMode[] = definition.modes.map((mode) => ({
+    mode,
+    steps: expandWorkflowModeSteps(mode.steps, sequences ?? []),
+  }))
+  const selectedMode = selectedModeSlug
+    ? expandedModes.find(({ mode }) => mode.slug === selectedModeSlug)
+    : undefined
+  const containingModes = expandedModes.filter(({ steps }) =>
+    steps.some((step) => step.slug === stepSlug),
+  )
+  return {
+    selectedMode,
+    containingModes,
+    referenced: selectedMode
+      ? selectedMode.steps.some((step) => step.slug === stepSlug)
+      : containingModes.length > 0,
+  }
 }
 
 export function resolveWorkflowStepReference(

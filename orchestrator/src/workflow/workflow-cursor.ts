@@ -62,6 +62,7 @@ import {
   decideStepOutcome,
   workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { refuseFinishWithLiveWriter } from './workflow-finish-live-writer-adapter.ts'
 import {
@@ -177,6 +178,7 @@ export async function composeWorkflowWithCursor(
   taskClaimPorts?: TaskCursorClaimPorts,
   cursorHandle?: number,
   listNotes?: ListWorkflowNotesPort,
+  resolveChange?: WorkflowChangeTreeResolver,
 ) {
   const shape = composeWorkflow(slug, project, mode, args, d, selection)
   if (!shape.mode || shape.needs.arguments) return { ...shape, cursor: null, graduated: undefined }
@@ -259,7 +261,7 @@ export async function composeWorkflowWithCursor(
         )
       : undefined)
   return {
-    ...cursorComposition(row, d, live),
+    ...(await cursorComposition(row, d, live, resolveChange)),
     cursor,
     ...(claimWarning ? { claimWarning } : {}),
     taskLinkNotice,
@@ -756,12 +758,13 @@ async function nextWorkflowStepImpl(
   outcome?: string,
   live?: LiveCursorAutonomy,
   taskLinkNotice?: string | null,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<WorkflowAdvanceResult> {
   const { workflow_slug: slug, project, mode_slug: mode } = row
   const takeover = workflowTakeoverForAdvance(row, context)
   prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
   row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
-  const composition = cursorComposition(row, d, live)
+  const composition = await cursorComposition(row, d, live, resolveChange)
   const step = composition.steps[row.ordinal]!
   refuseMissingCloseNote(note, step.n, step.slug)
   const close = await closeFloorsForStep(
@@ -867,6 +870,7 @@ export async function nextWorkflowStep(
   selfRuling?: WorkflowSelfRulingInput,
   outcome?: string,
   live?: LiveCursorAutonomy,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<WorkflowAdvanceResult> {
   const taskLinkNotice = await linkResolvedWorkflowTask(project, context, d)
   await reselectCursor(selected, args, context, d)
@@ -887,6 +891,7 @@ export async function nextWorkflowStep(
       outcome,
       live,
       taskLinkNotice,
+      resolveChange,
     )
   })
 }

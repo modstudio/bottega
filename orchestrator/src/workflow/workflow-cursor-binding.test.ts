@@ -3,15 +3,18 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
-import { composeWorkflowWithCursor } from './workflow-cursor.ts'
+import { composeWorkflowWithCursor, nextWorkflowStep } from './workflow-cursor.ts'
 import {
+  bindCursorArguments,
   bindRecordedRunCursorArguments,
   bindTaskKeyWorktree,
   changeBoundCursorArguments,
   decideCursorBranchBinding,
 } from './workflow-cursor-binding.ts'
-import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
-import { closeStep, context } from './workflow-cursor-test.fixture.ts'
+import { listWorkflowCursors } from './workflow-cursor-list.ts'
+import { selectWorkflowCursorByHandle } from './workflow-cursor-selection.ts'
+import { cursorComposition, getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
+import { closeStep, context, installEvidence, testPorts } from './workflow-cursor-test.fixture.ts'
 import { expandWorkflowSteps } from './workflow-step-sequences.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import {
@@ -36,6 +39,219 @@ test('a switched cursor stores only its change identity for a tree', () => {
   })
   expect(args).not.toHaveProperty('branch')
   expect(args).not.toHaveProperty('worktree')
+})
+
+test('a change-bound cursor renders compose, step, next, and cursors from its tree', async () => {
+  const d = currentDatabase()
+  d.query('UPDATE project SET settings=? WHERE name=?').run(
+    JSON.stringify({
+      gate: 'bun run check',
+      trunk: 'main',
+      tracker: { protocol: 'hub' },
+      docs: { protocol: 'orch-docs' },
+      release: { rungs: [], mergeMethod: 'squash', requiredChecks: [] },
+    }),
+    'fixture',
+  )
+  const composed = await composeWorkflowWithCursor(
+    'fix-defect',
+    'fixture',
+    'single',
+    { key: 'DEV-2925' },
+    { session: context.session, taskRecordId: 'task-DEV-2925' },
+    d,
+    {},
+    { resolution: resolutionFor('fix-defect', 'single', d) },
+  )
+  const identity = { project: 'fixture', workflow: 'fix-defect' }
+  const row = await selectWorkflowCursorByHandle(identity, composed.cursor!.id, context.session, d)
+  expect(
+    await bindCursorArguments({ cursorRecordId: row.record_id, change: 'change-2925' }, d),
+  ).toEqual({ action: 'updated' })
+  const rebound = await selectWorkflowCursorByHandle(
+    identity,
+    composed.cursor!.id,
+    context.session,
+    d,
+  )
+  const resolveChange = async () => ({
+    branch: 'DEV-2925-work',
+    worktree: '/trees/dev-2925',
+  })
+
+  expect((await cursorComposition(rebound, d, undefined, resolveChange)).arguments).toMatchObject({
+    key: 'DEV-2925',
+    branch: 'DEV-2925-work',
+    worktree: '/trees/dev-2925',
+  })
+  const live = { resolution: resolutionFor('fix-defect', 'single', d) }
+  expect(
+    await getWorkflowStepWithCursor(
+      'fix-defect',
+      'fixture',
+      rebound.step_slug,
+      { key: 'DEV-2925' },
+      'single',
+      { session: context.session, taskRecordId: 'task-DEV-2925' },
+      d,
+      live,
+      rebound.id,
+      undefined,
+      undefined,
+      resolveChange,
+    ),
+  ).toHaveProperty('cursor', rebound.id)
+  expect(await listWorkflowCursors({ project: 'fixture' }, d, resolveChange)).toContainEqual(
+    expect.objectContaining({ id: rebound.id, next_slug: expect.any(String) }),
+  )
+  expect(
+    (
+      await composeWorkflowWithCursor(
+        'fix-defect',
+        'fixture',
+        'single',
+        { key: 'DEV-2925' },
+        { session: context.session, taskRecordId: 'task-DEV-2925' },
+        d,
+        {},
+        live,
+        undefined,
+        undefined,
+        rebound.id,
+        undefined,
+        resolveChange,
+      )
+    ).cursor?.id,
+  ).toBe(rebound.id)
+  expect(
+    (
+      await nextWorkflowStep(
+        await selectWorkflowCursorByHandle(identity, composed.cursor!.id, context.session, d),
+        'fixture',
+        { key: 'DEV-2925' },
+        'step complete',
+        { session: context.session, taskRecordId: 'task-DEV-2925' },
+        d,
+        installEvidence(d, 'fixture', 'fix-defect', 'single', { key: 'DEV-2925' }, context),
+        testPorts,
+        undefined,
+        undefined,
+        live,
+        resolveChange,
+      )
+    ).text,
+  ).toBeString()
+
+  await expect(
+    getWorkflowStepWithCursor(
+      'fix-defect',
+      'fixture',
+      rebound.step_slug,
+      { key: 'DEV-2925', change: 'user-change' },
+      'single',
+      { session: context.session, taskRecordId: 'task-DEV-2925' },
+      d,
+      live,
+      rebound.id,
+      undefined,
+      undefined,
+      resolveChange,
+    ),
+  ).rejects.toThrow('has no argument "change"')
+  await expect(
+    getWorkflowStepWithCursor(
+      'fix-defect',
+      'fixture',
+      rebound.step_slug,
+      { key: 'DEV-UNBOUND', change: 'user-change' },
+      'single',
+      { session: 'other-session', taskRecordId: 'task-DEV-UNBOUND' },
+      d,
+      live,
+      undefined,
+      undefined,
+      undefined,
+      resolveChange,
+    ),
+  ).rejects.toThrow('has no argument "change"')
+})
+
+test('an unresolvable bound change reports missing handles and the change remedy', async () => {
+  const d = currentDatabase()
+  const slug = 'change-required-handles'
+  const draft = setWorkflowLocal(
+    slug,
+    {
+      title: 'Change required handles',
+      description: 'Requires the tree handles resolved from a bound change.',
+      arguments: [
+        { name: 'key', required: true, description: 'Task key.' },
+        { name: 'branch', required: true, description: 'Branch.' },
+        { name: 'worktree', required: true, description: 'Worktree.' },
+      ],
+      modes: [{ slug: 'default', title: 'Default', default: true, steps: ['frame'] }],
+    },
+    'test fixture',
+    'test',
+    d,
+  )
+  promoteWorkflowLocal(slug, draft.n, 'test fixture', 'test', d)
+  const live = { resolution: resolutionFor(slug, 'default', d) }
+  const opened = await composeWorkflowWithCursor(
+    slug,
+    'fixture',
+    'default',
+    { key: 'DEV-2925', branch: 'DEV-2925-work', worktree: '/trees/dev-2925' },
+    { session: context.session, taskRecordId: 'task-DEV-2925' },
+    d,
+    {},
+    live,
+  )
+  const row = await selectWorkflowCursorByHandle(
+    { project: 'fixture', workflow: slug },
+    opened.cursor!.id,
+    context.session,
+    d,
+  )
+  await bindCursorArguments({ cursorRecordId: row.record_id, change: 'change-2925' }, d)
+  await expect(
+    getWorkflowStepWithCursor(
+      slug,
+      'fixture',
+      'frame',
+      { key: 'DEV-2925' },
+      'default',
+      { session: context.session, taskRecordId: 'task-DEV-2925' },
+      d,
+      live,
+      row.id,
+      undefined,
+      undefined,
+      async () => null,
+    ),
+  ).rejects.toThrow(
+    `missing required arguments: branch, worktree\nbound change change-2925 has no tree resource; read its recorded remedy with ${PLATFORM_SLUG} change show DEV-2925`,
+  )
+  await expect(
+    getWorkflowStepWithCursor(
+      slug,
+      'fixture',
+      'frame',
+      { key: 'DEV-2925' },
+      'default',
+      { session: context.session, taskRecordId: 'task-DEV-2925' },
+      d,
+      live,
+      row.id,
+      undefined,
+      undefined,
+      async () => {
+        throw new Error('hosted record unavailable')
+      },
+    ),
+  ).rejects.toThrow(
+    `missing required arguments: branch, worktree\nbound change change-2925 could not be read from the hosted record; run ${PLATFORM_SLUG} record doctor, then retry`,
+  )
 })
 
 function resolutionFor(workflow: string, modeSlug: string, d: ReturnType<typeof currentDatabase>) {

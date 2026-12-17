@@ -380,7 +380,7 @@ test('replace-seed preserves a pinned workflow version and composes the new gene
     superseded_at: expect.any(String),
   })
   const selectedCursor = (await selectWorkflowCursor({ project }, cursor.number, null, local))!
-  const pinnedComposition = cursorComposition(selectedCursor, local)
+  const pinnedComposition = await cursorComposition(selectedCursor, local)
   expect(pinnedComposition.workflow.title).toBe('Pinned generation one')
   expect(pinnedComposition.steps.map((step) => [step.slug, step.title])).toEqual([
     ['pinned-only', 'Pinned catalogue step'],
