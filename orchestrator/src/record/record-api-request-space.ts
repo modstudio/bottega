@@ -3,6 +3,7 @@
 
 import type { Context, Hono, Next } from 'hono'
 import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
+import { RECORD_SPACE_HEADER_NAME } from '../../../shared/record-request-headers.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import {
   recordRequestNature,
@@ -19,7 +20,7 @@ type ApiEnvironment = {
 export function registerRecordRequestSpace(app: Hono<ApiEnvironment>): void {
   const requestedSpace = async (context: Context<ApiEnvironment>, next: Next) => {
     if (context.req.method === 'GET' && context.req.path === '/v1/docs/search') return next()
-    const requested = context.req.header('x-record-space') ?? null
+    const requested = context.req.header(RECORD_SPACE_HEADER_NAME) ?? null
     const memberships = parseRecordSpaceMemberships(context.get('identity').memberships)
     const decision = recordSpaceRequestDecision(
       requested,

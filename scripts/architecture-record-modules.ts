@@ -475,6 +475,7 @@ export const recordModules = [
   module('orchestrator/src/record/record-api-request-space.ts', [
     'hono',
     '../../../shared/record-remedies.ts',
+    '../../../shared/record-request-headers.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-space-request.ts',
     './record-auth.ts',

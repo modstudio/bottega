@@ -27,7 +27,9 @@ export const confinementModules: ConfinementModule[] = [
     '../../../shared/brand.ts',
     '../sandbox/sandbox-runtime.ts',
   ]),
-  module('orchestrator/src/sandbox/record-connection-env.ts', []),
+  module('orchestrator/src/sandbox/record-connection-env.ts', [
+    '../../../shared/record-migrate-secret.ts',
+  ]),
   module('orchestrator/src/sandbox/codex-sandbox.ts', []),
   module('orchestrator/src/sandbox/weaker-network-isolation.ts', ['node:net']),
   module('orchestrator/src/sandbox/area-read-policy.ts', [

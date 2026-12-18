@@ -16,6 +16,7 @@ import {
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
 import { type ConfigClient, configClient } from '../shared/config-client.ts'
+import { RECORD_SPACE_HEADER_NAME } from '../shared/record-request-headers.ts'
 import { enumerateClientMethods } from './identity-client-enumeration.ts'
 import { formatRecordClientContractJson } from './record-client-contract-json.ts'
 import {
@@ -369,7 +370,7 @@ function createRecordingTransport(
         a === b ? av.localeCompare(bv) : a.localeCompare(b),
       ),
       body: await parsedBody(recordedRequest),
-      recordSpace: request.headers.has('x-record-space'),
+      recordSpace: request.headers.has(RECORD_SPACE_HEADER_NAME),
       status: response.status,
     })
     return response
