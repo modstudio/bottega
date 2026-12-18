@@ -174,6 +174,14 @@ export class LiveClaimRemovalError extends Error {
   readonly code = 'lifecycle_remove_live_claim'
 }
 
+function branchRetentionMessage(
+  archive: Awaited<ReturnType<ChangeTreeTeardownPorts['archiveBranch']>> | null,
+  observation: ReleaseObservation,
+): string | null {
+  if (!archive || observation.landed || observation.unpushed === 0) return null
+  return `kept branch ${archive.branch} with ${observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
+}
+
 export async function teardownChangeTree(input: {
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
   ports: ChangeTreeTeardownPorts
@@ -202,10 +210,7 @@ export async function teardownChangeTree(input: {
     archive = await input.ports.archiveBranch()
   }
 
-  const retainedBranchMessage =
-    archive && !beforeUnlock.observation.landed && beforeUnlock.observation.unpushed > 0
-      ? `kept branch ${archive.branch} with ${beforeUnlock.observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
-      : null
+  const retainedBranchMessage = branchRetentionMessage(archive, beforeUnlock.observation)
 
   if (beforeUnlock.observation.present) {
     await input.ports.unlock()

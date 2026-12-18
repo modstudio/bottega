@@ -605,7 +605,7 @@ function changeTreeTeardownPorts(input: {
   machine: string
   ownerSession: string
   refreshDecision(): ReturnType<ChangeTreeTeardownPorts['refreshDecision']>
-  overrides?: Pick<ChangeTreeTeardownPorts, 'unlock' | 'removePlain' | 'recordKeep'>
+  overrides?: Partial<Pick<ChangeTreeTeardownPorts, 'unlock' | 'removePlain' | 'recordKeep'>>
 }): ChangeTreeTeardownPorts {
   const tip = input.row.tree.branch ? branchTip(input.row.projectPath, input.row.tree.branch) : null
   const reason = `${PLATFORM_SLUG} ${input.row.change.id} e${input.row.change.epoch}`
