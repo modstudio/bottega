@@ -264,11 +264,5 @@ test('a clean commit discovered by the before-unlock refresh is archived before 
       },
     }),
   })
-  expect(events).toEqual([
-    'recheck',
-    'children',
-    'recheck',
-    'archive',
-    'record-keep',
-  ])
+  expect(events).toEqual(['recheck', 'children', 'recheck', 'archive', 'record-keep'])
 })

@@ -186,9 +186,10 @@ export async function teardownChangeTree(input: {
     return { kind: 'kept', decision: beforeChildren.decision }
 
   await input.ports.teardownChildren()
-  let archive = beforeChildren.decision.kind === 'archive-then-release'
-    ? await input.ports.archiveBranch()
-    : null
+  let archive =
+    beforeChildren.decision.kind === 'archive-then-release'
+      ? await input.ports.archiveBranch()
+      : null
 
   const beforeUnlock = await input.ports.refreshDecision()
   if (

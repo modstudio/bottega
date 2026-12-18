@@ -320,7 +320,7 @@ async function createChangeOwnedLandingTree(
     branch: string
     retryCommand: string
   } & ChangeOwnedLandingInput,
-): Promise<{ created: Worktree; changeId: string }> {
+): Promise<{ created: Worktree; changeId: string; createdTree: boolean }> {
   if (!input.root.launch_key)
     throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
@@ -532,6 +532,25 @@ function landingTemplateBase(
   return landingTreeCommandBase(project.settings.trunk)
 }
 
+function failedChangeTreeWasCreated(error: unknown, fallback: boolean): boolean {
+  return typeof error === 'object' &&
+    error !== null &&
+    'changeTreeCreated' in error &&
+    error.changeTreeCreated === false
+    ? false
+    : fallback
+}
+
+async function cleanFailedLandingTree(runId: string, createdTree: boolean, error: unknown) {
+  try {
+    await releaseFailedLandingTree(runId, createdTree)
+  } catch (cleanupError) {
+    throw new Error(
+      `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
+    )
+  }
+}
+
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
   const retryCommand = `${PLATFORM_SLUG} tree open ${runId}${seed ? ` --seed ${seed}` : ''}`
   const { root, latest } = landingTreeSourceRun(runId),
@@ -601,7 +620,8 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
           }),
           changeId: null,
         }
-    if ('createdTree' in result) createdChangeTree = result.createdTree
+    if ('createdTree' in result && typeof result.createdTree === 'boolean')
+      createdChangeTree = result.createdTree
     return await finishCreatedLandingTree({
       created: result.created,
       branch,
@@ -615,21 +635,9 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       changeId: result.changeId,
     })
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'changeTreeCreated' in error &&
-      error.changeTreeCreated === false
-    )
-      createdChangeTree = false
+    createdChangeTree = failedChangeTreeWasCreated(error, createdChangeTree)
     recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    try {
-      await releaseFailedLandingTree(inserted.record_id, createdChangeTree)
-    } catch (cleanupError) {
-      throw new Error(
-        `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
-      )
-    }
+    await cleanFailedLandingTree(inserted.record_id, createdChangeTree, error)
     throw error
   }
 }
