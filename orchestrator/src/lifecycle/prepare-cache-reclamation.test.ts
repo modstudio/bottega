@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import { addRun } from '../../test/fixtures/store.ts'
@@ -55,7 +56,7 @@ test('the tracked create writer records a live key that reclamation reads and ke
     projectRecordId: projectId,
   })
   const snapshot: RecipeSnapshot = {
-    source: { path: 'bottega.jsonc', commit: 'fixture' },
+    source: { path: `${PLATFORM_NAME}.jsonc`, commit: 'fixture' },
     recipe: {
       provision: [
         {
@@ -87,7 +88,7 @@ test('the tracked create writer records a live key that reclamation reads and ke
   try {
     provisionTrackedDependencies(
       {
-        tool: { recipePath: 'bottega.jsonc' },
+        tool: { recipePath: `${PLATFORM_NAME}.jsonc` },
         repoRoot: main,
         runId,
         branch: 'DEV-2922-test',
