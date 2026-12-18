@@ -29,6 +29,15 @@ export type MayReleaseDecision =
     }
   | { kind: 'stop'; cause: 'unknown-owner'; reason: string; remedy: string }
 
+function absentTreeDecision(
+  tree: LifecycleResourceRecord,
+  observation: ReleaseObservation,
+): Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }> {
+  if (tree.observed === 'absent') return { kind: 'release' }
+  if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
+  return { kind: 'release' }
+}
+
 export function mayRelease(input: {
   tree: LifecycleResourceRecord
   changeEpoch: number
@@ -70,10 +79,7 @@ export function mayRelease(input: {
       remedy: 'the machine reconciler will retry after the named holder exits',
     }
   }
-  if (!observation.present) {
-    if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
-    return { kind: 'release' }
-  }
+  if (!observation.present) return absentTreeDecision(tree, observation)
   const lockOwner = parseChangeTreeLockReason(observation.lockReason)
   if (!lockOwner || lockOwner.changeId !== input.tree.changeId)
     return {

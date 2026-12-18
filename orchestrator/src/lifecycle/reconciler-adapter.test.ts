@@ -256,12 +256,15 @@ test('reclaim refuses another machine and a live claim, but accepts a clean owne
   expect(reclaimChangeTreeRefusal({ treeMachine: 'this', machine: 'this' })).toBeNull()
 })
 
-test('forced reclaim archives unlanded commits before removal and keeps them reachable', async () => {
+test('forced reclaim removes the tree but keeps its unlanded branch and archive reachable', async () => {
   const repository = gitRepository('forced-reclaim')
   const worktreePath = `${repository}-tree`
   const projectName = `forced-reclaim-${crypto.randomUUID()}`
   const branch = 'DEV-2909-forced-reclaim'
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const keepMessages: string[] = []
+  const keepRemedies: string[] = []
+  let observations = 0
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'forced-reclaim-test'
     addProject(projectName, repository)
@@ -278,13 +281,22 @@ test('forced reclaim archives unlanded commits before removal and keeps them rea
     const reclaimTree = { ...tree, path: worktreePath, branch, machine: 'machine' }
     const service = {
       claims: async () => [],
-      writeResourceObservation: async () => ({
-        ...reclaimTree,
-        desired: 'released',
-        observed: 'absent',
-      }),
+      attempts: async () => [],
+      writeAttempt: async (_changeId: string, attempt: { error?: string; remedy?: string }) => {
+        keepMessages.push(attempt.error ?? '')
+        keepRemedies.push(attempt.remedy ?? '')
+        return true
+      },
+      writeResourceObservation: async () => {
+        observations += 1
+        return {
+          ...reclaimTree,
+          desired: 'released',
+          observed: 'absent',
+        }
+      },
     } as unknown as LifecycleService
-    await executeForcedReclaim({
+    const message = await executeForcedReclaim({
       row: {
         change,
         tree: reclaimTree,
@@ -307,7 +319,39 @@ test('forced reclaim archives unlanded commits before removal and keeps them rea
       .get(projectName, branch)
     expect(disposal?.reason).toBe('change-release')
     expect(git(repository, 'rev-parse', disposal!.archive_ref)).toBe(tip)
+    expect(git(repository, 'rev-parse', branch)).toBe(tip)
+    expect(keepMessages).toEqual([
+      `kept branch ${branch} with 1 unlanded commits; archived at ${disposal!.archive_ref}`,
+    ])
+    expect(message).toBe(keepMessages[0])
+    expect(keepRemedies).toEqual([
+      `land the branch, or dispose it with \`${PLATFORM_SLUG} tree branch dispose ${projectName}:${branch}\``,
+    ])
     expect(existsSync(worktreePath)).toBeFalse()
+
+    const writesAfterRelease = { attempts: keepMessages.length, observations }
+    await executeForcedReclaim({
+      row: {
+        change,
+        tree: { ...reclaimTree, observed: 'absent' },
+        projectName,
+        projectPath: repository,
+        landingBranch: 'main',
+        destination: { destinationSpaceId: 'space' },
+      },
+      service,
+      machine: 'machine',
+      ownerSession: 'forced-reclaim-test',
+    })
+    expect({ attempts: keepMessages.length, observations }).toEqual(writesAfterRelease)
+    expect(
+      db()
+        .query<{ count: number }, [string, string]>(
+          `SELECT count(*) AS count FROM branch_disposal
+           WHERE project_record_id=(SELECT record_id FROM project WHERE name=?) AND branch=?`,
+        )
+        .get(projectName, branch)?.count,
+    ).toBe(1)
   } finally {
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession

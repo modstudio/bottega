@@ -1,13 +1,35 @@
 import { expect, test } from 'bun:test'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import type {
+  LifecycleChangeRecord,
+  LifecycleClaimRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  addProject,
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { removeHookTree } from '../hook-tree/tree.ts'
+import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { acquireRunLease } from '../run/run-lease.ts'
 import {
   landingTreeCursorBindingWarning,
   landingTreeSeedRequest,
   landingTreeSourceRun,
+  openLandingTree,
   releaseFailedLandingTree,
+  releaseFailedLandingTreeAfterError,
 } from './tree.ts'
 
 test('landing-tree seed request carries the recorded launch seed', () => {
@@ -96,6 +118,221 @@ test('failed creation settles its worktree claim after the recipe already remove
       .query("SELECT state FROM resource_claim WHERE root_run_record_id=? AND kind='worktree'")
       .get(id),
   ).toEqual({ state: 'absent' })
+})
+
+test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
+  'failed change-path open through an adopt leaves the tree present after %s',
+  async (failure) => {
+    const repository = gitRepository(`landing-adopt-${failure}`)
+    const projectName = `landing-adopt-${failure}-${crypto.randomUUID()}`
+    const projectId = addProject(projectName, repository)
+    const branch = 'DEV-2928-adopted'
+    const change: LifecycleChangeRecord = {
+      id: newRecordId(),
+      projectId,
+      taskKey: 'DEV-2928',
+      attempt: 1,
+      mode: 'default',
+      currentStage: null,
+      outcome: null,
+      ownerSession: null,
+      ownerMachine: null,
+      leaseUntil: null,
+      epoch: 2,
+      createdAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    }
+    const identity = treeIdentity(change, { path: repository, branchTemplate: branch })
+    const tree: LifecycleResourceRecord = {
+      id: newRecordId(),
+      changeId: change.id,
+      parentId: null,
+      name: null,
+      machine: 'test-machine',
+      kind: 'tree',
+      path: identity.path,
+      branch,
+      desired: 'present',
+      observed: 'present',
+      observedAt: null,
+      epoch: change.epoch,
+      undo: null,
+      createdAt: change.createdAt,
+      updatedAt: change.updatedAt,
+    }
+    const source = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'ok',
+      repo: projectName,
+      projectRecordId: projectId,
+    })
+    const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+    let liveLease: ReturnType<typeof acquireRunLease> | null = null
+    try {
+      process.env.CLAUDE_CODE_SESSION_ID = `landing-adopt-${failure}`
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(
+          JSON.stringify({
+            trunk: 'main',
+            space: 'space-a',
+            worktree: { create_through_change: true, branch, recipe: {} },
+          }),
+          projectId,
+        )
+      db()
+        .query(
+          'UPDATE run SET cwd=?,launch_cwd=?,launch_key=?,branch=?,base_commit=? WHERE record_id=?',
+        )
+        .run(
+          repository,
+          repository,
+          'DEV-2928',
+          branch,
+          git(repository, 'rev-parse', 'HEAD'),
+          source,
+        )
+      git(repository, 'branch', branch, 'HEAD')
+      mkdirSync(dirname(identity.path), { recursive: true })
+      git(repository, 'worktree', 'add', identity.path, branch)
+      git(repository, 'worktree', 'lock', '--reason', identity.lockReason, identity.path)
+
+      let claims: LifecycleClaimRecord[] = []
+      if (failure === 'live-claim-refusal') {
+        const liveRun = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+        liveLease = acquireRunLease(liveRun)
+        claims = [
+          {
+            id: newRecordId(),
+            resourceId: tree.id,
+            holderKind: 'attempt',
+            holderId: liveRun,
+            machine: 'test-machine',
+            liveUntil: null,
+            createdAt: change.createdAt,
+            clearedAt: null,
+          },
+        ]
+      }
+      const client = createMemoryRecordApiClient()
+      installRecordApiClient({
+        ...client,
+        whoami: async () => ({
+          user: { id: 'user-a' },
+          activeSpaceId: 'space-a',
+          personalSpaceId: 'space-a',
+          memberships: [
+            { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
+          ],
+        }),
+        listLifecycleChanges: async () => ({ items: [change], nextCursor: null }),
+        takeLifecycleLease: async () => ({
+          epoch: change.epoch,
+          leaseUntil: '2026-12-18T01:00:00.000Z',
+        }),
+        listLifecycleResources: async () => ({ items: [tree], nextCursor: null }),
+        listLifecycleClaims: async () => ({ items: claims, nextCursor: null }),
+        listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+        writeLifecycleAttempt: async () => ({}) as never,
+        writeLifecycleResourceIntent: async () => tree,
+        writeLifecycleResourceObservation: async () => tree,
+        takeLifecycleClaim: async () => {
+          throw new Error('take claim failed')
+        },
+      })
+
+      await expect(openLandingTree(source)).rejects.toThrow(
+        failure === 'live-claim-refusal' ? 'live attempt claim' : 'take claim failed',
+      )
+      expect(existsSync(identity.path)).toBeTrue()
+    } finally {
+      liveLease?.release()
+      if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+      else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+      removeGitRepository(identity.path)
+      removeGitRepository(repository)
+    }
+  },
+)
+
+test('a createChangeTree failure tagged treeCreated releases the failed landing tree', async () => {
+  const change: LifecycleChangeRecord = {
+    id: newRecordId(),
+    projectId: newRecordId(),
+    taskKey: 'DEV-2928',
+    attempt: 1,
+    mode: 'default',
+    currentStage: null,
+    outcome: null,
+    ownerSession: null,
+    ownerMachine: null,
+    leaseUntil: null,
+    epoch: 1,
+    createdAt: '2026-12-18T00:00:00.000Z',
+    updatedAt: '2026-12-18T00:00:00.000Z',
+  }
+  const identity = treeIdentity(change, { path: '/project' })
+  const resource = {
+    id: newRecordId(),
+    changeId: change.id,
+    parentId: null,
+    name: null,
+    machine: 'machine',
+    kind: 'tree',
+    path: identity.path,
+    branch: identity.branch,
+    desired: 'present',
+    observed: 'unknown',
+    observedAt: null,
+    epoch: 1,
+    undo: null,
+    createdAt: change.createdAt,
+    updatedAt: change.updatedAt,
+  } satisfies LifecycleResourceRecord
+  let present = false
+  const ports: ChangeTreeCreatePorts = {
+    readAttempts: async () => [],
+    writeAttempt: async () => {},
+    recordIntent: async () => resource,
+    recordObservation: async () => resource,
+    resolveBase: async () => ({ base: 'main' }),
+    inspect: async () =>
+      present ? { branch: identity.branch, locked: true, lockReason: identity.lockReason } : null,
+    withCreateLock: (run) => run(),
+    add: () => {
+      present = true
+    },
+    relock: () => {},
+    provision: async () => {
+      throw new Error('provision failed')
+    },
+    sleep: async () => {},
+  }
+  let failure: unknown
+  try {
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    })
+  } catch (error) {
+    failure = error
+  }
+  const releases: boolean[] = []
+  await releaseFailedLandingTreeAfterError(
+    'run-id',
+    false,
+    failure,
+    async (_runId, treeCreated) => {
+      releases.push(treeCreated === true)
+      return []
+    },
+  )
+  expect(releases).toEqual([true])
 })
 
 test.each(['landing-tree', 'hook-tree'])(

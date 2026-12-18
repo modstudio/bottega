@@ -2,9 +2,15 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type ChangeTreeTeardownPorts,
-  teardownChangeTree,
+  teardownChangeTree as runTeardownChangeTree,
   teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
+
+const teardownChangeTree = (
+  input: Omit<Parameters<typeof runTeardownChangeTree>[0], 'treeObserved'> & {
+    treeObserved?: 'unknown' | 'present' | 'absent'
+  },
+) => runTeardownChangeTree({ treeObserved: 'present', ...input })
 
 const observation = (overrides: Record<string, unknown> = {}) => ({
   present: true,
@@ -24,6 +30,7 @@ const ports = (
   },
   archiveBranch: async () => {
     events.push('archive')
+    return { branch: 'DEV-2928-work', archiveRef: 'refs/orch/archive/branch-disposal/archive' }
   },
   refreshDecision: async () => {
     events.push('recheck')
@@ -209,21 +216,62 @@ test('an absent tree still finishes children, deletes its landed branch and reco
   expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
 })
 
-test('an absent tree archives unique commits before deleting its branch', async () => {
+test('an already released absent tree makes no teardown writes on a later pass', async () => {
   const events: string[] = []
-  await teardownChangeTree({
+  const result = await teardownChangeTree({
+    decision: { kind: 'release' },
+    treeObserved: 'absent',
+    ports: ports(events, {
+      refreshDecision: async () => {
+        events.push('recheck')
+        return {
+          decision: { kind: 'release' },
+          observation: observation({ present: false, landed: false, unpushed: 2 }),
+        }
+      },
+    }),
+  })
+  expect(result).toEqual({ kind: 'released' })
+  expect(events).toEqual(['recheck'])
+})
+
+test('teardown archives unique commits, removes the tree, and keeps its branch visibly', async () => {
+  const events: string[] = []
+  const keepMessages: string[] = []
+  const result = await teardownChangeTree({
     decision: { kind: 'archive-then-release' },
     ports: ports(events, {
       refreshDecision: async () => {
         events.push('recheck')
         return {
           decision: { kind: 'archive-then-release' },
-          observation: observation({ present: false, landed: false, unpushed: 2 }),
+          observation: observation({ landed: false, unpushed: 2 }),
         }
+      },
+      recordKeep: async (message) => {
+        events.push('record-keep')
+        keepMessages.push(message)
       },
     }),
   })
-  expect(events).toEqual(['recheck', 'children', 'archive', 'recheck', 'branch', 'absent'])
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'archive',
+    'recheck',
+    'unlock',
+    'remove',
+    'record-keep',
+    'absent',
+  ])
+  expect(result).toEqual({
+    kind: 'released',
+    message:
+      'kept branch DEV-2928-work with 2 unlanded commits; archived at refs/orch/archive/branch-disposal/archive',
+  })
+  expect(keepMessages).toEqual([
+    'kept branch DEV-2928-work with 2 unlanded commits; archived at refs/orch/archive/branch-disposal/archive',
+  ])
 })
 
 test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be recreated', async () => {
@@ -265,7 +313,7 @@ test('a clean commit discovered by the before-unlock refresh is archived before 
     'archive',
     'unlock',
     'remove',
-    'branch',
+    'record-keep',
     'absent',
   ])
 })

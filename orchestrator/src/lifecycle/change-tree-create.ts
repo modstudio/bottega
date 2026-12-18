@@ -60,7 +60,7 @@ export async function createChangeTree(input: {
   machine: string
   existingBranch: boolean
   ports: ChangeTreeCreatePorts
-}): Promise<LifecycleResourceRecord> {
+}): Promise<LifecycleResourceRecord & { treeCreated: boolean }> {
   const { change, identity, session, machine, ports } = input
   const writeIdentity = { session, epoch: change.epoch, machine }
   const prior = latestAttemptByStage(await ports.readAttempts()).get('provision')
@@ -74,6 +74,7 @@ export async function createChangeTree(input: {
     desired: 'present',
     observed: 'unknown',
   })
+  let treeCreated = false
   try {
     const resolved = await ports.resolveBase()
     const observed = await ports.inspect(identity.path)
@@ -82,9 +83,10 @@ export async function createChangeTree(input: {
       throw new Error(
         `change tree identity is unknown: ${decision.reason}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
       )
-    if (decision.kind === 'create')
+    if (decision.kind === 'create') {
+      treeCreated = true
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
-    else if (decision.relock) ports.withCreateLock(() => ports.relock(identity))
+    } else if (decision.relock) ports.withCreateLock(() => ports.relock(identity))
     await ports.provision(resource)
     const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
     if (confirmed.kind !== 'adopt')
@@ -104,7 +106,7 @@ export async function createChangeTree(input: {
         ? { baseRefreshFailure: resolved.refreshFailure }
         : undefined,
     })
-    return present
+    return { ...present, treeCreated }
   } catch (error) {
     const message = String((error as Error)?.message ?? error)
     await ports.writeAttempt({
@@ -114,6 +116,8 @@ export async function createChangeTree(input: {
       error: message,
       remedy: `run ${PLATFORM_NAME} change show ${change.taskKey}`,
     })
-    throw error
+    const failure = error instanceof Error ? error : new Error(message)
+    Object.assign(failure, { treeCreated })
+    throw failure
   }
 }

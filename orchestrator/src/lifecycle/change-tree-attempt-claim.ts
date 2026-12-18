@@ -7,14 +7,14 @@ import { liveClaimsForTree } from './tree-liveness.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 
-export async function claimChangeTreeAttempt(input: {
+export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(input: {
   service: LifecycleService
   changeId: string
   holderId: string
   machine: string
   destination: Destination
-  createTree(): Promise<LifecycleResourceRecord>
-}): Promise<LifecycleResourceRecord> {
+  createTree(): Promise<T>
+}): Promise<T> {
   const recordedTree = (
     await input.service.resources({ changeId: input.changeId }, input.destination)
   ).find((resource) => resource.kind === 'tree')

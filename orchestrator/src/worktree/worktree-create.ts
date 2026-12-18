@@ -133,8 +133,6 @@ export function provisionChangeWorktree(input: {
     throw new Error(
       'change-owned command-template creation is not implemented; use a tracked recipe until lifecycle slice 6 lands',
     )
-  if (input.tool.recipePath)
-    throw new Error('tracked change-tree provisioning requires recorded child resources')
   attributeWorktree(input.worktree, input.runId, input.record)
   const steps = runRecordedRecipe(
     input.worktree,

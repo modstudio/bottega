@@ -123,7 +123,11 @@ function refuseExistingLandingTree(
 }
 
 /** Settle a failed landing-tree row even when its project remover already removed the directory. */
-export async function releaseFailedLandingTree(runId: string): Promise<string[]> {
+export async function releaseFailedLandingTree(
+  runId: string,
+  treeCreated = true,
+): Promise<string[]> {
+  if (!treeCreated) return []
   const recorded = db().query('SELECT worktree FROM run WHERE record_id=?').get(runId) as {
     worktree: string | null
   }
@@ -316,7 +320,7 @@ async function createChangeOwnedLandingTree(
     branch: string
     retryCommand: string
   } & ChangeOwnedLandingInput,
-): Promise<{ created: Worktree; changeId: string }> {
+): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
   if (!input.root.launch_key)
     throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
@@ -349,40 +353,51 @@ async function createChangeOwnedLandingTree(
   })
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
-  await claimChangeTreeAttempt({
-    service,
-    changeId: change.id,
-    holderId: input.runRecordId,
-    machine: ownerMachine,
-    destination,
-    createTree: () =>
-      createChangeTree({
-        change,
-        identity,
-        session: ownerSession,
-        machine: ownerMachine,
-        existingBranch: true,
-        ports: changeTreeCreatePorts({
-          projectName: input.project.name,
-          repoRoot: input.project.path,
-          runId: input.runRecordId,
-          tool: input.tool,
+  let treeCreated = false
+  try {
+    const result = await claimChangeTreeAttempt({
+      service,
+      changeId: change.id,
+      holderId: input.runRecordId,
+      machine: ownerMachine,
+      destination,
+      createTree: async () => {
+        const tree = await createChangeTree({
           change,
-          ownerSession,
-          destination,
-          service,
           identity,
-          state,
-          resolveBase: async () => ({ base: input.plan.tip }),
-          fallbackBase: () => input.plan.tip,
-          record: input.record,
-          recordRecipeResource: input.recordRecipeResource,
-          claimRecipePort: input.claimRecipeServePort,
-        }),
-      }),
-  })
-  if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
-  return { created: state.worktree, changeId: change.id }
+          session: ownerSession,
+          machine: ownerMachine,
+          existingBranch: true,
+          ports: changeTreeCreatePorts({
+            projectName: input.project.name,
+            repoRoot: input.project.path,
+            runId: input.runRecordId,
+            tool: input.tool,
+            change,
+            ownerSession,
+            destination,
+            service,
+            identity,
+            state,
+            resolveBase: async () => ({ base: input.plan.tip }),
+            fallbackBase: () => input.plan.tip,
+            record: input.record,
+            recordRecipeResource: input.recordRecipeResource,
+            claimRecipePort: input.claimRecipeServePort,
+          }),
+        })
+        treeCreated = tree.treeCreated
+        return tree
+      },
+    })
+    treeCreated = result.treeCreated
+    if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
+    return { created: state.worktree, changeId: change.id, treeCreated }
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error))
+    if (!('treeCreated' in failure)) Object.assign(failure, { treeCreated })
+    throw failure
+  }
 }
 
 function startLandingTreeRun(input: {
@@ -528,6 +543,30 @@ function landingTemplateBase(
   return landingTreeCommandBase(project.settings.trunk)
 }
 
+function failedChangeTreeWasCreated(error: unknown, fallback: boolean): boolean {
+  return typeof error === 'object' &&
+    error !== null &&
+    'treeCreated' in error &&
+    typeof error.treeCreated === 'boolean'
+    ? error.treeCreated
+    : fallback
+}
+
+export async function releaseFailedLandingTreeAfterError(
+  runId: string,
+  treeCreated: boolean,
+  error: unknown,
+  release: typeof releaseFailedLandingTree = releaseFailedLandingTree,
+) {
+  try {
+    await release(runId, failedChangeTreeWasCreated(error, treeCreated))
+  } catch (cleanupError) {
+    throw new Error(
+      `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
+    )
+  }
+}
+
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
   const retryCommand = `${PLATFORM_SLUG} tree open ${runId}${seed ? ` --seed ${seed}` : ''}`
   const { root, latest } = landingTreeSourceRun(runId),
@@ -565,6 +604,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       templateBase,
       effectiveSeed,
     })
+  let treeCreated = !project.settings.worktree?.create_through_change
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
@@ -596,6 +636,8 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
           }),
           changeId: null,
         }
+    if ('treeCreated' in result && typeof result.treeCreated === 'boolean')
+      treeCreated = result.treeCreated
     return await finishCreatedLandingTree({
       created: result.created,
       branch,
@@ -610,13 +652,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
     })
   } catch (error) {
     recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    try {
-      await releaseFailedLandingTree(inserted.record_id)
-    } catch (cleanupError) {
-      throw new Error(
-        `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
-      )
-    }
+    await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
     throw error
   }
 }
