@@ -34,6 +34,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'board ack',
   'board adopt',
   'board ask',
+  'board canary',
   'board claim',
   'board claim help',
   'board claim list',

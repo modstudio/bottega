@@ -8,6 +8,7 @@ export const BOARD_TOPICS = [
   'infra',
   'workflows',
   'platform',
+  'canary',
 ] as const
 export const BOARD_MAX_PATH_TAGS = 10
 const BOARD_MAX_TOPIC_TAGS = 5

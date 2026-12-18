@@ -258,10 +258,11 @@ test('an empty reach window has no pushes or worst messages', () => {
         },
       },
       acknowledgement: { receipts: 0, excludedStanding: 0, excludedOwn: 0, byMachine: {} },
+      canary: null,
       rows: [],
     }),
   ).toBe(
-    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nRelay attempts: delivered 0, held 0, denied 0, expired 0, no-status 0, socket-error 0\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0\nTime to acknowledgement:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy reader machine:',
+    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nRelay attempts: delivered 0, held 0, denied 0, expired 0, no-status 0, socket-error 0\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0\nTime to acknowledgement:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy reader machine:\nCanary:\nCanary results come from the hosted board; this board is local.',
   )
 })
 

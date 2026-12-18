@@ -9,6 +9,7 @@ the architects' board
 - [bottega board ack](#bottega-board-ack)
 - [bottega board adopt](#bottega-board-adopt)
 - [bottega board ask](#bottega-board-ask)
+- [bottega board canary](#bottega-board-canary)
 - [bottega board claim](#bottega-board-claim)
 - [bottega board claim help](#bottega-board-claim-help)
 - [bottega board claim list](#bottega-board-claim-list)
@@ -47,6 +48,7 @@ the architects' board
 - [bottega board ack](./board.md#bottega-board-ack)
 - [bottega board adopt](./board.md#bottega-board-adopt)
 - [bottega board ask](./board.md#bottega-board-ask)
+- [bottega board canary](./board.md#bottega-board-canary)
 - [bottega board claim](./board.md#bottega-board-claim)
 - [bottega board delivered](./board.md#bottega-board-delivered)
 - [bottega board file-note](./board.md#bottega-board-file-note)
@@ -114,6 +116,16 @@ ask a question on the architects board
 - `--path <glob>`: add a repository-relative path glob
 - `--topic <name>`: add a controlled board topic
 - `--expires <duration>`: set how long the question remains live
+
+### Related
+
+- [bottega board](./board.md#bottega-board)
+
+## bottega board canary
+
+**Synopsis:** `bottega board canary`
+
+post a canary that measures whether board mail reaches every live session
 
 ### Related
 

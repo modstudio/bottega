@@ -2,11 +2,18 @@
 /** Purely excludes and buckets hosted board receipt time-to-acknowledgement by reader machine. */
 
 import type { HostedBoardReachReceipt } from '../record/record-board-contract.ts'
-import { BOARD_REACH_DELAY_BUCKETS } from './board-reach-delay.ts'
+import {
+  BOARD_REACH_DELAY_BUCKETS,
+  type BoardReachBucketKey,
+  groupedReachBuckets,
+  measuredReachReceipts,
+  reachBucketKey,
+  reachSeconds,
+} from './board-reach-bucket.ts'
 
-type AckBucketKey = (typeof BOARD_REACH_DELAY_BUCKETS)[number]['bucket']
+type AckBucketKey = BoardReachBucketKey
 
-export type BoardAckBuckets = Record<AckBucketKey, number> & { notAcknowledged: number }
+type BoardAckBuckets = Record<AckBucketKey, number> & { notAcknowledged: number }
 
 const emptyAckBuckets = (): BoardAckBuckets => ({
   within1Minute: 0,
@@ -22,31 +29,21 @@ function addAck(buckets: BoardAckBuckets, row: HostedBoardReachReceipt): void {
     buckets.notAcknowledged++
     return
   }
-  const start = Math.max(Date.parse(row.postedAt), Date.parse(row.sessionStartedAt))
-  const seconds = Math.max(0, Date.parse(row.acknowledgedAt) - start) / 1_000
-  const bucket = BOARD_REACH_DELAY_BUCKETS.find(
-    ({ maximumSeconds }) => maximumSeconds === null || seconds <= maximumSeconds,
-  )
-  if (bucket) buckets[bucket.bucket]++
+  const bucket = reachBucketKey(reachSeconds(row, row.acknowledgedAt))
+  if (bucket) buckets[bucket]++
 }
 
 export function bucketBoardReachAck(rows: HostedBoardReachReceipt[]) {
-  const withoutStanding = rows.filter((row) => row.purpose !== 'standing')
-  const included = withoutStanding.filter(
-    (row) => row.authorSession === null || row.authorSession !== row.readerSession,
-  )
-  const groups: Record<string, BoardAckBuckets> = {}
-  for (const row of included) {
-    const key = row.readerMachine ?? 'unknown'
-    if (!groups[key]) groups[key] = emptyAckBuckets()
-    addAck(groups[key], row)
-  }
+  const { included, excludedStanding, excludedOwn } = measuredReachReceipts(rows)
   return {
     receipts: included.length,
-    excludedStanding: rows.length - withoutStanding.length,
-    excludedOwn: withoutStanding.length - included.length,
-    byMachine: Object.fromEntries(
-      Object.entries(groups).sort(([left], [right]) => left.localeCompare(right)),
+    excludedStanding,
+    excludedOwn,
+    byMachine: groupedReachBuckets(
+      included,
+      (row) => row.readerMachine ?? 'unknown',
+      emptyAckBuckets,
+      addAck,
     ),
   }
 }

@@ -11,6 +11,12 @@ import type {
   HostedBoardMessage,
   HostedBoardReachReceipt,
 } from '../record/record-board-contract.ts'
+import {
+  type BoardCanaryReport,
+  boardCanaryReport,
+  renderBoardCanary,
+} from './board-canary-report.ts'
+import { hostedCanaryMessages } from './board-canary-store.ts'
 import { BOARD_READ_REFRESH_BUDGET_MS, refreshHostedBoard } from './board-hosted-cache.ts'
 import {
   HOSTED_BOARD_PRODUCT_STOPPED_REMEDY,
@@ -20,11 +26,8 @@ import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
 import { bucketBoardReachAck, renderBoardReachAck } from './board-reach-ack.ts'
-import {
-  BOARD_REACH_DELAY_BUCKETS,
-  bucketBoardReachDelay,
-  bucketBoardReachPushDelay,
-} from './board-reach-delay.ts'
+import { BOARD_REACH_DELAY_BUCKETS } from './board-reach-bucket.ts'
+import { bucketBoardReachDelay, bucketBoardReachPushDelay } from './board-reach-delay.ts'
 import {
   BOARD_REACH_RETENTION_HOURS,
   countBoardRelayAttemptsSince,
@@ -536,6 +539,22 @@ function hostedReplyReachRows(windowStart: string, database: Database): BoardRep
     })
 }
 
+/** Keeps canary notices out of the real-traffic counts; they are reported in their own section. */
+function withoutCanary(
+  database: Database,
+  mode: 'local' | 'hosted',
+  pushRows: BoardReachRow[],
+  receipts: HostedBoardReachReceipt[],
+) {
+  if (mode !== 'hosted') return { pushRows, receipts, canary: null }
+  const ids = new Set(hostedCanaryMessages(database).map((message) => message.id))
+  return {
+    pushRows: pushRows.filter((row) => !(row.messageSource === 'hosted' && ids.has(row.messageId))),
+    receipts: receipts.filter((row) => !ids.has(row.messageId)),
+    canary: ids,
+  }
+}
+
 export async function boardReachReport(
   hours = BOARD_REACH_DEFAULT_HOURS,
   clock = Date.now(),
@@ -544,6 +563,8 @@ export async function boardReachReport(
     env?: Record<string, string | undefined>
     refresh?: typeof refreshHostedBoard
     client?: Pick<RecordApiClient, 'listBoardReach'>
+    /** The local session registry entries and liveness facts; read from this machine when omitted. */
+    canarySessions?: Pick<Parameters<typeof boardCanaryReport>[0], 'registry' | 'facts'>
   } = {},
 ) {
   const env = options.env ?? process.env
@@ -599,7 +620,6 @@ export async function boardReachReport(
       )
       .all(windowStart) as Record<string, unknown>[]
   ).map(reachRow)
-  const totals = countBoardReach(rows)
   const replyRows =
     mode === 'local'
       ? localReplyReachRows(windowStart, database)
@@ -618,6 +638,19 @@ export async function boardReachReport(
       after = page.nextCursor ?? undefined
     } while (after)
   }
+  const real = withoutCanary(database, mode, rows, delayRows)
+  const totals = countBoardReach(real.pushRows)
+  const canary: BoardCanaryReport | null =
+    real.canary === null
+      ? null
+      : boardCanaryReport({
+          database,
+          clock,
+          env,
+          windowStart,
+          ...options.canarySessions,
+          receipts: delayRows.filter((row) => real.canary.has(row.messageId)),
+        })
   return {
     windowHours: hours,
     windowStart,
@@ -639,10 +672,11 @@ export async function boardReachReport(
       rows: replyRows,
     },
     deliveryDelay: {
-      ...bucketBoardReachDelay(delayRows),
-      thisMachinePushes: bucketBoardReachPushDelay(rows),
+      ...bucketBoardReachDelay(real.receipts),
+      thisMachinePushes: bucketBoardReachPushDelay(real.pushRows),
     },
-    acknowledgement: bucketBoardReachAck(delayRows),
+    acknowledgement: bucketBoardReachAck(real.receipts),
+    canary,
     rows,
   }
 }
@@ -691,6 +725,7 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
     lines.push(`${message.replyId}${message.title ? ` — ${message.title}` : ''}`)
   lines.push(...renderDeliveryDelay(report.deliveryDelay))
   lines.push(...renderBoardReachAck(report.acknowledgement))
+  lines.push(...renderBoardCanary(report.canary))
   return lines.join('\n')
 }
 
