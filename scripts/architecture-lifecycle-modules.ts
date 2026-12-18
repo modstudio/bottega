@@ -88,6 +88,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:path',
       'shared/lifecycle-contract.ts',
+      'orchestrator/src/git/checkout-identity.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/project/worktree-directory.ts',

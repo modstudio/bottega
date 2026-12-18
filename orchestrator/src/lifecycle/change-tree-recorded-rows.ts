@@ -6,6 +6,7 @@ import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import type { Project } from '../project/project-read.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-directory.ts'
@@ -98,7 +99,9 @@ export async function projectChangeRows(input: {
 
 export function lockedChangeIds(projectPath: string): string[] {
   const ids = new Set<string>()
-  const treeRoot = resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS)
+  const treeRoot = realpathOrSpelled(
+    resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS),
+  )
   let inventory: string
   try {
     inventory = worktreeListPorcelainZ(projectPath)
@@ -115,7 +118,10 @@ export function lockedChangeIds(projectPath: string): string[] {
 
 function pathResolvesInside(path: string | null, root: string): boolean {
   if (!path) return false
-  const resolvedRelative = relative(resolve(root), resolve(path))
+  const resolvedRelative = relative(
+    realpathOrSpelled(resolve(root)),
+    realpathOrSpelled(resolve(path)),
+  )
   return (
     resolvedRelative !== '..' &&
     !resolvedRelative.startsWith(`..${sep}`) &&

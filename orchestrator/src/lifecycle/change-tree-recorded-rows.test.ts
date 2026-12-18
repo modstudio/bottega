@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -79,8 +79,10 @@ test('a project without a readable Git inventory has no locked change ids', () =
 
 test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} worktree locks`, async () => {
   const repository = gitRepository('locked-change-row')
+  const repositoryLink = `${repository}-link`
   const worktreePath = join(repository, '.claude', 'worktrees', `orch-${change.id}`)
   try {
+    symlinkSync(repository, repositoryLink)
     mkdirSync(join(repository, '.claude', 'worktrees'), { recursive: true })
     git(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
     git(
@@ -91,7 +93,7 @@ test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} 
       `${PLATFORM_SLUG} ${change.id} e2`,
       worktreePath,
     )
-    const ids = lockedChangeIds(repository)
+    const ids = lockedChangeIds(repositoryLink)
     const calls: string[] = []
     const service = {
       get: async (id: string) => {
@@ -104,7 +106,7 @@ test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} 
       },
     } as unknown as LifecycleService
     const rows = await lockedProjectChangeRows({
-      project: { name: 'off', path: repository, recordId: 'project', settings: {} } as never,
+      project: { name: 'off', path: repositoryLink, recordId: 'project', settings: {} } as never,
       changeIds: ids,
       selector: change.taskKey,
       machine: 'machine',
@@ -117,6 +119,7 @@ test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} 
     expect(rows[0]?.tree.path).toBe(worktreePath)
   } finally {
     removeGitRepository(worktreePath)
+    rmSync(repositoryLink, { force: true })
     removeGitRepository(repository)
   }
 })
