@@ -4,9 +4,11 @@
  * child-env forward filter. Must not read values, homes, or the hosted record.
  */
 
+import { RECORD_MIGRATE_SECRET_NAME } from '../../../shared/record-migrate-secret.ts'
+
 export const RECORD_CONNECTION_ENV_NAMES = new Set([
   'BOTTEGA_RECORD_URL',
-  'BOTTEGA_RECORD_MIGRATE_URL',
+  RECORD_MIGRATE_SECRET_NAME,
 ])
 
 export const RECORD_CONNECTION_WORKER_REFUSAL =

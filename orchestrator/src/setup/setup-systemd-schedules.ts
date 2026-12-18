@@ -10,6 +10,7 @@ import { readInstallAsset } from '../../../shared/embedded-assets.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
 import type { LaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
+  MACHINE_SLEEP_SCHEDULE_LABEL,
   type MaintenanceScheduleLabel,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_TEMPLATE_DIRECTORY,
@@ -196,7 +197,7 @@ async function removeSkippedSystemdSchedule(
   const decision = decideSkippedScheduleRemoval(skipReason, {
     retired: false,
     activationUnits:
-      label === 'com.user.machine-sleep'
+      label === MACHINE_SLEEP_SCHEDULE_LABEL
         ? systemdActivationUnits(label).map((name) => ({
             name,
             enabled: enabledUnit(systemctl, name),
@@ -204,7 +205,7 @@ async function removeSkippedSystemdSchedule(
           }))
         : [],
     installedUnits:
-      label === 'com.user.machine-sleep'
+      label === MACHINE_SLEEP_SCHEDULE_LABEL
         ? names.filter((name) => existsSync(join(directory, name)))
         : [],
   })

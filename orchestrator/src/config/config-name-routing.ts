@@ -2,7 +2,11 @@
 /** Purely distinguishes registered setting keys from typed value paths. */
 
 import { parseConfigPath } from '../../../shared/config-store.ts'
-import { type ConfigHome, MACHINE_CONFIG } from '../../../shared/machine-config.ts'
+import {
+  type ConfigHome,
+  DISPLAY_TIMEZONE_KEY,
+  MACHINE_CONFIG,
+} from '../../../shared/machine-config.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
 
 export type ConfigNameRoute =
@@ -17,7 +21,7 @@ export type ConfigRouteFlags = {
 const SETTING_GRAMMAR = [
   ...Object.keys(MACHINE_CONFIG),
   'autonomy.*',
-  'display.timezone',
+  DISPLAY_TIMEZONE_KEY,
   'subscription.<harness>.monthly_usd',
 ].join(', ')
 

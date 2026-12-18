@@ -9,7 +9,10 @@ import {
   RECORD_SIGN_IN_REMEDY,
   recordWriteSpaceRefusal,
 } from '../../shared/record-remedies.ts'
-import { recordRequestHeaders } from '../../shared/record-request-headers.ts'
+import {
+  RECORD_SPACE_HEADER_NAME,
+  recordRequestHeaders,
+} from '../../shared/record-request-headers.ts'
 import {
   parseRecordSpaceMemberships,
   type RecordSpaceMembership,
@@ -141,14 +144,14 @@ export async function taskSpaceIdentity(
   if (identityDecision.kind !== 'authenticated') return identityDecision
   const { identity } = identityDecision
   const decision = recordSpaceRequestDecision(
-    honorRequestedSpace ? request.headers.get('x-record-space') : null,
+    honorRequestedSpace ? request.headers.get(RECORD_SPACE_HEADER_NAME) : null,
     identity.activeSpaceId,
     identity.memberships,
   )
   if (!decision.allowed) return { kind: 'refused-space', refusedSpace: decision.requestedSpace }
   const measurement = hostedNoDestinationWriteDecision({
     method: request.method,
-    requestedSpacePresent: request.headers.has('x-record-space'),
+    requestedSpacePresent: request.headers.has(RECORD_SPACE_HEADER_NAME),
     routeHonorsRequestedSpace: honorRequestedSpace,
     identityOutcome: 'authenticated',
     pathname: new URL(request.url).pathname,
@@ -170,7 +173,7 @@ export async function taskSpaceIdentity(
   }
   if (
     recordRequestNature(request.method) === 'write' &&
-    !request.headers.has('x-record-space') &&
+    !request.headers.has(RECORD_SPACE_HEADER_NAME) &&
     !hostedWriteIsExempt(request.method, new URL(request.url).pathname)
   )
     return { kind: 'refused-destination' }
