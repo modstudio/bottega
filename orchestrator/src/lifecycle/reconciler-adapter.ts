@@ -17,7 +17,6 @@ import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
-import { registeredTemplateReclamationReports } from '../recipe/database-template-reclamation.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
@@ -48,7 +47,7 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
-import { reconcilePrepareCaches } from './prepare-cache-reclamation.ts'
+import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
@@ -791,10 +790,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
-  const maintenance = [
-    ...reconcilePrepareCaches(),
-    ...registeredTemplateReclamationReports(allProjects()),
-  ]
+  const maintenance = reconcileMaintenance()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports

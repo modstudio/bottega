@@ -80,6 +80,7 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
     [
       'zod',
       './database-provision-schema.ts',
+      './phased-recipe-validation.ts',
       './recipe-exec-schema.ts',
       './provision-group-validation.ts',
     ],
