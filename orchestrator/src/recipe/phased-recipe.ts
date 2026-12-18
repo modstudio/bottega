@@ -84,6 +84,7 @@ export function resolvePhasedRecipe(
   }))
   return {
     ...common,
+    ...(phases?.start?.services ? { services: phases.start.services } : {}),
     ...(recipe.compose === undefined && adapter.compose ? { compose: adapter.compose } : {}),
     provision,
     ...(Object.keys(prepareDatabases).length ? { prepareDatabases } : {}),

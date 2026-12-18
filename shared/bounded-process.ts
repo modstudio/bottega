@@ -34,6 +34,13 @@ type ParentBoundProcessOptions = {
   inheritStdio?: boolean
 }
 
+type DetachedProcessGroupOptions = {
+  cwd: string
+  env: Record<string, string>
+  stdout: number
+  stderr: number
+}
+
 type ParentBoundChild = {
   exited: Promise<number>
   kill(signal?: NodeJS.Signals): void
@@ -107,6 +114,24 @@ export function startParentBound(
   parentBoundChildren.add(tracked)
   void child.exited.then(() => parentBoundChildren.delete(tracked))
   return child as ParentBoundStartedChild
+}
+
+/** Start a detached process group whose durable lifecycle is owned outside this process. */
+export function startDetachedProcessGroup(
+  argv: readonly string[],
+  options: DetachedProcessGroupOptions,
+): Bun.Subprocess {
+  if (!argv.length) throw new TypeError('startDetachedProcessGroup requires a non-empty argv')
+  const child = Bun.spawn([...argv], {
+    cwd: options.cwd,
+    env: options.env,
+    stdin: 'ignore',
+    stdout: options.stdout,
+    stderr: options.stderr,
+    detached: true,
+  })
+  child.unref()
+  return child
 }
 
 export function isDeadlineAbort(error: unknown): boolean {

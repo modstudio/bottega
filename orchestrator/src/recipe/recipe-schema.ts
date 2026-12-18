@@ -281,6 +281,7 @@ export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'
   create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>
   destroy?: Array<NonNullable<RecipeInput['destroy']>[number] & { recipePhase?: RecipePhase }>
   prepareDatabases?: Record<string, PreparedDatabase>
+  services?: PhaseService[]
 }
 type StepInput = z.infer<typeof stepSchema>
 type SharedInput = z.infer<typeof sharedSchema>
@@ -813,6 +814,7 @@ const phaseServiceSchema = strictObject({
   ready: readinessSchema,
   readyTimeoutSeconds: z.number().int().positive().optional(),
 })
+export type PhaseService = z.infer<typeof phaseServiceSchema>
 
 const phaseStartSchema = strictObject({ services: z.array(phaseServiceSchema) })
 const phaseTeardownSchema = strictObject({ steps: z.array(stepSchema) })

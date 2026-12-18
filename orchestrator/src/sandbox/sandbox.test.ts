@@ -52,6 +52,7 @@ import {
   sandboxRuntimeConfig,
   withoutRegisteredOrchAskServer,
 } from './sandbox.ts'
+import { treeServiceProfile as buildTreeServiceProfile } from './tree-service-profile.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 
 const ROOT = runningOrchestratorRoot()
@@ -82,6 +83,9 @@ const readonlyLensProfile = (
 ) => buildReadonlyLensProfile(withRegister(input))
 const writerProfile = (input: AgentProfileInput<Parameters<typeof buildWriterProfile>[0]>) =>
   buildWriterProfile(withRegister(input))
+const treeServiceProfile = (
+  input: AgentProfileInput<Parameters<typeof buildTreeServiceProfile>[0]>,
+) => buildTreeServiceProfile(withRegister(input))
 const probeSandboxProfile = (
   input: AgentProfileInput<Parameters<typeof buildProbeSandboxProfile>[0]>,
 ) => buildProbeSandboxProfile(withRegister(input))
@@ -818,6 +822,7 @@ describe('readonly-lens sandbox profile', () => {
       scratchDir: '/state/runs/run-42/scratch',
       askAddress: '127.0.0.1:43127',
       relayAddress: '127.0.0.1:43128',
+      serviceAddresses: ['127.0.0.1:44001', '127.0.0.1:44002'],
       project: fixtureProject(),
       agent: 'goose-openrouter',
       path: '/usr/bin',
@@ -843,8 +848,34 @@ describe('readonly-lens sandbox profile', () => {
     }
     expect(profile.network.allowedDomains).toContain('127.0.0.1:43127')
     expect(profile.network.allowedDomains).toContain('127.0.0.1:43128')
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:44001')
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:44002')
     expect(profile.network.allowedDomains).not.toContain('127.0.0.1')
     expect(profile.network.allowLocalBinding).toBe(false)
+  })
+
+  test('a tree service keeps writer boundaries while allowing service-only local binding', () => {
+    const profile = treeServiceProfile({
+      worktree: '/projects/main/.claude/worktrees/run-42',
+      runtimeDir: '/state/runs/sandbox-root',
+      scratchDir: '/state/runs/run-42/scratch',
+      logDirectory: '/state/tree-services',
+      serviceAddresses: ['127.0.0.1:44001'],
+      project: fixtureProject(),
+      agent: 'codex',
+      path: '/usr/bin',
+    })
+
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:44001')
+    expect(profile.network.allowedDomains).not.toContain('127.0.0.1')
+    expect(profile.network.allowLocalBinding).toBe(true)
+    expect(profile.filesystem.allowWrite).toEqual([
+      '/projects/main/.claude/worktrees/run-42',
+      '/state/runs/run-42/scratch',
+      '/state/runs/sandbox-root/harness',
+      '/state/tree-services',
+    ])
+    expect(profile.filesystem.denyWrite).toContain('/projects/main/.claude/worktrees/run-42/.git')
   })
 
   test('a writing ACP run cannot bypass an unavailable sandbox through the host', () => {

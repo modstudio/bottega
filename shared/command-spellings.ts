@@ -484,6 +484,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'tree remove',
   'tree reseed',
   'tree ship-cleanup',
+  'tree start',
   'workflow',
   'workflow abandon',
   'workflow attach',

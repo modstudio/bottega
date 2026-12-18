@@ -2,6 +2,25 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/hook-tree/tree-commands.ts',
+    allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/hook-tree/tree.ts',
+      'orchestrator/src/landing-tree/tree.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/workflow/workflow-cursor-binding.ts',
+      'orchestrator/src/lifecycle/tree-service-adapter.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/hook-tree/tree-start-command.ts',
+    allowed: [
+      'commander',
+      'shared/cli-repeat-guard.ts',
+      'orchestrator/src/hook-tree/tree-commands.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/tree-identity.ts',
     allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
@@ -31,6 +50,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/resources/resource-claims.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
       'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/tree-services.ts',
     ],
   },
   {
@@ -58,6 +78,10 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/run/run-tree-service-contract.ts',
+    allowed: ['orchestrator/src/contract/contract.ts', 'orchestrator/src/recipe/tracked-recipe.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
@@ -159,6 +183,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/worktree/worktree-create.ts',
       'orchestrator/src/worktree/worktree-types.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
+      'orchestrator/src/lifecycle/change-tree-child-write.ts',
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/port-block-probe.ts',
@@ -167,6 +192,67 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-tree-child-name.ts',
     allowed: ['orchestrator/src/recipe/recipe-schema.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-child-write.ts',
+    allowed: ['shared/lifecycle-contract.ts', 'orchestrator/src/lifecycle/lifecycle-service.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/tree-services.ts',
+    allowed: [
+      'node:fs',
+      'node:net',
+      'node:path',
+      'shared/bounded-process.ts',
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'shared/process-identity.ts',
+      'shared/refusal.ts',
+      'shared/state-directory.ts',
+      'orchestrator/src/idle-kill.ts',
+      'orchestrator/src/recipe/recipe-schema.ts',
+      'orchestrator/src/recipe/recipe-step.ts',
+      'orchestrator/src/recipe/tracked-recipe-types.ts',
+      'orchestrator/src/lifecycle/change-tree-child-write.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-service-confinement.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
+    allowed: [
+      'node:fs',
+      'shared/brand.ts',
+      'shared/refusal.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/recipe/recipe-browser-host.ts',
+      'orchestrator/src/recipe/tracked-recipe.ts',
+      'orchestrator/src/recipe/tracked-recipe-types.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-service-confinement.ts',
+      'orchestrator/src/lifecycle/tree-services.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/tree-service-confinement.ts',
+    allowed: [
+      'node:fs',
+      'shared/state-directory.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/run-owned-paths.ts',
+      'orchestrator/src/run/run-temp.ts',
+      'orchestrator/src/sandbox/sandbox.ts',
+      'orchestrator/src/sandbox/tree-service-profile.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/sandbox/tree-service-profile.ts',
+    allowed: ['node:path', 'orchestrator/src/sandbox/sandbox.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-child-orphan-report.ts',

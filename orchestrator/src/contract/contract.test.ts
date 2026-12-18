@@ -5,7 +5,10 @@ import { workerReply } from '../../test/fixtures/replies.ts'
 import { detectBlockers } from '../failure/failure.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { GENERIC_QUESTION_TOKENS } from '../outcome.ts'
+import { resolvePhasedRecipe } from '../recipe/phased-recipe.ts'
+import { recipeServiceFacts } from '../recipe/tracked-recipe.ts'
 import {
+  bindTreeServiceInstruction,
   CHANGE_GUIDE_INSTRUCTION,
   hasRealQuestions,
   ISSUE_WORKER_SCHEMA,
@@ -19,6 +22,7 @@ import {
   REVIEW_SCHEMA,
   readerDeliverablesInstruction,
   realQuestions,
+  renderTreeServiceInstruction,
   replyFileInstruction,
   repositoryReaderPreamble,
   resolveReplyDialect,
@@ -56,6 +60,44 @@ test(`the live worker pack directs hosted reads through ${WORKER_MCP_SERVER_NAME
   const preamble = workerPreamble('implement', false)
   expect(preamble).toContain(WORKER_MCP_SERVER_NAME)
   for (const tool of Object.values(WORKER_READ_TOOLS)) expect(preamble).toContain(tool)
+})
+
+test('a declared-service instruction sits beside the sandbox networking instruction', () => {
+  const recipe = resolvePhasedRecipe(
+    {
+      stack: 'bun',
+      phases: {
+        start: {
+          services: [
+            {
+              name: 'web',
+              run: { command: 'bun', args: ['run', 'dev'] },
+              ports: ['web'],
+              ready: { tcp: 'web' },
+            },
+          ],
+        },
+      },
+    },
+    {
+      platform: 'linux',
+      inferredStack: null,
+      bunLock: false,
+      bunLockb: false,
+      composerLock: false,
+      packageLock: false,
+      composeFile: null,
+    },
+  )
+  const instruction = renderTreeServiceInstruction(
+    recipeServiceFacts({
+      source: { path: 'recipe.json', commit: 'abc' },
+      recipe,
+      allocations: { index: 1, ports: { web: 44001 }, databases: {}, strings: {} },
+    }),
+  )
+  const bound = bindTreeServiceInstruction(workerPreamble('implement'), instruction)
+  expect(bound).toContain(`never report a check you could not run as passing.\n\n${instruction}`)
 })
 
 test('reader preambles direct temporary and escaped writes', () => {

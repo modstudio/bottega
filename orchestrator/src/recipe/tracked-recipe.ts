@@ -289,6 +289,29 @@ export function trackedRecipeEnvironment(runId: string): Record<string, string> 
   return recipeAllocationEnvironment(stored.snapshot?.allocations, stored.rootRunId)
 }
 
+/** Exact loopback destinations allocated to one writing tree. */
+export function trackedRecipeLoopbackAddresses(runId: string): string[] {
+  const stored = readSnapshot(runId)
+  return Object.values(stored.snapshot?.allocations?.ports ?? {}).map((port) => `127.0.0.1:${port}`)
+}
+
+export type TrackedRecipeServiceFact = { name: string; addresses: string[] }
+
+/** Expose declared service names and loopback addresses without owning worker prose. */
+export function recipeServiceFacts(snapshot: RecipeSnapshot | null): TrackedRecipeServiceFact[] {
+  if (!snapshot?.recipe.services?.length || !snapshot.allocations) return []
+  return snapshot.recipe.services.map((service) => ({
+    name: service.name,
+    addresses: (service.ports ?? []).map(
+      (name) => `${name}=127.0.0.1:${snapshot.allocations!.ports[name]}`,
+    ),
+  }))
+}
+
+export function trackedRecipeServiceFacts(runId: string): TrackedRecipeServiceFact[] {
+  return recipeServiceFacts(readSnapshot(runId).snapshot)
+}
+
 export function executeTrackedCreateSteps(
   recipe: TrackedRecipe,
   context: StepContext,

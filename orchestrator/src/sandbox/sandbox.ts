@@ -412,7 +412,7 @@ export function writerProfile(input: {
   worktree: string
   runtimeDir: string
   scratchDir: string
-  askAddress: string
+  askAddress?: string
   relayAddress?: string
   project: Project
   registeredProjects: readonly Project[]
@@ -423,6 +423,7 @@ export function writerProfile(input: {
   environment?: ConfigEnvironment
   socketDenyPaths?: readonly string[]
   installLayout?: RunningInstallLayout
+  serviceAddresses?: readonly string[]
 }): SandboxRuntimeConfig {
   const worktree = resolve(input.worktree)
   const scratchDir = resolve(input.scratchDir)
@@ -442,9 +443,10 @@ export function writerProfile(input: {
       ...profile.network,
       allowedDomains: [
         ...profile.network.allowedDomains.filter((entry) => !broadLoopback.has(entry)),
-        input.askAddress,
+        ...(input.askAddress ? [input.askAddress] : []),
         ...(input.relayAddress ? [input.relayAddress] : []),
         ...gateAddresses,
+        ...(input.serviceAddresses ?? []),
       ],
       allowLocalBinding: false,
     },
@@ -634,6 +636,7 @@ export function selectReadonlySandbox(input: {
   relayAddress?: string
   sharedReader?: boolean
   socketDenyPaths?: readonly string[]
+  serviceAddresses?: readonly string[]
   kind?: ReadonlySandboxKind
 }): SandboxSelection {
   const kind =
@@ -679,6 +682,7 @@ export function selectReadonlySandbox(input: {
         baseUrl: input.baseUrl,
         environment: input.environment,
         socketDenyPaths: input.socketDenyPaths,
+        serviceAddresses: input.serviceAddresses,
       }),
     }
   }

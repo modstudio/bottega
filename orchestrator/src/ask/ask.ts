@@ -134,6 +134,28 @@ function boundedTimeout(): number {
   // prevent — `BOTTEGA_ASK_TIMEOUT_MS=Infinity` would restore it in one word.
   return Number.isFinite(raw) && raw > 0 ? raw : 10 * 60_000
 }
+
+function registerTreeServiceTool(input: Parameters<typeof registerRunCheckTool>[0]): void {
+  if (!treeServiceToolAvailable(input.runId, input.token)) return
+  input.registerTool(
+    'start_tree_services',
+    {
+      description:
+        "Start this writing run tree's declared start-phase services on the host and wait until their readiness probes pass.",
+      inputSchema: z.object({ services: z.array(z.string().min(1)).optional() }),
+    },
+    async ({ services }) => {
+      if (!authenticatedWorkerRun(input.runId, input.token)) return input.text(unauthorized(), true)
+      try {
+        const { startRunTreeServices } = await import('../lifecycle/tree-service-adapter.ts')
+        const results = await startRunTreeServices(input.runId, services)
+        return input.text(results.map((result) => `${result.name}: ${result.status}`).join('\n'))
+      } catch (error) {
+        return input.text(String((error as Error)?.message ?? error), true)
+      }
+    },
+  )
+}
 const ASK_TIMEOUT_MS = boundedTimeout()
 async function recordQuestion(input: {
   runId: string
@@ -249,6 +271,9 @@ function checkToolAvailable(runId: string, token: string): boolean {
   return checkEligibility(runId, token).eligible
 }
 function focusedTestToolAvailable(runId: string, token: string): boolean {
+  return Boolean(authenticatedJobNeeds(runId, token)?.writesRepo)
+}
+export function treeServiceToolAvailable(runId: string, token: string): boolean {
   return Boolean(authenticatedJobNeeds(runId, token)?.writesRepo)
 }
 function gateResultToolAvailable(runId: string, token: string): boolean {
@@ -666,6 +691,7 @@ function registerWorkerExecutionTools(input: Parameters<typeof registerRunCheckT
       text: input.text,
     })
   }
+  registerTreeServiceTool(input)
 }
 
 function askServerState(runId: string, dependencies: AskServerDependencies) {

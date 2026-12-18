@@ -621,13 +621,6 @@ const declaredModules: ArchitectureModule[] = [
     '../transport/transport-cli.ts',
   ]),
   module('orchestrator/src/state/statistics.ts', []),
-  module('orchestrator/src/hook-tree/tree-commands.ts', [
-    '../../../shared/brand.ts',
-    './tree.ts',
-    '../landing-tree/tree.ts',
-    '../project/projects.ts',
-    '../workflow/workflow-cursor-binding.ts',
-  ]),
   module('orchestrator/src/hook-tree/tree.ts', [
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',
