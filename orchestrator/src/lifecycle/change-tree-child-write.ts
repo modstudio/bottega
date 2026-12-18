@@ -6,11 +6,12 @@ import type { LifecycleService } from './lifecycle-service.ts'
 
 export type ChangeTreeChild = Pick<
   LifecycleResourceRecord,
-  'id' | 'kind' | 'name' | 'observed' | 'undo'
+  'id' | 'kind' | 'name' | 'desired' | 'observed' | 'undo'
 > & {
   id: string
   kind: Exclude<LifecycleResourceRecord['kind'], 'tree'>
   name: string
+  desired: 'present'
   observed: 'unknown'
   undo: unknown
 }
@@ -58,6 +59,7 @@ export async function writeChangeTreeChild(
     id: written.id,
     kind: child.kind,
     name: child.name,
+    desired: 'present',
     observed: 'unknown',
     undo: written.undo,
   }

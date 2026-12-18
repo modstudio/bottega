@@ -25,7 +25,7 @@ import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { processTableSnapshot, processWorkingDirectories } from '../resources/process-inventory.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { ancestorChain } from '../resources/session-process-anchoring.ts'
-import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-create.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import {
   branchTip,
   removeBranch,
@@ -175,14 +175,6 @@ export function reconcileLeaseDisposition(
 ): 'reuse' | 'take' | 'held' {
   if (!leaseIsLive(change)) return 'take'
   return change.ownerSession === session ? 'reuse' : 'held'
-}
-
-export {
-  lockedChangeIds,
-  lockedProjectChangeRows,
-  matchesChangeSelector,
-  projectChangeRows,
-  selectedChangeTreeRow,
 }
 
 async function projectLifecycleChanges(
@@ -536,7 +528,7 @@ export function reclaimChangeTreeRefusal(input: {
   return null
 }
 
-async function recordTeardownKeep(input: {
+export async function recordTeardownKeep(input: {
   row: Row
   service: LifecycleService
   ownerSession: string
@@ -546,14 +538,20 @@ async function recordTeardownKeep(input: {
     { changeId: input.row.change.id },
     input.row.destination,
   )
-  const attempt = keepAttemptNumber(input.row.change.attempt, attempts)
-  if (
-    attempts.some(
-      (existing) =>
-        existing.stage === 'clean' && existing.attempt === attempt && existing.status === 'waiting',
-    )
+  let attempt = keepAttemptNumber(input.row.change.attempt, attempts)
+  const waiting = attempts.find(
+    (existing) =>
+      existing.stage === 'clean' && existing.attempt === attempt && existing.status === 'waiting',
   )
-    return
+  if (waiting?.error === input.message) return
+  if (waiting) {
+    const highestCleanAttempt = Math.max(
+      ...attempts
+        .filter((existing) => existing.stage === 'clean')
+        .map((existing) => existing.attempt),
+    )
+    attempt = highestCleanAttempt + 1
+  }
   const written = await input.service.writeAttempt(
     input.row.change.id,
     {

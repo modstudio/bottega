@@ -4,10 +4,9 @@ import { dirname, join } from 'node:path'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
-import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
-import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
+import type { ChangeTreeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
@@ -39,43 +38,6 @@ const LIVE_WORKTREE_OWNER_SQL =
 
 export const changeRecipeDatabaseName = (repoRoot: string, changeId: string): string =>
   dbNameFor(repoRoot.split('/').pop() ?? 'app', changeId)
-
-/** Parse one path from Git's stable worktree inventory, including its lock reason. */
-export function observedChangeWorktrees(
-  porcelain: string,
-): (ObservedWorktree & { path: string })[] {
-  const observed: (ObservedWorktree & { path: string })[] = []
-  let current: (ObservedWorktree & { path: string }) | null = null
-  for (const line of porcelain.replaceAll('\0', '\n').split('\n')) {
-    if (line.startsWith('worktree ')) {
-      if (current) observed.push(current)
-      current = {
-        path: line.slice('worktree '.length),
-        branch: null,
-        locked: false,
-        lockReason: null,
-      }
-    } else if (current && line.startsWith('branch refs/heads/')) {
-      current.branch = line.slice('branch refs/heads/'.length)
-    } else if (current && (line === 'locked' || line.startsWith('locked '))) {
-      current.locked = true
-      current.lockReason = line === 'locked' ? null : line.slice('locked '.length)
-    }
-  }
-  if (current) observed.push(current)
-  return observed
-}
-
-export function observedChangeWorktree(
-  porcelain: string,
-  expectedPath: string,
-): ObservedWorktree | null {
-  const resolvedPath = realpathOrSpelled(expectedPath)
-  const found = observedChangeWorktrees(porcelain).find(
-    (item) => item.path === expectedPath || item.path === resolvedPath,
-  )
-  return found ? { branch: found.branch, locked: found.locked, lockReason: found.lockReason } : null
-}
 
 /** Run only the git call for a change-owned tree. The caller owns the repository create lock. */
 export function addChangeWorktreeUnlocked(input: {

@@ -32,7 +32,7 @@ test('re-creating a released child immediately reasserts desired present', async
       return { ...released, desired: 'present' }
     },
   } as unknown as LifecycleService
-  await writeChangeTreeChild(
+  const child = await writeChangeTreeChild(
     {
       changeId: 'change',
       ownerSession: 'session',
@@ -44,4 +44,5 @@ test('re-creating a released child immediately reasserts desired present', async
     { kind: 'compose', name: 'compose', undo: released.undo },
   )
   expect(events).toEqual(['intent', 'observation:present:present'])
+  expect(child.desired).toBe('present')
 })

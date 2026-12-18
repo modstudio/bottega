@@ -169,7 +169,7 @@ case "$1" in
   symbolic-ref) printf 'DEV-668-test\\n' ;;
   status) ;;
   show-ref) exit 1 ;;
-  worktree) /bin/rm -rf "$4" ;;
+  worktree) if [ "$2" = remove ]; then /bin/rm -rf "$4"; fi ;;
 esac
 `,
   )

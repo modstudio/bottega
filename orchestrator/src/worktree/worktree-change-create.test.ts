@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
-import { changeRecipeDatabaseName, observedChangeWorktree } from './worktree-create.ts'
+import { changeRecipeDatabaseName } from './worktree-create.ts'
+import { observedChangeWorktree } from './worktree-inventory.ts'
 
 test('change-owned creation adds the locked tree through the shared argv builder', () => {
   expect(

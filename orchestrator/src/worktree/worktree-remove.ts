@@ -16,6 +16,7 @@ import {
   git,
   gitOk,
   gitRaw,
+  worktreeListPorcelainZ,
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
 import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
@@ -43,6 +44,7 @@ import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
+import { observedChangeWorktree } from './worktree-inventory.ts'
 import type { Worktree } from './worktree-types.ts'
 
 export type WorktreeRemovalResult = {
@@ -771,13 +773,8 @@ export function removeWorktree(
       }
     )
   }
-  const changeOwner = gitRaw(['worktree', 'list', '--porcelain', '-z'], w.repoRoot)
-    .replaceAll('\0', '\n')
-    .split('\n\n')
-    .find((entry) => entry.split('\n').includes(`worktree ${w.path}`))
-    ?.split('\n')
-    .find((line) => line.startsWith('locked '))
-  const changeId = parseChangeTreeLockReason(changeOwner?.slice('locked '.length) ?? null)?.changeId
+  const found = observedChangeWorktree(worktreeListPorcelainZ(w.repoRoot), w.path)
+  const changeId = parseChangeTreeLockReason(found?.lockReason ?? null)?.changeId
   if (changeId)
     return {
       removed: false,

@@ -69,20 +69,26 @@ describe('mergeProjectSettings', () => {
 
 test('create_through_change production reads remain creation gates', () => {
   const root = resolve(import.meta.dir, '..')
-  const readers = [...new Bun.Glob('**/*.ts').scanSync(root)]
-    .filter((path) => !path.endsWith('.test.ts') && !path.split('/').includes('test'))
-    .filter((path) => readFileSync(resolve(root, path), 'utf8').includes('.create_through_change'))
-    .map((path) => relative(root, resolve(root, path)))
-    .sort()
+  const readers = Object.fromEntries(
+    [...new Bun.Glob('**/*.ts').scanSync(root)]
+      .filter((path) => !path.endsWith('.test.ts') && !path.split('/').includes('test'))
+      .map((path) => {
+        const count =
+          readFileSync(resolve(root, path), 'utf8').split('.create_through_change').length - 1
+        return [relative(root, resolve(root, path)), count] as const
+      })
+      .filter(([, count]) => count > 0)
+      .sort(([left], [right]) => left.localeCompare(right)),
+  )
 
   // Every new read must be a creation gate; existing change actions must not depend on the switch.
-  expect(readers).toEqual([
-    'landing-tree/tree.ts',
-    'lifecycle/reconciler-adapter.ts',
-    'project/projects.ts',
-    'run/run-change-tree-claim.ts',
-    'workflow/workflow-handoff.ts',
-  ])
+  expect(readers).toEqual({
+    'landing-tree/tree.ts': 3,
+    'lifecycle/reconciler-adapter.ts': 3,
+    'project/projects.ts': 3,
+    'run/run-change-tree-claim.ts': 1,
+    'workflow/workflow-handoff.ts': 1,
+  })
 })
 
 describe('settingsPatchEffect', () => {

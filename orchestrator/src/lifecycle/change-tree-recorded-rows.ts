@@ -1,14 +1,15 @@
 // concern: lifecycle change tree record selection
 /** Reads full project lists or only locally locked recorded changes. */
 
-import { resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { gitRaw } from '../git/git-environment.ts'
+import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import type { Project } from '../project/project-read.ts'
-import { observedChangeWorktrees } from '../worktree/worktree-create.ts'
+import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-directory.ts'
+import { observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
@@ -97,14 +98,24 @@ export async function projectChangeRows(input: {
 
 export function lockedChangeIds(projectPath: string): string[] {
   const ids = new Set<string>()
-  const treeRoot = resolve(projectPath, '.claude', 'worktrees')
-  const inventory = gitRaw(['worktree', 'list', '--porcelain', '-z'], projectPath)
+  const treeRoot = resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS)
+  const inventory = worktreeListPorcelainZ(projectPath)
   for (const found of observedChangeWorktrees(inventory)) {
     if (!found.path.startsWith(`${treeRoot}/`)) continue
     const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
     if (owner) ids.add(owner.changeId)
   }
   return [...ids]
+}
+
+function pathResolvesInside(path: string | null, root: string): boolean {
+  if (!path) return false
+  const resolvedRelative = relative(resolve(root), resolve(path))
+  return (
+    resolvedRelative !== '..' &&
+    !resolvedRelative.startsWith(`..${sep}`) &&
+    !isAbsolute(resolvedRelative)
+  )
 }
 
 export async function lockedProjectChangeRows(input: {
@@ -119,13 +130,19 @@ export async function lockedProjectChangeRows(input: {
   const rows: ChangeTreeRow[] = []
   for (const changeId of input.changeIds) {
     const change = await input.service.get(changeId, input.destination)
+    if (change.projectId !== input.project.recordId) continue
     if (!matchesChangeSelector(change, input.selector)) continue
     const candidate = row({
       ...input,
       change,
       resources: await input.service.resources({ changeId }, input.destination),
     })
-    if (candidate && selected(candidate, input.machine, input.selectedOnly)) rows.push(candidate)
+    if (
+      candidate &&
+      pathResolvesInside(candidate.tree.path, input.project.path) &&
+      selected(candidate, input.machine, input.selectedOnly)
+    )
+      rows.push(candidate)
   }
   return rows
 }
