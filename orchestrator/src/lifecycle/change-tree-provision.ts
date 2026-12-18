@@ -14,10 +14,11 @@ import {
   provisionTrackedRecipeInExistingTree,
 } from '../recipe/tracked-recipe.ts'
 import type { PortBlockProbe } from '../resources/resource-claims.ts'
-import type {
-  ClaimRecipePort,
-  RecordRecipeResource,
-  RecordWorktree,
+import {
+  attributeWorktree,
+  type ClaimRecipePort,
+  type RecordRecipeResource,
+  type RecordWorktree,
 } from '../worktree/worktree-create.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import {
@@ -183,7 +184,7 @@ export async function provisionTrackedChangeTree(
         browserHost: recipeBrowserHost(),
         projectName: input.projectName ?? '(unregistered)',
         composeProjectName: changeTreeComposeName(input.tree.id),
-        attribute: (worktree) => input.record(worktree),
+        attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record),
         verify: () => {},
         remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
         removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),

@@ -155,7 +155,7 @@ export async function teardownHostedChangeTreeChildren(input: {
 
 export type ChangeTreeTeardownPorts = {
   teardownChildren(): Promise<void>
-  archiveBranch(): Promise<void>
+  archiveBranch(): Promise<{ branch: string; archiveRef: string }>
   refreshDecision(): Promise<{ decision: MayReleaseDecision; observation: ReleaseObservation }>
   unlock(): Promise<void>
   relock(): Promise<void>
@@ -186,8 +186,9 @@ export async function teardownChangeTree(input: {
     return { kind: 'kept', decision: beforeChildren.decision }
 
   await input.ports.teardownChildren()
-  let archived = beforeChildren.decision.kind === 'archive-then-release'
-  if (archived) await input.ports.archiveBranch()
+  let archive = beforeChildren.decision.kind === 'archive-then-release'
+    ? await input.ports.archiveBranch()
+    : null
 
   const beforeUnlock = await input.ports.refreshDecision()
   if (
@@ -196,9 +197,14 @@ export async function teardownChangeTree(input: {
   )
     return { kind: 'kept', decision: beforeUnlock.decision }
 
-  if (beforeUnlock.decision.kind === 'archive-then-release' && !archived) {
-    await input.ports.archiveBranch()
-    archived = true
+  if (beforeUnlock.decision.kind === 'archive-then-release' && !archive) {
+    archive = await input.ports.archiveBranch()
+  }
+
+  if (archive && !beforeUnlock.observation.landed && beforeUnlock.observation.unpushed > 0) {
+    const message = `kept branch ${archive.branch} with ${beforeUnlock.observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
+    await input.ports.recordKeep(message)
+    return { kind: 'kept', message }
   }
 
   if (beforeUnlock.observation.present) {
@@ -216,7 +222,7 @@ export async function teardownChangeTree(input: {
       return { kind: 'kept', message: removed.message }
     }
   }
-  if (beforeUnlock.observation.landed || archived || beforeUnlock.observation.unpushed === 0)
+  if (beforeUnlock.observation.landed || beforeUnlock.observation.unpushed === 0)
     await input.ports.deleteBranch()
   await input.ports.observeAbsent()
   return { kind: 'released' }

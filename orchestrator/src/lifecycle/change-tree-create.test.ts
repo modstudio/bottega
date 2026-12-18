@@ -126,7 +126,7 @@ describe('createChangeTree', () => {
 
   test('adopts a matching killed-writer tree without running git', async () => {
     const { events, ports } = fixture('present')
-    await createChangeTree({
+    const result = await createChangeTree({
       change,
       identity,
       session: 'session',
@@ -136,6 +136,7 @@ describe('createChangeTree', () => {
     })
     expect(events).not.toContain('git')
     expect(events).toContain('provision:false')
+    expect(result).toEqual({ ...resource, observed: 'present', created: false })
   })
 
   test('re-locks an older-epoch tree and provisions it without adding it again', async () => {

@@ -98,6 +98,17 @@ test('failed creation settles its worktree claim after the recipe already remove
   ).toEqual({ state: 'absent' })
 })
 
+test('failed opening leaves an adopted change tree present', async () => {
+  const id = addRun({ agent: '(architect)', job: 'landing-tree', status: 'failed' })
+  const adopted = `/adopted-change-tree-${id}`
+  db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(adopted, adopted, id)
+
+  expect(await releaseFailedLandingTree(id, false)).toEqual([])
+  expect(db().query('SELECT close_out_outcome FROM run WHERE record_id=?').get(id)).toEqual({
+    close_out_outcome: null,
+  })
+})
+
 test.each(['landing-tree', 'hook-tree'])(
   'tree remove settles an absent %s run found by its durable claim',
   async (job) => {

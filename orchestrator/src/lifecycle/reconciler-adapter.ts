@@ -457,11 +457,11 @@ function worktree(row: Row): Worktree {
   }
 }
 
-async function archive(row: Row): Promise<void> {
+async function archive(row: Row): Promise<{ branch: string; archiveRef: string }> {
   if (!row.tree.branch) throw new Error('cannot archive a tree without a branch')
   const tip = branchTip(row.projectPath, row.tree.branch)
   if (!tip) throw new Error(`cannot archive missing branch ${row.tree.branch}`)
-  archiveBranchDisposal({
+  const archived = archiveBranchDisposal({
     projectName: row.projectName,
     branch: row.tree.branch,
     tip,
@@ -469,6 +469,7 @@ async function archive(row: Row): Promise<void> {
     reason: 'change-release',
     note: `change-tree release ${row.change.id}`,
   })
+  return { branch: archived.branch, archiveRef: archived.archiveRef }
 }
 
 type RowLease = { row: Row; taken: boolean }
