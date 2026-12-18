@@ -93,6 +93,23 @@ async function takeTreeServiceLease(input: {
   }
 }
 
+function runTreeVars(row: RunTreeRow, snapshot: RecipeSnapshot, projectPath: string) {
+  return trackedRecipeVars(
+    {
+      branch: row.branch ?? '',
+      name: row.branch ?? '',
+      base: snapshot.source.commit,
+      key: row.launch_key ?? '',
+      seed: row.launch_seed ?? '',
+      path: row.worktree!,
+      main: projectPath,
+      browser_host: recipeBrowserHost(),
+    },
+    snapshot.allocations!,
+    row.record_id,
+  )
+}
+
 async function startResolvedRunTree(
   row: RunTreeRow,
   selected: readonly string[] | undefined,
@@ -159,27 +176,13 @@ async function startResolvedRunTree(
     destination,
   })
   try {
-    const vars = trackedRecipeVars(
-      {
-        branch: row.branch ?? '',
-        name: row.branch ?? '',
-        base: snapshot.source.commit,
-        key: row.launch_key ?? '',
-        seed: row.launch_seed ?? '',
-        path: row.worktree,
-        main: project.path,
-        browser_host: recipeBrowserHost(),
-      },
-      snapshot.allocations,
-      row.record_id,
-    )
     return await startTreeServices({
       treeRoot: row.worktree,
       treeName: row.branch ?? row.record_id,
       services,
       selected,
       allocations: snapshot.allocations,
-      vars,
+      vars: runTreeVars(row, snapshot, project.path),
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
       changeId: matched.change.id,
       tree: matched.tree,

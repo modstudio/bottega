@@ -123,11 +123,10 @@ export type StartTreeServiceResult = { name: string; status: 'started' | 'alread
 export function treeServiceLeaseHeldError(taskKey: string): Error {
   return new Error(
     renderRefusalLine(
-      refusal(
-        'tree.service-change-leased',
-        `change ${taskKey} is held by another session`,
-        { kind: 'edit', text: 'retry after the holder finishes' },
-      ),
+      refusal('tree.service-change-leased', `change ${taskKey} is held by another session`, {
+        kind: 'edit',
+        text: 'retry after the holder finishes',
+      }),
     ),
   )
 }
