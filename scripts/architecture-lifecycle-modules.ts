@@ -84,6 +84,18 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['orchestrator/src/contract/contract.ts', 'orchestrator/src/recipe/tracked-recipe.ts'],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
+    allowed: [
+      'node:path',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/worktree/worktree-create.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
       'node:fs',
@@ -112,6 +124,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/tree-liveness.ts',
       'orchestrator/src/lifecycle/change-child-orphan-report.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
+      'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
       'orchestrator/src/lifecycle/reconcile-maintenance.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/database-provision.ts',
@@ -143,11 +156,16 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-tree-resource-intent.ts',
+    allowed: ['shared/lifecycle-contract.ts'],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-create.ts',
     allowed: [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',
+      'orchestrator/src/lifecycle/change-tree-resource-intent.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
     ],
   },
@@ -195,7 +213,11 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-child-write.ts',
-    allowed: ['shared/lifecycle-contract.ts', 'orchestrator/src/lifecycle/lifecycle-service.ts'],
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/change-tree-resource-intent.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/tree-services.ts',

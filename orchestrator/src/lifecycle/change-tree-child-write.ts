@@ -1,8 +1,8 @@
 // concern: recorded lifecycle children of a change tree
 
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
-import type { LifecycleService } from './lifecycle-service.ts'
 import { writePresentResourceIntent } from './change-tree-resource-intent.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
 
 export type ChangeTreeChild = Pick<
   LifecycleResourceRecord,

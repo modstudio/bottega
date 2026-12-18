@@ -10,8 +10,8 @@ import type {
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { latestAttemptByStage } from './lifecycle-next.ts'
 import { writePresentResourceIntent } from './change-tree-resource-intent.ts'
+import { latestAttemptByStage } from './lifecycle-next.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>

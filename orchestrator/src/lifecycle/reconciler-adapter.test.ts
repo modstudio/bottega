@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -209,12 +209,20 @@ test('one selector matcher accepts a change id or task key', () => {
   expect(matchesChangeSelector(change, 'DEV-other')).toBeFalse()
 })
 
-test('a switched-off project reads only changes named by local bottega worktree locks', async () => {
+test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} worktree locks`, async () => {
   const repository = gitRepository('locked-change-row')
-  const worktreePath = `${repository}-tree`
+  const worktreePath = join(repository, '.claude', 'worktrees', `orch-${change.id}`)
   try {
+    mkdirSync(join(repository, '.claude', 'worktrees'), { recursive: true })
     git(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
-    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${change.id} e2`, worktreePath)
+    git(
+      repository,
+      'worktree',
+      'lock',
+      '--reason',
+      `${PLATFORM_SLUG} ${change.id} e2`,
+      worktreePath,
+    )
     const ids = lockedChangeIds(repository)
     const calls: string[] = []
     const service = {

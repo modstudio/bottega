@@ -152,6 +152,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../database/db.ts',
     '../lifecycle/change-tree-child-name.ts',
     '../lifecycle/change-tree-teardown.ts',
+    '../lifecycle/tree-identity.ts',
     '../project/projects.ts',
     '../recipe/recipe.ts',
     '../recipe/tracked-recipe.ts',

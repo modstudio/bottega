@@ -40,6 +40,14 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import {
+  type ChangeTreeRow,
+  lockedChangeIds,
+  lockedProjectChangeRows,
+  matchesChangeSelector,
+  projectChangeRows,
+  selectedChangeTreeRow,
+} from './change-tree-recorded-rows.ts'
+import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
   teardownChangeTree,
@@ -53,13 +61,7 @@ import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
-type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
-  projectName: string
-  projectPath: string
-  landingBranch: string
-  destination: Destination
-  children?: LifecycleResourceRecord[]
-}
+type Row = ChangeTreeRow
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
@@ -175,11 +177,12 @@ export function reconcileLeaseDisposition(
   return change.ownerSession === session ? 'reuse' : 'held'
 }
 
-export function matchesChangeSelector(
-  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey'> | undefined,
-  selector: string | undefined,
-): boolean {
-  return !selector || change?.id === selector || change?.taskKey === selector
+export {
+  lockedChangeIds,
+  lockedProjectChangeRows,
+  matchesChangeSelector,
+  projectChangeRows,
+  selectedChangeTreeRow,
 }
 
 async function projectLifecycleChanges(
@@ -322,94 +325,6 @@ async function adoptOrphanFindings(input: {
     reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
   }
   return reports
-}
-
-export function selectedChangeTreeRow(input: {
-  change: LifecycleChangeRecord
-  tree: Row['tree']
-  machine: string
-}): boolean {
-  return (
-    input.tree.machine === input.machine &&
-    (input.tree.desired === 'released' || input.change.outcome !== null)
-  )
-}
-
-export async function projectChangeRows(input: {
-  project: Project
-  selector: string | undefined
-  machine?: string
-  selectedOnly: boolean
-  service: LifecycleService
-  destination: Destination
-}): Promise<Row[]> {
-  const rows: Row[] = []
-  let after: string | undefined
-  do {
-    const page = await input.service.list(
-      { projectId: input.project.recordId, after },
-      input.destination,
-    )
-    for (const change of page.items) {
-      if (!matchesChangeSelector(change, input.selector)) continue
-      const resources = await input.service.resources({ changeId: change.id }, input.destination)
-      const tree = resources.find((item) => item.kind === 'tree')
-      if (!tree) continue
-      if (input.selectedOnly && !selectedChangeTreeRow({ change, tree, machine: input.machine! }))
-        continue
-      rows.push({
-        change,
-        tree,
-        projectName: input.project.name,
-        projectPath: input.project.path,
-        landingBranch: input.project.settings.trunk ?? 'main',
-        destination: input.destination,
-        children: resources.filter((item) => item.parentId === tree.id),
-      })
-    }
-    after = page.nextCursor ?? undefined
-  } while (after)
-  return rows
-}
-
-export function lockedChangeIds(projectPath: string): string[] {
-  const ids = new Set<string>()
-  for (const found of observedChangeWorktrees(worktreeListPorcelainZ(projectPath))) {
-    const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
-    if (owner) ids.add(owner.changeId)
-  }
-  return [...ids]
-}
-
-export async function lockedProjectChangeRows(input: {
-  project: Project
-  changeIds: readonly string[]
-  selector: string | undefined
-  machine?: string
-  selectedOnly: boolean
-  service: LifecycleService
-  destination: Destination
-}): Promise<Row[]> {
-  const rows: Row[] = []
-  for (const changeId of input.changeIds) {
-    const change = await input.service.get(changeId, input.destination)
-    if (!matchesChangeSelector(change, input.selector)) continue
-    const resources = await input.service.resources({ changeId }, input.destination)
-    const tree = resources.find((item) => item.kind === 'tree')
-    if (!tree) continue
-    if (input.selectedOnly && !selectedChangeTreeRow({ change, tree, machine: input.machine! }))
-      continue
-    rows.push({
-      change,
-      tree,
-      projectName: input.project.name,
-      projectPath: input.project.path,
-      landingBranch: input.project.settings.trunk ?? 'main',
-      destination: input.destination,
-      children: resources.filter((item) => item.parentId === tree.id),
-    })
-  }
-  return rows
 }
 
 async function changeRows(input: {
