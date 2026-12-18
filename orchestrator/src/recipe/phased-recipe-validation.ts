@@ -41,9 +41,7 @@ function commandKeyIssues(
   }))
 }
 
-function databaseIssues(
-  recipe: PhasedRecipeValidationDeclaration,
-): PhasedRecipeValidationIssue[] {
+function databaseIssues(recipe: PhasedRecipeValidationDeclaration): PhasedRecipeValidationIssue[] {
   const allocated = new Set(Object.keys(recipe.allocate?.databases ?? {}))
   return Object.keys(recipe.phases?.prepare?.databases ?? {})
     .filter((key) => !allocated.has(key))
