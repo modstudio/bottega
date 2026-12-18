@@ -210,8 +210,9 @@ test('an absent tree still finishes children, deletes its landed branch and reco
   expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
 })
 
-test('teardown archives unique commits and keeps its unlanded tree visibly', async () => {
+test('teardown archives unique commits, removes the tree, and keeps its branch visibly', async () => {
   const events: string[] = []
+  const keepMessages: string[] = []
   const result = await teardownChangeTree({
     decision: { kind: 'archive-then-release' },
     ports: ports(events, {
@@ -222,14 +223,30 @@ test('teardown archives unique commits and keeps its unlanded tree visibly', asy
           observation: observation({ landed: false, unpushed: 2 }),
         }
       },
+      recordKeep: async (message) => {
+        events.push('record-keep')
+        keepMessages.push(message)
+      },
     }),
   })
-  expect(events).toEqual(['recheck', 'children', 'archive', 'recheck', 'record-keep'])
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'archive',
+    'recheck',
+    'unlock',
+    'remove',
+    'record-keep',
+    'absent',
+  ])
   expect(result).toEqual({
-    kind: 'kept',
+    kind: 'released',
     message:
       'kept branch DEV-2928-work with 2 unlanded commits; archived at refs/orch/archive/branch-disposal/archive',
   })
+  expect(keepMessages).toEqual([
+    'kept branch DEV-2928-work with 2 unlanded commits; archived at refs/orch/archive/branch-disposal/archive',
+  ])
 })
 
 test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be recreated', async () => {
@@ -264,5 +281,14 @@ test('a clean commit discovered by the before-unlock refresh is archived before 
       },
     }),
   })
-  expect(events).toEqual(['recheck', 'children', 'recheck', 'archive', 'record-keep'])
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'recheck',
+    'archive',
+    'unlock',
+    'remove',
+    'record-keep',
+    'absent',
+  ])
 })

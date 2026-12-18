@@ -166,7 +166,7 @@ export type ChangeTreeTeardownPorts = {
 }
 
 export type ChangeTreeTeardownResult =
-  | { kind: 'released' }
+  | { kind: 'released'; message?: string }
   | { kind: 'kept'; decision: MayReleaseDecision }
   | { kind: 'kept'; message: string }
 
@@ -202,11 +202,10 @@ export async function teardownChangeTree(input: {
     archive = await input.ports.archiveBranch()
   }
 
-  if (archive && !beforeUnlock.observation.landed && beforeUnlock.observation.unpushed > 0) {
-    const message = `kept branch ${archive.branch} with ${beforeUnlock.observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
-    await input.ports.recordKeep(message)
-    return { kind: 'kept', message }
-  }
+  const retainedBranchMessage =
+    archive && !beforeUnlock.observation.landed && beforeUnlock.observation.unpushed > 0
+      ? `kept branch ${archive.branch} with ${beforeUnlock.observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
+      : null
 
   if (beforeUnlock.observation.present) {
     await input.ports.unlock()
@@ -225,6 +224,9 @@ export async function teardownChangeTree(input: {
   }
   if (beforeUnlock.observation.landed || beforeUnlock.observation.unpushed === 0)
     await input.ports.deleteBranch()
+  if (retainedBranchMessage) await input.ports.recordKeep(retainedBranchMessage)
   await input.ports.observeAbsent()
-  return { kind: 'released' }
+  return retainedBranchMessage
+    ? { kind: 'released', message: retainedBranchMessage }
+    : { kind: 'released' }
 }

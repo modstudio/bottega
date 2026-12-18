@@ -1006,9 +1006,6 @@ export async function executeForcedReclaim(input: {
           git(['worktree', 'remove', '-f', '-f', input.row.tree.path!], input.row.projectPath)
           return { ok: true }
         },
-        recordKeep: async (message) => {
-          throw new Error(message)
-        },
       },
     }),
   })

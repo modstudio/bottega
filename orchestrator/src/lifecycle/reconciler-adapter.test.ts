@@ -256,12 +256,13 @@ test('reclaim refuses another machine and a live claim, but accepts a clean owne
   expect(reclaimChangeTreeRefusal({ treeMachine: 'this', machine: 'this' })).toBeNull()
 })
 
-test('forced reclaim archives unlanded commits before removal and keeps them reachable', async () => {
+test('forced reclaim removes the tree but keeps its unlanded branch and archive reachable', async () => {
   const repository = gitRepository('forced-reclaim')
   const worktreePath = `${repository}-tree`
   const projectName = `forced-reclaim-${crypto.randomUUID()}`
   const branch = 'DEV-2909-forced-reclaim'
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const keepMessages: string[] = []
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'forced-reclaim-test'
     addProject(projectName, repository)
@@ -278,6 +279,11 @@ test('forced reclaim archives unlanded commits before removal and keeps them rea
     const reclaimTree = { ...tree, path: worktreePath, branch, machine: 'machine' }
     const service = {
       claims: async () => [],
+      attempts: async () => [],
+      writeAttempt: async (_changeId: string, attempt: { error?: string }) => {
+        keepMessages.push(attempt.error ?? '')
+        return true
+      },
       writeResourceObservation: async () => ({
         ...reclaimTree,
         desired: 'released',
@@ -307,6 +313,10 @@ test('forced reclaim archives unlanded commits before removal and keeps them rea
       .get(projectName, branch)
     expect(disposal?.reason).toBe('change-release')
     expect(git(repository, 'rev-parse', disposal!.archive_ref)).toBe(tip)
+    expect(git(repository, 'rev-parse', branch)).toBe(tip)
+    expect(keepMessages).toEqual([
+      `kept branch ${branch} with 1 unlanded commits; archived at ${disposal!.archive_ref}`,
+    ])
     expect(existsSync(worktreePath)).toBeFalse()
   } finally {
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
