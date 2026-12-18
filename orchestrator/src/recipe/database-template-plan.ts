@@ -3,7 +3,10 @@
 
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { databaseTemplateName } from '../lifecycle/change-tree-child-name.ts'
+import {
+  DATABASE_TEMPLATE_HASH_STEM_LENGTH,
+  databaseTemplateName,
+} from '../lifecycle/change-tree-child-name.ts'
 import { type DatabaseEngine, quotedDatabaseName } from './database-identity.ts'
 import type { DatabaseCommand } from './database-provision-plan.ts'
 
@@ -34,7 +37,7 @@ export function templateStatePaths(
   hash: string,
 ) {
   const directory = join(stateRoot, 'templates', project, databaseKey)
-  const stem = join(directory, hash.slice(0, 12))
+  const stem = join(directory, hash.slice(0, DATABASE_TEMPLATE_HASH_STEM_LENGTH))
   return { directory, manifest: `${stem}.json`, dump: `${stem}.sql` }
 }
 
@@ -102,7 +105,7 @@ export function databaseTemplateInventoryCommand(input: {
 }): DatabaseCommand {
   const prefix = databaseTemplateName(input.project, input.databaseKey, '0'.repeat(64)).slice(
     0,
-    -12,
+    -DATABASE_TEMPLATE_HASH_STEM_LENGTH,
   )
   const pattern = `${prefix.replaceAll('!', '!!').replaceAll('_', '!_').replaceAll('%', '!%').replaceAll("'", "''")}____________`
   return input.engine === 'postgres'

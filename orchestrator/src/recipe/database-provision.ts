@@ -2,6 +2,7 @@
 /** Reads one declared connection at use time and executes pure database plans without exposing secrets. */
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { changeTreeDatabaseToken } from '../lifecycle/change-tree-child-name.ts'
 import {
   ADMIN_APPLICATION_NAME,
@@ -143,7 +144,12 @@ function runCommand(
       timeoutMs,
     })
   } catch {
-    return { exitCode: null, stdout: new Uint8Array(), stderr: '', timedOut: false }
+    return {
+      exitCode: null,
+      stdout: new Uint8Array(),
+      stderr: command.inputPath ? `template dump ${command.inputPath} could not be read` : '',
+      timedOut: false,
+    }
   }
 }
 
@@ -293,6 +299,21 @@ function preparedPlan(
 
 type CreateOutcome = { step: StepResult; owned: boolean }
 
+function createFailureDetail(
+  command: DatabaseCommand,
+  executed: DatabaseProcessOutput,
+  plan: DatabaseCommandPlan,
+): string {
+  if (command.inputPath && executed.stderr.startsWith('template dump '))
+    return `${executed.stderr}; rerun \`${PLATFORM_SLUG} machine sweep\``
+  if (
+    plan.engine === 'postgres' &&
+    /being accessed by other users|source database .* is being accessed/i.test(executed.stderr)
+  )
+    return `postgres template ${plan.from} has other connections; disconnect them and retry worktree creation`
+  return 'database create client failed; verify the declared client and admin connection'
+}
+
 function inventoryChangeTreeDatabase(input: {
   key: string
   engine: 'postgres' | 'mysql' | 'mariadb'
@@ -432,17 +453,12 @@ function runCreatePlan(input: {
       return { step: result(input.key, 'run', 'refused', mutationProblem), owned }
     const executed = runCommand(command, input.exec, input.connection, input.cwd, input.spawn, dump)
     if (executed.exitCode !== 0) {
-      const busy =
-        input.plan.engine === 'postgres' &&
-        /being accessed by other users|source database .* is being accessed/i.test(executed.stderr)
       return {
         step: result(
           input.key,
           'run',
           'failed',
-          busy
-            ? `postgres template ${input.plan.from} has other connections; disconnect them and retry worktree creation`
-            : `database create client failed; verify the declared client and admin connection`,
+          createFailureDetail(command, executed, input.plan),
         ),
         owned,
       }

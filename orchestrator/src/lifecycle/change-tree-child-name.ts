@@ -10,6 +10,7 @@ const TREE_TOKEN_PATTERN = /^[0-9a-f]{32}$/
 const COMPOSE_NAME_PATTERN = /^t_([0-9a-f]{32})$/
 const DATABASE_NAME_PATTERN = /^t_([0-9a-f]{32})_[a-z0-9_]+$/
 const TEMPLATE_HASH_PATTERN = /^[0-9a-f]{64}$/
+export const DATABASE_TEMPLATE_HASH_STEM_LENGTH = 12
 
 export function changeTreeToken(treeId: string): string {
   const token = treeId.replaceAll('-', '').toLowerCase()
@@ -44,7 +45,7 @@ export function databaseTemplateName(project: string, key: string, hash: string)
   if (!DATABASE_ALLOCATION_KEY_PATTERN.test(key))
     throw new Error(`database allocation key ${JSON.stringify(key)} must match [a-z0-9_]+`)
   const projectToken = project.toLowerCase().replace(/[^a-z0-9_]/g, '_')
-  const name = `tpl_${projectToken}_${key}_${hash.slice(0, 12)}`
+  const name = `tpl_${projectToken}_${key}_${hash.slice(0, DATABASE_TEMPLATE_HASH_STEM_LENGTH)}`
   if (!projectToken || name.length > MAX_DATABASE_CHILD_NAME_LENGTH)
     throw new Error(
       `database allocation key ${JSON.stringify(key)} makes template database name ${name.length} characters, longer than ${MAX_DATABASE_CHILD_NAME_LENGTH}; use a shorter key`,
@@ -57,9 +58,14 @@ export function databaseTemplateHashToken(
   project: string,
   key: string,
 ): string | null {
-  const prefix = databaseTemplateName(project, key, '0'.repeat(64)).slice(0, -12)
+  const prefix = databaseTemplateName(project, key, '0'.repeat(64)).slice(
+    0,
+    -DATABASE_TEMPLATE_HASH_STEM_LENGTH,
+  )
   const suffix = name.startsWith(prefix) ? name.slice(prefix.length) : ''
-  return /^[0-9a-f]{12}$/.test(suffix) ? suffix : null
+  return new RegExp(`^[0-9a-f]{${DATABASE_TEMPLATE_HASH_STEM_LENGTH}}$`).test(suffix)
+    ? suffix
+    : null
 }
 
 export function changeTreeComposeToken(name: string): string | null {

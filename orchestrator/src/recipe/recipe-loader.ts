@@ -52,10 +52,21 @@ export function loadTrackedRecipe(
 }
 
 function schemaFilesFromTree(root: string, globs: readonly string[]): SchemaFile[] {
-  const paths = splitNulPaths(git(nulPathListArgs(['ls-files']), root))
+  return trackedSchemaFiles(root, globs, nulPathListArgs(['ls-files']), (path) =>
+    readFileSync(join(root, path)),
+  )
+}
+
+function trackedSchemaFiles(
+  root: string,
+  globs: readonly string[],
+  listingArgs: readonly string[],
+  read: (path: string) => string | Uint8Array,
+): SchemaFile[] {
+  const paths = splitNulPaths(git([...listingArgs], root))
     .filter((path) => globs.some((glob) => new Bun.Glob(glob).match(path)))
     .sort()
-  return paths.map((path) => ({ path, contents: readFileSync(join(root, path)) }))
+  return paths.map((path) => ({ path, contents: read(path) }))
 }
 
 function parseTrackedRecipe(
@@ -143,17 +154,13 @@ export function loadRecipeAtBase(input: {
       (relativePath) =>
         gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
     )
-    const schemaFiles = (globs: readonly string[]): SchemaFile[] => {
-      const paths = splitNulPaths(
-        git(nulPathListArgs(['ls-tree', '-r', '--name-only', base]), input.repoRoot),
+    const schemaFiles = (globs: readonly string[]): SchemaFile[] =>
+      trackedSchemaFiles(
+        input.repoRoot,
+        globs,
+        nulPathListArgs(['ls-tree', '-r', '--name-only', base]),
+        (path) => git(['show', `${base}:${path}`], input.repoRoot),
       )
-        .filter((path) => globs.some((glob) => new Bun.Glob(glob).match(path)))
-        .sort()
-      return paths.map((path) => ({
-        path,
-        contents: git(['show', `${base}:${path}`], input.repoRoot),
-      }))
-    }
     const loaded = parseTrackedRecipe(
       source,
       `${pointer} at ${base}`,

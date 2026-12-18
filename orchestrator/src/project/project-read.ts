@@ -80,6 +80,11 @@ export function projects(opts?: { retired?: boolean }, database: Database = db()
   return (database.query(sql).all() as ProjectRow[]).map(parseProject)
 }
 
+/** Every registered project, including retired rows. */
+export function projectsIncludingRetired(database: Database = db()): Project[] {
+  return [...projects({}, database), ...projects({ retired: true }, database)]
+}
+
 export function projectRowByName(name: string, database: Database = db()): Project | null {
   const row = database.query('SELECT * FROM project WHERE name = ?').get(name) as ProjectRow | null
   return row ? parseProject(row) : null

@@ -275,7 +275,7 @@ export type ProvisionMetadata = {
   prepareCache?: 'php-docker'
   recipePhase?: Extract<RecipePhase, 'prepare'>
 }
-type PreparedDatabase = { schemaHash: string; migrate: PhasedCommand; seed?: PhasedCommand }
+export type PreparedDatabase = { schemaHash: string; migrate: PhasedCommand; seed?: PhasedCommand }
 export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
   provision?: Array<NonNullable<RecipeInput['provision']>[number] & ProvisionMetadata>
   create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>

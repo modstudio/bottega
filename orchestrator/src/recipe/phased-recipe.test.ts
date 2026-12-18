@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { schemaHash } from './database-template-plan.ts'
 import { resolvePhasedRecipe } from './phased-recipe.ts'
 import type { PhasedRecipeInput } from './recipe-schema.ts'
 
@@ -45,7 +46,9 @@ describe('phased recipe resolution', () => {
         schemaFiles: () => [{ path: 'migrations/1.sql', contents: 'CREATE TABLE app();' }],
       },
     )
-    expect(resolved.prepareDatabases?.app?.schemaHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(resolved.prepareDatabases?.app?.schemaHash).toBe(
+      schemaHash([{ path: 'migrations/1.sql', contents: 'CREATE TABLE app();' }]),
+    )
   })
   test('resolves a stack-only Bun recipe into existing provisioning steps', () => {
     expect(resolvePhasedRecipe({ stack: 'bun' }, facts)).toEqual({

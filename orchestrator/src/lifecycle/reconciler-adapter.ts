@@ -14,7 +14,7 @@ import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import { projects } from '../project/project-read.ts'
+import { projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -61,8 +61,6 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   children?: LifecycleResourceRecord[]
 }
 
-const allProjects = () => [...projects(), ...projects({ retired: true })]
-
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
 const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
@@ -78,7 +76,7 @@ function declaredChildInventory(): {
   let compose = false
   const databaseNames: string[] = []
   const errors: string[] = []
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const tool = resolvedWorktreeTool(project)
     if (!tool?.recipePath) continue
@@ -312,7 +310,7 @@ async function adoptOrphanFindings(input: {
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(
@@ -382,7 +380,7 @@ async function changeRows(input: {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(

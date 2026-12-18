@@ -7,13 +7,16 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import {
+  DATABASE_TEMPLATE_HASH_STEM_LENGTH,
   databaseTemplateHashToken,
   databaseTemplateName,
 } from '../lifecycle/change-tree-child-name.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { Project } from '../project/project-read.ts'
+import { resolvedWorktreeTool } from '../project/projects.ts'
 import { readConnectionValue } from './database-connection.ts'
 import { runDatabaseClient } from './database-provision.ts'
+import type { DatabaseAllocation } from './database-provision-plan.ts'
 import {
   databaseTemplateDropCommand,
   databaseTemplateInventoryCommand,
@@ -23,36 +26,51 @@ import {
   templateStatePaths,
 } from './database-template-plan.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
-import type { TrackedRecipe } from './recipe-schema.ts'
+import type { PreparedDatabase, TrackedRecipe } from './recipe-schema.ts'
 import type { RecipeSnapshot } from './tracked-recipe-types.ts'
 
 export type TemplateReclamationReport =
   | { kind: 'template-reclaimed'; reason: string }
   | { kind: 'template-unknown'; reason: string; remedy: string }
-type PreparedAllocation = NonNullable<
-  NonNullable<TrackedRecipe['allocate']>['databases']
->[string] & {
-  provision: NonNullable<
-    NonNullable<NonNullable<TrackedRecipe['allocate']>['databases']>[string]['provision']
-  >
+type PreparedAllocation = DatabaseAllocation & {
+  provision: NonNullable<DatabaseAllocation['provision']>
+}
+type TemplateReclamationDependencies = {
+  liveHashes?: (projectRecordId: string) => Record<string, Set<string>>
+  runClient?: typeof runDatabaseClient
+  stateRoot?: string
 }
 const SWEEP_COMMAND = `${PLATFORM_SLUG} machine sweep`
 
-export function registeredTemplateReclamationReports(projects: readonly Project[]) {
-  return projects.flatMap((project) =>
-    reclaimProjectDatabaseTemplates(project).map((report) => ({
-      project: project.name,
-      kind: report.kind,
-      reason: report.reason,
-      ...('remedy' in report ? { remedy: report.remedy } : {}),
-    })),
-  )
+export function registeredTemplateReclamationReports(
+  projects: readonly Project[],
+  dependencies: TemplateReclamationDependencies = {},
+) {
+  return projects.flatMap((project) => {
+    try {
+      return reclaimProjectDatabaseTemplates(project, dependencies).map((report) => ({
+        project: project.name,
+        kind: report.kind,
+        reason: report.reason,
+        ...('remedy' in report ? { remedy: report.remedy } : {}),
+      }))
+    } catch (cause) {
+      return [
+        {
+          project: project.name,
+          kind: 'template-unknown' as const,
+          reason: `database templates for ${project.name} were not reclaimed: ${cause instanceof Error ? cause.message : String(cause)}`,
+          remedy: `check the project's database connection file and rerun \`${SWEEP_COMMAND}\``,
+        },
+      ]
+    }
+  })
 }
 
 function liveTemplateHashes(projectRecordId: string): Record<string, Set<string>> {
   const rows = db()
     .query(
-      `SELECT recipe_snapshot FROM run WHERE project_record_id=? AND resource_teardown='pending' AND recipe_snapshot IS NOT NULL`,
+      `SELECT recipe_snapshot FROM run WHERE project_record_id=? AND resource_teardown IS NOT 'done' AND recipe_snapshot IS NOT NULL`,
     )
     .all(projectRecordId) as { recipe_snapshot: string }[]
   const hashes: Record<string, Set<string>> = {}
@@ -98,10 +116,12 @@ function reclaimManifest(input: {
   manifest: TemplateManifest
   allocation: PreparedAllocation
   connectionValue: string
+  runClient: typeof runDatabaseClient
+  stateRoot: string
 }): TemplateReclamationReport {
   const { project, key, manifest, allocation } = input
   const started = performance.now()
-  const paths = templateStatePaths(resolveStateRoot(process.env), project.name, key, manifest.hash)
+  const paths = templateStatePaths(input.stateRoot, project.name, key, manifest.hash)
   const engine = allocation.engine as 'postgres' | 'mariadb'
   const plan = databaseTemplatePlan({
     engine,
@@ -110,7 +130,7 @@ function reclaimManifest(input: {
     hash: manifest.hash,
     dumpPath: paths.dump,
   })
-  const dropped = runDatabaseClient({
+  const dropped = input.runClient({
     command: plan.drop,
     engine,
     connectionValue: input.connectionValue,
@@ -137,13 +157,14 @@ function reclaimUnrecordedDatabases(input: {
   allocation: PreparedAllocation
   connectionValue: string
   keep: ReadonlySet<string>
+  runClient: typeof runDatabaseClient
 }): TemplateReclamationReport[] {
   const { project, key, allocation } = input
   const engine = allocation.engine as 'postgres' | 'mariadb'
   const retained = new Set(
     [...input.keep].map((hash) => databaseTemplateName(project.name, key, hash)),
   )
-  const inventory = runDatabaseClient({
+  const inventory = input.runClient({
     command: databaseTemplateInventoryCommand({ engine, project: project.name, databaseKey: key }),
     engine,
     connectionValue: input.connectionValue,
@@ -162,7 +183,7 @@ function reclaimUnrecordedDatabases(input: {
   for (const name of new TextDecoder().decode(inventory.stdout).split(/\r?\n/).filter(Boolean)) {
     if (retained.has(name) || !databaseTemplateHashToken(name, project.name, key)) continue
     const started = performance.now()
-    const dropped = runDatabaseClient({
+    const dropped = input.runClient({
       command: databaseTemplateDropCommand(engine, name),
       engine,
       connectionValue: input.connectionValue,
@@ -190,7 +211,9 @@ function reclaimDumpFiles(
   keep: ReadonlySet<string>,
 ): TemplateReclamationReport[] {
   if (!existsSync(directory)) return []
-  const retained = new Set([...keep].map((hash) => hash.slice(0, 12)))
+  const retained = new Set(
+    [...keep].map((hash) => hash.slice(0, DATABASE_TEMPLATE_HASH_STEM_LENGTH)),
+  )
   return readdirSync(directory)
     .filter((file) => file.endsWith('.sql') && !retained.has(file.slice(0, -4)))
     .map((file) => {
@@ -205,13 +228,14 @@ function reclaimPreparedDatabase(input: {
   recipe: TrackedRecipe
   live: Record<string, Set<string>>
   key: string
-  declaration: NonNullable<TrackedRecipe['prepareDatabases']>[string]
+  declaration: PreparedDatabase
+  dependencies: TemplateReclamationDependencies
 }): TemplateReclamationReport[] {
-  const { project, recipe, live, key, declaration } = input
+  const { project, recipe, live, key, declaration, dependencies } = input
   const allocation = recipe.allocate?.databases?.[key]
   if (!allocation?.provision || !['postgres', 'mariadb'].includes(allocation.engine)) return []
   const state = templateStatePaths(
-    resolveStateRoot(process.env),
+    dependencies.stateRoot ?? resolveStateRoot(process.env),
     project.name,
     key,
     declaration.schemaHash,
@@ -249,6 +273,8 @@ function reclaimPreparedDatabase(input: {
           manifest,
           allocation: { ...allocation, provision: allocation.provision },
           connectionValue: connection.value,
+          runClient: dependencies.runClient ?? runDatabaseClient,
+          stateRoot: dependencies.stateRoot ?? resolveStateRoot(process.env),
         }),
       )
   }
@@ -260,30 +286,41 @@ function reclaimPreparedDatabase(input: {
       allocation: preparedAllocation,
       connectionValue: connection.value,
       keep,
+      runClient: dependencies.runClient ?? runDatabaseClient,
     }),
   )
   reports.push(...reclaimDumpFiles(state.directory, keep))
   return reports
 }
 
-function reclaimProjectDatabaseTemplates(project: Project): TemplateReclamationReport[] {
+function reclaimProjectDatabaseTemplates(
+  project: Project,
+  dependencies: TemplateReclamationDependencies,
+): TemplateReclamationReport[] {
   return withWorktreeCreateLock(project.path, () => {
-    const tool = project.settings.worktree?.recipePath
-    if (!tool) return []
-    const loaded = loadTrackedRecipe(project.path, tool, project.name)
+    const tool = resolvedWorktreeTool(project)
+    if (!tool?.recipePath) return []
+    const loaded = loadTrackedRecipe(project.path, tool.recipePath, project.name)
     if (!loaded.ok || !loaded.recipe)
       return loaded.ok
         ? []
         : loaded.errors.map((reason) => ({
             kind: 'template-unknown' as const,
             reason,
-            remedy: `repair ${tool}, then rerun \`${SWEEP_COMMAND}\``,
+            remedy: `repair ${tool.recipePath}, then rerun \`${SWEEP_COMMAND}\``,
           }))
     const reports: TemplateReclamationReport[] = []
-    const live = liveTemplateHashes(project.recordId)
+    const live = (dependencies.liveHashes ?? liveTemplateHashes)(project.recordId)
     for (const [key, declaration] of Object.entries(loaded.recipe.prepareDatabases ?? {})) {
       reports.push(
-        ...reclaimPreparedDatabase({ project, recipe: loaded.recipe, live, key, declaration }),
+        ...reclaimPreparedDatabase({
+          project,
+          recipe: loaded.recipe,
+          live,
+          key,
+          declaration,
+          dependencies,
+        }),
       )
     }
     return reports

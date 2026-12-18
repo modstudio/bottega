@@ -12,7 +12,7 @@ import {
   type TemplateManifest,
   templateStatePaths,
 } from './database-template-plan.ts'
-import type { TrackedRecipe } from './recipe-schema.ts'
+import type { PreparedDatabase, TrackedRecipe } from './recipe-schema.ts'
 import { runStep, type StepContext, type StepResult } from './recipe-step.ts'
 import { databaseUrlSecrets, writeTrackedEnvFiles } from './tracked-env-files.ts'
 
@@ -51,7 +51,7 @@ type PrepareTemplateInput = {
   vars: Record<string, string>
 }
 type Allocation = DatabaseAllocation
-type Declaration = NonNullable<TrackedRecipe['prepareDatabases']>[string]
+type Declaration = PreparedDatabase
 type PrepareTemplateDependencies = {
   stateRoot?: string
   now?: () => Date

@@ -146,4 +146,36 @@ describe('database template build decisions', () => {
       builtAt: '2026-12-17T01:02:03.000Z',
     })
   })
+
+  test('rebuilds when the inspected template has a manifest for another hash', () => {
+    const { input, paths, plan, stateRoot } = fixture()
+    mkdirSync(paths.directory, { recursive: true })
+    writeFileSync(
+      paths.manifest,
+      JSON.stringify({
+        hash: 'b'.repeat(64),
+        project: 'project',
+        databaseKey: 'app',
+        engine: 'postgres',
+        builtAt: '2026-12-17T00:00:00.000Z',
+      }),
+    )
+    const commands: DatabaseCommand[] = []
+    let migrations = 0
+    const result = prepareDatabaseTemplates(input, {
+      stateRoot,
+      runClient: ({ command }) => {
+        commands.push(command)
+        return processOutput(command === plan.inspect ? plan.name : '')
+      },
+      runRecipeStep: (step) => {
+        migrations += 1
+        return okStep(step.name)
+      },
+    })
+
+    expect(result.failure).toBeNull()
+    expect(commands).toEqual([plan.inspect, plan.drop, plan.create, plan.seal!])
+    expect(migrations).toBe(1)
+  })
 })
