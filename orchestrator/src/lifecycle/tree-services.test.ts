@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
 import {
   serviceReadinessDecision,
   serviceStopIdentityDecision,
   startTreeServices,
   stopRecordedTreeService,
 } from './tree-services.ts'
-import type { LifecycleService } from './lifecycle-service.ts'
 
 describe('tree service decisions', () => {
   test.each([
@@ -48,6 +49,40 @@ test('a reused service pid is never signaled', async () => {
     }),
   ).toEqual({ ok: true })
   expect(signals).toBe(0)
+})
+
+test('release stops a matching service before observing it absent', async () => {
+  const events: string[] = []
+  expect(
+    await teardownHostedChangeTreeChildren({
+      children: [child],
+      projectRoot: '/project',
+      treeId: 'tree-id',
+      serviceUndo: async (recorded) => {
+        events.push(`stop:${recorded.name}`)
+        return { ok: true }
+      },
+      observe: async (recorded) => {
+        events.push(`observe:${recorded.name}`)
+      },
+    }),
+  ).toEqual({ ok: true })
+  expect(events).toEqual(['stop:web', 'observe:web'])
+})
+
+test('release keeps a service child observed when group stop fails', async () => {
+  let observed = false
+  const result = await teardownHostedChangeTreeChildren({
+    children: [child],
+    projectRoot: '/project',
+    treeId: 'tree-id',
+    serviceUndo: async () => ({ ok: false, detail: 'still alive' }),
+    observe: async () => {
+      observed = true
+    },
+  })
+  expect(result).toMatchObject({ ok: false, step: 'service undo', detail: 'still alive' })
+  expect(observed).toBe(false)
 })
 
 test('start records before probing and compensates a failed probe', async () => {

@@ -11,7 +11,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { lifecycleService } from './lifecycle-service.ts'
-import { startTreeServices, type StartTreeServiceResult } from './tree-services.ts'
+import { type StartTreeServiceResult, startTreeServices } from './tree-services.ts'
 
 type RunTreeRow = {
   record_id: string
@@ -23,6 +23,15 @@ type RunTreeRow = {
   session_id: string | null
   recipe_snapshot: string | null
   project_name: string | null
+}
+
+function sameRealPath(left: string | null, right: string): boolean {
+  if (!left) return false
+  try {
+    return realpathSync(left) === realpathSync(right)
+  } catch {
+    return false
+  }
 }
 
 function runTreeRow(runId: string): RunTreeRow | null {
@@ -49,13 +58,15 @@ function runForTree(path: string): RunTreeRow | null {
        ORDER BY r.started_at DESC`,
     )
     .all()
-  return rows.find((row) => {
-    try {
-      return row.worktree !== null && realpathSync(row.worktree) === resolved
-    } catch {
-      return false
-    }
-  }) ?? null
+  return (
+    rows.find((row) => {
+      try {
+        return row.worktree !== null && realpathSync(row.worktree) === resolved
+      } catch {
+        return false
+      }
+    }) ?? null
+  )
 }
 
 async function startResolvedRunTree(
@@ -64,7 +75,9 @@ async function startResolvedRunTree(
   ownerSession: string,
 ): Promise<StartTreeServiceResult[]> {
   if (!row.worktree || !row.project_name || !row.recipe_snapshot)
-    throw new Error('tree has no recorded tracked recipe; start services from a provisioned writing tree')
+    throw new Error(
+      'tree has no recorded tracked recipe; start services from a provisioned writing tree',
+    )
   const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
   const services = snapshot.recipe.services ?? []
   if (!services.length) throw new Error('tree declares no start-phase services')
@@ -73,26 +86,37 @@ async function startResolvedRunTree(
   if (!project) throw new Error(`run project ${row.project_name} is not registered on this machine`)
   const hosted = recordApiClient()
   const destination = {
-    destinationSpaceId: await requireProjectRecordDestination(project.name, project.settings, hosted),
+    destinationSpaceId: await requireProjectRecordDestination(
+      project.name,
+      project.settings,
+      hosted,
+    ),
   }
   const lifecycle = lifecycleService(hosted)
   const changes: Awaited<ReturnType<typeof lifecycle.list>>['items'] = []
   let after: string | undefined
   do {
     const page = await lifecycle.list(
-      { projectId: project.recordId, ...(row.launch_key ? { taskKey: row.launch_key } : {}), after },
+      {
+        projectId: project.recordId,
+        ...(row.launch_key ? { taskKey: row.launch_key } : {}),
+        after,
+      },
       destination,
     )
     changes.push(...page.items)
     after = page.nextCursor ?? undefined
   } while (after)
   let matched:
-    | { change: (typeof changes)[number]; tree: Awaited<ReturnType<typeof lifecycle.resources>>[number] }
+    | {
+        change: (typeof changes)[number]
+        tree: Awaited<ReturnType<typeof lifecycle.resources>>[number]
+      }
     | undefined
   for (const change of changes.filter((candidate) => candidate.outcome === null)) {
     const resources = await lifecycle.resources({ changeId: change.id }, destination)
     const tree = resources.find(
-      (resource) => resource.kind === 'tree' && resource.path && realpathSync(resource.path) === realpathSync(row.worktree!),
+      (resource) => resource.kind === 'tree' && sameRealPath(resource.path, row.worktree!),
     )
     if (tree) {
       matched = { change, tree }

@@ -12,6 +12,7 @@ import { db, sessionId } from '../database/db.ts'
 import { keyedCursorOption } from '../dispatch/keyed-run-cursor-admission.ts'
 import { formatPassingGate, passingGateForArgument } from '../gate/gate-passed.ts'
 import { architectGateProcessExitCode, runArchitectGate } from '../gate/gate-run.ts'
+import { registerTreeStartCommand } from '../hook-tree/tree-start-command.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { formatOutcomeLine } from '../outcome-line.ts'
@@ -576,18 +577,7 @@ function registerMachineAttentionCommands(program: Command): void {
 function registerTreeCommands(program: Command): void {
   const tree = program.command('tree').description('create, refresh, and release worktrees')
   registerTreeReclaimCommand(tree)
-  tree
-    .command('start [path]')
-    .description("start this tree's declared services on demand")
-    .option('--service <name>', 'start only this declared service', (name, names: string[]) => [...names, name], [])
-    .allowExcessArguments(false)
-    .action(async (path, options) =>
-      (await import('../hook-tree/tree-commands.ts')).treeStartCommand(
-        path ?? process.cwd(),
-        options.service.length ? options.service : undefined,
-        { log },
-      ),
-    )
+  registerTreeStartCommand(tree, log)
   tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)

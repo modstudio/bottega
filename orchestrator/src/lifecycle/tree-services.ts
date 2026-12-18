@@ -4,21 +4,23 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { basename, join } from 'node:path'
-import { resolveStatePaths } from '../../../shared/state-directory.ts'
-import { pidAlive, processStartTime } from '../../../shared/process-identity.ts'
+import { startBoundedSync, startDetachedProcessGroup } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { pidAlive, processStartTime } from '../../../shared/process-identity.ts'
+import { refusal, renderRefusalLine } from '../../../shared/refusal.ts'
+import { resolveStatePaths } from '../../../shared/state-directory.ts'
 import { terminateProcessGroup } from '../idle-kill.ts'
 import type { PhaseService } from '../recipe/recipe-schema.ts'
 import { stepCommandPlan } from '../recipe/recipe-step.ts'
 import type { RecipeAllocations } from '../recipe/tracked-recipe-types.ts'
-import type { HostedChild, ChildUndoResult } from './change-tree-teardown.ts'
-import type { LifecycleService } from './lifecycle-service.ts'
 import { writeChangeTreeChild } from './change-tree-child-write.ts'
+import type { ChildUndoResult, HostedChild } from './change-tree-teardown.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
 
 const DEFAULT_READY_TIMEOUT_SECONDS = 30
 const SERVICE_STOP_GRACE_MS = 5_000
 
-export type ServiceUndo = { pid: number; pgid: number; startedAt: string; log: string }
+type ServiceUndo = { pid: number; pgid: number; startedAt: string; log: string }
 
 export type ReadinessDecision = 'ready' | 'waiting' | 'timed-out' | 'exited'
 
@@ -113,6 +115,7 @@ type StartTreeServicesDeps = {
   probeTcp(port: number): Promise<boolean>
   probeExec(argv: string[], cwd: string, env: Record<string, string>): boolean
   spawn(argv: string[], cwd: string, env: Record<string, string>, log: string): SpawnedService
+  terminateSpawn(pid: number): Promise<void>
   stop(child: HostedChild): Promise<ChildUndoResult>
   logPath(treeName: string, serviceName: string): string
 }
@@ -147,18 +150,21 @@ const defaultDeps: StartTreeServicesDeps = {
   alive: pidAlive,
   startTime: processStartTime,
   probeTcp: tcpReady,
-  probeExec: (argv, cwd, env) => Bun.spawnSync(argv, { cwd, env, stdout: 'ignore', stderr: 'ignore' }).exitCode === 0,
+  probeExec: (argv, cwd, env) =>
+    startBoundedSync(argv, { budget: 'process-table', cwd, env }).exitCode === 0,
   spawn: (argv, cwd, env, log) => {
     const fd = openSync(log, 'a', 0o600)
     try {
-      const child = Bun.spawn(argv, { cwd, env, stdin: 'ignore', stdout: fd, stderr: fd, detached: true })
-      child.unref()
+      const child = startDetachedProcessGroup(argv, { cwd, env, stdout: fd, stderr: fd })
       return { pid: child.pid, exitCode: () => child.exitCode }
     } finally {
       closeSync(fd)
     }
   },
   stop: stopRecordedTreeService,
+  terminateSpawn: async (pid) => {
+    await terminateProcessGroup(pid, { graceMs: SERVICE_STOP_GRACE_MS })
+  },
   logPath: defaultLogPath,
 }
 
@@ -186,9 +192,15 @@ async function waitUntilReady(
 ): Promise<void> {
   const timeoutSeconds = declared.readyTimeoutSeconds ?? DEFAULT_READY_TIMEOUT_SECONDS
   const deadlineMs = deps.now() + timeoutSeconds * 1_000
-  const plan = 'exec' in declared.ready
-    ? stepCommandPlan(declared.ready.exec, undefined, { treeRoot: input.treeRoot, vars: input.vars }, declared.name)
-    : null
+  const plan =
+    'exec' in declared.ready
+      ? stepCommandPlan(
+          declared.ready.exec,
+          undefined,
+          { treeRoot: input.treeRoot, vars: input.vars },
+          declared.name,
+        )
+      : null
   if (plan && !plan.ok) throw new Error(plan.reason)
   for (;;) {
     const ready =
@@ -214,8 +226,16 @@ async function waitUntilReady(
         ? `not ready in ${timeoutSeconds}s`
         : `exited with ${spawned.exitCode() ?? 'unknown'}`
     throw new Error(
-      `phase start failed: service ${declared.name} ${reason}; see ${(child.undo as ServiceUndo).log}; ` +
-        `cleared by: inspect the log, fix the service, then rerun ${PLATFORM_SLUG} tree start ${input.treeRoot} --service ${declared.name}`,
+      renderRefusalLine(
+        refusal(
+          'tree.service-not-ready',
+          `phase start failed: service ${declared.name} ${reason}; see ${(child.undo as ServiceUndo).log}`,
+          {
+            kind: 'command',
+            argv: [PLATFORM_SLUG, 'tree', 'start', input.treeRoot, '--service', declared.name],
+          },
+        ),
+      ),
     )
   }
 }
@@ -227,22 +247,33 @@ export async function startTreeServices(
 ): Promise<StartTreeServiceResult[]> {
   const deps = { ...defaultDeps, ...overrides }
   const selected = new Set(input.selected ?? input.services.map((service) => service.name))
-  const unknown = [...selected].filter((name) => !input.services.some((service) => service.name === name))
-  if (unknown.length)
-    throw new Error(`unknown tree service ${unknown.join(', ')}; choose: ${input.services.map((service) => service.name).join(', ')}`)
-  const children = (await input.lifecycle.resources({ changeId: input.changeId }, input.destination)).filter(
-    (child) => child.parentId === input.tree.id && child.kind === 'service',
+  const unknown = [...selected].filter(
+    (name) => !input.services.some((service) => service.name === name),
   )
+  if (unknown.length)
+    throw new Error(
+      `unknown tree service ${unknown.join(', ')}; choose: ${input.services.map((service) => service.name).join(', ')}`,
+    )
+  const children = (
+    await input.lifecycle.resources({ changeId: input.changeId }, input.destination)
+  ).filter((child) => child.parentId === input.tree.id && child.kind === 'service')
   const results: StartTreeServiceResult[] = []
   for (const declared of input.services) {
     if (!selected.has(declared.name)) continue
-    const existing = children.find((child) => child.name === declared.name && child.observed !== 'absent')
+    const existing = children.find(
+      (child) => child.name === declared.name && child.observed !== 'absent',
+    )
     const undo = existing ? serviceUndo(existing) : null
     if (undo && deps.alive(undo.pid) && deps.startTime(undo.pid) === undo.startedAt) {
       results.push({ name: declared.name, status: 'already running' })
       continue
     }
-    const plan = stepCommandPlan(declared.run, undefined, { treeRoot: input.treeRoot, vars: input.vars }, declared.name)
+    const plan = stepCommandPlan(
+      declared.run,
+      undefined,
+      { treeRoot: input.treeRoot, vars: input.vars },
+      declared.name,
+    )
     if (!plan.ok) throw new Error(`phase start failed: service ${declared.name} ${plan.reason}`)
     const env = Object.fromEntries(
       Object.entries({ ...process.env, ...input.environment }).filter(
@@ -252,22 +283,42 @@ export async function startTreeServices(
     const log = deps.logPath(input.treeName || basename(input.treeRoot), declared.name)
     const spawned = deps.spawn(plan.argv, plan.cwd, env, log)
     const startedAt = deps.startTime(spawned.pid)
-    if (!startedAt) throw new Error(`phase start failed: service ${declared.name} process identity could not be observed; see ${log}`)
-    const written = await writeChangeTreeChild(
-      {
-        changeId: input.changeId,
-        ownerSession: input.ownerSession,
-        epoch: input.epoch,
-        tree: input.tree,
-        service: input.lifecycle,
-        destination: input.destination,
-      },
-      { kind: 'service', name: declared.name, undo: { pid: spawned.pid, pgid: spawned.pid, startedAt, log } },
-    )
+    if (!startedAt) {
+      await deps.terminateSpawn(spawned.pid)
+      throw new Error(
+        `phase start failed: service ${declared.name} process identity could not be observed; see ${log}`,
+      )
+    }
+    let written: Awaited<ReturnType<typeof writeChangeTreeChild>>
+    try {
+      written = await writeChangeTreeChild(
+        {
+          changeId: input.changeId,
+          ownerSession: input.ownerSession,
+          epoch: input.epoch,
+          tree: input.tree,
+          service: input.lifecycle,
+          destination: input.destination,
+        },
+        {
+          kind: 'service',
+          name: declared.name,
+          undo: { pid: spawned.pid, pgid: spawned.pid, startedAt, log },
+        },
+      )
+    } catch (error) {
+      await deps.terminateSpawn(spawned.pid)
+      throw error
+    }
     await waitUntilReady(input, declared, written, spawned, env, deps)
     await input.lifecycle.writeResourceObservation(
       written.id,
-      { session: input.ownerSession, epoch: input.epoch, machine: input.tree.machine, observed: 'present' },
+      {
+        session: input.ownerSession,
+        epoch: input.epoch,
+        machine: input.tree.machine,
+        observed: 'present',
+      },
       input.destination,
     )
     results.push({ name: declared.name, status: 'started' })

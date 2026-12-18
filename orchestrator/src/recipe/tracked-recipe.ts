@@ -292,9 +292,7 @@ export function trackedRecipeEnvironment(runId: string): Record<string, string> 
 /** Exact loopback destinations allocated to one writing tree. */
 export function trackedRecipeLoopbackAddresses(runId: string): string[] {
   const stored = readSnapshot(runId)
-  return Object.values(stored.snapshot?.allocations?.ports ?? {}).map(
-    (port) => `127.0.0.1:${port}`,
-  )
+  return Object.values(stored.snapshot?.allocations?.ports ?? {}).map((port) => `127.0.0.1:${port}`)
 }
 
 /** Render the worker-facing on-demand service contract from its immutable snapshot. */

@@ -627,7 +627,9 @@ const declaredModules: ArchitectureModule[] = [
     '../landing-tree/tree.ts',
     '../project/projects.ts',
     '../workflow/workflow-cursor-binding.ts',
+    '../lifecycle/tree-service-adapter.ts',
   ]),
+  module('orchestrator/src/hook-tree/tree-start-command.ts', ['commander', './tree-commands.ts']),
   module('orchestrator/src/hook-tree/tree.ts', [
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',

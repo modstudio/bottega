@@ -40,11 +40,11 @@ import { namesSeenAt, probeMcpServer, storedMcpProbe } from '../mcp/mcp-probe.ts
 import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
-import { machineId } from '../record/machine-identity.ts'
 import {
   trackedRecipeLoopbackAddresses,
   trackedRecipeServiceInstruction,
 } from '../recipe/tracked-recipe.ts'
+import { machineId } from '../record/machine-identity.ts'
 import { startedByUserIdForRun } from '../record/record-attribution.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import {
@@ -792,11 +792,8 @@ export async function run(
         }
       }
     }
-    const serviceInstruction = writesJob ? trackedRecipeServiceInstruction(claim.id) : ''
-    if (serviceInstruction) {
-      prompt = bindTreeServiceInstruction(prompt, serviceInstruction)
-      recordRunPrompt(promptPath, prompt, claim.id)
-    }
+    prompt = bindTreeServiceInstruction(prompt, trackedRecipeServiceInstruction(claim.id))
+    recordRunPrompt(promptPath, prompt, claim.id)
     if (requiresCanonSource) {
       prompt += `\n\n${canonSourceInstruction(canonSourceFor(true, mcpConnection, repoJob))}`
       recordRunPrompt(promptPath, prompt, claim.id)

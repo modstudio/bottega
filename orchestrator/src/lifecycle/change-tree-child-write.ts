@@ -1,10 +1,12 @@
 // concern: recorded lifecycle children of a change tree
 
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
-import type { HostedChild } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
-export type ChangeTreeChild = HostedChild & {
+export type ChangeTreeChild = Pick<
+  LifecycleResourceRecord,
+  'id' | 'kind' | 'name' | 'observed' | 'undo'
+> & {
   id: string
   kind: 'ports' | 'compose' | 'database' | 'service'
   name: string

@@ -17,6 +17,7 @@ worktrees and branches
 - [bottega tree remove](#bottega-tree-remove)
 - [bottega tree reseed](#bottega-tree-reseed)
 - [bottega tree ship-cleanup](#bottega-tree-ship-cleanup)
+- [bottega tree start](#bottega-tree-start)
 
 ## bottega tree
 
@@ -35,6 +36,7 @@ worktrees and branches
 - [bottega tree remove](./tree.md#bottega-tree-remove)
 - [bottega tree reseed](./tree.md#bottega-tree-reseed)
 - [bottega tree ship-cleanup](./tree.md#bottega-tree-ship-cleanup)
+- [bottega tree start](./tree.md#bottega-tree-start)
 
 ## bottega tree branch
 
@@ -197,6 +199,20 @@ replace a worktree seed and its provisions
 **Synopsis:** `bottega tree ship-cleanup <branch>`
 
 remove ephemeral resources for a landed branch
+
+### Related
+
+- [bottega tree](./tree.md#bottega-tree)
+
+## bottega tree start
+
+**Synopsis:** `bottega tree start [path] [--service <name>]`
+
+start this tree's declared services on demand
+
+### Options
+
+- `--service <name>`: start only this declared service
 
 ### Related
 

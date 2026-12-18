@@ -14,8 +14,8 @@ import {
   releaseRecipePortBlocksByLabel,
 } from '../resources/resource-claims.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
-import { stopRecordedTreeService } from './tree-services.ts'
 import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
+import { stopRecordedTreeService } from './tree-services.ts'
 
 /** Release the local port-block lease owned by one hosted change tree. */
 export function releaseChangeTreePortBlock(treeId: string, verb: ClaimSettlementVerb): void {
