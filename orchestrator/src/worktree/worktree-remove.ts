@@ -16,8 +16,8 @@ import {
   git,
   gitOk,
   gitRaw,
-  worktreeListPorcelainZ,
   withTemporaryGitIndex,
+  worktreeListPorcelainZ,
 } from '../git/git-environment.ts'
 import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
 import { parseChangeTreeLockReason } from '../lifecycle/tree-identity.ts'
@@ -42,9 +42,9 @@ import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resourc
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
+import { observedChangeWorktree } from './worktree-inventory.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
-import { observedChangeWorktree } from './worktree-inventory.ts'
 import type { Worktree } from './worktree-types.ts'
 
 export type WorktreeRemovalResult = {

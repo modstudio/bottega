@@ -11,7 +11,6 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
-import type { LifecycleService } from './lifecycle-service.ts'
 import {
   lockedChangeIds,
   lockedProjectChangeRows,
@@ -19,6 +18,7 @@ import {
   projectChangeRows,
   selectedChangeTreeRow,
 } from './change-tree-recorded-rows.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
 
 const change: LifecycleChangeRecord = {
   id: 'change',
@@ -71,6 +71,10 @@ test('one selector matcher accepts a change id or task key', () => {
   expect(matchesChangeSelector(change, change.id)).toBeTrue()
   expect(matchesChangeSelector(change, change.taskKey)).toBeTrue()
   expect(matchesChangeSelector(change, 'DEV-other')).toBeFalse()
+})
+
+test('a project without a readable Git inventory has no locked change ids', () => {
+  expect(lockedChangeIds('/missing/project')).toEqual([])
 })
 
 test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} worktree locks`, async () => {

@@ -22,9 +22,9 @@ import {
   guardedPlainRemoval,
   keepAttemptNumber,
   leasedChangeTreeReleaseResult,
-  recordTeardownKeep,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
+  recordTeardownKeep,
 } from './reconciler-adapter.ts'
 
 test('child orphan inventory skips Docker when no switched recipe or hosted child uses Compose', () => {

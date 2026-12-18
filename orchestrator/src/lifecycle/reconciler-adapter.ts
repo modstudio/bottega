@@ -45,7 +45,6 @@ import {
   lockedProjectChangeRows,
   matchesChangeSelector,
   projectChangeRows,
-  selectedChangeTreeRow,
 } from './change-tree-recorded-rows.ts'
 import {
   type ChangeTreeTeardownPorts,

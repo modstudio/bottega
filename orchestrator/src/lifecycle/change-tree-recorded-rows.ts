@@ -99,7 +99,12 @@ export async function projectChangeRows(input: {
 export function lockedChangeIds(projectPath: string): string[] {
   const ids = new Set<string>()
   const treeRoot = resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS)
-  const inventory = worktreeListPorcelainZ(projectPath)
+  let inventory: string
+  try {
+    inventory = worktreeListPorcelainZ(projectPath)
+  } catch {
+    return []
+  }
   for (const found of observedChangeWorktrees(inventory)) {
     if (!found.path.startsWith(`${treeRoot}/`)) continue
     const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
