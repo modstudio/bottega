@@ -588,7 +588,9 @@ async function recordTeardownKeep(input: {
       attempt: keepAttemptNumber(input.row.change.attempt, attempts),
       status: 'waiting',
       error: input.message,
-      remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey}`,
+      remedy: input.message.startsWith('kept branch ')
+        ? `land the branch, or dispose it with \`${PLATFORM_SLUG} tree branch dispose ${input.row.projectName}:${input.row.tree.branch}\``
+        : `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey}`,
     },
     input.row.destination,
   )
@@ -730,6 +732,7 @@ function teardownRecordedChangeTree(input: {
   }
   return teardownChangeTree({
     decision: input.decision,
+    treeObserved: input.row.tree.observed,
     ports: changeTreeTeardownPorts({ ...input, refreshDecision: freshDecision }),
   })
 }
@@ -982,7 +985,7 @@ export async function executeForcedReclaim(input: {
   service: LifecycleService
   machine: string
   ownerSession: string
-}): Promise<void> {
+}): Promise<string | undefined> {
   const forceDecision = () => forcedReclaimDecision(input.row, input.service, input.machine)
   const initial = await forceDecision()
   const liveRefusal = reclaimChangeTreeRefusal({
@@ -995,6 +998,7 @@ export async function executeForcedReclaim(input: {
     throw new Error('reason' in initial.decision ? initial.decision.reason : 'reclaim refused')
   const result = await teardownChangeTree({
     decision: initial.decision,
+    treeObserved: input.row.tree.observed,
     ports: changeTreeTeardownPorts({
       ...input,
       refreshDecision: forceDecision,
@@ -1009,14 +1013,14 @@ export async function executeForcedReclaim(input: {
       },
     }),
   })
-  if (result.kind === 'released') return
+  if (result.kind === 'released') return result.message
   const detail = 'decision' in result ? result.decision : result.message
   throw new Error(
     typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind,
   )
 }
 
-export async function reclaimMachineChangeTree(selector: string): Promise<void> {
+export async function reclaimMachineChangeTree(selector: string): Promise<string | undefined> {
   const rows = await changeRows({ selector })
   const candidate = requireSingleReclaimRow(rows, selector)
   const machine = machineId()
@@ -1033,7 +1037,7 @@ export async function reclaimMachineChangeTree(selector: string): Promise<void> 
     releaseDesired: true,
   })
   try {
-    await executeForcedReclaim({ row: lease.row, service, machine, ownerSession })
+    return await executeForcedReclaim({ row: lease.row, service, machine, ownerSession })
   } finally {
     await releaseRowLease({ lease, service, session: ownerSession })
   }

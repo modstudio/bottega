@@ -136,7 +136,7 @@ describe('createChangeTree', () => {
     })
     expect(events).not.toContain('git')
     expect(events).toContain('provision:false')
-    expect(result).toEqual({ ...resource, observed: 'present', created: false })
+    expect(result).toEqual({ ...resource, observed: 'present', treeCreated: false })
   })
 
   test('re-locks an older-epoch tree and provisions it without adding it again', async () => {
@@ -193,5 +193,29 @@ describe('createChangeTree', () => {
       'attempt:2:running',
       'attempt:2:done',
     ])
+  })
+
+  test.each([
+    ['created', 'absent', true],
+    ['adopted', 'present', false],
+  ] as const)('tags a failed %s tree with its treeCreated fact', async (_label, initial, expected) => {
+    const { ports } = fixture(initial)
+    ports.provision = async () => {
+      throw new Error('provision failed')
+    }
+    try {
+      await createChangeTree({
+        change,
+        identity,
+        session: 'session',
+        machine: 'machine',
+        existingBranch: initial === 'present',
+        ports,
+      })
+      throw new Error('expected createChangeTree to fail')
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error & { treeCreated?: boolean }).treeCreated).toBe(expected)
+    }
   })
 })

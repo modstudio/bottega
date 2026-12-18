@@ -2,9 +2,15 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type ChangeTreeTeardownPorts,
-  teardownChangeTree,
+  teardownChangeTree as runTeardownChangeTree,
   teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
+
+const teardownChangeTree = (
+  input: Omit<Parameters<typeof runTeardownChangeTree>[0], 'treeObserved'> & {
+    treeObserved?: 'unknown' | 'present' | 'absent'
+  },
+) => runTeardownChangeTree({ treeObserved: 'present', ...input })
 
 const observation = (overrides: Record<string, unknown> = {}) => ({
   present: true,
@@ -208,6 +214,25 @@ test('an absent tree still finishes children, deletes its landed branch and reco
     }),
   })
   expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
+})
+
+test('an already released absent tree makes no teardown writes on a later pass', async () => {
+  const events: string[] = []
+  const result = await teardownChangeTree({
+    decision: { kind: 'release' },
+    treeObserved: 'absent',
+    ports: ports(events, {
+      refreshDecision: async () => {
+        events.push('recheck')
+        return {
+          decision: { kind: 'release' },
+          observation: observation({ present: false, landed: false, unpushed: 2 }),
+        }
+      },
+    }),
+  })
+  expect(result).toEqual({ kind: 'released' })
+  expect(events).toEqual(['recheck'])
 })
 
 test('teardown archives unique commits, removes the tree, and keeps its branch visibly', async () => {

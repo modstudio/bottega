@@ -125,9 +125,9 @@ function refuseExistingLandingTree(
 /** Settle a failed landing-tree row even when its project remover already removed the directory. */
 export async function releaseFailedLandingTree(
   runId: string,
-  createdTree = true,
+  treeCreated = true,
 ): Promise<string[]> {
-  if (!createdTree) return []
+  if (!treeCreated) return []
   const recorded = db().query('SELECT worktree FROM run WHERE record_id=?').get(runId) as {
     worktree: string | null
   }
@@ -320,7 +320,7 @@ async function createChangeOwnedLandingTree(
     branch: string
     retryCommand: string
   } & ChangeOwnedLandingInput,
-): Promise<{ created: Worktree; changeId: string; createdTree: boolean }> {
+): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
   if (!input.root.launch_key)
     throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
@@ -353,40 +353,51 @@ async function createChangeOwnedLandingTree(
   })
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
-  const result = await claimChangeTreeAttempt({
-    service,
-    changeId: change.id,
-    holderId: input.runRecordId,
-    machine: ownerMachine,
-    destination,
-    createTree: () =>
-      createChangeTree({
-        change,
-        identity,
-        session: ownerSession,
-        machine: ownerMachine,
-        existingBranch: true,
-        ports: changeTreeCreatePorts({
-          projectName: input.project.name,
-          repoRoot: input.project.path,
-          runId: input.runRecordId,
-          tool: input.tool,
+  let treeCreated = false
+  try {
+    const result = await claimChangeTreeAttempt({
+      service,
+      changeId: change.id,
+      holderId: input.runRecordId,
+      machine: ownerMachine,
+      destination,
+      createTree: async () => {
+        const tree = await createChangeTree({
           change,
-          ownerSession,
-          destination,
-          service,
           identity,
-          state,
-          resolveBase: async () => ({ base: input.plan.tip }),
-          fallbackBase: () => input.plan.tip,
-          record: input.record,
-          recordRecipeResource: input.recordRecipeResource,
-          claimRecipePort: input.claimRecipeServePort,
-        }),
-      }),
-  })
-  if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
-  return { created: state.worktree, changeId: change.id, createdTree: result.created }
+          session: ownerSession,
+          machine: ownerMachine,
+          existingBranch: true,
+          ports: changeTreeCreatePorts({
+            projectName: input.project.name,
+            repoRoot: input.project.path,
+            runId: input.runRecordId,
+            tool: input.tool,
+            change,
+            ownerSession,
+            destination,
+            service,
+            identity,
+            state,
+            resolveBase: async () => ({ base: input.plan.tip }),
+            fallbackBase: () => input.plan.tip,
+            record: input.record,
+            recordRecipeResource: input.recordRecipeResource,
+            claimRecipePort: input.claimRecipeServePort,
+          }),
+        })
+        treeCreated = tree.treeCreated
+        return tree
+      },
+    })
+    treeCreated = result.treeCreated
+    if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
+    return { created: state.worktree, changeId: change.id, treeCreated }
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error))
+    if (!('treeCreated' in failure)) Object.assign(failure, { treeCreated })
+    throw failure
+  }
 }
 
 function startLandingTreeRun(input: {
@@ -535,15 +546,20 @@ function landingTemplateBase(
 function failedChangeTreeWasCreated(error: unknown, fallback: boolean): boolean {
   return typeof error === 'object' &&
     error !== null &&
-    'changeTreeCreated' in error &&
-    error.changeTreeCreated === false
-    ? false
+    'treeCreated' in error &&
+    typeof error.treeCreated === 'boolean'
+    ? error.treeCreated
     : fallback
 }
 
-async function cleanFailedLandingTree(runId: string, createdTree: boolean, error: unknown) {
+export async function releaseFailedLandingTreeAfterError(
+  runId: string,
+  treeCreated: boolean,
+  error: unknown,
+  release: typeof releaseFailedLandingTree = releaseFailedLandingTree,
+) {
   try {
-    await releaseFailedLandingTree(runId, createdTree)
+    await release(runId, failedChangeTreeWasCreated(error, treeCreated))
   } catch (cleanupError) {
     throw new Error(
       `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
@@ -588,7 +604,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       templateBase,
       effectiveSeed,
     })
-  let createdChangeTree = true
+  let treeCreated = !project.settings.worktree?.create_through_change
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
@@ -620,8 +636,8 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
           }),
           changeId: null,
         }
-    if ('createdTree' in result && typeof result.createdTree === 'boolean')
-      createdChangeTree = result.createdTree
+    if ('treeCreated' in result && typeof result.treeCreated === 'boolean')
+      treeCreated = result.treeCreated
     return await finishCreatedLandingTree({
       created: result.created,
       branch,
@@ -635,9 +651,8 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       changeId: result.changeId,
     })
   } catch (error) {
-    createdChangeTree = failedChangeTreeWasCreated(error, createdChangeTree)
     recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    await cleanFailedLandingTree(inserted.record_id, createdChangeTree, error)
+    await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
     throw error
   }
 }

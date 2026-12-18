@@ -97,6 +97,15 @@ describe('mayRelease', () => {
     ).toEqual({ kind: 'archive-then-release' })
   })
 
+  test('releases an already observed-absent tree without re-archiving its retained branch', () => {
+    expect(
+      decide({
+        tree: { ...tree, observed: 'absent' },
+        observation: { ...observed, present: false, landed: false, unpushed: 2 },
+      }),
+    ).toEqual({ kind: 'release' })
+  })
+
   test('stops for a lock that does not name the change', () => {
     expect(decide({ observation: { ...observed, lockReason: 'unknown owner' } })).toMatchObject({
       kind: 'stop',

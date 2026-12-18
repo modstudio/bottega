@@ -60,7 +60,7 @@ export async function createChangeTree(input: {
   machine: string
   existingBranch: boolean
   ports: ChangeTreeCreatePorts
-}): Promise<LifecycleResourceRecord & { created: boolean }> {
+}): Promise<LifecycleResourceRecord & { treeCreated: boolean }> {
   const { change, identity, session, machine, ports } = input
   const writeIdentity = { session, epoch: change.epoch, machine }
   const prior = latestAttemptByStage(await ports.readAttempts()).get('provision')
@@ -74,7 +74,7 @@ export async function createChangeTree(input: {
     desired: 'present',
     observed: 'unknown',
   })
-  let created = false
+  let treeCreated = false
   try {
     const resolved = await ports.resolveBase()
     const observed = await ports.inspect(identity.path)
@@ -84,7 +84,7 @@ export async function createChangeTree(input: {
         `change tree identity is unknown: ${decision.reason}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
       )
     if (decision.kind === 'create') {
-      created = true
+      treeCreated = true
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
     } else if (decision.relock) ports.withCreateLock(() => ports.relock(identity))
     await ports.provision(resource)
@@ -106,7 +106,7 @@ export async function createChangeTree(input: {
         ? { baseRefreshFailure: resolved.refreshFailure }
         : undefined,
     })
-    return { ...present, created }
+    return { ...present, treeCreated }
   } catch (error) {
     const message = String((error as Error)?.message ?? error)
     await ports.writeAttempt({
@@ -117,7 +117,7 @@ export async function createChangeTree(input: {
       remedy: `run ${PLATFORM_NAME} change show ${change.taskKey}`,
     })
     const failure = error instanceof Error ? error : new Error(message)
-    Object.assign(failure, { changeTreeCreated: created })
+    Object.assign(failure, { treeCreated })
     throw failure
   }
 }

@@ -174,16 +174,23 @@ export class LiveClaimRemovalError extends Error {
   readonly code = 'lifecycle_remove_live_claim'
 }
 
-function branchRetentionMessage(
+function retainedBranch(
   archive: Awaited<ReturnType<ChangeTreeTeardownPorts['archiveBranch']>> | null,
   observation: ReleaseObservation,
-): string | null {
-  if (!archive || observation.landed || observation.unpushed === 0) return null
-  return `kept branch ${archive.branch} with ${observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
+): { retained: boolean; message: string | null } {
+  const retained = !observation.landed && observation.unpushed > 0
+  return {
+    retained,
+    message:
+      retained && archive
+        ? `kept branch ${archive.branch} with ${observation.unpushed} unlanded commits; archived at ${archive.archiveRef}`
+        : null,
+  }
 }
 
 export async function teardownChangeTree(input: {
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
+  treeObserved: 'unknown' | 'present' | 'absent'
   ports: ChangeTreeTeardownPorts
 }): Promise<ChangeTreeTeardownResult> {
   const beforeChildren = await input.ports.refreshDecision()
@@ -192,6 +199,8 @@ export async function teardownChangeTree(input: {
     beforeChildren.decision.kind !== 'archive-then-release'
   )
     return { kind: 'kept', decision: beforeChildren.decision }
+  if (!beforeChildren.observation.present && input.treeObserved === 'absent')
+    return { kind: 'released' }
 
   await input.ports.teardownChildren()
   let archive =
@@ -210,7 +219,7 @@ export async function teardownChangeTree(input: {
     archive = await input.ports.archiveBranch()
   }
 
-  const retainedBranchMessage = branchRetentionMessage(archive, beforeUnlock.observation)
+  const branch = retainedBranch(archive, beforeUnlock.observation)
 
   if (beforeUnlock.observation.present) {
     await input.ports.unlock()
@@ -227,11 +236,10 @@ export async function teardownChangeTree(input: {
       return { kind: 'kept', message: removed.message }
     }
   }
-  if (beforeUnlock.observation.landed || beforeUnlock.observation.unpushed === 0)
-    await input.ports.deleteBranch()
-  if (retainedBranchMessage) await input.ports.recordKeep(retainedBranchMessage)
+  if (!branch.retained) await input.ports.deleteBranch()
+  if (branch.message) await input.ports.recordKeep(branch.message)
   await input.ports.observeAbsent()
-  return retainedBranchMessage
-    ? { kind: 'released', message: retainedBranchMessage }
+  return branch.message
+    ? { kind: 'released', message: branch.message }
     : { kind: 'released' }
 }

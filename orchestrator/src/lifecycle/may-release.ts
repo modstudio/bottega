@@ -71,6 +71,7 @@ export function mayRelease(input: {
     }
   }
   if (!observation.present) {
+    if (tree.observed === 'absent') return { kind: 'release' }
     if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
     return { kind: 'release' }
   }
