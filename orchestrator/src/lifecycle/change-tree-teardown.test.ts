@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type ChangeTreeTeardownPorts, teardownChangeTree } from './change-tree-teardown.ts'
+import {
+  type ChangeTreeTeardownPorts,
+  teardownChangeTree,
+  teardownHostedChangeTreeChildren,
+} from './change-tree-teardown.ts'
 
 const observation = (overrides: Record<string, unknown> = {}) => ({
   present: true,
@@ -45,6 +49,34 @@ const ports = (
     events.push('absent')
   },
   ...overrides,
+})
+
+test('hosted teardown stops a service before dropping a database', async () => {
+  const events: string[] = []
+  const child = (kind: 'service' | 'database', name: string) => ({
+    id: `${kind}-id`,
+    kind,
+    name,
+    observed: 'present' as const,
+    undo: {},
+  })
+  expect(
+    await teardownHostedChangeTreeChildren({
+      children: [child('database', 'app'), child('service', 'web')],
+      projectRoot: '/project',
+      treeId: 'tree-id',
+      serviceUndo: async () => {
+        events.push('service')
+        return { ok: true }
+      },
+      databaseUndo: () => {
+        events.push('database')
+        return { ok: true }
+      },
+      observe: async () => {},
+    }),
+  ).toEqual({ ok: true })
+  expect(events).toEqual(['service', 'database'])
 })
 
 test('teardown archives unique commits and follows the fixed order', async () => {

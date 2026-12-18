@@ -7,6 +7,7 @@ import {
   serviceStopIdentityDecision,
   startTreeServices,
   stopRecordedTreeService,
+  treeServiceLeaseHeldError,
 } from './tree-services.ts'
 
 describe('tree service decisions', () => {
@@ -26,6 +27,12 @@ describe('tree service decisions', () => {
   ] as const)('classifies process identity %#', (input, expected) => {
     expect(serviceStopIdentityDecision(input)).toBe(expected)
   })
+})
+
+test('a conflicting change lease names the holder and retry remedy', () => {
+  expect(treeServiceLeaseHeldError('DEV-2924').message).toBe(
+    'change DEV-2924 is held by another session; refusal: tree.service-change-leased; cleared by: retry after the holder finishes',
+  )
 })
 
 const child = {
@@ -146,6 +153,72 @@ test('start failure is cleared by retrying the service after compensation', asyn
     `cleared by: ${PLATFORM_SLUG} tree start /tree --service web`,
   )
   expect(events).toEqual(['record', 'probe', 'probe', 'stop', 'observe:absent'])
+})
+
+test('restart replaces stale undo and readiness failure stops the new process', async () => {
+  const oldUndo = { pid: 7, pgid: 7, startedAt: 'old birth', log: '/logs/old.log' }
+  const oldChild = { ...child, undo: oldUndo }
+  const observations: Array<{ observed: string; desired?: string; undo?: unknown }> = []
+  let stoppedUndo: unknown
+  const lifecycle = {
+    resources: async () => [oldChild],
+    writeResourceIntent: async () => oldChild,
+    writeResourceObservation: async (
+      _id: string,
+      write: { observed: string; desired?: string; undo?: unknown },
+    ) => {
+      observations.push(write)
+      return { ...oldChild, observed: write.observed, undo: write.undo ?? oldUndo }
+    },
+  } as unknown as LifecycleService
+  let now = 0
+  await expect(
+    startTreeServices(
+      {
+        treeRoot: '/tree',
+        treeName: 'tree',
+        services: [
+          {
+            name: 'web',
+            run: { command: 'serve', args: [] },
+            ready: { tcp: 'web' },
+            readyTimeoutSeconds: 1,
+          },
+        ],
+        allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
+        vars: {},
+        changeId: 'change',
+        tree: { id: 'tree-id', machine: 'machine' },
+        ownerSession: 'session',
+        epoch: 2,
+        destination: { destinationSpaceId: 'space' },
+        lifecycle,
+      },
+      {
+        now: () => now,
+        sleep: async () => {
+          now = 1_000
+        },
+        alive: (pid) => pid === 42,
+        startTime: (pid) => (pid === 42 ? 'new birth' : null),
+        probeTcp: async () => false,
+        spawn: () => ({ pid: 42, exitCode: () => null }),
+        stop: async (recorded) => {
+          stoppedUndo = recorded.undo
+          return { ok: true }
+        },
+        logPath: () => '/logs/new.log',
+      },
+    ),
+  ).rejects.toThrow('phase start failed: service web not ready in 1s')
+  const newUndo = { pid: 42, pgid: 42, startedAt: 'new birth', log: '/logs/new.log' }
+  expect(observations[0]).toMatchObject({
+    observed: 'unknown',
+    desired: 'present',
+    undo: newUndo,
+  })
+  expect(stoppedUndo).toEqual(newUndo)
+  expect(observations[1]).toMatchObject({ observed: 'absent', desired: 'released' })
 })
 
 test('start skips a live recorded service', async () => {

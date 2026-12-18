@@ -63,6 +63,17 @@ function serviceUndo(child: ServiceChild): ServiceUndo | null {
   return undo as ServiceUndo
 }
 
+function sameServiceUndo(child: ServiceChild, expected: ServiceUndo): boolean {
+  const actual = serviceUndo(child)
+  return (
+    actual !== null &&
+    actual.pid === expected.pid &&
+    actual.pgid === expected.pgid &&
+    actual.startedAt === expected.startedAt &&
+    actual.log === expected.log
+  )
+}
+
 export async function stopRecordedTreeService(
   child: ServiceChild,
   deps: {
@@ -108,6 +119,18 @@ export type StartTreeServicesInput = {
 }
 
 export type StartTreeServiceResult = { name: string; status: 'started' | 'already running' }
+
+export function treeServiceLeaseHeldError(taskKey: string): Error {
+  return new Error(
+    renderRefusalLine(
+      refusal(
+        'tree.service-change-leased',
+        `change ${taskKey} is held by another session`,
+        { kind: 'edit', text: 'retry after the holder finishes' },
+      ),
+    ),
+  )
+}
 
 type StartTreeServicesDeps = {
   now(): number
@@ -182,6 +205,38 @@ async function observeAbsent(input: StartTreeServicesInput, child: ServiceChild)
     },
     input.destination,
   )
+}
+
+async function recordStartedService(
+  input: StartTreeServicesInput,
+  name: string,
+  undo: ServiceUndo,
+): Promise<ServiceChild> {
+  let written: ServiceChild = await writeChangeTreeChild(
+    {
+      changeId: input.changeId,
+      ownerSession: input.ownerSession,
+      epoch: input.epoch,
+      tree: input.tree,
+      service: input.lifecycle,
+      destination: input.destination,
+    },
+    { kind: 'service', name, undo },
+  )
+  if (sameServiceUndo(written, undo)) return written
+  written = await input.lifecycle.writeResourceObservation(
+    written.id,
+    {
+      session: input.ownerSession,
+      epoch: input.epoch,
+      machine: input.tree.machine,
+      observed: 'unknown',
+      desired: 'present',
+      undo,
+    },
+    input.destination,
+  )
+  return written
 }
 
 async function waitUntilReady(
@@ -291,23 +346,10 @@ export async function startTreeServices(
         `phase start failed: service ${declared.name} process identity could not be observed; see ${log}`,
       )
     }
-    let written: Awaited<ReturnType<typeof writeChangeTreeChild>>
+    const nextUndo = { pid: spawned.pid, pgid: spawned.pid, startedAt, log }
+    let written: ServiceChild
     try {
-      written = await writeChangeTreeChild(
-        {
-          changeId: input.changeId,
-          ownerSession: input.ownerSession,
-          epoch: input.epoch,
-          tree: input.tree,
-          service: input.lifecycle,
-          destination: input.destination,
-        },
-        {
-          kind: 'service',
-          name: declared.name,
-          undo: { pid: spawned.pid, pgid: spawned.pid, startedAt, log },
-        },
-      )
+      written = await recordStartedService(input, declared.name, nextUndo)
     } catch (error) {
       await deps.terminateSpawn(spawned.pid)
       throw error

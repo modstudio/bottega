@@ -8,10 +8,14 @@ import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { recipeAllocationEnvironment, trackedRecipeVars } from '../recipe/tracked-recipe.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
-import { lifecycleService } from './lifecycle-service.ts'
-import { type StartTreeServiceResult, startTreeServices } from './tree-services.ts'
+import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
+import {
+  type StartTreeServiceResult,
+  startTreeServices,
+  treeServiceLeaseHeldError,
+} from './tree-services.ts'
 
 type RunTreeRow = {
   record_id: string
@@ -67,6 +71,26 @@ function runForTree(path: string): RunTreeRow | null {
       }
     }) ?? null
   )
+}
+
+async function takeTreeServiceLease(input: {
+  lifecycle: ReturnType<typeof lifecycleService>
+  change: { id: string; taskKey: string }
+  ownerSession: string
+  machine: string
+  destination: Parameters<LifecycleService['resources']>[1]
+}): Promise<Awaited<ReturnType<LifecycleService['takeLease']>>> {
+  try {
+    return await input.lifecycle.takeLease(
+      input.change.id,
+      { session: input.ownerSession, machine: input.machine, ttlSeconds: 900 },
+      input.destination,
+    )
+  } catch (cause) {
+    if (!(cause instanceof RecordApiRequestError && cause.code === 'lifecycle_write_fenced'))
+      throw cause
+    throw treeServiceLeaseHeldError(input.change.taskKey)
+  }
 }
 
 async function startResolvedRunTree(
@@ -127,40 +151,50 @@ async function startResolvedRunTree(
   const machine = machineId()
   if (matched.tree.machine !== machine)
     throw new Error(`tree belongs to machine ${matched.tree.machine}, not ${machine}`)
-  const lease = await lifecycle.takeLease(
-    matched.change.id,
-    { session: ownerSession, machine, ttlSeconds: 900 },
-    destination,
-  )
-  const vars = trackedRecipeVars(
-    {
-      branch: row.branch ?? '',
-      name: row.branch ?? '',
-      base: snapshot.source.commit,
-      key: row.launch_key ?? '',
-      seed: row.launch_seed ?? '',
-      path: row.worktree,
-      main: project.path,
-      browser_host: recipeBrowserHost(),
-    },
-    snapshot.allocations,
-    row.record_id,
-  )
-  return startTreeServices({
-    treeRoot: row.worktree,
-    treeName: row.branch ?? row.record_id,
-    services,
-    selected,
-    allocations: snapshot.allocations,
-    vars,
-    environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
-    changeId: matched.change.id,
-    tree: matched.tree,
-    ownerSession,
-    epoch: lease.epoch,
-    destination,
+  const lease = await takeTreeServiceLease({
     lifecycle,
+    change: matched.change,
+    ownerSession,
+    machine,
+    destination,
   })
+  try {
+    const vars = trackedRecipeVars(
+      {
+        branch: row.branch ?? '',
+        name: row.branch ?? '',
+        base: snapshot.source.commit,
+        key: row.launch_key ?? '',
+        seed: row.launch_seed ?? '',
+        path: row.worktree,
+        main: project.path,
+        browser_host: recipeBrowserHost(),
+      },
+      snapshot.allocations,
+      row.record_id,
+    )
+    return await startTreeServices({
+      treeRoot: row.worktree,
+      treeName: row.branch ?? row.record_id,
+      services,
+      selected,
+      allocations: snapshot.allocations,
+      vars,
+      environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
+      changeId: matched.change.id,
+      tree: matched.tree,
+      ownerSession,
+      epoch: lease.epoch,
+      destination,
+      lifecycle,
+    })
+  } finally {
+    await lifecycle.releaseLease(
+      matched.change.id,
+      { session: ownerSession, epoch: lease.epoch },
+      destination,
+    )
+  }
 }
 
 /** Ask-server surface: the run id is the only tree selector. */

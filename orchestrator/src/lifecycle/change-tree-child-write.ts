@@ -46,6 +46,6 @@ export async function writeChangeTreeChild(
     kind: child.kind,
     name: child.name,
     observed: 'unknown',
-    undo: child.undo,
+    undo: written.undo,
   }
 }

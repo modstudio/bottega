@@ -132,7 +132,7 @@ export async function teardownHostedChangeTreeChildren(input: {
   databaseUndo?: (child: HostedChild) => ChildUndoResult
   serviceUndo?: (child: HostedChild) => ChildUndoResult | Promise<ChildUndoResult>
 }): Promise<{ ok: true } | { ok: false; child: HostedChild; step: string; detail: string }> {
-  const order = { compose: 0, database: 1, ports: 2, service: 3, tree: 4 }
+  const order = { service: 0, compose: 1, database: 2, ports: 3, tree: 4 }
   for (const child of [...input.children].sort((a, b) => order[a.kind] - order[b.kind])) {
     if (child.observed === 'absent') continue
     let result: ChildUndoResult
