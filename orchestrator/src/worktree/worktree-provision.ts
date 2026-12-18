@@ -447,26 +447,39 @@ export function provisionWorktree(
   const cached = provisions.filter((entry) => entry.prepareCache === 'php-docker')
   if (cached.length) {
     if (!prepareCache) throw new Error('PHP-Docker prepare cache requires project identity')
-    for (const entry of cached) assertInstallTargetSafe(tree, entry)
-    const prepared = preparePhpDockerCache({
-      ...prepareCache,
-      runner: prepareCache.runner ?? prepareCommandRunner,
-      tree,
-      lockfiles: cached.map((entry) => entry.lockfile!),
-    })
-    const mechanisms = new Set<CloneProvisionMeasurement['mechanism']>()
-    for (const output of prepared.outputs) {
-      const target = join(tree, output)
-      if (targetExists(target)) {
-        throw new Error(`cached prepare target already exists in the tree: ${output}`)
+    const materializeCache = () => {
+      for (const entry of cached) assertInstallTargetSafe(tree, entry)
+      const prepared = preparePhpDockerCache({
+        ...prepareCache,
+        runner: prepareCache.runner ?? prepareCommandRunner,
+        tree,
+        lockfiles: cached.map((entry) => entry.lockfile!),
+      })
+      const mechanisms = new Set<CloneProvisionMeasurement['mechanism']>()
+      for (const output of prepared.outputs) {
+        const target = join(tree, output)
+        if (targetExists(target)) {
+          throw new Error(`cached prepare target already exists in the tree: ${output}`)
+        }
+        if (escapesTree(tree, target)) {
+          throw new Error(
+            `cached prepare target "${output}" resolves outside the tree through a symlinked ancestor; remove the symlink from the branch`,
+          )
+        }
+        mkdirSync(dirname(target), { recursive: true })
+        mechanisms.add(
+          cloneProvisionDirectory(
+            join(prepared.directory, output),
+            target,
+            output,
+            recordProvision,
+          ),
+        )
       }
-      mkdirSync(dirname(target), { recursive: true })
-      mechanisms.add(
-        cloneProvisionDirectory(join(prepared.directory, output), target, output, recordProvision),
-      )
+      prepared.complete([...mechanisms].sort().join('+'))
+      prepareCache.recordKey(prepared.key)
     }
-    prepared.complete([...mechanisms].sort().join('+'))
-    prepareCache.recordKey(prepared.key)
+    materializeCache()
   }
 
   // Nothing may be linked into the tree while an installer can still run. Check every

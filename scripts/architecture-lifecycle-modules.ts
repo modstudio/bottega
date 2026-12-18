@@ -141,6 +141,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/project/project-lock.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/recipe-loader.ts',
       'orchestrator/src/recipe/recipe-browser-host.ts',

@@ -16,7 +16,7 @@ import {
   measureProvisioningPhase,
   provisionMeasurementRecorder,
 } from '../worktree/provisioning-measurement.ts'
-import { provisionWorktree } from '../worktree/worktree-provision.ts'
+import { type ProvisionSkip, provisionWorktree } from '../worktree/worktree-provision.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import {
   type ComposeSpawn,
@@ -87,27 +87,32 @@ function provisionTrackedDependencies(
   input: TrackedCreateInput,
   path: string,
   snapshot: RecipeSnapshot,
+  projectName: string,
 ) {
-  return measureProvisioningPhase(input.runId, 'dependency', 'declared dependencies', () =>
-    provisionWorktree(
-      input.repoRoot,
-      path,
-      snapshot.recipe.provision ?? [],
-      `tracked recipe "${snapshot.source.path}"`,
-      undefined,
-      provisionMeasurementRecorder(input.runId),
-      {
-        env: process.env,
-        project: input.projectName ?? '(unregistered)',
-        platform: process.platform,
-        arch: process.arch,
-        recordKey: (prepareKey) => {
-          snapshot.prepareKey = prepareKey
-          writeSnapshot(input.runId, snapshot)
+  return measureProvisioningPhase(input.runId, 'dependency', 'declared dependencies', () => {
+    const provision = () =>
+      provisionWorktree(
+        input.repoRoot,
+        path,
+        snapshot.recipe.provision ?? [],
+        `tracked recipe "${snapshot.source.path}"`,
+        undefined,
+        provisionMeasurementRecorder(input.runId),
+        {
+          env: process.env,
+          project: projectName,
+          platform: process.platform,
+          arch: process.arch,
+          recordKey: (prepareKey) => {
+            snapshot.prepareKey = prepareKey
+            writeSnapshot(input.runId, snapshot)
+          },
         },
-      },
-    ),
-  )
+      )
+    return snapshot.recipe.provision?.some((entry) => entry.prepareCache) && input.withPrepareLock
+      ? input.withPrepareLock(provision)
+      : provision()
+  })
 }
 
 function reportProvisionSkips(skipped: readonly { path: string; reason: string }[]): void {
@@ -414,6 +419,7 @@ export type TrackedCreateInput = {
   verify(worktree: Worktree): void
   remove(worktree: Worktree): { removed: boolean; detail: string }
   removeProvisioned(worktree: Worktree): { removed: boolean; detail: string }
+  withPrepareLock?(run: () => ProvisionSkip[]): ProvisionSkip[]
 }
 
 function prepareTrackedCreate(
@@ -426,6 +432,7 @@ function prepareTrackedCreate(
   snapshot: RecipeSnapshot
   vars: Record<string, string>
   allocationAttempt: AllocationAttempt
+  projectName: string
 } {
   const loaded = loadRecipeAtBase({
     recipePath: input.tool.recipePath!,
@@ -479,6 +486,7 @@ function prepareTrackedCreate(
     },
     vars,
     allocationAttempt,
+    projectName: owner.projectName ?? input.projectName ?? '(unregistered)',
   }
 }
 
@@ -576,7 +584,12 @@ function prepareTrackedProvisionEnvironment(
 ): StepResult | null {
   try {
     reportProvisionSkips(
-      provisionTrackedDependencies(createInput, createInput.path, prepared.snapshot),
+      provisionTrackedDependencies(
+        createInput,
+        createInput.path,
+        prepared.snapshot,
+        prepared.projectName,
+      ),
     )
   } catch (cause) {
     return failedProvisionStep(

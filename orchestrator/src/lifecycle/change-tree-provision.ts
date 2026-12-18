@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { tryWriteContention } from '../database/db.ts'
+import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { WorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -215,6 +216,7 @@ export async function provisionTrackedChangeTree(
         verify: () => {},
         remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
         removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
+        withPrepareLock: (run) => withWorktreeCreateLock(input.worktree.repoRoot, run),
       },
       undefined,
       undefined,
