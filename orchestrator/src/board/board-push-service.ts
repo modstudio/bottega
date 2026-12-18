@@ -6,6 +6,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardClaim } from '../record/record-board-contract.ts'
+import { canaryMessageIds } from './board-canary-store.ts'
 import { deliveryWarning } from './board-delivery.ts'
 import {
   BOARD_RECEIPT_WRITE_BUDGET_MS,
@@ -22,7 +23,7 @@ import {
   hostedBoardStoppedMessage,
 } from './board-hosted-refresh-message.ts'
 import { resolveBoardDeliveryIdentifier } from './board-message-identifier.ts'
-import { boardMode, boardModeForId } from './board-mode.ts'
+import { type BoardLocality, boardMode, boardModeForId } from './board-mode.ts'
 import { requireRealSession } from './board-policy.ts'
 import {
   boardPushDecision,
@@ -41,6 +42,7 @@ import {
   prepareBoardReach,
   recordBoardReach,
 } from './board-reach.ts'
+import { BOARD_CANARY_TOPIC, isCanaryAcknowledgement } from './board-reach-canary.ts'
 import {
   BOARD_CONTEXT_LINE,
   type BoardDelivery,
@@ -705,6 +707,92 @@ export function boardPendingJson(delivery: PendingBoardDelivery) {
   }
 }
 
+type CanaryAcknowledgements = { local: string[]; hosted: string[] }
+
+/** Canary notices this hook emission shows the session; a lookup failure acknowledges nothing. */
+function canaryAcknowledgements(
+  database: Database,
+  point: BoardDeliveryPoint | undefined,
+  localIds: string[],
+  hostedIds: string[],
+  local: { env: Record<string, string | undefined>; locality: BoardLocality },
+): CanaryAcknowledgements {
+  const none = { local: [], hosted: [] }
+  if (!point) return none
+  try {
+    const shown = (source: 'local' | 'hosted', ids: string[]) => {
+      const canary = canaryMessageIds(database, source, ids, local)
+      return ids.filter((id) =>
+        isCanaryAcknowledgement(point, canary.has(id) ? [BOARD_CANARY_TOPIC] : []),
+      )
+    }
+    return { local: shown('local', localIds), hosted: shown('hosted', hostedIds) }
+  } catch {
+    return none
+  }
+}
+
+/** Prepares the reach record of each delivered message; a message that cannot be prepared is counted. */
+function prepareDeliveryReach(
+  input: {
+    session: string
+    emissionId?: string
+    deliveryPoint?: BoardDeliveryPoint
+    blockedStop?: boolean
+  },
+  reach: Array<{ source: 'local' | 'hosted'; id: string }>,
+  recordedAt: string,
+  database: Database,
+  localLocality: ReturnType<typeof localRowLocality>,
+) {
+  const prepared: PreparedBoardReach[] = []
+  let preparationFailures = 0
+  if (input.deliveryPoint)
+    for (const item of reach) {
+      try {
+        prepared.push(
+          prepareBoardReach(
+            {
+              emissionId: input.emissionId!,
+              session: input.session,
+              messageSource: item.source,
+              messageId: item.id,
+              deliveryPoint: input.deliveryPoint,
+              blockedStop: input.blockedStop ?? false,
+              recordedAt,
+            },
+            database,
+            item.source === 'local' ? localLocality : 'shared',
+          ),
+        )
+      } catch {
+        preparationFailures++
+      }
+    }
+  return { prepared, preparationFailures }
+}
+
+/** Acknowledges canary receipts beside the delivery stamp; a failure here never fails the delivery. */
+function stampCanaryAcknowledgements(
+  database: Database,
+  session: string,
+  canary: CanaryAcknowledgements,
+  at: string,
+): void {
+  try {
+    const local = database.query(
+      `UPDATE board_receipt SET acknowledged_at=COALESCE(acknowledged_at,?)
+       WHERE message_record_id=? AND reader_session=?`,
+    )
+    for (const id of canary.local) local.run(at, id, session)
+    const hosted = database.query(
+      `UPDATE hosted_board_receipt_cache SET acknowledged_at=COALESCE(acknowledged_at,?),pending_sync=1
+       WHERE message_id=? AND reader_session=?`,
+    )
+    for (const id of canary.hosted) hosted.run(at, id, session)
+  } catch {}
+}
+
 export async function markBoardDeliveryDelivered(input: {
   session: string
   ids: string[]
@@ -753,30 +841,20 @@ export async function markBoardDeliveryDelivered(input: {
     ...local.map((row) => ({ source: 'local' as const, id: row.record_id })),
     ...hosted.map(({ id }) => ({ source: 'hosted' as const, id })),
   ]
-  const prepared: PreparedBoardReach[] = []
-  let preparationFailures = 0
-  if (input.deliveryPoint)
-    for (const item of reach) {
-      try {
-        prepared.push(
-          prepareBoardReach(
-            {
-              emissionId: input.emissionId!,
-              session: input.session,
-              messageSource: item.source,
-              messageId: item.id,
-              deliveryPoint: input.deliveryPoint,
-              blockedStop: input.blockedStop ?? false,
-              recordedAt: deliveredAt,
-            },
-            database,
-            item.source === 'local' ? localLocality : 'shared',
-          ),
-        )
-      } catch {
-        preparationFailures++
-      }
-    }
+  const { prepared, preparationFailures } = prepareDeliveryReach(
+    input,
+    reach,
+    deliveredAt,
+    database,
+    localLocality,
+  )
+  const canary = canaryAcknowledgements(
+    database,
+    input.deliveryPoint,
+    local.map((row) => row.record_id),
+    hosted.map(({ id }) => id),
+    { env: input.env ?? process.env, locality: localLocality },
+  )
   writeTransaction(() => {
     stampPendingWithdrawals(database, input.session, withdrawalIds, deliveredAt)
     const localStamp = database.query(
@@ -795,6 +873,7 @@ export async function markBoardDeliveryDelivered(input: {
     )
     for (const row of hosted)
       hostedStamp.run(newRecordId(), row.id, input.session, row.posting ? 1 : 0, deliveredAt)
+    stampCanaryAcknowledgements(database, input.session, canary, deliveredAt)
     for (const row of prepared) {
       try {
         recordBoardReach(row, database)
@@ -812,7 +891,11 @@ export async function markBoardDeliveryDelivered(input: {
   const deadline = Date.now() + BOARD_RECEIPT_WRITE_BUDGET_MS
   for (const row of hosted)
     try {
-      await syncCachedHostedReceipt(input.session, row.id, row.posting, { database, deadline })
+      await syncCachedHostedReceipt(input.session, row.id, row.posting, {
+        database,
+        deadline,
+        acknowledged: canary.hosted.includes(row.id),
+      })
     } catch {}
 }
 export const renderBoardDeliveryContext = (text: string): string =>

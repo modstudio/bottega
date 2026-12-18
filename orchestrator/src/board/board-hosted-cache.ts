@@ -973,6 +973,8 @@ export async function syncCachedHostedReceipt(
     deadline?: number
     readerRunRecordId?: string | null
     destinationResolver?: BoardDestinationResolver
+    /** Also sends the acknowledgement; the cache row must already carry it. */
+    acknowledged?: boolean
   } = {},
 ): Promise<void> {
   const database = input.database ?? writableDb()
@@ -989,6 +991,7 @@ export async function syncCachedHostedReceipt(
             readerRunRecordId: input.readerRunRecordId ?? null,
             audienceAtPosting: posting,
             delivered: true,
+            ...(input.acknowledged ? { acknowledged: true } : {}),
           },
           destination,
           signal,

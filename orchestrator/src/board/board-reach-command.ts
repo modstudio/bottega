@@ -2,6 +2,7 @@
 /** Validates the board reach CLI edge and delegates to its measurement service. */
 
 import type { Command } from 'commander'
+import { registerBoardCanaryCommand } from './board-canary-command.ts'
 import {
   BOARD_REACH_DEFAULT_HOURS,
   BOARD_REACH_MAX_HOURS,
@@ -19,7 +20,9 @@ const positiveHours = (value: string): number => {
   return hours
 }
 
+/** Registers `board reach` and `board canary`, the verb whose result reach reports. */
 export function registerBoardReachCommand(board: Command): void {
+  registerBoardCanaryCommand(board)
   board
     .command('reach')
     .option(

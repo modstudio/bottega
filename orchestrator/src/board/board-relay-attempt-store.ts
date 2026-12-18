@@ -65,3 +65,19 @@ export function reapBoardRelayAttempts(clock = Date.now(), database: Database = 
   const cutoff = new Date(clock - BOARD_REACH_RETENTION_HOURS * 60 * 60 * 1_000).toISOString()
   return database.query('DELETE FROM board_relay_attempt WHERE recorded_at<?').run(cutoff).changes
 }
+
+/** The newest relay attempt status for one reader and message, or null when none was recorded. */
+export function latestBoardRelayAttemptStatus(
+  readerSession: string,
+  messageId: string,
+  database: Database,
+): BoardRelayDeliveryStatus | null {
+  return (
+    database
+      .query<{ status: BoardRelayDeliveryStatus }, [string, string]>(
+        `SELECT status FROM board_relay_attempt WHERE reader_session=? AND message_record_id=?
+         ORDER BY recorded_at DESC,rowid DESC LIMIT 1`,
+      )
+      .get(readerSession, messageId)?.status ?? null
+  )
+}
