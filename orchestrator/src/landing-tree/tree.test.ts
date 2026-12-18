@@ -20,7 +20,7 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { removeHookTree } from '../hook-tree/tree.ts'
-import { createChangeTree, type ChangeTreeCreatePorts } from '../lifecycle/change-tree-create.ts'
+import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import {
@@ -185,7 +185,14 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
         .query(
           'UPDATE run SET cwd=?,launch_cwd=?,launch_key=?,branch=?,base_commit=? WHERE record_id=?',
         )
-        .run(repository, repository, 'DEV-2928', branch, git(repository, 'rev-parse', 'HEAD'), source)
+        .run(
+          repository,
+          repository,
+          'DEV-2928',
+          branch,
+          git(repository, 'rev-parse', 'HEAD'),
+          source,
+        )
       git(repository, 'branch', branch, 'HEAD')
       mkdirSync(dirname(identity.path), { recursive: true })
       git(repository, 'worktree', 'add', identity.path, branch)
@@ -316,10 +323,15 @@ test('a createChangeTree failure tagged treeCreated releases the failed landing 
     failure = error
   }
   const releases: boolean[] = []
-  await releaseFailedLandingTreeAfterError('run-id', false, failure, async (_runId, treeCreated) => {
-    releases.push(treeCreated)
-    return []
-  })
+  await releaseFailedLandingTreeAfterError(
+    'run-id',
+    false,
+    failure,
+    async (_runId, treeCreated) => {
+      releases.push(treeCreated === true)
+      return []
+    },
+  )
   expect(releases).toEqual([true])
 })
 

@@ -188,16 +188,19 @@ function retainedBranch(
   }
 }
 
+function releasesTree(
+  decision: MayReleaseDecision,
+): decision is Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }> {
+  return decision.kind === 'release' || decision.kind === 'archive-then-release'
+}
+
 export async function teardownChangeTree(input: {
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
   treeObserved: 'unknown' | 'present' | 'absent'
   ports: ChangeTreeTeardownPorts
 }): Promise<ChangeTreeTeardownResult> {
   const beforeChildren = await input.ports.refreshDecision()
-  if (
-    beforeChildren.decision.kind !== 'release' &&
-    beforeChildren.decision.kind !== 'archive-then-release'
-  )
+  if (!releasesTree(beforeChildren.decision))
     return { kind: 'kept', decision: beforeChildren.decision }
   if (!beforeChildren.observation.present && input.treeObserved === 'absent')
     return { kind: 'released' }
@@ -209,11 +212,7 @@ export async function teardownChangeTree(input: {
       : null
 
   const beforeUnlock = await input.ports.refreshDecision()
-  if (
-    beforeUnlock.decision.kind !== 'release' &&
-    beforeUnlock.decision.kind !== 'archive-then-release'
-  )
-    return { kind: 'kept', decision: beforeUnlock.decision }
+  if (!releasesTree(beforeUnlock.decision)) return { kind: 'kept', decision: beforeUnlock.decision }
 
   if (beforeUnlock.decision.kind === 'archive-then-release' && !archive) {
     archive = await input.ports.archiveBranch()
@@ -239,7 +238,5 @@ export async function teardownChangeTree(input: {
   if (!branch.retained) await input.ports.deleteBranch()
   if (branch.message) await input.ports.recordKeep(branch.message)
   await input.ports.observeAbsent()
-  return branch.message
-    ? { kind: 'released', message: branch.message }
-    : { kind: 'released' }
+  return branch.message ? { kind: 'released', message: branch.message } : { kind: 'released' }
 }

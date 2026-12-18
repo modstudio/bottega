@@ -282,10 +282,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     const service = {
       claims: async () => [],
       attempts: async () => [],
-      writeAttempt: async (
-        _changeId: string,
-        attempt: { error?: string; remedy?: string },
-      ) => {
+      writeAttempt: async (_changeId: string, attempt: { error?: string; remedy?: string }) => {
         keepMessages.push(attempt.error ?? '')
         keepRemedies.push(attempt.remedy ?? '')
         return true
