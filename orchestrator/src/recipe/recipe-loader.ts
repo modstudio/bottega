@@ -2,8 +2,10 @@
 /** Knows how to resolve, read, parse, and validate one tracked recipe, and the base a project's lifecycle declares. Must not execute it or know register persistence. */
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
+import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
 import { inferRecipeStack, type StackFileFacts, stackFileFacts } from '../repository-stack.ts'
+import type { SchemaFile } from './database-template-plan.ts'
 import { resolveConfigDocument } from './phased-recipe.ts'
 import { configDocumentSchema, type TrackedRecipe } from './recipe-schema.ts'
 
@@ -24,6 +26,7 @@ export function recipePointerErrors(recipePath: string): string[] {
 export function loadTrackedRecipe(
   projectPath: string,
   recipePath: string,
+  projectName?: string,
 ): LoadTrackedRecipeResult {
   const pointerErrors = recipePointerErrors(recipePath)
   if (pointerErrors.length) return { ok: false, errors: pointerErrors }
@@ -43,13 +46,35 @@ export function loadTrackedRecipe(
     source,
     path,
     stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath))),
+    (globs) => schemaFilesFromTree(projectPath, globs),
+    projectName,
   )
+}
+
+function schemaFilesFromTree(root: string, globs: readonly string[]): SchemaFile[] {
+  return trackedSchemaFiles(root, globs, nulPathListArgs(['ls-files']), (path) =>
+    readFileSync(join(root, path)),
+  )
+}
+
+function trackedSchemaFiles(
+  root: string,
+  globs: readonly string[],
+  listingArgs: readonly string[],
+  read: (path: string) => string | Uint8Array,
+): SchemaFile[] {
+  const paths = splitNulPaths(git([...listingArgs], root))
+    .filter((path) => globs.some((glob) => new Bun.Glob(glob).match(path)))
+    .sort()
+  return paths.map((path) => ({ path, contents: read(path) }))
 }
 
 function parseTrackedRecipe(
   source: string,
   label: string,
   fileFacts: StackFileFacts,
+  schemaFiles?: (globs: readonly string[]) => readonly SchemaFile[],
+  projectName?: string,
 ): LoadTrackedRecipeResult {
   let parsed: unknown
   try {
@@ -69,6 +94,8 @@ function parseTrackedRecipe(
         ...fileFacts,
         inferredStack: inferRecipeStack(fileFacts),
         platform: process.platform,
+        schemaFiles,
+        projectName,
       })
       return { ok: true, recipe: resolved.worktree ?? null }
     } catch (error) {
@@ -95,6 +122,7 @@ export function loadRecipeAtBase(input: {
   recipePath: string
   repoRoot: string
   baseRef?: string
+  projectName?: string
 }): {
   base: string
   recipe: TrackedRecipe
@@ -126,7 +154,20 @@ export function loadRecipeAtBase(input: {
       (relativePath) =>
         gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
     )
-    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`, fileFacts)
+    const schemaFiles = (globs: readonly string[]): SchemaFile[] =>
+      trackedSchemaFiles(
+        input.repoRoot,
+        globs,
+        nulPathListArgs(['ls-tree', '-r', '--name-only', base]),
+        (path) => git(['show', `${base}:${path}`], input.repoRoot),
+      )
+    const loaded = parseTrackedRecipe(
+      source,
+      `${pointer} at ${base}`,
+      fileFacts,
+      schemaFiles,
+      input.projectName,
+    )
     if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
     return loaded.recipe ?? { create: [] }
   }

@@ -88,12 +88,20 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/tree-liveness.ts',
       'orchestrator/src/lifecycle/change-child-orphan-report.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
-      'orchestrator/src/lifecycle/prepare-cache-reclamation.ts',
+      'orchestrator/src/lifecycle/reconcile-maintenance.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/database-provision.ts',
       'orchestrator/src/recipe/recipe-loader.ts',
       'orchestrator/src/resources/docker-executable.ts',
       'orchestrator/src/resources/resource-claims.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/reconcile-maintenance.ts',
+    allowed: [
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/recipe/database-template-reclamation.ts',
+      'orchestrator/src/lifecycle/prepare-cache-reclamation.ts',
     ],
   },
   {

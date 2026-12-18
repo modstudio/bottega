@@ -14,7 +14,7 @@ import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import { projects } from '../project/project-read.ts'
+import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -47,7 +47,7 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
-import { reconcilePrepareCaches } from './prepare-cache-reclamation.ts'
+import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
@@ -60,8 +60,6 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   destination: Destination
   children?: LifecycleResourceRecord[]
 }
-
-const allProjects = () => [...projects(), ...projects({ retired: true })]
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
@@ -78,7 +76,7 @@ function declaredChildInventory(): {
   let compose = false
   const databaseNames: string[] = []
   const errors: string[] = []
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const tool = resolvedWorktreeTool(project)
     if (!tool?.recipePath) continue
@@ -268,7 +266,7 @@ async function adoptProjectOrphans(input: {
   session: string
   machine: string
   selector?: string
-  project: ReturnType<typeof allProjects>[number]
+  project: Project
   destination: Destination
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
@@ -312,7 +310,7 @@ async function adoptOrphanFindings(input: {
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(
@@ -338,7 +336,7 @@ export function selectedChangeTreeRow(input: {
 }
 
 export async function projectChangeRows(input: {
-  project: ReturnType<typeof allProjects>[number]
+  project: Project
   selector: string | undefined
   machine?: string
   selectedOnly: boolean
@@ -382,7 +380,7 @@ async function changeRows(input: {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
-  for (const project of allProjects()) {
+  for (const project of projectsIncludingRetired()) {
     if (!project.settings.worktree?.create_through_change) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(
@@ -790,7 +788,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
-  const maintenance = reconcilePrepareCaches()
+  const maintenance = reconcileMaintenance()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports

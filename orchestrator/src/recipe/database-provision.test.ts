@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   createDatabase,
   createProvisionedDatabases,
@@ -16,11 +17,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function fixture(engine: 'postgres' | 'mysql', reuse = false, key = 'DATABASE_URL') {
+function fixture(engine: 'postgres' | 'mysql' | 'mariadb', reuse = false, key = 'DATABASE_URL') {
   const projectRoot = mkdtempSync(join(tmpdir(), 'orch-db-main-'))
   const treeRoot = mkdtempSync(join(tmpdir(), 'orch-db-tree-'))
   roots.push(projectRoot, treeRoot)
-  const scheme = engine === 'postgres' ? 'postgres' : 'mysql'
+  const scheme = engine === 'postgres' ? 'postgres' : engine
   writeFileSync(join(projectRoot, '.env'), `${key}=${scheme}://admin:super-secret@db.local/base\n`)
   const recipe = recipeSchema.parse({
     allocate: {
@@ -99,6 +100,20 @@ describe('database provision adapter', () => {
     }
     expect(createDatabase('app', allocation, context, spawn).step.status).toBe('ok')
     expect(inputs.at(-1)).toEqual(dump)
+  })
+
+  test('reports a missing prepared MariaDB dump with the sweep remedy', () => {
+    const { allocation, context } = fixture('mariadb')
+    const prepared = {
+      ...allocation,
+      templateDumpPath: join(context.projectRoot, 'missing-template.sql'),
+    }
+    const outcome = createDatabase('app', prepared, context, () => output())
+
+    expect(outcome.step).toMatchObject({ status: 'failed' })
+    expect(outcome.step.detail).toBe(
+      `template dump ${prepared.templateDumpPath} could not be read; rerun \`${PLATFORM_SLUG} machine sweep\``,
+    )
   })
 
   test('verify-down uses exact returned identities', () => {

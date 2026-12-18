@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import { type Project, projects } from '../project/project-read.ts'
+import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { prepareKey, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -125,7 +125,7 @@ function prepareCacheReclamationReports(input: {
 /** Gather machine facts for the reconciler's ordinary prepare-cache pass. */
 export function reconcilePrepareCaches(): PrepareCacheReclamationReport[] {
   return prepareCacheReclamationReports({
-    projects: [...projects(), ...projects({ retired: true })],
+    projects: projectsIncludingRetired(),
     env: process.env,
     platform: process.platform,
     arch: process.arch,

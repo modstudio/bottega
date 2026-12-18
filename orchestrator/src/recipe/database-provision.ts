@@ -1,7 +1,8 @@
 // concern: built-in database lifecycle adapter
 /** Reads one declared connection at use time and executes pure database plans without exposing secrets. */
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { changeTreeDatabaseToken } from '../lifecycle/change-tree-child-name.ts'
 import {
   ADMIN_APPLICATION_NAME,
@@ -9,6 +10,7 @@ import {
   readConnectionValue,
 } from './database-connection.ts'
 import {
+  type DatabaseAllocation,
   type DatabaseCommand,
   type DatabaseCommandPlan,
   databaseCommandPlan,
@@ -138,10 +140,16 @@ function runCommand(
     return spawn(call.argv, cwd, {
       env: call.environment,
       stdin: command.input ? dump : undefined,
+      ...(command.inputPath ? { stdin: readFileSync(command.inputPath) } : {}),
       timeoutMs,
     })
   } catch {
-    return { exitCode: null, stdout: new Uint8Array(), stderr: '', timedOut: false }
+    return {
+      exitCode: null,
+      stdout: new Uint8Array(),
+      stderr: command.inputPath ? `template dump ${command.inputPath} could not be read` : '',
+      timedOut: false,
+    }
   }
 }
 
@@ -199,7 +207,7 @@ type ProvisionContext = {
   allocations: Record<string, string>
 }
 export type DatabaseOwnership = Record<string, boolean>
-type Allocation = NonNullable<NonNullable<TrackedRecipe['allocate']>['databases']>[string]
+type Allocation = DatabaseAllocation
 
 function isBeneath(root: string, path: string): boolean {
   const offset = relative(root, path)
@@ -265,6 +273,7 @@ function preparedPlan(
       reuse: provision.reuse ?? false,
       projectRoot: context.projectRoot,
       treeRoot: context.treeRoot,
+      dumpPath: allocation.templateDumpPath,
     })
   } catch (error) {
     return result(key, 'run', 'refused', String((error as Error)?.message ?? error))
@@ -289,6 +298,21 @@ function preparedPlan(
 }
 
 type CreateOutcome = { step: StepResult; owned: boolean }
+
+function createFailureDetail(
+  command: DatabaseCommand,
+  executed: DatabaseProcessOutput,
+  plan: DatabaseCommandPlan,
+): string {
+  if (command.inputPath && executed.stderr.startsWith('template dump '))
+    return `${executed.stderr}; rerun \`${PLATFORM_SLUG} machine sweep\``
+  if (
+    plan.engine === 'postgres' &&
+    /being accessed by other users|source database .* is being accessed/i.test(executed.stderr)
+  )
+    return `postgres template ${plan.from} has other connections; disconnect them and retry worktree creation`
+  return 'database create client failed; verify the declared client and admin connection'
+}
 
 function inventoryChangeTreeDatabase(input: {
   key: string
@@ -429,17 +453,12 @@ function runCreatePlan(input: {
       return { step: result(input.key, 'run', 'refused', mutationProblem), owned }
     const executed = runCommand(command, input.exec, input.connection, input.cwd, input.spawn, dump)
     if (executed.exitCode !== 0) {
-      const busy =
-        input.plan.engine === 'postgres' &&
-        /being accessed by other users|source database .* is being accessed/i.test(executed.stderr)
       return {
         step: result(
           input.key,
           'run',
           'failed',
-          busy
-            ? `postgres template ${input.plan.from} has other connections; disconnect them and retry worktree creation`
-            : `database create client failed; verify the declared client and admin connection`,
+          createFailureDetail(command, executed, input.plan),
         ),
         owned,
       }

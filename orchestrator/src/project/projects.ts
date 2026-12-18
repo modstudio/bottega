@@ -121,6 +121,7 @@ import {
 } from './project-visibility.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from './worktree-directory.ts'
 
+export { projectsIncludingRetired } from './project-read.ts'
 export { treeRunScriptProblems } from './project-settings-refusals.ts'
 export { projectLifecycleForm, resolvedWorktreeTool } from './project-worktree-resolution.ts'
 export type { MainStackConsumer, Project, ProjectSettings, WorktreeTool }
@@ -147,11 +148,6 @@ export function workerGrantedDeclaredServers(
       return placed && enabled ? [{ owner: owner.name, declaration: server }] : []
     }),
   )
-}
-
-/** Every registered project, including retired rows. */
-export function projectsIncludingRetired(database: Database = db()): Project[] {
-  return [...projects({}, database), ...projects({ retired: true }, database)]
 }
 
 /** Recorded and resolved roots of every registered checkout. */

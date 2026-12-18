@@ -24,6 +24,7 @@ import type { ChangeTreeIdentity } from './tree-identity.ts'
 export type ChangeTreeWorktreeState = { worktree: Worktree | null }
 
 export function changeTreeCreatePorts(input: {
+  projectName: string
   repoRoot: string
   runId: string
   tool: WorktreeTool | null
@@ -105,6 +106,7 @@ export function changeTreeCreatePorts(input: {
         worktree,
         tree: treeResource,
         tool: input.tool,
+        projectName: input.projectName,
         runId: input.runId,
         changeId: change.id,
         epoch: change.epoch,

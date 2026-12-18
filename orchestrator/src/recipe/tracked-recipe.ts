@@ -26,6 +26,7 @@ import {
 } from './compose-provision.ts'
 import { composeProjectName } from './compose-provision-plan.ts'
 import { createProvisionedDatabases, dropProvisionedDatabases } from './database-provision.ts'
+import { prepareDatabaseTemplates } from './database-template.ts'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import {
@@ -438,6 +439,7 @@ function prepareTrackedCreate(
     recipePath: input.tool.recipePath!,
     repoRoot: input.repoRoot,
     baseRef: input.baseRef,
+    projectName: input.projectName,
   })
   const projectName = input.projectName ?? '(unregistered)'
   assertRecipeExecutables(projectName, creationRecipeSteps(loaded.recipe), hostExecutableOnPath)
@@ -610,6 +612,41 @@ function prepareTrackedProvisionEnvironment(
   return writeTrackedEnvironment(createInput, prepared.recipe, context, urls.secrets)
 }
 
+function prepareTrackedDatabaseTemplates(
+  createInput: TrackedCreateInput,
+  prepared: PreparedTrackedCreate,
+  context: { treeRoot: string; vars: Record<string, string> },
+): StepResult | null {
+  const templates = prepareDatabaseTemplates({
+    recipe: prepared.recipe,
+    project: createInput.projectName ?? '(unregistered)',
+    projectRoot: createInput.repoRoot,
+    treeRoot: createInput.path,
+    vars: prepared.vars,
+  })
+  if (templates.failure) return templates.failure
+  prepared.recipe = templates.recipe
+  prepared.snapshot.recipe = recordedRecipe(templates.recipe)
+  prepared.snapshot.templateHashes = templates.hashes
+  if (!Object.keys(templates.hashes).length) return null
+  const childUrls = databaseUrlSecrets(
+    prepared.recipe,
+    prepared.snapshot.allocations?.databases ?? {},
+    createInput.repoRoot,
+    context.vars.label!,
+  )
+  if (!childUrls.ok) return childUrls.result
+  const envFailure = writeTrackedEnvironment(
+    createInput,
+    prepared.recipe,
+    context,
+    childUrls.secrets,
+  )
+  if (envFailure) return envFailure
+  writeSnapshot(createInput.runId, prepared.snapshot)
+  return null
+}
+
 /** The provisioning sequence shared by new and already-hosted tracked trees. */
 function runTrackedProvisioning(input: {
   createInput: TrackedCreateInput
@@ -626,6 +663,10 @@ function runTrackedProvisioning(input: {
   const environmentFailure = prepareTrackedProvisionEnvironment(createInput, prepared, context)
   if (environmentFailure)
     return { ok: false, creation: { failure: environmentFailure, compensation: [] } }
+
+  const templateFailure = prepareTrackedDatabaseTemplates(createInput, prepared, context)
+  if (templateFailure)
+    return { ok: false, creation: { failure: templateFailure, compensation: [] } }
 
   let composeValue: PreparedComposeContext | null = null
   if (prepared.recipe.compose) {

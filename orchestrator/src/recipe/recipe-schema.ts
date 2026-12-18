@@ -13,8 +13,11 @@ import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
 } from './database-provision-schema.ts'
+import { phasedRecipeValidationIssues, VERSION_1_COMMAND_KEYS } from './phased-recipe-validation.ts'
 import { validateProvisionGroups } from './provision-group-validation.ts'
 import { execContextSchema } from './recipe-exec-schema.ts'
+
+export { VERSION_1_COMMAND_KEYS } from './phased-recipe-validation.ts'
 
 const strictObject = <Shape extends z.core.$ZodLooseShape>(shape: Shape) =>
   z.strictObject(shape, { error: 'unknown-key rule: objects may not contain unknown keys' })
@@ -272,10 +275,12 @@ export type ProvisionMetadata = {
   prepareCache?: 'php-docker'
   recipePhase?: Extract<RecipePhase, 'prepare'>
 }
+export type PreparedDatabase = { schemaHash: string; migrate: PhasedCommand; seed?: PhasedCommand }
 export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
   provision?: Array<NonNullable<RecipeInput['provision']>[number] & ProvisionMetadata>
   create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>
   destroy?: Array<NonNullable<RecipeInput['destroy']>[number] & { recipePhase?: RecipePhase }>
+  prepareDatabases?: Record<string, PreparedDatabase>
 }
 type StepInput = z.infer<typeof stepSchema>
 type SharedInput = z.infer<typeof sharedSchema>
@@ -818,17 +823,6 @@ const phasesSchema = strictObject({
   teardown: phaseTeardownSchema.optional(),
 })
 
-export const VERSION_1_COMMAND_KEYS = [
-  'pre',
-  'create',
-  'refresh',
-  'seeds',
-  'serve',
-  'destroy',
-  'verifyDown',
-  'provision',
-] as const
-
 const VERSION_1_COMMAND_KEY_OMIT = Object.fromEntries(
   VERSION_1_COMMAND_KEYS.map((key) => [key, true]),
 ) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: true }
@@ -845,90 +839,6 @@ const VERSION_1_COMMAND_KEY_INPUTS = Object.fromEntries(
 const version2RecipeShape = version2RecipeBaseShape.extend(VERSION_1_COMMAND_KEY_INPUTS)
 
 type PhasedRecipeDeclaration = z.infer<typeof version2RecipeShape>
-
-type PhasedRecipeValidationIssue = { path: PropertyKey[]; message: string }
-
-function commandKeyIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
-  return VERSION_1_COMMAND_KEYS.filter((key) => recipe[key] !== undefined).map((key) => ({
-    path: [key],
-    message: `version-2 recipe: ${key} is not allowed beside phases; declare it in a phase`,
-  }))
-}
-
-function databaseIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
-  const allocated = new Set(Object.keys(recipe.allocate?.databases ?? {}))
-  return Object.keys(recipe.phases?.prepare?.databases ?? {})
-    .filter((key) => !allocated.has(key))
-    .map((key) => ({
-      path: ['phases', 'prepare', 'databases', key],
-      message: `prepare database ${JSON.stringify(key)} must name an allocate.databases key`,
-    }))
-}
-
-function stepIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
-  const provision = (recipe.phases?.provision?.steps ?? []).flatMap((step, index) =>
-    step.undo
-      ? []
-      : [
-          {
-            path: ['phases', 'provision', 'steps', index, 'undo'],
-            message: 'provision phase steps must declare undo',
-          },
-        ],
-  )
-  const teardown = (recipe.phases?.teardown?.steps ?? []).flatMap((step, index) =>
-    step.undo
-      ? [
-          {
-            path: ['phases', 'teardown', 'steps', index, 'undo'],
-            message: 'teardown phase steps may not declare undo',
-          },
-        ]
-      : [],
-  )
-  return [...provision, ...teardown]
-}
-
-function serviceIssues(recipe: PhasedRecipeDeclaration): PhasedRecipeValidationIssue[] {
-  const ports = new Set(recipe.allocate?.ports ?? [])
-  const names = new Set<string>()
-  const issues: PhasedRecipeValidationIssue[] = []
-  for (const [index, service] of (recipe.phases?.start?.services ?? []).entries()) {
-    if (names.has(service.name)) {
-      issues.push({
-        path: ['phases', 'start', 'services', index, 'name'],
-        message: `start service name must be unique: ${JSON.stringify(service.name)}`,
-      })
-    }
-    names.add(service.name)
-    for (const port of service.ports ?? []) {
-      if (!ports.has(port)) {
-        issues.push({
-          path: ['phases', 'start', 'services', index, 'ports'],
-          message: `start service port ${JSON.stringify(port)} must name an allocate.ports entry`,
-        })
-      }
-    }
-    if ('tcp' in service.ready && !ports.has(service.ready.tcp)) {
-      issues.push({
-        path: ['phases', 'start', 'services', index, 'ready', 'tcp'],
-        message: `start readiness port ${JSON.stringify(service.ready.tcp)} must name an allocate.ports entry`,
-      })
-    }
-  }
-  return issues
-}
-
-function phasedRecipeValidationIssues(
-  recipe: PhasedRecipeDeclaration,
-): PhasedRecipeValidationIssue[] {
-  return [
-    ...commandKeyIssues(recipe),
-    ...databaseIssues(recipe),
-    ...stepIssues(recipe),
-    ...serviceIssues(recipe),
-  ]
-}
 
 function resolvedVersion2ValidationRecipe(recipe: PhasedRecipeDeclaration): RecipeInput {
   const {

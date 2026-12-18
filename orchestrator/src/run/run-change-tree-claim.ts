@@ -216,6 +216,7 @@ export async function claimRunChangeTree(input: {
         machine: ownerMachine,
         existingBranch: input.existingBranch,
         ports: changeTreeCreatePorts({
+          projectName: input.project.name,
           repoRoot: input.repoRoot,
           runId: input.runId,
           tool: input.tool,
