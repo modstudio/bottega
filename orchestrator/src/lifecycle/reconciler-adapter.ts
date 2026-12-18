@@ -25,7 +25,7 @@ import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { processTableSnapshot, processWorkingDirectories } from '../resources/process-inventory.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { ancestorChain } from '../resources/session-process-anchoring.ts'
-import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-create.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import {
   branchTip,
   removeBranch,
@@ -40,6 +40,13 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import {
+  type ChangeTreeRow,
+  lockedChangeIds,
+  lockedProjectChangeRows,
+  matchesChangeSelector,
+  projectChangeRows,
+} from './change-tree-recorded-rows.ts'
+import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
   teardownChangeTree,
@@ -53,13 +60,7 @@ import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
-type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
-  projectName: string
-  projectPath: string
-  landingBranch: string
-  destination: Destination
-  children?: LifecycleResourceRecord[]
-}
+type Row = ChangeTreeRow
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
@@ -173,13 +174,6 @@ export function reconcileLeaseDisposition(
 ): 'reuse' | 'take' | 'held' {
   if (!leaseIsLive(change)) return 'take'
   return change.ownerSession === session ? 'reuse' : 'held'
-}
-
-export function matchesChangeSelector(
-  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey'> | undefined,
-  selector: string | undefined,
-): boolean {
-  return !selector || change?.id === selector || change?.taskKey === selector
 }
 
 async function projectLifecycleChanges(
@@ -324,54 +318,6 @@ async function adoptOrphanFindings(input: {
   return reports
 }
 
-export function selectedChangeTreeRow(input: {
-  change: LifecycleChangeRecord
-  tree: Row['tree']
-  machine: string
-}): boolean {
-  return (
-    input.tree.machine === input.machine &&
-    (input.tree.desired === 'released' || input.change.outcome !== null)
-  )
-}
-
-export async function projectChangeRows(input: {
-  project: Project
-  selector: string | undefined
-  machine?: string
-  selectedOnly: boolean
-  service: LifecycleService
-  destination: Destination
-}): Promise<Row[]> {
-  const rows: Row[] = []
-  let after: string | undefined
-  do {
-    const page = await input.service.list(
-      { projectId: input.project.recordId, after },
-      input.destination,
-    )
-    for (const change of page.items) {
-      if (!matchesChangeSelector(change, input.selector)) continue
-      const resources = await input.service.resources({ changeId: change.id }, input.destination)
-      const tree = resources.find((item) => item.kind === 'tree')
-      if (!tree) continue
-      if (input.selectedOnly && !selectedChangeTreeRow({ change, tree, machine: input.machine! }))
-        continue
-      rows.push({
-        change,
-        tree,
-        projectName: input.project.name,
-        projectPath: input.project.path,
-        landingBranch: input.project.settings.trunk ?? 'main',
-        destination: input.destination,
-        children: resources.filter((item) => item.parentId === tree.id),
-      })
-    }
-    after = page.nextCursor ?? undefined
-  } while (after)
-  return rows
-}
-
 async function changeRows(input: {
   selector?: string
   machine?: string
@@ -381,7 +327,9 @@ async function changeRows(input: {
   const service = lifecycleService(client)
   const rows: Row[] = []
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
+    const throughChange = project.settings.worktree?.create_through_change
+    const changeIds = throughChange ? [] : lockedChangeIds(project.path)
+    if (!throughChange && changeIds.length === 0) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(
         project.name,
@@ -390,14 +338,24 @@ async function changeRows(input: {
       ),
     }
     rows.push(
-      ...(await projectChangeRows({
-        project,
-        selector: input.selector,
-        machine: input.machine,
-        selectedOnly: input.selectedOnly ?? false,
-        service,
-        destination,
-      })),
+      ...(throughChange
+        ? await projectChangeRows({
+            project,
+            selector: input.selector,
+            machine: input.machine,
+            selectedOnly: input.selectedOnly ?? false,
+            service,
+            destination,
+          })
+        : await lockedProjectChangeRows({
+            project,
+            changeIds,
+            selector: input.selector,
+            machine: input.machine,
+            selectedOnly: input.selectedOnly ?? false,
+            service,
+            destination,
+          })),
     )
   }
   return rows
@@ -569,7 +527,7 @@ export function reclaimChangeTreeRefusal(input: {
   return null
 }
 
-async function recordTeardownKeep(input: {
+export async function recordTeardownKeep(input: {
   row: Row
   service: LifecycleService
   ownerSession: string
@@ -579,13 +537,27 @@ async function recordTeardownKeep(input: {
     { changeId: input.row.change.id },
     input.row.destination,
   )
+  let attempt = keepAttemptNumber(input.row.change.attempt, attempts)
+  const waiting = attempts.find(
+    (existing) =>
+      existing.stage === 'clean' && existing.attempt === attempt && existing.status === 'waiting',
+  )
+  if (waiting?.error === input.message) return
+  if (waiting) {
+    const highestCleanAttempt = Math.max(
+      ...attempts
+        .filter((existing) => existing.stage === 'clean')
+        .map((existing) => existing.attempt),
+    )
+    attempt = highestCleanAttempt + 1
+  }
   const written = await input.service.writeAttempt(
     input.row.change.id,
     {
       session: input.ownerSession,
       epoch: input.row.change.epoch,
       stage: 'clean',
-      attempt: keepAttemptNumber(input.row.change.attempt, attempts),
+      attempt,
       status: 'waiting',
       error: input.message,
       remedy: input.message.startsWith('kept branch ')

@@ -15,7 +15,6 @@ import {
 import { db } from '../database/db.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
-import { reconcileChangeTrees } from './reconciler.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
   childOrphanReports,
@@ -23,11 +22,9 @@ import {
   guardedPlainRemoval,
   keepAttemptNumber,
   leasedChangeTreeReleaseResult,
-  matchesChangeSelector,
-  projectChangeRows,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
-  selectedChangeTreeRow,
+  recordTeardownKeep,
 } from './reconciler-adapter.ts'
 
 test('child orphan inventory skips Docker when no switched recipe or hosted child uses Compose', () => {
@@ -49,7 +46,6 @@ test('child orphan inventory skips Docker when no switched recipe or hosted chil
     spawned.mockRestore()
   }
 })
-
 test('unavailable Docker is an unknown inventory gap rather than a stop', () => {
   const spawned = spyOn(Bun, 'spawnSync').mockImplementation((() => {
     throw new Error('spawn docker ENOENT')
@@ -188,25 +184,6 @@ const tree: LifecycleResourceRecord = {
   updatedAt: change.updatedAt,
 }
 
-test('row selection leaves open and foreign-machine trees untouched', () => {
-  expect(
-    selectedChangeTreeRow({
-      change: { ...change, outcome: null },
-      tree: { ...tree, desired: 'present' },
-      machine: 'machine',
-    }),
-  ).toBe(false)
-  expect(selectedChangeTreeRow({ change, tree, machine: 'another-machine' })).toBe(false)
-  expect(selectedChangeTreeRow({ change, tree, machine: 'machine' })).toBe(true)
-})
-
-test('one selector matcher accepts a change id or task key', () => {
-  expect(matchesChangeSelector(change, undefined)).toBeTrue()
-  expect(matchesChangeSelector(change, change.id)).toBeTrue()
-  expect(matchesChangeSelector(change, change.taskKey)).toBeTrue()
-  expect(matchesChangeSelector(change, 'DEV-other')).toBeFalse()
-})
-
 test('the pass skips another live lease and reuses this session lease without bumping its epoch', () => {
   const leased = {
     ...change,
@@ -237,6 +214,64 @@ test('a plain-remove keep after a done clean attempt uses the next attempt numbe
   expect(keepAttemptNumber(3, [{ stage: 'clean', attempt: 3, status: 'running' }])).toBe(3)
 })
 
+test('a repeated teardown keep with the same message does not write the waiting attempt again', async () => {
+  let writes = 0
+  const service = {
+    attempts: async () => [
+      { stage: 'clean', attempt: change.attempt, status: 'waiting', error: 'kept branch topic' },
+    ],
+    writeAttempt: async () => {
+      writes += 1
+      return true
+    },
+  } as unknown as LifecycleService
+  await recordTeardownKeep({
+    row: {
+      change,
+      tree,
+      projectName: 'project',
+      projectPath: '/project',
+      landingBranch: 'main',
+      destination: { destinationSpaceId: 'space' },
+    },
+    service,
+    ownerSession: 'session',
+    message: 'kept branch topic',
+  })
+  expect(writes).toBe(0)
+})
+
+test('a changed teardown keep writes the next clean attempt', async () => {
+  const writes: { attempt: number; error?: string | null }[] = []
+  const service = {
+    attempts: async () => [
+      { stage: 'clean', attempt: change.attempt, status: 'waiting', error: 'old message' },
+      { stage: 'clean', attempt: 4, status: 'done', error: null },
+    ],
+    writeAttempt: async (
+      _changeId: string,
+      attempt: { attempt: number; error?: string | null },
+    ) => {
+      writes.push(attempt)
+      return true
+    },
+  } as unknown as LifecycleService
+  await recordTeardownKeep({
+    row: {
+      change,
+      tree,
+      projectName: 'project',
+      projectPath: '/project',
+      landingBranch: 'main',
+      destination: { destinationSpaceId: 'space' },
+    },
+    service,
+    ownerSession: 'session',
+    message: 'new message',
+  })
+  expect(writes).toEqual([expect.objectContaining({ attempt: 5, error: 'new message' })])
+})
+
 test('reclaim refuses another machine and a live claim, but accepts a clean owned tree', () => {
   expect(reclaimChangeTreeRefusal({ treeMachine: 'other', machine: 'this' })).toContain(
     'belongs to machine other',
@@ -264,6 +299,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
   const keepMessages: string[] = []
   const keepRemedies: string[] = []
+  const cleanAttempts: { stage: string; attempt: number; status: string }[] = []
   let observations = 0
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'forced-reclaim-test'
@@ -281,10 +317,20 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     const reclaimTree = { ...tree, path: worktreePath, branch, machine: 'machine' }
     const service = {
       claims: async () => [],
-      attempts: async () => [],
-      writeAttempt: async (_changeId: string, attempt: { error?: string; remedy?: string }) => {
+      attempts: async () => cleanAttempts,
+      writeAttempt: async (
+        _changeId: string,
+        attempt: {
+          stage: string
+          attempt: number
+          status: string
+          error?: string
+          remedy?: string
+        },
+      ) => {
         keepMessages.push(attempt.error ?? '')
         keepRemedies.push(attempt.remedy ?? '')
+        cleanAttempts.push(attempt)
         return true
       },
       writeResourceObservation: async () => {
@@ -329,11 +375,10 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     ])
     expect(existsSync(worktreePath)).toBeFalse()
 
-    const writesAfterRelease = { attempts: keepMessages.length, observations }
-    await executeForcedReclaim({
+    const secondMessage = await executeForcedReclaim({
       row: {
         change,
-        tree: { ...reclaimTree, observed: 'absent' },
+        tree: reclaimTree,
         projectName,
         projectPath: repository,
         landingBranch: 'main',
@@ -343,7 +388,9 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
     })
-    expect({ attempts: keepMessages.length, observations }).toEqual(writesAfterRelease)
+    expect(secondMessage).toBe(message)
+    expect(keepMessages).toHaveLength(1)
+    expect(observations).toBe(2)
     expect(
       db()
         .query<{ count: number }, [string, string]>(
@@ -358,49 +405,4 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     removeGitRepository(worktreePath)
     removeGitRepository(repository)
   }
-})
-
-test('#2088 reconciler releases a retired project row using its recorded path', async () => {
-  const service = {
-    list: async () => ({ items: [change], nextCursor: null }),
-    resources: async () => [tree],
-  } as unknown as LifecycleService
-  const rows = await projectChangeRows({
-    project: {
-      name: 'retired',
-      path: '/retired/project',
-      recordId: 'project',
-      settings: { trunk: 'main' },
-    } as never,
-    selector: undefined,
-    machine: 'machine',
-    selectedOnly: true,
-    service,
-    destination: { destinationSpaceId: 'space' },
-  })
-  const releasedPaths: string[] = []
-  await reconcileChangeTrees({
-    machine: 'machine',
-    ports: {
-      listTrees: async () => rows,
-      listClaims: async () => [],
-      clearClaim: async () => {},
-      observe: async (row) => ({
-        present: true,
-        lockReason: `${PLATFORM_SLUG} ${row.change.id} e2`,
-        dirty: [],
-        landed: true,
-        unpushed: 0,
-        cwdScanMs: 0,
-        processIds: [],
-      }),
-      teardown: async (row) => {
-        releasedPaths.push(row.tree.path!)
-        return { kind: 'released' }
-      },
-      recordMeasure: () => {},
-    },
-  })
-  expect(rows[0]?.projectPath).toBe('/retired/project')
-  expect(releasedPaths).toEqual(['/retired/project/.claude/worktrees/change'])
 })

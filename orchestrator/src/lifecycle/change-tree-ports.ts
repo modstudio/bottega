@@ -9,12 +9,12 @@ import type { WorktreeTool } from '../project/projects.ts'
 import {
   addChangeWorktreeUnlocked,
   type ClaimRecipePort,
-  observedChangeWorktree,
   provisionChangeWorktree,
   type RecordRecipeResource,
   type RecordWorktree,
   relockChangeWorktreeUnlocked,
 } from '../worktree/worktree-create.ts'
+import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ChangeTreeCreatePorts } from './change-tree-create.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'

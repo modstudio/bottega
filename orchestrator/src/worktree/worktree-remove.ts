@@ -17,8 +17,10 @@ import {
   gitOk,
   gitRaw,
   withTemporaryGitIndex,
+  worktreeListPorcelainZ,
 } from '../git/git-environment.ts'
 import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
+import { parseChangeTreeLockReason } from '../lifecycle/tree-identity.ts'
 import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
@@ -40,6 +42,7 @@ import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resourc
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
+import { observedChangeWorktree } from './worktree-inventory.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
 import type { Worktree } from './worktree-types.ts'
@@ -770,6 +773,13 @@ export function removeWorktree(
       }
     )
   }
+  const found = observedChangeWorktree(worktreeListPorcelainZ(w.repoRoot), w.path)
+  const changeId = parseChangeTreeLockReason(found?.lockReason ?? null)?.changeId
+  if (changeId)
+    return {
+      removed: false,
+      detail: `${w.path} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
+    }
   const cwdRefusal = removalWorkingDirectoryRefusal(w.path, w.repoRoot)
   if (cwdRefusal) return { removed: false, detail: cwdRefusal }
   // REPORTED, not swallowed. This function's own comment says a removal that

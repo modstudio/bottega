@@ -11,12 +11,18 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   missingCommitFixture,
   missingCommitOutsideHeadFixture,
   unrelatedCommitFixture,
 } from '../../test/fixtures/missing-commit.ts'
+import {
+  git as fixtureGit,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
@@ -32,11 +38,43 @@ import {
   removeBranch,
   removeFor,
   removeReadOnlyDirectory,
+  removeWorktree,
   teardownChangeTreeChildren,
 } from './worktree-remove.ts'
 
 const directories: string[] = []
 const originalPath = process.env.PATH
+
+test(`legacy removal leaves a ${PLATFORM_NAME}-locked change tree and names reclaim`, () => {
+  const repository = gitRepository('locked-change-removal')
+  const worktreePath = `${repository}-tree`
+  const changeId = '01990000-0000-7000-8000-000000002928'
+  try {
+    fixtureGit(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
+    fixtureGit(
+      repository,
+      'worktree',
+      'lock',
+      '--reason',
+      `${PLATFORM_SLUG} ${changeId} e2`,
+      worktreePath,
+    )
+    const result = removeWorktree(
+      { path: worktreePath, repoRoot: repository, branch: '', base: 'HEAD' },
+      true,
+      null,
+    )
+    expect(result).toEqual({
+      removed: false,
+      detail: `${worktreePath} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
+    })
+    expect(existsSync(worktreePath)).toBeTrue()
+  } finally {
+    fixtureGit(repository, 'worktree', 'unlock', worktreePath)
+    removeGitRepository(worktreePath)
+    removeGitRepository(repository)
+  }
+})
 
 test('observed changes do not fall back when a resolvable trunk has an unknowable fork point', () => {
   const fixture = missingCommitFixture('worktree-remove-lineage-')
@@ -131,7 +169,7 @@ case "$1" in
   symbolic-ref) printf 'DEV-668-test\\n' ;;
   status) ;;
   show-ref) exit 1 ;;
-  worktree) /bin/rm -rf "$4" ;;
+  worktree) if [ "$2" = remove ]; then /bin/rm -rf "$4"; fi ;;
 esac
 `,
   )

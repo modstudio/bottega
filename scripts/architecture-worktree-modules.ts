@@ -85,6 +85,10 @@ export const worktreeModules: WorktreeModule[] = [
     '../lineage/lineage-git.ts',
     './worktree-types.ts',
   ]),
+  module('orchestrator/src/worktree/worktree-inventory.ts', [
+    '../git/checkout-identity.ts',
+    '../lifecycle/tree-identity.ts',
+  ]),
   module('orchestrator/src/worktree/worktree-create.ts', [
     '../../../shared/machine-config.ts',
     '../branch/branch-ref-guard.ts',
@@ -97,7 +101,6 @@ export const worktreeModules: WorktreeModule[] = [
     '../recipe/tracked-worktree-add.ts',
     './worktree-template.ts',
     './worktree-attribution.ts',
-    '../git/checkout-identity.ts',
     '../git/git-environment.ts',
     '../git/git-info-exclude.ts',
     '../lifecycle/tree-identity.ts',
@@ -152,6 +155,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../database/db.ts',
     '../lifecycle/change-tree-child-name.ts',
     '../lifecycle/change-tree-teardown.ts',
+    '../lifecycle/tree-identity.ts',
     '../project/projects.ts',
     '../recipe/recipe.ts',
     '../recipe/tracked-recipe.ts',
@@ -165,6 +169,7 @@ export const worktreeModules: WorktreeModule[] = [
     './removal-working-directory.ts',
     './worktree-remove-refusals.ts',
     './worktree-tool.ts',
+    './worktree-inventory.ts',
     './worktree-types.ts',
   ]),
   module('orchestrator/src/worktree/worktree-remove-refusals.ts', [

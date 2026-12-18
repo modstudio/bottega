@@ -55,6 +55,27 @@ type ExpiredArchive = {
   project: string
 }
 
+type ExistingDisposal = {
+  record_id: string
+  archive_ref: string
+  archive_expires_at: string
+}
+
+function existingBranchDisposal(input: {
+  projectRecordId: string
+  branch: string
+  tip: string
+}): ExistingDisposal | null {
+  return (
+    db()
+      .query<ExistingDisposal, [string, string, string]>(
+        `SELECT record_id,archive_ref,archive_expires_at FROM branch_disposal
+          WHERE project_record_id=? AND branch=? AND tip=?`,
+      )
+      .get(input.projectRecordId, input.branch, input.tip) ?? null
+  )
+}
+
 function pruneExpiredArchive(
   row: ExpiredArchive,
   input: Parameters<typeof pruneExpiredBranchDisposalArchives>[0],
@@ -373,6 +394,29 @@ export function archiveBranchDisposal(input: {
   if (!project) throw new Error(`project ${input.projectName} is not registered`)
   const actor = sessionId()
   if (!actor) throw new Error('branch disposal archive requires an active session identity')
+  const existing = existingBranchDisposal({
+    projectRecordId: project.recordId,
+    branch: input.branch,
+    tip: input.tip,
+  })
+  if (existing) {
+    withWorktreeCreateLock(project.path, () => {
+      try {
+        git(project.path, ['rev-parse', '--verify', existing.archive_ref])
+      } catch {
+        // branch-ref-guard: non-local refs/orch/
+        git(project.path, ['update-ref', existing.archive_ref, input.tip])
+      }
+    })
+    return {
+      recordId: existing.record_id,
+      project: input.projectName,
+      branch: input.branch,
+      tip: input.tip,
+      archiveRef: existing.archive_ref,
+      archiveExpiresAt: existing.archive_expires_at,
+    }
+  }
   const recordId = newRecordId()
   const archiveRef = `refs/orch/archive/branch-disposal/${recordId}`
   const disposedAt = nowIso()

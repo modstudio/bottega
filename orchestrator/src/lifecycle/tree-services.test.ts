@@ -42,6 +42,7 @@ const child = {
   parentId: 'tree-id',
   kind: 'service' as const,
   name: 'web',
+  desired: 'present' as const,
   observed: 'present' as const,
   undo: { pid: 42, pgid: 42, startedAt: 'birth', log: '/logs/web.log' },
 }

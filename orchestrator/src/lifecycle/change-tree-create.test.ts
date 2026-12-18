@@ -124,6 +124,32 @@ describe('createChangeTree', () => {
     ])
   })
 
+  test('re-creation immediately reasserts present intent on a released tree', async () => {
+    const { events, ports } = fixture('present')
+    ports.recordIntent = async () => {
+      events.push('intent:released')
+      return { ...resource, desired: 'released', observed: 'present' }
+    }
+    ports.recordObservation = async (input) => {
+      events.push(`observe:${input.desired}:${input.observed}`)
+      return { ...resource, desired: input.desired ?? 'released', observed: input.observed }
+    }
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    })
+    expect(events.slice(0, 4)).toEqual([
+      'attempt:1:running',
+      'intent:released',
+      'observe:present:present',
+      'base',
+    ])
+  })
+
   test('adopts a matching killed-writer tree without running git', async () => {
     const { events, ports } = fixture('present')
     const result = await createChangeTree({
