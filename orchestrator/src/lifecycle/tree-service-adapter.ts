@@ -1,8 +1,8 @@
 // concern: host adapter for on-demand change-tree services
 /** Resolves a local run tree to its hosted lifecycle resource and starts its declared services. */
 
-import { mkdirSync, realpathSync } from 'node:fs'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { realpathSync } from 'node:fs'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import { db, sessionId } from '../database/db.ts'
 import { projectByName } from '../project/project-read.ts'
@@ -12,18 +12,13 @@ import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
-import { prepareWritingAcpRunDirectories } from '../run/run-acp-writer.ts'
-import { runSandboxDir, runScratchDir } from '../run/run-artifacts.ts'
-import { prepareRunTemp } from '../run/run-temp.ts'
-import { writingRunTempDir } from '../run-owned-paths.ts'
-import { projectsIncludingRetired } from '../project/projects.ts'
-import { treeServiceProfile } from '../sandbox/sandbox.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
+import { createTreeServiceConfinement } from './tree-service-confinement.ts'
 import {
   type StartTreeServiceResult,
   startTreeServices,
-  treeServiceLogDirectory,
   treeServiceLeaseHeldError,
+  treeServiceLogDirectory,
 } from './tree-services.ts'
 
 type RunTreeRow = {
@@ -120,24 +115,30 @@ function runTreeVars(row: RunTreeRow, snapshot: RecipeSnapshot, projectPath: str
   )
 }
 
-async function startResolvedRunTree(
-  row: RunTreeRow,
-  selected: readonly string[] | undefined,
-  ownerSession: string,
-): Promise<StartTreeServiceResult[]> {
+export function treeServiceUnregisteredProjectError(projectName: string): Error {
+  return new Error(
+    renderRefusalLine(
+      refusal(
+        'tree.service-project-unregistered',
+        `run project ${projectName} is not registered on this machine`,
+        { kind: 'command', argv: [PLATFORM_SLUG, 'project', 'list'] },
+      ),
+    ),
+  )
+}
+
+function serviceSnapshot(row: RunTreeRow): RecipeSnapshot {
   if (!row.worktree || !row.project_name || !row.recipe_snapshot)
     throw new Error(
       renderRefusalLine(
-        refusal(
-          'tree.service-recipe-missing',
-          'tree has no recorded tracked recipe',
-          { kind: 'edit', text: 'start services from a provisioned writing tree' },
-        ),
+        refusal('tree.service-recipe-missing', 'tree has no recorded tracked recipe', {
+          kind: 'edit',
+          text: 'start services from a provisioned writing tree',
+        }),
       ),
     )
   const snapshot = JSON.parse(row.recipe_snapshot) as RecipeSnapshot
-  const services = snapshot.recipe.services ?? []
-  if (!services.length)
+  if (!snapshot.recipe.services?.length)
     throw new Error(
       renderRefusalLine(
         refusal('tree.service-none-declared', 'tree declares no start-phase services', {
@@ -155,17 +156,56 @@ async function startResolvedRunTree(
         }),
       ),
     )
-  const project = projectByName(row.project_name)
-  if (!project)
-    throw new Error(
-      renderRefusalLine(
-        refusal(
-          'tree.service-project-unregistered',
-          `run project ${row.project_name} is not registered on this machine`,
-          { kind: 'command', argv: [PLATFORM_SLUG, 'project', 'list'] },
-        ),
-      ),
+  return snapshot
+}
+
+async function activeHostedTree(input: {
+  row: RunTreeRow & { worktree: string }
+  project: NonNullable<ReturnType<typeof projectByName>>
+  lifecycle: ReturnType<typeof lifecycleService>
+  destination: Parameters<LifecycleService['resources']>[1]
+}) {
+  const changes: Awaited<ReturnType<typeof input.lifecycle.list>>['items'] = []
+  let after: string | undefined
+  do {
+    const page = await input.lifecycle.list(
+      {
+        projectId: input.project.recordId,
+        ...(input.row.launch_key ? { taskKey: input.row.launch_key } : {}),
+        after,
+      },
+      input.destination,
     )
+    changes.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  for (const change of changes.filter((candidate) => candidate.outcome === null)) {
+    const resources = await input.lifecycle.resources({ changeId: change.id }, input.destination)
+    const tree = resources.find(
+      (resource) => resource.kind === 'tree' && sameRealPath(resource.path, input.row.worktree),
+    )
+    if (tree) return { change, tree }
+  }
+  throw new Error(
+    renderRefusalLine(
+      refusal(
+        'tree.service-resource-missing',
+        `tree ${input.row.worktree} has no active hosted lifecycle resource`,
+        { kind: 'edit', text: 'reconcile or recreate the writing tree, then retry' },
+      ),
+    ),
+  )
+}
+
+async function startResolvedRunTree(
+  row: RunTreeRow,
+  selected: readonly string[] | undefined,
+  ownerSession: string,
+): Promise<StartTreeServiceResult[]> {
+  const snapshot = serviceSnapshot(row)
+  const services = snapshot.recipe.services!
+  const project = projectByName(row.project_name!)
+  if (!project) throw treeServiceUnregisteredProjectError(row.project_name)
   const hosted = recordApiClient()
   const destination = {
     destinationSpaceId: await requireProjectRecordDestination(
@@ -175,46 +215,12 @@ async function startResolvedRunTree(
     ),
   }
   const lifecycle = lifecycleService(hosted)
-  const changes: Awaited<ReturnType<typeof lifecycle.list>>['items'] = []
-  let after: string | undefined
-  do {
-    const page = await lifecycle.list(
-      {
-        projectId: project.recordId,
-        ...(row.launch_key ? { taskKey: row.launch_key } : {}),
-        after,
-      },
-      destination,
-    )
-    changes.push(...page.items)
-    after = page.nextCursor ?? undefined
-  } while (after)
-  let matched:
-    | {
-        change: (typeof changes)[number]
-        tree: Awaited<ReturnType<typeof lifecycle.resources>>[number]
-      }
-    | undefined
-  for (const change of changes.filter((candidate) => candidate.outcome === null)) {
-    const resources = await lifecycle.resources({ changeId: change.id }, destination)
-    const tree = resources.find(
-      (resource) => resource.kind === 'tree' && sameRealPath(resource.path, row.worktree!),
-    )
-    if (tree) {
-      matched = { change, tree }
-      break
-    }
-  }
-  if (!matched)
-    throw new Error(
-      renderRefusalLine(
-        refusal(
-          'tree.service-resource-missing',
-          `tree ${row.worktree} has no active hosted lifecycle resource`,
-          { kind: 'edit', text: 'reconcile or recreate the writing tree, then retry' },
-        ),
-      ),
-    )
+  const matched = await activeHostedTree({
+    row: row as RunTreeRow & { worktree: string },
+    project,
+    lifecycle,
+    destination,
+  })
   const machine = machineId()
   if (matched.tree.machine !== machine)
     throw new Error(
@@ -234,14 +240,7 @@ async function startResolvedRunTree(
     destination,
   })
   try {
-    const scratchDir = runScratchDir(row.record_id)
-    const runtimeDir = runSandboxDir(row.record_id)
-    const temporaryDirectory = writingRunTempDir(scratchDir)
     const logDirectory = treeServiceLogDirectory()
-    mkdirSync(scratchDir, { recursive: true, mode: 0o700 })
-    mkdirSync(logDirectory, { recursive: true, mode: 0o700 })
-    prepareWritingAcpRunDirectories(true, runtimeDir)
-    prepareRunTemp(temporaryDirectory)
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
     )
@@ -253,20 +252,14 @@ async function startResolvedRunTree(
       allocations: snapshot.allocations,
       vars: runTreeVars(row, snapshot, project.path),
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
-      confinement: {
-        profile: treeServiceProfile({
-          worktree: row.worktree,
-          runtimeDir,
-          scratchDir,
-          project,
-          registeredProjects: projectsIncludingRetired(db()),
-          agent: row.agent,
-          path: process.env.PATH,
-          serviceAddresses,
-          logDirectory,
-        }),
-        temporaryDirectory,
-      },
+      confinement: createTreeServiceConfinement({
+        runId: row.record_id,
+        worktree: row.worktree,
+        agent: row.agent,
+        project,
+        serviceAddresses,
+        logDirectory,
+      }),
       changeId: matched.change.id,
       tree: matched.tree,
       ownerSession,
@@ -348,7 +341,7 @@ export async function startTreeServicesAtPath(
         refusal(
           'tree.service-session-missing',
           'tree service start requires an active session identity',
-          { kind: 'edit', text: 'run the command from an active Bottega session' },
+          { kind: 'edit', text: `run the command from an active ${PLATFORM_NAME} session` },
         ),
       ),
     )

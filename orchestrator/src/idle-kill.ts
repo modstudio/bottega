@@ -296,14 +296,7 @@ export async function terminateProcessGroup(
   // directly even when signalTree correctly declines kill(-pgid).
   const trackedPgid = vendorPgid !== null && vendorPgid === selfPgid ? null : vendorPgid
   rememberTree(pid, tracked, first, trackedPgid)
-  const groupPgid = signalTree(
-    pid,
-    'SIGTERM',
-    deps,
-    first,
-    Boolean(opts.direct),
-    opts.recordedPgid,
-  )
+  const groupPgid = signalTree(pid, 'SIGTERM', deps, first, Boolean(opts.direct), opts.recordedPgid)
   opts.direct?.kill('SIGTERM') // execa owns the direct child's escalation.
   const pgid = groupPgid ?? trackedPgid
   if (await waitUntilDead(pid, tracked, graceMs, deps, pgid)) {

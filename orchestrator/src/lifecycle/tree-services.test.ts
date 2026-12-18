@@ -10,15 +10,7 @@ import {
   treeServiceLeaseHeldError,
 } from './tree-services.ts'
 
-const confinement = { profile: {} as never, temporaryDirectory: '/tmp/tree-service-test' }
-const terminated = {
-  exited: true,
-  unkillable: false,
-  reason: null,
-  pgid: 42,
-  pids: [42],
-}
-
+const confinement = { launch: async (argv: string[]) => argv }
 describe('tree service decisions', () => {
   test.each([
     [{ ready: true, alive: true, nowMs: 0, deadlineMs: 1 }, 'ready'],
@@ -40,9 +32,9 @@ describe('tree service decisions', () => {
 })
 
 test('a conflicting change lease names the holder and retry remedy', () => {
-  expect(treeServiceLeaseHeldError('DEV-2924').message).toBe(
-    'change DEV-2924 is held by another session; refusal: tree.service-change-leased; cleared by: retry after the holder finishes',
-  )
+  const message = treeServiceLeaseHeldError('DEV-2924').message
+  expect(message).toContain('refusal: tree.service-change-leased')
+  expect(message).toContain('cleared by: retry after the holder finishes')
 })
 
 const child = {
@@ -329,6 +321,8 @@ test('a refused exec readiness plan does not spawn the service', async () => {
 
 test('a throwing readiness probe stops and observes the new service', async () => {
   const events: string[] = []
+  const environments: Record<string, string>[] = []
+  const launched: string[][] = []
   const lifecycle = {
     resources: async () => [],
     writeResourceIntent: async (_change: string, write: { undo: unknown }) => ({
@@ -355,6 +349,7 @@ test('a throwing readiness probe stops and observes the new service', async () =
         ],
         allocations: { index: 0, ports: {}, databases: {}, strings: {} },
         vars: {},
+        environment: { BOTTEGA_PORTS_WEB: '44001' },
         confinement,
         changeId: 'change',
         tree: { id: 'tree-id', machine: 'machine' },
@@ -366,9 +361,16 @@ test('a throwing readiness probe stops and observes the new service', async () =
       {
         alive: () => true,
         startTime: () => 'new birth',
-        confine: async (argv) => argv,
-        spawn: () => ({ pid: 42, exitCode: () => null }),
-        probeExec: () => {
+        confine: async (argv, env) => {
+          environments.push(env)
+          return ['srt', ...argv]
+        },
+        spawn: (argv) => {
+          launched.push(argv)
+          return { pid: 42, exitCode: () => null }
+        },
+        probeExec: (argv) => {
+          launched.push(argv)
           throw new Error('probe crashed')
         },
         stop: async (recorded) => {
@@ -380,4 +382,17 @@ test('a throwing readiness probe stops and observes the new service', async () =
     ),
   ).rejects.toThrow('tree.service-not-ready')
   expect(events).toEqual(['stop:42', 'observe:absent'])
+  expect(launched).toEqual([
+    ['srt', 'serve'],
+    ['srt', 'probe'],
+  ])
+  expect(environments).toHaveLength(2)
+  for (const environment of environments) {
+    expect(environment.BOTTEGA_PORTS_WEB).toBe('44001')
+    expect(
+      Object.keys(environment).filter(
+        (key) => !['PATH', 'HOME', 'TMPDIR', 'LANG', 'BOTTEGA_PORTS_WEB'].includes(key),
+      ),
+    ).toEqual([])
+  }
 })

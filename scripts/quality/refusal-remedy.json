@@ -150,7 +150,10 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
-    "orchestrator/src/lifecycle/tree-services.ts#waitUntilReady": {
+    "orchestrator/src/lifecycle/tree-service-adapter.ts#treeServiceUnregisteredProjectError": {
+      "test": "orchestrator/src/lifecycle/tree-service-adapter.test.ts: listing projects clears the unregistered service project refusal"
+    },
+    "orchestrator/src/lifecycle/tree-services.ts#readinessFailure": {
       "test": "orchestrator/src/lifecycle/tree-services.test.ts: start failure is cleared by retrying the service after compensation"
     },
     "orchestrator/src/mcp/mcp-connect.ts#connectProjects": {

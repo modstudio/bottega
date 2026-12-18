@@ -381,6 +381,7 @@ describe('the live ask channel always answers', () => {
       expect(writerTools.tools.find((tool) => tool.name === 'run_check')).toBeUndefined()
       const runTests = writerTools.tools.find((tool) => tool.name === 'run_tests')
       expect(runTests).toBeDefined()
+      expect(writerTools.tools.find((tool) => tool.name === 'start_tree_services')).toBeDefined()
       expect(runTests?.inputSchema).toMatchObject({
         type: 'object',
         properties: {
@@ -391,6 +392,7 @@ describe('the live ask channel always answers', () => {
       expect(writerTools.tools.find((tool) => tool.name === 'gate_result')).toBeUndefined()
       expect(readerTools.tools.find((tool) => tool.name === 'run_check')).toBeUndefined()
       expect(readerTools.tools.find((tool) => tool.name === 'run_tests')).toBeUndefined()
+      expect(readerTools.tools.find((tool) => tool.name === 'start_tree_services')).toBeUndefined()
       expect(readerTools.tools.find((tool) => tool.name === 'gate_result')).toBeDefined()
       expect(
         [

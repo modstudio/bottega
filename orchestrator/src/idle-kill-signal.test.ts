@@ -48,6 +48,29 @@ test('a denied group signal falls through to the sampled descendants', async () 
   expect(result.exited).toBe(true)
 })
 
+test('a recorded pgid terminates live members after its leader exits', async () => {
+  const signals: number[] = []
+  let memberAlive = true
+  const result = await terminateProcessGroup(42, {
+    recordedPgid: 42,
+    graceMs: 5,
+    killConfirmMs: 5,
+    deps: {
+      kill(pid) {
+        signals.push(pid)
+        if (pid === -42) memberAlive = false
+        return 'delivered'
+      },
+      alive: (pid) => pid === 101 && memberAlive,
+      sample: () => [{ pid: 101, ppid: 1, pgid: 42, cpu: 0, state: 'S' }],
+      selfPgid: () => 1,
+      wait: async () => {},
+    },
+  })
+  expect(signals).toContain(-42)
+  expect(result.exited).toBe(true)
+})
+
 test('a denied direct signal leaves the survivor reported as unkillable', async () => {
   const kill = spyOn(process, 'kill').mockImplementation(() => {
     throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })

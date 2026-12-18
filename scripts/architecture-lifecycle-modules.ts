@@ -215,12 +215,15 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/tracked-recipe-types.ts',
       'orchestrator/src/lifecycle/change-tree-child-write.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-service-confinement.ts',
     ],
   },
   {
     file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
     allowed: [
       'node:fs',
+      'shared/brand.ts',
+      'shared/refusal.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/recipe/recipe-browser-host.ts',
@@ -230,8 +233,26 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-service-confinement.ts',
       'orchestrator/src/lifecycle/tree-services.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/tree-service-confinement.ts',
+    allowed: [
+      'node:fs',
+      'shared/state-directory.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/run-owned-paths.ts',
+      'orchestrator/src/run/run-temp.ts',
+      'orchestrator/src/sandbox/sandbox.ts',
+      'orchestrator/src/sandbox/tree-service-profile.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/sandbox/tree-service-profile.ts',
+    allowed: ['node:path', 'orchestrator/src/sandbox/sandbox.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-child-orphan-report.ts',

@@ -22,9 +22,9 @@ import {
   REVIEW_SCHEMA,
   readerDeliverablesInstruction,
   realQuestions,
+  renderTreeServiceInstruction,
   replyFileInstruction,
   repositoryReaderPreamble,
-  renderTreeServiceInstruction,
   resolveReplyDialect,
   TEXT_REPLY_SCHEMA,
   WORKER_SCHEMA,
@@ -91,7 +91,7 @@ test('a declared-service instruction sits beside the sandbox networking instruct
   )
   const instruction = renderTreeServiceInstruction(
     recipeServiceFacts({
-      source: { path: 'bottega.worktree.json', commit: 'abc' },
+      source: { path: 'recipe.json', commit: 'abc' },
       recipe,
       allocations: { index: 1, ports: { web: 44001 }, databases: {}, strings: {} },
     }),
