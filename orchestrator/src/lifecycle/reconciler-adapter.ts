@@ -791,9 +791,11 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
-  const maintenance = reconcilePrepareCaches()
+  const maintenance = [
+    ...reconcilePrepareCaches(),
+    ...registeredTemplateReclamationReports(allProjects()),
+  ]
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
-  orphanReports.push(...registeredTemplateReclamationReports(allProjects()))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
   for (const row of await changeRows({ selector, machine, selectedOnly: true })) {

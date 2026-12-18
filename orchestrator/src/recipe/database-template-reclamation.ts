@@ -41,8 +41,7 @@ const SWEEP_COMMAND = `${PLATFORM_SLUG} machine sweep`
 export function registeredTemplateReclamationReports(projects: readonly Project[]) {
   return projects.flatMap((project) =>
     reclaimProjectDatabaseTemplates(project).map((report) => ({
-      changeId: `template-${project.recordId}`,
-      changeKey: project.name,
+      project: project.name,
       kind: report.kind,
       reason: report.reason,
       ...('remedy' in report ? { remedy: report.remedy } : {}),
