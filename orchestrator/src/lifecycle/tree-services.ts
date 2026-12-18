@@ -22,7 +22,8 @@ const DEFAULT_READY_TIMEOUT_SECONDS = 30
 const SERVICE_STOP_GRACE_MS = 5_000
 
 type ServiceUndo = { pid: number; pgid: number; startedAt: string; log: string }
-type ServiceChild = Pick<LifecycleResourceRecord, 'id' | 'name' | 'observed' | 'undo'> & {
+type RecordedService = Pick<LifecycleResourceRecord, 'id' | 'name' | 'observed' | 'undo'>
+type ServiceChild = RecordedService & {
   kind: Extract<ChangeTreeChild['kind'], 'service'>
 }
 type ChildUndoResult = { ok: true } | { ok: false; detail: string }
@@ -64,7 +65,7 @@ function processGroupAlive(pgid: number): boolean {
   }
 }
 
-function serviceUndo(child: ServiceChild): ServiceUndo | null {
+function serviceUndo(child: RecordedService): ServiceUndo | null {
   const undo = child.undo as Partial<ServiceUndo> | null
   if (
     !undo ||
@@ -89,7 +90,7 @@ function sameServiceUndo(child: ServiceChild, expected: ServiceUndo): boolean {
 }
 
 export async function stopRecordedTreeService(
-  child: ServiceChild,
+  child: RecordedService,
   deps: {
     alive(pid: number): boolean
     groupAlive(pgid: number): boolean
@@ -238,7 +239,7 @@ async function recordStartedService(
   name: string,
   undo: ServiceUndo,
 ): Promise<ServiceChild> {
-  let written: ServiceChild = await writeChangeTreeChild(
+  const created = await writeChangeTreeChild(
     {
       changeId: input.changeId,
       ownerSession: input.ownerSession,
@@ -249,8 +250,9 @@ async function recordStartedService(
     },
     { kind: 'service', name, undo },
   )
+  let written: ServiceChild = { ...created, kind: 'service' }
   if (sameServiceUndo(written, undo)) return written
-  written = await input.lifecycle.writeResourceObservation(
+  const observed = await input.lifecycle.writeResourceObservation(
     written.id,
     {
       session: input.ownerSession,
@@ -262,7 +264,7 @@ async function recordStartedService(
     },
     input.destination,
   )
-  return written
+  return { ...observed, kind: 'service' }
 }
 
 async function waitUntilReady(

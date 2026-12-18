@@ -33,6 +33,12 @@ type RunTreeRow = {
   project_name: string | null
   agent: string
 }
+type ReadyServiceSnapshot = RecipeSnapshot & {
+  allocations: NonNullable<RecipeSnapshot['allocations']>
+  recipe: RecipeSnapshot['recipe'] & {
+    services: NonNullable<RecipeSnapshot['recipe']['services']>
+  }
+}
 
 function sameRealPath(left: string | null, right: string): boolean {
   if (!left) return false
@@ -127,7 +133,7 @@ export function treeServiceUnregisteredProjectError(projectName: string): Error 
   )
 }
 
-function serviceSnapshot(row: RunTreeRow): RecipeSnapshot {
+function serviceSnapshot(row: RunTreeRow): ReadyServiceSnapshot {
   if (!row.worktree || !row.project_name || !row.recipe_snapshot)
     throw new Error(
       renderRefusalLine(
@@ -156,7 +162,7 @@ function serviceSnapshot(row: RunTreeRow): RecipeSnapshot {
         }),
       ),
     )
-  return snapshot
+  return snapshot as ReadyServiceSnapshot
 }
 
 async function activeHostedTree(input: {
@@ -203,9 +209,11 @@ async function startResolvedRunTree(
   ownerSession: string,
 ): Promise<StartTreeServiceResult[]> {
   const snapshot = serviceSnapshot(row)
-  const services = snapshot.recipe.services!
-  const project = projectByName(row.project_name!)
-  if (!project) throw treeServiceUnregisteredProjectError(row.project_name)
+  const services = snapshot.recipe.services
+  const worktree = row.worktree!
+  const projectName = row.project_name!
+  const project = projectByName(projectName)
+  if (!project) throw treeServiceUnregisteredProjectError(projectName)
   const hosted = recordApiClient()
   const destination = {
     destinationSpaceId: await requireProjectRecordDestination(
@@ -216,7 +224,7 @@ async function startResolvedRunTree(
   }
   const lifecycle = lifecycleService(hosted)
   const matched = await activeHostedTree({
-    row: row as RunTreeRow & { worktree: string },
+    row: { ...row, worktree },
     project,
     lifecycle,
     destination,
@@ -245,7 +253,7 @@ async function startResolvedRunTree(
       (port) => `127.0.0.1:${port}`,
     )
     return await startTreeServices({
-      treeRoot: row.worktree,
+      treeRoot: worktree,
       treeName: row.branch ?? row.record_id,
       services,
       selected,
@@ -254,7 +262,7 @@ async function startResolvedRunTree(
       environment: recipeAllocationEnvironment(snapshot.allocations, row.record_id),
       confinement: createTreeServiceConfinement({
         runId: row.record_id,
-        worktree: row.worktree,
+        worktree,
         agent: row.agent,
         project,
         serviceAddresses,
