@@ -8,6 +8,7 @@ import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { preparePhpDockerCache, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
+import type { TrackedRecipe } from '../recipe/recipe-schema.ts'
 import { provisionTrackedDependencies } from '../recipe/tracked-recipe.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { livePrepareKeys, livePrepareKeysFromRows } from './prepare-cache-reclamation.ts'
@@ -55,19 +56,21 @@ test('the tracked create writer records a live key that reclamation reads and ke
     status: 'running',
     projectRecordId: projectId,
   })
+  const recipe = {
+    provision: [
+      {
+        path: 'vendor',
+        method: 'install',
+        lockfile: 'composer.lock',
+        install: 'composer install',
+        prepareCache: 'php-docker',
+      },
+    ],
+    create: [],
+  } satisfies TrackedRecipe
   const snapshot: RecipeSnapshot = {
     source: { path: `${PLATFORM_NAME}.jsonc`, commit: 'fixture' },
-    recipe: {
-      provision: [
-        {
-          path: 'vendor',
-          method: 'install',
-          lockfile: 'composer.lock',
-          install: 'composer install',
-          prepareCache: 'php-docker',
-        },
-      ],
-    },
+    recipe,
     allocations: { index: 1, ports: {}, databases: {}, strings: {} },
   }
   const prepared = preparePhpDockerCache({
