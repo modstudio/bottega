@@ -13,6 +13,7 @@ import { compilePack, recordPack } from '../canon/canon.ts'
 import type { ConfinementEvent, FreezeFailure } from '../confinement/confinement.ts'
 import { bindCodexMcpToolInstruction } from '../contract/codex-mcp-tool.ts'
 import {
+  bindTreeServiceInstruction,
   NO_REPO_PREAMBLE,
   type realQuestions,
   repositoryReaderPreamble,
@@ -40,6 +41,10 @@ import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
+import {
+  trackedRecipeLoopbackAddresses,
+  trackedRecipeServiceInstruction,
+} from '../recipe/tracked-recipe.ts'
 import { startedByUserIdForRun } from '../record/record-attribution.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import {
@@ -623,6 +628,7 @@ export async function run(
         sharedReader: worktree?.sharedReader === true,
         relayAddress: prepared.relayAddress,
         kind,
+        serviceAddresses: writesJob ? trackedRecipeLoopbackAddresses(claim.id) : [],
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {
@@ -785,6 +791,11 @@ export async function run(
             .run(mcpConnection.error, claim.id)
         }
       }
+    }
+    const serviceInstruction = writesJob ? trackedRecipeServiceInstruction(claim.id) : ''
+    if (serviceInstruction) {
+      prompt = bindTreeServiceInstruction(prompt, serviceInstruction)
+      recordRunPrompt(promptPath, prompt, claim.id)
     }
     if (requiresCanonSource) {
       prompt += `\n\n${canonSourceInstruction(canonSourceFor(true, mcpConnection, repoJob))}`

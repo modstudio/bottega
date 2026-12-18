@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  serviceReadinessDecision,
+  serviceStopIdentityDecision,
+  startTreeServices,
+  stopRecordedTreeService,
+} from './tree-services.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
+
+describe('tree service decisions', () => {
+  test.each([
+    [{ ready: true, alive: true, nowMs: 0, deadlineMs: 1 }, 'ready'],
+    [{ ready: false, alive: true, nowMs: 0, deadlineMs: 1 }, 'waiting'],
+    [{ ready: false, alive: true, nowMs: 1, deadlineMs: 1 }, 'timed-out'],
+    [{ ready: false, alive: false, nowMs: 0, deadlineMs: 1 }, 'exited'],
+  ] as const)('classifies readiness %#', (input, expected) => {
+    expect(serviceReadinessDecision(input)).toBe(expected)
+  })
+
+  test.each([
+    [{ alive: false, recordedStartTime: 'one', observedStartTime: null }, 'absent'],
+    [{ alive: true, recordedStartTime: 'one', observedStartTime: 'one' }, 'stop'],
+    [{ alive: true, recordedStartTime: 'one', observedStartTime: 'two' }, 'reused'],
+  ] as const)('classifies process identity %#', (input, expected) => {
+    expect(serviceStopIdentityDecision(input)).toBe(expected)
+  })
+})
+
+const child = {
+  id: 'child',
+  parentId: 'tree-id',
+  kind: 'service' as const,
+  name: 'web',
+  observed: 'present' as const,
+  undo: { pid: 42, pgid: 42, startedAt: 'birth', log: '/logs/web.log' },
+}
+
+test('a reused service pid is never signaled', async () => {
+  let signals = 0
+  expect(
+    await stopRecordedTreeService(child, {
+      alive: () => true,
+      startTime: () => 'another birth',
+      terminate: async () => {
+        signals += 1
+        return { exited: true, reason: null }
+      },
+    }),
+  ).toEqual({ ok: true })
+  expect(signals).toBe(0)
+})
+
+test('start records before probing and compensates a failed probe', async () => {
+  const events: string[] = []
+  const lifecycle = {
+    resources: async () => [],
+    writeResourceIntent: async (_change: string, write: { undo: unknown }) => {
+      events.push('record')
+      return { ...child, observed: 'unknown', undo: write.undo }
+    },
+    writeResourceObservation: async (_id: string, write: { observed: string }) => {
+      events.push(`observe:${write.observed}`)
+      return child
+    },
+  } as unknown as LifecycleService
+  let now = 0
+  await expect(
+    startTreeServices(
+      {
+        treeRoot: '/tree',
+        treeName: 'tree',
+        services: [
+          {
+            name: 'web',
+            run: { command: 'serve', args: [] },
+            ready: { tcp: 'web' },
+            readyTimeoutSeconds: 1,
+          },
+        ],
+        allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
+        vars: {},
+        environment: {},
+        changeId: 'change',
+        tree: { id: 'tree-id', machine: 'machine' },
+        ownerSession: 'session',
+        epoch: 1,
+        destination: { destinationSpaceId: 'space' },
+        lifecycle,
+      },
+      {
+        now: () => now,
+        sleep: async () => {
+          now = 1_000
+        },
+        alive: () => true,
+        startTime: () => 'birth',
+        probeTcp: async () => {
+          events.push('probe')
+          return false
+        },
+        spawn: () => ({ pid: 42, exitCode: () => null }),
+        stop: async () => {
+          events.push('stop')
+          return { ok: true }
+        },
+        logPath: () => '/logs/web.log',
+      },
+    ),
+  ).rejects.toThrow('phase start failed: service web not ready in 1s')
+  expect(events).toEqual(['record', 'probe', 'probe', 'stop', 'observe:absent'])
+})
+
+test('start skips a live recorded service', async () => {
+  const lifecycle = { resources: async () => [child] } as unknown as LifecycleService
+  expect(
+    await startTreeServices(
+      {
+        treeRoot: '/tree',
+        treeName: 'tree',
+        services: [{ name: 'web', run: { command: 'serve', args: [] }, ready: { tcp: 'web' } }],
+        allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
+        vars: {},
+        changeId: 'change',
+        tree: { id: 'tree-id', machine: 'machine' },
+        ownerSession: 'session',
+        epoch: 1,
+        destination: { destinationSpaceId: 'space' },
+        lifecycle,
+      },
+      { alive: () => true, startTime: () => 'birth' },
+    ),
+  ).toEqual([{ name: 'web', status: 'already running' }])
+})

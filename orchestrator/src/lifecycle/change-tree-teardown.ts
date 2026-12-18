@@ -14,6 +14,7 @@ import {
   releaseRecipePortBlocksByLabel,
 } from '../resources/resource-claims.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
+import { stopRecordedTreeService } from './tree-services.ts'
 import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
 
 /** Release the local port-block lease owned by one hosted change tree. */
@@ -129,6 +130,7 @@ export async function teardownHostedChangeTreeChildren(input: {
   observe(child: HostedChild): Promise<void>
   composeUndo?: (child: HostedChild) => ChildUndoResult
   databaseUndo?: (child: HostedChild) => ChildUndoResult
+  serviceUndo?: (child: HostedChild) => ChildUndoResult | Promise<ChildUndoResult>
 }): Promise<{ ok: true } | { ok: false; child: HostedChild; step: string; detail: string }> {
   const order = { compose: 0, database: 1, ports: 2, service: 3, tree: 4 }
   for (const child of [...input.children].sort((a, b) => order[a.kind] - order[b.kind])) {
@@ -142,7 +144,9 @@ export async function teardownHostedChangeTreeChildren(input: {
     else if (child.kind === 'ports') {
       releaseChangeTreePortBlock(input.treeId, 'change-reconcile:teardownChildren')
       result = { ok: true }
-    } else result = { ok: false, detail: `unsupported child kind ${child.kind}` }
+    } else if (child.kind === 'service')
+      result = await (input.serviceUndo ?? stopRecordedTreeService)(child)
+    else result = { ok: false, detail: `unsupported child kind ${child.kind}` }
     if (!result.ok) return { ...result, child, step: `${child.kind} undo` }
     await input.observe(child)
   }

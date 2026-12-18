@@ -25,6 +25,7 @@ import {
   changeTreeDatabaseName,
   changeTreeToken,
 } from './change-tree-child-name.ts'
+import { type ChangeTreeChild, writeChangeTreeChild } from './change-tree-child-write.ts'
 import {
   type ChildUndoResult,
   type HostedChild,
@@ -33,13 +34,7 @@ import {
 import type { LifecycleService } from './lifecycle-service.ts'
 import { portPassesBindProbe } from './port-block-probe.ts'
 
-type Child = HostedChild & {
-  id: string
-  kind: 'ports' | 'compose' | 'database'
-  name: string
-  observed: 'unknown'
-  undo: unknown
-}
+type Child = ChangeTreeChild
 type PortChild = Child & { kind: 'ports'; undo: { start: number | null; size: number } }
 
 export type ChangeTreeProvisionInput = {
@@ -63,33 +58,7 @@ export type ChangeTreeProvisionInput = {
   databaseUndo?: (child: HostedChild) => ChildUndoResult
 }
 
-async function writeChild(
-  input: ChangeTreeProvisionInput,
-  child: { kind: Child['kind']; name: string; undo: unknown },
-): Promise<Child> {
-  const written = await input.service.writeResourceIntent(
-    input.changeId,
-    {
-      session: input.ownerSession,
-      epoch: input.epoch,
-      machine: input.tree.machine,
-      parentId: input.tree.id,
-      name: child.name,
-      kind: child.kind,
-      desired: 'present',
-      observed: 'unknown',
-      undo: child.undo,
-    },
-    input.destination,
-  )
-  return {
-    id: written.id,
-    kind: child.kind,
-    name: child.name,
-    observed: 'unknown',
-    undo: child.undo,
-  }
-}
+const writeChild = writeChangeTreeChild
 
 async function recordChildren(input: ChangeTreeProvisionInput, recipe: TrackedRecipe) {
   const children: Child[] = []

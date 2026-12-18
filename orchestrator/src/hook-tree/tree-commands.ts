@@ -47,6 +47,16 @@ export async function treeRemoveCommand(
   for (const notice of await removeHookTree(path)) presentation.log(notice)
 }
 
+export async function treeStartCommand(
+  path: string,
+  services: readonly string[] | undefined,
+  presentation: { log(value: string): void },
+): Promise<void> {
+  const { startTreeServicesAtPath } = await import('../lifecycle/tree-service-adapter.ts')
+  for (const result of await startTreeServicesAtPath(path, services))
+    presentation.log(`${result.name}: ${result.status}`)
+}
+
 export async function treeOpenCommand(
   runId: string,
   seed: string | undefined,

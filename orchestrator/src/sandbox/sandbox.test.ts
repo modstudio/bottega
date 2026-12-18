@@ -818,6 +818,7 @@ describe('readonly-lens sandbox profile', () => {
       scratchDir: '/state/runs/run-42/scratch',
       askAddress: '127.0.0.1:43127',
       relayAddress: '127.0.0.1:43128',
+      serviceAddresses: ['127.0.0.1:44001', '127.0.0.1:44002'],
       project: fixtureProject(),
       agent: 'goose-openrouter',
       path: '/usr/bin',
@@ -843,6 +844,8 @@ describe('readonly-lens sandbox profile', () => {
     }
     expect(profile.network.allowedDomains).toContain('127.0.0.1:43127')
     expect(profile.network.allowedDomains).toContain('127.0.0.1:43128')
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:44001')
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:44002')
     expect(profile.network.allowedDomains).not.toContain('127.0.0.1')
     expect(profile.network.allowLocalBinding).toBe(false)
   })

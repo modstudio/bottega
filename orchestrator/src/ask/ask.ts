@@ -855,6 +855,28 @@ export function createAskMcpServer(
     text,
   })
 
+  const runJob = db().query<{ job: string }, [string]>('SELECT job FROM run WHERE record_id=?').get(runId)
+  if (runJob && JOBS[runJob.job]?.needs.writesRepo === true) {
+    registerTool(
+      'start_tree_services',
+      {
+        description:
+          "Start this writing run tree's declared start-phase services on the host and wait until their readiness probes pass.",
+        inputSchema: z.object({ services: z.array(z.string().min(1)).optional() }),
+      },
+      async ({ services }) => {
+        if (!authorized()) return text(unauthorized(), true)
+        try {
+          const { startRunTreeServices } = await import('../lifecycle/tree-service-adapter.ts')
+          const results = await startRunTreeServices(runId, services)
+          return text(results.map((result) => `${result.name}: ${result.status}`).join('\n'))
+        } catch (error) {
+          return text(String((error as Error)?.message ?? error), true)
+        }
+      },
+    )
+  }
+
   registerGateResultTool({ registerTool, runId, token, text })
 
   registerTool(

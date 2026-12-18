@@ -15,6 +15,20 @@ const facts = {
 const command = { command: 'true', args: [] }
 
 describe('phased recipe resolution', () => {
+  test('carries declared start services through resolution', () => {
+    const services = [
+      {
+        name: 'web',
+        run: { command: 'bun', args: ['run', 'dev'] },
+        ports: ['web'],
+        ready: { tcp: 'web' },
+      },
+    ]
+    expect(
+      resolvePhasedRecipe({ stack: 'bun', phases: { start: { services } } }, facts).services,
+    ).toEqual(services)
+  })
+
   test('hashes caller-gathered schema files into prepared database metadata', () => {
     const resolved = resolvePhasedRecipe(
       {

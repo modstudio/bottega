@@ -756,6 +756,15 @@ way, re-run it with escalated permissions if your harness offers them before
 concluding the service is down. If it still cannot run, record it as a blocker
 and never report a check you could not run as passing.`
 
+/** Put a run-specific service instruction beside the sandbox networking instruction. */
+export function bindTreeServiceInstruction(prompt: string, instruction: string): string {
+  if (!instruction || !prompt.includes(SANDBOX_DENIAL_INSTRUCTION)) return prompt
+  return prompt.replace(
+    SANDBOX_DENIAL_INSTRUCTION,
+    `${SANDBOX_DENIAL_INSTRUCTION}\n\n${instruction}`,
+  )
+}
+
 /** Build the infrastructure recovery instruction for the selected reader variant. */
 function infrastructureRecovery(findings: boolean): string {
   const serveStep = findings

@@ -577,6 +577,18 @@ function registerTreeCommands(program: Command): void {
   const tree = program.command('tree').description('create, refresh, and release worktrees')
   registerTreeReclaimCommand(tree)
   tree
+    .command('start [path]')
+    .description("start this tree's declared services on demand")
+    .option('--service <name>', 'start only this declared service', (name, names: string[]) => [...names, name], [])
+    .allowExcessArguments(false)
+    .action(async (path, options) =>
+      (await import('../hook-tree/tree-commands.ts')).treeStartCommand(
+        path ?? process.cwd(),
+        options.service.length ? options.service : undefined,
+        { log },
+      ),
+    )
+  tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)
     .requiredOption('--name <text>', 'name the worktree')

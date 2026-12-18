@@ -269,6 +269,13 @@ export type RecipeInput = z.infer<typeof recipeShape>
 export type CommandArgument = z.infer<typeof worktreeCreateArgSchema>
 export type PhasedCommand = z.infer<typeof commandSchema>
 export type PhasedStep = z.infer<typeof stepSchema>
+export type PhaseService = {
+  name: string
+  run: PhasedCommand
+  ports?: string[]
+  ready: { tcp: string } | { exec: PhasedCommand }
+  readyTimeoutSeconds?: number
+}
 export type RecipePhase = 'prepare' | 'provision' | 'teardown'
 export type ProvisionMetadata = {
   backend?: string
@@ -281,6 +288,7 @@ export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'
   create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>
   destroy?: Array<NonNullable<RecipeInput['destroy']>[number] & { recipePhase?: RecipePhase }>
   prepareDatabases?: Record<string, PreparedDatabase>
+  services?: PhaseService[]
 }
 type StepInput = z.infer<typeof stepSchema>
 type SharedInput = z.infer<typeof sharedSchema>
