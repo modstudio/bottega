@@ -11,6 +11,7 @@ export type RecipeSnapshot = {
   composeOwnership?: boolean
   composeProjectName?: string
   prepareKey?: string
+  templateHashes?: Record<string, string>
 }
 
 export type RecipeAllocations = {

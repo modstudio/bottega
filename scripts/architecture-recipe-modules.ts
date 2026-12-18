@@ -12,6 +12,41 @@ const module = (file: string, allowed: string[]): RecipeModule => ({
 })
 
 export const recipeModules: RecipeModule[] = [
+  module('orchestrator/src/recipe/database-template-plan.ts', [
+    'node:crypto',
+    'node:path',
+    '../lifecycle/change-tree-child-name.ts',
+    './database-identity.ts',
+    './database-provision-plan.ts',
+  ]),
+  module('orchestrator/src/recipe/database-template.ts', [
+    'node:fs',
+    '../../../shared/state-directory.ts',
+    '../project/project-lock.ts',
+    './database-connection.ts',
+    './database-provision.ts',
+    './database-provision-plan.ts',
+    './database-template-plan.ts',
+    './recipe-schema.ts',
+    './recipe-step.ts',
+    './tracked-env-files.ts',
+  ]),
+  module('orchestrator/src/recipe/database-template-reclamation.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/brand.ts',
+    '../../../shared/state-directory.ts',
+    '../lifecycle/change-tree-child-name.ts',
+    '../database/db.ts',
+    '../project/project-read.ts',
+    '../project/project-lock.ts',
+    './database-connection.ts',
+    './database-provision.ts',
+    './database-template-plan.ts',
+    './recipe-loader.ts',
+    './recipe-schema.ts',
+    './tracked-recipe-types.ts',
+  ]),
   module('orchestrator/src/recipe/prepare-cache.ts', [
     'node:crypto',
     'node:fs',
@@ -24,9 +59,11 @@ export const recipeModules: RecipeModule[] = [
     '../worktree/worktree-provision.ts',
   ]),
   module('orchestrator/src/recipe/phased-recipe.ts', [
+    '../lifecycle/change-tree-child-name.ts',
     '../repository-stack.ts',
     '../worktree/worktree-provision.ts',
     './recipe-schema.ts',
+    './database-template-plan.ts',
     './stack-adapters.ts',
   ]),
   module('orchestrator/src/recipe/recipe-browser-host.ts', ['../../../shared/machine-config.ts']),

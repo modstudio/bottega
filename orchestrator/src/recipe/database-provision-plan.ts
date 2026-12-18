@@ -12,6 +12,7 @@ import type { TrackedRecipe } from './recipe-schema.ts'
 export type DatabaseCommand = {
   argv: string[]
   input?: 'dump'
+  inputPath?: string
   output?: 'dump' | 'names'
 }
 export type DatabaseCommandPlan = {
@@ -25,7 +26,9 @@ export type DatabaseCommandPlan = {
   verifyDown: DatabaseCommand | null
 }
 
-type DatabaseAllocation = NonNullable<NonNullable<TrackedRecipe['allocate']>['databases']>[string]
+export type DatabaseAllocation = NonNullable<
+  NonNullable<TrackedRecipe['allocate']>['databases']
+>[string] & { templateDumpPath?: string }
 
 function literal(value: string): string {
   return `'${value.replaceAll("'", "''")}'`
@@ -40,6 +43,7 @@ function sqlPlan(
   name: string,
   from: string,
   reuse: boolean,
+  dumpPath?: string,
 ): DatabaseCommandPlan {
   const quotedName = quotedDatabaseName(engine, name)
   const quotedFrom = quotedDatabaseName(engine, from)
@@ -85,11 +89,16 @@ function sqlPlan(
     from,
     reuse,
     inspect,
-    create: [
-      sqlCommand(client, `CREATE DATABASE ${quotedName}`),
-      { argv: [dump, '--single-transaction', '--skip-lock-tables', from], output: 'dump' },
-      { argv: [client, name], input: 'dump' },
-    ],
+    create: dumpPath
+      ? [
+          sqlCommand(client, `CREATE DATABASE ${quotedName}`),
+          { argv: [client, name], inputPath: dumpPath },
+        ]
+      : [
+          sqlCommand(client, `CREATE DATABASE ${quotedName}`),
+          { argv: [dump, '--single-transaction', '--skip-lock-tables', from], output: 'dump' },
+          { argv: [client, name], input: 'dump' },
+        ],
     drop: sqlCommand(client, `DROP DATABASE IF EXISTS ${quotedName}`),
     verifyDown: inspect,
   }
@@ -102,13 +111,14 @@ export function databaseCommandPlan(input: {
   reuse: boolean
   projectRoot: string
   treeRoot: string
+  dumpPath?: string
 }): DatabaseCommandPlan {
   const problem = databaseNameProblem(input.engine, input.name)
   if (problem) throw new Error(problem)
   if (input.engine !== 'sqlite') {
     const sourceProblem = databaseNameProblem(input.engine, input.from)
     if (sourceProblem) throw new Error(`source ${sourceProblem}`)
-    return sqlPlan(input.engine, input.name, input.from, input.reuse)
+    return sqlPlan(input.engine, input.name, input.from, input.reuse, input.dumpPath)
   }
   if (!relativeDatabasePath(input.from))
     throw new Error('sqlite source must be relative to the project root with no .. segment')

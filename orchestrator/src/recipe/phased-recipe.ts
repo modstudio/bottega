@@ -1,7 +1,9 @@
 // concern: phased recipe resolution
 /** Resolves one validated version-2 declaration into the existing recipe shape. Must not read files, execute commands, or inspect the host. */
 
+import { databaseTemplateName } from '../lifecycle/change-tree-child-name.ts'
 import type { RecipeStack } from '../repository-stack.ts'
+import { type SchemaFile, schemaHash } from './database-template-plan.ts'
 import {
   type CommandArgument,
   type ConfigDocumentInput,
@@ -20,6 +22,8 @@ type Version1CommandKey = (typeof VERSION_1_COMMAND_KEYS)[number]
 
 export type PhasedRecipeResolutionInput = StackAdapterInput & {
   inferredStack: RecipeStack | null
+  schemaFiles?: (globs: readonly string[]) => readonly SchemaFile[]
+  projectName?: string
 }
 
 function renderInstallCommand(command: PhasedCommand & { args: string[] }): string {
@@ -56,6 +60,22 @@ export function resolvePhasedRecipe(
     : adapter.provision
   const { stack: _stack, phases, ...declaredCommon } = recipe
   const common: Omit<PhasedRecipeInput, 'stack' | 'phases' | Version1CommandKey> = declaredCommon
+  const prepareDatabases = Object.fromEntries(
+    Object.entries(phases?.prepare?.databases ?? {}).map(([key, database]) => {
+      if (!input.schemaFiles)
+        throw new Error(`database ${key} schema files were not gathered by the recipe loader`)
+      const hash = schemaHash(input.schemaFiles(database.schema))
+      if (input.projectName) databaseTemplateName(input.projectName, key, hash)
+      return [
+        key,
+        {
+          schemaHash: hash,
+          migrate: database.migrate,
+          ...(database.seed ? { seed: database.seed } : {}),
+        },
+      ]
+    }),
+  )
   const provisionUndos = [...(phases?.provision?.steps ?? [])].reverse().map((step) => ({
     name: step.name,
     run: step.undo!,
@@ -66,6 +86,7 @@ export function resolvePhasedRecipe(
     ...common,
     ...(recipe.compose === undefined && adapter.compose ? { compose: adapter.compose } : {}),
     provision,
+    ...(Object.keys(prepareDatabases).length ? { prepareDatabases } : {}),
     create: [
       ...(adapter.create ?? []),
       ...(phases?.provision?.steps ?? []).map((step) => withRecipePhase(step, 'provision')),

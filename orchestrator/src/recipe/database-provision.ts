@@ -1,6 +1,6 @@
 // concern: built-in database lifecycle adapter
 /** Reads one declared connection at use time and executes pure database plans without exposing secrets. */
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { changeTreeDatabaseToken } from '../lifecycle/change-tree-child-name.ts'
 import {
@@ -9,6 +9,7 @@ import {
   readConnectionValue,
 } from './database-connection.ts'
 import {
+  type DatabaseAllocation,
   type DatabaseCommand,
   type DatabaseCommandPlan,
   databaseCommandPlan,
@@ -138,6 +139,7 @@ function runCommand(
     return spawn(call.argv, cwd, {
       env: call.environment,
       stdin: command.input ? dump : undefined,
+      ...(command.inputPath ? { stdin: readFileSync(command.inputPath) } : {}),
       timeoutMs,
     })
   } catch {
@@ -199,7 +201,7 @@ type ProvisionContext = {
   allocations: Record<string, string>
 }
 export type DatabaseOwnership = Record<string, boolean>
-type Allocation = NonNullable<NonNullable<TrackedRecipe['allocate']>['databases']>[string]
+type Allocation = DatabaseAllocation
 
 function isBeneath(root: string, path: string): boolean {
   const offset = relative(root, path)
@@ -265,6 +267,7 @@ function preparedPlan(
       reuse: provision.reuse ?? false,
       projectRoot: context.projectRoot,
       treeRoot: context.treeRoot,
+      dumpPath: allocation.templateDumpPath,
     })
   } catch (error) {
     return result(key, 'run', 'refused', String((error as Error)?.message ?? error))

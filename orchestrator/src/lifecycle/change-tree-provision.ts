@@ -43,6 +43,7 @@ type Child = HostedChild & {
 type PortChild = Child & { kind: 'ports'; undo: { start: number | null; size: number } }
 
 export type ChangeTreeProvisionInput = {
+  projectName?: string
   worktree: Worktree
   tree: LifecycleResourceRecord
   tool: WorktreeTool
@@ -190,7 +191,7 @@ export async function provisionTrackedChangeTree(
 ): Promise<Worktree> {
   const loaded = input.recipe
     ? { ok: true as const, recipe: input.recipe }
-    : loadTrackedRecipe(input.worktree.path, input.tool.recipePath!)
+    : loadTrackedRecipe(input.worktree.path, input.tool.recipePath!, input.projectName)
   if (!loaded.ok || !loaded.recipe)
     throw new Error(
       loaded.ok
@@ -211,6 +212,7 @@ export async function provisionTrackedChangeTree(
         name: input.worktree.branch,
         path: input.worktree.path,
         browserHost: recipeBrowserHost(),
+        projectName: input.projectName ?? '(unregistered)',
         composeProjectName: changeTreeComposeName(input.tree.id),
         attribute: (worktree) => input.record(worktree),
         verify: () => {},

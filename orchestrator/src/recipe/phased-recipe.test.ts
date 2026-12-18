@@ -14,6 +14,39 @@ const facts = {
 const command = { command: 'true', args: [] }
 
 describe('phased recipe resolution', () => {
+  test('hashes caller-gathered schema files into prepared database metadata', () => {
+    const resolved = resolvePhasedRecipe(
+      {
+        stack: 'bun',
+        allocate: {
+          databases: {
+            app: {
+              engine: 'postgres',
+              name: 'app',
+              provision: { from: 'base', connection: { key: 'DATABASE_URL', file: '.env' } },
+            },
+          },
+        },
+        phases: {
+          prepare: {
+            databases: {
+              app: {
+                schema: ['migrations/*.sql'],
+                migrate: { command: 'migrate', args: [] },
+              },
+            },
+          },
+        },
+      },
+      {
+        ...facts,
+        inferredStack: null,
+        projectName: 'project',
+        schemaFiles: () => [{ path: 'migrations/1.sql', contents: 'CREATE TABLE app();' }],
+      },
+    )
+    expect(resolved.prepareDatabases?.app?.schemaHash).toMatch(/^[0-9a-f]{64}$/)
+  })
   test('resolves a stack-only Bun recipe into existing provisioning steps', () => {
     expect(resolvePhasedRecipe({ stack: 'bun' }, facts)).toEqual({
       provision: [

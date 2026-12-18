@@ -363,6 +363,7 @@ async function createChangeOwnedLandingTree(
         machine: ownerMachine,
         existingBranch: true,
         ports: changeTreeCreatePorts({
+          projectName: input.project.name,
           repoRoot: input.project.path,
           runId: input.runRecordId,
           tool: input.tool,

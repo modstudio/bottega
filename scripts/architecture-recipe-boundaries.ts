@@ -34,7 +34,9 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
     'orchestrator/src/recipe/phased-recipe.ts',
     [
       '../repository-stack.ts',
+      '../lifecycle/change-tree-child-name.ts',
       '../worktree/worktree-provision.ts',
+      './database-template-plan.ts',
       './recipe-schema.ts',
       './stack-adapters.ts',
     ],
@@ -63,8 +65,10 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
     [
       'node:fs',
       'node:path',
+      '../../../shared/git-path-list.ts',
       '../git/git-environment.ts',
       './phased-recipe.ts',
+      './database-template-plan.ts',
       './recipe-schema.ts',
       '../repository-stack.ts',
     ],

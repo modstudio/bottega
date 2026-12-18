@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
@@ -16,6 +16,11 @@ afterEach(() => {
 function projectDirectory(): string {
   directory = mkdtempSync(join(tmpdir(), 'orch-recipe-loader-'))
   return directory
+}
+
+function git(project: string, ...args: string[]): void {
+  const result = Bun.spawnSync(['git', ...args], { cwd: project, stdout: 'pipe', stderr: 'pipe' })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
 }
 
 describe('tracked recipe loading', () => {
@@ -62,6 +67,50 @@ describe('tracked recipe loading', () => {
         },
       ],
     })
+  })
+
+  test('hashes only tracked working-tree schema files', () => {
+    const project = projectDirectory()
+    mkdirSync(join(project, 'migrations'))
+    writeFileSync(join(project, 'migrations', 'tracked.sql'), 'SELECT 1;')
+    writeFileSync(
+      join(project, 'recipe.jsonc'),
+      JSON.stringify({
+        worktree: {
+          stack: 'bun',
+          allocate: {
+            databases: {
+              app: {
+                engine: 'postgres',
+                name: 'app',
+                provision: { from: 'base', connection: { key: 'DATABASE_URL' } },
+              },
+            },
+          },
+          phases: {
+            prepare: {
+              databases: {
+                app: {
+                  schema: ['migrations/*.sql'],
+                  migrate: { command: 'true', args: [] },
+                },
+              },
+            },
+          },
+        },
+      }),
+    )
+    git(project, 'init', '-q')
+    git(project, 'add', 'recipe.jsonc', 'migrations/tracked.sql')
+    const before = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(before.ok).toBeTrue()
+    writeFileSync(join(project, 'migrations', 'untracked.sql'), 'SELECT 2;')
+    const after = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(after.ok).toBeTrue()
+    if (before.ok && after.ok)
+      expect(after.recipe?.prepareDatabases?.app?.schemaHash).toBe(
+        before.recipe?.prepareDatabases?.app?.schemaHash,
+      )
   })
 
   test('infers Bun and PHP-Docker while an explicit stack overrides inference', () => {

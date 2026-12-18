@@ -17,6 +17,7 @@ import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
+import { registeredTemplateReclamationReports } from '../recipe/database-template-reclamation.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
@@ -792,6 +793,7 @@ export async function reconcileMachineChangeTrees(
   })
   const maintenance = reconcilePrepareCaches()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
+  orphanReports.push(...registeredTemplateReclamationReports(allProjects()))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
   for (const row of await changeRows({ selector, machine, selectedOnly: true })) {

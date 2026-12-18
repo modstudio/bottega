@@ -36,6 +36,15 @@ describe('database provision command planning', () => {
     expect(plan('mysql').create.at(-1)?.input).toBe('dump')
   })
 
+  test('restores MariaDB from a prepared template dump when one is declared', () => {
+    expect(plan('mariadb', { dumpPath: '/state/templates/app.sql' }).create).toEqual([
+      {
+        argv: ['mariadb', '--batch', '--skip-column-names', '--execute=CREATE DATABASE `app_7`'],
+      },
+      { argv: ['mariadb', 'app_7'], inputPath: '/state/templates/app.sql' },
+    ])
+  })
+
   test('plans sqlite copy and removal within the declared roots', () => {
     expect(plan('sqlite')).toMatchObject({
       create: [{ argv: ['cp', '--', '/main/fixtures/base.sqlite', '/tree/app_7'] }],

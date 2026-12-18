@@ -91,6 +91,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/prepare-cache-reclamation.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/database-provision.ts',
+      'orchestrator/src/recipe/database-template-reclamation.ts',
       'orchestrator/src/recipe/recipe-loader.ts',
       'orchestrator/src/resources/docker-executable.ts',
       'orchestrator/src/resources/resource-claims.ts',
