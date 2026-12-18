@@ -121,9 +121,9 @@ import {
 } from './project-visibility.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from './worktree-directory.ts'
 
+export { projectsIncludingRetired } from './project-read.ts'
 export { treeRunScriptProblems } from './project-settings-refusals.ts'
 export { projectLifecycleForm, resolvedWorktreeTool } from './project-worktree-resolution.ts'
-export { projectsIncludingRetired } from './project-read.ts'
 export type { MainStackConsumer, Project, ProjectSettings, WorktreeTool }
 export { projectByName, projectByRecordId, projectRowByName, projects }
 

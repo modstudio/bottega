@@ -104,12 +104,15 @@ describe('database provision adapter', () => {
 
   test('reports a missing prepared MariaDB dump with the sweep remedy', () => {
     const { allocation, context } = fixture('mariadb')
-    allocation.templateDumpPath = join(context.projectRoot, 'missing-template.sql')
-    const outcome = createDatabase('app', allocation, context, () => output())
+    const prepared = {
+      ...allocation,
+      templateDumpPath: join(context.projectRoot, 'missing-template.sql'),
+    }
+    const outcome = createDatabase('app', prepared, context, () => output())
 
     expect(outcome.step).toMatchObject({ status: 'failed' })
     expect(outcome.step.detail).toBe(
-      `template dump ${allocation.templateDumpPath} could not be read; rerun \`${PLATFORM_SLUG} machine sweep\``,
+      `template dump ${prepared.templateDumpPath} could not be read; rerun \`${PLATFORM_SLUG} machine sweep\``,
     )
   })
 

@@ -14,7 +14,7 @@ import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import { projectsIncludingRetired } from '../project/project-read.ts'
+import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -266,7 +266,7 @@ async function adoptProjectOrphans(input: {
   session: string
   machine: string
   selector?: string
-  project: ReturnType<typeof allProjects>[number]
+  project: Project
   destination: Destination
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
@@ -336,7 +336,7 @@ export function selectedChangeTreeRow(input: {
 }
 
 export async function projectChangeRows(input: {
-  project: ReturnType<typeof allProjects>[number]
+  project: Project
   selector: string | undefined
   machine?: string
   selectedOnly: boolean
