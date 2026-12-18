@@ -790,9 +790,8 @@ export async function run(
       }
     }
     prompt = bindRecordedTreeServiceInstruction(prompt, claim.id)
-    if (requiresCanonSource) {
+    if (requiresCanonSource)
       prompt += `\n\n${canonSourceInstruction(canonSourceFor(true, mcpConnection, repoJob))}`
-    }
     recordRunPrompt(promptPath, prompt, claim.id)
     startupComplete = completeRunStartup()
   } finally {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
@@ -141,7 +142,9 @@ test('start failure is cleared by retrying the service after compensation', asyn
     },
   )
   await expect(starting).rejects.toThrow('phase start failed: service web not ready in 1s')
-  await expect(starting).rejects.toThrow('cleared by: bottega tree start /tree --service web')
+  await expect(starting).rejects.toThrow(
+    `cleared by: ${PLATFORM_SLUG} tree start /tree --service web`,
+  )
   expect(events).toEqual(['record', 'probe', 'probe', 'stop', 'observe:absent'])
 })
 

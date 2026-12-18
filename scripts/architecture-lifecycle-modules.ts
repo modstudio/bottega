@@ -74,9 +74,14 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/run/run-tree-service-contract.ts',
+    allowed: ['orchestrator/src/contract/contract.ts', 'orchestrator/src/recipe/tracked-recipe.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',

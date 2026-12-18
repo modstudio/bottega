@@ -50,7 +50,7 @@ export function serviceStopIdentityDecision(input: {
   return input.observedStartTime === input.recordedStartTime ? 'stop' : 'reused'
 }
 
-function serviceUndo(child: HostedChild): ServiceUndo | null {
+function serviceUndo(child: ServiceChild): ServiceUndo | null {
   const undo = child.undo as Partial<ServiceUndo> | null
   if (
     !undo ||
