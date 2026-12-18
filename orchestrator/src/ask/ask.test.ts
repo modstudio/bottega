@@ -388,13 +388,6 @@ describe('the live ask channel always answers', () => {
           affected: { type: 'boolean' },
         },
       })
-      expect(writerTools.tools.find((tool) => tool.name === 'start_tree_services')).toMatchObject({
-        inputSchema: {
-          type: 'object',
-          properties: { services: { type: 'array', items: { type: 'string' } } },
-        },
-      })
-      expect(readerTools.tools.find((tool) => tool.name === 'start_tree_services')).toBeUndefined()
       expect(writerTools.tools.find((tool) => tool.name === 'gate_result')).toBeUndefined()
       expect(readerTools.tools.find((tool) => tool.name === 'run_check')).toBeUndefined()
       expect(readerTools.tools.find((tool) => tool.name === 'run_tests')).toBeUndefined()

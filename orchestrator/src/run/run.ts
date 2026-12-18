@@ -13,7 +13,6 @@ import { compilePack, recordPack } from '../canon/canon.ts'
 import type { ConfinementEvent, FreezeFailure } from '../confinement/confinement.ts'
 import { bindCodexMcpToolInstruction } from '../contract/codex-mcp-tool.ts'
 import {
-  bindTreeServiceInstruction,
   NO_REPO_PREAMBLE,
   type realQuestions,
   repositoryReaderPreamble,
@@ -40,10 +39,7 @@ import { namesSeenAt, probeMcpServer, storedMcpProbe } from '../mcp/mcp-probe.ts
 import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
-import {
-  trackedRecipeLoopbackAddresses,
-  trackedRecipeServiceInstruction,
-} from '../recipe/tracked-recipe.ts'
+import { trackedRecipeLoopbackAddresses } from '../recipe/tracked-recipe.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { startedByUserIdForRun } from '../record/record-attribution.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
@@ -146,6 +142,7 @@ import { admitNewRunReference } from './run-task-reference.ts'
 import type { TerminalInput } from './run-terminal.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
 import { resolveRunBound } from './run-timeout.ts'
+import { bindRecordedTreeServiceInstruction } from './run-tree-service-contract.ts'
 import type { RunResult } from './run-types.ts'
 import * as workerHome from './run-worker-home.ts'
 import {
@@ -628,7 +625,7 @@ export async function run(
         sharedReader: worktree?.sharedReader === true,
         relayAddress: prepared.relayAddress,
         kind,
-        serviceAddresses: writesJob ? trackedRecipeLoopbackAddresses(claim.id) : [],
+        serviceAddresses: trackedRecipeLoopbackAddresses(claim.id),
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {
@@ -792,12 +789,11 @@ export async function run(
         }
       }
     }
-    prompt = bindTreeServiceInstruction(prompt, trackedRecipeServiceInstruction(claim.id))
-    recordRunPrompt(promptPath, prompt, claim.id)
+    prompt = bindRecordedTreeServiceInstruction(prompt, claim.id)
     if (requiresCanonSource) {
       prompt += `\n\n${canonSourceInstruction(canonSourceFor(true, mcpConnection, repoJob))}`
-      recordRunPrompt(promptPath, prompt, claim.id)
     }
+    recordRunPrompt(promptPath, prompt, claim.id)
     startupComplete = completeRunStartup()
   } finally {
     await disposeStartupLoopback(askLoopback, startupComplete)

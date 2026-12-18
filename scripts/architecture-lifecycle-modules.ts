@@ -2,6 +2,25 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/hook-tree/tree-commands.ts',
+    allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/hook-tree/tree.ts',
+      'orchestrator/src/landing-tree/tree.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/workflow/workflow-cursor-binding.ts',
+      'orchestrator/src/lifecycle/tree-service-adapter.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/hook-tree/tree-start-command.ts',
+    allowed: [
+      'commander',
+      'shared/cli-repeat-guard.ts',
+      'orchestrator/src/hook-tree/tree-commands.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/tree-identity.ts',
     allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
@@ -55,7 +74,6 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
-      'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
     ],
@@ -182,6 +200,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'node:path',
       'shared/bounded-process.ts',
       'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
       'shared/process-identity.ts',
       'shared/refusal.ts',
       'shared/state-directory.ts',
@@ -190,7 +209,6 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/recipe-step.ts',
       'orchestrator/src/recipe/tracked-recipe-types.ts',
       'orchestrator/src/lifecycle/change-tree-child-write.ts',
-      'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
     ],
   },

@@ -150,6 +150,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/lifecycle/tree-services.ts#waitUntilReady": {
+      "test": "orchestrator/src/lifecycle/tree-services.test.ts: start failure is cleared by retrying the service after compensation"
+    },
     "orchestrator/src/mcp/mcp-connect.ts#connectProjects": {
       "test": "orchestrator/src/mcp/mcp-connect.test.ts: --tree refuses a hosted-only policy owner with the registration remedy"
     },

@@ -6,6 +6,7 @@ import { createConnection } from 'node:net'
 import { basename, join } from 'node:path'
 import { startBoundedSync, startDetachedProcessGroup } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { pidAlive, processStartTime } from '../../../shared/process-identity.ts'
 import { refusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
@@ -14,13 +15,14 @@ import type { PhaseService } from '../recipe/recipe-schema.ts'
 import { stepCommandPlan } from '../recipe/recipe-step.ts'
 import type { RecipeAllocations } from '../recipe/tracked-recipe-types.ts'
 import { writeChangeTreeChild } from './change-tree-child-write.ts'
-import type { ChildUndoResult, HostedChild } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
 const DEFAULT_READY_TIMEOUT_SECONDS = 30
 const SERVICE_STOP_GRACE_MS = 5_000
 
 type ServiceUndo = { pid: number; pgid: number; startedAt: string; log: string }
+type ServiceChild = Pick<LifecycleResourceRecord, 'id' | 'kind' | 'name' | 'observed' | 'undo'>
+type ChildUndoResult = { ok: true } | { ok: false; detail: string }
 
 export type ReadinessDecision = 'ready' | 'waiting' | 'timed-out' | 'exited'
 
@@ -62,7 +64,7 @@ function serviceUndo(child: HostedChild): ServiceUndo | null {
 }
 
 export async function stopRecordedTreeService(
-  child: HostedChild,
+  child: ServiceChild,
   deps: {
     alive(pid: number): boolean
     startTime(pid: number): string | null
@@ -116,7 +118,7 @@ type StartTreeServicesDeps = {
   probeExec(argv: string[], cwd: string, env: Record<string, string>): boolean
   spawn(argv: string[], cwd: string, env: Record<string, string>, log: string): SpawnedService
   terminateSpawn(pid: number): Promise<void>
-  stop(child: HostedChild): Promise<ChildUndoResult>
+  stop(child: ServiceChild): Promise<ChildUndoResult>
   logPath(treeName: string, serviceName: string): string
 }
 
@@ -168,7 +170,7 @@ const defaultDeps: StartTreeServicesDeps = {
   logPath: defaultLogPath,
 }
 
-async function observeAbsent(input: StartTreeServicesInput, child: HostedChild): Promise<void> {
+async function observeAbsent(input: StartTreeServicesInput, child: ServiceChild): Promise<void> {
   await input.lifecycle.writeResourceObservation(
     child.id,
     {
@@ -185,7 +187,7 @@ async function observeAbsent(input: StartTreeServicesInput, child: HostedChild):
 async function waitUntilReady(
   input: StartTreeServicesInput,
   declared: PhaseService,
-  child: HostedChild,
+  child: ServiceChild,
   spawned: SpawnedService,
   env: Record<string, string>,
   deps: StartTreeServicesDeps,

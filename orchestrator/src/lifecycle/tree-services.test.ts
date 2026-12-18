@@ -85,7 +85,7 @@ test('release keeps a service child observed when group stop fails', async () =>
   expect(observed).toBe(false)
 })
 
-test('start records before probing and compensates a failed probe', async () => {
+test('start failure is cleared by retrying the service after compensation', async () => {
   const events: string[] = []
   const lifecycle = {
     resources: async () => [],
@@ -99,49 +99,49 @@ test('start records before probing and compensates a failed probe', async () => 
     },
   } as unknown as LifecycleService
   let now = 0
-  await expect(
-    startTreeServices(
-      {
-        treeRoot: '/tree',
-        treeName: 'tree',
-        services: [
-          {
-            name: 'web',
-            run: { command: 'serve', args: [] },
-            ready: { tcp: 'web' },
-            readyTimeoutSeconds: 1,
-          },
-        ],
-        allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
-        vars: {},
-        environment: {},
-        changeId: 'change',
-        tree: { id: 'tree-id', machine: 'machine' },
-        ownerSession: 'session',
-        epoch: 1,
-        destination: { destinationSpaceId: 'space' },
-        lifecycle,
+  const starting = startTreeServices(
+    {
+      treeRoot: '/tree',
+      treeName: 'tree',
+      services: [
+        {
+          name: 'web',
+          run: { command: 'serve', args: [] },
+          ready: { tcp: 'web' },
+          readyTimeoutSeconds: 1,
+        },
+      ],
+      allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
+      vars: {},
+      environment: {},
+      changeId: 'change',
+      tree: { id: 'tree-id', machine: 'machine' },
+      ownerSession: 'session',
+      epoch: 1,
+      destination: { destinationSpaceId: 'space' },
+      lifecycle,
+    },
+    {
+      now: () => now,
+      sleep: async () => {
+        now = 1_000
       },
-      {
-        now: () => now,
-        sleep: async () => {
-          now = 1_000
-        },
-        alive: () => true,
-        startTime: () => 'birth',
-        probeTcp: async () => {
-          events.push('probe')
-          return false
-        },
-        spawn: () => ({ pid: 42, exitCode: () => null }),
-        stop: async () => {
-          events.push('stop')
-          return { ok: true }
-        },
-        logPath: () => '/logs/web.log',
+      alive: () => true,
+      startTime: () => 'birth',
+      probeTcp: async () => {
+        events.push('probe')
+        return false
       },
-    ),
-  ).rejects.toThrow('phase start failed: service web not ready in 1s')
+      spawn: () => ({ pid: 42, exitCode: () => null }),
+      stop: async () => {
+        events.push('stop')
+        return { ok: true }
+      },
+      logPath: () => '/logs/web.log',
+    },
+  )
+  await expect(starting).rejects.toThrow('phase start failed: service web not ready in 1s')
+  await expect(starting).rejects.toThrow('cleared by: bottega tree start /tree --service web')
   expect(events).toEqual(['record', 'probe', 'probe', 'stop', 'observe:absent'])
 })
 

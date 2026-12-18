@@ -23,6 +23,10 @@ const runPromptRecordDependencies = dependencies(
 )
 
 export const runLifecycleModules: ArchitectureModule[] = [
+  module('orchestrator/src/run/run-tree-service-contract.ts', [
+    '../contract/contract.ts',
+    '../recipe/tracked-recipe.ts',
+  ]),
   module(
     'orchestrator/src/resources/docker-executable.ts',
     [],
