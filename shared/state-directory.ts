@@ -117,6 +117,15 @@ export function autonomyContextDirectory(env: StateEnvironment): string {
   return join(concernStateDirectory('orchestrator', env), 'autonomy-context')
 }
 
+/** Machine-local prepared dependencies, partitioned by project and content key. */
+export function prepareCacheDirectory(
+  env: StateEnvironment,
+  project: string,
+  key?: string,
+): string {
+  return join(resolveStateRoot(env), 'prepare', project, ...(key ? [key] : []))
+}
+
 /** Machine-local publications that associate harness processes with their current session. */
 export function harnessSessionDirectory(env: StateEnvironment): string {
   return join(concernStateDirectory('orchestrator', env), 'harness-sessions')

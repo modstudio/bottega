@@ -37,12 +37,19 @@ export type ReconcilePassResult = {
   cwdScanMs: number
   outcomes: Record<string, number>
   reports: { changeId: string; changeKey: string; kind: string; reason?: string; remedy?: string }[]
+  maintenance: { project: string; kind: string; reason?: string; remedy?: string }[]
 }
 
 export function formatReconcilePass(result: ReconcilePassResult): string[] {
   const lines = result.reports.map(
     (report) =>
       `${report.changeKey} ${report.kind}: ${report.reason ?? 'reconciled'}${report.remedy ? `; ${report.remedy}` : ''}`,
+  )
+  lines.push(
+    ...result.maintenance.map(
+      (report) =>
+        `${report.project} ${report.kind}: ${report.reason ?? 'reconciled'}${report.remedy ? `; ${report.remedy}` : ''}`,
+    ),
   )
   const summary = Object.entries(result.outcomes)
     .sort(([left], [right]) => left.localeCompare(right))
@@ -108,6 +115,7 @@ export async function reconcileChangeTrees(input: {
   ports: ReconcilerPorts
   startedAt?: number
   initialReports?: ReconcilePassResult['reports']
+  maintenance?: ReconcilePassResult['maintenance']
 }): Promise<ReconcilePassResult> {
   const started = input.startedAt ?? performance.now()
   const reports: ReconcilePassResult['reports'] = [...(input.initialReports ?? [])]
@@ -137,7 +145,13 @@ export async function reconcileChangeTrees(input: {
       })
     }
   }
-  const result = { durationMs: performance.now() - started, cwdScanMs, outcomes, reports }
+  const result = {
+    durationMs: performance.now() - started,
+    cwdScanMs,
+    outcomes,
+    reports,
+    maintenance: [...(input.maintenance ?? [])],
+  }
   input.ports.recordMeasure(result)
   return result
 }

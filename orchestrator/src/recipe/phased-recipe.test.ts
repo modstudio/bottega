@@ -61,6 +61,21 @@ describe('phased recipe resolution', () => {
     })
   })
 
+  test('adds PHP autoload after cached dependencies are cloned', () => {
+    expect(
+      resolvePhasedRecipe(
+        { stack: 'php-docker' },
+        { ...facts, composerLock: true, composeFile: 'compose.yaml' },
+      ).create,
+    ).toEqual([
+      {
+        name: 'composer autoload',
+        run: { command: 'composer', args: ['dump-autoload'] },
+        recipePhase: 'provision',
+      },
+    ])
+  })
+
   test('keeps provision undos when an empty teardown phase is declared', () => {
     const recipe: PhasedRecipeInput = {
       stack: 'bun',

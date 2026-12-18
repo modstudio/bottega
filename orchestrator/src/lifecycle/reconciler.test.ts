@@ -316,12 +316,43 @@ test('one throwing teardown is reported as stop and the pass continues to the ne
   expect(tornDown).toEqual(['change-2'])
 })
 
+test('prepare-cache maintenance does not displace the selected tree report', async () => {
+  const maintenance = [
+    { project: 'project', kind: 'prepare-reclaim', reason: 'removed stale in 1.0ms' },
+  ]
+  const result = await reconcileChangeTrees({
+    machine: 'machine',
+    maintenance,
+    ports: {
+      listTrees: async () => [{ change, tree }],
+      listClaims: async () => [],
+      clearClaim: async () => {},
+      observe: async () => ({
+        present: true,
+        lockReason: `${PLATFORM_SLUG} ${change.id} e2`,
+        dirty: [],
+        landed: true,
+        unpushed: 0,
+        cwdScanMs: 0,
+        processIds: [],
+      }),
+      teardown: async () => ({ kind: 'released' }),
+      recordMeasure: () => {},
+    },
+  })
+  expect(result.reports[0]).toMatchObject({ changeKey: change.taskKey, kind: 'released' })
+  expect(result.maintenance).toEqual(maintenance)
+})
+
 test('reconcile presentation prints every report and a summary', () => {
   expect(
     formatReconcilePass({
       durationMs: 12.25,
       cwdScanMs: 2,
       outcomes: { keep: 1, stop: 1 },
+      maintenance: [
+        { project: 'project', kind: 'prepare-reclaim', reason: 'removed stale in 1.0ms' },
+      ],
       reports: [
         { changeId: 'one', changeKey: 'DEV-1', kind: 'keep', reason: 'live claim' },
         {
@@ -336,6 +367,7 @@ test('reconcile presentation prints every report and a summary', () => {
   ).toEqual([
     'DEV-1 keep: live claim',
     `DEV-2 stop: failed; ${PLATFORM_SLUG} change reconcile DEV-2`,
+    'project prepare-reclaim: removed stale in 1.0ms',
     'change reconcile: keep=1 stop=1 (12.3ms)',
   ])
 })

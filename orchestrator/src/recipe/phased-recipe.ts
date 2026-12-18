@@ -66,7 +66,10 @@ export function resolvePhasedRecipe(
     ...common,
     ...(recipe.compose === undefined && adapter.compose ? { compose: adapter.compose } : {}),
     provision,
-    create: (phases?.provision?.steps ?? []).map((step) => withRecipePhase(step, 'provision')),
+    create: [
+      ...(adapter.create ?? []),
+      ...(phases?.provision?.steps ?? []).map((step) => withRecipePhase(step, 'provision')),
+    ],
     ...(phases?.teardown
       ? {
           destroy: [

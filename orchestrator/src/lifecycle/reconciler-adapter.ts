@@ -47,6 +47,7 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
+import { reconcilePrepareCaches } from './prepare-cache-reclamation.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
@@ -60,12 +61,7 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   children?: LifecycleResourceRecord[]
 }
 
-const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[]): T[] => [
-  ...active,
-  ...retired,
-]
-
-const allProjects = () => changeTreeProjects(projects(), projects({ retired: true }))
+const allProjects = () => [...projects(), ...projects({ retired: true })]
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
@@ -794,6 +790,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
+  const maintenance = reconcilePrepareCaches()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
@@ -830,6 +827,7 @@ export async function reconcileMachineChangeTrees(
       machine,
       startedAt: started,
       initialReports,
+      maintenance,
       ports: machineReconcilerPorts({
         rows: leases.map((lease) => lease.row),
         service,
@@ -885,6 +883,7 @@ export function leasedChangeTreeReleaseResult(
     durationMs: 0,
     cwdScanMs: 0,
     outcomes: { keep: 1 },
+    maintenance: [],
     reports: [
       {
         changeId: change.id,

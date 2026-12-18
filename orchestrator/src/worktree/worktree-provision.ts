@@ -10,7 +10,10 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
+import type { StateEnvironment } from '../../../shared/state-directory.ts'
+import { type PrepareRunner, preparePhpDockerCache } from '../recipe/prepare-cache.ts'
 import { validateProvisionGroups } from '../recipe/provision-group-validation.ts'
 import type { ProvisionMetadata } from '../recipe/recipe-schema.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -47,6 +50,27 @@ type InstallProvisionMeasurement = {
   durationMs: number
 }
 export type ProvisionMeasurement = CloneProvisionMeasurement | InstallProvisionMeasurement
+export type PrepareCacheProvision = {
+  env: StateEnvironment
+  project: string
+  platform: NodeJS.Platform
+  arch: string
+  runner?: PrepareRunner
+  recordKey(key: string): void
+}
+
+const prepareCommandRunner: PrepareRunner = (argv, cwd) => {
+  const result = startBoundedSync(argv, {
+    budget: 'release-build',
+    cwd,
+    env: installEnvironment(process.env),
+  })
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  }
+}
 
 const INSTALL_ENVIRONMENT_PREFIXES = ['BOTTEGA_', 'SSH_'] as const
 const INSTALL_ENVIRONMENT_SECRET_MARKERS = [
@@ -141,6 +165,45 @@ export function copyDirectoryArgv(
   return ['cp', '-R', source, target]
 }
 
+function cloneProvisionDirectory(
+  source: string,
+  target: string,
+  path: string,
+  recordProvision?: (measurement: ProvisionMeasurement) => void,
+): CloneProvisionMeasurement['mechanism'] {
+  const started = performance.now()
+  const cloned = cloneDirectory(source, target)
+  if (cloned.status === 'cloned') {
+    recordProvision?.({
+      kind: 'clone',
+      path,
+      mechanism: 'clonefile',
+      durationMs: performance.now() - started,
+    })
+    return 'clonefile'
+  }
+  if (cloned.status === 'failed') {
+    throw new Error(
+      `could not clone provision "${path}" with clonefile: ${cloned.errnoName} (errno ${cloned.errno}) cloning ${source} to ${target}`,
+    )
+  }
+  const copy = Bun.spawnSync(copyDirectoryArgv(process.platform, source, target), {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (copy.exitCode !== 0) {
+    const detail = copy.stderr.toString().trim() || `cp exited ${copy.exitCode}`
+    throw new Error(`could not clone provision "${path}": ${detail}`)
+  }
+  recordProvision?.({
+    kind: 'clone',
+    path,
+    mechanism: 'cp',
+    durationMs: performance.now() - started,
+  })
+  return 'cp'
+}
+
 function placeProvision(
   main: string,
   tree: string,
@@ -178,36 +241,7 @@ function placeProvision(
   if (provision.method === 'install') {
     throw new Error(`install provision "${provision.path}" must be run as a command`)
   }
-  const started = performance.now()
-  const cloned = cloneDirectory(source, target)
-  if (cloned.status === 'cloned') {
-    recordProvision?.({
-      kind: 'clone',
-      path: provision.path,
-      mechanism: 'clonefile',
-      durationMs: performance.now() - started,
-    })
-    return
-  }
-  if (cloned.status === 'failed') {
-    throw new Error(
-      `could not clone provision "${provision.path}" with clonefile: ${cloned.errnoName} (errno ${cloned.errno}) cloning ${source} to ${target}`,
-    )
-  }
-  const copy = Bun.spawnSync(copyDirectoryArgv(process.platform, source, target), {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  if (copy.exitCode !== 0) {
-    const detail = copy.stderr.toString().trim() || `cp exited ${copy.exitCode}`
-    throw new Error(`could not clone provision "${provision.path}": ${detail}`)
-  }
-  recordProvision?.({
-    kind: 'clone',
-    path: provision.path,
-    mechanism: 'cp',
-    durationMs: performance.now() - started,
-  })
+  cloneProvisionDirectory(source, target, provision.path, recordProvision)
 }
 
 function lockfileContent(root: string, lockfile: string): string | null {
@@ -374,6 +408,7 @@ function placeDeferredProvisions(
 ): void {
   const handledGroups = new Set<string>()
   for (const provision of provisions) {
+    if (provision.prepareCache) continue
     if (!provision.lockfile) {
       placeProvision(main, tree, provision, declarationSource, skipped, recordProvision)
       continue
@@ -396,16 +431,57 @@ export function provisionWorktree(
   declarationSource = 'the provision declaration',
   timeoutMs?: number,
   recordProvision?: (measurement: ProvisionMeasurement) => void,
+  prepareCache?: PrepareCacheProvision,
 ): ProvisionSkip[] {
   const skipped: ProvisionSkip[] = []
   const grouped = new Map<string, ProvisionEntry[]>()
   for (const provision of provisions) {
     if (!provision.lockfile) continue
+    if (provision.prepareCache) continue
     const group = grouped.get(provision.lockfile) ?? []
     group.push(provision)
     grouped.set(provision.lockfile, group)
   }
   const decisions = decideProvisionGroups(main, tree, grouped)
+
+  const cached = provisions.filter((entry) => entry.prepareCache === 'php-docker')
+  if (cached.length) {
+    if (!prepareCache) throw new Error('PHP-Docker prepare cache requires project identity')
+    const materializeCache = () => {
+      for (const entry of cached) assertInstallTargetSafe(tree, entry)
+      const prepared = preparePhpDockerCache({
+        ...prepareCache,
+        runner: prepareCache.runner ?? prepareCommandRunner,
+        tree,
+        lockfiles: cached.map((entry) => entry.lockfile!),
+      })
+      const mechanisms = new Set<CloneProvisionMeasurement['mechanism']>()
+      for (const output of prepared.outputs) {
+        const target = join(tree, output)
+        if (targetExists(target)) {
+          skipped.push({ path: output, reason: 'existing target' })
+          continue
+        }
+        if (escapesTree(tree, target)) {
+          throw new Error(
+            `cached prepare target "${output}" resolves outside the tree through a symlinked ancestor; remove the symlink from the branch`,
+          )
+        }
+        mkdirSync(dirname(target), { recursive: true })
+        mechanisms.add(
+          cloneProvisionDirectory(
+            join(prepared.directory, output),
+            target,
+            output,
+            recordProvision,
+          ),
+        )
+      }
+      prepared.complete([...mechanisms].sort().join('+'))
+      prepareCache.recordKey(prepared.key)
+    }
+    materializeCache()
+  }
 
   // Nothing may be linked into the tree while an installer can still run. Check every
   // install target first, then clone all install groups before starting any command.
