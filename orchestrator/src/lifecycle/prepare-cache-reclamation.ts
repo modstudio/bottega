@@ -12,8 +12,7 @@ import { prepareKey, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 
 export type PrepareCacheReclamationReport = {
-  changeId: string
-  changeKey: string
+  project: string
   kind: string
   reason: string
 }
@@ -47,7 +46,7 @@ export function livePrepareKeysFromRows(rows: readonly LivePrepareSnapshotRow[])
   return { keys, error: null }
 }
 
-function livePrepareKeys(): ReturnType<typeof livePrepareKeysFromRows> {
+export function livePrepareKeys(): ReturnType<typeof livePrepareKeysFromRows> {
   const rows = db()
     .query(
       `SELECT p.name project_name,r.recipe_snapshot,r.resource_teardown
@@ -80,16 +79,13 @@ function reclaimProjectPrepareCache(input: {
     input.platform,
     input.arch,
   )
-  const result = withWorktreeCreateLock(project.path, () =>
-    reclaimPrepareCache({
-      directory: prepareCacheDirectory(input.env, project.name),
-      currentKey,
-      liveKeys: input.liveKeys,
-    }),
-  )
+  const result = reclaimPrepareCache({
+    directory: prepareCacheDirectory(input.env, project.name),
+    currentKey,
+    liveKeys: input.liveKeys,
+  })
   return {
-    changeId: `prepare-${project.recordId}`,
-    changeKey: project.name,
+    project: project.name,
     kind: 'prepare-reclaim',
     reason: `removed ${result.removed.length ? result.removed.join(', ') : 'nothing'} in ${result.durationMs.toFixed(1)}ms`,
   }
@@ -102,21 +98,22 @@ function prepareCacheReclamationReports(input: {
   platform: NodeJS.Platform
   arch: string
 }): PrepareCacheReclamationReport[] {
-  const live = livePrepareKeys()
   const reports: PrepareCacheReclamationReport[] = []
   for (const project of input.projects) {
     try {
-      if (live.error) throw new Error(live.error)
-      const report = reclaimProjectPrepareCache({
-        ...input,
-        project,
-        liveKeys: live.keys.get(project.name) ?? new Set(),
+      const report = withWorktreeCreateLock(project.path, () => {
+        const live = livePrepareKeys()
+        if (live.error) throw new Error(live.error)
+        return reclaimProjectPrepareCache({
+          ...input,
+          project,
+          liveKeys: live.keys.get(project.name) ?? new Set(),
+        })
       })
       if (report) reports.push(report)
     } catch (cause) {
       reports.push({
-        changeId: `prepare-${project.recordId}`,
-        changeKey: project.name,
+        project: project.name,
         kind: 'unknown',
         reason: `prepare cache was not reclaimed: ${cause instanceof Error ? cause.message : String(cause)}`,
       })

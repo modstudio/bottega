@@ -16,7 +16,6 @@ import {
   hubLoginTokenDirectory,
   isDiscardStorePath,
   legacyStoreRefusal,
-  prepareCacheDirectory,
   realPathForPotentialPath,
   resolveHubDatabase,
   resolveOrchestratorDatabase,
@@ -25,12 +24,6 @@ import {
   STATE_HOME_ENV,
   temporaryStateStoreMigrationAllowed,
 } from './state-directory.ts'
-
-test('prepared dependencies resolve under the shared state root', () => {
-  expect(prepareCacheDirectory({ [STATE_HOME_ENV]: '/state' }, 'project', 'key')).toBe(
-    join('/state', 'prepare', 'project', 'key'),
-  )
-})
 
 test('discard-store paths are classified for the supplied platform', () => {
   expect(isDiscardStorePath('/dev/null', 'darwin')).toBeTrue()

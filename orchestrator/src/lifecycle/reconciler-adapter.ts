@@ -790,7 +790,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
-  orphanReports.push(...reconcilePrepareCaches())
+  const maintenance = reconcilePrepareCaches()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
@@ -827,6 +827,7 @@ export async function reconcileMachineChangeTrees(
       machine,
       startedAt: started,
       initialReports,
+      maintenance,
       ports: machineReconcilerPorts({
         rows: leases.map((lease) => lease.row),
         service,
@@ -882,6 +883,7 @@ export function leasedChangeTreeReleaseResult(
     durationMs: 0,
     cwdScanMs: 0,
     outcomes: { keep: 1 },
+    maintenance: [],
     reports: [
       {
         changeId: change.id,

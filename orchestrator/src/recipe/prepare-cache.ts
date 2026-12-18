@@ -32,7 +32,7 @@ export function prepareKey(
 ): string {
   const hash = createHash('sha256')
   const add = (label: string, value: string | Uint8Array) => {
-    const bytes = typeof value === 'string' ? Buffer.from(value) : Buffer.from(value)
+    const bytes = Buffer.from(value)
     hash.update(`${label}:${bytes.byteLength}:`)
     hash.update(bytes)
   }

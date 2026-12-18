@@ -459,7 +459,8 @@ export function provisionWorktree(
       for (const output of prepared.outputs) {
         const target = join(tree, output)
         if (targetExists(target)) {
-          throw new Error(`cached prepare target already exists in the tree: ${output}`)
+          skipped.push({ path: output, reason: 'existing target' })
+          continue
         }
         if (escapesTree(tree, target)) {
           throw new Error(

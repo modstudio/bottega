@@ -266,10 +266,15 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
     },
   ]
   provisionWorktree(main, tree, entries, undefined, undefined, undefined, cache)
+  expect(provisionWorktree(main, tree, entries, undefined, undefined, undefined, cache)).toEqual([
+    { path: 'vendor', reason: 'existing target' },
+    { path: 'node_modules', reason: 'existing target' },
+  ])
   provisionWorktree(main, tree2, entries, undefined, undefined, undefined, cache)
   expect(commands).toHaveLength(2)
-  expect(recordedKeys).toHaveLength(2)
+  expect(recordedKeys).toHaveLength(3)
   expect(recordedKeys[1]).toBe(recordedKeys[0])
+  expect(recordedKeys[2]).toBe(recordedKeys[0])
   expect(readFileSync(join(tree, 'vendor', 'dependency'), 'utf8')).toBe('vendor')
   expect(readFileSync(join(tree2, 'node_modules', 'dependency'), 'utf8')).toBe('node_modules')
 })

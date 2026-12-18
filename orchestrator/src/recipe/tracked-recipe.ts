@@ -83,7 +83,7 @@ export { changeTreeTrackedAllocator, trackedAllocator }
 
 type StepRunner = (step: Step, context: StepContext) => StepResult
 
-function provisionTrackedDependencies(
+export function provisionTrackedDependencies(
   input: TrackedCreateInput,
   path: string,
   snapshot: RecipeSnapshot,
