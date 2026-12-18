@@ -310,6 +310,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
   const keepMessages: string[] = []
   const keepRemedies: string[] = []
+  const cleanAttempts: { stage: string; attempt: number; status: string }[] = []
   let observations = 0
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'forced-reclaim-test'
@@ -327,10 +328,20 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     const reclaimTree = { ...tree, path: worktreePath, branch, machine: 'machine' }
     const service = {
       claims: async () => [],
-      attempts: async () => [],
-      writeAttempt: async (_changeId: string, attempt: { error?: string; remedy?: string }) => {
+      attempts: async () => cleanAttempts,
+      writeAttempt: async (
+        _changeId: string,
+        attempt: {
+          stage: string
+          attempt: number
+          status: string
+          error?: string
+          remedy?: string
+        },
+      ) => {
         keepMessages.push(attempt.error ?? '')
         keepRemedies.push(attempt.remedy ?? '')
+        cleanAttempts.push(attempt)
         return true
       },
       writeResourceObservation: async () => {
@@ -375,11 +386,10 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     ])
     expect(existsSync(worktreePath)).toBeFalse()
 
-    const writesAfterRelease = { attempts: keepMessages.length, observations }
-    await executeForcedReclaim({
+    const secondMessage = await executeForcedReclaim({
       row: {
         change,
-        tree: { ...reclaimTree, observed: 'absent' },
+        tree: reclaimTree,
         projectName,
         projectPath: repository,
         landingBranch: 'main',
@@ -389,7 +399,9 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
     })
-    expect({ attempts: keepMessages.length, observations }).toEqual(writesAfterRelease)
+    expect(secondMessage).toBe(message)
+    expect(keepMessages).toHaveLength(1)
+    expect(observations).toBe(2)
     expect(
       db()
         .query<{ count: number }, [string, string]>(

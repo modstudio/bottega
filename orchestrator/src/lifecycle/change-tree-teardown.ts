@@ -236,7 +236,7 @@ export async function teardownChangeTree(input: {
     }
   }
   if (!branch.retained) await input.ports.deleteBranch()
-  if (branch.message) await input.ports.recordKeep(branch.message)
   await input.ports.observeAbsent()
+  if (branch.message) await input.ports.recordKeep(branch.message)
   return branch.message ? { kind: 'released', message: branch.message } : { kind: 'released' }
 }

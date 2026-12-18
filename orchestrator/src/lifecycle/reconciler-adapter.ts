@@ -546,13 +546,21 @@ async function recordTeardownKeep(input: {
     { changeId: input.row.change.id },
     input.row.destination,
   )
+  const attempt = keepAttemptNumber(input.row.change.attempt, attempts)
+  if (
+    attempts.some(
+      (existing) =>
+        existing.stage === 'clean' && existing.attempt === attempt && existing.status === 'waiting',
+    )
+  )
+    return
   const written = await input.service.writeAttempt(
     input.row.change.id,
     {
       session: input.ownerSession,
       epoch: input.row.change.epoch,
       stage: 'clean',
-      attempt: keepAttemptNumber(input.row.change.attempt, attempts),
+      attempt,
       status: 'waiting',
       error: input.message,
       remedy: input.message.startsWith('kept branch ')

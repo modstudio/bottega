@@ -261,8 +261,8 @@ test('teardown archives unique commits, removes the tree, and keeps its branch v
     'recheck',
     'unlock',
     'remove',
-    'record-keep',
     'absent',
+    'record-keep',
   ])
   expect(result).toEqual({
     kind: 'released',
@@ -272,6 +272,26 @@ test('teardown archives unique commits, removes the tree, and keeps its branch v
   expect(keepMessages).toEqual([
     'kept branch DEV-2928-work with 2 unlanded commits; archived at refs/orch/archive/branch-disposal/archive',
   ])
+})
+
+test('a retained branch is observed absent before a failing keep write', async () => {
+  const events: string[] = []
+  await expect(
+    teardownChangeTree({
+      decision: { kind: 'archive-then-release' },
+      ports: ports(events, {
+        refreshDecision: async () => ({
+          decision: { kind: 'archive-then-release' },
+          observation: observation({ landed: false, unpushed: 2 }),
+        }),
+        recordKeep: async () => {
+          events.push('record-keep')
+          throw new Error('keep write failed')
+        },
+      }),
+    }),
+  ).rejects.toThrow('keep write failed')
+  expect(events).toEqual(['children', 'archive', 'unlock', 'remove', 'absent', 'record-keep'])
 })
 
 test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be recreated', async () => {
@@ -313,7 +333,7 @@ test('a clean commit discovered by the before-unlock refresh is archived before 
     'archive',
     'unlock',
     'remove',
-    'record-keep',
     'absent',
+    'record-keep',
   ])
 })
