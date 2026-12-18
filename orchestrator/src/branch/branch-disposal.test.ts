@@ -42,6 +42,27 @@ test('change release archives through the migrated branch-disposal store', () =>
     expect(
       db().query('SELECT reason FROM branch_disposal WHERE record_id=?').get(result.recordId),
     ).toEqual({ reason: 'change-release' })
+    const reused = archiveBranchDisposal({
+      projectName: project,
+      branch: 'main',
+      tip,
+      taskKey: 'DEV-2909',
+      reason: 'change-release',
+      note: 'change tree release again',
+    })
+    expect(reused.archiveRef).toBe(result.archiveRef)
+    expect(db().query('SELECT count(*) count FROM branch_disposal').get()).toEqual({ count: 1 })
+    git(repository, 'update-ref', '-d', result.archiveRef)
+    const restored = archiveBranchDisposal({
+      projectName: project,
+      branch: 'main',
+      tip,
+      taskKey: 'DEV-2909',
+      reason: 'change-release',
+      note: 'change tree release after ref loss',
+    })
+    expect(restored.archiveRef).toBe(result.archiveRef)
+    expect(git(repository, 'rev-parse', restored.archiveRef)).toBe(tip)
   } finally {
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession

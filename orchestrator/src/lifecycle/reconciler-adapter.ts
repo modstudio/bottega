@@ -372,6 +372,46 @@ export async function projectChangeRows(input: {
   return rows
 }
 
+export function lockedChangeIds(projectPath: string): string[] {
+  const ids = new Set<string>()
+  for (const found of observedChangeWorktrees(worktreeListPorcelainZ(projectPath))) {
+    const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
+    if (owner) ids.add(owner.changeId)
+  }
+  return [...ids]
+}
+
+export async function lockedProjectChangeRows(input: {
+  project: Project
+  changeIds: readonly string[]
+  selector: string | undefined
+  machine?: string
+  selectedOnly: boolean
+  service: LifecycleService
+  destination: Destination
+}): Promise<Row[]> {
+  const rows: Row[] = []
+  for (const changeId of input.changeIds) {
+    const change = await input.service.get(changeId, input.destination)
+    if (!matchesChangeSelector(change, input.selector)) continue
+    const resources = await input.service.resources({ changeId }, input.destination)
+    const tree = resources.find((item) => item.kind === 'tree')
+    if (!tree) continue
+    if (input.selectedOnly && !selectedChangeTreeRow({ change, tree, machine: input.machine! }))
+      continue
+    rows.push({
+      change,
+      tree,
+      projectName: input.project.name,
+      projectPath: input.project.path,
+      landingBranch: input.project.settings.trunk ?? 'main',
+      destination: input.destination,
+      children: resources.filter((item) => item.parentId === tree.id),
+    })
+  }
+  return rows
+}
+
 async function changeRows(input: {
   selector?: string
   machine?: string
@@ -381,7 +421,9 @@ async function changeRows(input: {
   const service = lifecycleService(client)
   const rows: Row[] = []
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
+    const throughChange = project.settings.worktree?.create_through_change
+    const changeIds = throughChange ? [] : lockedChangeIds(project.path)
+    if (!throughChange && changeIds.length === 0) continue
     const destination = {
       destinationSpaceId: await requireProjectRecordDestination(
         project.name,
@@ -390,14 +432,24 @@ async function changeRows(input: {
       ),
     }
     rows.push(
-      ...(await projectChangeRows({
-        project,
-        selector: input.selector,
-        machine: input.machine,
-        selectedOnly: input.selectedOnly ?? false,
-        service,
-        destination,
-      })),
+      ...(throughChange
+        ? await projectChangeRows({
+            project,
+            selector: input.selector,
+            machine: input.machine,
+            selectedOnly: input.selectedOnly ?? false,
+            service,
+            destination,
+          })
+        : await lockedProjectChangeRows({
+            project,
+            changeIds,
+            selector: input.selector,
+            machine: input.machine,
+            selectedOnly: input.selectedOnly ?? false,
+            service,
+            destination,
+          })),
     )
   }
   return rows

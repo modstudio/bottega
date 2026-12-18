@@ -12,6 +12,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  git as fixtureGit,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import {
   missingCommitFixture,
   missingCommitOutsideHeadFixture,
@@ -32,11 +38,43 @@ import {
   removeBranch,
   removeFor,
   removeReadOnlyDirectory,
+  removeWorktree,
   teardownChangeTreeChildren,
 } from './worktree-remove.ts'
 
 const directories: string[] = []
 const originalPath = process.env.PATH
+
+test('legacy removal leaves a bottega-locked change tree and names reclaim', () => {
+  const repository = gitRepository('locked-change-removal')
+  const worktreePath = `${repository}-tree`
+  const changeId = '01990000-0000-7000-8000-000000002928'
+  try {
+    fixtureGit(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
+    fixtureGit(
+      repository,
+      'worktree',
+      'lock',
+      '--reason',
+      `${PLATFORM_SLUG} ${changeId} e2`,
+      worktreePath,
+    )
+    const result = removeWorktree(
+      { path: worktreePath, repoRoot: repository, branch: '', base: 'HEAD' },
+      true,
+      null,
+    )
+    expect(result).toEqual({
+      removed: false,
+      detail: `${worktreePath} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
+    })
+    expect(existsSync(worktreePath)).toBeTrue()
+  } finally {
+    fixtureGit(repository, 'worktree', 'unlock', worktreePath)
+    removeGitRepository(worktreePath)
+    removeGitRepository(repository)
+  }
+})
 
 test('observed changes do not fall back when a resolvable trunk has an unknowable fork point', () => {
   const fixture = missingCommitFixture('worktree-remove-lineage-')

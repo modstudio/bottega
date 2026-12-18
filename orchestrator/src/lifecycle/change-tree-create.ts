@@ -11,6 +11,7 @@ import type {
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { latestAttemptByStage } from './lifecycle-next.ts'
+import { writePresentResourceIntent } from './change-tree-resource-intent.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
@@ -66,14 +67,24 @@ export async function createChangeTree(input: {
   const prior = latestAttemptByStage(await ports.readAttempts()).get('provision')
   const attempt = (prior?.attempt ?? 0) + 1
   await ports.writeAttempt({ stage: 'provision', attempt, status: 'running' })
-  const resource = await ports.recordIntent({
-    ...writeIdentity,
-    kind: 'tree',
-    path: identity.path,
-    branch: identity.branch,
-    desired: 'present',
-    observed: 'unknown',
-  })
+  const resource = await writePresentResourceIntent(
+    () =>
+      ports.recordIntent({
+        ...writeIdentity,
+        kind: 'tree',
+        path: identity.path,
+        branch: identity.branch,
+        desired: 'present',
+        observed: 'unknown',
+      }),
+    (existing) =>
+      ports.recordObservation({
+        id: existing.id,
+        ...writeIdentity,
+        desired: 'present',
+        observed: existing.observed,
+      }),
+  )
   let treeCreated = false
   try {
     const resolved = await ports.resolveBase()

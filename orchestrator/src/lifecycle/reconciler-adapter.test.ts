@@ -23,6 +23,8 @@ import {
   guardedPlainRemoval,
   keepAttemptNumber,
   leasedChangeTreeReleaseResult,
+  lockedChangeIds,
+  lockedProjectChangeRows,
   matchesChangeSelector,
   projectChangeRows,
   reclaimChangeTreeRefusal,
@@ -205,6 +207,42 @@ test('one selector matcher accepts a change id or task key', () => {
   expect(matchesChangeSelector(change, change.id)).toBeTrue()
   expect(matchesChangeSelector(change, change.taskKey)).toBeTrue()
   expect(matchesChangeSelector(change, 'DEV-other')).toBeFalse()
+})
+
+test('a switched-off project reads only changes named by local bottega worktree locks', async () => {
+  const repository = gitRepository('locked-change-row')
+  const worktreePath = `${repository}-tree`
+  try {
+    git(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
+    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${change.id} e2`, worktreePath)
+    const ids = lockedChangeIds(repository)
+    const calls: string[] = []
+    const service = {
+      get: async (id: string) => {
+        calls.push(`get:${id}`)
+        return change
+      },
+      resources: async () => {
+        calls.push('resources')
+        return [{ ...tree, path: worktreePath }]
+      },
+    } as unknown as LifecycleService
+    const rows = await lockedProjectChangeRows({
+      project: { name: 'off', path: repository, recordId: 'project', settings: {} } as never,
+      changeIds: ids,
+      selector: change.taskKey,
+      machine: 'machine',
+      selectedOnly: true,
+      service,
+      destination: { destinationSpaceId: 'space' },
+    })
+    expect(ids).toEqual([change.id])
+    expect(calls).toEqual([`get:${change.id}`, 'resources'])
+    expect(rows[0]?.tree.path).toBe(worktreePath)
+  } finally {
+    removeGitRepository(worktreePath)
+    removeGitRepository(repository)
+  }
 })
 
 test('the pass skips another live lease and reuses this session lease without bumping its epoch', () => {

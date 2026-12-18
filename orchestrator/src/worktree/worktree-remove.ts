@@ -19,6 +19,7 @@ import {
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
 import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
+import { parseChangeTreeLockReason } from '../lifecycle/tree-identity.ts'
 import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
@@ -770,6 +771,18 @@ export function removeWorktree(
       }
     )
   }
+  const changeOwner = gitRaw(['worktree', 'list', '--porcelain', '-z'], w.repoRoot)
+    .replaceAll('\0', '\n')
+    .split('\n\n')
+    .find((entry) => entry.split('\n').includes(`worktree ${w.path}`))
+    ?.split('\n')
+    .find((line) => line.startsWith('locked '))
+  const changeId = parseChangeTreeLockReason(changeOwner?.slice('locked '.length) ?? null)?.changeId
+  if (changeId)
+    return {
+      removed: false,
+      detail: `${w.path} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
+    }
   const cwdRefusal = removalWorkingDirectoryRefusal(w.path, w.repoRoot)
   if (cwdRefusal) return { removed: false, detail: cwdRefusal }
   // REPORTED, not swallowed. This function's own comment says a removal that
