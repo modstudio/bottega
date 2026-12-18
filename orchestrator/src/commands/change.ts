@@ -150,7 +150,7 @@ export function registerTreeReclaimCommand(tree: Command): void {
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nUse this only when \`${PLATFORM_SLUG} change reconcile\` keeps a change tree for unique work you have decided to give up, or when a plain removal keeps failing. It archives an unlanded branch first, so its commits stay reachable from the archive ref, then removes the tree by force and finishes the teardown. It refuses a tree owned by another machine (run it on that machine) and a tree with a live claim (wait for the named holder to exit).\n\nExample:\n  ${PLATFORM_SLUG} tree reclaim DEV-2909`,
+      `\nUse this only when \`${PLATFORM_SLUG} change reconcile\` keeps a change tree for unique work you have decided to give up, or when a plain removal keeps failing. It removes the tree by force and finishes the teardown. A branch with unlanded commits is archived and kept, never deleted, and the command prints the kept branch, its unlanded commit count and the archive ref. It refuses a tree owned by another machine (run it on that machine) and a tree with a live claim (wait for the named holder to exit).\n\nExample:\n  ${PLATFORM_SLUG} tree reclaim DEV-2909`,
     )
     .action(async (change) => {
       const message = await (
