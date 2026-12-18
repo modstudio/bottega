@@ -318,6 +318,7 @@ export const boardModules: BoardModule[] = [
   module('orchestrator/src/board/board-canary.ts', [
     '../../../shared/brand.ts',
     '../project/projects.ts',
+    './board-mode.ts',
     './board-operations.ts',
     './board-reach-canary.ts',
   ]),

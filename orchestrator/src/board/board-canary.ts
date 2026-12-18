@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { projectByName } from '../project/projects.ts'
+import { boardMode } from './board-mode.ts'
 import { boardPost } from './board-operations.ts'
 import { BOARD_CANARY_TOPIC } from './board-reach-canary.ts'
 
@@ -14,6 +15,10 @@ const CANARY_BODY =
 
 /** Posts a canary as the platform project to every architect; board reach reports who acknowledged it. */
 export async function postBoardCanary(context: Parameters<typeof boardPost>[1] = {}) {
+  if (boardMode('shared', context.env ?? process.env) === 'local')
+    throw new Error(
+      `the board is local to this machine, so a canary would reach no other machine; adopt the hosted board with \`${PLATFORM_SLUG} board adopt\` and retry`,
+    )
   const platform = projectByName(PLATFORM_SLUG)
   if (!platform)
     throw new Error(

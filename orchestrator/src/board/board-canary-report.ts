@@ -23,7 +23,7 @@ import {
   summarizeCanaryTargets,
 } from './board-reach-canary.ts'
 import { latestBoardRelayAttemptStatus } from './board-relay-attempt-store.ts'
-import { claudeSessionsDirectory } from './board-relay-claude-socket.ts'
+import { claudeSessionsDirectory, registryEntry } from './board-relay-claude-socket.ts'
 import { readBoardWatchRecord } from './board-watch-record.ts'
 
 /** The report lists this many of the newest canaries; older ones stay in the cache until they expire. */
@@ -55,11 +55,9 @@ function localSessions(input: CanaryInput): LocalSession[] {
   const facts = input.facts ?? { pidAlive, socketExists: existsSync }
   const states = new Map(
     registry.flatMap((value) => {
-      const row = value as { sessionId?: unknown; status?: unknown } | null
-      return typeof row?.sessionId === 'string'
-        ? [[row.sessionId, row.status === 'busy' || row.status === 'idle' ? row.status : null]]
-        : []
-    }) as Array<[string, 'busy' | 'idle' | null]>,
+      const entry = registryEntry(value)
+      return entry ? [[entry.sessionId, entry.status] as const] : []
+    }),
   )
   return livePresenceSessions(registry, facts).map((session) => ({
     ...session,
@@ -85,7 +83,8 @@ function localTarget(
 ): BoardCanaryTarget {
   const acknowledgedAt =
     receipt?.acknowledgedAt ?? cachedAcknowledgement(input.database, message.id, session.sessionId)
-  const pull = readBoardWatchRecord(input.database).record
+  const watch = readBoardWatchRecord(input.database)
+  const pull = watch.record
   return {
     session: session.sessionId,
     machine: receipt?.readerMachine ?? null,
@@ -106,6 +105,7 @@ function localTarget(
       registryState: session.state,
       relayEnabled: readMachineValue('board.relay', input.env) === 'on',
       relayStatus: latestBoardRelayAttemptStatus(session.sessionId, message.id, input.database),
+      watcherReadable: watch.error === null,
       lastPullAgeSeconds: pull ? Math.max(0, input.clock - Date.parse(pull.pullAt)) / 1_000 : null,
     }),
   }
@@ -125,6 +125,7 @@ function remoteTarget(receipt: HostedBoardReachReceipt): BoardCanaryTarget {
       relayEnabled: false,
       relayStatus: null,
       lastPullAgeSeconds: null,
+      watcherReadable: true,
     }),
   }
 }

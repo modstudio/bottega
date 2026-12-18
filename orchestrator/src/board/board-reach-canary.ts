@@ -40,6 +40,8 @@ export type BoardCanaryFacts = {
   relayStatus: BoardRelayDeliveryStatus | null
   /** Seconds since the watcher's last pull; null when it never pulled. */
   lastPullAgeSeconds: number | null
+  /** False when the watcher's pull record exists but cannot be read, so its age is not known. */
+  watcherReadable: boolean
 }
 
 export type BoardCanaryOutcome =
@@ -55,6 +57,7 @@ export function classifyCanaryTarget(facts: BoardCanaryFacts): BoardCanaryOutcom
   if (!facts.local) return { reached: false, cause: 'unknown' }
   if (!facts.relayEnabled) return { reached: false, cause: 'relay-off' }
   if (facts.relayStatus === 'held') return { reached: false, cause: 'held-by-receiver' }
+  if (!facts.watcherReadable) return { reached: false, cause: 'unknown' }
   if (
     facts.lastPullAgeSeconds === null ||
     facts.lastPullAgeSeconds > BOARD_CANARY_WATCHER_STALE_SECONDS

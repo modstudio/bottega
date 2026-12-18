@@ -1,5 +1,9 @@
 import { beforeEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   addProject,
@@ -10,9 +14,11 @@ import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_CANARY_EXPIRY_MS, postBoardCanary } from './board-canary.ts'
+import { queueHostedBoardAcknowledgement } from './board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
 import { boardReachReport, renderBoardReach } from './board-reach.ts'
+import { recordBoardRelayAttempt } from './board-relay-attempt-store.ts'
 import { postNotice } from './board-service.ts'
 
 const clock = Date.parse('2026-12-18T12:00:00.000Z')
@@ -255,4 +261,142 @@ test('reach reports canary targets apart from real traffic', async () => {
   const text = renderBoardReach(report)
   expect(text).toContain('remote-acked (remote-machine): reached in 20 s')
   expect(text).toContain('absent-local: not reached, no-presence-row')
+})
+
+const registryRow = (sessionId: string, startedAt: number, status = 'busy') => ({
+  sessionId,
+  messagingSocketPath: '/tmp/none.sock',
+  pid: 1,
+  procStart: '1',
+  kind: 'interactive',
+  cwd: '/tmp',
+  startedAt,
+  status,
+})
+
+async function canaryTargets(
+  canary: HostedBoardMessage,
+  registry: unknown[],
+  env: Record<string, string | undefined> = hostedEnv,
+  receipts: Array<{ session: string; author?: boolean }> = [],
+) {
+  const report = await boardReachReport(1, clock + 600_000, db(), {
+    env,
+    refresh: async () => ({ status: 'success', applied: 0 }),
+    canarySessions: {
+      registry,
+      facts: { pidAlive: () => true, socketExists: () => true },
+    },
+    client: {
+      listBoardReach: async () => ({
+        items: receipts.map((r, index) => ({
+          id: `r${index}`,
+          messageId: canary.id,
+          kind: 'notice',
+          purpose: 'request' as const,
+          authorSession: 'poster',
+          readerSession: r.session,
+          readerMachine: 'remote-machine',
+          postedAt: new Date(clock).toISOString(),
+          sessionStartedAt: new Date(clock - 3_600_000).toISOString(),
+          deliveredAt: new Date(clock + 1_000).toISOString(),
+          acknowledgedAt: null,
+        })),
+        nextCursor: null,
+      }),
+    },
+  })
+  return report.canary?.canaries[0]?.targets ?? []
+}
+
+test('a local session whose cached receipt is acknowledged is reached in the measured seconds', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  presence('acked-local')
+  queueHostedBoardAcknowledgement(
+    canary.id,
+    'acked-local',
+    true,
+    new Date(clock + 30_000).toISOString(),
+    db(),
+  )
+  const targets = await canaryTargets(canary, [registryRow('acked-local', clock - 3_600_000)])
+  expect(targets.find((t) => t.session === 'acked-local')?.outcome).toEqual({
+    reached: true,
+    seconds: 30,
+  })
+})
+
+test('the newest relay attempt for a reader and message decides held-by-receiver', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  presence('held-local')
+  const config = mkdtempSync(join(tmpdir(), 'canary-config-'))
+  try {
+    writeFileSync(join(config, 'machine.toml'), '[board]\nrelay = "on"\n')
+    const attempt = (emissionId: string, status: 'delivered' | 'held', at: number) =>
+      recordBoardRelayAttempt(
+        {
+          emissionId,
+          readerSession: 'held-local',
+          messageIds: [canary.id],
+          status,
+          recordedAt: new Date(at).toISOString(),
+        },
+        db(),
+      )
+    attempt('older', 'delivered', clock + 1_000)
+    attempt('newer', 'held', clock + 2_000)
+    const env = { ...hostedEnv, [CONFIG_HOME_ENV]: config }
+    const targets = await canaryTargets(canary, [registryRow('held-local', clock - 3_600_000)], env)
+    expect(targets.find((t) => t.session === 'held-local')?.outcome).toEqual({
+      reached: false,
+      cause: 'held-by-receiver',
+    })
+  } finally {
+    rmSync(config, { recursive: true, force: true })
+  }
+})
+
+test('a session that started after the posting and the author session are not targets', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  for (const session of ['poster', 'late-local', 'early-local']) presence(session)
+  const targets = await canaryTargets(
+    canary,
+    [
+      registryRow('poster', clock - 3_600_000),
+      registryRow('late-local', clock + 60_000),
+      registryRow('early-local', clock - 3_600_000),
+    ],
+    hostedEnv,
+    [{ session: 'poster' }],
+  )
+  expect(targets.map((t) => t.session)).toEqual(['early-local'])
+})
+
+test('an unreadable watcher record leaves a silent local session unknown rather than no-watcher', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  presence('watch-local')
+  const config = mkdtempSync(join(tmpdir(), 'canary-config-'))
+  try {
+    writeFileSync(join(config, 'machine.toml'), '[board]\nrelay = "on"\n')
+    const env = { ...hostedEnv, [CONFIG_HOME_ENV]: config }
+    const session = [registryRow('watch-local', clock - 3_600_000)]
+    const outcome = async () =>
+      (await canaryTargets(canary, session, env)).find((t) => t.session === 'watch-local')?.outcome
+    expect(await outcome()).toEqual({ reached: false, cause: 'no-watcher' })
+    db()
+      .query('INSERT OR REPLACE INTO schema_meta(key,value) VALUES (?,?)')
+      .run('board_watch_last_pull', '{not json')
+    expect(await outcome()).toEqual({ reached: false, cause: 'unknown' })
+  } finally {
+    rmSync(config, { recursive: true, force: true })
+  }
+})
+
+test('posting a canary on a local board is refused with the adoption command', async () => {
+  db().query('DELETE FROM schema_meta WHERE key=?').run(BOARD_HOSTED_ADOPTED_KEY)
+  await expect(postBoardCanary({ env: localEnv, clock })).rejects.toThrow(/board adopt/)
 })

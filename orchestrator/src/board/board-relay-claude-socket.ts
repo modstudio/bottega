@@ -15,6 +15,8 @@ export type RegistryEntry = {
   messagingSocketPath: string
   pid: number
   procStart: string
+  /** The session's busy or idle state; null when the entry does not say. */
+  status: 'busy' | 'idle' | null
 }
 
 type ClaudeRelayDependencies = {
@@ -49,13 +51,16 @@ export function readJson(path: string): unknown {
 
 export function registryEntry(value: unknown): RegistryEntry | null {
   if (!value || typeof value !== 'object') return null
-  const row = value as Partial<RegistryEntry>
+  const row = value as Partial<Omit<RegistryEntry, 'status'>> & { status?: unknown }
   return typeof row.sessionId === 'string' &&
     typeof row.messagingSocketPath === 'string' &&
     typeof row.pid === 'number' &&
     Number.isSafeInteger(row.pid) &&
     typeof row.procStart === 'string'
-    ? (row as RegistryEntry)
+    ? ({
+        ...row,
+        status: row.status === 'busy' || row.status === 'idle' ? row.status : null,
+      } as RegistryEntry)
     : null
 }
 

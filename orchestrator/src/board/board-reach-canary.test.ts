@@ -14,6 +14,7 @@ const quiet: BoardCanaryFacts = {
   relayEnabled: true,
   relayStatus: 'delivered',
   lastPullAgeSeconds: 10,
+  watcherReadable: true,
 }
 const cause = (facts: Partial<BoardCanaryFacts>) => classifyCanaryTarget({ ...quiet, ...facts })
 

@@ -14,6 +14,7 @@ import {
   cachedMessageAddressed,
   cachedRows,
   claimCachedHostedForPush,
+  queueHostedBoardAcknowledgement,
   refreshHostedBoard,
   syncCachedHostedReceipt,
 } from './board-hosted-cache.ts'
@@ -777,6 +778,7 @@ function stampCanaryAcknowledgements(
   database: Database,
   session: string,
   canary: CanaryAcknowledgements,
+  hosted: Array<{ id: string; posting: boolean }>,
   at: string,
 ): void {
   try {
@@ -785,11 +787,16 @@ function stampCanaryAcknowledgements(
        WHERE message_record_id=? AND reader_session=?`,
     )
     for (const id of canary.local) local.run(at, id, session)
-    const hosted = database.query(
-      `UPDATE hosted_board_receipt_cache SET acknowledged_at=COALESCE(acknowledged_at,?),pending_sync=1
-       WHERE message_id=? AND reader_session=?`,
-    )
-    for (const id of canary.hosted) hosted.run(at, id, session)
+    for (const id of canary.hosted)
+      try {
+        queueHostedBoardAcknowledgement(
+          id,
+          session,
+          hosted.find((row) => row.id === id)?.posting ?? false,
+          at,
+          database,
+        )
+      } catch {}
   } catch {}
 }
 
@@ -873,7 +880,7 @@ export async function markBoardDeliveryDelivered(input: {
     )
     for (const row of hosted)
       hostedStamp.run(newRecordId(), row.id, input.session, row.posting ? 1 : 0, deliveredAt)
-    stampCanaryAcknowledgements(database, input.session, canary, deliveredAt)
+    stampCanaryAcknowledgements(database, input.session, canary, hosted, deliveredAt)
     for (const row of prepared) {
       try {
         recordBoardReach(row, database)
