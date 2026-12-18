@@ -269,13 +269,6 @@ export type RecipeInput = z.infer<typeof recipeShape>
 export type CommandArgument = z.infer<typeof worktreeCreateArgSchema>
 export type PhasedCommand = z.infer<typeof commandSchema>
 export type PhasedStep = z.infer<typeof stepSchema>
-export type PhaseService = {
-  name: string
-  run: PhasedCommand
-  ports?: string[]
-  ready: { tcp: string } | { exec: PhasedCommand }
-  readyTimeoutSeconds?: number
-}
 export type RecipePhase = 'prepare' | 'provision' | 'teardown'
 export type ProvisionMetadata = {
   backend?: string
@@ -821,6 +814,7 @@ const phaseServiceSchema = strictObject({
   ready: readinessSchema,
   readyTimeoutSeconds: z.number().int().positive().optional(),
 })
+export type PhaseService = z.infer<typeof phaseServiceSchema>
 
 const phaseStartSchema = strictObject({ services: z.array(phaseServiceSchema) })
 const phaseTeardownSchema = strictObject({ steps: z.array(stepSchema) })

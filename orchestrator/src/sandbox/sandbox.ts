@@ -412,7 +412,7 @@ export function writerProfile(input: {
   worktree: string
   runtimeDir: string
   scratchDir: string
-  askAddress: string
+  askAddress?: string
   relayAddress?: string
   project: Project
   registeredProjects: readonly Project[]
@@ -443,7 +443,7 @@ export function writerProfile(input: {
       ...profile.network,
       allowedDomains: [
         ...profile.network.allowedDomains.filter((entry) => !broadLoopback.has(entry)),
-        input.askAddress,
+        ...(input.askAddress ? [input.askAddress] : []),
         ...(input.relayAddress ? [input.relayAddress] : []),
         ...gateAddresses,
         ...(input.serviceAddresses ?? []),
@@ -454,6 +454,26 @@ export function writerProfile(input: {
       ...profile.filesystem,
       allowWrite,
       denyWrite: [...profile.filesystem.denyWrite, ...writingAcpDenyWrite(worktree)],
+    },
+  }
+}
+
+/** Writer-style confinement for a service launched on behalf of one tree. */
+export function treeServiceProfile(
+  input: Omit<Parameters<typeof writerProfile>[0], 'askAddress'> & { logDirectory: string },
+): SandboxRuntimeConfig {
+  const profile = writerProfile(input)
+  return {
+    ...profile,
+    network: {
+      ...profile.network,
+      // SRT has no per-port bind policy. The architect ruled that this service-only
+      // profile may bind loopback-wide; the worker's own writer profile stays false.
+      allowLocalBinding: true,
+    },
+    filesystem: {
+      ...profile.filesystem,
+      allowWrite: [...profile.filesystem.allowWrite, resolve(input.logDirectory)],
     },
   }
 }

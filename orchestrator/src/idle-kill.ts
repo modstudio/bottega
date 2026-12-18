@@ -167,9 +167,10 @@ function signalTree(
   deps: TerminateDeps,
   samples: ProcessSample[],
   skipRoot = false,
+  recordedPgid?: number,
 ): number | null {
   const self = samples.find((row) => row.pid === pid)
-  const pgid = self?.pgid ?? null
+  const pgid = self?.pgid ?? recordedPgid ?? null
   const selfPgid = deps.selfPgid()
   // Signal the process group, not the child. The named #1 cause of lost work
   // is signaling only the direct child when it is a shell or wrapper that
@@ -271,6 +272,7 @@ export async function terminateProcessGroup(
     killConfirmMs?: number
     deps?: Partial<TerminateDeps>
     direct?: { kill(signal?: NodeJS.Signals | number): boolean | void }
+    recordedPgid?: number
   } = {},
 ): Promise<TerminateResult> {
   if (pid <= 0 || pid === process.pid) {
@@ -287,14 +289,21 @@ export async function terminateProcessGroup(
   const killConfirmMs = opts.killConfirmMs ?? DEFAULT_IDLE_KILL_CONFIRM_MS
   const tracked = new Set<number>([pid])
   const first = deps.sample()
-  const vendorPgid = first.find((row) => row.pid === pid)?.pgid ?? null
+  const vendorPgid = first.find((row) => row.pid === pid)?.pgid ?? opts.recordedPgid ?? null
   const selfPgid = deps.selfPgid()
   // The caller's own process group is never a vendor tree. Refuse it before
   // group membership enters survivor tracking, which can signal tracked pids
   // directly even when signalTree correctly declines kill(-pgid).
   const trackedPgid = vendorPgid !== null && vendorPgid === selfPgid ? null : vendorPgid
   rememberTree(pid, tracked, first, trackedPgid)
-  const groupPgid = signalTree(pid, 'SIGTERM', deps, first, Boolean(opts.direct))
+  const groupPgid = signalTree(
+    pid,
+    'SIGTERM',
+    deps,
+    first,
+    Boolean(opts.direct),
+    opts.recordedPgid,
+  )
   opts.direct?.kill('SIGTERM') // execa owns the direct child's escalation.
   const pgid = groupPgid ?? trackedPgid
   if (await waitUntilDead(pid, tracked, graceMs, deps, pgid)) {
@@ -311,7 +320,7 @@ export async function terminateProcessGroup(
   // reparented once the wrapper died.
   const beforeKill = deps.sample()
   rememberTree(pid, tracked, beforeKill, pgid)
-  signalTree(pid, 'SIGKILL', deps, beforeKill, Boolean(opts.direct))
+  signalTree(pid, 'SIGKILL', deps, beforeKill, Boolean(opts.direct), opts.recordedPgid)
   signalSurvivors(tracked, 'SIGKILL', deps, opts.direct ? pid : undefined)
   if (await waitUntilDead(pid, tracked, killConfirmMs, deps, pgid)) {
     return {

@@ -136,10 +136,7 @@ function boundedTimeout(): number {
 }
 
 function registerTreeServiceTool(input: Parameters<typeof registerRunCheckTool>[0]): void {
-  const runJob = db()
-    .query<{ job: string }, [string]>('SELECT job FROM run WHERE record_id=?')
-    .get(input.runId)
-  if (!runJob || JOBS[runJob.job]?.needs.writesRepo !== true) return
+  if (!treeServiceToolAvailable(input.runId, input.token)) return
   input.registerTool(
     'start_tree_services',
     {
@@ -274,6 +271,9 @@ function checkToolAvailable(runId: string, token: string): boolean {
   return checkEligibility(runId, token).eligible
 }
 function focusedTestToolAvailable(runId: string, token: string): boolean {
+  return Boolean(authenticatedJobNeeds(runId, token)?.writesRepo)
+}
+export function treeServiceToolAvailable(runId: string, token: string): boolean {
   return Boolean(authenticatedJobNeeds(runId, token)?.writesRepo)
 }
 function gateResultToolAvailable(runId: string, token: string): boolean {

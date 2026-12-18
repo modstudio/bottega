@@ -10,6 +10,15 @@ import {
   treeServiceLeaseHeldError,
 } from './tree-services.ts'
 
+const confinement = { profile: {} as never, temporaryDirectory: '/tmp/tree-service-test' }
+const terminated = {
+  exited: true,
+  unkillable: false,
+  reason: null,
+  pgid: 42,
+  pids: [42],
+}
+
 describe('tree service decisions', () => {
   test.each([
     [{ ready: true, alive: true, nowMs: 0, deadlineMs: 1 }, 'ready'],
@@ -24,6 +33,7 @@ describe('tree service decisions', () => {
     [{ alive: false, recordedStartTime: 'one', observedStartTime: null }, 'absent'],
     [{ alive: true, recordedStartTime: 'one', observedStartTime: 'one' }, 'stop'],
     [{ alive: true, recordedStartTime: 'one', observedStartTime: 'two' }, 'reused'],
+    [{ alive: true, recordedStartTime: 'one', observedStartTime: null }, 'unknown'],
   ] as const)('classifies process identity %#', (input, expected) => {
     expect(serviceStopIdentityDecision(input)).toBe(expected)
   })
@@ -49,6 +59,7 @@ test('a reused service pid is never signaled', async () => {
   expect(
     await stopRecordedTreeService(child, {
       alive: () => true,
+      groupAlive: () => false,
       startTime: () => 'another birth',
       terminate: async () => {
         signals += 1
@@ -57,6 +68,38 @@ test('a reused service pid is never signaled', async () => {
     }),
   ).toEqual({ ok: true })
   expect(signals).toBe(0)
+})
+
+test('an alive service with unknown start time is not signaled or reported absent', async () => {
+  let signals = 0
+  expect(
+    await stopRecordedTreeService(child, {
+      alive: () => true,
+      groupAlive: () => true,
+      startTime: () => null,
+      terminate: async () => {
+        signals += 1
+        return { exited: true, reason: null }
+      },
+    }),
+  ).toEqual({ ok: false, detail: 'service pid 42 start time could not be observed' })
+  expect(signals).toBe(0)
+})
+
+test('a dead leader with a live recorded group is terminated', async () => {
+  const terminatedGroups: number[] = []
+  expect(
+    await stopRecordedTreeService(child, {
+      alive: () => false,
+      groupAlive: () => true,
+      startTime: () => null,
+      terminate: async (_pid, pgid) => {
+        terminatedGroups.push(pgid)
+        return { exited: true, reason: null }
+      },
+    }),
+  ).toEqual({ ok: true })
+  expect(terminatedGroups).toEqual([42])
 })
 
 test('release stops a matching service before observing it absent', async () => {
@@ -122,6 +165,7 @@ test('start failure is cleared by retrying the service after compensation', asyn
       allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
       vars: {},
       environment: {},
+      confinement,
       changeId: 'change',
       tree: { id: 'tree-id', machine: 'machine' },
       ownerSession: 'session',
@@ -141,6 +185,7 @@ test('start failure is cleared by retrying the service after compensation', asyn
         return false
       },
       spawn: () => ({ pid: 42, exitCode: () => null }),
+      confine: async (argv) => argv,
       stop: async () => {
         events.push('stop')
         return { ok: true }
@@ -187,6 +232,7 @@ test('restart replaces stale undo and readiness failure stops the new process', 
         ],
         allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
         vars: {},
+        confinement,
         changeId: 'change',
         tree: { id: 'tree-id', machine: 'machine' },
         ownerSession: 'session',
@@ -203,6 +249,7 @@ test('restart replaces stale undo and readiness failure stops the new process', 
         startTime: (pid) => (pid === 42 ? 'new birth' : null),
         probeTcp: async () => false,
         spawn: () => ({ pid: 42, exitCode: () => null }),
+        confine: async (argv) => argv,
         stop: async (recorded) => {
           stoppedUndo = recorded.undo
           return { ok: true }
@@ -231,6 +278,7 @@ test('start skips a live recorded service', async () => {
         services: [{ name: 'web', run: { command: 'serve', args: [] }, ready: { tcp: 'web' } }],
         allocations: { index: 0, ports: { web: 3000 }, databases: {}, strings: {} },
         vars: {},
+        confinement,
         changeId: 'change',
         tree: { id: 'tree-id', machine: 'machine' },
         ownerSession: 'session',
@@ -241,4 +289,95 @@ test('start skips a live recorded service', async () => {
       { alive: () => true, startTime: () => 'birth' },
     ),
   ).toEqual([{ name: 'web', status: 'already running' }])
+})
+
+test('a refused exec readiness plan does not spawn the service', async () => {
+  let spawns = 0
+  const lifecycle = { resources: async () => [] } as unknown as LifecycleService
+  await expect(
+    startTreeServices(
+      {
+        treeRoot: '/tree',
+        treeName: 'tree',
+        services: [
+          {
+            name: 'web',
+            run: { command: 'serve', args: [] },
+            ready: { exec: { command: 'probe', args: ['{missing}'] } },
+          },
+        ],
+        allocations: { index: 0, ports: {}, databases: {}, strings: {} },
+        vars: {},
+        confinement,
+        changeId: 'change',
+        tree: { id: 'tree-id', machine: 'machine' },
+        ownerSession: 'session',
+        epoch: 1,
+        destination: { destinationSpaceId: 'space' },
+        lifecycle,
+      },
+      {
+        spawn: () => {
+          spawns += 1
+          return { pid: 42, exitCode: () => null }
+        },
+      },
+    ),
+  ).rejects.toThrow('unavailable placeholder {missing}')
+  expect(spawns).toBe(0)
+})
+
+test('a throwing readiness probe stops and observes the new service', async () => {
+  const events: string[] = []
+  const lifecycle = {
+    resources: async () => [],
+    writeResourceIntent: async (_change: string, write: { undo: unknown }) => ({
+      ...child,
+      observed: 'unknown',
+      undo: write.undo,
+    }),
+    writeResourceObservation: async (_id: string, write: { observed: string }) => {
+      events.push(`observe:${write.observed}`)
+      return child
+    },
+  } as unknown as LifecycleService
+  await expect(
+    startTreeServices(
+      {
+        treeRoot: '/tree',
+        treeName: 'tree',
+        services: [
+          {
+            name: 'web',
+            run: { command: 'serve', args: [] },
+            ready: { exec: { command: 'probe', args: [] } },
+          },
+        ],
+        allocations: { index: 0, ports: {}, databases: {}, strings: {} },
+        vars: {},
+        confinement,
+        changeId: 'change',
+        tree: { id: 'tree-id', machine: 'machine' },
+        ownerSession: 'session',
+        epoch: 1,
+        destination: { destinationSpaceId: 'space' },
+        lifecycle,
+      },
+      {
+        alive: () => true,
+        startTime: () => 'new birth',
+        confine: async (argv) => argv,
+        spawn: () => ({ pid: 42, exitCode: () => null }),
+        probeExec: () => {
+          throw new Error('probe crashed')
+        },
+        stop: async (recorded) => {
+          events.push(`stop:${(recorded.undo as { pid: number }).pid}`)
+          return { ok: true }
+        },
+        logPath: () => '/logs/web.log',
+      },
+    ),
+  ).rejects.toThrow('tree.service-not-ready')
+  expect(events).toEqual(['stop:42', 'observe:absent'])
 })

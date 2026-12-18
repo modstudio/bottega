@@ -8,7 +8,7 @@ export type ChangeTreeChild = Pick<
   'id' | 'kind' | 'name' | 'observed' | 'undo'
 > & {
   id: string
-  kind: 'ports' | 'compose' | 'database' | 'service'
+  kind: Exclude<LifecycleResourceRecord['kind'], 'tree'>
   name: string
   observed: 'unknown'
   undo: unknown

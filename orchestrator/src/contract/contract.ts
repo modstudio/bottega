@@ -756,6 +756,17 @@ way, re-run it with escalated permissions if your harness offers them before
 concluding the service is down. If it still cannot run, record it as a blocker
 and never report a check you could not run as passing.`
 
+/** Render the worker-facing on-demand service contract beside its sandbox instruction. */
+export function renderTreeServiceInstruction(
+  services: readonly { name: string; addresses: readonly string[] }[],
+): string {
+  if (!services.length) return ''
+  const declarations = services.map(({ name, addresses }) =>
+    addresses.length ? `${name} (${addresses.join(', ')})` : name,
+  )
+  return `Nothing starts at tree creation. Start declared services on demand with start_tree_services: ${declarations.join('; ')}.`
+}
+
 /** Put a run-specific service instruction beside the sandbox networking instruction. */
 export function bindTreeServiceInstruction(prompt: string, instruction: string): string {
   if (!instruction || !prompt.includes(SANDBOX_DENIAL_INSTRUCTION)) return prompt

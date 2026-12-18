@@ -295,18 +295,21 @@ export function trackedRecipeLoopbackAddresses(runId: string): string[] {
   return Object.values(stored.snapshot?.allocations?.ports ?? {}).map((port) => `127.0.0.1:${port}`)
 }
 
-/** Render the worker-facing on-demand service contract from its immutable snapshot. */
-export function trackedRecipeServiceInstruction(runId: string): string {
-  const stored = readSnapshot(runId)
-  const snapshot = stored.snapshot
-  if (!snapshot?.recipe.services?.length || !snapshot.allocations) return ''
-  const declarations = snapshot.recipe.services.map((service) => {
-    const ports = (service.ports ?? []).map(
+export type TrackedRecipeServiceFact = { name: string; addresses: string[] }
+
+/** Expose declared service names and loopback addresses without owning worker prose. */
+export function recipeServiceFacts(snapshot: RecipeSnapshot | null): TrackedRecipeServiceFact[] {
+  if (!snapshot?.recipe.services?.length || !snapshot.allocations) return []
+  return snapshot.recipe.services.map((service) => ({
+    name: service.name,
+    addresses: (service.ports ?? []).map(
       (name) => `${name}=127.0.0.1:${snapshot.allocations!.ports[name]}`,
-    )
-    return ports.length ? `${service.name} (${ports.join(', ')})` : service.name
-  })
-  return `Nothing starts at tree creation. Start declared services on demand with start_tree_services: ${declarations.join('; ')}.`
+    ),
+  }))
+}
+
+export function trackedRecipeServiceFacts(runId: string): TrackedRecipeServiceFact[] {
+  return recipeServiceFacts(readSnapshot(runId).snapshot)
 }
 
 export function executeTrackedCreateSteps(
