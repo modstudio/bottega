@@ -1,46 +1,46 @@
 // concern: lifecycle change binding
 /** Pure selection of the lifecycle change whose branch a caller will check out. */
 
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleChangeRecord,
+  RecordedChangeBranches,
+} from '../../../shared/lifecycle-contract.ts'
 import { type ChangeTreeIdentity, type ChangeTreeProject, treeIdentity } from './tree-identity.ts'
 
 export type ChangeBindingRequest = { kind: 'fresh' } | { kind: 'existing'; branch: string }
 
 export type ChangeBinding = {
   change: LifecycleChangeRecord | null
-  branchOverride: string | null
+  branch: string | null
 }
-
-export type RecordedChangeBranches = ReadonlyMap<LifecycleChangeRecord['id'], string | null>
 
 function changeBranch(
   change: LifecycleChangeRecord,
-  deriveBranch: (change: LifecycleChangeRecord) => string,
+  project: ChangeTreeProject,
   recordedBranch: string | null,
 ): string {
-  return recordedBranch ?? deriveBranch(change)
+  return recordedBranch ?? treeIdentity(change, project).branch
 }
 
 export function boundTreeIdentity(
   change: LifecycleChangeRecord,
   project: ChangeTreeProject,
-  recordedBranch: string | null,
-  branchOverride: string | null,
+  branch: string | null,
 ): ChangeTreeIdentity {
   const derived = treeIdentity(change, project)
-  return { ...derived, branch: recordedBranch ?? branchOverride ?? derived.branch }
+  return { ...derived, branch: branch ?? derived.branch }
 }
 
 export function selectChangeBinding(
   changes: readonly LifecycleChangeRecord[],
-  deriveBranch: (change: LifecycleChangeRecord) => string,
+  project: ChangeTreeProject,
   recordedBranches: RecordedChangeBranches,
   request: ChangeBindingRequest,
   branchExists: (branch: string) => boolean,
 ): ChangeBinding {
   const open = changes.filter((change) => change.outcome === null)
   const branchOf = (change: LifecycleChangeRecord) =>
-    changeBranch(change, deriveBranch, recordedBranches.get(change.id) ?? null)
+    changeBranch(change, project, recordedBranches.get(change.id) ?? null)
   const change =
     request.kind === 'fresh'
       ? open
@@ -49,6 +49,10 @@ export function selectChangeBinding(
       : open.find((candidate) => branchOf(candidate) === request.branch)
   return {
     change: change ?? null,
-    branchOverride: request.kind === 'existing' && !change ? request.branch : null,
+    branch: change
+      ? branchOf(change)
+      : request.kind === 'existing'
+        ? request.branch
+        : null,
   }
 }

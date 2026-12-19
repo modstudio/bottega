@@ -12,7 +12,6 @@ import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/chan
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -192,8 +191,7 @@ export async function claimRunChangeTree(input: {
   const ownerMachine = machineId()
   requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
-  let branchOverride: string | null = null
-  let recordedBranch: string | null = null
+  let boundBranch: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -207,19 +205,18 @@ export async function claimRunChangeTree(input: {
     (changes, recordedBranches) => {
       const binding = selectChangeBinding(
         changes,
-        (candidate) => treeIdentity(candidate, projectTree).branch,
+        projectTree,
         recordedBranches,
         input.existingBranch
           ? { kind: 'existing', branch: input.branchOwnerCandidate! }
           : { kind: 'fresh' },
         (branch) => observeBranchRef(input.repoRoot, branch).exactTip !== null,
       )
-      branchOverride = binding.branchOverride
-      recordedBranch = binding.change ? (recordedBranches.get(binding.change.id) ?? null) : null
+      boundBranch = binding.branch
       return binding.change
     },
   )
-  const identity = boundTreeIdentity(change, projectTree, recordedBranch, branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, boundBranch)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:

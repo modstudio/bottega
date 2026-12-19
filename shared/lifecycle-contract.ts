@@ -33,6 +33,8 @@ export type LifecycleChangeRecord = {
   updatedAt: string
 }
 
+export type RecordedChangeBranches = ReadonlyMap<LifecycleChangeRecord['id'], string | null>
+
 export type LifecycleAttemptRecord = {
   id: string
   changeId: string

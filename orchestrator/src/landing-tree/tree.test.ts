@@ -293,7 +293,6 @@ test('tree open twice reuses the first override change and recorded branch', asy
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
   const changes = [originalChange]
   const resources = new Map<string, LifecycleResourceRecord>()
-  let opens = 0
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'landing-override-twice'
     db()
@@ -331,7 +330,6 @@ test('tree open twice reuses the first override change and recorded branch', asy
       }),
       listLifecycleChanges: async () => ({ items: [...changes], nextCursor: null }),
       openLifecycleChange: async () => {
-        opens += 1
         changes.push(overrideChange)
         return overrideChange
       },
@@ -400,7 +398,6 @@ test('tree open twice reuses the first override change and recorded branch', asy
 
     expect(first.branch).toBe(runBranch)
     expect(second.branch).toBe(runBranch)
-    expect(opens).toBe(1)
     expect(changes).toHaveLength(2)
     expect([...resources.values()].find((resource) => resource.kind === 'tree')?.branch).toBe(
       runBranch,

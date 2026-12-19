@@ -14,7 +14,6 @@ import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
-import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -338,8 +337,7 @@ async function createChangeOwnedLandingTree(
   }
   const service = lifecycleService(hosted)
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
-  let branchOverride: string | null = null
-  let recordedBranch: string | null = null
+  let boundBranch: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -353,17 +351,16 @@ async function createChangeOwnedLandingTree(
     (changes, recordedBranches) => {
       const binding = selectChangeBinding(
         changes,
-        (candidate) => treeIdentity(candidate, projectTree).branch,
+        projectTree,
         recordedBranches,
         { kind: 'existing', branch: input.branch },
         () => true,
       )
-      branchOverride = binding.branchOverride
-      recordedBranch = binding.change ? (recordedBranches.get(binding.change.id) ?? null) : null
+      boundBranch = binding.branch
       return binding.change
     },
   )
-  const identity = boundTreeIdentity(change, projectTree, recordedBranch, branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, boundBranch)
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false
