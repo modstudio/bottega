@@ -6,10 +6,17 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
+import { readRegistry } from '../board/board-presence-sync.ts'
+import { claudeSessionsDirectory, registryEntry } from '../board/board-relay-claude-socket.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
 import { runningLiveRunIds } from '../run/run-liveness.ts'
-import type { MachineSleepFact, MachineSleepFactName } from './machine-sleep-decision.ts'
+import {
+  type MachineSleepFact,
+  type MachineSleepFactName,
+  type SleepRegistryEntry,
+  sessionsKeepingAwake,
+} from './machine-sleep-decision.ts'
 
 const LAST_BUSY_FILE = 'machine-sleep-last-busy.json'
 
@@ -43,14 +50,35 @@ function hasCapacityWait(database: Database): string[] {
   )
 }
 
-function hasArchitectPresence(database: Database, nowMs: number, idleMinutes: number): string[] {
+function sleepRegistry(sessionsDirectory: string): SleepRegistryEntry[] {
+  return readRegistry(sessionsDirectory).flatMap((value) => {
+    const entry = registryEntry(value)
+    if (!entry) return []
+    const { statusUpdatedAt } = value as { statusUpdatedAt?: unknown }
+    return [{ sessionId: entry.sessionId, status: entry.status, statusUpdatedAt }]
+  })
+}
+
+function hasArchitectPresence(
+  database: Database,
+  nowMs: number,
+  idleMinutes: number,
+  sessionsDirectory: string,
+): string[] {
   const cutoff = new Date(nowMs - idleMinutes * 60_000).toISOString()
-  return database
+  const presenceIds = database
     .query<{ session_id: string }, [string, string]>(
       "SELECT session_id FROM presence WHERE role='architect' AND machine=? AND last_seen>=?",
     )
     .all(hostname(), cutoff)
     .map((row) => row.session_id)
+  let registry: SleepRegistryEntry[]
+  try {
+    registry = sleepRegistry(sessionsDirectory)
+  } catch {
+    return presenceIds
+  }
+  return sessionsKeepingAwake({ presenceIds, registry, nowMs, idleMinutes })
 }
 
 export async function gatherMachineSleepFacts(
@@ -68,7 +96,8 @@ export async function gatherMachineSleepFacts(
     ),
     observedFact(
       'architect presence',
-      () => hasArchitectPresence(database, nowMs, idleMinutes),
+      () =>
+        hasArchitectPresence(database, nowMs, idleMinutes, claudeSessionsDirectory(process.env)),
       `an architect was present on this machine within ${idleMinutes} minutes`,
     ),
   ])

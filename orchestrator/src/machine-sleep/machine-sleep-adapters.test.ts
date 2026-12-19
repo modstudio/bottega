@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { afterEach, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -122,5 +122,52 @@ test('only a running run makes the live-run sleep fact busy', async () => {
     })
   } finally {
     database.query('DELETE FROM run WHERE record_id IN (?,?)').run(asking, running)
+  }
+})
+
+const originalHome = process.env.HOME
+afterEach(() => {
+  if (originalHome === undefined) delete process.env.HOME
+  else process.env.HOME = originalHome
+})
+
+test('an architect whose registry entry is idle and stale does not hold the machine awake', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'machine-sleep-registry-'))
+  const database = migratedTestDatabase()
+  try {
+    const now = Date.parse('2026-12-11T12:00:00.000Z')
+    const insert = database.query(
+      `INSERT INTO presence (session_id,harness,role,machine,project,cwd,last_seen)
+       VALUES (?,?,?,?,?,?,?)`,
+    )
+    for (const id of ['idle-session', 'busy-session'])
+      insert.run(
+        id,
+        'claude',
+        'architect',
+        hostname(),
+        'project',
+        '/tmp/p',
+        new Date(now).toISOString(),
+      )
+    const sessions = join(home, '.claude', 'sessions')
+    mkdirSync(sessions, { recursive: true })
+    const entry = (sessionId: string, status: string, statusUpdatedAt: number) =>
+      JSON.stringify({
+        sessionId,
+        messagingSocketPath: '/x',
+        pid: 1,
+        procStart: 'p',
+        status,
+        statusUpdatedAt,
+      })
+    writeFileSync(join(sessions, '1.json'), entry('idle-session', 'idle', now - 48 * 3_600_000))
+    writeFileSync(join(sessions, '2.json'), entry('busy-session', 'busy', now - 48 * 3_600_000))
+    process.env.HOME = home
+    const facts = await gatherMachineSleepFacts(database, now, 30)
+    expect(facts.find((fact) => fact.name === 'architect presence')?.ids).toEqual(['busy-session'])
+  } finally {
+    database.close()
+    rmSync(home, { recursive: true })
   }
 })
