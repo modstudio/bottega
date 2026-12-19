@@ -8,6 +8,7 @@ import {
   type BoardWatchLoopInput,
   type BoardWatchOpen,
   type BoardWatchPullResult,
+  createBoardWatchCanary,
   createBoardWatchRelay,
   runBoardWatchLoop,
 } from './board-watch.ts'
@@ -215,6 +216,7 @@ async function startLoop(
         recordedPulls.push({ pullAt, applied, lagMs })
       }),
     relay: overrides.relay,
+    canary: overrides.canary,
     presence: overrides.presence,
     readCursor: () => cursor,
     readBuild: () => {
@@ -798,6 +800,52 @@ test('the presence sync runs before the relay on a pull cycle', async () => {
   await run.clock.flush()
   await run.clock.flush()
   expect(order.slice(0, 2)).toEqual(['presence', 'relay'])
+  run.ac.abort()
+  expect(await run.done).toBe(0)
+})
+
+test('the scheduled canary step posts when the setting is on and not when it is off', async () => {
+  let enabled = false
+  let posts = 0
+  const canary = createBoardWatchCanary({
+    enabled: () => enabled,
+    intervalMinutes: () => 30,
+    lastCanaryAt: () => null,
+    now: () => 1_000,
+    post: async () => {
+      posts += 1
+    },
+  })
+  const run = await startLoop({ canary })
+  expect(posts).toBe(0)
+  enabled = true
+  run.source().push(eventFrame('2'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(posts).toBe(1)
+  // The step remembers its own post, so a board that has not yet pulled it back is not posted to twice.
+  run.source().push(eventFrame('3'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(posts).toBe(1)
+  run.ac.abort()
+  await run.done
+})
+
+test('a canary post failure is logged and leaves the pull cycle successful', async () => {
+  let attempts = 0
+  const run = await startLoop({
+    canary: async () => {
+      attempts += 1
+      throw new Error('board unreachable')
+    },
+  })
+  expect(attempts).toBe(1)
+  expect(
+    run.logs.some((line) => line.includes('canary post failed Error: board unreachable')),
+  ).toBe(true)
+  expect(run.logs.some((line) => ended(line, ' pull applied 1 cursor 0 lag 0ms'))).toBe(true)
+  expect(run.recordedPulls().length).toBe(1)
   run.ac.abort()
   expect(await run.done).toBe(0)
 })

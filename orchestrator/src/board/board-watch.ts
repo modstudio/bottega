@@ -3,10 +3,14 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { installationBuildId } from '../../../shared/install-root.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
-import { enableSchemaReload } from '../database/db.ts'
+import { db, enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
+import { postBoardCanary } from './board-canary.ts'
+import { boardCanaryDue } from './board-canary-schedule.ts'
+import { newestHostedCanaryPostedAt } from './board-canary-store.ts'
 import { hostedBoardCursor } from './board-hosted-cache.ts'
 import { syncBoardPresence } from './board-presence-sync.ts'
 import { type BoardRelay, boardRelayEnabled, createBoardRelay } from './board-relay.ts'
@@ -47,6 +51,7 @@ export type BoardWatchLoopInput = {
   pull: () => Promise<BoardWatchPullResult>
   recordPull: (now: number, applied: number, lagMs: number | null) => void
   relay?: () => Promise<void>
+  canary?: () => Promise<void>
   presence?: () => void
   readCursor: () => string
   readBuild: () => string | null
@@ -269,6 +274,7 @@ async function runOnePull(
   if (result.kind !== 'failed') logCompletedPull(input, result)
   if (result.kind !== 'failed') presenceSync(input)
   await relayAfterPull(input, result)
+  if (input.canary) await canaryAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -325,6 +331,18 @@ async function relayAfterPull(
   try {
     await input.relay()
   } catch {}
+}
+
+async function canaryAfterPull(
+  input: BoardWatchLoopInput,
+  result: BoardWatchPullResult,
+): Promise<void> {
+  if (result.kind === 'failed' || !input.canary) return
+  try {
+    await input.canary()
+  } catch (error) {
+    input.log(`${iso(input.now())} canary post failed ${errorDetail(error)}`)
+  }
 }
 
 function consumeFrames(
@@ -515,6 +533,46 @@ export function createBoardWatchRelay(
   }
 }
 
+/** The scheduled canary step: posts one when due; the newest canary on the board is the only record of the last. */
+export function createBoardWatchCanary(input: {
+  enabled: () => boolean
+  intervalMinutes: () => number
+  lastCanaryAt: () => number | null
+  now: () => number
+  post: () => Promise<unknown>
+}): () => Promise<void> {
+  let posted: number | null = null
+  return async () => {
+    const stored = input.lastCanaryAt()
+    const lastCanaryAt = posted === null ? stored : Math.max(posted, stored ?? posted)
+    const now = input.now()
+    if (
+      !boardCanaryDue({
+        enabled: input.enabled(),
+        intervalMinutes: input.intervalMinutes(),
+        lastCanaryAt,
+        now,
+      })
+    )
+      return
+    await input.post()
+    posted = now
+  }
+}
+
+function defaultBoardWatchCanary(): () => Promise<void> {
+  return createBoardWatchCanary({
+    enabled: () => readMachineValue('board.canary') === 'on',
+    intervalMinutes: () => readMachineValue('board.canary_interval_minutes'),
+    lastCanaryAt: () => {
+      const postedAt = newestHostedCanaryPostedAt(db())
+      return postedAt === null ? null : Date.parse(postedAt)
+    },
+    now: Date.now,
+    post: () => postBoardCanary(),
+  })
+}
+
 export async function watchHostedBoard(): Promise<number> {
   enableSchemaReload()
   const controller = new AbortController()
@@ -530,6 +588,7 @@ export async function watchHostedBoard(): Promise<number> {
       pull: () => pullHostedBoardForWatch(BOARD_WATCH_REFRESH_BUDGET_MS),
       recordPull: recordBoardWatchPull,
       relay: createBoardWatchRelay(),
+      canary: defaultBoardWatchCanary(),
       presence: () => {
         syncBoardPresence()
       },

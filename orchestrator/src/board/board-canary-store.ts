@@ -64,3 +64,17 @@ export function hostedCanaryMessages(database: Database): HostedCanaryMessage[] 
       authorSession: message.authorSession,
     }))
 }
+
+/** Posting time of the newest canary in the hosted cache; null when the cache holds none. Reads one row. */
+export function newestHostedCanaryPostedAt(database: Database): string | null {
+  const row = database
+    .query<{ payload: string }, []>(
+      `SELECT payload FROM hosted_board_message_cache cached
+       WHERE EXISTS (
+         SELECT 1 FROM hosted_board_message_tag_cache tag
+         WHERE tag.message_id=cached.id AND tag.kind='topic' AND tag.value='${BOARD_CANARY_TOPIC}'
+       ) ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get()
+  return row ? (JSON.parse(row.payload) as HostedBoardMessage).createdAt : null
+}
