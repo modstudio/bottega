@@ -49,10 +49,6 @@ export function selectChangeBinding(
       : open.find((candidate) => branchOf(candidate) === request.branch)
   return {
     change: change ?? null,
-    branch: change
-      ? branchOf(change)
-      : request.kind === 'existing'
-        ? request.branch
-        : null,
+    branch: change ? branchOf(change) : request.kind === 'existing' ? request.branch : null,
   }
 }
