@@ -60,10 +60,6 @@ const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
     reason: 'a rename migration must spell the legacy names it replaces',
   },
   {
-    path: 'scripts/identity-*',
-    reason: 'manifests restate owner values on purpose',
-  },
-  {
     path: 'hub/src/hosted-push-changes.ts',
     reason: 'revision-conflict is a push outcome kind, not the error code',
   },
@@ -89,7 +85,7 @@ const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
   },
   {
     path: 'orchestrator/src/canon/canon-mirror.ts',
-    reason: 'registry identifiers',
+    reason: 'a worktree directory name that shares text with the canon-mirror job id',
   },
   {
     path: 'orchestrator/src/lens/lens-built-ins.ts',
