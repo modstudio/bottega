@@ -823,10 +823,12 @@ test('the scheduled canary step posts when the setting is on and not when it is 
   await run.clock.flush()
   await run.clock.flush()
   expect(posts).toBe(1)
+  const pulls = run.pullCount()
   // The step remembers its own post, so a board that has not yet pulled it back is not posted to twice.
   run.source().push(eventFrame('3'))
   await run.clock.flush()
   await run.clock.flush()
+  expect(run.pullCount()).toBeGreaterThan(pulls)
   expect(posts).toBe(1)
   run.ac.abort()
   await run.done
