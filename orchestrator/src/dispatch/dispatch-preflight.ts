@@ -18,6 +18,7 @@ import {
 } from '../git/git-environment.ts'
 import { job } from '../jobs/jobs.ts'
 import { resolveLens } from '../lens/lenses.ts'
+import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import {
   assertMainCheckoutClean,
   assertRegisterBranches,
@@ -277,7 +278,7 @@ export function preflight(
     baseRef,
   })
   const effectiveSeed = seedDecision.seed
-  const keyPattern = tool?.keyPattern ?? '^[A-Z][A-Z0-9]+-[0-9]+$'
+  const keyPattern = tool?.keyPattern ?? DEFAULT_TASK_KEY_PATTERN
   const problems: string[] = []
   if (key && !new RegExp(keyPattern).test(key)) {
     problems.push(`key "${key}" does not match ${keyPattern}`)

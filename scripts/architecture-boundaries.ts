@@ -385,6 +385,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../git/git-environment.ts',
       '../jobs/jobs.ts',
       '../lens/lenses.ts',
+      '../project/project-settings.ts',
       '../project/projects.ts',
       '../refusal-error.ts',
       '../review/review-target.ts',

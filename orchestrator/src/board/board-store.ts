@@ -38,6 +38,7 @@ import {
   type PresenceFact,
   parseAudience,
   postDecision,
+  RATE_LIMITED,
   resolveAudience,
   runAudienceRefusal,
   standingPostingRefusal,
@@ -72,7 +73,7 @@ export type PostNoticeResult = {
 }
 export class BoardPostRateLimitError extends Error {
   constructor() {
-    super('board post rate limit reached; retry after the ten-minute author window')
+    super(RATE_LIMITED)
     this.name = 'BoardPostRateLimitError'
   }
 }

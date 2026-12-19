@@ -6,6 +6,8 @@ import { boardTextsSecretRefusal } from './board-text-secret.ts'
 
 export const BOARD_POST_RATE_LIMIT = 10
 export const BOARD_POST_RATE_WINDOW_MS = 10 * 60 * 1000
+export const RATE_LIMITED =
+  'board post rate limit reached; retry after the ten-minute author window'
 export const BOARD_DUPLICATE_WINDOW_MS = 10 * 60 * 1000
 export const BOARD_TITLE_MAX_CHARS = 120
 export const BOARD_BODY_MAX_CHARS = 4000

@@ -3,6 +3,7 @@ import { pathTagRefusal } from './board-tags.ts'
 import { boardTextSecretRefusal } from './board-text-secret.ts'
 
 export const BOARD_CLAIM_DEFAULT_MS = 4 * 60 * 60 * 1000
+export const CLAIM_CONFLICT = 'claim conflicts with:'
 const BOARD_CLAIM_MAX_MS = 24 * 60 * 60 * 1000
 const BOARD_CLAIM_RESOURCE_MAX_CHARS = 200
 

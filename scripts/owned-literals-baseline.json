@@ -25,39 +25,9 @@
       "count": 1
     },
     {
-      "file": "orchestrator/src/board/board-adoption-policy.ts",
-      "literal": "board post rate limit reached; retry after the ten-minute author window",
-      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/board/board-adoption-policy.ts",
-      "literal": "claim conflicts with:",
-      "owner": "CLAIM_CONFLICT in orchestrator/src/record/record-board-claims.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/board/board-store.ts",
-      "literal": "board post rate limit reached; retry after the ten-minute author window",
-      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/board/board-thread-service.ts",
-      "literal": "board post rate limit reached; retry after the ten-minute author window",
-      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
-      "count": 1
-    },
-    {
       "file": "orchestrator/src/canon/canon-mirror.ts",
       "literal": "canon-mirror",
       "owner": "CANON_MIRROR_JOB in orchestrator/src/run/synthetic-lifecycle-job.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/commands/support.ts",
-      "literal": "session.heartbeat-unarmed",
-      "owner": "HEARTBEAT_REQUIRED_REFUSAL_CODE in orchestrator/src/session/heartbeat-requirement-decision.ts",
       "count": 1
     },
     {
@@ -85,18 +55,6 @@
       "count": 1
     },
     {
-      "file": "orchestrator/src/dispatch/dispatch-preflight.ts",
-      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
-      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/hook-tree/tree.ts",
-      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
-      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
-      "count": 1
-    },
-    {
       "file": "orchestrator/src/lens/lens-built-ins.ts",
       "literal": "issue-blast-radius",
       "owner": "ISSUE_BLAST_RADIUS_LENS in orchestrator/src/issue/issue-review.ts",
@@ -115,22 +73,10 @@
       "count": 1
     },
     {
-      "file": "orchestrator/src/review/review-target.ts",
-      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
-      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
-      "count": 1
-    },
-    {
       "file": "orchestrator/src/review/review-yield.ts",
       "literal": "(not recorded)",
       "owner": "UNRECORDED_COST_SOURCE in orchestrator/src/review/review-yield-cost.ts",
       "count": 1
-    },
-    {
-      "file": "orchestrator/src/session-losses/session-losses.ts",
-      "literal": "subscription, unpriced",
-      "owner": "SUBSCRIPTION_UNPRICED_SOURCE in orchestrator/src/run/run-subscription-cost.ts",
-      "count": 2
     },
     {
       "file": "orchestrator/src/setup/setup-apply.ts",

@@ -5,6 +5,7 @@ import { format } from 'node:util'
 import type { Command, OptionValues } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import { HEARTBEAT_REQUIRED_REFUSAL_CODE } from '../session/heartbeat-requirement-decision.ts'
 
 export type CliFlags = {
   has(name: string): boolean
@@ -140,7 +141,7 @@ export async function drainStdout(): Promise<void> {
 /** The entry form that passes a refusal for a session with no armed heartbeat, for a verb's help. */
 export const HEARTBEAT_UNARMED_ENTRY = renderOverrideEntry({
   bin: PLATFORM_SLUG,
-  code: 'session.heartbeat-unarmed',
+  code: HEARTBEAT_REQUIRED_REFUSAL_CODE,
   ruling: 'optional',
   followedBy: 'before the command',
 })

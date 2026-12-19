@@ -13,6 +13,7 @@ import {
   targetGitEnvironment,
 } from '../git/git-environment.ts'
 import { forkPoint, isAncestorOrThrow } from '../lineage/lineage-git.ts'
+import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, recordedReviewBranch, resolveBranchRef } from '../project/projects.ts'
 import { resolveBase } from '../worktree/worktree-caller.ts'
 
@@ -351,7 +352,7 @@ function keyIn(name: string, cwd: string): string | null {
       .match(new RegExp(`(?:^|[^A-Z0-9])(${prefix}-[0-9]+)(?=$|[^A-Z0-9])`, 'g'))
       ?.map((candidate) => candidate.match(new RegExp(`(${prefix}-[0-9]+)`))?.[1])
       .filter((candidate): candidate is string => Boolean(candidate)) ?? []
-  const keyPattern = project?.settings.worktree?.keyPattern ?? '^[A-Z][A-Z0-9]+-[0-9]+$'
+  const keyPattern = project?.settings.worktree?.keyPattern ?? DEFAULT_TASK_KEY_PATTERN
   const valid = [
     ...new Set(candidates.filter((candidate) => new RegExp(keyPattern).test(candidate))),
   ]

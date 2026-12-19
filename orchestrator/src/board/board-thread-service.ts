@@ -26,6 +26,7 @@ import {
   boardAudienceLocality,
   OPERATOR_READER,
   parseAudience,
+  RATE_LIMITED,
 } from './board-policy.ts'
 import {
   loopedInSessionFromReplyAudience,
@@ -272,8 +273,7 @@ export function replyToThread(
         reached,
       }
     }
-    if (decision === 'rate-limited')
-      throw new Error('board post rate limit reached; retry after the ten-minute author window')
+    if (decision === 'rate-limited') throw new Error(RATE_LIMITED)
     const identity = actor.kind === 'architect' ? architectIdentity(env) : null
     const project = replyingProject(actor, cwd)
     const createdAt = new Date(clock).toISOString()

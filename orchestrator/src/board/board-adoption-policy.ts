@@ -1,4 +1,7 @@
 // concern: board-adoption-policy
+import { CLAIM_CONFLICT } from './board-claim-policy.ts'
+import { RATE_LIMITED } from './board-policy.ts'
+
 /** Pure candidate selection, ordering, and completion decisions for hosted adoption. */
 export type LocalKind = 'notice' | 'question' | 'reply' | 'claim'
 export type LedgerState = 'pending' | 'uploaded' | 'refused'
@@ -46,8 +49,7 @@ export function uploadErrorDisposition(
   message: string,
 ): UploadErrorDisposition {
   if (kind !== 'refused') return 'unexpected'
-  if (message.includes('board post rate limit reached; retry after the ten-minute author window'))
-    return 'rate'
+  if (message.includes(RATE_LIMITED)) return 'rate'
   if (message.includes('board authorMachineId is missing, invisible, or not owned by this user'))
     return 'machine'
   if (
@@ -55,7 +57,7 @@ export function uploadErrorDisposition(
       'unknown or invisible board project',
       'row-level security',
       'not started by this user',
-      'claim conflicts with:',
+      CLAIM_CONFLICT,
     ].some((text) => message.includes(text))
   )
     return 'lasting'
