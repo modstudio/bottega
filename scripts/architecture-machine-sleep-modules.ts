@@ -27,6 +27,8 @@ export const machineSleepModules: MachineSleepModule[] = [
     'node:os',
     'node:path',
     '../../../shared/state-directory.ts',
+    '../board/board-presence-sync.ts',
+    '../board/board-relay-claude-socket.ts',
     '../database/db.ts',
     '../events.ts',
     '../run/run-liveness.ts',

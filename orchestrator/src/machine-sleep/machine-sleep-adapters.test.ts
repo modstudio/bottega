@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -59,7 +59,8 @@ test('gathers every machine-sleep fact and reads recent architect presence', asy
         new Date(now - 1_000).toISOString(),
       )
 
-    const facts = await gatherMachineSleepFacts(database, now, 30)
+    const noRegistry = join(tmpdir(), 'machine-sleep-no-registry')
+    const facts = await gatherMachineSleepFacts(database, now, 30, noRegistry)
     expect(facts.map((fact) => fact.name)).toEqual([...MACHINE_SLEEP_FACT_NAMES])
     expect(facts.some((fact) => fact.state === 'unreadable')).toBe(false)
     expect(facts.find((fact) => fact.name === 'architect presence')).toEqual({
@@ -72,7 +73,7 @@ test('gathers every machine-sleep fact and reads recent architect presence', asy
     database
       .query('UPDATE presence SET last_seen=? WHERE session_id=?')
       .run(new Date(now - 31 * 60_000).toISOString(), 'fresh-local-architect')
-    const clearedFacts = await gatherMachineSleepFacts(database, now, 30)
+    const clearedFacts = await gatherMachineSleepFacts(database, now, 30, noRegistry)
     expect(clearedFacts.some((fact) => fact.state === 'unreadable')).toBe(false)
     expect(clearedFacts.find((fact) => fact.name === 'architect presence')).toEqual({
       name: 'architect presence',
@@ -122,5 +123,49 @@ test('only a running run makes the live-run sleep fact busy', async () => {
     })
   } finally {
     database.query('DELETE FROM run WHERE record_id IN (?,?)').run(asking, running)
+  }
+})
+
+test('only a busy or recently active architect holds the machine awake', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'machine-sleep-registry-'))
+  const database = migratedTestDatabase()
+  try {
+    const now = Date.parse('2026-12-11T12:00:00.000Z')
+    const insert = database.query(
+      `INSERT INTO presence (session_id,harness,role,machine,project,cwd,last_seen)
+       VALUES (?,?,?,?,?,?,?)`,
+    )
+    for (const id of ['idle-session', 'busy-session', 'fresh-idle-session'])
+      insert.run(
+        id,
+        'claude',
+        'architect',
+        hostname(),
+        'project',
+        '/tmp/p',
+        new Date(now).toISOString(),
+      )
+    const sessions = join(home, '.claude', 'sessions')
+    mkdirSync(sessions, { recursive: true })
+    const entry = (sessionId: string, status: string, statusUpdatedAt: number) =>
+      JSON.stringify({
+        sessionId,
+        messagingSocketPath: '/x',
+        pid: 1,
+        procStart: 'p',
+        status,
+        statusUpdatedAt,
+      })
+    writeFileSync(join(sessions, '1.json'), entry('idle-session', 'idle', now - 48 * 3_600_000))
+    writeFileSync(join(sessions, '2.json'), entry('busy-session', 'busy', now - 48 * 3_600_000))
+    writeFileSync(join(sessions, '3.json'), entry('fresh-idle-session', 'idle', now - 10 * 60_000))
+    const facts = await gatherMachineSleepFacts(database, now, 30, sessions)
+    expect(facts.find((fact) => fact.name === 'architect presence')?.ids).toEqual([
+      'busy-session',
+      'fresh-idle-session',
+    ])
+  } finally {
+    database.close()
+    rmSync(home, { recursive: true })
   }
 })

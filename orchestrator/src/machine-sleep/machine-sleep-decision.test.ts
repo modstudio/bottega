@@ -3,6 +3,8 @@ import {
   decideMachineSleep,
   MACHINE_SLEEP_FACT_NAMES,
   type MachineSleepFact,
+  type SleepRegistryEntry,
+  sessionsKeepingAwake,
 } from './machine-sleep-decision.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00.000Z')
@@ -71,5 +73,33 @@ describe('machine sleep idle decision', () => {
         idleMinutes: 30,
       }),
     ).toMatchObject({ verdict: 'report', fact: 'last-busy stamp' })
+  })
+})
+
+describe('sessionsKeepingAwake', () => {
+  const nowMs = Date.parse('2026-12-11T12:00:00.000Z')
+  const count = (registry: SleepRegistryEntry[], ids = ['a']) =>
+    sessionsKeepingAwake({ presenceIds: ids, registry, nowMs, idleMinutes: 30 })
+
+  test('a busy session counts', () => {
+    expect(count([{ sessionId: 'a', status: 'busy', statusUpdatedAt: 0 }])).toEqual(['a'])
+  })
+
+  test('an idle session with a fresh status update counts', () => {
+    expect(
+      count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: nowMs - 29 * 60_000 }]),
+    ).toEqual(['a'])
+  })
+
+  test('an idle session with a stale or missing status update does not count', () => {
+    expect(
+      count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: nowMs - 31 * 60_000 }]),
+    ).toEqual([])
+    expect(count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: null }])).toEqual([])
+  })
+
+  test('a session with no registry entry or an unknown state counts', () => {
+    expect(count([])).toEqual(['a'])
+    expect(count([{ sessionId: 'a', status: null, statusUpdatedAt: 0 }])).toEqual(['a'])
   })
 })

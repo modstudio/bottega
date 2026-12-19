@@ -64,3 +64,25 @@ export function decideMachineSleep(input: {
     reason: `all activity is clear and the machine has been idle for at least ${input.idleMinutes} minutes`,
   }
 }
+
+export type SleepRegistryEntry = {
+  sessionId: string
+  status: 'busy' | 'idle' | null
+  statusUpdatedAt: number | null
+}
+
+/** Which present sessions count toward keeping the machine awake? Busy, recently active, unregistered or unknown-state sessions do. */
+export function sessionsKeepingAwake(input: {
+  presenceIds: readonly string[]
+  registry: readonly SleepRegistryEntry[]
+  nowMs: number
+  idleMinutes: number
+}): string[] {
+  const byId = new Map(input.registry.map((entry) => [entry.sessionId, entry]))
+  const cutoff = input.nowMs - input.idleMinutes * 60_000
+  return input.presenceIds.filter((id) => {
+    const entry = byId.get(id)
+    if (!entry || entry.status !== 'idle') return true
+    return entry.statusUpdatedAt !== null && entry.statusUpdatedAt >= cutoff
+  })
+}

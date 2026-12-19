@@ -2,9 +2,10 @@
 /** Classifies live Claude sessions that have no board presence row. */
 
 import type { Database } from 'bun:sqlite'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import {
+  assertRegistryReadable,
   livePresenceSessions,
   type PresenceFacts,
   readRegistry,
@@ -71,16 +72,6 @@ function presentSessionIds(database: Database, ids: string[]): Set<string> {
     .query(`SELECT session_id FROM presence WHERE session_id IN (${marks})`)
     .all(...ids) as { session_id: string }[]
   return new Set(rows.map((row) => row.session_id))
-}
-
-/** A missing registry directory means no Claude is installed; any other read failure is an observation error. */
-function assertRegistryReadable(directory: string): void {
-  try {
-    readdirSync(directory)
-  } catch (cause) {
-    const code = (cause as NodeJS.ErrnoException).code
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw cause
-  }
 }
 
 export function observeBoardPresence(
