@@ -40,13 +40,6 @@ export function treeIdentity(
   }
 }
 
-export function overrideTreeBranch(
-  identity: ChangeTreeIdentity,
-  branch: string | null,
-): ChangeTreeIdentity {
-  return branch ? { ...identity, branch } : identity
-}
-
 export type AdoptDecision =
   | { kind: 'create' }
   | { kind: 'adopt'; relock: boolean }

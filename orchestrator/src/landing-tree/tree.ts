@@ -14,7 +14,7 @@ import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
-import { overrideTreeBranch, treeIdentity } from '../lifecycle/tree-identity.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -315,6 +315,15 @@ type ChangeOwnedLandingInput = {
   claimRecipeServePort: () => number
 }
 
+function boundTreeIdentity(
+  change: Parameters<typeof treeIdentity>[0],
+  project: Parameters<typeof treeIdentity>[1],
+  branch: string | null,
+) {
+  const derived = treeIdentity(change, project)
+  return branch ? { ...derived, branch } : derived
+}
+
 async function createChangeOwnedLandingTree(
   input: {
     root: LandingTreeRunRow
@@ -360,7 +369,7 @@ async function createChangeOwnedLandingTree(
       return binding.change
     },
   )
-  const identity = overrideTreeBranch(treeIdentity(change, projectTree), branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, branchOverride)
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false

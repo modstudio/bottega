@@ -12,7 +12,7 @@ import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/chan
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { overrideTreeBranch, treeIdentity } from '../lifecycle/tree-identity.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -155,6 +155,15 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
   if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
 }
 
+function boundTreeIdentity(
+  change: Parameters<typeof treeIdentity>[0],
+  project: Parameters<typeof treeIdentity>[1],
+  branch: string | null,
+) {
+  const derived = treeIdentity(change, project)
+  return branch ? { ...derived, branch } : derived
+}
+
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -213,7 +222,7 @@ export async function claimRunChangeTree(input: {
       return binding.change
     },
   )
-  const identity = overrideTreeBranch(treeIdentity(change, projectTree), branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, branchOverride)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:
