@@ -11,6 +11,7 @@ export const databaseBoundarySpecs: ImportBoundary[] = [
       'node:crypto',
       'node:path',
       'shared/brand.ts',
+      'shared/connection-schema-invariant.ts',
       'shared/embedded-assets.ts',
       'shared/install-root.ts',
       'shared/migration-connection-policy.ts',

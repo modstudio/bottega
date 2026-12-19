@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
+import { CONNECTION_SCHEMA_INVARIANT } from '../../../shared/connection-schema-invariant.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import {
   runArtifactsDir as artifactDirectory,
@@ -33,7 +34,6 @@ import {
 } from '../artifact-paths.ts'
 import { resolveRunsDirectory } from '../database/database-location.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
-import { CONNECTION_SCHEMA_INVARIANT } from '../database/migration-compatibility.ts'
 import {
   type ReviewLensInputStatuses,
   writeReviewLensInputArtifact,

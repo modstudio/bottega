@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONNECTION_SCHEMA_INVARIANT } from '../../../shared/connection-schema-invariant.ts'
 import { readInstallAsset } from '../../../shared/embedded-assets.ts'
 import { assetPath, runningInstallationKind } from '../../../shared/install-root.ts'
 import {
@@ -41,7 +42,6 @@ import {
   compatibleBackfillEntries,
 } from './migration-backfill-compatibility.ts'
 import {
-  CONNECTION_SCHEMA_INVARIANT,
   type MigrationJournalEntry,
   validatedMigrationJournalEntries,
 } from './migration-compatibility.ts'

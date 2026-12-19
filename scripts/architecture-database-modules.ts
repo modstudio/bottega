@@ -117,6 +117,7 @@ export const databaseModules: ArchitectureModule[] = [
     'node:crypto',
     'node:path',
     '../../../shared/brand.ts',
+    '../../../shared/connection-schema-invariant.ts',
     '../../../shared/embedded-assets.ts',
     '../../../shared/install-root.ts',
     '../../../shared/migration-connection-policy.ts',
@@ -252,6 +253,8 @@ export const databaseModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/database/storage-lifecycle.ts', [
     '../../../shared/storage-lifecycle.ts',
+    './applied-migration-compatibilities.ts',
+    './migrations.ts',
   ]),
   module('orchestrator/src/database/storage-measurement.ts', [
     'bun:sqlite',

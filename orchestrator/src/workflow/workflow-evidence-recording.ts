@@ -2,10 +2,8 @@
 /** Decides where a finished workflow child's evidence row is written. Must not run children or touch the store. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  CONNECTION_SCHEMA_INVARIANT,
-  type InFlightMigrationCompatibility,
-} from '../database/migration-compatibility.ts'
+import { CONNECTION_SCHEMA_INVARIANT } from '../../../shared/connection-schema-invariant.ts'
+import type { InFlightMigrationCompatibility } from '../database/migration-compatibility.ts'
 
 /**
  * What an operator does about evidence this process could not record, defined once

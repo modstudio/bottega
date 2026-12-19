@@ -5,6 +5,7 @@ import { join } from 'node:path'
 // table, migration directory, refusal text and lifecycle command belong to the
 // concern; moving those parameters into shared/ would make shared know both.
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { CONNECTION_SCHEMA_INVARIANT } from '../../shared/connection-schema-invariant.ts'
 import { readInstallAsset } from '../../shared/embedded-assets.ts'
 import { assetPath, runningInstallationKind } from '../../shared/install-root.ts'
 import {
@@ -28,7 +29,6 @@ export const MIGRATIONS_FOLDER = assetPath('hub', 'migrations')
 export const MIGRATIONS_TABLE = 'hub_migrations'
 export const SCHEMA_LOCK_TABLE = 'hub_schema_lock'
 const SCHEMA_INVARIANT = `Only ${PLATFORM_SLUG} machine migrate changes the store schema.`
-export const CONNECTION_SCHEMA_INVARIANT = 'A process writes only the schema version it opened.'
 
 export type JournalEntry = { idx: number; when: number; tag: string }
 type SupersededMigrationHash = {
