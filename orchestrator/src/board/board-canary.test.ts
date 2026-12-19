@@ -335,6 +335,25 @@ test('a local session whose cached receipt is acknowledged is reached in the mea
   })
 })
 
+test('a delivered local receipt held only in the cache is awaiting-step with its age', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  presence('cache-local')
+  db()
+    .query(
+      `INSERT INTO hosted_board_receipt_cache
+       (record_id,message_id,reader_session,reader_run_record_id,audience_at_posting,delivered_at,acknowledged_at,pending_sync)
+       VALUES (?,?,?,NULL,1,?,NULL,1)`,
+    )
+    .run(newRecordId(), canary.id, 'cache-local', new Date(clock + 1_000).toISOString())
+  const targets = await canaryTargets(canary, [registryRow('cache-local', clock - 3_600_000)])
+  expect(targets.find((t) => t.session === 'cache-local')?.outcome).toEqual({
+    reached: false,
+    cause: 'awaiting-step',
+    ageSeconds: 599,
+  })
+})
+
 test('the newest relay attempt for a reader and message decides held-by-receiver', async () => {
   const canary = hostedMessage(newRecordId())
   cacheHosted(canary)

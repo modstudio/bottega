@@ -65,19 +65,25 @@ function localSessions(input: CanaryInput): LocalSession[] {
   }))
 }
 
-function cachedAcknowledgement(database: Database, messageId: string, session: string) {
-  return (
-    database
-      .query<{ acknowledged_at: string | null }, [string, string]>(
-        'SELECT acknowledged_at FROM hosted_board_receipt_cache WHERE message_id=? AND reader_session=?',
-      )
-      .get(messageId, session)?.acknowledged_at ?? null
-  )
+type CachedReceiptTimes = { acknowledged_at: string | null; delivered_at: string | null }
+
+/** Both receipt times the local cache holds, including a relay stamp or acknowledgement not yet synced. */
+function cachedReceiptTimes(database: Database, messageId: string, session: string) {
+  return database
+    .query<CachedReceiptTimes, [string, string]>(
+      'SELECT acknowledged_at,delivered_at FROM hosted_board_receipt_cache WHERE message_id=? AND reader_session=?',
+    )
+    .get(messageId, session)
+}
+
+/** Seconds from an ISO time to the clock, never negative. */
+function secondsSince(iso: string, clock: number): number {
+  return Math.max(0, clock - Date.parse(iso)) / 1_000
 }
 
 /** Seconds since the receipt was stamped delivered; null when it was not. */
-function deliveredAge(receipt: HostedBoardReachReceipt | undefined, clock: number): number | null {
-  return receipt?.deliveredAt ? Math.max(0, clock - Date.parse(receipt.deliveredAt)) / 1_000 : null
+function deliveredAge(deliveredAt: string | null | undefined, clock: number): number | null {
+  return deliveredAt ? secondsSince(deliveredAt, clock) : null
 }
 
 function localTarget(
@@ -86,15 +92,15 @@ function localTarget(
   session: LocalSession,
   receipt: HostedBoardReachReceipt | undefined,
 ): BoardCanaryTarget {
-  const acknowledgedAt =
-    receipt?.acknowledgedAt ?? cachedAcknowledgement(input.database, message.id, session.sessionId)
+  const cached = cachedReceiptTimes(input.database, message.id, session.sessionId)
+  const acknowledgedAt = receipt?.acknowledgedAt ?? cached?.acknowledged_at ?? null
   const watch = readBoardWatchRecord(input.database)
   const pull = watch.record
   return {
     session: session.sessionId,
     machine: receipt?.readerMachine ?? null,
     outcome: classifyCanaryTarget({
-      deliveredAgeSeconds: deliveredAge(receipt, input.clock),
+      deliveredAgeSeconds: deliveredAge(receipt?.deliveredAt ?? cached?.delivered_at, input.clock),
       acknowledgedAfterSeconds: acknowledgedAt
         ? reachSeconds(
             {
@@ -112,7 +118,7 @@ function localTarget(
       relayEnabled: readMachineValue('board.relay', input.env) === 'on',
       relayStatus: latestBoardRelayAttemptStatus(session.sessionId, message.id, input.database),
       watcherReadable: watch.error === null,
-      lastPullAgeSeconds: pull ? Math.max(0, input.clock - Date.parse(pull.pullAt)) / 1_000 : null,
+      lastPullAgeSeconds: pull ? secondsSince(pull.pullAt, input.clock) : null,
     }),
   }
 }
@@ -122,7 +128,7 @@ function remoteTarget(receipt: HostedBoardReachReceipt, clock: number): BoardCan
     session: receipt.readerSession,
     machine: receipt.readerMachine,
     outcome: classifyCanaryTarget({
-      deliveredAgeSeconds: deliveredAge(receipt, clock),
+      deliveredAgeSeconds: deliveredAge(receipt.deliveredAt, clock),
       acknowledgedAfterSeconds: receipt.acknowledgedAt
         ? reachSeconds(receipt, receipt.acknowledgedAt)
         : null,

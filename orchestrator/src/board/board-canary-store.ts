@@ -44,6 +44,12 @@ export function canaryMessageIds(
   )
 }
 
+/** The one definition of a cached message that carries the canary topic; `cached` names the message row. */
+const CACHED_CANARY_PREDICATE = `WHERE EXISTS (
+         SELECT 1 FROM hosted_board_message_tag_cache tag
+         WHERE tag.message_id=cached.id AND tag.kind='topic' AND tag.value='${BOARD_CANARY_TOPIC}'
+       )`
+
 export type HostedCanaryMessage = { id: string; postedAt: string; authorSession: string | null }
 
 /** Every canary notice this machine's hosted cache holds; the cache outlives the longest reach window. */
@@ -51,10 +57,7 @@ export function hostedCanaryMessages(database: Database): HostedCanaryMessage[] 
   return database
     .query<{ payload: string }, []>(
       `SELECT payload FROM hosted_board_message_cache cached
-       WHERE EXISTS (
-         SELECT 1 FROM hosted_board_message_tag_cache tag
-         WHERE tag.message_id=cached.id AND tag.kind='topic' AND tag.value='${BOARD_CANARY_TOPIC}'
-       ) ORDER BY rowid`,
+       ${CACHED_CANARY_PREDICATE} ORDER BY rowid`,
     )
     .all()
     .map((row) => JSON.parse(row.payload) as HostedBoardMessage)
@@ -70,10 +73,7 @@ export function newestHostedCanaryPostedAt(database: Database): string | null {
   const row = database
     .query<{ payload: string }, []>(
       `SELECT payload FROM hosted_board_message_cache cached
-       WHERE EXISTS (
-         SELECT 1 FROM hosted_board_message_tag_cache tag
-         WHERE tag.message_id=cached.id AND tag.kind='topic' AND tag.value='${BOARD_CANARY_TOPIC}'
-       ) ORDER BY rowid DESC LIMIT 1`,
+       ${CACHED_CANARY_PREDICATE} ORDER BY rowid DESC LIMIT 1`,
     )
     .get()
   return row ? (JSON.parse(row.payload) as HostedBoardMessage).createdAt : null
