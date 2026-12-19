@@ -95,7 +95,7 @@ describe('sessionsKeepingAwake', () => {
     expect(
       count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: nowMs - 31 * 60_000 }]),
     ).toEqual([])
-    expect(count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: undefined }])).toEqual([])
+    expect(count([{ sessionId: 'a', status: 'idle', statusUpdatedAt: null }])).toEqual([])
   })
 
   test('a session with no registry entry or an unknown state counts', () => {

@@ -67,8 +67,8 @@ export function decideMachineSleep(input: {
 
 export type SleepRegistryEntry = {
   sessionId: string
-  status: string | null
-  statusUpdatedAt: unknown
+  status: 'busy' | 'idle' | null
+  statusUpdatedAt: number | null
 }
 
 /** Which present sessions count toward keeping the machine awake? Busy, recently active, unregistered or unknown-state sessions do. */
@@ -83,6 +83,6 @@ export function sessionsKeepingAwake(input: {
   return input.presenceIds.filter((id) => {
     const entry = byId.get(id)
     if (!entry || entry.status !== 'idle') return true
-    return typeof entry.statusUpdatedAt === 'number' && entry.statusUpdatedAt >= cutoff
+    return entry.statusUpdatedAt !== null && entry.statusUpdatedAt >= cutoff
   })
 }

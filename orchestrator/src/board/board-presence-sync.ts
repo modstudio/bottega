@@ -44,6 +44,16 @@ export type PresenceSyncInput = {
   record?: typeof recordPresence
 }
 
+/** A missing registry directory means no Claude is installed; any other read failure is an observation error. */
+export function assertRegistryReadable(directory: string): void {
+  try {
+    readdirSync(directory)
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw cause
+  }
+}
+
 export function readRegistry(directory: string): unknown[] {
   let names: string[]
   try {

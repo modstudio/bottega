@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
-import { readRegistry } from '../board/board-presence-sync.ts'
+import { assertRegistryReadable, readRegistry } from '../board/board-presence-sync.ts'
 import { claudeSessionsDirectory, registryEntry } from '../board/board-relay-claude-socket.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
@@ -50,12 +50,14 @@ function hasCapacityWait(database: Database): string[] {
   )
 }
 
+/** Throws when the registry directory exists but cannot be read, so the fact reads as unreadable. */
 function sleepRegistry(sessionsDirectory: string): SleepRegistryEntry[] {
+  assertRegistryReadable(sessionsDirectory)
   return readRegistry(sessionsDirectory).flatMap((value) => {
     const entry = registryEntry(value)
     if (!entry) return []
-    const { statusUpdatedAt } = value as { statusUpdatedAt?: unknown }
-    return [{ sessionId: entry.sessionId, status: entry.status, statusUpdatedAt }]
+    const { sessionId, status, statusUpdatedAt } = entry
+    return [{ sessionId, status, statusUpdatedAt }]
   })
 }
 
@@ -72,19 +74,19 @@ function hasArchitectPresence(
     )
     .all(hostname(), cutoff)
     .map((row) => row.session_id)
-  let registry: SleepRegistryEntry[]
-  try {
-    registry = sleepRegistry(sessionsDirectory)
-  } catch {
-    return presenceIds
-  }
-  return sessionsKeepingAwake({ presenceIds, registry, nowMs, idleMinutes })
+  return sessionsKeepingAwake({
+    presenceIds,
+    registry: sleepRegistry(sessionsDirectory),
+    nowMs,
+    idleMinutes,
+  })
 }
 
 export async function gatherMachineSleepFacts(
   database: Database | undefined,
   nowMs: number,
   idleMinutes: number,
+  sessionsDirectory: string = claudeSessionsDirectory(process.env),
 ): Promise<MachineSleepFact[]> {
   database ??= db()
   return Promise.all([
@@ -96,8 +98,7 @@ export async function gatherMachineSleepFacts(
     ),
     observedFact(
       'architect presence',
-      () =>
-        hasArchitectPresence(database, nowMs, idleMinutes, claudeSessionsDirectory(process.env)),
+      () => hasArchitectPresence(database, nowMs, idleMinutes, sessionsDirectory),
       `an architect was present on this machine within ${idleMinutes} minutes`,
     ),
   ])
