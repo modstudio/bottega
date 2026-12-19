@@ -612,6 +612,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-evidence-recording.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/connection-schema-invariant.ts',
     '../database/migration-compatibility.ts',
   ]),
   module('orchestrator/src/workflow/workflow-evidence-payload.ts', []),

@@ -8,6 +8,8 @@ import {
   entries as sharedEntries,
   type TableLifecycle,
 } from '../../../shared/storage-lifecycle.ts'
+import { MIGRATIONS_TABLE } from './applied-migration-compatibilities.ts'
+import { SCHEMA_LOCK_TABLE } from './migrations.ts'
 
 const entries = sharedEntries.bind(null, 'orchestrator')
 const boundedMachine = sharedBoundedMachine.bind(null, 'orchestrator')
@@ -235,14 +237,14 @@ export const orchestratorTableLifecycles: readonly TableLifecycle[] = [
   ...boundedMachine(
     [
       'hosted_pressure_cache',
-      'orch_schema_lock',
+      SCHEMA_LOCK_TABLE,
       'record_install_binding',
       'record_local_by_design',
     ],
     'The single machine-local row is kept for the lifetime of this installation.',
   ),
   ...boundedMachine(
-    ['orch_migrations'],
+    [MIGRATIONS_TABLE],
     'One immutable row per applied migration is kept for the lifetime of the store.',
   ),
   {

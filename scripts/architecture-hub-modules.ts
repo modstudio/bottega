@@ -730,7 +730,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/storage-lifecycle.ts',
-    allowed: ['../../shared/storage-lifecycle.ts'],
+    allowed: ['../../shared/storage-lifecycle.ts', './migrations.ts'],
   },
   {
     file: 'hub/src/storage-measurement.ts',

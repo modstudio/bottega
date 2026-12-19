@@ -13,18 +13,6 @@
       "count": 2
     },
     {
-      "file": "hub/src/storage-lifecycle.ts",
-      "literal": "hub_migrations",
-      "owner": "MIGRATIONS_TABLE in hub/src/migrations.ts",
-      "count": 1
-    },
-    {
-      "file": "hub/src/storage-lifecycle.ts",
-      "literal": "hub_schema_lock",
-      "owner": "SCHEMA_LOCK_TABLE in hub/src/migrations.ts",
-      "count": 1
-    },
-    {
       "file": "orchestrator/src/canon/canon-mirror.ts",
       "literal": "canon-mirror",
       "owner": "CANON_MIRROR_JOB in orchestrator/src/run/synthetic-lifecycle-job.ts",
@@ -34,24 +22,6 @@
       "file": "orchestrator/src/config-store/provider-check.ts",
       "literal": "github/token",
       "owner": "GITHUB_TOKEN_PATH in orchestrator/src/config/github-token.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/database/migration-compatibility.ts",
-      "literal": "A process writes only the schema version it opened.",
-      "owner": "CONNECTION_SCHEMA_INVARIANT in hub/src/migrations.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/database/storage-lifecycle.ts",
-      "literal": "orch_migrations",
-      "owner": "MIGRATIONS_TABLE in orchestrator/src/database/applied-migration-compatibilities.ts",
-      "count": 1
-    },
-    {
-      "file": "orchestrator/src/database/storage-lifecycle.ts",
-      "literal": "orch_schema_lock",
-      "owner": "SCHEMA_LOCK_TABLE in orchestrator/src/database/migrations.ts",
       "count": 1
     },
     {

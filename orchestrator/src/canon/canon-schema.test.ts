@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONNECTION_SCHEMA_INVARIANT } from '../../../shared/connection-schema-invariant.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
 import { dir } from '../../test/fixtures/store.ts'
 import {
@@ -25,7 +26,6 @@ import {
   enableSchemaReload,
   writeTransaction,
 } from '../database/db.ts'
-import { CONNECTION_SCHEMA_INVARIANT } from '../database/migration-compatibility.ts'
 import {
   applyMigrations,
   applyMigrationsBefore,
