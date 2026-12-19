@@ -63,6 +63,54 @@ const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
     path: 'scripts/identity-*',
     reason: 'manifests restate owner values on purpose',
   },
+  {
+    path: 'hub/src/hosted-push-changes.ts',
+    reason: 'revision-conflict is a push outcome kind, not the error code',
+  },
+  {
+    path: 'hub/src/hosted-push-decision.ts',
+    reason: 'revision-conflict is a push outcome kind, not the error code',
+  },
+  {
+    path: 'orchestrator/src/setup/setup-planner.ts',
+    reason: 'probe-agents and register-agents are setup action kinds',
+  },
+  {
+    path: 'orchestrator/src/setup/setup-apply.ts',
+    reason: 'probe-agents and register-agents are setup action kinds',
+  },
+  {
+    path: 'orchestrator/src/ship-cleanup/ship-cleanup.ts',
+    reason: 'landing-tree is a decision scope that shares text with a job name',
+  },
+  {
+    path: 'orchestrator/src/ship-cleanup/ship-cleanup-decision.ts',
+    reason: 'landing-tree is a decision scope that shares text with a job name',
+  },
+  {
+    path: 'orchestrator/src/canon/canon-mirror.ts',
+    reason: 'registry identifiers',
+  },
+  {
+    path: 'orchestrator/src/lens/lens-built-ins.ts',
+    reason: 'registry identifiers',
+  },
+  {
+    path: 'orchestrator/src/refusal-override/refusal-override-policy.ts',
+    reason: 'closed registry of overridable codes; importing the owner would be a cycle',
+  },
+  {
+    path: 'orchestrator/src/monitor/monitor-gate-tooling.ts',
+    reason: '(not recorded) is placeholder text for a command and a model',
+  },
+  {
+    path: 'orchestrator/src/review/review-yield.ts',
+    reason: '(not recorded) is placeholder text for a command and a model',
+  },
+  {
+    path: 'scripts/*',
+    reason: 'detection tooling quotes names to check them',
+  },
 ]
 
 function parse(source: OwnedLiteralSource): ts.SourceFile {

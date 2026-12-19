@@ -16,7 +16,6 @@ export type GitHubCredentialResolver = (
   project?: ProjectConfigTarget | null,
 ) => Promise<OptionalConfigResolution>
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
-export const GITHUB_TOKEN_PATH = 'github/token'
 
 function githubTokenPath(owner?: string): string {
   return credentialIdentityPath('github', owner?.toLowerCase() ?? null, 'token')

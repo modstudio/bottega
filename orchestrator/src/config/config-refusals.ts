@@ -1,6 +1,7 @@
 // concern: config-refusals
 /** Knows the refusals for machine config command flags, config keys and values, one builder and one code per condition; it must not know stores, rows or rendering. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { DISPLAY_TIMEZONE_KEY } from '../../../shared/machine-config.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 
@@ -20,7 +21,7 @@ export function configKeyFamilyRefusal(key: string): RefusalError {
   return new RefusalError(
     refusal(
       'config.key-family-unknown',
-      `refusing config key ${key}: accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /`,
+      `refusing config key ${key}: accepted registered setting key families are machine catalogue keys, ${DISPLAY_TIMEZONE_KEY}, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /`,
       {
         kind: 'edit',
         text: `use a key from an accepted family; ${PLATFORM_SLUG} config list --machine names the machine keys`,

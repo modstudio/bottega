@@ -65,6 +65,7 @@ export const configStoreModules = [
   module('orchestrator/src/config-store/provider-check.ts', [
     '../../../shared/brand.ts',
     '../../../shared/loopback-connection.ts',
+    '../config/github-token-path.ts',
   ]),
   module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
   module('orchestrator/src/config-store/migrate-decision.ts', [

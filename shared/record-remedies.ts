@@ -1,4 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
+import { RECORD_SPACE_HEADER_NAME } from './record-request-headers.ts'
 import { type RefusalRemedy, refusal, renderRefusal, renderRemedyLine } from './refusal.ts'
 
 export function recordSignInRemedy(email: string): Extract<RefusalRemedy, { kind: 'command' }> {
@@ -20,8 +21,7 @@ export const RECORD_DOCTOR_REMEDY = renderRemedyLine({
 })
 export const RECORD_ACTIVE_SPACE_REMEDY = `record session has no active space; run \`${PLATFORM_SLUG} record space switch <slug>\``
 export const RECORD_PERSONAL_SPACE_REMEDY = `run \`${PLATFORM_SLUG} record sign-in\` to restore the personal space`
-export const RECORD_WRITE_SPACE_REMEDY =
-  'send the destination space in the x-record-space header, then retry'
+export const RECORD_WRITE_SPACE_REMEDY = `send the destination space in the ${RECORD_SPACE_HEADER_NAME} header, then retry`
 const RECORD_CROSS_SPACE_DESTINATION_REMEDY = 'send the cross-space read without a destination'
 export type WriteSpaceRefusal = { refused: 'write-destination' }
 export type CrossSpaceDestinationRefusal = { refused: 'cross-space-destination' }
