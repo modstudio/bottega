@@ -2,8 +2,9 @@ import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 // Twin of orchestrator/src/database/migrations.ts. It remains local because the journal
-// table, migration directory, refusal text and lifecycle command belong to the
-// concern; moving those parameters into shared/ would make shared know both.
+// table, migration directory, install-specific refusal text and lifecycle command belong to
+// the concern; moving those parameters into shared/ would make shared know both. Only the
+// connection invariant sentence, which both concerns state alike, lives in shared/.
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { CONNECTION_SCHEMA_INVARIANT } from '../../shared/connection-schema-invariant.ts'
 import { readInstallAsset } from '../../shared/embedded-assets.ts'
