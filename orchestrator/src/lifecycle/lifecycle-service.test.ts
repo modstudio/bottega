@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
+  LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
@@ -64,6 +65,27 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
 }
 
 const destination = { destinationSpaceId: '01990000-0000-7000-8000-000000000001' }
+
+const treeResource = (
+  candidate: LifecycleChangeRecord,
+  branch: string,
+): LifecycleResourceRecord => ({
+  id: `tree-${candidate.attempt}`,
+  changeId: candidate.id,
+  parentId: null,
+  name: null,
+  machine: 'machine',
+  kind: 'tree',
+  path: `/tree/${candidate.id}`,
+  branch,
+  desired: 'present',
+  observed: 'present',
+  observedAt: null,
+  epoch: candidate.epoch,
+  undo: null,
+  createdAt: candidate.createdAt,
+  updatedAt: candidate.updatedAt,
+})
 
 describe('lifecycleService.show', () => {
   test('selects the latest change and latest attempt for each stage', async () => {
@@ -131,5 +153,91 @@ describe('lifecycleService.attempts', () => {
       destination,
     )
     expect(attempts.map((attempt) => attempt.attempt)).toEqual([1, 2])
+  })
+})
+
+describe('lifecycleService.openOrReuse', () => {
+  test('reads every tree resource page for each open change before selection', async () => {
+    const closed = { ...change(2), outcome: 'done' as const }
+    const fixture = client([change(1), closed])
+    const recorded = treeResource(change(1), 'recorded-run-branch')
+    const resourceReads: string[] = []
+    fixture.listLifecycleResources = async (input) => {
+      resourceReads.push(input.changeId)
+      return input.after
+        ? { items: [recorded], nextCursor: null }
+        : { items: [], nextCursor: 'next-resource-page' }
+    }
+
+    await lifecycleService(fixture).openOrReuse(
+      {
+        projectId: change(1).projectId,
+        taskKey: 'DEV-2906',
+        mode: 'default',
+        session: 'session',
+        machine: 'machine',
+        ttlSeconds: 900,
+      },
+      destination,
+      (changes, recordedBranches) => {
+        expect(changes).toHaveLength(2)
+        expect(recordedBranches).toEqual(new Map([[change(1).id, 'recorded-run-branch']]))
+        return change(1)
+      },
+    )
+
+    expect(resourceReads).toEqual([change(1).id, change(1).id])
+  })
+
+  test('leases only the change accepted by the required reuse selection', async () => {
+    const fixture = client([change(1), change(2)])
+    const leased: string[] = []
+    fixture.takeLifecycleLease = async (id) => {
+      leased.push(id)
+      return { epoch: 3, leaseUntil: '2026-12-15T00:01:00.000Z' }
+    }
+
+    const result = await lifecycleService(fixture).openOrReuse(
+      {
+        projectId: change(1).projectId,
+        taskKey: 'DEV-2906',
+        mode: 'default',
+        session: 'session',
+        machine: 'machine',
+        ttlSeconds: 900,
+      },
+      destination,
+      (changes) => changes.find((candidate) => candidate.attempt === 1) ?? null,
+    )
+
+    expect(result.attempt).toBe(1)
+    expect(leased).toEqual([change(1).id])
+  })
+
+  test('opens and leases the next attempt when no change qualifies', async () => {
+    const fixture = client([change(1)])
+    const opened = change(2)
+    fixture.openLifecycleChange = async () => opened
+    const leased: string[] = []
+    fixture.takeLifecycleLease = async (id) => {
+      leased.push(id)
+      return { epoch: 3, leaseUntil: '2026-12-15T00:01:00.000Z' }
+    }
+
+    const result = await lifecycleService(fixture).openOrReuse(
+      {
+        projectId: change(1).projectId,
+        taskKey: 'DEV-2906',
+        mode: 'default',
+        session: 'session',
+        machine: 'machine',
+        ttlSeconds: 900,
+      },
+      destination,
+      () => null,
+    )
+
+    expect(result.attempt).toBe(2)
+    expect(leased).toEqual([opened.id])
   })
 })

@@ -1,16 +1,17 @@
 // concern: change-bound run tree claim
 /** Creates one writing run tree through its hosted lifecycle change. */
 
+import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
+import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
 import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -149,6 +150,17 @@ export function finishClaimedRunTree(input: {
   }
 }
 
+function requireExistingChangeBranch(existing: boolean, branch: string | undefined): void {
+  if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
+}
+
+function requireChangeTreeSession(): string {
+  const ownerSession = sessionId()
+  if (!ownerSession)
+    throw new Error('change-owned worktree creation requires an active session identity')
+  return ownerSession
+}
+
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -175,10 +187,11 @@ export async function claimRunChangeTree(input: {
     ),
   }
   const service = lifecycleService(hosted)
-  const ownerSession = sessionId()
-  if (!ownerSession)
-    throw new Error('change-owned worktree creation requires an active session identity')
+  const ownerSession = requireChangeTreeSession()
   const ownerMachine = machineId()
+  requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
+  const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
+  let boundBranch: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -189,11 +202,21 @@ export async function claimRunChangeTree(input: {
       ttlSeconds: 900,
     },
     destination,
+    (changes, recordedBranches) => {
+      const binding = selectChangeBinding(
+        changes,
+        projectTree,
+        recordedBranches,
+        input.existingBranch
+          ? { kind: 'existing', branch: input.branchOwnerCandidate! }
+          : { kind: 'fresh' },
+        (branch) => observeBranchRef(input.repoRoot, branch).exactTip !== null,
+      )
+      boundBranch = binding.branch
+      return binding.change
+    },
   )
-  const identity = treeIdentity(change, {
-    path: input.project.path,
-    branchTemplate: input.tool?.branch,
-  })
+  const identity = boundTreeIdentity(change, projectTree, boundBranch)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:
