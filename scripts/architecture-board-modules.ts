@@ -174,10 +174,14 @@ export const boardModules: BoardModule[] = [
   module('orchestrator/src/board/board-watch.ts', [
     '../../../shared/brand.ts',
     '../../../shared/install-root.ts',
+    '../../../shared/machine-config.ts',
     '../../../shared/record-api-url.ts',
     '../../../shared/record-remedies.ts',
     '../database/db.ts',
     '../record/record-api-client.ts',
+    './board-canary-schedule.ts',
+    './board-canary-store.ts',
+    './board-canary.ts',
     './board-hosted-cache.ts',
     './board-presence-sync.ts',
     './board-relay-claude-socket.ts',
@@ -303,6 +307,7 @@ export const boardModules: BoardModule[] = [
     './board-mode.ts',
     './board-reach-canary.ts',
   ]),
+  module('orchestrator/src/board/board-canary-schedule.ts', []),
   module('orchestrator/src/board/board-canary-report.ts', [
     'bun:sqlite',
     'node:fs',

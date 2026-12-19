@@ -118,6 +118,13 @@ export const MACHINE_CONFIG = {
     default: 'off',
     values: ['on', 'off'],
   },
+  // Posts a platform canary on a schedule so board delivery is measured for every live session.
+  'board.canary': {
+    type: 'string',
+    default: 'off',
+    values: ['on', 'off'],
+  },
+  'board.canary_interval_minutes': { type: 'integer', default: 30 },
   'machine.keystore': {
     environment: KEYSTORE_ENV,
     type: 'string',

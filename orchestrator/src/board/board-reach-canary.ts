@@ -23,6 +23,7 @@ export const BOARD_CANARY_CAUSES = [
   'held-by-receiver',
   'no-watcher',
   'idle',
+  'awaiting-step',
   'unknown',
 ] as const
 type BoardCanaryCause = (typeof BOARD_CANARY_CAUSES)[number]
@@ -30,6 +31,8 @@ type BoardCanaryCause = (typeof BOARD_CANARY_CAUSES)[number]
 export type BoardCanaryFacts = {
   /** Seconds from posting to acknowledgement; null when not acknowledged. */
   acknowledgedAfterSeconds: number | null
+  /** Seconds since the relay stamped the receipt delivered; null when no delivered receipt exists. */
+  deliveredAgeSeconds: number | null
   presenceRow: boolean
   /** True when the target session runs on the machine reading the report. */
   local: boolean
@@ -46,12 +49,15 @@ export type BoardCanaryFacts = {
 
 export type BoardCanaryOutcome =
   | { reached: true; seconds: number }
-  | { reached: false; cause: BoardCanaryCause }
+  | { reached: false; cause: BoardCanaryCause; ageSeconds?: number }
 
-/** Why one target did or did not acknowledge: an acknowledgement wins over every other fact. */
+/** Why one target did or did not acknowledge: an acknowledgement wins over every other fact, then a delivered receipt. */
 export function classifyCanaryTarget(facts: BoardCanaryFacts): BoardCanaryOutcome {
   if (facts.acknowledgedAfterSeconds !== null)
     return { reached: true, seconds: facts.acknowledgedAfterSeconds }
+  // The relay wrote the notice into the session and no hook has run since: it waits for a step boundary.
+  if (facts.deliveredAgeSeconds !== null)
+    return { reached: false, cause: 'awaiting-step', ageSeconds: facts.deliveredAgeSeconds }
   if (!facts.presenceRow) return { reached: false, cause: 'no-presence-row' }
   // Relay, watcher and registry facts exist only on the machine that runs the session.
   if (!facts.local) return { reached: false, cause: 'unknown' }

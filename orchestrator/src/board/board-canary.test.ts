@@ -255,12 +255,20 @@ test('reach reports canary targets apart from real traffic', async () => {
   const [entry] = report.canary?.canaries ?? []
   const outcome = (session: string) => entry?.targets.find((t) => t.session === session)?.outcome
   expect(outcome('remote-acked')).toEqual({ reached: true, seconds: 20 })
-  expect(outcome('remote-silent')).toEqual({ reached: false, cause: 'unknown' })
+  expect(outcome('remote-silent')).toEqual({
+    reached: false,
+    cause: 'awaiting-step',
+    ageSeconds: 599,
+  })
   expect(outcome('absent-local')).toEqual({ reached: false, cause: 'no-presence-row' })
   expect(outcome('idle-local')).toEqual({ reached: false, cause: 'relay-off' })
   const text = renderBoardReach(report)
   expect(text).toContain('remote-acked (remote-machine): reached in 20 s')
   expect(text).toContain('absent-local: not reached, no-presence-row')
+  expect(text).toContain(
+    'remote-silent (remote-machine): not reached, awaiting-step (delivered 599 s ago, no acknowledgement yet)',
+  )
+  expect(text).toContain('relay-off 1, awaiting-step 1')
 })
 
 const registryRow = (sessionId: string, startedAt: number, status = 'busy') => ({
@@ -324,6 +332,25 @@ test('a local session whose cached receipt is acknowledged is reached in the mea
   expect(targets.find((t) => t.session === 'acked-local')?.outcome).toEqual({
     reached: true,
     seconds: 30,
+  })
+})
+
+test('a delivered local receipt held only in the cache is awaiting-step with its age', async () => {
+  const canary = hostedMessage(newRecordId())
+  cacheHosted(canary)
+  presence('cache-local')
+  db()
+    .query(
+      `INSERT INTO hosted_board_receipt_cache
+       (record_id,message_id,reader_session,reader_run_record_id,audience_at_posting,delivered_at,acknowledged_at,pending_sync)
+       VALUES (?,?,?,NULL,1,?,NULL,1)`,
+    )
+    .run(newRecordId(), canary.id, 'cache-local', new Date(clock + 1_000).toISOString())
+  const targets = await canaryTargets(canary, [registryRow('cache-local', clock - 3_600_000)])
+  expect(targets.find((t) => t.session === 'cache-local')?.outcome).toEqual({
+    reached: false,
+    cause: 'awaiting-step',
+    ageSeconds: 599,
   })
 })
 

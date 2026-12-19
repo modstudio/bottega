@@ -8,6 +8,7 @@ import {
 
 const quiet: BoardCanaryFacts = {
   acknowledgedAfterSeconds: null,
+  deliveredAgeSeconds: null,
   presenceRow: true,
   local: true,
   registryState: 'busy',
@@ -85,7 +86,29 @@ test('the summary counts reached targets and one cause each', () => {
       'held-by-receiver': 0,
       'no-watcher': 0,
       idle: 1,
+      'awaiting-step': 0,
       unknown: 0,
     },
   })
+})
+
+test('a delivered receipt with no acknowledgement is awaiting-step with its age', () => {
+  const delivered = { deliveredAgeSeconds: 90 }
+  expect(cause(delivered)).toEqual({ reached: false, cause: 'awaiting-step', ageSeconds: 90 })
+  // Delivery outranks the local diagnostics, which only explain a notice that never arrived.
+  expect(cause({ ...delivered, relayEnabled: false, registryState: 'idle', local: false })).toEqual(
+    {
+      reached: false,
+      cause: 'awaiting-step',
+      ageSeconds: 90,
+    },
+  )
+})
+
+test('an acknowledgement beats a delivered receipt and no receipt stays unknown', () => {
+  expect(cause({ acknowledgedAfterSeconds: 7, deliveredAgeSeconds: 90 })).toEqual({
+    reached: true,
+    seconds: 7,
+  })
+  expect(cause({ deliveredAgeSeconds: null })).toEqual({ reached: false, cause: 'unknown' })
 })
