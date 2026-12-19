@@ -25,6 +25,14 @@ export const monitorModules: MonitorModule[] = [
     './monitor-board-watch.ts',
     './monitor-types.ts',
   ]),
+  module('orchestrator/src/monitor/monitor-board-relay.ts', [
+    'bun:sqlite',
+    '../../../shared/brand.ts',
+    '../board/board-relay.ts',
+    '../record/machine-identity.ts',
+    './monitor-board-presence.ts',
+    './monitor-types.ts',
+  ]),
   module('orchestrator/src/monitor/monitor-board-watch.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -321,6 +329,7 @@ export const monitorModules: MonitorModule[] = [
     './monitor-record-tunnel.ts',
     './monitor-board-watch.ts',
     './monitor-board-presence.ts',
+    './monitor-board-relay.ts',
     './monitor-result.ts',
     './monitor-retrieval-pins.ts',
     './reader-tree-conditions.ts',

@@ -160,6 +160,12 @@ describe('operational monitor conditions', () => {
           subject: `machine:${machineNames().displayName}`,
         }),
       )
+      expect(observed.conditions).toContainEqual(
+        expect.objectContaining({
+          kind: 'board-relay-off',
+          subject: `machine:${machineNames().displayName}`,
+        }),
+      )
     } finally {
       process.env.HOME = previousHome
       spawn.mockRestore()
