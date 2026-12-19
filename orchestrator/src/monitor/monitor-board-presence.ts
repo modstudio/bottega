@@ -74,6 +74,19 @@ function presentSessionIds(database: Database, ids: string[]): Set<string> {
   return new Set(rows.map((row) => row.session_id))
 }
 
+/** The live sessions in a registered project, read from the registry; throws when it is unreadable. */
+export function liveProjectSessions(
+  database: Database,
+  input: Pick<BoardPresenceInput, 'sessionsDirectory' | 'facts'>,
+) {
+  const directory = input.sessionsDirectory ?? claudeSessionsDirectory(process.env)
+  assertRegistryReadable(directory)
+  const facts = input.facts ?? { pidAlive, socketExists: existsSync }
+  return livePresenceSessions(readRegistry(directory), facts).filter(
+    (session) => projectAt(session.cwd, database) !== null,
+  )
+}
+
 export function observeBoardPresence(
   database: Database = db(),
   now = Date.now(),
@@ -81,12 +94,7 @@ export function observeBoardPresence(
 ): { conditions: MonitorCondition[]; errors: string[]; unobservedKinds: Set<never> } {
   const machine = machineNames().displayName
   try {
-    const directory = input.sessionsDirectory ?? claudeSessionsDirectory(process.env)
-    assertRegistryReadable(directory)
-    const facts = input.facts ?? { pidAlive, socketExists: existsSync }
-    const live = livePresenceSessions(readRegistry(directory), facts).filter(
-      (session) => projectAt(session.cwd, database) !== null,
-    )
+    const live = liveProjectSessions(database, input)
     const present = presentSessionIds(
       database,
       live.map((session) => session.sessionId),
