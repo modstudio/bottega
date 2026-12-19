@@ -255,12 +255,20 @@ test('reach reports canary targets apart from real traffic', async () => {
   const [entry] = report.canary?.canaries ?? []
   const outcome = (session: string) => entry?.targets.find((t) => t.session === session)?.outcome
   expect(outcome('remote-acked')).toEqual({ reached: true, seconds: 20 })
-  expect(outcome('remote-silent')).toEqual({ reached: false, cause: 'unknown' })
+  expect(outcome('remote-silent')).toEqual({
+    reached: false,
+    cause: 'awaiting-step',
+    ageSeconds: 599,
+  })
   expect(outcome('absent-local')).toEqual({ reached: false, cause: 'no-presence-row' })
   expect(outcome('idle-local')).toEqual({ reached: false, cause: 'relay-off' })
   const text = renderBoardReach(report)
   expect(text).toContain('remote-acked (remote-machine): reached in 20 s')
   expect(text).toContain('absent-local: not reached, no-presence-row')
+  expect(text).toContain(
+    'remote-silent (remote-machine): not reached, awaiting-step (delivered 599 s ago, no acknowledgement yet)',
+  )
+  expect(text).toContain('relay-off 1, awaiting-step 1')
 })
 
 const registryRow = (sessionId: string, startedAt: number, status = 'busy') => ({

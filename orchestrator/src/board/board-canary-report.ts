@@ -75,6 +75,11 @@ function cachedAcknowledgement(database: Database, messageId: string, session: s
   )
 }
 
+/** Seconds since the receipt was stamped delivered; null when it was not. */
+function deliveredAge(receipt: HostedBoardReachReceipt | undefined, clock: number): number | null {
+  return receipt?.deliveredAt ? Math.max(0, clock - Date.parse(receipt.deliveredAt)) / 1_000 : null
+}
+
 function localTarget(
   input: CanaryInput,
   message: HostedCanaryMessage,
@@ -89,6 +94,7 @@ function localTarget(
     session: session.sessionId,
     machine: receipt?.readerMachine ?? null,
     outcome: classifyCanaryTarget({
+      deliveredAgeSeconds: deliveredAge(receipt, input.clock),
       acknowledgedAfterSeconds: acknowledgedAt
         ? reachSeconds(
             {
@@ -111,11 +117,12 @@ function localTarget(
   }
 }
 
-function remoteTarget(receipt: HostedBoardReachReceipt): BoardCanaryTarget {
+function remoteTarget(receipt: HostedBoardReachReceipt, clock: number): BoardCanaryTarget {
   return {
     session: receipt.readerSession,
     machine: receipt.readerMachine,
     outcome: classifyCanaryTarget({
+      deliveredAgeSeconds: deliveredAge(receipt, clock),
       acknowledgedAfterSeconds: receipt.acknowledgedAt
         ? reachSeconds(receipt, receipt.acknowledgedAt)
         : null,
@@ -156,7 +163,7 @@ export function boardCanaryReport(input: CanaryInput): BoardCanaryReport {
             receipts.find((row) => row.readerSession === session.sessionId),
           ),
         )
-      const remote = receipts.filter((row) => !localIds.has(row.readerSession)).map(remoteTarget)
+      const remote = receipts.filter((row) => !localIds.has(row.readerSession)).map((row) => remoteTarget(row, input.clock))
       const targets = [...local, ...remote].sort((left, right) =>
         left.session.localeCompare(right.session),
       )
@@ -174,7 +181,7 @@ function renderTarget(target: BoardCanaryTarget): string {
   const where = target.machine ? ` (${target.machine})` : ''
   return target.outcome.reached
     ? `  ${target.session}${where}: reached in ${Math.round(target.outcome.seconds)} s`
-    : `  ${target.session}${where}: not reached, ${target.outcome.cause}`
+    : `  ${target.session}${where}: not reached, ${target.outcome.cause}${target.outcome.ageSeconds === undefined ? '' : ` (delivered ${Math.round(target.outcome.ageSeconds)} s ago, no acknowledgement yet)`}`
 }
 
 export function renderBoardCanary(report: BoardCanaryReport | null): string[] {
