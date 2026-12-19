@@ -96,11 +96,13 @@ test('a delivered receipt with no acknowledgement is awaiting-step with its age'
   const delivered = { deliveredAgeSeconds: 90 }
   expect(cause(delivered)).toEqual({ reached: false, cause: 'awaiting-step', ageSeconds: 90 })
   // Delivery outranks the local diagnostics, which only explain a notice that never arrived.
-  expect(cause({ ...delivered, relayEnabled: false, registryState: 'idle', local: false })).toEqual({
-    reached: false,
-    cause: 'awaiting-step',
-    ageSeconds: 90,
-  })
+  expect(cause({ ...delivered, relayEnabled: false, registryState: 'idle', local: false })).toEqual(
+    {
+      reached: false,
+      cause: 'awaiting-step',
+      ageSeconds: 90,
+    },
+  )
 })
 
 test('an acknowledgement beats a delivered receipt and no receipt stays unknown', () => {

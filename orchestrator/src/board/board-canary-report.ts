@@ -163,7 +163,9 @@ export function boardCanaryReport(input: CanaryInput): BoardCanaryReport {
             receipts.find((row) => row.readerSession === session.sessionId),
           ),
         )
-      const remote = receipts.filter((row) => !localIds.has(row.readerSession)).map((row) => remoteTarget(row, input.clock))
+      const remote = receipts
+        .filter((row) => !localIds.has(row.readerSession))
+        .map((row) => remoteTarget(row, input.clock))
       const targets = [...local, ...remote].sort((left, right) =>
         left.session.localeCompare(right.session),
       )
