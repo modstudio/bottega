@@ -20,6 +20,7 @@ import {
   BOARD_POST_RATE_WINDOW_MS,
   messageIsLive,
   postDecision,
+  RATE_LIMITED,
   requireRealSession,
   standingPostingRefusal,
   validatePostNoticeInput,
@@ -107,8 +108,6 @@ type PreparedHostedPost = {
   claimId: string | null
 }
 
-export const RATE_LIMITED =
-  'board post rate limit reached; retry after the ten-minute author window'
 function hostedBoardOrigin(row: Record<string, unknown>): HostedBoardMessage['origin'] {
   return {
     kind: row.author_session ? 'architect' : 'operator',

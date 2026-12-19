@@ -5,6 +5,7 @@ import { MCP_TOOL_PREFIX, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { PLATFORM_COMMAND_WORDS } from '../../../shared/command-spellings.ts'
 import { BOARD_CLAIM_TOOL_NAMES } from '../mcp/mcp-board-claim-tools.ts'
 import { type ClaudeUsage, claudeUsage } from '../metric/transcript-reader.ts'
+import { SUBSCRIPTION_UNPRICED_SOURCE } from '../run/run-subscription-cost.ts'
 
 const LOSS_JUDGE_WINDOW_TURNS = 8
 
@@ -79,7 +80,7 @@ export type SessionLossReport = {
   wallHours: number
   tokens: TokenSplit
   tokensPerSessionHour: TokenSplit
-  costPerSessionHour: 'subscription, unpriced'
+  costPerSessionHour: typeof SUBSCRIPTION_UNPRICED_SOURCE
   boundaries: BoundaryLoss[]
 }
 
@@ -467,7 +468,7 @@ export function measureSessionLosses(
       output: perHour(tokens.output),
       total: perHour(tokens.total),
     },
-    costPerSessionHour: 'subscription, unpriced',
+    costPerSessionHour: SUBSCRIPTION_UNPRICED_SOURCE,
     boundaries,
   }
 }

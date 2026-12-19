@@ -631,6 +631,7 @@ const declaredModules: ArchitectureModule[] = [
     '../database/db.ts',
     '../git/git-environment.ts',
     './hook-tree.ts',
+    '../project/project-settings.ts',
     '../project/projects.ts',
     '../resources/resource-claims.ts',
     '../run/run-lease.ts',

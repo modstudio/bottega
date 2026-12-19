@@ -847,6 +847,7 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
       'node:path',
       '../git/git-environment.ts',
       '../lineage/lineage-git.ts',
+      '../project/project-settings.ts',
       '../project/projects.ts',
       '../worktree/worktree-caller.ts',
       '../../../shared/bounded-process.ts',

@@ -33,7 +33,10 @@ export const boardModules: BoardModule[] = [
     './board-reply-audience.ts',
     './board-store.ts',
   ]),
-  module('orchestrator/src/board/board-adoption-policy.ts', []),
+  module('orchestrator/src/board/board-adoption-policy.ts', [
+    './board-claim-policy.ts',
+    './board-policy.ts',
+  ]),
   module('orchestrator/src/board/board-auto-adoption.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',

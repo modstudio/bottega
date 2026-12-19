@@ -10,6 +10,7 @@ import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
+import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
 import {
@@ -50,7 +51,7 @@ function validateKey(
   tool: NonNullable<ReturnType<typeof resolvedWorktreeTool>>,
   key?: string,
 ): void {
-  const keyPattern = tool.keyPattern ?? '^[A-Z][A-Z0-9]+-[0-9]+$'
+  const keyPattern = tool.keyPattern ?? DEFAULT_TASK_KEY_PATTERN
   if (key && !new RegExp(keyPattern).test(key)) {
     throw new Error(`key "${key}" does not match ${keyPattern}`)
   }

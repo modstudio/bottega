@@ -8,17 +8,17 @@ import {
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { type RecordApiClient, RecordApiRequestError } from '../record/record-api-client.ts'
-import { CLAIM_CONFLICT } from '../record/record-board-claims.ts'
 import type { HostedBoardMessage, HostedBoardReceipt } from '../record/record-board-contract.ts'
-import { RATE_LIMITED } from '../record/record-board-messages.ts'
 import { adoptHostedBoard as adoptHostedBoardWithDestinations } from './board-adoption.ts'
 import {
   mayMarkBoardHostedAdopted,
   selectBoardAdoptionCandidates,
   uploadErrorDisposition,
 } from './board-adoption-policy.ts'
+import { CLAIM_CONFLICT } from './board-claim-policy.ts'
 import { claimBoardNotices } from './board-delivery.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
+import { RATE_LIMITED } from './board-policy.ts'
 import { pendingBoardDelivery } from './board-push-service.ts'
 import { postNotice, withdrawNotice } from './board-service.ts'
 import { askQuestion, replyToThread } from './board-thread-service.ts'

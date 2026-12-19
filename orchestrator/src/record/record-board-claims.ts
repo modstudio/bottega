@@ -7,6 +7,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { nullableRecordIso, recordDate } from '../../../shared/record-timestamp.ts'
 import {
   BOARD_CLAIM_DEFAULT_MS,
+  CLAIM_CONFLICT,
   type ClaimCloseReason,
   type ClaimSubject,
   claimCloseReason,
@@ -38,8 +39,6 @@ import {
 } from './record-board-tx.ts'
 import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES_SQL } from './record-task-flow-contract.ts'
-
-export const CLAIM_CONFLICT = 'claim conflicts with:'
 
 const HOSTED_OPEN_CURSOR_BOUND_SQL = `EXISTS (
   SELECT 1 FROM task_flow_stage stage

@@ -16,6 +16,7 @@ export const sessionLossesModules: SessionLossesModule[] = [
     '../../../shared/command-spellings.ts',
     '../mcp/mcp-board-claim-tools.ts',
     '../metric/transcript-reader.ts',
+    '../run/run-subscription-cost.ts',
   ]),
   module('orchestrator/src/session-losses/session-losses-adapter.ts', [
     'node:fs',
