@@ -10,16 +10,18 @@ import {
   runtimeOptionalConfigValue,
 } from '../config-store/runtime.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { GITHUB_TOKEN_PATH } from './github-token-path.ts'
 
 export type GitHubCredentialResolver = (
   path: string,
   project?: ProjectConfigTarget | null,
 ) => Promise<OptionalConfigResolution>
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
-export const GITHUB_TOKEN_PATH = 'github/token'
 
 function githubTokenPath(owner?: string): string {
-  return credentialIdentityPath('github', owner?.toLowerCase() ?? null, 'token')
+  return owner === undefined
+    ? GITHUB_TOKEN_PATH
+    : credentialIdentityPath('github', owner.toLowerCase(), 'token')
 }
 
 function githubTokenOrderDecision(

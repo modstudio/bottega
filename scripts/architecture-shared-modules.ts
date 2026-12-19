@@ -140,7 +140,11 @@ export const sharedModules: ArchitectureModule[] = [
   ]),
   ...keyStoreModules,
   module('shared/machine-key-id.ts', []),
-  module('shared/record-remedies.ts', ['./brand.ts', './refusal.ts']),
+  module('shared/record-remedies.ts', [
+    './brand.ts',
+    './record-request-headers.ts',
+    './refusal.ts',
+  ]),
   module('shared/record-migrate-secret.ts', []),
   module('shared/stored-settings.ts', ['./brand.ts', './refusal.ts', 'zod']),
   module('shared/hosted-config-space.ts', [

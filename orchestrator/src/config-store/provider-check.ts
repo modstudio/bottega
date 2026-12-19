@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isConnectionRefused, isLoopbackUrl } from '../../../shared/loopback-connection.ts'
+import { GITHUB_TOKEN_PATH } from '../config/github-token-path.ts'
 
 export type ConfigCheckResult = {
   path: string
@@ -43,7 +44,7 @@ const bearerGet = (url: string): ConfigCheckDeclaration => ({
 })
 
 const FIXED_DECLARATIONS: Readonly<Record<string, ConfigCheckDeclaration>> = {
-  'github/token': bearerGet('https://api.github.com/user'),
+  [GITHUB_TOKEN_PATH]: bearerGet('https://api.github.com/user'),
   'hetzner/token': bearerGet('https://api.hetzner.cloud/v1/servers?per_page=1'),
   'openrouter/api-key': bearerGet('https://openrouter.ai/api/v1/key'),
   'openai/api-key': bearerGet('https://api.openai.com/v1/models'),

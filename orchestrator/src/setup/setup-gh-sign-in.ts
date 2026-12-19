@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
-import { GITHUB_TOKEN_PATH } from '../config/github-token.ts'
+import { GITHUB_TOKEN_PATH } from '../config/github-token-path.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
 import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'

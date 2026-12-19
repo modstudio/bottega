@@ -127,6 +127,7 @@ export const settingsModules: SettingsModule[] = [
   ]),
   module('orchestrator/src/config/config-refusals.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/machine-config.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
   ]),
@@ -226,12 +227,14 @@ export const settingsModules: SettingsModule[] = [
     './machine-identity.ts',
     './machine-identity.ts',
   ]),
+  module('orchestrator/src/config/github-token-path.ts', []),
   module('orchestrator/src/config/github-token.ts', [
     '../../../shared/bounded-process.ts',
     '../../../shared/credential.ts',
     '../../../shared/github-repository.ts',
     '../git/git-environment.ts',
     '../config-store/runtime.ts',
+    './github-token-path.ts',
   ]),
   module('orchestrator/src/config/operator-credential.ts', [
     '../../../shared/bounded-fetch.ts',
