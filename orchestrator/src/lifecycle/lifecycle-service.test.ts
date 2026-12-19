@@ -66,7 +66,10 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
 
 const destination = { destinationSpaceId: '01990000-0000-7000-8000-000000000001' }
 
-const treeResource = (candidate: LifecycleChangeRecord, branch: string): LifecycleResourceRecord => ({
+const treeResource = (
+  candidate: LifecycleChangeRecord,
+  branch: string,
+): LifecycleResourceRecord => ({
   id: `tree-${candidate.attempt}`,
   changeId: candidate.id,
   parentId: null,

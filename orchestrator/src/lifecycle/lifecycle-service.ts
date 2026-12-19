@@ -37,11 +37,43 @@ const claimMethods = (client: RecordLifecycleClient) => ({
   clearClaim: client.clearLifecycleClaim,
 })
 
+const lifecycleMethods = (client: RecordLifecycleClient) => ({
+  open: client.openLifecycleChange,
+  list: client.listLifecycleChanges,
+  get: client.getLifecycleChange,
+  takeLease: client.takeLifecycleLease,
+  renewLease: client.renewLifecycleLease,
+  releaseLease: client.releaseLifecycleLease,
+  writeAttempt: client.writeLifecycleAttempt,
+  writeResourceIntent: client.writeLifecycleResourceIntent,
+  writeResourceObservation: client.writeLifecycleResourceObservation,
+})
+
+async function recordedTreeBranches(
+  client: RecordLifecycleClient,
+  changes: readonly LifecycleChangeRecord[],
+  destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],
+): Promise<ReadonlyMap<LifecycleChangeRecord['id'], string | null>> {
+  const openChanges = changes.filter((candidate) => candidate.outcome === null)
+  const resources = await Promise.all(
+    openChanges.map((candidate) =>
+      readAll((after) =>
+        client.listLifecycleResources({ changeId: candidate.id, after }, destination),
+      ),
+    ),
+  )
+  return new Map(
+    openChanges.map((candidate, index) => [
+      candidate.id,
+      resources[index]!.find((resource: LifecycleResourceRecord) => resource.kind === 'tree')
+        ?.branch ?? null,
+    ]),
+  )
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
-    open: client.openLifecycleChange,
-    list: client.listLifecycleChanges,
-    get: client.getLifecycleChange,
+    ...lifecycleMethods(client),
     attempts: (
       input: Parameters<RecordLifecycleClient['listLifecycleAttempts']>[0],
       destination: Parameters<RecordLifecycleClient['listLifecycleAttempts']>[1],
@@ -51,12 +83,6 @@ export function lifecycleService(client: RecordLifecycleClient) {
       destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],
     ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
     ...claimMethods(client),
-    takeLease: client.takeLifecycleLease,
-    renewLease: client.renewLifecycleLease,
-    releaseLease: client.releaseLifecycleLease,
-    writeAttempt: client.writeLifecycleAttempt,
-    writeResourceIntent: client.writeLifecycleResourceIntent,
-    writeResourceObservation: client.writeLifecycleResourceObservation,
     next: nextLifecycleAction,
     async openOrReuse(
       input: {
@@ -79,21 +105,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
           destination,
         ),
       )
-      const openChanges = changes.filter((candidate) => candidate.outcome === null)
-      const resources = await Promise.all(
-        openChanges.map((candidate) =>
-          readAll((after) =>
-            client.listLifecycleResources({ changeId: candidate.id, after }, destination),
-          ),
-        ),
-      )
-      const recordedBranches = new Map<LifecycleChangeRecord['id'], string | null>(
-        openChanges.map((candidate, index) => [
-          candidate.id,
-          resources[index]!.find((resource: LifecycleResourceRecord) => resource.kind === 'tree')
-            ?.branch ?? null,
-        ]),
-      )
+      const recordedBranches = await recordedTreeBranches(client, changes, destination)
       const change =
         reuse(changes, recordedBranches) ??
         (await client.openLifecycleChange(

@@ -2,11 +2,7 @@
 /** Pure selection of the lifecycle change whose branch a caller will check out. */
 
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
-import {
-  treeIdentity,
-  type ChangeTreeIdentity,
-  type ChangeTreeProject,
-} from './tree-identity.ts'
+import { type ChangeTreeIdentity, type ChangeTreeProject, treeIdentity } from './tree-identity.ts'
 
 export type ChangeBindingRequest = { kind: 'fresh' } | { kind: 'existing'; branch: string }
 
@@ -17,7 +13,7 @@ export type ChangeBinding = {
 
 export type RecordedChangeBranches = ReadonlyMap<LifecycleChangeRecord['id'], string | null>
 
-export function changeBranch(
+function changeBranch(
   change: LifecycleChangeRecord,
   deriveBranch: (change: LifecycleChangeRecord) => string,
   recordedBranch: string | null,

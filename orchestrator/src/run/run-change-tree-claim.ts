@@ -155,6 +155,13 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
   if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
 }
 
+function requireChangeTreeSession(): string {
+  const ownerSession = sessionId()
+  if (!ownerSession)
+    throw new Error('change-owned worktree creation requires an active session identity')
+  return ownerSession
+}
+
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -181,9 +188,7 @@ export async function claimRunChangeTree(input: {
     ),
   }
   const service = lifecycleService(hosted)
-  const ownerSession = sessionId()
-  if (!ownerSession)
-    throw new Error('change-owned worktree creation requires an active session identity')
+  const ownerSession = requireChangeTreeSession()
   const ownerMachine = machineId()
   requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
