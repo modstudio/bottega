@@ -20,7 +20,7 @@ import type { MonitorCondition } from './monitor-types.ts'
 
 /** One missed watcher cycle plus the cycle that records the session. */
 export const BOARD_PRESENCE_GRACE_MS = 2 * BOARD_WATCH_SLOW_INTERVAL_MS
-const NAMED_SESSIONS = 3
+export const NAMED_SESSIONS = 3
 
 type BoardPresenceSession = {
   sessionId: string

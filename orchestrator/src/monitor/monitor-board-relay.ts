@@ -3,16 +3,17 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
+import { boardRelayEnabled } from '../board/board-relay.ts'
 import { machineNames } from '../record/machine-identity.ts'
-import { type BoardPresenceInput, liveProjectSessions } from './monitor-board-presence.ts'
+import {
+  type BoardPresenceInput,
+  liveProjectSessions,
+  NAMED_SESSIONS,
+} from './monitor-board-presence.ts'
 import type { MonitorCondition } from './monitor-types.ts'
-
-const NAMED_SESSIONS = 3
 
 export type BoardRelayFacts = {
   machine: string
-  platform: NodeJS.Platform
   relayOn: boolean
   sessions: { sessionId: string; startedAt: number }[]
 }
@@ -36,7 +37,9 @@ export function boardRelayConditions(facts: BoardRelayFacts, now: number): Monit
   ]
 }
 
-export type BoardRelayInput = BoardPresenceInput & { relayOn?: boolean }
+export type BoardRelayInput = Pick<BoardPresenceInput, 'sessionsDirectory' | 'facts'> & {
+  relayOn?: boolean
+}
 
 export function observeBoardRelay(
   database: Database,
@@ -49,12 +52,9 @@ export function observeBoardRelay(
       sessionId: session.sessionId,
       startedAt: session.startedAt,
     }))
-    const relayOn = input.relayOn ?? readMachineValue('board.relay') === 'on'
+    const relayOn = input.relayOn ?? boardRelayEnabled()
     return {
-      conditions: boardRelayConditions(
-        { machine, platform: input.platform ?? process.platform, relayOn, sessions },
-        now,
-      ),
+      conditions: boardRelayConditions({ machine, relayOn, sessions }, now),
       errors: [],
       unobservedKinds: new Set(),
     }

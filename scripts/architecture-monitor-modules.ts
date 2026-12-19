@@ -28,7 +28,7 @@ export const monitorModules: MonitorModule[] = [
   module('orchestrator/src/monitor/monitor-board-relay.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
-    '../../../shared/machine-config.ts',
+    '../board/board-relay.ts',
     '../record/machine-identity.ts',
     './monitor-board-presence.ts',
     './monitor-types.ts',

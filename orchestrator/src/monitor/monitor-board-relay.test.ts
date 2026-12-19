@@ -13,7 +13,6 @@ const machine = 'mac-studio'
 const session = (sessionId: string, startedAt: number) => ({ sessionId, startedAt })
 const facts = (relayOn: boolean, sessions: ReturnType<typeof session>[]) => ({
   machine,
-  platform: 'linux' as const,
   relayOn,
   sessions,
 })
