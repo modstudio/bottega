@@ -1,16 +1,18 @@
 // concern: change-bound run tree claim
 /** Creates one writing run tree through its hosted lifecycle change. */
 
+import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
+import { selectChangeBinding } from '../lifecycle/change-binding.ts'
 import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { overrideTreeBranch, treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -149,6 +151,10 @@ export function finishClaimedRunTree(input: {
   }
 }
 
+function requireExistingChangeBranch(existing: boolean, branch: string | undefined): void {
+  if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
+}
+
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -179,6 +185,9 @@ export async function claimRunChangeTree(input: {
   if (!ownerSession)
     throw new Error('change-owned worktree creation requires an active session identity')
   const ownerMachine = machineId()
+  requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
+  const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
+  let branchOverride: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -189,11 +198,22 @@ export async function claimRunChangeTree(input: {
       ttlSeconds: 900,
     },
     destination,
+    (changes) => {
+      const binding = selectChangeBinding(
+        changes,
+        (candidate) => treeIdentity(candidate, projectTree).branch,
+        input.existingBranch
+          ? { kind: 'existing', branch: input.branchOwnerCandidate! }
+          : { kind: 'fresh' },
+        (candidate) =>
+          observeBranchRef(input.repoRoot, treeIdentity(candidate, projectTree).branch).exactTip !==
+          null,
+      )
+      branchOverride = binding.branchOverride
+      return binding.change
+    },
   )
-  const identity = treeIdentity(change, {
-    path: input.project.path,
-    branchTemplate: input.tool?.branch,
-  })
+  const identity = overrideTreeBranch(treeIdentity(change, projectTree), branchOverride)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:

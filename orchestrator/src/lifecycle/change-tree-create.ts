@@ -1,7 +1,7 @@
 // concern: lifecycle change tree creation
 /** Orders record intent, narrow-lock git creation, provisioning, and observation. */
 
-import { PLATFORM_NAME } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
@@ -15,6 +15,10 @@ import { latestAttemptByStage } from './lifecycle-next.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
+
+const provisionRemedy = (taskKey: string) =>
+  `clear the cause named in the error, then rerun the ${PLATFORM_NAME} command; ` +
+  `${PLATFORM_SLUG} change show ${taskKey} shows the change`
 
 export type ChangeTreeCreatePorts = {
   readAttempts(): Promise<readonly LifecycleAttemptRecord[]>
@@ -92,7 +96,7 @@ export async function createChangeTree(input: {
     const decision = adoptDecision(identity, observed)
     if (decision.kind === 'unknown')
       throw new Error(
-        `change tree identity is unknown: ${decision.reason}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
+        `change tree identity is unknown: ${decision.reason}; ${provisionRemedy(change.taskKey)}`,
       )
     if (decision.kind === 'create') {
       treeCreated = true
@@ -102,7 +106,7 @@ export async function createChangeTree(input: {
     const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
     if (confirmed.kind !== 'adopt')
       throw new Error(
-        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
+        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
       )
     const present = await ports.recordObservation({
       id: resource.id,
@@ -125,7 +129,7 @@ export async function createChangeTree(input: {
       attempt,
       status: 'failed',
       error: message,
-      remedy: `run ${PLATFORM_NAME} change show ${change.taskKey}`,
+      remedy: provisionRemedy(change.taskKey),
     })
     const failure = error instanceof Error ? error : new Error(message)
     Object.assign(failure, { treeCreated })

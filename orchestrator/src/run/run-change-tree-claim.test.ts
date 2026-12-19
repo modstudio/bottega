@@ -1,5 +1,26 @@
-import { expect, test } from 'bun:test'
-import { changeTreeOptions } from './run-change-tree-claim.ts'
+import { afterEach, expect, test } from 'bun:test'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  addProject,
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { db } from '../database/db.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { projectAt } from '../project/projects.ts'
+import { changeTreeOptions, claimRunChangeTree } from './run-change-tree-claim.ts'
+
+afterEach(() => installRecordApiClient(null))
 
 test('change tree claim keeps the existing base and branch precedence', () => {
   expect(
@@ -12,3 +33,149 @@ test('change tree claim keeps the existing base and branch precedence', () => {
   ).toEqual({ explicitBase: 'resume-base', existingBranch: true })
   expect(changeTreeOptions({}, null, {}, null)).toEqual({ existingBranch: false })
 })
+
+test('a fresh run opens the next change instead of recreating a kept branch', async () => {
+  const repository = gitRepository('fresh-change-attempt')
+  const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const first = lifecycleChange(projectId, 1)
+  const second = lifecycleChange(projectId, 2)
+  const tool = { branch: '{key}-orch-{id}', recipe: {} }
+  const firstIdentity = treeIdentity(first, { path: repository, branchTemplate: tool.branch })
+  const secondIdentity = treeIdentity(second, { path: repository, branchTemplate: tool.branch })
+  const runId = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'running',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  try {
+    process.env.CLAUDE_CODE_SESSION_ID = 'fresh-change-attempt-session'
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(
+        JSON.stringify({
+          trunk: 'main',
+          space: 'space-a',
+          worktree: { create_through_change: true, branch: tool.branch, recipe: {} },
+        }),
+        projectId,
+      )
+    git(repository, 'branch', firstIdentity.branch, 'HEAD')
+    const resources = new Map<string, LifecycleResourceRecord>()
+    const client = createMemoryRecordApiClient()
+    installRecordApiClient({
+      ...client,
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'space-a',
+        personalSpaceId: 'space-a',
+        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+      }),
+      listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
+      openLifecycleChange: async () => second,
+      takeLifecycleLease: async () => ({
+        epoch: second.epoch,
+        leaseUntil: '2026-12-19T01:00:00.000Z',
+      }),
+      listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+      listLifecycleResources: async () => ({ items: [...resources.values()], nextCursor: null }),
+      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
+      writeLifecycleAttempt: async () => ({}) as never,
+      writeLifecycleResourceIntent: async (changeId, input) => {
+        const resource = {
+          id: newRecordId(),
+          changeId,
+          parentId: input.parentId ?? null,
+          name: input.name ?? null,
+          machine: input.machine,
+          kind: input.kind,
+          path: input.path ?? null,
+          branch: input.branch ?? null,
+          desired: input.desired,
+          observed: input.observed,
+          observedAt: null,
+          epoch: input.epoch,
+          undo: input.undo ?? null,
+          createdAt: second.createdAt,
+          updatedAt: second.updatedAt,
+        } satisfies LifecycleResourceRecord
+        resources.set(resource.id, resource)
+        return resource
+      },
+      writeLifecycleResourceObservation: async (id, input) => {
+        const resource = resources.get(id)!
+        const updated = {
+          ...resource,
+          desired: input.desired ?? resource.desired,
+          observed: input.observed,
+        }
+        resources.set(id, updated)
+        return updated
+      },
+      takeLifecycleClaim: async (resourceId, input) => ({
+        id: newRecordId(),
+        resourceId,
+        holderKind: input.holderKind,
+        holderId: input.holderId,
+        machine: input.machine,
+        liveUntil: input.liveUntil ?? null,
+        createdAt: second.createdAt,
+        clearedAt: null,
+      }),
+      clearLifecycleClaim: async () => ({}) as never,
+    })
+    const project = projectAt(repository)!
+
+    const claimed = await claimRunChangeTree({
+      project,
+      launchKey: 'DEV-2928',
+      callerCwd: repository,
+      repoRoot: repository,
+      tool,
+      explicitBase: 'HEAD',
+      existingBranch: false,
+      runId,
+      conversationRootId: runId,
+      runProjectId: projectId,
+      prepareBranch: () => {},
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => 41_000,
+    })
+
+    expect(claimed.changeId).toBe(second.id)
+    expect(claimed.worktree.branch).toBe(secondIdentity.branch)
+    expect(git(repository, 'show-ref', '--verify', `refs/heads/${firstIdentity.branch}`)).toContain(
+      firstIdentity.branch,
+    )
+    expect(
+      git(repository, 'show-ref', '--verify', `refs/heads/${secondIdentity.branch}`),
+    ).toContain(secondIdentity.branch)
+  } finally {
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    removeGitRepository(secondIdentity.path)
+    removeGitRepository(repository)
+  }
+})
+
+function lifecycleChange(projectId: string, attempt: number): LifecycleChangeRecord {
+  return {
+    id: newRecordId(),
+    projectId,
+    taskKey: 'DEV-2928',
+    attempt,
+    mode: 'default',
+    currentStage: null,
+    outcome: null,
+    ownerSession: null,
+    ownerMachine: null,
+    leaseUntil: null,
+    epoch: attempt,
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  }
+}

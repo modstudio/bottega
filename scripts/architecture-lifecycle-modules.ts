@@ -25,6 +25,10 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-binding.ts',
+    allowed: ['shared/lifecycle-contract.ts'],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-base.ts',
     allowed: ['shared/bounded-process.ts', 'orchestrator/src/git/git-environment.ts'],
   },

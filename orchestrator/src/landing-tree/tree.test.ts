@@ -121,12 +121,12 @@ test('failed creation settles its worktree claim after the recipe already remove
 })
 
 test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
-  'failed change-path open through an adopt leaves the tree present after %s',
+  'tree open binds its run change before a later attempt and leaves the adopted tree after %s',
   async (failure) => {
     const repository = gitRepository(`landing-adopt-${failure}`)
     const projectName = `landing-adopt-${failure}-${crypto.randomUUID()}`
     const projectId = addProject(projectName, repository)
-    const branch = 'DEV-2928-adopted'
+    const branchTemplate = '{key}-orch-{id}'
     const change: LifecycleChangeRecord = {
       id: newRecordId(),
       projectId,
@@ -142,7 +142,10 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
       createdAt: '2026-12-18T00:00:00.000Z',
       updatedAt: '2026-12-18T00:00:00.000Z',
     }
-    const identity = treeIdentity(change, { path: repository, branchTemplate: branch })
+    const laterChange = { ...change, id: newRecordId(), attempt: 2, epoch: 3 }
+    const identity = treeIdentity(change, { path: repository, branchTemplate })
+    const laterIdentity = treeIdentity(laterChange, { path: repository, branchTemplate })
+    const branch = identity.branch
     const tree: LifecycleResourceRecord = {
       id: newRecordId(),
       changeId: change.id,
@@ -177,7 +180,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
           JSON.stringify({
             trunk: 'main',
             space: 'space-a',
-            worktree: { create_through_change: true, branch, recipe: {} },
+            worktree: { create_through_change: true, branch: branchTemplate, recipe: {} },
           }),
           projectId,
         )
@@ -226,7 +229,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
             { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
           ],
         }),
-        listLifecycleChanges: async () => ({ items: [change], nextCursor: null }),
+        listLifecycleChanges: async () => ({ items: [change, laterChange], nextCursor: null }),
         takeLifecycleLease: async () => ({
           epoch: change.epoch,
           leaseUntil: '2026-12-18T01:00:00.000Z',
@@ -246,6 +249,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
         failure === 'live-claim-refusal' ? 'live attempt claim' : 'take claim failed',
       )
       expect(existsSync(identity.path)).toBeTrue()
+      expect(existsSync(laterIdentity.path)).toBeFalse()
     } finally {
       liveLease?.release()
       if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID

@@ -67,6 +67,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
         ttlSeconds: number
       },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+      reuse: (changes: readonly LifecycleChangeRecord[]) => LifecycleChangeRecord | null,
     ): Promise<LifecycleChangeRecord> {
       const changes = await readAll((after) =>
         client.listLifecycleChanges(
@@ -75,9 +76,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
         ),
       )
       const change =
-        changes
-          .filter((candidate) => candidate.outcome === null)
-          .sort((left, right) => right.attempt - left.attempt)[0] ??
+        reuse(changes) ??
         (await client.openLifecycleChange(
           { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
           destination,

@@ -8,12 +8,13 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
+import { selectChangeBinding } from '../lifecycle/change-binding.ts'
 import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
-import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { overrideTreeBranch, treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -336,6 +337,8 @@ async function createChangeOwnedLandingTree(
     ),
   }
   const service = lifecycleService(hosted)
+  const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
+  let branchOverride: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -346,11 +349,18 @@ async function createChangeOwnedLandingTree(
       ttlSeconds: 900,
     },
     destination,
+    (changes) => {
+      const binding = selectChangeBinding(
+        changes,
+        (candidate) => treeIdentity(candidate, projectTree).branch,
+        { kind: 'existing', branch: input.branch },
+        () => true,
+      )
+      branchOverride = binding.branchOverride
+      return binding.change
+    },
   )
-  const identity = treeIdentity(change, {
-    path: input.project.path,
-    branchTemplate: input.tool?.branch,
-  })
+  const identity = overrideTreeBranch(treeIdentity(change, projectTree), branchOverride)
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false

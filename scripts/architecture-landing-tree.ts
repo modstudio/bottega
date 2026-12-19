@@ -44,6 +44,7 @@ export const landingTreeModules = [
       '../close/close-out.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../lifecycle/change-binding.ts',
       '../lifecycle/change-tree-create.ts',
       '../lifecycle/change-tree-attempt-claim.ts',
       '../lifecycle/change-tree-ports.ts',
