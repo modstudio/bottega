@@ -1,7 +1,7 @@
 // concern: lifecycle change tree creation
 /** Orders record intent, narrow-lock git creation, provisioning, and observation. */
 
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
@@ -17,8 +17,8 @@ import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from '.
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
 
 const provisionRemedy = (taskKey: string) =>
-  `clear the cause named in the error, then rerun the ${PLATFORM_NAME} command; ` +
-  `${PLATFORM_SLUG} change show ${taskKey} shows the change`
+  `clear the cause named above, then rerun the command that failed; ` +
+  `${PLATFORM_SLUG} change show ${taskKey} shows the change and its tree`
 
 export type ChangeTreeCreatePorts = {
   readAttempts(): Promise<readonly LifecycleAttemptRecord[]>

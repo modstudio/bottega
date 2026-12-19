@@ -260,6 +260,160 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
   },
 )
 
+test('tree open twice reuses the first override change and recorded branch', async () => {
+  const repository = gitRepository('landing-override-twice')
+  const projectName = `landing-override-twice-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const branchTemplate = '{key}-orch-{id}'
+  const originalChange: LifecycleChangeRecord = {
+    id: newRecordId(),
+    projectId,
+    taskKey: 'DEV-2928',
+    attempt: 1,
+    mode: 'default',
+    currentStage: null,
+    outcome: null,
+    ownerSession: null,
+    ownerMachine: null,
+    leaseUntil: null,
+    epoch: 1,
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  }
+  const overrideChange = { ...originalChange, id: newRecordId(), attempt: 2, epoch: 2 }
+  const overrideIdentity = treeIdentity(overrideChange, { path: repository, branchTemplate })
+  const runBranch = 'legacy-run-branch'
+  const source = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const changes = [originalChange]
+  const resources = new Map<string, LifecycleResourceRecord>()
+  let opens = 0
+  try {
+    process.env.CLAUDE_CODE_SESSION_ID = 'landing-override-twice'
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(
+        JSON.stringify({
+          trunk: 'main',
+          space: 'space-a',
+          worktree: { create_through_change: true, branch: branchTemplate, recipe: {} },
+        }),
+        projectId,
+      )
+    db()
+      .query(
+        'UPDATE run SET cwd=?,launch_cwd=?,launch_key=?,branch=?,base_commit=? WHERE record_id=?',
+      )
+      .run(
+        repository,
+        repository,
+        'DEV-2928',
+        runBranch,
+        git(repository, 'rev-parse', 'HEAD'),
+        source,
+      )
+    git(repository, 'branch', runBranch, 'HEAD')
+
+    const client = createMemoryRecordApiClient()
+    installRecordApiClient({
+      ...client,
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'space-a',
+        personalSpaceId: 'space-a',
+        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+      }),
+      listLifecycleChanges: async () => ({ items: [...changes], nextCursor: null }),
+      openLifecycleChange: async () => {
+        opens += 1
+        changes.push(overrideChange)
+        return overrideChange
+      },
+      takeLifecycleLease: async (id) => ({
+        epoch: id === overrideChange.id ? overrideChange.epoch : originalChange.epoch,
+        leaseUntil: '2026-12-19T01:00:00.000Z',
+      }),
+      listLifecycleResources: async (input) => ({
+        items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
+        nextCursor: null,
+      }),
+      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
+      listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+      writeLifecycleAttempt: async () => ({}) as never,
+      writeLifecycleResourceIntent: async (changeId, input) => {
+        const existing = [...resources.values()].find(
+          (resource) => resource.changeId === changeId && resource.kind === input.kind,
+        )
+        if (existing) return existing
+        const resource = {
+          id: newRecordId(),
+          changeId,
+          parentId: input.parentId ?? null,
+          name: input.name ?? null,
+          machine: input.machine,
+          kind: input.kind,
+          path: input.path ?? null,
+          branch: input.branch ?? null,
+          desired: input.desired,
+          observed: input.observed,
+          observedAt: null,
+          epoch: input.epoch,
+          undo: input.undo ?? null,
+          createdAt: overrideChange.createdAt,
+          updatedAt: overrideChange.updatedAt,
+        } satisfies LifecycleResourceRecord
+        resources.set(resource.id, resource)
+        return resource
+      },
+      writeLifecycleResourceObservation: async (id, input) => {
+        const resource = resources.get(id)!
+        const updated = {
+          ...resource,
+          desired: input.desired ?? resource.desired,
+          observed: input.observed,
+          epoch: input.epoch,
+        }
+        resources.set(id, updated)
+        return updated
+      },
+      takeLifecycleClaim: async (resourceId, input) => ({
+        id: newRecordId(),
+        resourceId,
+        holderKind: input.holderKind,
+        holderId: input.holderId,
+        machine: input.machine,
+        liveUntil: input.liveUntil ?? null,
+        createdAt: overrideChange.createdAt,
+        clearedAt: null,
+      }),
+      clearLifecycleClaim: async () => ({}) as never,
+    })
+
+    const first = await openLandingTree(source)
+    const second = await openLandingTree(source)
+
+    expect(first.branch).toBe(runBranch)
+    expect(second.branch).toBe(runBranch)
+    expect(opens).toBe(1)
+    expect(changes).toHaveLength(2)
+    expect([...resources.values()].find((resource) => resource.kind === 'tree')?.branch).toBe(
+      runBranch,
+    )
+  } finally {
+    installRecordApiClient(null)
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    removeGitRepository(overrideIdentity.path)
+    removeGitRepository(repository)
+  }
+})
+
 test('a createChangeTree failure tagged treeCreated releases the failed landing tree', async () => {
   const change: LifecycleChangeRecord = {
     id: newRecordId(),

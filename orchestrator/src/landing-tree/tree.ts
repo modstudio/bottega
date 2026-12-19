@@ -8,7 +8,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
-import { selectChangeBinding } from '../lifecycle/change-binding.ts'
+import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
 import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
@@ -315,15 +315,6 @@ type ChangeOwnedLandingInput = {
   claimRecipeServePort: () => number
 }
 
-function boundTreeIdentity(
-  change: Parameters<typeof treeIdentity>[0],
-  project: Parameters<typeof treeIdentity>[1],
-  branch: string | null,
-) {
-  const derived = treeIdentity(change, project)
-  return branch ? { ...derived, branch } : derived
-}
-
 async function createChangeOwnedLandingTree(
   input: {
     root: LandingTreeRunRow
@@ -348,6 +339,7 @@ async function createChangeOwnedLandingTree(
   const service = lifecycleService(hosted)
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
   let branchOverride: string | null = null
+  let recordedBranch: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -358,18 +350,20 @@ async function createChangeOwnedLandingTree(
       ttlSeconds: 900,
     },
     destination,
-    (changes) => {
+    (changes, recordedBranches) => {
       const binding = selectChangeBinding(
         changes,
         (candidate) => treeIdentity(candidate, projectTree).branch,
+        recordedBranches,
         { kind: 'existing', branch: input.branch },
         () => true,
       )
       branchOverride = binding.branchOverride
+      recordedBranch = binding.change ? (recordedBranches.get(binding.change.id) ?? null) : null
       return binding.change
     },
   )
-  const identity = boundTreeIdentity(change, projectTree, branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, recordedBranch, branchOverride)
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false

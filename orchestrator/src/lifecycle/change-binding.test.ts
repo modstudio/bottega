@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
-import { selectChangeBinding } from './change-binding.ts'
+import { boundTreeIdentity, selectChangeBinding } from './change-binding.ts'
 
 const change = (attempt: number): LifecycleChangeRecord => ({
   id: `change-${attempt}`,
@@ -19,11 +19,18 @@ const change = (attempt: number): LifecycleChangeRecord => ({
 })
 
 const branch = (candidate: LifecycleChangeRecord) => `DEV-2928-orch-${candidate.id}`
+const noRecordedBranches = new Map<string, string | null>()
 
 describe('selectChangeBinding', () => {
   test('fresh work reuses the highest open attempt whose branch is absent', () => {
     expect(
-      selectChangeBinding([change(1), change(2)], branch, { kind: 'fresh' }, () => false),
+      selectChangeBinding(
+        [change(1), change(2)],
+        branch,
+        noRecordedBranches,
+        { kind: 'fresh' },
+        () => false,
+      ),
     ).toEqual({
       change: change(2),
       branchOverride: null,
@@ -32,7 +39,13 @@ describe('selectChangeBinding', () => {
 
   test('fresh work opens a new attempt when every open change already has a branch', () => {
     expect(
-      selectChangeBinding([change(1), change(2)], branch, { kind: 'fresh' }, () => true),
+      selectChangeBinding(
+        [change(1), change(2)],
+        branch,
+        noRecordedBranches,
+        { kind: 'fresh' },
+        () => true,
+      ),
     ).toEqual({
       change: null,
       branchOverride: null,
@@ -44,6 +57,7 @@ describe('selectChangeBinding', () => {
       selectChangeBinding(
         [change(1), change(2)],
         branch,
+        noRecordedBranches,
         { kind: 'existing', branch: branch(change(1)) },
         () => true,
       ),
@@ -55,9 +69,38 @@ describe('selectChangeBinding', () => {
       selectChangeBinding(
         [change(1), change(2)],
         branch,
+        noRecordedBranches,
         { kind: 'existing', branch: 'legacy-run-branch' },
         () => true,
       ),
     ).toEqual({ change: null, branchOverride: 'legacy-run-branch' })
+  })
+
+  test('existing work matches a recorded branch instead of the derived branch', () => {
+    const recorded = new Map([[change(1).id, 'legacy-run-branch']])
+    expect(
+      selectChangeBinding(
+        [change(1)],
+        branch,
+        recorded,
+        { kind: 'existing', branch: 'legacy-run-branch' },
+        () => true,
+      ),
+    ).toEqual({ change: change(1), branchOverride: null })
+    expect(
+      boundTreeIdentity(change(1), { path: '/project' }, 'legacy-run-branch', null).branch,
+    ).toBe('legacy-run-branch')
+  })
+
+  test('fresh work tests the recorded branch ref instead of the derived branch ref', () => {
+    const recorded = new Map([[change(1).id, 'legacy-run-branch']])
+    const tested: string[] = []
+    expect(
+      selectChangeBinding([change(1)], branch, recorded, { kind: 'fresh' }, (candidate) => {
+        tested.push(candidate)
+        return candidate === 'legacy-run-branch'
+      }),
+    ).toEqual({ change: null, branchOverride: null })
+    expect(tested).toEqual(['legacy-run-branch'])
   })
 })

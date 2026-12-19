@@ -6,7 +6,7 @@ import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.
 import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
-import { selectChangeBinding } from '../lifecycle/change-binding.ts'
+import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
 import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
@@ -155,15 +155,6 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
   if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
 }
 
-function boundTreeIdentity(
-  change: Parameters<typeof treeIdentity>[0],
-  project: Parameters<typeof treeIdentity>[1],
-  branch: string | null,
-) {
-  const derived = treeIdentity(change, project)
-  return branch ? { ...derived, branch } : derived
-}
-
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -197,6 +188,7 @@ export async function claimRunChangeTree(input: {
   requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
   let branchOverride: string | null = null
+  let recordedBranch: string | null = null
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
@@ -207,22 +199,22 @@ export async function claimRunChangeTree(input: {
       ttlSeconds: 900,
     },
     destination,
-    (changes) => {
+    (changes, recordedBranches) => {
       const binding = selectChangeBinding(
         changes,
         (candidate) => treeIdentity(candidate, projectTree).branch,
+        recordedBranches,
         input.existingBranch
           ? { kind: 'existing', branch: input.branchOwnerCandidate! }
           : { kind: 'fresh' },
-        (candidate) =>
-          observeBranchRef(input.repoRoot, treeIdentity(candidate, projectTree).branch).exactTip !==
-          null,
+        (branch) => observeBranchRef(input.repoRoot, branch).exactTip !== null,
       )
       branchOverride = binding.branchOverride
+      recordedBranch = binding.change ? (recordedBranches.get(binding.change.id) ?? null) : null
       return binding.change
     },
   )
-  const identity = boundTreeIdentity(change, projectTree, branchOverride)
+  const identity = boundTreeIdentity(change, projectTree, recordedBranch, branchOverride)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:

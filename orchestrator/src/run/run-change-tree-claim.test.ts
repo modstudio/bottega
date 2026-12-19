@@ -34,7 +34,7 @@ test('change tree claim keeps the existing base and branch precedence', () => {
   expect(changeTreeOptions({}, null, {}, null)).toEqual({ existingBranch: false })
 })
 
-test('a fresh run opens the next change instead of recreating a kept branch', async () => {
+test('a fresh run after an override change opens the next change instead of recreating its kept branch', async () => {
   const repository = gitRepository('fresh-change-attempt')
   const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
@@ -63,8 +63,26 @@ test('a fresh run opens the next change instead of recreating a kept branch', as
         }),
         projectId,
       )
-    git(repository, 'branch', firstIdentity.branch, 'HEAD')
-    const resources = new Map<string, LifecycleResourceRecord>()
+    const keptOverrideBranch = 'legacy-run-branch'
+    git(repository, 'branch', keptOverrideBranch, 'HEAD')
+    const priorTree = {
+      id: newRecordId(),
+      changeId: first.id,
+      parentId: null,
+      name: null,
+      machine: 'test-machine',
+      kind: 'tree',
+      path: firstIdentity.path,
+      branch: keptOverrideBranch,
+      desired: 'released',
+      observed: 'absent',
+      observedAt: null,
+      epoch: first.epoch,
+      undo: null,
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+    } satisfies LifecycleResourceRecord
+    const resources = new Map<string, LifecycleResourceRecord>([[priorTree.id, priorTree]])
     const client = createMemoryRecordApiClient()
     installRecordApiClient({
       ...client,
@@ -81,7 +99,10 @@ test('a fresh run opens the next change instead of recreating a kept branch', as
         leaseUntil: '2026-12-19T01:00:00.000Z',
       }),
       listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
-      listLifecycleResources: async () => ({ items: [...resources.values()], nextCursor: null }),
+      listLifecycleResources: async (input) => ({
+        items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
+        nextCursor: null,
+      }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
       writeLifecycleAttempt: async () => ({}) as never,
       writeLifecycleResourceIntent: async (changeId, input) => {
@@ -148,8 +169,8 @@ test('a fresh run opens the next change instead of recreating a kept branch', as
 
     expect(claimed.changeId).toBe(second.id)
     expect(claimed.worktree.branch).toBe(secondIdentity.branch)
-    expect(git(repository, 'show-ref', '--verify', `refs/heads/${firstIdentity.branch}`)).toContain(
-      firstIdentity.branch,
+    expect(git(repository, 'show-ref', '--verify', `refs/heads/${keptOverrideBranch}`)).toContain(
+      keptOverrideBranch,
     )
     expect(
       git(repository, 'show-ref', '--verify', `refs/heads/${secondIdentity.branch}`),

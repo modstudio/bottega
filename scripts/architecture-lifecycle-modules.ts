@@ -26,7 +26,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/change-binding.ts',
-    allowed: ['shared/lifecycle-contract.ts'],
+    allowed: ['shared/lifecycle-contract.ts', 'orchestrator/src/lifecycle/tree-identity.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-base.ts',
