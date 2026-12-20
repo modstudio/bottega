@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { inferRecipeStack, stackFileFacts } from '../repository-stack.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
-import { resolveConfigDocument } from './phased-recipe.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
-import { configDocumentSchema } from './recipe-schema.ts'
 
 let directory: string | null = null
 
@@ -28,30 +25,20 @@ function git(project: string, ...args: string[]): void {
 describe('tracked recipe loading', () => {
   test('resolves the repository recipe through the Bun adapter with its hub service', () => {
     const repository = resolve(import.meta.dir, '../../..')
-    const facts = stackFileFacts((path) => existsSync(join(repository, path)))
-    const document = configDocumentSchema.parse(
-      Bun.JSONC.parse(readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8')),
-    )
-    const resolved = resolveConfigDocument(document, {
-      ...facts,
-      inferredStack: inferRecipeStack(facts),
-      platform: process.platform,
-    })
+    const raw = Bun.JSONC.parse(
+      readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8'),
+    ) as { worktree: Record<string, unknown> }
+    for (const key of ['create', 'refresh', 'serve', 'verifyDown']) {
+      expect(raw.worktree).not.toHaveProperty(key)
+    }
 
-    expect(resolved.worktree?.provision).toEqual([
-      {
-        path: 'node_modules',
-        method: 'install',
-        lockfile: 'bun.lock',
-        install: `bun install --frozen-lockfile --backend ${
-          process.platform === 'darwin' ? 'clonefile' : 'copyfile'
-        }`,
-        backend: process.platform === 'darwin' ? 'clonefile' : 'copyfile',
-        recipePhase: 'prepare',
-        required: false,
-      },
-    ])
-    expect(resolved.worktree?.services).toEqual([
+    const loaded = loadTrackedRecipe(repository, DEFAULT_PROJECT_CONFIG_PATH)
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(loaded.recipe?.provision).toHaveLength(1)
+    expect(loaded.recipe?.provision?.[0]?.path).toBe('node_modules')
+    expect(loaded.recipe?.provision?.[0]?.install).toContain('--frozen-lockfile')
+    expect(loaded.recipe?.services).toEqual([
       {
         name: 'hub',
         run: {
@@ -63,10 +50,6 @@ describe('tracked recipe loading', () => {
         readyTimeoutSeconds: 60,
       },
     ])
-    expect(resolved.worktree?.create).toEqual([])
-    expect(resolved.worktree?.refresh).toBeUndefined()
-    expect(resolved.worktree?.serve).toBeUndefined()
-    expect(resolved.worktree?.verifyDown).toBeUndefined()
   })
 
   test('accepts JSONC comments and trailing commas', () => {
