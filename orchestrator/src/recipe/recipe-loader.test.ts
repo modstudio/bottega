@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { inferRecipeStack, stackFileFacts } from '../repository-stack.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
+import { resolveConfigDocument } from './phased-recipe.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
-import { recipeSchema } from './recipe-schema.ts'
+import { configDocumentSchema } from './recipe-schema.ts'
 
 let directory: string | null = null
 
@@ -24,15 +26,47 @@ function git(project: string, ...args: string[]): void {
 }
 
 describe('tracked recipe loading', () => {
-  test('keeps the repository version-1 recipe byte-identical after resolution', () => {
+  test('resolves the repository recipe through the Bun adapter with its hub service', () => {
     const repository = resolve(import.meta.dir, '../../..')
-    const loaded = loadTrackedRecipe(repository, DEFAULT_PROJECT_CONFIG_PATH)
-    expect(loaded.ok).toBe(true)
-    if (!loaded.ok) return
-    const document = Bun.JSONC.parse(
-      readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8'),
-    ) as { worktree: unknown }
-    expect(loaded.recipe).toEqual(recipeSchema.parse(document.worktree))
+    const facts = stackFileFacts((path) => existsSync(join(repository, path)))
+    const document = configDocumentSchema.parse(
+      Bun.JSONC.parse(readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8')),
+    )
+    const resolved = resolveConfigDocument(document, {
+      ...facts,
+      inferredStack: inferRecipeStack(facts),
+      platform: process.platform,
+    })
+
+    expect(resolved.worktree?.provision).toEqual([
+      {
+        path: 'node_modules',
+        method: 'install',
+        lockfile: 'bun.lock',
+        install: `bun install --frozen-lockfile --backend ${
+          process.platform === 'darwin' ? 'clonefile' : 'copyfile'
+        }`,
+        backend: process.platform === 'darwin' ? 'clonefile' : 'copyfile',
+        recipePhase: 'prepare',
+        required: false,
+      },
+    ])
+    expect(resolved.worktree?.services).toEqual([
+      {
+        name: 'hub',
+        run: {
+          command: 'bun',
+          args: ['--no-env-file', 'hub/src/cli.ts', 'serve', '--port', '{ports.hub}'],
+        },
+        ports: ['hub'],
+        ready: { tcp: 'hub' },
+        readyTimeoutSeconds: 60,
+      },
+    ])
+    expect(resolved.worktree?.create).toEqual([])
+    expect(resolved.worktree?.refresh).toBeUndefined()
+    expect(resolved.worktree?.serve).toBeUndefined()
+    expect(resolved.worktree?.verifyDown).toBeUndefined()
   })
 
   test('accepts JSONC comments and trailing commas', () => {
