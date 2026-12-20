@@ -78,6 +78,31 @@ function serviceUndo(child: RecordedService): ServiceUndo | null {
   return undo as ServiceUndo
 }
 
+/** Return recorded service groups whose leader still has the identity Bottega started. */
+export function ownServiceGroups(
+  children: readonly RecordedService[],
+  observations: {
+    alive(pid: number): boolean
+    startTime(pid: number): string | null
+  },
+): Set<number> {
+  const groups = new Set<number>()
+  for (const child of children) {
+    if (child.observed === 'absent') continue
+    const undo = serviceUndo(child)
+    if (!undo) continue
+    if (
+      serviceStopIdentityDecision({
+        alive: observations.alive(undo.pid),
+        recordedStartTime: undo.startedAt,
+        observedStartTime: observations.startTime(undo.pid),
+      }) === 'stop'
+    )
+      groups.add(undo.pgid)
+  }
+  return groups
+}
+
 function sameServiceUndo(child: ServiceChild, expected: ServiceUndo): boolean {
   const actual = serviceUndo(child)
   return (

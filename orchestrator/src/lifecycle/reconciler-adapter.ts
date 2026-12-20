@@ -58,6 +58,7 @@ import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
+import { ownServiceGroups } from './tree-services.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
@@ -363,7 +364,10 @@ async function changeRows(input: {
 
 const pathInside = (path: string, tree: string) => path === tree || path.startsWith(`${tree}/`)
 
-function processClaims(path: string): { ids: string[]; durationMs: number } {
+function processClaims(
+  path: string,
+  children: readonly LifecycleResourceRecord[],
+): { ids: string[]; durationMs: number } {
   const started = performance.now()
   const tree = existsSync(path) ? realpathSync(path) : resolve(path)
   const observed = processWorkingDirectories()
@@ -373,8 +377,23 @@ function processClaims(path: string): { ids: string[]; durationMs: number } {
     process.pid,
     ...(snapshot.error ? [] : ancestorChain(process.pid, snapshot.facts)),
   ])
+  const processFacts = new Map(snapshot.facts.map((fact) => [fact.pid, fact]))
+  const serviceGroups = snapshot.error
+    ? new Set<number>()
+    : ownServiceGroups(
+        children.filter((child) => child.kind === 'service'),
+        {
+          alive: (pid) => processFacts.has(pid),
+          startTime: (pid) => processFacts.get(pid)?.startTime ?? null,
+        },
+      )
   const ids = [...observed.values]
-    .filter(([pid, cwd]) => !excluded.has(pid) && pathInside(resolve(cwd), tree))
+    .filter(
+      ([pid, cwd]) =>
+        !excluded.has(pid) &&
+        !serviceGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN) &&
+        pathInside(resolve(cwd), tree),
+    )
     .map(([pid]) => String(pid))
   return { ids, durationMs: performance.now() - started }
 }
@@ -383,7 +402,9 @@ function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds
   const present = row.tree.path
     ? observedChangeWorktree(worktreeListPorcelainZ(row.projectPath), row.tree.path)
     : null
-  const processes = row.tree.path ? processClaims(row.tree.path) : { ids: [], durationMs: 0 }
+  const processes = row.tree.path
+    ? processClaims(row.tree.path, row.children ?? [])
+    : { ids: [], durationMs: 0 }
   const branch = row.tree.branch
   return {
     present: present !== null,
