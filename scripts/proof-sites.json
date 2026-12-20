@@ -73,14 +73,6 @@
       "note": "complete whenever the next action is admit; inherits the funnel defaults"
     },
     {
-      "id": "pr-admission-empty-change",
-      "file": "orchestrator/src/pull-request/pr-admission.ts",
-      "symbol": "admitChange",
-      "shape": "unreadable-as-empty",
-      "status": "pending",
-      "note": "listed by the inventory; it records an empty change as a refusal"
-    },
-    {
       "id": "applicable-review-empty-lenses",
       "file": "orchestrator/src/review/review-applicability.ts",
       "symbol": "applicableReview",
