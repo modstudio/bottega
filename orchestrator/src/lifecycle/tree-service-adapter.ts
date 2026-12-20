@@ -248,13 +248,14 @@ async function startResolvedRunTree(
     destination,
   })
   try {
-    const logDirectory = treeServiceLogDirectory()
+    const treeName = row.branch ?? row.record_id
+    const logDirectory = treeServiceLogDirectory(treeName)
     const serviceAddresses = Object.values(snapshot.allocations.ports).map(
       (port) => `127.0.0.1:${port}`,
     )
     return await startTreeServices({
       treeRoot: worktree,
-      treeName: row.branch ?? row.record_id,
+      treeName,
       services,
       selected,
       allocations: snapshot.allocations,

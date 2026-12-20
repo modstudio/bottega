@@ -216,14 +216,22 @@ function safeLogPart(value: string): string {
   return value.replace(/[^a-zA-Z0-9_.-]+/g, '_')
 }
 
-export function treeServiceLogDirectory(): string {
-  return join(resolveStatePaths(process.env).orchestratorDirectory, 'tree-services')
+export function treeServiceLogDirectory(treeName: string): string {
+  return join(
+    resolveStatePaths(process.env).orchestratorDirectory,
+    'tree-services',
+    safeLogPart(treeName),
+  )
+}
+
+export function treeServiceLogPath(treeName: string, serviceName: string): string {
+  return join(treeServiceLogDirectory(treeName), `${safeLogPart(serviceName)}.log`)
 }
 
 function defaultLogPath(treeName: string, serviceName: string): string {
-  const directory = treeServiceLogDirectory()
+  const directory = treeServiceLogDirectory(treeName)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
-  return join(directory, `${safeLogPart(treeName)}-${safeLogPart(serviceName)}.log`)
+  return treeServiceLogPath(treeName, serviceName)
 }
 
 async function tcpReady(port: number): Promise<boolean> {

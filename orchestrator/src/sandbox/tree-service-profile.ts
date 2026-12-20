@@ -18,6 +18,7 @@ export function treeServiceProfile(
     },
     filesystem: {
       ...profile.filesystem,
+      allowWithinDeny: [...profile.filesystem.allowWithinDeny, resolve(input.logDirectory)],
       allowWrite: [...profile.filesystem.allowWrite, resolve(input.logDirectory)],
     },
   }
