@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
+  ownServiceGroups,
   serviceReadinessDecision,
   serviceStopIdentityDecision,
   startTreeServices,
@@ -46,6 +47,46 @@ const child = {
   observed: 'present' as const,
   undo: { pid: 42, pgid: 42, startedAt: 'birth', log: '/logs/web.log' },
 }
+
+describe('own service groups', () => {
+  test('includes a live service leader with its recorded start time', () => {
+    expect(
+      ownServiceGroups([child], {
+        alive: () => true,
+        groupAlive: () => true,
+        startTime: () => 'birth',
+      }),
+    ).toEqual(new Set([42]))
+  })
+
+  test.each([
+    ['live group', true, new Set([42])],
+    ['absent group', false, new Set<number>()],
+  ] as const)('classifies an absent leader with a %s', (_name, groupAlive, expected) => {
+    expect(
+      ownServiceGroups([child], {
+        alive: () => false,
+        groupAlive: () => groupAlive,
+        startTime: () => null,
+      }),
+    ).toEqual(expected)
+  })
+
+  test.each([
+    ['reused start time', { ...child }, true, 'another birth'],
+    ['unknown start time', { ...child }, true, null],
+    ['incomplete undo', { ...child, undo: { pid: 42 } }, true, 'birth'],
+    ['absent observation', { ...child, observed: 'absent' as const }, true, 'birth'],
+  ] as const)('%s contributes no group', (_name, recorded, alive, startTime) => {
+    expect(
+      ownServiceGroups([recorded], {
+        alive: () => alive,
+        groupAlive: () => true,
+        startTime: () => startTime,
+      }),
+    ).toEqual(new Set())
+  })
+})
 
 test('a reused service pid is never signaled', async () => {
   let signals = 0

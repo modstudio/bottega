@@ -128,6 +128,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
+      'orchestrator/src/lifecycle/tree-services.ts',
       'orchestrator/src/lifecycle/change-child-orphan-report.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
       'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
