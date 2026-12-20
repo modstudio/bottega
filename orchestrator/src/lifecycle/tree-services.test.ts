@@ -61,7 +61,7 @@ describe('own service groups', () => {
 
   test.each([
     ['live group', true, new Set([42])],
-    ['absent group', false, new Set()],
+    ['absent group', false, new Set<number>()],
   ] as const)('classifies an absent leader with a %s', (_name, groupAlive, expected) => {
     expect(
       ownServiceGroups([child], {
