@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
@@ -9,9 +10,23 @@ import {
   startTreeServices,
   stopRecordedTreeService,
   treeServiceLeaseHeldError,
+  treeServiceLogDirectory,
+  treeServiceLogPath,
 } from './tree-services.ts'
 
 const confinement = { launch: async (argv: string[]) => argv }
+
+test('tree service logs are partitioned by tree', () => {
+  const first = treeServiceLogDirectory('DEV-2928-orch-first')
+  const second = treeServiceLogDirectory('DEV-2928-orch-second')
+  expect(first).not.toBe(second)
+  expect(relative(first, second)).toStartWith('..')
+  expect(relative(second, first)).toStartWith('..')
+
+  const serviceLog = treeServiceLogPath('DEV-2928-orch-first', 'web')
+  expect(relative(first, serviceLog)).toBe('web.log')
+})
+
 describe('tree service decisions', () => {
   test.each([
     [{ ready: true, alive: true, nowMs: 0, deadlineMs: 1 }, 'ready'],

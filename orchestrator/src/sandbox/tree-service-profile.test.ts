@@ -21,7 +21,7 @@ test('tree service write grants inside read denials are readable', () => {
     worktree: '/projects/fixture/.claude/worktrees/run-42',
     runtimeDir: join(stateRoot, 'orchestrator/runs/run-42'),
     scratchDir: join(stateRoot, 'orchestrator/runs/run-42/scratch'),
-    logDirectory: join(stateRoot, 'orchestrator/tree-services'),
+    logDirectory: join(stateRoot, 'orchestrator/tree-services/run-42'),
     project,
     registeredProjects: [project],
     agent: 'codex',
