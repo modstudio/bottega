@@ -30,6 +30,7 @@
     "probe:startup-phases": "bun --no-env-file scripts/probe-startup-phases.ts",
     "audit:hot-store": "bun scripts/audit-hot-store-statements.ts",
     "measure:review-rebase-carries": "bun scripts/measure-review-rebase-carries.ts",
+    "measure:proof-sites": "bun scripts/measure-proof-sites.ts",
     "report:state-classes": "bun scripts/check-identity-inventory.ts --report-state-classes",
     "release:binary": "bun scripts/build-binary.ts",
     "release:artifacts": "bun scripts/build-release-artifacts.ts",

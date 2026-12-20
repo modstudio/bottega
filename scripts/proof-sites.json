@@ -1,0 +1,172 @@
+{
+  "sites": [
+    {
+      "id": "recorded-artifact-floor-any-exists",
+      "file": "orchestrator/src/workflow/workflow-floor.ts",
+      "symbol": "floorIsMet",
+      "shape": "existence-as-relevance",
+      "status": "pending",
+      "note": "any offered artifact that exists meets the floor, related or not"
+    },
+    {
+      "id": "artifact-freshness-untimed-notice",
+      "file": "orchestrator/src/workflow/workflow-floor-artifact-freshness.ts",
+      "symbol": "timedArtifactFreshnessNotice",
+      "shape": "notice-not-refusal",
+      "status": "pending",
+      "note": "an artifact with no update time yields only a notice"
+    },
+    {
+      "id": "task-artifact-key-match",
+      "file": "orchestrator/src/workflow/workflow-floor-task-artifact-evidence.ts",
+      "symbol": "resolveTaskArtifact",
+      "shape": "existence-as-relevance",
+      "status": "pending",
+      "note": "exists is a key match; any edit passes and no time gives a notice"
+    },
+    {
+      "id": "task-comment-no-open-time",
+      "file": "orchestrator/src/workflow/workflow-floor-task-comment-evidence.ts",
+      "symbol": "resolveTaskCommentArtifact",
+      "shape": "existence-as-relevance",
+      "status": "pending",
+      "note": "comment id membership passes with no comparison to step-open time"
+    },
+    {
+      "id": "review-owed-empty-lens-allow",
+      "file": "orchestrator/src/workflow/workflow-review-owed-decision.ts",
+      "symbol": "decideReviewOwedFloor",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "no blocking lens status allows, including an empty lens set"
+    },
+    {
+      "id": "triage-complete-without-review",
+      "file": "orchestrator/src/review-funnel/review-funnel-admission-evidence.ts",
+      "symbol": "decideTriage",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "an empty applicable lens set is complete with zero review records"
+    },
+    {
+      "id": "lens-status-default-not-applicable",
+      "file": "orchestrator/src/review-funnel/decide-review-funnel.ts",
+      "symbol": "lensStatus",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "a lens neither planned nor completed defaults to not-applicable"
+    },
+    {
+      "id": "next-action-defaults-admit",
+      "file": "orchestrator/src/review-funnel/decide-review-funnel.ts",
+      "symbol": "selectNextAction",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "with nothing owed and no gap the plan admits"
+    },
+    {
+      "id": "admission-complete-on-admit",
+      "file": "orchestrator/src/pull-request/admission-decision.ts",
+      "symbol": "decideAdmission",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "complete whenever the next action is admit; inherits the funnel defaults"
+    },
+    {
+      "id": "pr-admission-empty-change",
+      "file": "orchestrator/src/pull-request/pr-admission.ts",
+      "symbol": "admitChange",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "listed by the inventory; it records an empty change as a refusal"
+    },
+    {
+      "id": "applicable-review-empty-lenses",
+      "file": "orchestrator/src/review/review-applicability.ts",
+      "symbol": "applicableReview",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "tier 0 and empty changed paths yield no lenses"
+    },
+    {
+      "id": "bun-serve-timeout-prefilter",
+      "file": "scripts/check-bun-serve-timeout.ts",
+      "symbol": "bunServeTimeoutViolationLines",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "a file without literal Bun.serve returns no violations; computed access escapes"
+    },
+    {
+      "id": "docker-copy-sources-unparseable",
+      "file": "scripts/check-docker-workspaces.ts",
+      "symbol": "copySources",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "an unparseable COPY reads as no sources"
+    },
+    {
+      "id": "main-checkout-moves-nonliteral-argv",
+      "file": "scripts/check-main-checkout-moves.ts",
+      "symbol": "literalArgv",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "a non-literal argv yields no finding"
+    },
+    {
+      "id": "refusal-remedy-inline-only",
+      "file": "scripts/check-refusal-remedy.ts",
+      "symbol": "commandRemedy",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "only an inline kind command object counts as a remedy"
+    },
+    {
+      "id": "ci-aggregate-skipped-accepted",
+      "file": "scripts/check-ci-workflow.ts",
+      "symbol": "aggregateAcceptance",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "a skipped checkout-cli-confinement job is accepted as success"
+    },
+    {
+      "id": "focused-routing-grouped-pass",
+      "file": "scripts/check-focused-test-routing.ts",
+      "symbol": "routingFailures",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "a grouped success is never re-checked per file"
+    },
+    {
+      "id": "heartbeat-board-missing-store",
+      "file": "orchestrator/hooks/heartbeat-board-observation.py",
+      "symbol": "observe_board_requests",
+      "shape": "unreadable-as-empty",
+      "status": "pending",
+      "note": "a missing board store reads as a quiet board"
+    },
+    {
+      "id": "close-out-dry-run-clean",
+      "file": "orchestrator/src/session/session-close-out.ts",
+      "symbol": "formatSessionCloseOut",
+      "shape": "notice-not-refusal",
+      "status": "pending",
+      "note": "a dry run states the session would then be clean"
+    },
+    {
+      "id": "collect-slow-stamp-partial",
+      "file": "hub/src/collect.ts",
+      "symbol": "collectSlow",
+      "shape": "vacuous-truth",
+      "status": "pending",
+      "note": "the freshness stamp is recorded although only one slow leg ran"
+    },
+    {
+      "id": "workflow-hydration-silent-drop",
+      "file": "orchestrator/src/workflow/workflow-tree-hydration.ts",
+      "symbol": "decideWorkflowHydration",
+      "shape": "notice-not-refusal",
+      "status": "pending",
+      "note": "drafted paths are dropped with no protection line printed"
+    }
+  ]
+}
