@@ -51,6 +51,23 @@ describe('measureProofSites', () => {
   })
 })
 
+describe('symbol matching', () => {
+  test('a longer identifier containing the symbol does not count as found', () => {
+    const site = {
+      id: 'x',
+      file: 'a.ts',
+      symbol: 'floorIsMet',
+      shape: 'vacuous-truth',
+      status: 'pending',
+      note: 'n',
+    } as const
+    expect(
+      measureProofSites([site], { 'a.ts': 'function floorIsMetLater() {}' }).broken,
+    ).toHaveLength(1)
+    expect(measureProofSites([site], { 'a.ts': 'function floorIsMet() {}' }).broken).toEqual([])
+  })
+})
+
 describe('committed proof sites', () => {
   test('parse and every entry resolves to a file and symbol', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
@@ -59,5 +76,6 @@ describe('committed proof sites', () => {
     expect(result.broken).toEqual([])
     expect(new Set(sites.map((s) => s.id)).size).toBe(sites.length)
     expect(result.total).toBeGreaterThan(0)
+    expect(result.pending).toBe(sites.filter((s) => s.status === 'pending').length)
   })
 })

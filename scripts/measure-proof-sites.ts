@@ -12,6 +12,8 @@ const SHAPES = [
   'unreadable-as-empty',
 ] as const
 
+const STATUSES = ['pending', 'migrated', 'exempt'] as const
+
 const proofSitesSchema = z.object({
   sites: z.array(
     z.object({
@@ -19,7 +21,7 @@ const proofSitesSchema = z.object({
       file: z.string().min(1),
       symbol: z.string().min(1),
       shape: z.enum(SHAPES),
-      status: z.string().min(1),
+      status: z.enum(STATUSES),
       note: z.string().min(1),
     }),
   ),
@@ -47,7 +49,7 @@ export function measureProofSites(
     perShape[site.shape] = (perShape[site.shape] ?? 0) + 1
     const text = fileText[site.file] ?? null
     const fileExists = text !== null
-    const symbolFound = text?.includes(site.symbol) ?? false
+    const symbolFound = text !== null && new RegExp(`\\b${site.symbol}\\b`).test(text)
     entries.push({ id: site.id, fileExists, symbolFound })
     if (!fileExists) broken.push(`${site.id}: file ${site.file} is missing`)
     else if (!symbolFound) broken.push(`${site.id}: symbol ${site.symbol} is not in ${site.file}`)
