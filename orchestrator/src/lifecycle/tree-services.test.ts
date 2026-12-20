@@ -53,14 +53,27 @@ describe('own service groups', () => {
     expect(
       ownServiceGroups([child], {
         alive: () => true,
+        groupAlive: () => true,
         startTime: () => 'birth',
       }),
     ).toEqual(new Set([42]))
   })
 
   test.each([
+    ['live group', true, new Set([42])],
+    ['absent group', false, new Set()],
+  ] as const)('classifies an absent leader with a %s', (_name, groupAlive, expected) => {
+    expect(
+      ownServiceGroups([child], {
+        alive: () => false,
+        groupAlive: () => groupAlive,
+        startTime: () => null,
+      }),
+    ).toEqual(expected)
+  })
+
+  test.each([
     ['reused start time', { ...child }, true, 'another birth'],
-    ['absent leader', { ...child }, false, 'birth'],
     ['unknown start time', { ...child }, true, null],
     ['incomplete undo', { ...child, undo: { pid: 42 } }, true, 'birth'],
     ['absent observation', { ...child, observed: 'absent' as const }, true, 'birth'],
@@ -68,6 +81,7 @@ describe('own service groups', () => {
     expect(
       ownServiceGroups([recorded], {
         alive: () => alive,
+        groupAlive: () => true,
         startTime: () => startTime,
       }),
     ).toEqual(new Set())

@@ -19,6 +19,7 @@ import {
   assertPlainRemovalHasNoLiveClaim,
   childOrphanReports,
   executeForcedReclaim,
+  filterProcessClaims,
   guardedPlainRemoval,
   keepAttemptNumber,
   leasedChangeTreeReleaseResult,
@@ -26,6 +27,28 @@ import {
   reconcileLeaseDisposition,
   recordTeardownKeep,
 } from './reconciler-adapter.ts'
+
+test('process claims drop own groups and exclusions while retaining foreign holders', () => {
+  expect(
+    filterProcessClaims({
+      tree: '/project/tree',
+      cwdByPid: new Map([
+        [41, '/project/tree'],
+        [42, '/project/tree'],
+        [43, '/project/tree'],
+        [44, '/project/other'],
+      ]),
+      processFacts: [
+        { pid: 41, pgid: 41 },
+        { pid: 42, pgid: 42 },
+        { pid: 43, pgid: 43 },
+        { pid: 44, pgid: 44 },
+      ],
+      excludedPids: new Set([41]),
+      ownGroups: new Set([42]),
+    }),
+  ).toEqual(['43'])
+})
 
 test('child orphan inventory skips Docker when no switched recipe or hosted child uses Compose', () => {
   const commands: string[] = []

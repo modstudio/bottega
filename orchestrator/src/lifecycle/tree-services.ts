@@ -3,7 +3,7 @@
 
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { createConnection } from 'node:net'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { startBoundedSync, startDetachedProcessGroup } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
@@ -78,11 +78,12 @@ function serviceUndo(child: RecordedService): ServiceUndo | null {
   return undo as ServiceUndo
 }
 
-/** Return recorded service groups whose leader still has the identity Bottega started. */
+/** Return recorded service groups whose surviving processes are still Bottega's to stop. */
 export function ownServiceGroups(
   children: readonly RecordedService[],
   observations: {
     alive(pid: number): boolean
+    groupAlive(pgid: number): boolean
     startTime(pid: number): string | null
   },
 ): Set<number> {
@@ -91,16 +92,35 @@ export function ownServiceGroups(
     if (child.observed === 'absent') continue
     const undo = serviceUndo(child)
     if (!undo) continue
-    if (
-      serviceStopIdentityDecision({
-        alive: observations.alive(undo.pid),
-        recordedStartTime: undo.startedAt,
-        observedStartTime: observations.startTime(undo.pid),
-      }) === 'stop'
-    )
+    const decision = serviceStopIdentityDecision({
+      alive: observations.alive(undo.pid),
+      recordedStartTime: undo.startedAt,
+      observedStartTime: observations.startTime(undo.pid),
+    })
+    if (decision === 'stop' || (decision === 'absent' && observations.groupAlive(undo.pgid)))
       groups.add(undo.pgid)
   }
   return groups
+}
+
+const pathInside = (path: string, tree: string) => path === tree || path.startsWith(`${tree}/`)
+
+export function filterProcessClaims(input: {
+  tree: string
+  cwdByPid: ReadonlyMap<number, string>
+  processFacts: readonly { pid: number; pgid: number }[]
+  excludedPids: ReadonlySet<number>
+  ownGroups: ReadonlySet<number>
+}): string[] {
+  const processFacts = new Map(input.processFacts.map((fact) => [fact.pid, fact]))
+  return [...input.cwdByPid]
+    .filter(
+      ([pid, cwd]) =>
+        !input.excludedPids.has(pid) &&
+        !input.ownGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN) &&
+        pathInside(resolve(cwd), input.tree),
+    )
+    .map(([pid]) => String(pid))
 }
 
 function sameServiceUndo(child: ServiceChild, expected: ServiceUndo): boolean {

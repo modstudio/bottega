@@ -58,7 +58,9 @@ import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
-import { ownServiceGroups } from './tree-services.ts'
+import { filterProcessClaims, ownServiceGroups } from './tree-services.ts'
+
+export { filterProcessClaims } from './tree-services.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
@@ -362,11 +364,10 @@ async function changeRows(input: {
   return rows
 }
 
-const pathInside = (path: string, tree: string) => path === tree || path.startsWith(`${tree}/`)
-
 function processClaims(
   path: string,
   children: readonly LifecycleResourceRecord[],
+  machine: string,
 ): { ids: string[]; durationMs: number } {
   const started = performance.now()
   const tree = existsSync(path) ? realpathSync(path) : resolve(path)
@@ -381,20 +382,20 @@ function processClaims(
   const serviceGroups = snapshot.error
     ? new Set<number>()
     : ownServiceGroups(
-        children.filter((child) => child.kind === 'service'),
+        children.filter((child) => child.kind === 'service' && child.machine === machine),
         {
           alive: (pid) => processFacts.has(pid),
+          groupAlive: (pgid) => snapshot.facts.some((fact) => fact.pgid === pgid),
           startTime: (pid) => processFacts.get(pid)?.startTime ?? null,
         },
       )
-  const ids = [...observed.values]
-    .filter(
-      ([pid, cwd]) =>
-        !excluded.has(pid) &&
-        !serviceGroups.has(processFacts.get(pid)?.pgid ?? Number.NaN) &&
-        pathInside(resolve(cwd), tree),
-    )
-    .map(([pid]) => String(pid))
+  const ids = filterProcessClaims({
+    tree,
+    cwdByPid: observed.values,
+    processFacts: snapshot.facts,
+    excludedPids: excluded,
+    ownGroups: serviceGroups,
+  })
   return { ids, durationMs: performance.now() - started }
 }
 
@@ -403,7 +404,7 @@ function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds
     ? observedChangeWorktree(worktreeListPorcelainZ(row.projectPath), row.tree.path)
     : null
   const processes = row.tree.path
-    ? processClaims(row.tree.path, row.children ?? [])
+    ? processClaims(row.tree.path, row.children ?? [], row.tree.machine)
     : { ids: [], durationMs: 0 }
   const branch = row.tree.branch
   return {
