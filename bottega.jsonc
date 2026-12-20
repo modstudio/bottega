@@ -1,49 +1,23 @@
 {
   "$schema": "orchestrator/schemas/project-config.schema.json",
   "worktree": {
+    "stack": "bun",
     "allocate": { "ports": ["hub"] },
-    "create": [
-      { "name": "root-deps", "run": { "command": "bun", "args": ["install", "--silent"] } }
-    ],
-    "refresh": [
-      { "name": "refresh-root-deps", "run": { "command": "bun", "args": ["install", "--silent"] } }
-    ],
-    "serve": {
-      "default": [
-        {
-          "name": "hub",
-          "run": {
-            "command": "bun",
-            "args": ["--no-env-file", "hub/src/cli.ts", "serve", "--port", "{ports.hub}"]
-          },
-          "undo": {
-            "command": "bun",
-            "args": [
-              "--no-env-file",
-              "{main}/hub/src/cli.ts",
-              "serve-stop",
-              "--port",
-              "{ports.hub}"
-            ]
+    "phases": {
+      "start": {
+        "services": [
+          {
+            "name": "hub",
+            "run": {
+              "command": "bun",
+              "args": ["--no-env-file", "hub/src/cli.ts", "serve", "--port", "{ports.hub}"]
+            },
+            "ports": ["hub"],
+            "ready": { "tcp": "hub" },
+            "readyTimeoutSeconds": 60
           }
-        }
-      ]
-    },
-    "verifyDown": [
-      {
-        "name": "hub-down",
-        "run": {
-          "command": "bun",
-          "args": [
-            "--no-env-file",
-            "{main}/hub/src/cli.ts",
-            "serve-check",
-            "--port",
-            "{ports.hub}",
-            "--down"
-          ]
-        }
+        ]
       }
-    ]
+    }
   }
 }

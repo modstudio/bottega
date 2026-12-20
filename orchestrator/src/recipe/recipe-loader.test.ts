@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
-import { recipeSchema } from './recipe-schema.ts'
 
 let directory: string | null = null
 
@@ -24,15 +23,33 @@ function git(project: string, ...args: string[]): void {
 }
 
 describe('tracked recipe loading', () => {
-  test('keeps the repository version-1 recipe byte-identical after resolution', () => {
+  test('resolves the repository recipe through the Bun adapter with its hub service', () => {
     const repository = resolve(import.meta.dir, '../../..')
+    const raw = Bun.JSONC.parse(
+      readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8'),
+    ) as { worktree: Record<string, unknown> }
+    for (const key of ['create', 'refresh', 'serve', 'verifyDown']) {
+      expect(raw.worktree).not.toHaveProperty(key)
+    }
+
     const loaded = loadTrackedRecipe(repository, DEFAULT_PROJECT_CONFIG_PATH)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
-    const document = Bun.JSONC.parse(
-      readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8'),
-    ) as { worktree: unknown }
-    expect(loaded.recipe).toEqual(recipeSchema.parse(document.worktree))
+    expect(loaded.recipe?.provision).toHaveLength(1)
+    expect(loaded.recipe?.provision?.[0]?.path).toBe('node_modules')
+    expect(loaded.recipe?.provision?.[0]?.install).toContain('--frozen-lockfile')
+    expect(loaded.recipe?.services).toEqual([
+      {
+        name: 'hub',
+        run: {
+          command: 'bun',
+          args: ['--no-env-file', 'hub/src/cli.ts', 'serve', '--port', '{ports.hub}'],
+        },
+        ports: ['hub'],
+        ready: { tcp: 'hub' },
+        readyTimeoutSeconds: 60,
+      },
+    ])
   })
 
   test('accepts JSONC comments and trailing commas', () => {
