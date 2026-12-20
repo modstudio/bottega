@@ -9,12 +9,37 @@ import {
   serviceStopIdentityDecision,
   startTreeServices,
   stopRecordedTreeService,
+  tcpReady,
   treeServiceLeaseHeldError,
   treeServiceLogDirectory,
   treeServiceLogPath,
 } from './tree-services.ts'
 
 const confinement = { launch: async (argv: string[]) => argv }
+
+function ipv6LoopbackAvailable(): boolean {
+  try {
+    const listener = Bun.listen({ hostname: '::1', port: 0, socket: { data() {} } })
+    listener.stop(true)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EADDRNOTAVAIL' || code === 'EAFNOSUPPORT') return false
+    throw error
+  }
+}
+
+test.skipIf(!ipv6LoopbackAvailable())(
+  'tcp readiness accepts an IPv6 loopback listener (skipped when ::1 is unavailable)',
+  async () => {
+    const listener = Bun.listen({ hostname: '::1', port: 0, socket: { data() {} } })
+    try {
+      expect(await tcpReady(listener.port)).toBe(true)
+    } finally {
+      listener.stop(true)
+    }
+  },
+)
 
 test('tree service logs are partitioned by tree', () => {
   const first = treeServiceLogDirectory('DEV-2928-orch-first')
