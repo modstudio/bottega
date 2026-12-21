@@ -53,6 +53,7 @@ function copySources(body: string): string[] | null {
         paths.every((path) => typeof path === 'string')
         ? paths.slice(0, -1)
         : null
+      // proof-site-allow: null is the unparseable signal; unparseableCopies names it and the verdict is unchecked
     } catch {
       return null
     }

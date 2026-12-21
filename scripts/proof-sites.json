@@ -5,8 +5,12 @@
       "file": "orchestrator/src/workflow/workflow-floor.ts",
       "symbol": "floorIsMet",
       "shape": "existence-as-relevance",
-      "status": "pending",
-      "note": "any offered artifact that exists meets the floor, related or not"
+      "status": "migrated",
+      "note": "an offered artifact that cannot be dated is unproven and the floor refuses it",
+      "proof": {
+        "file": "orchestrator/src/workflow/workflow-floor-artifacts.test.ts",
+        "test": "recorded-artifact is unproven when the only artifact cannot be dated"
+      }
     },
     {
       "id": "artifact-freshness-untimed-notice",
@@ -14,23 +18,35 @@
       "symbol": "untimedArtifactReason",
       "shape": "notice-not-refusal",
       "status": "migrated",
-      "note": "an artifact with no update time is unproven and the floor refuses it"
+      "note": "an artifact with no update time is unproven and the floor refuses it",
+      "proof": {
+        "file": "orchestrator/src/workflow/workflow-floor-artifact-freshness.test.ts",
+        "test": "untimed mutable artifacts report their kind-specific reason"
+      }
     },
     {
       "id": "task-artifact-key-match",
       "file": "orchestrator/src/workflow/workflow-floor-task-artifact-evidence.ts",
       "symbol": "resolveTaskArtifact",
       "shape": "existence-as-relevance",
-      "status": "pending",
-      "note": "exists is a key match; any edit passes and no time gives a notice"
+      "status": "migrated",
+      "note": "a task with no update time is returned untimed, which the floor refuses",
+      "proof": {
+        "file": "orchestrator/src/workflow/workflow-floor-evidence-artifact.test.ts",
+        "test": "a fresh tracker task without its own update time is untimed"
+      }
     },
     {
       "id": "task-comment-no-open-time",
       "file": "orchestrator/src/workflow/workflow-floor-task-comment-evidence.ts",
       "symbol": "resolveTaskCommentArtifact",
       "shape": "existence-as-relevance",
-      "status": "pending",
-      "note": "comment id membership passes with no comparison to step-open time"
+      "status": "migrated",
+      "note": "a comment with no write time is returned untimed, which the floor refuses",
+      "proof": {
+        "file": "orchestrator/src/workflow/workflow-floor-evidence-artifact.test.ts",
+        "test": "task comments and documents must change during the active step"
+      }
     },
     {
       "id": "review-owed-empty-lens-allow",
@@ -38,7 +54,11 @@
       "symbol": "decideReviewOwedFloor",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "no blocking lens status allows, including an empty lens set"
+      "note": "no blocking lens status allows, including an empty lens set",
+      "proof": {
+        "file": "orchestrator/src/review-funnel/review-funnel-owed-proof.test.ts",
+        "test": "the review-owed floor allows with the source, or refuses naming the remedy"
+      }
     },
     {
       "id": "triage-complete-without-review",
@@ -46,7 +66,11 @@
       "symbol": "decideTriage",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "an empty applicable lens set is complete with zero review records"
+      "note": "an empty applicable lens set is complete with zero review records",
+      "proof": {
+        "file": "orchestrator/src/review-funnel/review-funnel-owed-proof.test.ts",
+        "test": "the triage decision completes naming the source, or is unproven"
+      }
     },
     {
       "id": "lens-status-default-not-applicable",
@@ -54,7 +78,11 @@
       "symbol": "lensStatus",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "a lens neither planned nor completed defaults to not-applicable"
+      "note": "a lens neither planned nor completed defaults to not-applicable",
+      "proof": {
+        "file": "orchestrator/src/review-funnel/review-funnel-owed-proof.test.ts",
+        "test": "with a lens that holds no status is unproven rather than not applicable"
+      }
     },
     {
       "id": "next-action-defaults-admit",
@@ -62,7 +90,11 @@
       "symbol": "selectNextAction",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "with nothing owed and no gap the plan admits"
+      "note": "with nothing owed and no gap the plan admits",
+      "proof": {
+        "file": "orchestrator/src/review-funnel/review-funnel-owed-proof.test.ts",
+        "test": "admission admits and names the source, or refuses with the remedy"
+      }
     },
     {
       "id": "admission-complete-on-admit",
@@ -70,7 +102,11 @@
       "symbol": "decideAdmission",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "complete whenever the next action is admit; inherits the funnel defaults"
+      "note": "complete whenever the next action is admit; inherits the funnel defaults",
+      "proof": {
+        "file": "orchestrator/src/review-funnel/review-funnel-owed-proof.test.ts",
+        "test": "a failed comparison proves nothing and is refused with its own condition"
+      }
     },
     {
       "id": "applicable-review-empty-lenses",
@@ -78,7 +114,11 @@
       "symbol": "applicableReview",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "tier 0 and empty changed paths yield no lenses"
+      "note": "tier 0 and empty changed paths yield no lenses",
+      "proof": {
+        "file": "orchestrator/src/review/review-applicability.test.ts",
+        "test": "names the declared source of an empty set only when the emptiness is declared"
+      }
     },
     {
       "id": "bun-serve-timeout-prefilter",
@@ -86,7 +126,11 @@
       "symbol": "bunServeTimeoutViolationLines",
       "shape": "unreadable-as-empty",
       "status": "migrated",
-      "note": "a file without literal Bun.serve returns no violations; computed access escapes"
+      "note": "a file without literal Bun.serve returns no violations; computed access escapes",
+      "proof": {
+        "file": "scripts/check-bun-serve-timeout.test.ts",
+        "test": "reports computed access, an alias or a destructured use of Bun as unjudged, not clean"
+      }
     },
     {
       "id": "docker-copy-sources-unparseable",
@@ -94,7 +138,11 @@
       "symbol": "copySources",
       "shape": "unreadable-as-empty",
       "status": "migrated",
-      "note": "an unparseable COPY reads as no sources"
+      "note": "an unparseable COPY reads as no sources",
+      "proof": {
+        "file": "scripts/check-docker-workspaces.test.ts",
+        "test": "names a COPY it cannot read into sources, never as no sources"
+      }
     },
     {
       "id": "main-checkout-moves-nonliteral-argv",
@@ -102,7 +150,11 @@
       "symbol": "literalArgv",
       "shape": "unreadable-as-empty",
       "status": "migrated",
-      "note": "a non-literal argv yields no finding"
+      "note": "a non-literal argv yields no finding",
+      "proof": {
+        "file": "scripts/check-main-checkout-moves.test.ts",
+        "test": "reports a git argv it cannot read as unresolved, never as no finding"
+      }
     },
     {
       "id": "refusal-remedy-inline-only",
@@ -110,7 +162,11 @@
       "symbol": "commandRemedy",
       "shape": "unreadable-as-empty",
       "status": "migrated",
-      "note": "only an inline kind command object counts as a remedy"
+      "note": "only an inline kind command object counts as a remedy",
+      "proof": {
+        "file": "scripts/check-refusal-remedy.test.ts",
+        "test": "reports a remedy it cannot resolve to an inline kind object as unreadable, never as no command"
+      }
     },
     {
       "id": "ci-aggregate-skipped-accepted",
@@ -118,7 +174,11 @@
       "symbol": "aggregateAcceptance",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "a skipped checkout-cli-confinement job is accepted as success"
+      "note": "a skipped checkout-cli-confinement job is accepted as success",
+      "proof": {
+        "file": "scripts/check-ci-workflow.test.ts",
+        "test": "refuses an aggregate that accepts a skipped job without naming it with a reason"
+      }
     },
     {
       "id": "focused-routing-grouped-pass",
@@ -126,7 +186,7 @@
       "symbol": "routingFailures",
       "shape": "unreadable-as-empty",
       "status": "pending",
-      "note": "a grouped success is never re-checked per file"
+      "note": "its missing-input case is unreachable: a grouped success is never re-checked per file (probe recorded on DEV-2938)"
     },
     {
       "id": "heartbeat-board-missing-store",
@@ -134,7 +194,11 @@
       "symbol": "observe_board_requests",
       "shape": "unreadable-as-empty",
       "status": "migrated",
-      "note": "a missing board store reads as a quiet board"
+      "note": "a missing board store reads as a quiet board",
+      "proof": {
+        "file": "orchestrator/hooks/test_heartbeat_board_observation.py",
+        "test": "test_unreadable_store_prints_unknown_not_zero_requests"
+      }
     },
     {
       "id": "close-out-dry-run-clean",
@@ -142,7 +206,11 @@
       "symbol": "formatSessionCloseOut",
       "shape": "notice-not-refusal",
       "status": "migrated",
-      "note": "a dry run states the session would then be clean"
+      "note": "a dry run states the session would then be clean",
+      "proof": {
+        "file": "orchestrator/src/session/session-close-out.test.ts",
+        "test": "a turn's guard or retained ref makes its terminal root planned"
+      }
     },
     {
       "id": "collect-slow-stamp-partial",
@@ -150,7 +218,11 @@
       "symbol": "slowLegsCompleted",
       "shape": "vacuous-truth",
       "status": "migrated",
-      "note": "the freshness stamp is recorded although only one slow leg ran"
+      "note": "the freshness stamp is recorded although only one slow leg ran",
+      "proof": {
+        "file": "hub/src/collect-slow-stamp.test.ts",
+        "test": "a leg that did not run leaves the stamp unrecorded"
+      }
     },
     {
       "id": "workflow-hydration-silent-drop",

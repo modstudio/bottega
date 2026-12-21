@@ -374,6 +374,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-json-valid-guards.test.ts',
   'scripts/check-hosted-sql-schema.test.ts',
   'scripts/measure-proof-sites.test.ts',
+  'scripts/check-proof-sites.test.ts',
 ] as const
 
 /**

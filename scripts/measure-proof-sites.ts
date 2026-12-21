@@ -23,6 +23,7 @@ const proofSitesSchema = z.object({
       shape: z.enum(SHAPES),
       status: z.enum(STATUSES),
       note: z.string().min(1),
+      proof: z.object({ file: z.string().min(1), test: z.string().min(1) }).optional(),
     }),
   ),
 })
@@ -32,9 +33,22 @@ export type ProofSite = z.infer<typeof proofSitesSchema>['sites'][number]
 export type ProofSiteMeasurement = {
   total: number
   pending: number
+  migrated: number
+  exempt: number
+  /** Migrated sites whose named proof test title is found in the named file. */
+  proofFound: number
   perShape: Record<string, number>
   entries: { id: string; fileExists: boolean; symbolFound: boolean }[]
   broken: string[]
+}
+
+/** A migrated site's proof test is found when its named file holds a title naming it. */
+export function proofTestFound(
+  site: ProofSite,
+  fileText: Readonly<Record<string, string | null>>,
+): boolean {
+  if (site.status !== 'migrated' || !site.proof) return false
+  return (fileText[site.proof.file] ?? '').includes(site.proof.test)
 }
 
 /** `fileText` maps a repo-relative path to its text, or null when the file is missing. */
@@ -54,9 +68,13 @@ export function measureProofSites(
     if (!fileExists) broken.push(`${site.id}: file ${site.file} is missing`)
     else if (!symbolFound) broken.push(`${site.id}: symbol ${site.symbol} is not in ${site.file}`)
   }
+  const count = (status: ProofSite['status']) => sites.filter((s) => s.status === status).length
   return {
     total: sites.length,
-    pending: sites.filter((site) => site.status === 'pending').length,
+    pending: count('pending'),
+    migrated: count('migrated'),
+    exempt: count('exempt'),
+    proofFound: sites.filter((site) => proofTestFound(site, fileText)).length,
     perShape,
     entries,
     broken,
@@ -70,7 +88,8 @@ export function readProofSites(root: string): ProofSite[] {
 
 export function readSiteFiles(root: string, sites: readonly ProofSite[]) {
   const texts: Record<string, string | null> = {}
-  for (const { file } of sites) {
+  const files = sites.flatMap((site) => [site.file, ...(site.proof ? [site.proof.file] : [])])
+  for (const file of files) {
     try {
       texts[file] = readFileSync(`${root}${file}`, 'utf8')
     } catch {
@@ -84,8 +103,11 @@ function main() {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const sites = readProofSites(root)
   const result = measureProofSites(sites, readSiteFiles(root, sites))
-  console.log(`total: ${result.total}`)
+  console.log(`registered: ${result.total}`)
+  console.log(`migrated: ${result.migrated}`)
   console.log(`pending: ${result.pending}`)
+  console.log(`exempt: ${result.exempt}`)
+  console.log(`migrated with proof test found: ${result.proofFound}`)
   for (const [shape, count] of Object.entries(result.perShape)) console.log(`${shape}: ${count}`)
   for (const entry of result.entries) {
     console.log(
