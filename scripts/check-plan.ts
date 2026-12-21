@@ -375,6 +375,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-hosted-sql-schema.test.ts',
   'scripts/measure-proof-sites.test.ts',
   'scripts/measure-release-predicates.test.ts',
+  'scripts/check-release-predicates.test.ts',
   'scripts/check-proof-sites.test.ts',
 ] as const
 
