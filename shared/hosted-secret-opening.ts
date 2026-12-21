@@ -2,7 +2,11 @@ import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigDestination, ConfigSecret, DataKey } from './config-client.ts'
 import { missingDataKeyWrapRemedy } from './credential-machine-trust.ts'
 import { readCredentialMachineTrustFactsOrUnchecked } from './credential-machine-trust-reader.ts'
-import { type HostedConfigIdentity, readHostedConfigIdentity } from './hosted-config-space.ts'
+import {
+  type HostedConfigIdentity,
+  hostedConfigSpacePath,
+  readHostedConfigIdentity,
+} from './hosted-config-space.ts'
 import {
   pinnedSpaceMismatchRemedy,
   pinnedUserMismatchRemedy,
@@ -58,8 +62,9 @@ export async function hostedIdentity(
   const current = await client.whoami()
   if (!current.activeSpaceId) throw new Error(RECORD_ACTIVE_SPACE_REMEDY)
   if (current.activeSpaceId !== pinned.spaceId)
-    throw new Error(pinnedSpaceMismatchRemedy(pinned.spaceId))
-  if (current.user.id !== pinned.userId) throw new Error(pinnedUserMismatchRemedy(pinned.userId))
+    throw new Error(pinnedSpaceMismatchRemedy(pinned.spaceId, hostedConfigSpacePath()))
+  if (current.user.id !== pinned.userId)
+    throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath()))
   return pinned
 }
 
@@ -74,7 +79,8 @@ export async function destinationHostedIdentity(
       `hosted config machine is not initialized; run \`${PLATFORM_SLUG} machine config machine init --space <slug>\``,
     )
   const current = await client.whoami()
-  if (current.user.id !== pinned.userId) throw new Error(pinnedUserMismatchRemedy(pinned.userId))
+  if (current.user.id !== pinned.userId)
+    throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath()))
   const membership = recordSpaceRequestDecision(
     destination.spaceId,
     current.activeSpaceId,

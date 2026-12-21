@@ -14,10 +14,11 @@ export async function claimCurrentMachineNames(names: MachineNamePair): Promise<
   writeMachineNames(names)
 }
 
+/** Renames this machine and returns the confirmation line for the surface to print. */
 export async function renameMachine(input: {
   shortName?: string
   displayName?: string
-}): Promise<void> {
+}): Promise<string> {
   if (!input.shortName && !input.displayName)
     throw new Error('machine rename requires --short-name or --display-name')
   const current = machineNames()
@@ -31,7 +32,12 @@ export async function renameMachine(input: {
   if (!rename) throw new Error('hosted record does not support machine rename')
   await rename({ machineId: machineId(), ...names })
   writeMachineNames(names)
+  return renameConfirmation(names)
 }
+
+/** The confirmation line machine rename prints: the names the record now holds. */
+export const renameConfirmation = (names: MachineNamePair) =>
+  `renamed: short name ${names.shortName}, display name ${names.displayName}`
 
 export async function retireMachine(shortName: string): Promise<string> {
   const refusal = shortNameRefusal(shortName)

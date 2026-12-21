@@ -8,6 +8,7 @@ import {
   displayNameRefusal,
   shortNameRefusal,
 } from './machine-name.ts'
+import { renameConfirmation } from './machine-name-command.ts'
 
 test('decides current, former, foreign, absent, and malformed machine labels', () => {
   const names = { shortName: 'mine', formerShortNames: ['old-mine'] }
@@ -93,4 +94,10 @@ test('decides every claim outcome, including retired and former claims', () => {
     status: 'refused',
     reason: `short name old is held by Old laptop (old), retired; choose another with \`${PLATFORM_SLUG} machine rename --short-name <name>\``,
   })
+})
+
+test('rename confirmation carries both names the record now holds', () => {
+  const text = renameConfirmation({ shortName: 'mini', displayName: 'Mac Mini' })
+  expect(text).toContain('mini')
+  expect(text).toContain('Mac Mini')
 })

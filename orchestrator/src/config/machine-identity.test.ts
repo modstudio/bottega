@@ -27,6 +27,7 @@ import { planRotation } from './config-service-rotation-policy.ts'
 import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
 import {
   claimCurrentMachineKey,
+  homeSpaceConfirmation,
   machineInit,
   machineRevoke,
   machineTrust,
@@ -769,4 +770,11 @@ test('claim current machine key covers missing, unregistered, owned, and unowned
     env,
   )
   expect(claimCalls).toEqual(['challenge', 'claim'])
+})
+
+test('init confirmation names the home space slug, id and the pinning file', () => {
+  const text = homeSpaceConfirmation('acme', 'space-1', { [CONFIG_HOME_ENV]: '/cfg' })
+  expect(text).toContain('acme')
+  expect(text).toContain('space-1')
+  expect(text).toContain('/cfg/hosted-config-space')
 })

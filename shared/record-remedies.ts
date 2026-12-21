@@ -109,8 +109,8 @@ export function recordSpaceOwnerRequiredRemedy(
   return `${verb} writes to a record space and names none; pass ${flags.join(', or ')}`
 }
 
-export const pinnedSpaceMismatchRemedy = (pinned: string) =>
-  `record active space differs from this machine's initialized hosted-config space; switch back to ${pinned}, or remove this machine's hosted-config bootstrap and initialize it for the other space`
+export const pinnedSpaceMismatchRemedy = (pinned: string, pinFile: string) =>
+  `record active space differs from this machine's initialized hosted-config space; switch back to ${pinned}, or delete ${pinFile} (the file that pins this machine's home space) and run \`${PLATFORM_SLUG} machine config machine init --space <slug>\` for the other space`
 
-export const pinnedUserMismatchRemedy = (pinned: string) =>
-  `record signed-in user differs from this machine's initialized hosted-config user; sign back in as ${pinned}, or remove this machine's hosted-config bootstrap and initialize it for the other user`
+export const pinnedUserMismatchRemedy = (pinned: string, pinFile: string) =>
+  `record signed-in user differs from this machine's initialized hosted-config user; sign back in as ${pinned}, or delete ${pinFile} (the file that pins this machine's home user) and run \`${PLATFORM_SLUG} machine config machine init --space <slug>\` for the other user`
