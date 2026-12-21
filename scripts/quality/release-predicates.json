@@ -198,23 +198,23 @@
   ],
   "cycles": [
     {
-      "path": "machine sweep -> run discard -> run close-out -> machine sweep",
+      "verbs": ["machine sweep", "run discard", "run close-out"],
       "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
     },
     {
-      "path": "pr merge -> tree ship-cleanup -> pr merge",
+      "verbs": ["pr merge", "tree ship-cleanup"],
       "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
     },
     {
-      "path": "run close-out -> tree open -> run close-out",
+      "verbs": ["run close-out", "tree open"],
       "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
     },
     {
-      "path": "run close-out -> tree open -> tree remove -> run close-out",
+      "verbs": ["run close-out", "tree open", "tree remove"],
       "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
     },
     {
-      "path": "run close-out -> tree remove -> run close-out",
+      "verbs": ["run close-out", "tree remove"],
       "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
     }
   ]

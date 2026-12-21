@@ -218,7 +218,9 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-refusal-remedy.ts', run),
   script('scripts/check-refusal-code.ts', run),
   script('scripts/check-hand-built-refusals.ts', run),
-  script('scripts/check-release-predicates.ts', run),
+  script('scripts/check-release-predicates.ts', run, {
+    extra: (qualityBase) => [qualityBase],
+  }),
   script('scripts/check-override-paths.ts', run),
   script('scripts/check-remedy-text.ts', run),
   script('scripts/check-note-evaluation-record-lint.ts', run),

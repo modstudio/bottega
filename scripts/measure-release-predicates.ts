@@ -174,6 +174,11 @@ export function readPredicateFiles(root: string, predicates: readonly ReleasePre
   return texts
 }
 
+/** The walk-order verbs of a cycle, closed back to its first verb. */
+export function cyclePath(cycle: ReleasePredicateMeasurement['cycles'][number]): string {
+  return [...cycle.map((edge) => edge.from), cycle[0]?.from].join(' -> ')
+}
+
 const edgeText = (edge: VerbEdge) => `${edge.from} -> ${edge.to} [${edge.ids.join(', ')}]`
 
 function main() {
@@ -192,7 +197,7 @@ function main() {
     console.log(`self-remedies: ${self.verb} (${self.ids.join(', ')})`)
   console.log(`cycles: ${result.cycles.length}`)
   for (const cycle of result.cycles) {
-    console.log(`  ${[...cycle.map((edge) => edge.from), cycle[0]?.from].join(' -> ')}`)
+    console.log(`  ${cyclePath(cycle)}`)
     for (const edge of cycle) console.log(`    ${edgeText(edge)}`)
   }
   if (result.broken.length > 0) {

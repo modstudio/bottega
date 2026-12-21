@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  cyclePath,
+  baselineGrowth,
+  baselineSchema,
   type ReleasePredicateBaseline,
   releasePredicateViolations,
 } from './check-release-predicates.ts'
 import {
+  cyclePath,
   type FileRead,
   measureReleasePredicates,
   type ReleasePredicate,
@@ -49,7 +51,7 @@ const BASELINE: ReleasePredicateBaseline = {
     { entry: 'remove-a', from: 'tree remove', to: 'run close-out' },
     { entry: 'close-a', from: 'run close-out', to: 'tree open' },
   ],
-  cycles: [{ path: 'run close-out -> tree open -> tree remove -> run close-out', reason: 'r' }],
+  cycles: [{ verbs: ['run close-out', 'tree open', 'tree remove'], reason: 'r' }],
 }
 
 describe('releasePredicateViolations', () => {
@@ -136,5 +138,35 @@ describe('cyclePath', () => {
   test('closes the walk back to its first verb', () => {
     const edge = (from: string, to: string) => ({ from, to, ids: [] })
     expect(cyclePath([edge('a', 'b'), edge('b', 'a')])).toBe('a -> b -> a')
+  })
+})
+
+describe('baselineGrowth', () => {
+  test('a grown bucket fails naming the entry, in every bucket', () => {
+    const grown: ReleasePredicateBaseline = {
+      pending: [...BASELINE.pending, 'new-one'],
+      noSingleRemedy: [...BASELINE.noSingleRemedy, 'bare'],
+      remedyEdges: [...BASELINE.remedyEdges, { entry: 'e', from: 'tree open', to: 'run discard' }],
+      cycles: [...BASELINE.cycles, { verbs: ['a', 'b'], reason: 'r' }],
+    }
+    const violations = baselineGrowth(grown, BASELINE)
+    expect(violations).toHaveLength(4)
+    expect(violations.join('\n')).toContain('pending: new-one')
+    expect(violations.join('\n')).toContain('no single remedy: bare')
+    expect(violations.join('\n')).toContain('remedy edge: e: tree open -> run discard')
+    expect(violations.join('\n')).toContain('cycle: a -> b -> a')
+  })
+
+  test('a shrunk or equal baseline passes', () => {
+    expect(baselineGrowth({ ...BASELINE, pending: [] }, BASELINE)).toEqual([])
+    expect(baselineGrowth(BASELINE, BASELINE)).toEqual([])
+  })
+})
+
+describe('baselineSchema', () => {
+  test('a baseline missing a bucket is refused', () => {
+    const { cycles: _cycles, ...missing } = BASELINE
+    expect(baselineSchema.safeParse(missing).success).toBe(false)
+    expect(baselineSchema.safeParse(BASELINE).success).toBe(true)
   })
 })
