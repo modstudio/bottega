@@ -1038,10 +1038,12 @@ export function formatSessionCloseOut(report: SessionCloseOutReport): string {
         : `not clean: ${report.verdict.residue} owned item(s) remain`,
     )
   }
-  lines.push(
-    report.recommendation === 'clear'
-      ? 'recommendation: clear the conversation'
-      : `recommendation: write a resume brief (${PLATFORM_SLUG} doc set --scope resume ...)`,
-  )
+  // A dry run forecasts residue after planned work that has not happened, so it recommends nothing.
+  if (!report.dryRun)
+    lines.push(
+      report.recommendation === 'clear'
+        ? 'recommendation: clear the conversation'
+        : `recommendation: write a resume brief (${PLATFORM_SLUG} doc set --scope resume ...)`,
+    )
   return lines.join('\n')
 }

@@ -150,6 +150,20 @@ class HeartbeatBoardObservationTest(unittest.TestCase):
         self.assertTrue(decided.stdout.startswith("UNKNOWN\t"), decided.stdout)
         self.assertNotIn("STATE", decided.stdout)
 
+    def test_payload_that_is_not_an_object_is_unknown_not_a_crash(self):
+        connection = sqlite3.connect(self.store.name)
+        connection.execute(
+            "INSERT INTO hosted_board_message_cache VALUES (?,?,?,?)",
+            ("hosted-null", "request", None, "null"),
+        )
+        connection.commit()
+        connection.close()
+        observed = self.run_script(
+            "heartbeat-board-observation.py", self.store.name, "asking-session"
+        )
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        self.assertEqual(json.loads(observed.stdout)["observation"], "unknown")
+
     def test_projection_and_policy_release_only_for_delivered_external_reply(self):
         projected = self.observe()
         self.assertEqual(projected["roots"][0]["title"], "Need a ruling")

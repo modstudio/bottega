@@ -131,6 +131,9 @@ test('dry-run close-out does not require the caller heartbeat', async () => {
   const report = await closeOutSession({ session, dryRun: true })
 
   expect(report.dryRun).toBe(true)
+  const text = formatSessionCloseOut(report)
+  expect(text).toContain('not verified until the real close-out runs')
+  expect(text).not.toContain('recommendation:')
 })
 
 test('close-out of another session does not require that session heartbeat', async () => {

@@ -44,7 +44,7 @@ def observe_board_requests(path: str, session_id: str, redact_secret_shaped) -> 
         return _observation({"roots": [], "replies": [], "holds": []})
     try:
         return _observation(_read_board_rows(path, session_id, redact_secret_shaped))
-    except (sqlite3.Error, ValueError, TypeError, OSError) as error:
+    except (sqlite3.Error, ValueError, TypeError, AttributeError, OSError) as error:
         return _unknown(error, redact_secret_shaped)
 
 
