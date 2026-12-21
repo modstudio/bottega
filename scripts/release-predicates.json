@@ -442,11 +442,11 @@
     },
     {
       "id": "hook-tree-multiple-claims",
-      "file": "orchestrator/src/hook-tree/tree.ts",
-      "symbol": "removeRecordedHookTree",
+      "file": "orchestrator/src/lifecycle/run-tree-claimants.ts",
+      "symbol": "claimedTreeDecision",
       "verb": "tree remove",
-      "question": "is the path claimed by exactly one lifecycle run",
-      "holders": ["claim-row"],
+      "question": "do the claimants' states, not their count, allow one release of a path several runs claim (hook-tree/claimed-tree-release.ts gathers them)",
+      "holders": ["claim-row", "live-run", "cursor"],
       "remedyVerb": null,
       "status": "migrated"
     },

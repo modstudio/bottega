@@ -39,15 +39,28 @@ export function observeGoneTreeWork(input: {
     if (!tip) return { kind: 'unreadable', what: 'the run branch tip or recorded base commit' }
     if (startBoundedSync(['git', 'read-tree', tip], { budget, cwd, env: env }).exitCode !== 0)
       return { kind: 'unreadable', what: `commit ${tip} in ${input.repoRoot}` }
-    const status = startBoundedSync(['git', 'status', '--porcelain', '--untracked-files=all'], {
+    const workEnv = { ...env, GIT_WORK_TREE: input.treePath }
+    const changed = startBoundedSync(['git', 'diff', '--name-only', '--no-renames', '-z'], {
       budget,
       cwd,
-      env: { ...env, GIT_WORK_TREE: input.treePath },
+      env: workEnv,
     })
-    if (status.exitCode !== 0) return { kind: 'unreadable', what: `the files in ${input.treePath}` }
-    const files = status.stdout
-      .split('\n')
-      .filter((line) => line.trim() !== '' && !line.endsWith(ORCH_RUN_MARKER)).length
+    const untracked = startBoundedSync(
+      ['git', 'ls-files', '--others', '--exclude-standard', '-z'],
+      {
+        budget,
+        cwd,
+        env: workEnv,
+      },
+    )
+    if (changed.exitCode !== 0 || untracked.exitCode !== 0)
+      return { kind: 'unreadable', what: `the files in ${input.treePath}` }
+    const paths = new Set(
+      [...changed.stdout.split('\0'), ...untracked.stdout.split('\0')].filter(
+        (path) => path !== '' && path !== ORCH_RUN_MARKER,
+      ),
+    )
+    const files = paths.size
     return files === 0 ? { kind: 'none' } : { kind: 'uncommitted', files }
   } catch (error) {
     return { kind: 'unreadable', what: String((error as Error).message ?? error) }

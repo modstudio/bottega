@@ -2,14 +2,16 @@
 /** Gathers who claims a lifecycle tree, applies the claimant decision and clears the extra claims. */
 
 import { treeKeepNamers } from '../close/tree-keep.ts'
-import type { CloseOutIntent } from '../close/tree-keep-decision.ts'
+import { type CloseOutIntent, heldDecisionText } from '../close/tree-keep-decision.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { claimedTreeDecision } from '../lifecycle/run-tree-claimants.ts'
 import { claimSettlement, settleClaims } from '../resources/resource-claims.ts'
+import { runRootRecord } from '../run/run-root-record.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 
-type Claimant = { record_id: string; worktree?: string }
+type Claimant = { record_id: string; job: string; worktree?: string }
 
 export type ClaimedTreeRelease =
   | { kind: 'hold'; reason: string }
@@ -29,23 +31,18 @@ export function claimedTreeRelease(
     record_id: string
     status: string
   }[]
+  const jobs = new Map(claimants.map((claimant) => [claimant.record_id, claimant.job]))
   const decision = claimedTreeDecision({
     claimants: statuses.map((row) => ({
       runId: row.record_id,
       state: TERMINAL_RUN_STATUS_SET.has(row.status) ? 'terminal' : 'live',
+      lifecycle: isSyntheticLifecycleJob(jobs.get(row.record_id) ?? ''),
     })),
     namers: treeKeepNamers(path, null, cursorWorktrees),
     closingRunId: null,
   })
   if (decision.kind === 'release') return decision
-  const { decision: hold } = decision
-  return {
-    kind: 'hold',
-    reason:
-      hold.kind === 'release' || hold.kind === 'archive-then-release'
-        ? `${path} is held`
-        : `${path} is held: ${hold.reason}; to clear: ${hold.remedy}`,
-  }
+  return { kind: 'hold', reason: heldDecisionText(path, decision.decision) }
 }
 
 /** After the owner's release, drop every other claim on the path in one transaction. */
@@ -62,9 +59,8 @@ export function clearOtherClaims(
       const spellings = claimants
         .filter((c) => c.record_id === runId)
         .map((c) => c.worktree ?? path)
-      const root = db()
-        .query('SELECT COALESCE(parent_run_record_id,record_id) root FROM run WHERE record_id=?')
-        .get(runId) as { root: string }
+      const root = runRootRecord(runId)
+      if (!root) continue
       if (spellings.length > 0)
         db()
           .query(
@@ -72,7 +68,7 @@ export function clearOtherClaims(
           )
           .run(runId, ...spellings)
       settleClaims(db(), {
-        rootRunId: root.root,
+        rootRunId: root.rootRunId,
         kind: 'worktree',
         state: outcome,
         settledAt,

@@ -1,20 +1,20 @@
 // concern: gone-pointer run tree close-out
-/** Archives a run tree that is no longer a git checkout, or holds it with the holder named. */
+/** Decides a run tree that is no longer a git checkout, and archives it only when told to. */
 
 import { existsSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
-import { archiveRunTreeDirectory } from '../cleanup/stray-worktree-inventory.ts'
+import { basename, dirname, join } from 'node:path'
+import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
 import { gitOk } from '../git/git-environment.ts'
-import { type MayReleaseDecision, runTreeHolderDecision } from '../lifecycle/may-release.ts'
+import { runTreeHolderDecision } from '../lifecycle/may-release.ts'
 import type { RunTreeHolderFact } from '../lifecycle/run-tree-holder.ts'
 import { observeGoneTreeWork } from '../worktree/gone-tree-work.ts'
 import {
+  markerTreeOwnership,
   ORCH_RUN_MARKER,
   readWorktreeMarker,
-  treeOwnership,
 } from '../worktree/worktree-attribution.ts'
-import { absentTreeCloseOut } from './absent-tree-close-out.ts'
 import type { CloseOutResult } from './close-out-report.ts'
+import { heldDecisionText } from './tree-keep-decision.ts'
 
 export type GonePointerTree = {
   runId: string
@@ -30,19 +30,20 @@ export type GonePointerTree = {
 /** The tree's marker names this conversation, yet git neither lists it nor reads it as a checkout. */
 function isGonePointerTree(tree: GonePointerTree): boolean {
   if (!existsSync(tree.treePath) || !existsSync(join(tree.treePath, ORCH_RUN_MARKER))) return false
-  if (gitOk(['rev-parse', '--is-inside-work-tree'], tree.treePath) === 'true') return false
+  const real = realpathSync(tree.treePath)
+  // A tree below its project's main checkout still reads as "inside a work tree" once its own
+  // pointer is gone, so the checkout test is whose top level git reports, not whether it reports.
+  const toplevel = gitOk(['rev-parse', '--show-toplevel'], tree.treePath)
+  if (toplevel !== null && realpathSync(toplevel) === real) return false
   const marker = readWorktreeMarker(tree.treePath)
   if (marker.state !== 'present') return false
-  const owned =
-    treeOwnership({
-      conversationRunIds: tree.conversationIds,
-      treeSharerRunIds: tree.sharerRunIds,
-      repoRoot: tree.repoRoot,
-      checkout: true,
-      marker: { state: 'present', runRecordId: marker.runRecordId, repoRoot: marker.repoRoot },
-    }) === 'owned'
-  if (!owned) return false
-  const real = realpathSync(tree.treePath)
+  const ownership = markerTreeOwnership({
+    conversationRunIds: tree.conversationIds,
+    treeSharerRunIds: tree.sharerRunIds,
+    repoRoot: tree.repoRoot,
+    marker: { state: 'present', runRecordId: marker.runRecordId, repoRoot: marker.repoRoot },
+  })
+  if (ownership !== 'owned') return false
   const listed = gitOk(['worktree', 'list', '--porcelain'], tree.repoRoot) ?? ''
   return !listed
     .split('\n')
@@ -55,26 +56,21 @@ function isGonePointerTree(tree: GonePointerTree): boolean {
     })
 }
 
-function holdText(treePath: string, decision: MayReleaseDecision): string {
-  if (decision.kind === 'release' || decision.kind === 'archive-then-release')
-    return `${treePath} is held`
-  return `${treePath} is held: ${decision.reason}; to clear: ${decision.remedy}`
+function heldResult(tree: GonePointerTree, detail: string): CloseOutResult {
+  return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail }
 }
 
-/** What close-out does with a gone-pointer tree: archive it in place, or answer with a hold. */
-function goneTreeCloseOut(
-  tree: GonePointerTree,
-  dryRun: boolean,
-): { kind: 'archived' } | { kind: 'result'; result: CloseOutResult } {
-  const held = (decision: MayReleaseDecision): { kind: 'result'; result: CloseOutResult } => ({
-    kind: 'result',
-    result: {
-      runId: tree.runId,
-      worktree: tree.treePath,
-      outcome: 'held',
-      detail: holdText(tree.treePath, decision),
-    },
-  })
+export type GonePointerPlan =
+  | { kind: 'not-gone' }
+  | { kind: 'archive' }
+  | { kind: 'result'; result: CloseOutResult }
+
+/**
+ * What close-out owes a tree whose git pointer is gone. It moves nothing: it reads the tree,
+ * answers a hold or a dry-run forecast, or says the tree may be archived at the removal step.
+ */
+export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePointerPlan {
+  if (!isGonePointerTree(tree)) return { kind: 'not-gone' }
   const work = observeGoneTreeWork(tree)
   const fact: RunTreeHolderFact =
     work.kind === 'unreadable'
@@ -83,50 +79,39 @@ function goneTreeCloseOut(
         ? { kind: 'pointer-gone', work: 'uncommitted', files: work.files }
         : { kind: 'pointer-gone', work: 'none' }
   const decision = runTreeHolderDecision([fact])
-  if (decision?.kind !== 'archive-then-release') return held(decision!)
-  if (dryRun)
+  if (decision?.kind === 'keep' || decision?.kind === 'stop')
     return {
       kind: 'result',
-      result: {
-        runId: tree.runId,
-        worktree: tree.treePath,
-        outcome: 'released',
-        detail: `would archive ${tree.treePath}, whose git pointer is gone, then reclaim it`,
-      },
+      result: heldResult(tree, heldDecisionText(tree.treePath, decision)),
     }
-  const archived = archiveRunTreeDirectory({
-    project: tree.project ?? 'unregistered',
-    treePath: tree.treePath,
-  })
-  if (archived.ok) return { kind: 'archived' }
-  return held(
-    runTreeHolderDecision([
-      { kind: 'pointer-gone', work: 'archive-unwritable', archivePath: archived.archivePath },
-    ])!,
-  )
+  if (!dryRun) return { kind: 'archive' }
+  return {
+    kind: 'result',
+    result: {
+      runId: tree.runId,
+      worktree: tree.treePath,
+      outcome: 'released',
+      detail: `would archive ${tree.treePath}, whose git pointer is gone, then reclaim it`,
+    },
+  }
 }
 
-type AbsentTreeInput = Parameters<typeof absentTreeCloseOut>[0]
-
-/**
- * The absent-tree answer, after first archiving a tree whose git pointer is gone: once the
- * directory is archived the ordinary absent path reclaims the run's recorded identity.
- */
-export function absentTreeCloseOutArchivingGone(
-  input: AbsentTreeInput,
-  owner: Omit<GonePointerTree, 'runId' | 'treePath' | 'repoRoot' | 'project'>,
-): { absent: boolean; repoRoot: string | null; result: CloseOutResult | null } {
-  const first = absentTreeCloseOut(input)
-  if (first.absent || !first.repoRoot) return first
-  const tree: GonePointerTree = {
-    ...owner,
-    runId: input.runId,
-    treePath: input.treePath,
-    repoRoot: first.repoRoot,
-    project: input.repo,
-  }
-  if (!isGonePointerTree(tree)) return first
-  const gone = goneTreeCloseOut(tree, Boolean(input.dryRun))
-  if (gone.kind === 'result') return { ...first, result: gone.result }
-  return absentTreeCloseOut(input)
+/** The destructive step, run where a present tree is removed: archive it or hold with the path. */
+export function archiveGoneTree(tree: GonePointerTree): CloseOutResult | null {
+  const archived = archiveDirectoryByPath({
+    project: tree.project ?? 'unregistered',
+    root: dirname(tree.treePath),
+    path: tree.treePath,
+    name: basename(tree.treePath),
+  })
+  if (archived.ok) return null
+  const decision = runTreeHolderDecision([
+    { kind: 'pointer-gone', work: 'archive-unwritable', archivePath: archived.archivePath },
+  ])
+  return heldResult(
+    tree,
+    decision?.kind === 'keep' || decision?.kind === 'stop'
+      ? `${heldDecisionText(tree.treePath, decision)} (${archived.error})`
+      : archived.error,
+  )
 }

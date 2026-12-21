@@ -43,6 +43,7 @@ import { branchTip, removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { releaseAbsentCloseOutResidue } from './absent-close-out-residue.ts'
 import {
+  absentTreeCloseOut,
   failedResourceRemovalResult,
   pointerMustClear,
   successfulReleaseResult,
@@ -80,7 +81,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
-import { absentTreeCloseOutArchivingGone } from './gone-pointer-tree.ts'
+import { archiveGoneTree, gonePointerPlan } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -562,23 +563,15 @@ function attemptCloseOutRun(
   const conversationIds = (
     db().query(CONVERSATION_IDS_SQL).all(row.root_record_id, row.root_record_id) as RunIdRow[]
   ).map((turn) => turn.record_id)
-  const absentTree = absentTreeCloseOutArchivingGone(
-    {
-      runId: row.root_record_id,
-      treePath,
-      repo: effective.repo,
-      cwd: effective.cwd,
-      retainedBranch,
-      dryRun: options.dryRun,
-      recordRetainedBranch,
-    },
-    {
-      branch: effective.branch,
-      baseCommit: effective.base_commit,
-      conversationIds,
-      sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
-    },
-  )
+  const absentTree = absentTreeCloseOut({
+    runId: row.root_record_id,
+    treePath,
+    repo: effective.repo,
+    cwd: effective.cwd,
+    retainedBranch,
+    dryRun: options.dryRun,
+    recordRetainedBranch,
+  })
   if (absentTree.result) return absentTree.result
   const { absent: treeAbsent, repoRoot } = absentTree
   if (!repoRoot)
@@ -588,8 +581,21 @@ function attemptCloseOutRun(
       outcome: 'failed',
       detail: 'repository root not found',
     }
+  const goneTree = {
+    runId: row.root_record_id,
+    treePath,
+    repoRoot,
+    project: effective.repo,
+    branch: effective.branch,
+    baseCommit: effective.base_commit,
+    conversationIds,
+    sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
+  }
+  const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
+  if (gone.kind === 'result') return gone.result
+  const archiveGone = gone.kind === 'archive'
   const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent,
+    treeAbsent: treeAbsent || archiveGone,
     treePath,
     repoRoot,
     conversationIds,
@@ -703,7 +709,8 @@ function attemptCloseOutRun(
               runId: row.root_record_id,
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
-              treeAbsent,
+              // A gone-pointer tree cannot be proved reconstructible; it is archived below.
+              treeAbsent: treeAbsent || archiveGone,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -728,6 +735,8 @@ function attemptCloseOutRun(
               treeAbsent,
             })
             if (!release.proceed) return release.result
+            const archiveHold = archiveGone ? archiveGoneTree(goneTree) : null
+            if (archiveHold) return archiveHold
             const branchSnapshot = retainedBranch ? branchTip(repoRoot, retainedBranch) : null
             const retainedRef = retainedRefForRun(branchSnapshot, row.root_record_id)
             const pinFailure = protectRetainedBranch({
@@ -756,7 +765,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              treeAbsent || readerArchiveMovedTree(scratch.archive),
+              treeAbsent || archiveGone || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {

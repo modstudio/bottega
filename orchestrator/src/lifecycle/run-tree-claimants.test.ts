@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { claimedTreeDecision } from './run-tree-claimants.ts'
 
-const terminal = (runId: string) => ({ runId, state: 'terminal' as const })
-const live = (runId: string) => ({ runId, state: 'live' as const })
+const terminal = (runId: string, lifecycle = true) => ({
+  runId,
+  state: 'terminal' as const,
+  lifecycle,
+})
+const live = (runId: string) => ({ runId, state: 'live' as const, lifecycle: true })
 
 describe('claimed tree decision', () => {
   test('two terminal claimants release once whichever is closing, clearing the other', () => {
@@ -17,6 +21,16 @@ describe('claimed tree decision', () => {
       ownerRunId: 'b',
       clearRunIds: ['a'],
     })
+  })
+
+  test('an ordinary run never owns the release, though it is cleared with the rest', () => {
+    expect(
+      claimedTreeDecision({
+        claimants: [terminal('ordinary', false), terminal('lifecycle')],
+        namers: [],
+        closingRunId: null,
+      }),
+    ).toEqual({ kind: 'release', ownerRunId: 'lifecycle', clearRunIds: ['ordinary'] })
   })
 
   test('a live claimant holds the tree and the decision names it', () => {

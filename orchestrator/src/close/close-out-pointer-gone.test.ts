@@ -27,7 +27,7 @@ function gonePointerFixture() {
   const base = git(['rev-parse', 'HEAD'], repo)
   const branch = `DEV-1-orch-${id}`
   git(['branch', branch], repo)
-  const tree = join(fixtureRoot, `${project}-trees`, `orch-${id}`)
+  const tree = join(repo, '.claude', 'worktrees', `orch-${id}`)
   mkdirSync(tree, { recursive: true })
   writeFileSync(join(tree, 'tracked.txt'), 'committed\n')
   writeFileSync(join(tree, '.orch-run'), `${id}\n${repo}\nsource: git\n`)
@@ -52,7 +52,6 @@ function gonePointerFixture() {
     cleanup: () => {
       rmSync(repo, { recursive: true, force: true })
       rmSync(dirname(readerCloneArchiveDirectory()), { recursive: true, force: true })
-      rmSync(join(tree, '..'), { recursive: true, force: true })
     },
   }
 }
@@ -72,7 +71,7 @@ describe('close-out of a tree whose git pointer is gone', () => {
       expect(readdirSync(archived).some((name) => name.startsWith(`orch-${fixture.id}-`))).toBe(
         true,
       )
-      expect((await close(fixture.id)).outcome).toBe(result.outcome)
+      expect((await close(fixture.id)).outcome).toBe('absent')
     } finally {
       fixture.cleanup()
     }
@@ -106,6 +105,81 @@ describe('close-out of a tree whose git pointer is gone', () => {
       expect(result.detail).toContain(archiveProject)
       expect(existsSync(fixture.tree)).toBe(true)
     } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('archives a tree equal to its run tip after trunk moved past it, counting no files', async () => {
+    const fixture = gonePointerFixture()
+    writeFileSync(join(fixture.repo, 'trunk-only.txt'), 'trunk moved\n')
+    git(['add', '-A'], fixture.repo)
+    git(
+      [
+        '-c',
+        'user.name=Orch Test',
+        '-c',
+        'user.email=orch@example.invalid',
+        'commit',
+        '-m',
+        'trunk',
+      ],
+      fixture.repo,
+    )
+    try {
+      const result = await close(fixture.id)
+
+      expect(['released', 'absent']).toContain(result.outcome)
+      expect(existsSync(fixture.tree)).toBe(false)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('a dry run forecasts the archive and moves nothing', async () => {
+    const fixture = gonePointerFixture()
+    try {
+      const result = await closeOutRun(fixture.id, {
+        intent: 'terminal',
+        dryRun: true,
+        releaseChangeTree: unmatchedChangeTreeRelease,
+      })
+
+      expect(result.detail).toContain('would archive')
+      expect(result.detail).toContain('then reclaim it')
+      expect(existsSync(fixture.tree)).toBe(true)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('a live run on the tree holds it and nothing is archived', async () => {
+    const fixture = gonePointerFixture()
+    const live = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+    db()
+      .query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?')
+      .run(fixture.tree, fixture.tree, live)
+    try {
+      const result = await close(fixture.id)
+
+      expect(result.outcome).not.toBe('released')
+      expect(existsSync(fixture.tree)).toBe(true)
+      expect(existsSync(readerCloneArchiveDirectory())).toBe(false)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('a process working inside the tree holds it and nothing is archived', async () => {
+    const fixture = gonePointerFixture()
+    const holder = Bun.spawn(['sleep', '30'], { cwd: fixture.tree })
+    try {
+      const result = await close(fixture.id)
+
+      expect(result.outcome).toBe('held')
+      expect(existsSync(fixture.tree)).toBe(true)
+      expect(existsSync(readerCloneArchiveDirectory())).toBe(false)
+    } finally {
+      holder.kill()
       fixture.cleanup()
     }
   })

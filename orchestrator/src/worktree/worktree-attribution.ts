@@ -226,10 +226,8 @@ export function worktreeNameRunId(path: string): string | null {
   return readWorktreeMarker(path).runRecordId
 }
 
-/** Decide whether this conversation owns a checkout without reading process state or storage. */
-export function treeOwnership(input: TreeOwnershipInput): TreeOwnership {
-  if (input.checkout === 'unknown') return 'unknown'
-  if (!input.checkout) return 'unknown'
+/** Decide from the marker alone whether this conversation owns a tree, whatever git says of it. */
+export function markerTreeOwnership(input: Omit<TreeOwnershipInput, 'checkout'>): TreeOwnership {
   if (input.marker.state === 'unreadable') return 'unknown'
 
   const conversation = new Set(input.conversationRunIds)
@@ -248,6 +246,13 @@ export function treeOwnership(input: TreeOwnershipInput): TreeOwnership {
   }
 
   return 'attached'
+}
+
+/** Decide whether this conversation owns a checkout without reading process state or storage. */
+export function treeOwnership(input: TreeOwnershipInput): TreeOwnership {
+  if (input.checkout === 'unknown') return 'unknown'
+  if (!input.checkout) return 'unknown'
+  return markerTreeOwnership(input)
 }
 
 /** Gather marker and checkout facts at the storage edge, then apply the ownership decision. */
