@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
+import { ipv6LoopbackAvailable } from './ipv6-loopback.fixture.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
   ownServiceGroups,
@@ -16,18 +17,6 @@ import {
 } from './tree-services.ts'
 
 const confinement = { launch: async (argv: string[]) => argv }
-
-function ipv6LoopbackAvailable(): boolean {
-  try {
-    const listener = Bun.listen({ hostname: '::1', port: 0, socket: { data() {} } })
-    listener.stop(true)
-    return true
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code === 'EADDRNOTAVAIL' || code === 'EAFNOSUPPORT') return false
-    throw error
-  }
-}
 
 test.skipIf(!ipv6LoopbackAvailable())(
   'tcp readiness accepts an IPv6 loopback listener (skipped when ::1 is unavailable)',

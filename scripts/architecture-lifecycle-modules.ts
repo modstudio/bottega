@@ -288,6 +288,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/lifecycle/change-child-orphan-report.ts',
     allowed: ['orchestrator/src/lifecycle/change-tree-child-name.ts'],
   },
+  { file: 'orchestrator/src/lifecycle/ipv6-loopback.fixture.ts', allowed: [] },
   { file: 'orchestrator/src/lifecycle/port-block-probe.ts', allowed: [] },
   {
     file: 'orchestrator/src/lifecycle/lifecycle-next.ts',
