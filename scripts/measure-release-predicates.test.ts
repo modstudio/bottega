@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import {
+  type FileRead,
   measureReleasePredicates,
   type ReleasePredicate,
   readPredicateFiles,
@@ -19,7 +20,7 @@ const predicate = (over: Partial<ReleasePredicate>): ReleasePredicate => ({
   ...over,
 })
 
-const FILES = { 'a.ts': 'function thing() {}' }
+const FILES: Record<string, FileRead> = { 'a.ts': 'function thing() {}' }
 
 const edge = (id: string, verb: string, remedyVerb: string) => predicate({ id, verb, remedyVerb })
 
@@ -29,12 +30,13 @@ describe('measureReleasePredicates', () => {
       [
         predicate({ id: 'one', holders: ['cwd', 'process'] }),
         predicate({ id: 'two', holders: ['cwd', 'cwd'] }),
-        predicate({ id: 'three', holders: [] }),
+        predicate({ id: 'three', holders: [], status: 'migrated' }),
       ],
       FILES,
     )
     expect(result.total).toBe(3)
-    expect(result.pending).toBe(3)
+    expect(result.pending).toBe(2)
+    expect(result.migrated).toBe(1)
     expect(result.perHolder.cwd).toBe(2)
     expect(result.perHolder.process).toBe(1)
     expect(result.perHolder.lease).toBe(0)
@@ -55,6 +57,30 @@ describe('measureReleasePredicates', () => {
       'lost: symbol other is not in a.ts',
       'part: symbol thin is not in a.ts',
     ])
+  })
+
+  test('names an unknown verb and an unknown remedy verb, and accepts known ones', () => {
+    const known = new Set(['tree open', 'run close-out'])
+    const result = measureReleasePredicates(
+      [
+        predicate({ id: 'good', verb: 'tree open', remedyVerb: 'run close-out' }),
+        predicate({ id: 'bad-verb', verb: 'tree opn' }),
+        predicate({ id: 'bad-remedy', remedyVerb: 'run close-outt' }),
+      ],
+      FILES,
+      known,
+    )
+    expect(result.broken).toEqual([
+      'bad-verb: verb tree opn is not a bottega command',
+      'bad-remedy: remedyVerb run close-outt is not a bottega command',
+    ])
+  })
+
+  test('names a file that exists but could not be read with its error code', () => {
+    const result = measureReleasePredicates([predicate({ id: 'dir', file: 'd' })], {
+      d: { unreadable: 'EISDIR' },
+    })
+    expect(result.broken).toEqual(['dir: file d could not be read (EISDIR)'])
   })
 
   test('names an id registered twice', () => {
@@ -109,6 +135,18 @@ describe('measureReleasePredicates', () => {
     expect(result.cycles).toEqual([])
     expect(result.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['a>b', 'b>c'])
     expect(result.selfRemedies).toEqual([{ verb: 'c', ids: ['self'] }])
+  })
+})
+
+describe('readPredicateFiles', () => {
+  test('reports a missing file as null and a directory as unreadable, never both as missing', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url))
+    const texts = readPredicateFiles(root, [
+      predicate({ file: 'scripts/does-not-exist.ts' }),
+      predicate({ file: 'scripts' }),
+    ])
+    expect(texts['scripts/does-not-exist.ts']).toBeNull()
+    expect(texts.scripts).toEqual({ unreadable: 'EISDIR' })
   })
 })
 

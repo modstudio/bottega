@@ -699,6 +699,126 @@
       "holders": [],
       "remedyVerb": "tree remove",
       "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-measurement-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reportMeasurementErrors",
+      "verb": "tree ship-cleanup",
+      "question": "did the run storage measurement finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-close-out-error-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "closeBranchWorktree",
+      "verb": "tree ship-cleanup",
+      "question": "did closing out the run worktree finish without an error",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-close-out-kept-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reportKeptCloseOutResult",
+      "verb": "tree ship-cleanup",
+      "question": "did close-out release the run worktree",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-tree-held-remove",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "releaseLandingTree",
+      "verb": "tree ship-cleanup",
+      "question": "does the command run from this landing tree or does the tree removal keep it",
+      "holders": ["cwd"],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-tree-failed-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "releaseLandingTree",
+      "verb": "tree ship-cleanup",
+      "question": "did removing the landing tree finish without a failure",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-leftover-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reclaimRemovedTreeLeftovers",
+      "verb": "tree ship-cleanup",
+      "question": "did reclaiming processes and Compose resources of a removed tree finish without errors",
+      "holders": ["process"],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-run-storage-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "removeRunStorage",
+      "verb": "tree ship-cleanup",
+      "question": "did removing the run storage finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-branch-prune-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "pruneMergedBranches",
+      "verb": "tree ship-cleanup",
+      "question": "did pruning the merged task branches finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-branch-not-landed",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "requireLandingMergedAt",
+      "verb": "tree ship-cleanup",
+      "question": "has the branch been confirmed landed",
+      "holders": [],
+      "remedyVerb": "pr merge",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-time-missing",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "requireLandingMergedAt",
+      "verb": "tree ship-cleanup",
+      "question": "does the branch have a recorded landing time",
+      "holders": [],
+      "remedyVerb": "tree branch landed",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-no-project",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "shipCleanup",
+      "verb": "tree ship-cleanup",
+      "question": "does the working directory resolve to a registered project",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-caller-owned-kept",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "formatCallerOwnedKeptItem",
+      "verb": "tree ship-cleanup",
+      "question": "is the kept tree held only by this command own processes",
+      "holders": ["process"],
+      "remedyVerb": "machine sweep",
+      "status": "pending"
     }
   ]
 }
