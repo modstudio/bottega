@@ -9,9 +9,9 @@ import { gitAt } from '../../../shared/git.ts'
 import { readHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { recordMemberships, requireRecordSpaceMembership } from '../record/record-space.ts'
-import { cloneLandingBranchMissingRefusal } from './project-add-decision.ts'
 import {
   decideProjectCheckoutAdoptions,
   isNotProjectCheckoutRegistrationCandidate,
@@ -175,10 +175,15 @@ export function switchCloneToLandingBranch(path: string, branch: string): void {
   const result = gitAt(path, ['switch', branch], { budget: 'git-ref-move' })
   if (result.code === 0 && !result.timedOut) return
   throw new Error(
-    cloneLandingBranchMissingRefusal(
-      branch,
-      path,
-      result.timedOut ? 'git switch timed out' : result.stderr.trim(),
+    renderRefusal(
+      refusal(
+        'project.clone-landing-branch-missing',
+        `landing branch ${branch} is not in the clone at ${path}${result.timedOut ? ' (git switch timed out)' : `: ${result.stderr.trim()}`}`,
+        {
+          kind: 'edit',
+          text: `push ${branch} to the repository or correct the trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\`, then retry setup`,
+        },
+      ),
     ),
   )
 }
