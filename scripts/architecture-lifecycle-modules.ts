@@ -102,6 +102,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/close/retained-branch-claims.ts',
     allowed: [
+      'shared/bounded-process.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/resources/resource-claims.ts',

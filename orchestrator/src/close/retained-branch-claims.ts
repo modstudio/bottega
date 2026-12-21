@@ -1,6 +1,7 @@
 // concern: retained branch claim recording
 /** Records the branch a close-out keeps, on the run row and in its branch and retained-ref claims. */
 
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { recordRetainedRefClaim, settleClaims } from '../resources/resource-claims.ts'
@@ -63,12 +64,14 @@ export function unpinRetainedRef(input: {
   const { retainedRef } = input
   if (!retainedRef) return null
   // branch-ref-guard: non-local refs/orch/
-  const unpinned = Bun.spawnSync(['git', 'update-ref', '-d', retainedRef, input.branchSnapshot!], {
-    cwd: input.repoRoot,
-    env: targetGitEnvironment(input.repoRoot),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
+  const unpinned = startBoundedSync(
+    ['git', 'update-ref', '-d', retainedRef, input.branchSnapshot!],
+    {
+      budget: 'git-plumbing',
+      cwd: input.repoRoot,
+      env: targetGitEnvironment(input.repoRoot),
+    },
+  )
   if (unpinned.exitCode !== 0)
     return {
       runId: input.runId,
@@ -76,7 +79,7 @@ export function unpinRetainedRef(input: {
       outcome: 'failed',
       detail:
         `retained branch ${input.retainedBranch} was verified, but ${retainedRef} could not be removed: ` +
-        (unpinned.stderr.toString().trim() || `git update-ref exited ${unpinned.exitCode}`),
+        (unpinned.stderr.trim() || `git update-ref exited ${unpinned.exitCode}`),
     }
   writeTransaction(() => {
     settleClaims(db(), {

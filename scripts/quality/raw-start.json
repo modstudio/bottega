@@ -9,7 +9,6 @@
     "orchestrator/src/cleanup/cleanup.ts": 1,
     "orchestrator/src/close/close-out-in-flight.ts": 1,
     "orchestrator/src/close/close-out-release-holds.ts": 1,
-    "orchestrator/src/close/close-out.ts": 1,
     "orchestrator/src/config/secret-run.ts": 1,
     "orchestrator/src/agent/agent-auth.ts": 1,
     "orchestrator/src/agent/model-host.ts": 1,
