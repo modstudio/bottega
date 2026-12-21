@@ -12,6 +12,7 @@ import {
   removeAgent,
 } from '../agent/agent-registry.ts'
 import type { Project } from '../project/projects.ts'
+import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { GIT_CORE_PPA_REMEDY } from './linux-host-notices.ts'
@@ -27,7 +28,6 @@ import {
   addMcpConfigMigrations,
   createSetupService,
   includeRegisteredMainStackDockerUse,
-  registeredRecipesSetRelativePaths,
   setupService,
 } from './setup-service.ts'
 
@@ -374,7 +374,7 @@ test('the setup service owns the pending state-file dry run and does not open th
 const recipeProject = { path: '/p', settings: { worktree: { recipePath: 'p.jsonc' } } }
 const loaded = (relativePaths: boolean) =>
   (() => ({ ok: true, errors: [], recipe: { relativePaths } })) as unknown as Parameters<
-    typeof registeredRecipesSetRelativePaths
+    typeof relativePathsSet
   >[1]
 
 function planWithOldGit(relativePathsRequired: boolean) {
@@ -407,7 +407,7 @@ function planWithOldGit(relativePathsRequired: boolean) {
 }
 
 test('a registered recipe that sets relativePaths makes the plan carry the git 2.48 notice', () => {
-  const required = registeredRecipesSetRelativePaths([recipeProject], loaded(true))
+  const required = relativePathsSet([recipeProject], loaded(true))
   expect(required).toBe(true)
   expect(planWithOldGit(required).notices).toContainEqual(
     expect.objectContaining({ fix: GIT_CORE_PPA_REMEDY }),
@@ -415,7 +415,7 @@ test('a registered recipe that sets relativePaths makes the plan carry the git 2
 })
 
 test('a registered recipe without relativePaths leaves the plan without the git 2.48 notice', () => {
-  const required = registeredRecipesSetRelativePaths([recipeProject], loaded(false))
+  const required = relativePathsSet([recipeProject], loaded(false))
   expect(required).toBe(false)
   expect(planWithOldGit(required).notices.map(({ fix }) => fix)).not.toContain(GIT_CORE_PPA_REMEDY)
 })

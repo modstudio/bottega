@@ -132,6 +132,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/launch-agent-doctor.ts',
       'orchestrator/src/focused-test/focused-test-decision.ts',
       'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-relative-paths.ts',
       'orchestrator/src/project/main-checkout-invariant.ts',
       'orchestrator/src/run/run-task-linking.ts',
       'orchestrator/src/setup/developer-node.ts',

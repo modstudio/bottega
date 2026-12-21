@@ -59,20 +59,3 @@ export function reportProjectLifecycles(
     if (lines.length) presentation.exitCode(1)
   }
 }
-
-/** True when a registered project's tracked recipe sets relativePaths; false when none that loads does. */
-export function relativePathsSet(
-  projects: readonly RecipeProject[],
-  load: typeof loadTrackedRecipe = loadTrackedRecipe,
-): boolean {
-  return projects.some((project) => {
-    const resolution = resolvedProjectWorktreeLifecycle(
-      project.settings.worktree,
-      project.path,
-      existsSync,
-    )
-    if (resolution.form !== 'tracked-recipe') return false
-    const loaded = load(project.path, resolution.recipePath)
-    return loaded.ok && loaded.recipe?.relativePaths === true
-  })
-}

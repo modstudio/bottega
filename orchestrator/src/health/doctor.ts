@@ -47,6 +47,7 @@ import {
   resolvedWorktreeTool,
   undeclaredCommitHooks,
 } from '../project/projects.ts'
+import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
 import {
   classifiedDockerResources,
   dockerRemovalCommand,
@@ -77,7 +78,7 @@ import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { reportInstallationStatus } from './installation-doctor.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
-import { relativePathsSet, reportProjectLifecycles } from './recipe-executable-doctor.ts'
+import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }

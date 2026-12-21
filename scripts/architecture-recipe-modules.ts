@@ -12,6 +12,11 @@ const module = (file: string, allowed: string[]): RecipeModule => ({
 })
 
 export const recipeModules: RecipeModule[] = [
+  module('orchestrator/src/recipe/recipe-relative-paths.ts', [
+    'node:fs',
+    '../worktree/worktree-lifecycle.ts',
+    './recipe-loader.ts',
+  ]),
   module('orchestrator/src/recipe/phased-recipe-validation.ts', []),
   module('orchestrator/src/recipe/database-template-plan.ts', [
     'node:crypto',
