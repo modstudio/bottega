@@ -19,6 +19,7 @@ import {
 } from '../project/project-checkout-adoption.ts'
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { type Project, projectAmong, projectByName, projects } from '../project/projects.ts'
+import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
 import {
   readActiveSpaceAgentDeclarations,
   requireRecordSpaceMembership,
@@ -162,6 +163,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   const machine = await gatherSetupFacts(
     undefined,
     repositories.repositories.some(({ runsThroughDocker }) => runsThroughDocker),
+    relativePathsSet(state.projects),
   )
   let hostedProjectNames: string[] = []
   let hostedCloneProjects: Awaited<

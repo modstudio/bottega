@@ -47,6 +47,7 @@ import {
   resolvedWorktreeTool,
   undeclaredCommitHooks,
 } from '../project/projects.ts'
+import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
 import {
   classifiedDockerResources,
   dockerRemovalCommand,
@@ -755,7 +756,7 @@ export async function doctorCommand(
   if (failingEvalSlugs.length) {
     log(`FAILING CANON EVALS: ${failingEvalSlugs.join(', ')}`)
   }
-  await reportInstallationStatus(presentation, machineLevel)
+  await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
   await reportRecordDoctor(presentation)
   const { harnessHealth } = await import('./health.ts')
   const costlyFailures = harnessHealth()

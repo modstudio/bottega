@@ -186,3 +186,43 @@ test('classifies injected Linux keychain probe failures without parsing messages
     gatherKeystoreSetupFact(env, 'linux', () => ({ usable: false, kind: 'other' })).keychainUsable,
   ).toBeNull()
 })
+
+test('gathers prerequisite facts on Linux only, whatever the installation kind', () => {
+  const prerequisites = {
+    gitPath: '/usr/bin/git',
+    gitVersion: '2.56.1',
+    relativePathsRequired: null,
+    ghPath: null,
+    ghPrChecksBucket: null,
+    gitIdentity: null,
+    gitleaksPath: null,
+    plistutilPath: null,
+    clockSynchronized: null,
+  }
+  const readers = {
+    installationKind: () => 'distribution' as const,
+    machineLevel: () => 'full' as const,
+    schedules: () => [],
+    scheduleManager: () => true,
+    scheduleLinger: () => true,
+    scheduleUser: () => 'operator',
+    prerequisites: () => prerequisites,
+  }
+  expect(gatherLinuxHostFacts({ ...readers, platform: 'linux' }).prerequisites).toEqual(
+    prerequisites,
+  )
+  expect(
+    gatherLinuxHostFacts({ ...readers, installationKind: () => 'checkout', platform: 'linux' })
+      .prerequisites,
+  ).toEqual(prerequisites)
+  expect(gatherLinuxHostFacts({ ...readers, platform: 'darwin' }).prerequisites).toBeNull()
+  expect(
+    gatherLinuxHostFacts({
+      ...readers,
+      platform: 'linux',
+      prerequisites: () => {
+        throw new Error('timedatectl unreadable')
+      },
+    }).prerequisites,
+  ).toBeNull()
+})

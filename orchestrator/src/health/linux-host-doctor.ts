@@ -15,12 +15,14 @@ export function linuxHostDoctorReport(
   installationKind: InstallationKind | null,
   machineLevel: MachineLevel | null,
   gather: typeof gatherLinuxHostFacts = gatherLinuxHostFacts,
+  relativePathsRequired: boolean | null = null,
 ): LinuxHostDoctorReport {
   if (platform !== 'linux') return { lines: [], failed: false }
   const facts = gather({
     platform,
     installationKind: () => installationKind,
     machineLevel: () => machineLevel,
+    relativePathsRequired: () => relativePathsRequired,
   })
   const notices = linuxHostNotices(facts)
   const gaps = schedulesRequired(facts)
@@ -34,7 +36,9 @@ export function linuxHostDoctorReport(
 
   const lines = ['linux host']
   for (const notice of notices) {
-    lines.push(`  ${notice.message}${notice.fix ? `; run ${notice.fix}` : ''}`)
+    lines.push(
+      `  ${notice.message}${notice.fix ? `${notice.prerequisite ? '; fix:' : '; run'} ${notice.fix}` : ''}`,
+    )
   }
   if (facts.schedules === null) {
     lines.push(`  could not read schedule units; run ${PLATFORM_SLUG} machine setup plan`)
