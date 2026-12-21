@@ -27,7 +27,7 @@ export function machineIdFromCredentialName(name: string | null | undefined): st
 
 export async function mintMachineCredential(
   authDatabaseUrl: string,
-  activeSpaceId: string,
+  spaceId: string,
   machineId: string,
   headers: Headers,
   createApiKey: (input: {
@@ -45,7 +45,7 @@ export async function mintMachineCredential(
     headers,
     body: {
       name,
-      metadata: { machineId, spaceId: activeSpaceId },
+      metadata: { machineId, spaceId },
       expiresIn: null,
       remaining: null,
     },
@@ -53,7 +53,7 @@ export async function mintMachineCredential(
   await recordPool(authDatabaseUrl)`
     DELETE FROM apikey
     WHERE name=${name}
-      AND metadata::jsonb->>'spaceId'=${activeSpaceId}
+      AND metadata::jsonb->>'spaceId'=${spaceId}
       AND id<>${created.id}::uuid
   `
   return { id: created.id, name: created.name ?? name, start: created.start, key: created.key }

@@ -685,12 +685,12 @@ function recordApiAccessDependencies(
     auth,
     mintMachineCredential: async (
       headers: Headers,
-      identity: { activeSpaceId: string | null },
+      _identity: { activeSpaceId: string | null },
       input: { machineId: string; spaceId: string },
     ) =>
       mintMachineCredential(
         config.authDatabaseUrl,
-        identity.activeSpaceId!,
+        input.spaceId,
         input.machineId,
         headers,
         (options) => auth.api.createApiKey(options),
