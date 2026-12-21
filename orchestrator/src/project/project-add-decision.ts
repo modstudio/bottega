@@ -89,6 +89,24 @@ export function decideProjectLandingBranch(input: {
   }
 }
 
+/** The refusal for a fresh clone that lacks the project's declared landing branch. */
+export function cloneLandingBranchMissingRefusal(
+  branch: string,
+  path: string,
+  detail: string,
+): string {
+  return renderRefusal(
+    refusal(
+      'project.clone-landing-branch-missing',
+      `landing branch ${branch} is not in the clone at ${path}${detail ? `: ${detail}` : ''}`,
+      {
+        kind: 'edit',
+        text: `push ${branch} to the repository or correct the trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\`, then retry setup`,
+      },
+    ),
+  )
+}
+
 export function inferredProjectLandingBranchRegisterRefusal(condition: string): string {
   return renderRefusal(
     refusal('project.add-inferred-landing-branch-refused', condition, {
