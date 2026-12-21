@@ -37,8 +37,13 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/run-tree-holder.ts',
+    allowed: ['shared/brand.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
