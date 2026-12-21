@@ -233,7 +233,7 @@ function registerMachineApiKeyForeignSpaceMintProof(proof: MachineApiKeyProof): 
       })
       expect(refused.status).toBe(403)
       expect(await refused.json()).toMatchObject({
-        error: 'machine credential space is not the active record space',
+        error: `signed-in user is not a member of record space ${proof.otherSpaceId()}`,
         remedy: expect.any(String),
       })
       expect(
@@ -259,10 +259,38 @@ function registerMachineApiKeyForeignSpaceMintProof(proof: MachineApiKeyProof): 
   })
 }
 
+function registerMachineApiKeyMemberNonActiveMintProof(proof: MachineApiKeyProof): void {
+  test('a member mints for a space that is not their active space and the key binds to it', async () => {
+    await prepareOtherMember(proof)
+    try {
+      await setActiveRecordSpaceForSession(
+        proof.actorUrl(),
+        recordRequestHeaders({ bearerToken: proof.otherToken() }),
+        proof.otherSpaceId(),
+      )
+      const minted = await mintCredential(proof, proof.otherToken(), proof.spaceId())
+      expect(
+        proof.succeeds(
+          RECORD_AUTH_ROLE,
+          'auth-password',
+          `SELECT count(*)::text FROM apikey WHERE id='${minted.id}'::uuid AND metadata::jsonb->>'spaceId'='${proof.spaceId()}'`,
+        ),
+      ).toBe('1')
+    } finally {
+      await proofRequest(
+        `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
+        { method: 'DELETE', headers: recordRequestHeaders({ bearerToken: proof.otherToken() }) },
+      )
+      await removeOtherMember(proof)
+    }
+  })
+}
+
 export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   registerMachineApiKeyVerificationProof(proof)
   registerMachineApiKeyFailedMintProof(proof)
   registerMachineApiKeyDeletionProof(proof)
   registerMachineApiKeyReplacementProof(proof)
   registerMachineApiKeyForeignSpaceMintProof(proof)
+  registerMachineApiKeyMemberNonActiveMintProof(proof)
 }
