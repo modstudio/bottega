@@ -3,6 +3,7 @@ import {
   declaredSettingsKeys,
   type HostedAcceptedKeys,
   hostedSettingsKeyViolations,
+  realTreeViolations,
 } from './check-hosted-settings-keys.ts'
 
 const accepted: HostedAcceptedKeys = {
@@ -45,10 +46,7 @@ test('an unmapped mcp key fails naming the key and the file to edit', () => {
 })
 
 test('the real tree passes', () => {
-  const proc = Bun.spawnSync(['bun', 'scripts/check-hosted-settings-keys.ts'], {
-    cwd: new URL('..', import.meta.url).pathname,
-  })
-  expect(proc.exitCode).toBe(0)
+  expect(realTreeViolations()?.violations).toEqual([])
 })
 
 test('a file without a ProjectSettings object type yields no declaration', () => {

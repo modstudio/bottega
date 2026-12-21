@@ -61,16 +61,11 @@ export function hostedSettingsKeyViolations(
   return [...top, ...mcp]
 }
 
-function run(): number {
-  const startedAt = performance.now()
+/** Adapter: the violations of the real tree, or null when ProjectSettings cannot be read. */
+export function realTreeViolations(): { declared: SettingsKeys; violations: string[] } | null {
   const text = readFileSync(join(ROOT, SETTINGS_FILE), 'utf8')
   const declared = declaredSettingsKeys(SETTINGS_FILE, text)
-  if (!declared) {
-    console.error(
-      `${SETTINGS_FILE}: no object-literal 'type ProjectSettings' found; keep it a type alias over an object literal or update scripts/check-hosted-settings-keys.ts`,
-    )
-    return 1
-  }
+  if (!declared) return null
   const violations = hostedSettingsKeyViolations(declared, {
     top: [
       ...Object.keys(PROJECT_SETTING_COLUMNS),
@@ -78,6 +73,19 @@ function run(): number {
     ],
     mcp: [...HOSTED_MCP_SETTING_KEYS],
   })
+  return { declared, violations }
+}
+
+function run(): number {
+  const startedAt = performance.now()
+  const checked = realTreeViolations()
+  if (!checked) {
+    console.error(
+      `${SETTINGS_FILE}: no object-literal 'type ProjectSettings' found; keep it a type alias over an object literal or update scripts/check-hosted-settings-keys.ts`,
+    )
+    return 1
+  }
+  const { declared, violations } = checked
   for (const violation of violations) console.error(violation)
   if (violations.length > 0) return 1
   console.log(

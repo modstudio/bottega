@@ -25,11 +25,11 @@ import {
 import type { SetupFacts } from './setup-facts.ts'
 import { legacyMcpServerName } from './setup-mcp.ts'
 import {
+  ignoredAnswersNotice,
   plannedKeystoreAction,
   planSetupActions,
   recommendedAnswers,
   setupActionPrerequisiteKinds,
-  ignoredAnswersNotice,
   validateSetupAnswers,
 } from './setup-planner.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent } from './setup-toolchain.ts'

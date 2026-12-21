@@ -11,11 +11,11 @@ import {
 import { selectSetupFolders } from './setup-folder-selection.ts'
 import { orderSetupNotices } from './setup-notice-order.ts'
 import {
+  ignoredAnswersNotice,
   planSetupActions,
   type SetupAction,
   setupActionChangesMachine,
   setupActionLine,
-  ignoredAnswersNotice,
   validateSetupAnswers,
 } from './setup-planner.ts'
 

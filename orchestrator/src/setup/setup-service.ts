@@ -66,13 +66,13 @@ import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'
 import {
+  ignoredAnswersNotice,
   planSetupActions,
   recommendedAnswers,
   type SetupAction,
   type SetupAnswers,
-  ignoredAnswersNotice,
-  validateSetupAnswers,
   type ValidatedSetupAnswers,
+  validateSetupAnswers,
 } from './setup-planner.ts'
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
@@ -488,6 +488,22 @@ function suppliedSetupAnswers(
   return validateSetupAnswers(plan.questions, supplied)
 }
 
+function answersNoticingIgnored(
+  plan: SetupPlan,
+  answerValue: unknown,
+  fixedAnswers: Partial<SetupAnswers>,
+): SetupAnswers {
+  const validated = suppliedSetupAnswers(plan, answerValue, fixedAnswers)
+  if (validated.ignoredIds.length) {
+    plan.notices.push({
+      message: ignoredAnswersNotice(validated.ignoredIds),
+      fix: null,
+      blocking: false,
+    })
+  }
+  return validated.answers
+}
+
 export function createSetupService(adapters: SetupServiceAdapters): SetupService {
   async function reverseStoppedMigration(
     migration: PreparedStateFileMigration | null,
@@ -577,15 +593,7 @@ export function createSetupService(adapters: SetupServiceAdapters): SetupService
         folders,
         (plan) => {
           try {
-            const validated = suppliedSetupAnswers(plan, answerValue, fixedAnswers)
-            if (validated.ignoredIds.length) {
-              plan.notices.push({
-                message: ignoredAnswersNotice(validated.ignoredIds),
-                fix: null,
-                blocking: false,
-              })
-            }
-            return validated.answers
+            return answersNoticingIgnored(plan, answerValue, fixedAnswers)
           } catch (error) {
             throw new SetupAnswersRefusedError(
               error instanceof Error ? error.message : String(error),
