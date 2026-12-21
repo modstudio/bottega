@@ -18,6 +18,7 @@ import {
   type CliVersionCapture,
   captureCliVersion,
   capturedCliVersion,
+  cliVersionAt,
 } from '../agent/cli-version.ts'
 import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
@@ -294,12 +295,6 @@ function readOrUnknown<T>(read: () => T, unknown: T): T {
   }
 }
 
-function toolVersion(path: string | null): string | null {
-  if (path === null) return null
-  const run = runCommand([path, '--version'])
-  return run.exitCode === 0 ? (run.stdout.match(/(\d+\.\d+\.\d+)/)?.[1] ?? null) : null
-}
-
 function ghPrChecksBucket(ghPath: string | null): boolean | null {
   if (ghPath === null) return null
   const run = runCommand([ghPath, 'pr', 'checks', '--help'])
@@ -328,7 +323,7 @@ function gatherHostPrerequisiteFacts(relativePathsRequired: boolean | null): Hos
   const ghPath = path('gh')
   return {
     gitPath,
-    gitVersion: toolVersion(gitPath),
+    gitVersion: cliVersionAt(gitPath),
     relativePathsRequired,
     ghPath,
     ghPrChecksBucket: ghPrChecksBucket(ghPath),

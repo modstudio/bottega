@@ -74,7 +74,12 @@ test('a gh without the bucket field names the apt repository route', () => {
 
 test('an unreadable gh capability says so without a failure', () => {
   expect(notices({ ghPrChecksBucket: null })).toEqual([
-    { message: 'gh pr merge support could not be read', fix: null, blocking: false },
+    {
+      message: 'gh pr merge support could not be read',
+      fix: null,
+      blocking: false,
+      prerequisite: true,
+    },
   ])
 })
 

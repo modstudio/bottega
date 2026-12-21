@@ -131,7 +131,7 @@ test('prints a prerequisite gap with its fix and does not fail doctor', () => {
   })
   expect(result.lines[0]).toBe('linux host')
   expect(result.lines[1]).toContain('gitleaks is missing')
-  expect(result.lines[1]).toContain('; run download gitleaks_')
+  expect(result.lines[1]).toContain('; fix: download gitleaks_')
   expect(result.failed).toBe(false)
 })
 

@@ -60,7 +60,11 @@ export function versionAtLeast(version: string, minimum: string): boolean {
 
 type PrerequisiteRow = (facts: HostPrerequisiteFacts) => SetupNotice | null
 
-/** The one table of host prerequisites; setup plan and doctor both read it. Rows report, never install. */
+/**
+ * The one Linux prerequisite table, for tools whose presence is judged by capability, version or
+ * configuration; setup plan and doctor both read it. Rows report, never install. Missing-tool
+ * notices for every platform stay in machineNotices (setup-engine.ts).
+ */
 const HOST_PREREQUISITE_ROWS: readonly PrerequisiteRow[] = [
   (facts) =>
     facts.relativePathsRequired === true &&
@@ -149,7 +153,7 @@ export function linuxHostNotices(facts: LinuxHostFacts): SetupNotice[] {
   const notices = facts.installationKind === 'distribution' ? scheduleNotices(facts) : []
   for (const row of HOST_PREREQUISITE_ROWS) {
     const notice = facts.prerequisites ? row(facts.prerequisites) : null
-    if (notice) notices.push(notice)
+    if (notice) notices.push({ ...notice, prerequisite: true })
   }
   return notices
 }

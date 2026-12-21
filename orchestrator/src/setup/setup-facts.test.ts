@@ -187,7 +187,7 @@ test('classifies injected Linux keychain probe failures without parsing messages
   ).toBeNull()
 })
 
-test('gathers prerequisite facts only on a Linux distribution install', () => {
+test('gathers prerequisite facts on Linux only, whatever the installation kind', () => {
   const prerequisites = {
     gitPath: '/usr/bin/git',
     gitVersion: '2.56.1',
@@ -211,6 +211,10 @@ test('gathers prerequisite facts only on a Linux distribution install', () => {
   expect(gatherLinuxHostFacts({ ...readers, platform: 'linux' }).prerequisites).toEqual(
     prerequisites,
   )
+  expect(
+    gatherLinuxHostFacts({ ...readers, installationKind: () => 'checkout', platform: 'linux' })
+      .prerequisites,
+  ).toEqual(prerequisites)
   expect(gatherLinuxHostFacts({ ...readers, platform: 'darwin' }).prerequisites).toBeNull()
   expect(
     gatherLinuxHostFacts({
