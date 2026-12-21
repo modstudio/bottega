@@ -234,6 +234,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-platform-assumptions.test.ts',
   'scripts/check-ps-command-width.test.ts',
   'scripts/check-hosted-release-parity.test.ts',
+  'scripts/check-hosted-settings-keys.test.ts',
   'scripts/check-review-change-comparisons.test.ts',
   'scripts/check-refusal-remedy.test.ts',
   'scripts/check-retired-config-paths.test.ts',

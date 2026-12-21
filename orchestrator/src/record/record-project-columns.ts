@@ -136,12 +136,19 @@ function optionalStringArray(
   return value as string[]
 }
 
+/** Every key of `settings.mcp` the hosted reader accepts; scripts/check-hosted-settings-keys.ts holds the settings type to it. */
+export const HOSTED_MCP_SETTING_KEYS = [
+  'probe_tool',
+  'reader_tools',
+  'writer_tools',
+  'servers',
+] as const
+
 function mcpProbeTool(settings: JsonObject, project: string): string | null {
   if (settings.mcp === undefined || settings.mcp === null) return null
   const mcp = object(settings.mcp, `project ${project} settings.mcp`)
   const unknown = Object.keys(mcp).filter(
-    (key) =>
-      key !== 'probe_tool' && key !== 'reader_tools' && key !== 'writer_tools' && key !== 'servers',
+    (key) => !(HOSTED_MCP_SETTING_KEYS as readonly string[]).includes(key),
   )
   if (unknown.length) {
     throw new Error(
