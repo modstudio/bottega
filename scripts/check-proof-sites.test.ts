@@ -119,3 +119,28 @@ test('accepts a catch with a proof-site-allow comment on the line above', () => 
   ).toEqual([])
   expect(scan('try { g() }\n// an ordinary comment\ncatch { return null }')).toEqual(['f.ts:3'])
 })
+
+test('refuses a proof title that only appears in a comment or a string, not as a declared test', () => {
+  const result = verdict({
+    fileText: {
+      ...files,
+      'a.test.ts': "// refuses missing input\nconst title = 'refuses missing input'",
+    },
+  })
+  expect(result.exit).toBe(1)
+  expect(result.message).toContain('refuses missing input')
+})
+
+test('finds a Python proof by its def name and refuses a mention in a comment', () => {
+  const py = { ...migrated, proof: { file: 'a_test.py', test: 'test_refuses' } }
+  const base = {
+    sites: [py],
+    fileText: { ...files, 'a_test.py': 'def test_refuses():\n    pass' },
+    baseline: 0,
+  }
+  expect(proofSitesVerdict(base).exit).toBe(0)
+  expect(
+    proofSitesVerdict({ ...base, fileText: { ...base.fileText, 'a_test.py': '# test_refuses' } })
+      .exit,
+  ).toBe(1)
+})

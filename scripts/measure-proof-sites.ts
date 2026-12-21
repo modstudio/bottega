@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import * as ts from 'typescript'
 import { z } from 'zod'
 
 const SHAPES = [
@@ -42,13 +43,55 @@ export type ProofSiteMeasurement = {
   broken: string[]
 }
 
-/** A migrated site's proof test is found when its named file holds a title naming it. */
+const TEST_CALLEES = new Set(['test', 'it', 'describe'])
+
+function calleeRoot(expression: ts.Expression): string | undefined {
+  if (ts.isIdentifier(expression)) return expression.text
+  if (ts.isPropertyAccessExpression(expression)) return calleeRoot(expression.expression)
+  return undefined
+}
+
+/** Whether `text` calls test, it or describe with exactly `title` as its literal first argument. */
+function declaresTest(text: string, title: string): boolean {
+  const source = ts.createSourceFile('proof.ts', text, ts.ScriptTarget.Latest, true)
+  let found = false
+  const visit = (node: ts.Node): void => {
+    if (found) return
+    if (ts.isCallExpression(node)) {
+      const root = calleeRoot(node.expression)
+      const first = node.arguments[0]
+      if (
+        root &&
+        TEST_CALLEES.has(root) &&
+        first &&
+        (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) &&
+        first.text === title
+      )
+        found = true
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+/** Whether a Python file defines a function named exactly `title`. */
+function declaresPythonTest(text: string, title: string): boolean {
+  return new RegExp(
+    `^\\s*(?:async\\s+)?def ${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\(`,
+    'm',
+  ).test(text)
+}
+
+/** A migrated site's proof test is found when its named file declares a test with exactly that title. */
 export function proofTestFound(
   site: ProofSite,
   fileText: Readonly<Record<string, string | null>>,
 ): boolean {
   if (site.status !== 'migrated' || !site.proof) return false
-  return (fileText[site.proof.file] ?? '').includes(site.proof.test)
+  const text = fileText[site.proof.file] ?? ''
+  if (site.proof.file.endsWith('.py')) return declaresPythonTest(text, site.proof.test)
+  return declaresTest(text, site.proof.test)
 }
 
 /** `fileText` maps a repo-relative path to its text, or null when the file is missing. */

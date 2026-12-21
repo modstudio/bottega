@@ -126,7 +126,7 @@ export function proofSitesVerdict({ sites, fileText, baseline }: ProofSitesFacts
   }
 }
 
-if (import.meta.main) {
+function main(): void {
   const root = fileURLToPath(new URL('..', import.meta.url))
   let facts: ProofSitesFacts
   try {
@@ -136,11 +136,14 @@ if (import.meta.main) {
       throw new Error(`${BASELINE_PATH} is not a count`)
     facts = { sites, fileText: readSiteFiles(root, sites), baseline }
   } catch (error) {
+    // Both files are tracked, so one that cannot be read is a defect in the tree, not a missing input.
     finishCheck({
-      exit: 77,
-      message: `scripts/proof-sites.json or ${BASELINE_PATH} cannot be read (${error instanceof Error ? error.message : String(error)}); repair the file`,
+      exit: 1,
+      message: `scripts/proof-sites.json or ${BASELINE_PATH} cannot be read (${error instanceof Error ? error.message : String(error)}); restore the tracked file`,
     })
-    process.exit(77)
+    return
   }
   finishCheck(proofSitesVerdict(facts))
 }
+
+if (import.meta.main) main()
