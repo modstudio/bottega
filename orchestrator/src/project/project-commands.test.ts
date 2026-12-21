@@ -12,11 +12,13 @@ import {
 import { db, writableDb } from '../database/db.ts'
 import { effectiveProjectSpace, rememberActiveRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
+import { runtimeConfigInputForTarget } from '../config-store/runtime.ts'
 import { readRecordInstallBinding } from '../record/install-binding.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { pullRecordCataloguesForSpace } from '../record/record-cache-catalogues.ts'
 import { applyLensCatalogueRow } from '../record/record-cache-lens.ts'
 import { RecordProjectSpaceConflictError } from '../record/record-project-space-contract.ts'
+import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import { fillAbsentProjectSettings, projectCommand } from './project-commands.ts'
 import { type Project, projectByName, projects, retireProject, upsertProject } from './projects.ts'
 
@@ -254,6 +256,82 @@ test('hosted failure leaves the local register unchanged', async () => {
     runProject(['project', 'add', path], { name: 'hosted-fail', space: 'space-a' }),
   ).rejects.toThrow(`cleared by: ${PLATFORM_SLUG} record doctor`)
   expect(projectByName('hosted-fail')).toBeNull()
+})
+
+test('project add refuses a name hosted in another space and leaves the register unchanged', async () => {
+  const writes: string[] = []
+  installRecordApiClient({
+    ...createProjectRecordApiClient(),
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'space-a',
+      personalSpaceId: 'space-a',
+      memberships: [
+        { space_id: 'space-a', slug: 'alpha', permission: 'write' },
+        { space_id: 'space-b', slug: 'beta', permission: 'write' },
+      ],
+    }),
+    listProjects: async (destination) =>
+      destination?.destinationSpaceId === 'space-b'
+        ? [
+            {
+              id: newRecordId(),
+              name: 'elsewhere-project',
+              spaceId: 'space-b',
+              spaceName: 'Beta',
+              keyPrefixes: ['DEV'],
+              stack: 'hosted-stack',
+              managedContext: false,
+              landingBranch: null,
+              color: null,
+              colorDark: null,
+              canon: true,
+              settings: { keyPrefixes: ['DEV'] },
+              retiredAt: null,
+            },
+          ]
+        : [],
+    upsertProject: async (input) => {
+      writes.push(input.name)
+      return { id: input.id, name: input.name }
+    },
+  })
+  const path = mkdtempSync(join(tmpdir(), 'orch-elsewhere-project-'))
+  const before = projects().map((project) => project.name)
+  await expect(
+    runProject(['project', 'add', path], { name: 'elsewhere-project', space: 'alpha' }),
+  ).rejects.toThrow('hosted in record space beta, not in the requested space alpha')
+  expect(writes).toEqual([])
+  expect(projects().map((project) => project.name)).toEqual(before)
+  expect(projectByName('elsewhere-project')).toBeNull()
+})
+
+test('the GitHub credential of an unregistered project resolves from its declared space', async () => {
+  installRecordApiClient(createProjectRecordApiClient())
+  const candidate = {
+    name: 'visibility-candidate',
+    recordId: null,
+    settings: { visibility: 'public' as const, space: 'space-a' },
+  }
+  expect(projectByName(candidate.name)).toBeNull()
+  expect(runtimeConfigInputForTarget(candidate)).toEqual({ space: 'space-a' })
+  // The lookup may still fail later (no keychain in tests); it must not fail
+  // by looking the candidate up by name in the register.
+  const failure = await projectVisibilityLookup('acme/visibility-candidate', candidate).then(
+    () => '',
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  )
+  expect(failure).not.toContain('no project visibility-candidate')
+})
+
+test('the GitHub credential of a registered project still resolves by name', () => {
+  upsertProject({ recordId: newRecordId(), name: 'credential-registered', path: '/w/cr' })
+  expect(
+    runtimeConfigInputForTarget({
+      name: 'credential-registered',
+      settings: { space: 'space-a' },
+    }),
+  ).toEqual({ project: 'credential-registered' })
 })
 
 test('project add adopts a matching hosted project without writing it', async () => {

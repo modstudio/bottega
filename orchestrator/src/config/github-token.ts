@@ -7,6 +7,7 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import {
   type OptionalConfigResolution,
   type ProjectConfigTarget,
+  runtimeConfigInputForTarget,
   runtimeOptionalConfigValue,
 } from '../config-store/runtime.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
@@ -57,7 +58,7 @@ export function githubTokenEnvironment(
   owner: string,
   project?: ProjectConfigTarget | null,
   resolve: GitHubCredentialResolver = (path, target) =>
-    runtimeOptionalConfigValue(path, { project: target?.name }),
+    runtimeOptionalConfigValue(path, runtimeConfigInputForTarget(target)),
 ): Promise<GitHubTokenEnvironment> {
   const normalized = owner.toLowerCase()
   let resolverMemo = memoized.get(resolve)
@@ -79,7 +80,7 @@ export async function githubTokenEnvironmentForRepository(
   project?: ProjectConfigTarget | null,
   readRemote: GitRemoteReader = readOriginRemote,
   resolve: GitHubCredentialResolver = (path, target) =>
-    runtimeOptionalConfigValue(path, { project: target?.name }),
+    runtimeOptionalConfigValue(path, runtimeConfigInputForTarget(target)),
 ): Promise<GitHubTokenEnvironment> {
   const remote = readRemote(cwd)
   if (remote.exitCode !== 0) return {}
