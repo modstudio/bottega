@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 HOOKS = Path(__file__).parent
-FIXTURES = HOOKS.parent / "test" / "fixtures"
+FIXTURES = HOOKS.parent.parent / "shared"
 
 
 def load(name, filename):
@@ -115,7 +115,7 @@ class HeartbeatBoardObservationTest(unittest.TestCase):
         return self.store.name
 
     def test_shared_missing_input_fixtures(self):
-        cases = json.loads((FIXTURES / "board-missing-input.json").read_text())
+        cases = json.loads((FIXTURES / "proof-board-missing-input.json").read_text())
         for case in cases:
             with self.subTest(case["name"]):
                 rows = board_observation.observe_board_requests(
