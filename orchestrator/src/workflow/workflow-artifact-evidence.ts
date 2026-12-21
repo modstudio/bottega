@@ -13,7 +13,7 @@ export type BottegaCommandIdentity = {
 export type ArtifactEvidence = {
   ref: string
   exists: boolean
-  notice?: string
+  untimed?: string
   attachedText?: { body: string }
 }
 

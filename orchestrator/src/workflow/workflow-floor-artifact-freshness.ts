@@ -31,20 +31,21 @@ export function requireMutableArtifactFreshness(
   if (refusal) throw new Error(refusal)
 }
 
-type TimedArtifactNotice = { kind: MutableArtifactKind; untimed: string }
+type TimedArtifactKind = { kind: MutableArtifactKind; untimed: string }
 
-const TASK_FRESHNESS_NOTICE: TimedArtifactNotice = {
+const TASK_FRESHNESS: TimedArtifactKind = {
   kind: 'task',
-  untimed: 'freshness unchecked: the tracker returns no task update time',
+  untimed: 'the tracker returns no task update time',
 }
 
-const TASK_COMMENT_FRESHNESS_NOTICE: TimedArtifactNotice = {
+const TASK_COMMENT_FRESHNESS: TimedArtifactKind = {
   kind: 'task comment',
-  untimed: 'freshness unchecked: external tracker returns no comment time',
+  untimed: 'the tracker returns no comment time',
 }
 
-function timedArtifactFreshnessNotice(
-  config: TimedArtifactNotice,
+/** Refuses a stale artifact; returns why an artifact cannot be dated, or null when it is fresh. */
+function untimedArtifactReason(
+  config: TimedArtifactKind,
   writtenAt: string | null | undefined,
   stepActivatedAt: string,
   remedy?: string,
@@ -54,9 +55,9 @@ function timedArtifactFreshnessNotice(
 }
 
 export const TIMED_FRESHNESS = {
-  task: TASK_FRESHNESS_NOTICE,
-  taskComment: TASK_COMMENT_FRESHNESS_NOTICE,
-  notice: timedArtifactFreshnessNotice,
+  task: TASK_FRESHNESS,
+  taskComment: TASK_COMMENT_FRESHNESS,
+  untimedReason: untimedArtifactReason,
 }
 
 export function requireAttachedTextFreshness(

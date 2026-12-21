@@ -11,10 +11,10 @@
     {
       "id": "artifact-freshness-untimed-notice",
       "file": "orchestrator/src/workflow/workflow-floor-artifact-freshness.ts",
-      "symbol": "timedArtifactFreshnessNotice",
+      "symbol": "untimedArtifactReason",
       "shape": "notice-not-refusal",
-      "status": "pending",
-      "note": "an artifact with no update time yields only a notice"
+      "status": "migrated",
+      "note": "an artifact with no update time is unproven and the floor refuses it"
     },
     {
       "id": "task-artifact-key-match",

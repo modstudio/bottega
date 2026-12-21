@@ -34,13 +34,13 @@ export async function resolveTaskArtifact(
   if (artifactTaskIsNotCursorTask(identity, { key: ref.key, recordId: task.recordId }))
     throw new Error(`--artifact ${raw} task is not this cursor's ${identity.workflowKey}`)
   if (ref.kind === 'task') {
-    const notice = FRESHNESS.notice(
+    const untimed = FRESHNESS.untimedReason(
       FRESHNESS.task,
       task.updatedAt,
       identity.stepActivatedAt,
       hasTrackerTransitionFloor ? trackerTransitionTaskRemedy(ref.key) : undefined,
     )
-    return { ref: raw, exists: task.key === ref.key, ...(notice ? { notice } : {}) }
+    return { ref: raw, exists: task.key === ref.key, ...(untimed ? { untimed } : {}) }
   }
   return resolveTaskCommentArtifact(ref, raw, task, identity.stepActivatedAt)
 }

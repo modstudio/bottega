@@ -53,6 +53,30 @@ test('recorded-artifact is met when the second offered artifact exists', () => {
   })
 })
 
+test('recorded-artifact is unproven when the only artifact cannot be dated', () => {
+  const untimed = { artifact: { ref: 'task:DEV-1', exists: true, untimed: 'no update time' } }
+  const decision = decide([artifact], { artifacts: [untimed] })
+  expect(decision).toMatchObject({ action: 'refuse' })
+  if (decision.action === 'refuse') {
+    expect(decision.message).toContain('unproven')
+    expect(decision.message).toContain('a recorded artifact for the step')
+    expect(decision.message).toContain('task:<KEY>#comment:<id>')
+  }
+  expect(
+    decide([artifact], { artifacts: [untimed, { artifact: { ref: 'doc:x', exists: true } }] })
+      .action,
+  ).toBe('allow')
+})
+
+test('recorded-artifact with no existing artifact keeps the pass-an-artifact refusal', () => {
+  const decision = decide([artifact], {
+    artifacts: [{ artifact: { ref: 'doc:x', exists: false } }],
+  })
+  if (decision.action === 'refuse')
+    expect(decision.message).toContain('floor recorded-artifact is unmet')
+  expect(decision.action).toBe('refuse')
+})
+
 test('command-exit is met by a passing exec after a failing exec', () => {
   expect(decide([commandExit, artifact], { artifacts: [exec(4, 1), exec(5, 0)] }).action).toBe(
     'allow',
