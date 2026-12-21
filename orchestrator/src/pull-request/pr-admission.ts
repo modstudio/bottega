@@ -359,9 +359,7 @@ export function triageRefusal(
     )
   }
   if (decision.emptyReviewUnproven) {
-    lines.push(
-      `${EMPTY_DECLARATION_CONDITION}; ${declareLensesRemedy(change.project.name)}`,
-    )
+    lines.push(`${EMPTY_DECLARATION_CONDITION}; ${declareLensesRemedy(change.project.name)}`)
   }
   lines.push(...decision.missingLenses.map((missing) => missingLensLine(change, missing)))
   const alreadyComplete = alreadyCompleteLensesLine(decision)
