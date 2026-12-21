@@ -141,7 +141,7 @@ export const cleanupBoundarySpecs = [
   {
     name: 'tree-keep-decision-boundary',
     file: 'orchestrator/src/close/tree-keep-decision.ts',
-    allowed: [],
+    allowed: ['../lifecycle/may-release.ts', '../lifecycle/run-tree-namers.ts'],
     typeOnlyAllowed: [],
     reason: 'Keep the tree naming decision independent of observation adapters.',
   },
@@ -190,6 +190,7 @@ export const cleanupBoundarySpecs = [
       '../hook-tree/hook-tree.ts',
       '../landing-tree/landing-tree.ts',
       '../run/synthetic-lifecycle-job.ts',
+      '../workflow/workflow-cursor-format.ts',
       '../worktree/keep-tree-hold.ts',
       '../worktree/worktree-attribution.ts',
       './close-out-report.ts',

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
+import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
@@ -32,7 +33,9 @@ import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
+import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import { bindCursorArguments } from '../workflow/workflow-cursor-binding.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { createWorkerWorktree } from '../worktree/worktree.ts'
 import { inspectTreeOwnership } from '../worktree/worktree-attribution.ts'
 import type { RecordRecipeResource } from '../worktree/worktree-create.ts'
@@ -105,21 +108,30 @@ function terminalRunAt(path: string): { recordId: string; job: string } | null {
   return rows.find(({ status }) => TERMINAL_RUN_STATUS_SET.has(status)) ?? null
 }
 
-function refuseExistingLandingTree(
+async function terminalOwnerKeepText(
+  path: string,
+  owner: { recordId: string; job: string },
+): Promise<string | null> {
+  if (isSyntheticLifecycleJob(owner.job)) return null
+  return ownedTreeKeepText(path, owner.recordId, await openCursorWorktrees(), db())
+}
+
+/**
+ * Refuses a branch whose checkout nothing keeps, naming the verb that releases it. A tree a
+ * terminal run owns that a cursor or live run still names is handed back with the holder's
+ * own reason and remedy instead, the one answer close-out gives for the same tree.
+ */
+async function refuseExistingLandingTree(
   projectPath: string,
   branch: string,
   retryCommand: string,
-): void {
+): Promise<{ path: string; warning: string } | null> {
   const path = checkedOutWorktree(projectPath, branch)
-  if (!path) return
-  throw new Error(
-    landingTreeExistingCheckoutRefusal({
-      branch,
-      path,
-      terminalRun: terminalRunAt(path),
-      retryCommand,
-    }),
-  )
+  if (!path) return null
+  const terminalRun = terminalRunAt(path)
+  const keep = terminalRun ? await terminalOwnerKeepText(path, terminalRun) : null
+  if (keep) return { path, warning: keep }
+  throw new Error(landingTreeExistingCheckoutRefusal({ branch, path, terminalRun, retryCommand }))
 }
 
 /** Settle a failed landing-tree row even when its project remover already removed the directory. */
@@ -602,7 +614,8 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       projectId: project.recordId,
       retryCommand,
     })
-    refuseExistingLandingTree(project.path, branch, retryCommand)
+    const existing = await refuseExistingLandingTree(project.path, branch, retryCommand)
+    if (existing) return { path: existing.path, branch, tip: plan.tip, warning: existing.warning }
   }
   const { database, startedAt, inserted, record, recordRecipeResource, claimRecipeServePort } =
     startLandingTreeRun({

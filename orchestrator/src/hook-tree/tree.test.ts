@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db, nowIso } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import {
@@ -28,6 +32,27 @@ test('tree remove directs an ordinary run through close-out', async () => {
   db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(path, path, id)
 
   await expect(removeHookTree(path)).rejects.toThrow(`${PLATFORM_SLUG} run close-out ${id}`)
+})
+
+test('tree remove answers a cursor-named terminal run tree with the cursor remedy, not close-out', async () => {
+  const id = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
+  const path = mkdtempSync(join(tmpdir(), 'hook-tree-named-'))
+  try {
+    db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(path, path, id)
+    const cursor = addOpenCursorWorktree(db(), { project: 'segnavia', worktree: path })
+
+    const refusal = await removeHookTree(path)
+      .then(() => '')
+      .catch((error) => String(error))
+
+    expect(refusal).toContain(`ship-task workflow cursor ${cursor} names this tree; run ${id} owns`)
+    expect(refusal).toContain(
+      `${PLATFORM_SLUG} workflow next --cursor ${cursor} --project segnavia`,
+    )
+    expect(refusal).not.toContain('run close-out')
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+  }
 })
 
 test('tree remove gives an unrecorded project path a git removal command', async () => {

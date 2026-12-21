@@ -7,6 +7,7 @@ import { resolve, sep } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
+import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
@@ -21,7 +22,10 @@ import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
 import { HOOK_TREE_JOB, isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
-import type { CursorWorktreeTaskFlowClient } from '../workflow/workflow-cursor-worktrees.ts'
+import {
+  type CursorWorktreeTaskFlowClient,
+  openCursorWorktrees,
+} from '../workflow/workflow-cursor-worktrees.ts'
 import { unownedProjectTreeRemovalRemedy } from '../worktree/snapshotless-tracked-recipe.ts'
 import { createWithTool } from '../worktree/worktree-create.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -277,6 +281,19 @@ export function absentClaimedHookTreeDecision(input: {
   return !input.pathExists && input.hasHistoricalWorktreeClaim ? 'absent' : 'refuse'
 }
 
+/** A tree only ordinary runs own: the holder's own action when a cursor or live run names it, else close-out. */
+async function ordinaryRunOwnerRefusal(
+  requestedPath: string,
+  wanted: string,
+  owners: readonly { record_id: string }[],
+): Promise<Error> {
+  const keep = ownedTreeKeepText(wanted, owners[0]!.record_id, await openCursorWorktrees(), db())
+  if (keep) return new Error(`${requestedPath} ${keep}`)
+  return new Error(
+    `${requestedPath} belongs to run${owners.length === 1 ? '' : 's'} ${owners.map((row) => row.record_id).join(', ')}, which ${owners.length === 1 ? 'is' : 'are'} not architect tree runs; close ${owners.length === 1 ? 'it' : 'them'} with ${owners.map((row) => `${PLATFORM_SLUG} run close-out ${row.record_id}`).join('; ')}`,
+  )
+}
+
 async function removeRecordedHookTree(
   requestedPath: string,
   intent: 'operator-removal' | 'landed',
@@ -296,11 +313,8 @@ async function removeRecordedHookTree(
     ? recordedOwners
     : runsClaimingWorktreePath(db(), wanted).filter((row) => isSyntheticLifecycleJob(row.job))
   if (!owners.length) return unownedHookTreeRemovalResult(requestedPath, wanted)
-  if (owners.every((row) => !isSyntheticLifecycleJob(row.job))) {
-    throw new Error(
-      `${requestedPath} belongs to run${owners.length === 1 ? '' : 's'} ${owners.map((row) => row.record_id).join(', ')}, which ${owners.length === 1 ? 'is' : 'are'} not architect tree runs; close ${owners.length === 1 ? 'it' : 'them'} with ${owners.map((row) => `${PLATFORM_SLUG} run close-out ${row.record_id}`).join('; ')}`,
-    )
-  }
+  if (owners.every((row) => !isSyntheticLifecycleJob(row.job)))
+    throw await ordinaryRunOwnerRefusal(requestedPath, wanted, owners)
   if (owners.length > 1) {
     throw new Error(
       `${requestedPath} is claimed by more than one lifecycle run: ${owners.map((row) => row.record_id).join(', ')}`,

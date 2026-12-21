@@ -628,6 +628,7 @@ const declaredModules: ArchitectureModule[] = [
     'node:fs',
     'node:path',
     ...'../close/close-out.ts ../lifecycle/reconciler-adapter.ts'.split(' '),
+    '../close/tree-keep.ts',
     '../database/db.ts',
     '../git/git-environment.ts',
     './hook-tree.ts',

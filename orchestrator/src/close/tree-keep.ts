@@ -8,6 +8,7 @@ import { db, liveRuns, nowIso } from '../database/db.ts'
 import { hookTreeHoldDecision } from '../hook-tree/hook-tree.ts'
 import { landingTreeHoldDecision } from '../landing-tree/landing-tree.ts'
 import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
@@ -16,9 +17,9 @@ import {
   type CloseOutIntent,
   closeOutIntentAuthority,
   decideTreeKeep,
+  heldTreeText,
   type TreeKeepDecision,
   type TreeNamer,
-  treeNamersText,
 } from './tree-keep-decision.ts'
 
 function realTreePath(path: string): string | null {
@@ -31,9 +32,10 @@ function realTreePath(path: string): string | null {
   }
 }
 
+/** The open cursors and other live runs that name the tree at this path. */
 function treeKeepNamers(
   path: string,
-  conversationRootId: string,
+  excludedConversationRootId: string | null,
   cursorWorktrees: OpenCursorWorktree[],
   database: Database = db(),
 ): TreeNamer[] {
@@ -47,14 +49,35 @@ function treeKeepNamers(
       number: cursor.number,
       workflow: cursor.workflow,
       project: cursor.project,
+      reference: workflowCursorReference(cursor.number, cursor.project).cli,
     })
   }
   for (const run of liveRuns(database)) {
-    if (run.rootRecordId === conversationRootId || !run.worktree) continue
+    if (run.rootRecordId === excludedConversationRootId || !run.worktree) continue
     if (realTreePath(run.worktree) !== canonical) continue
     namers.push({ kind: 'live-run', recordId: run.recordId })
   }
   return namers
+}
+
+/**
+ * Why an open cursor or any live run keeps the tree a run owns, or null when none names it.
+ * Tree open and tree remove ask this of a terminal owner; close-out gives the same text for a
+ * hold, so one holder decision answers all three verbs.
+ */
+export function ownedTreeKeepText(
+  path: string,
+  ownerRecordId: string,
+  cursorWorktrees: OpenCursorWorktree[],
+  database: Database = db(),
+): string | null {
+  const rootId = (
+    database
+      .query('SELECT COALESCE(parent_run_record_id,record_id) root FROM run WHERE record_id=?')
+      .get(ownerRecordId) as { root: string }
+  ).root
+  const namers = treeKeepNamers(path, null, cursorWorktrees, database)
+  return namers.length === 0 ? null : heldTreeText(namers, rootId)
 }
 
 /** Canonical paths named by an open cursor or live run for one project. */
@@ -172,11 +195,13 @@ export function closeOutKeepTreeDecision(
       hold: {
         held: true,
         until: null,
-        reason:
-          `tree kept because ${treeNamersText(naming.namers)} names it` +
-          (intent === 'landed' && landedFact.failure
+        reason: heldTreeText(
+          naming.namers,
+          rootId,
+          intent === 'landed' && landedFact.failure
             ? ` and landing could not be established: ${landedFact.failure}`
-            : ''),
+            : '',
+        ),
       },
       naming,
     }
