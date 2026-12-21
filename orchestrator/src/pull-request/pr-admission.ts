@@ -45,7 +45,10 @@ import {
   type ReviewFunnelDecisionSurface,
   recordReviewFunnelDecision,
 } from '../review-funnel/review-funnel-decision-log.ts'
-import { declareLensesRemedy } from '../review-funnel/review-funnel-owed-proof.ts'
+import {
+  declareLensesRemedy,
+  EMPTY_DECLARATION_CONDITION,
+} from '../review-funnel/review-funnel-owed-proof.ts'
 import { budgetedRoundApplicabilityForChange } from '../review-funnel/review-funnel-plan-service.ts'
 import {
   activeReviewFunnelPolicy,
@@ -357,7 +360,7 @@ export function triageRefusal(
   }
   if (decision.emptyReviewUnproven) {
     lines.push(
-      `the review declaration produced no lens for this change; ${declareLensesRemedy(change.project.name)}`,
+      `${EMPTY_DECLARATION_CONDITION}; ${declareLensesRemedy(change.project.name)}`,
     )
   }
   lines.push(...decision.missingLenses.map((missing) => missingLensLine(change, missing)))

@@ -217,3 +217,40 @@ describe('a nonempty required lens set', () => {
     expect(verdict.next.action).toBe('dispatch')
   })
 })
+
+describe('a relevant set the round plan asks nothing of', () => {
+  const review: ReviewSettings = { lenses: [{ lens: 'craft' }] }
+  const completed = {
+    number: 1,
+    identity: null,
+    launchKey: null,
+    runIds: [],
+    pathsByLens: { craft: PATHS },
+  }
+  const withPostFix = (postFix: ReviewFunnelFacts['postFix']) =>
+    decideReviewFunnel(facts(review, 1, { postFix }), DEFAULT_REVIEW_FUNNEL_POLICY)
+
+  test('a read comparison that needs no round admits and names the decision', () => {
+    const verdict = withPostFix({ completed, reviewedTip: 'abc', fixFiles: [] })
+    expect(verdict.owed).toEqual({
+      lenses: [],
+      emptyBy: 'no lens round is required (no-round-needed)',
+    })
+    expect(decideAdmission(verdict, [])).toMatchObject({ complete: true })
+  })
+
+  test('a failed comparison proves nothing and is refused with its own condition', () => {
+    const verdict = withPostFix({
+      completed,
+      reviewedTip: 'abc',
+      fixFiles: [],
+      comparisonError: 'git diff failed',
+    })
+    expect(verdict.owed.emptyBy).toBeUndefined()
+    expect(decideAdmission(verdict, []).complete).toBeFalse()
+    const floor = decideReviewOwedFloor(verdict)
+    expect(floor).toMatchObject({ action: 'refuse' })
+    if (floor.action === 'refuse')
+      expect(floor.message).toContain('the post-fix comparison is comparison-failed')
+  })
+})

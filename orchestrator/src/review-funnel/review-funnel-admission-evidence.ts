@@ -1,7 +1,8 @@
 // concern: review-funnel-admission-evidence
 /** Reduces recorded review evidence to the funnel's admission gap and landing snapshot. */
 
-import { decideProof, type Proof, proofPasses } from '../../../shared/proof.ts'
+import { type Proof, proofPasses } from '../../../shared/proof.ts'
+import { reviewOwedProof } from './review-funnel-owed-proof.ts'
 import {
   type ApplicableReview,
   type ReviewFunnelPlan,
@@ -467,8 +468,6 @@ function incompleteArchitectRead(
   }
 }
 
-const EMPTY_REVIEW_REMEDY = 'declare a lens set for the project'
-
 /**
  * What the empty required lens set proves: a declared nothing owed passes and names its source,
  * and an empty set with no declared reason is unproven. Null when lenses are required.
@@ -476,13 +475,11 @@ const EMPTY_REVIEW_REMEDY = 'declare a lens set for the project'
 function emptyRequiredProof(evidence: TriageEvidence): Proof | null {
   const { lenses, emptyBy } = evidence.applicableReview
   if (lenses.length) return null
-  return decideProof({
-    obligations: [],
-    ...(emptyBy || evidence.tier === 0
-      ? { declaredEmptyBy: emptyBy ?? TIER_ZERO_OWED_NOTHING }
-      : {}),
-    observations: [],
-    remedy: EMPTY_REVIEW_REMEDY,
+  const declared = emptyBy ?? (evidence.tier === 0 ? TIER_ZERO_OWED_NOTHING : undefined)
+  return reviewOwedProof({
+    owed: { lenses: [], ...(declared ? { emptyBy: declared } : {}) },
+    lenses: [],
+    change: { project: '<project>' },
   })
 }
 

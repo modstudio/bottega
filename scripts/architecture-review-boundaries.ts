@@ -85,6 +85,7 @@ export const reviewModuleSpecs = [
     file: 'orchestrator/src/review-funnel/review-funnel-admission-evidence.ts',
     allowed: [
       '../../../shared/proof.ts',
+      './review-funnel-owed-proof.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',
       '../review/review-role.ts',

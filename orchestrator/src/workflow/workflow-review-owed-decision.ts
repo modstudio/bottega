@@ -51,7 +51,7 @@ export function decideReviewOwedFloor(verdict: ReviewOwedVerdict): ReviewOwedFlo
   if (!proofPasses(proof))
     return {
       action: 'refuse',
-      message: `floor review-owed is unproven: ${unprovenReviewCondition(proof)}; remedy: ${declareLensesRemedy(verdict.change.project)}`,
+      message: `floor review-owed is unproven: ${unprovenReviewCondition(proof, verdict.owed)}; remedy: ${declareLensesRemedy(verdict.change.project)}`,
     }
   return proof.kind === 'owed-nothing'
     ? { action: 'allow', owedNothingBy: proof.declaredBy }

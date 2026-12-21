@@ -446,10 +446,15 @@ function nextDecision(
  */
 function owedReview(plan: ReturnType<typeof funnelPlan>): ReviewOwed {
   const lenses = [...plan.unbudgeted.admissionRequired.lenses]
-  const emptyBy = plan.relevant.lenses.length
-    ? `no lens round is required (${plan.postFix.kind})`
-    : plan.relevant.emptyBy
-  return { lenses, ...(emptyBy && !lenses.length ? { emptyBy } : {}) }
+  if (lenses.length) return { lenses }
+  if (!plan.relevant.lenses.length)
+    return { lenses, ...(plan.relevant.emptyBy ? { emptyBy: plan.relevant.emptyBy } : {}) }
+  // The relevant set is non-empty and the round plan asks for none of it. That is a decision only
+  // when the post-fix comparison was read; a failed or unidentified comparison proves nothing.
+  const kind = plan.postFix.kind
+  return kind === 'no-round-needed' || kind === 're-lens'
+    ? { lenses, emptyBy: `no lens round is required (${kind})` }
+    : { lenses, unprovenBy: `the post-fix comparison is ${kind}, so no lens round is proved owed` }
 }
 
 function selectNextAction(input: {

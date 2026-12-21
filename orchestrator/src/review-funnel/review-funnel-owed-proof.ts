@@ -6,7 +6,7 @@ import { decideProof, type Observation, type Proof } from '../../../shared/proof
 import type { ReviewFunnelLensStatus } from './review-funnel-lens-status.ts'
 
 /** The lenses a change must have reviewed, and the declared source when that set is empty. */
-export type ReviewOwed = { lenses: string[]; emptyBy?: string }
+export type ReviewOwed = { lenses: string[]; emptyBy?: string; unprovenBy?: string }
 
 /** The statuses that prove a required lens needs nothing more. */
 const PROVING_STATUSES: ReadonlySet<ReviewFunnelLensStatus> = new Set([
@@ -40,11 +40,15 @@ export function reviewOwedProof(input: {
   })
 }
 
+/** The condition named when a declaration selects no lens for the change. */
+export const EMPTY_DECLARATION_CONDITION = 'the review declaration produced no lens for this change'
+
 /** The sentence a refusal opens with when the proof is unproven. */
-export function unprovenReviewCondition(proof: Proof): string {
+export function unprovenReviewCondition(proof: Proof, owed?: ReviewOwed): string {
   if (proof.kind === 'refuted') return `${proof.obligation} is refuted: ${proof.detail}`
   if (proof.kind !== 'unproven') return 'review is proved'
+  if (owed?.unprovenBy) return owed.unprovenBy
   return proof.missing.length
     ? `the review declaration owes ${proof.missing.join(', ')} for this change and no result proves it`
-    : 'the review declaration produced no lens for this change'
+    : EMPTY_DECLARATION_CONDITION
 }
