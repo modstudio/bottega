@@ -412,20 +412,14 @@ for landing_id, branch, status, started_at, finished_at in rows:
 print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
 ' 2>/dev/null); landings_parse_rc=$?
 
-  if [ ! -e "$DB_PATH" ]; then
-    requests_observed=$'STATE\t0\t\t'
-    requests_rc=0
-    requests_parse_rc=0
-    holds_observed=$'STATE\t0\t\t'
-    holds_parse_rc=0
-  else
-    request_rows=$(python3 "$ROOT/hooks/heartbeat-board-observation.py" \
-      "$DB_PATH" "$SID" 2>/dev/null); requests_rc=$?
-    requests_observed=$(printf '%s' "$request_rows" | \
-      python3 "$ROOT/hooks/heartbeat-decision.py" requests "$SID" "$BOTTEGA" 2>/dev/null); requests_parse_rc=$?
-    holds_observed=$(printf '%s' "$request_rows" | \
-      python3 "$ROOT/hooks/heartbeat-decision.py" holds 2>/dev/null); holds_parse_rc=$?
-  fi
+  # The tool alone decides absent (empty) against unreadable (unknown); a shell
+  # existence test cannot tell the two apart.
+  request_rows=$(python3 "$ROOT/hooks/heartbeat-board-observation.py" \
+    "$DB_PATH" "$SID" 2>/dev/null); requests_rc=$?
+  requests_observed=$(printf '%s' "$request_rows" | \
+    python3 "$ROOT/hooks/heartbeat-decision.py" requests "$SID" "$BOTTEGA" 2>/dev/null); requests_parse_rc=$?
+  holds_observed=$(printf '%s' "$request_rows" | \
+    python3 "$ROOT/hooks/heartbeat-decision.py" holds 2>/dev/null); holds_parse_rc=$?
   # A store that exists but cannot be read is unknown, never a quiet board.
   board_unknown=""
   case "$requests_observed" in
