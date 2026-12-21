@@ -77,13 +77,22 @@ type CredentialSetTarget = {
   spaceName?: string
 }
 
+/** The one spelling of a remedy that stores an account value: reach all, and the type a value path requires. */
+export function accountValueSetArgv(path: string, type: string): string[] {
+  return [PLATFORM_SLUG, 'config', 'set', path, '--account', '--reach', 'all', '--type', type]
+}
+
+export function accountValueSetCommand(path: string, type: string): string {
+  return accountValueSetArgv(path, type).join(' ')
+}
+
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-export function credentialSetRemedy(target: CredentialSetTarget): string {
+function credentialSetRemedy(target: CredentialSetTarget): string {
   const name = replacementConfigPath(
     credentialIdentityPath(target.provider, target.name, target.type),
   )
   const bindOption = target.account
-    ? ' --account --reach all'
+    ? ' --account'
     : target.projectName
       ? ` --project ${target.projectName}`
       : ` --space ${target.spaceName}`

@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
 import { CONFIG_PATH_REPLACEMENTS } from './config-path-replacements.ts'
+import { assertConfigTypeFitsPath } from './config-store.ts'
 import {
+  accountValueSetArgv,
+  accountValueSetCommand,
   type CredentialCandidate,
-  credentialSetRemedy,
   resolveCredential,
 } from './credential-resolution.ts'
 
@@ -276,16 +278,11 @@ test('credential refusals display every replacement path instead of its retired 
   }
 })
 
-test('an account set remedy carries its reach while project and space binds do not', () => {
-  const target = {
-    provider: 'openrouter',
-    name: null,
-    type: 'api-key',
-    mode: 'default' as const,
-    environment: 'local' as const,
-    payer: 'personal' as const,
+test('an account value remedy carries its reach and a type that fits the path', () => {
+  for (const path of ['github/token', 'hetzner/token', 'claude-code/oauth/token']) {
+    const argv = accountValueSetArgv(path, 'token')
+    expect(argv.slice(-5)).toEqual(['--account', '--reach', 'all', '--type', 'token'])
+    expect(() => assertConfigTypeFitsPath(path, 'token')).not.toThrow()
+    expect(accountValueSetCommand(path, 'token')).toBe(argv.join(' '))
   }
-  expect(credentialSetRemedy({ ...target, account: true })).toContain('--account --reach all')
-  expect(credentialSetRemedy({ ...target, projectName: 'alpha' })).not.toContain('--reach')
-  expect(credentialSetRemedy({ ...target, spaceName: 'space-a' })).not.toContain('--reach')
 })

@@ -333,7 +333,7 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
 
 test('apply refuses a missing token with the credential set remedy', async () => {
   await expect(applyClaudeSignin(null, { HOME: temporaryRoot() })).rejects.toThrow(
-    `${PLATFORM_SLUG} config set claude-code/oauth/token --account --reach all`,
+    `${PLATFORM_SLUG} config set claude-code/oauth/token --account --reach all --type token`,
   )
 })
 

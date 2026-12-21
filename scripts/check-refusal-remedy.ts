@@ -20,6 +20,7 @@ export type RefusalRemedyFindings = {
   missingRemedies: { file: string; line: number }[]
   forwardedOutputWithoutRemedy: { file: string; line: number }[]
   commandRemedies: { id: string; file: string; line: number }[]
+  commandArgvs: { file: string; line: number; argv: string[] }[]
 }
 
 export function productionPath(path: string): boolean {
@@ -63,6 +64,23 @@ function commandRemedy(argument: ts.Expression | undefined): boolean {
   if (!argument || !ts.isObjectLiteralExpression(argument)) return false
   const kind = propertyNamed(argument, 'kind')?.initializer
   return Boolean(kind && ts.isStringLiteral(kind) && kind.text === 'command')
+}
+
+/** Pure judgment of one command remedy argv: an account config set must carry its reach. */
+export function accountArgvReachFinding(argv: readonly string[]): string | null {
+  const text = argv.join(' ')
+  if (!text.includes('config set') || !argv.includes('--account') || argv.includes('--reach'))
+    return null
+  return `command remedy \`${text}\` stores in the active space only; add '--reach', 'all' to its argv`
+}
+
+function argvLiteral(argument: ts.Expression | undefined): string[] | null {
+  if (!argument || !ts.isObjectLiteralExpression(argument)) return null
+  const argv = propertyNamed(argument, 'argv')?.initializer
+  if (!argv || !ts.isArrayLiteralExpression(argv)) return null
+  return argv.elements.map((element) =>
+    ts.isStringLiteralLike(element) ? element.text : '<expression>',
+  )
 }
 
 function refusalImportBindings(
@@ -175,6 +193,7 @@ export function refusalRemedyFindings(
     missingRemedies: [],
     forwardedOutputWithoutRemedy: [],
     commandRemedies: [],
+    commandArgvs: [],
   }
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
@@ -198,6 +217,8 @@ export function refusalRemedyFindings(
         const remedy = node.arguments[2]
         if (!remedy || remedyMayBeMissing(remedy))
           findings.missingRemedies.push({ file, line: lineOf(source, node) })
+        const argv = argvLiteral(remedy)
+        if (argv) findings.commandArgvs.push({ file, line: lineOf(source, node), argv })
         if (commandRemedy(remedy)) {
           findings.commandRemedies.push({
             id: `${file}#${enclosingName(node)}`,
@@ -211,6 +232,8 @@ export function refusalRemedyFindings(
         isRefusalCall(node.expression, remedyLineBindings, remedyLineNames) &&
         commandRemedy(node.arguments[0])
       ) {
+        const argv = argvLiteral(node.arguments[0])
+        if (argv) findings.commandArgvs.push({ file, line: lineOf(source, node), argv })
         findings.commandRemedies.push({
           id: `${file}#${enclosingName(node)}`,
           file,
@@ -311,6 +334,10 @@ export function refusalRemedyViolations(
       baseline.forwardedOutputWithoutRemedy,
     ),
   ]
+  for (const { file, line, argv } of findings.commandArgvs) {
+    const finding = accountArgvReachFinding(argv)
+    if (finding) violations.push(`${file}:${line}: ${finding}`)
+  }
   const actualCommands = new Set(findings.commandRemedies.map(({ id }) => id))
   for (const finding of findings.commandRemedies) {
     const record = baseline.commandCases[finding.id]

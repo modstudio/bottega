@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
+  accountArgvReachFinding,
   type RefusalRemedyBaseline,
   refusalRemedyFindings,
   refusalRemedyViolations,
@@ -127,5 +128,30 @@ test('requires a command remedy rendered alone through renderRemedyLine to name 
   })
   expect(refusalRemedyViolations(findings, emptyBaseline())).toEqual([
     'shared/example.ts:3: command remedy shared/example.ts#EXAMPLE_REMEDY needs a clearing test or exemption',
+  ])
+})
+
+test('refuses an account config set argv without a reach and accepts one with it', () => {
+  expect(accountArgvReachFinding(['bottega', 'config', 'set', 'a/token', '--account'])).toContain(
+    "add '--reach', 'all'",
+  )
+  expect(
+    accountArgvReachFinding(['bottega', 'config', 'set', 'a/token', '--account', '--reach', 'all']),
+  ).toBeNull()
+  expect(accountArgvReachFinding(['bottega', 'config', 'set', 'a', '--space', 's'])).toBeNull()
+})
+
+test('judges the argv literal of a command remedy and names its file and line', () => {
+  const files = {
+    'orchestrator/src/example.ts': `
+      import { refusal } from '../../shared/refusal.ts'
+      refusal('x.y', 'why', { kind: 'command', argv: [SLUG, 'config', 'set', 'a/token', '--account'] })
+    `,
+  }
+  const findings = refusalRemedyFindings(files)
+  const baseline = emptyBaseline()
+  baseline.commandCases['orchestrator/src/example.ts#<top-level>'] = { exemption: 'fixture' }
+  expect(refusalRemedyViolations(findings, baseline)).toEqual([
+    "orchestrator/src/example.ts:3: command remedy `<expression> config set a/token --account` stores in the active space only; add '--reach', 'all' to its argv",
   ])
 })
