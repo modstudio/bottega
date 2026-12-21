@@ -811,7 +811,10 @@ test('a generic no-round refusal prints beside the unfinished-review remedy, wit
     ...changeIdentity('patch'),
     pathSet: '["a.ts"]',
     tier: 1,
-    applicableReview: { lenses: [] },
+    applicableReview: {
+      lenses: [],
+      emptyBy: 'lens ui is declared for web/** and no changed path matches',
+    },
     branchOwnerSession: 'owner-session',
     reviews: [unfinished],
     branchReviewGroups: [{ reviews: [unfinished] }],

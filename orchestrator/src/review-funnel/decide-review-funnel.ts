@@ -2,6 +2,7 @@
 /** Pure decision for everything one measured change owes the review funnel. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { type Proof, proofPasses } from '../../../shared/proof.ts'
 import type { ReviewSettings } from '../project/project-injection.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
@@ -31,6 +32,11 @@ import {
 } from '../review/review-vocabulary.ts'
 import { ceilingWaivableGaps } from './review-funnel-admission-evidence.ts'
 import type { ReviewFunnelLensStatus, ReviewFunnelLiveWriter } from './review-funnel-lens-status.ts'
+import {
+  declareLensesRemedy,
+  type ReviewOwed,
+  reviewOwedProof,
+} from './review-funnel-owed-proof.ts'
 import type { ReviewFunnelPolicy, ReviewFunnelPolicyMode } from './review-funnel-policy.ts'
 import type { ReviewFunnelYieldCell } from './review-funnel-yield.ts'
 
@@ -96,6 +102,7 @@ type ReviewFunnelNextAction =
   | 'triage'
   | 'record-read'
   | 'ask-ceiling-ruling'
+  | 'declare-lenses'
   | 'admit'
 
 export type ReviewFunnelVerdict = {
@@ -122,6 +129,8 @@ export type ReviewFunnelVerdict = {
     }[]
   }
   lenses: { lens: string; status: ReviewFunnelLensStatus; reason: ReviewLensSelectionReason }[]
+  /** The lenses this change must have reviewed, and the declared source when that set is empty. */
+  owed: ReviewOwed
   next: { action: ReviewFunnelNextAction; lenses?: string[] }
   remedy: string
 }
@@ -219,7 +228,7 @@ export function yieldSelection(
     selected.add(lens)
     changes.push({ lens, selected: true, reason: 'raised-by-yield', explored: false })
   }
-  const candidate = selectReviewApplicability(
+  const { emptyBy: _availableEmptyBy, ...candidate } = selectReviewApplicability(
     {
       ...available,
       secondOpinion: declared.secondOpinion,
@@ -229,7 +238,15 @@ export function yieldSelection(
   )
   return {
     selection: { mode: policy.modes.selection, lenses: changes },
-    effective: policy.modes.selection === 'enforce' ? candidate : declared,
+    effective:
+      policy.modes.selection === 'enforce'
+        ? {
+            ...candidate,
+            ...(candidate.lenses.length === 0 && declared.emptyBy
+              ? { emptyBy: declared.emptyBy }
+              : {}),
+          }
+        : declared,
   }
 }
 
@@ -327,6 +344,7 @@ type LensSets = {
   credited: ReadonlySet<string>
   planned: ReadonlySet<string>
   completed: ReadonlySet<string>
+  required: ReadonlySet<string>
 }
 
 function lensStatus(
@@ -339,7 +357,8 @@ function lensStatus(
   if (sets.untriaged.has(lens)) return 'untriaged'
   if (sets.credited.has(lens)) return readCreditsRound ? 'credited-by-read' : 'waived-at-ceiling'
   if (sets.planned.has(lens)) return 'owed'
-  return sets.completed.has(lens) ? 'satisfied' : 'not-applicable'
+  if (sets.completed.has(lens)) return 'satisfied'
+  return sets.required.has(lens) ? 'unproven' : 'not-applicable'
 }
 
 function lensVerdicts(facts: ReviewFunnelFacts, plan: ReturnType<typeof funnelPlan>) {
@@ -347,6 +366,7 @@ function lensVerdicts(facts: ReviewFunnelFacts, plan: ReturnType<typeof funnelPl
   const sets: LensSets = {
     planned: new Set(plan.unbudgeted.round.lenses),
     completed: new Set(plan.roundFacts.completedLenses),
+    required: new Set(plan.unbudgeted.admissionRequired.lenses),
     credited: new Set(plan.budgeted.creditedByArchitectRead.lenses),
     running: new Map(
       facts.lensStates.filter(({ state }) => state === 'running').map((row) => [row.lens, row]),
@@ -405,7 +425,12 @@ function nextDecision(
   const dispatch = evidence.lenses.filter(({ status }) => status === 'owed').map(({ lens }) => lens)
   const waiting = evidence.lenses.find(({ status }) => status === 'running')
   const untriaged = evidence.lenses.find(({ status }) => status === 'untriaged')
-  const next = selectNextAction({ facts, plan, dispatch, waiting, untriaged })
+  const proof = reviewOwedProof({
+    owed: owedReview(plan),
+    lenses: evidence.lenses,
+    change: facts.change,
+  })
+  const next = selectNextAction({ facts, plan, dispatch, waiting, untriaged, proof })
   const runId = waiting
     ? evidence.sets.running.get(waiting.lens)?.runId
     : untriaged
@@ -414,18 +439,33 @@ function nextDecision(
   return { next, remedy: remedyForNext(facts, next, runId) }
 }
 
+/**
+ * The lenses admission requires of this change. A set that is empty because the declaration
+ * selects no lens carries its declared source; one that is empty because the post-fix decision
+ * asks for no round names that decision.
+ */
+function owedReview(plan: ReturnType<typeof funnelPlan>): ReviewOwed {
+  const lenses = [...plan.unbudgeted.admissionRequired.lenses]
+  const emptyBy = plan.relevant.lenses.length
+    ? `no lens round is required (${plan.postFix.kind})`
+    : plan.relevant.emptyBy
+  return { lenses, ...(emptyBy && !lenses.length ? { emptyBy } : {}) }
+}
+
 function selectNextAction(input: {
   facts: ReviewFunnelFacts
   plan: ReturnType<typeof funnelPlan>
   dispatch: string[]
   waiting: { lens: string } | undefined
   untriaged: { lens: string } | undefined
+  proof: Proof
 }): ReviewFunnelVerdict['next'] {
   if (input.dispatch.length) return { action: 'dispatch', lenses: input.dispatch }
   if (input.waiting) return { action: 'wait' }
   if (input.untriaged) return { action: 'triage' }
   const readRequired = input.plan.tier.tier === 0 || input.facts.admissionGap.architectReadRequired
   if (readRequired && !input.facts.exactRead) return { action: 'record-read' }
+  if (!proofPasses(input.proof)) return { action: 'declare-lenses' }
   const ceilingGap =
     input.plan.budget.atCeiling && !input.facts.ceilingRuling && hasAdmissionGap(input.facts)
   return ceilingGap ? { action: 'ask-ceiling-ruling' } : { action: 'admit' }
@@ -456,6 +496,8 @@ function remedyForNext(
       return `non-lens-gap: clear ${facts.admissionGap.nonLensGaps.join(', ')}`
     return `${ceiling.blocker}: clear the remaining admission gap`
   }
+  if (next.action === 'declare-lenses')
+    return `${declareLensesRemedy(change.project)}; or before ${PLATFORM_SLUG} pr create, ${overrideRemedy('pull-request.triage-incomplete').text}`
   return `${PLATFORM_SLUG} pr create`
 }
 
@@ -511,6 +553,7 @@ export function decideReviewFunnel(
     },
     selection: plan.selection,
     lenses: evidence.lenses,
+    owed: owedReview(plan),
     next,
     remedy,
   }

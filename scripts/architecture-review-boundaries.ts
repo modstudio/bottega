@@ -40,6 +40,11 @@ export const reviewModuleSpecs = [
     allowed: [],
   },
   {
+    file: 'orchestrator/src/review-funnel/review-funnel-owed-proof.ts',
+    allowed: ['../../../shared/brand.ts', '../../../shared/proof.ts'],
+    typeOnlyAllowed: ['./review-funnel-lens-status.ts'],
+  },
+  {
     file: 'orchestrator/src/review-funnel/review-funnel-policy.ts',
     allowed: [
       'zod',
@@ -55,7 +60,9 @@ export const reviewModuleSpecs = [
     file: 'orchestrator/src/review-funnel/decide-review-funnel.ts',
     allowed: [
       '../../../shared/brand.ts',
+      '../../../shared/proof.ts',
       './review-funnel-admission-evidence.ts',
+      './review-funnel-owed-proof.ts',
       '../refusal-override/refusal-override-policy.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',
@@ -77,6 +84,7 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review-funnel/review-funnel-admission-evidence.ts',
     allowed: [
+      '../../../shared/proof.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',
       '../review/review-role.ts',
@@ -383,7 +391,9 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     file: 'orchestrator/src/review-funnel/decide-review-funnel.ts',
     allowed: [
       '../../../shared/brand.ts',
+      '../../../shared/proof.ts',
       './review-funnel-admission-evidence.ts',
+      './review-funnel-owed-proof.ts',
       '../refusal-override/refusal-override-policy.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',

@@ -106,6 +106,7 @@ const verdict = (
   lenses: overridden.length
     ? overridden.map((lens) => ({ lens, status: 'overridden', reason: 'overridden' }))
     : [{ lens: 'correctness', status: 'owed', reason: 'initial' }],
+  owed: { lenses: overridden.length ? overridden : ['correctness'] },
   next: action === 'admit' ? { action } : { action, lenses: ['correctness'] },
   remedy: `${PLATFORM_SLUG} pr create`,
 })

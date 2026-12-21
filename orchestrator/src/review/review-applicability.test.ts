@@ -41,6 +41,24 @@ describe('applicable review lenses', () => {
     })
   })
 
+  test('names the declared source of an empty set only when the emptiness is declared', () => {
+    const scoped = {
+      lenses: [
+        { lens: 'ui', paths: ['web/**', 'docs/**'] },
+        { lens: 'db', paths: ['db/**'] },
+      ],
+    }
+    expect(applicableReview(0, [], review).emptyBy).toBe('tier 0: no review owed at this size')
+    expect(applicableReview(1, ['src/a.ts'], scoped).emptyBy).toBe(
+      'lens ui is declared for web/**, docs/** and no changed path matches; lens db is declared for db/** and no changed path matches',
+    )
+    expect(applicableReview(1, ['web/a.ts'], scoped).emptyBy).toBeUndefined()
+    expect(applicableReview(1, ['src/a.ts'], { lenses: [] }).emptyBy).toBeUndefined()
+    expect(
+      applicableReview(1, ['src/a.ts'], { lenses: [{ lens: 'craft', minTier: 2 }] }).emptyBy,
+    ).toBeUndefined()
+  })
+
   test('tier zero is empty', () => {
     expect(
       applicableReview(0, ['shared/record/migrations/next/migration.sql'], review).lenses,

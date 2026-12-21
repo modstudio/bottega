@@ -1,7 +1,12 @@
 // concern: review-funnel-admission-evidence
 /** Reduces recorded review evidence to the funnel's admission gap and landing snapshot. */
 
-import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
+import { decideProof, type Proof, proofPasses } from '../../../shared/proof.ts'
+import {
+  type ApplicableReview,
+  type ReviewFunnelPlan,
+  TIER_ZERO_OWED_NOTHING,
+} from '../review/review-applicability.ts'
 import type { TriageReviewRow } from '../review/review-group.ts'
 import {
   countsAsLensEvidence,
@@ -46,6 +51,8 @@ type TriageSnapshot = {
   findingCount: number
   admissionPath: 'exact_review' | 'architect_read'
   readRecordId: string | null
+  /** The declared source when no review was owed; absent when review was proved. */
+  owedNothingBy?: string
 }
 
 /** One applicable lens the change group has no completed result for. */
@@ -77,6 +84,8 @@ export type TriageDecision =
       earlierReviewTier: 0 | 1 | 2 | 3 | null
       finalTierRaised: boolean
       noCompleteReviewRound: boolean
+      /** The review declaration produced no lens for this change and declared no reason why. */
+      emptyReviewUnproven?: true
     }
 
 /** The one normalization for missing-lens evidence stored or compared by admission. */
@@ -146,6 +155,7 @@ export function ceilingTriageFacts(decision: TriageDecision): CeilingTriageFacts
         const nonLensGaps = [
           ...(decision.finalTierRaised ? ['final tier raised'] : []),
           ...(decision.noCompleteReviewRound ? ['no complete review round'] : []),
+          ...(decision.emptyReviewUnproven ? ['review declaration produced no lens'] : []),
         ]
         return {
           complete: false,
@@ -457,6 +467,32 @@ function incompleteArchitectRead(
   }
 }
 
+const EMPTY_REVIEW_REMEDY = 'declare a lens set for the project'
+
+/**
+ * What the empty required lens set proves: a declared nothing owed passes and names its source,
+ * and an empty set with no declared reason is unproven. Null when lenses are required.
+ */
+function emptyRequiredProof(evidence: TriageEvidence): Proof | null {
+  const { lenses, emptyBy } = evidence.applicableReview
+  if (lenses.length) return null
+  return decideProof({
+    obligations: [],
+    ...(emptyBy || evidence.tier === 0
+      ? { declaredEmptyBy: emptyBy ?? TIER_ZERO_OWED_NOTHING }
+      : {}),
+    observations: [],
+    remedy: EMPTY_REVIEW_REMEDY,
+  })
+}
+
+/** The decision that names the declared source when nothing was owed. */
+function namingOwedNothing(decision: TriageDecision, proof: Proof | null): TriageDecision {
+  return decision.complete && proof?.kind === 'owed-nothing'
+    ? { ...decision, snapshot: { ...decision.snapshot, owedNothingBy: proof.declaredBy } }
+    : decision
+}
+
 function decideTierZeroTriage(evidence: TriageEvidence): TriageDecision {
   const current = currentChangeEvidence(evidence)
   const exactRead = matchingOwnerRead(evidence)
@@ -610,7 +646,20 @@ function incompleteTriageDecision(input: {
 
 /** One pure decision over the already-selected rows for a patch/path change group. */
 export function decideTriage(evidence: TriageEvidence): TriageDecision {
-  if (evidence.tier === 0) return decideTierZeroTriage(evidence)
+  const empty = emptyRequiredProof(evidence)
+  if (empty && !proofPasses(empty))
+    return {
+      ...incompleteArchitectRead(evidence),
+      architectReadRequired: false,
+      emptyReviewUnproven: true,
+    }
+  return namingOwedNothing(
+    evidence.tier === 0 ? decideTierZeroTriage(evidence) : decideTierTriage(evidence),
+    empty,
+  )
+}
+
+function decideTierTriage(evidence: TriageEvidence): TriageDecision {
   const reviewPlan = evidence.reviewPlan ?? {
     round: { lenses: [] },
     admissionRequired: evidence.applicableReview,

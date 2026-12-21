@@ -29,6 +29,7 @@ test('records the terminal decision and outbox row in one transaction', () => {
     budget: { roundsUsed: 0, ceiling: 1, atCeiling: false },
     selection: { mode: 'evaluate', lenses: [] },
     lenses: [],
+    owed: { lenses: [], emptyBy: 'fixture declares no review owed' },
     next: { action: 'admit' },
     remedy: `${PLATFORM_SLUG} pr create`,
   } as ReviewFunnelVerdict

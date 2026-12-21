@@ -344,8 +344,10 @@ export const pullRequestModuleSpecs = [
   {
     file: 'orchestrator/src/pull-request/admission-decision.ts',
     allowed: [
+      '../../../shared/proof.ts',
       '../review-funnel/decide-review-funnel.ts',
       '../review-funnel/gather-funnel-facts.ts',
+      '../review-funnel/review-funnel-owed-proof.ts',
       '../review/same-change.ts',
     ],
     typeOnlyAllowed: [
@@ -376,6 +378,7 @@ export const pullRequestModuleSpecs = [
       '../review-funnel/gather-funnel-facts.ts',
       '../review-funnel/review-funnel-admission-evidence.ts',
       '../review-funnel/review-funnel-decision-log.ts',
+      '../review-funnel/review-funnel-owed-proof.ts',
       '../review-funnel/review-funnel-policy.ts',
       '../review-funnel/review-funnel-verdict-service.ts',
       '../review/review-group.ts',
