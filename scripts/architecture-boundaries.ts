@@ -692,6 +692,7 @@ export const importBoundaries: ImportBoundary[] = [
       './project-add-record.ts',
       './project-fill-space.ts',
       './project-fill-space-decision.ts',
+      './project-hosted-list.ts',
       './project-hosted-write.ts',
       './project-record-identity.ts',
       './project-list-json.ts',
