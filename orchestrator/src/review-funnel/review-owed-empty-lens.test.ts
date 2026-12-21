@@ -253,4 +253,25 @@ describe('a relevant set the round plan asks nothing of', () => {
     if (floor.action === 'refuse')
       expect(floor.message).toContain('the post-fix comparison is comparison-failed')
   })
+
+  test('a re-lens that touched a tier-3 path is never named a decided empty round', () => {
+    const tierThree = {
+      unlisted: 3 as const,
+      paths: [{ pattern: '^src/', tier: 3 as const, reason: 'fixture', firm: true as const }],
+    }
+    const verdict = decideReviewFunnel(
+      {
+        ...facts(review, 2, {
+          postFix: {
+            completed,
+            reviewedTip: 'abc',
+            fixFiles: [{ path: PATHS[0]!, insertions: 1, deletions: 0 }],
+          },
+        }),
+        review: { ...review, risk: tierThree },
+      },
+      DEFAULT_REVIEW_FUNNEL_POLICY,
+    )
+    expect(verdict.owed.emptyBy).toBeUndefined()
+  })
 })
