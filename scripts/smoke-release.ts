@@ -205,7 +205,10 @@ su -s /bin/sh smoke -c '
   printf "%s\\n" "$cursor" > /tmp/mcp-state/workflow-cursor
   printf "%s\\n" "$smoke_task" > /tmp/mcp-state/smoke-task
   ${installedBinary} task comment "$smoke_task" "Probe repository is registered."
-  ${installedBinary} workflow next --cursor "$cursor" --artifact "task:$smoke_task" --note "Probe repository and smoke task created."
+  printf "%s\\n" "Probe repository is registered and the smoke task is created." > /tmp/mcp-state/provision-note.txt
+  provision_ref=$(${installedBinary} workflow attach --cursor "$cursor" --file /tmp/mcp-state/provision-note.txt | sed -n "s/^\\(attached-text:[0-9a-f-]*\\)$/\\1/p")
+  test -n "$provision_ref"
+  ${installedBinary} workflow next --cursor "$cursor" --artifact "$provision_ref" --note "Probe repository and smoke task created."
   ${installedBinary} workflow probe -- git status --short
   dispatch_output=$(${installedBinary} workflow dispatch implement --cursor "$cursor" --agent codex "Make the release smoke fixture commit." 2>&1)
   printf "%s\\n" "$dispatch_output"
@@ -236,7 +239,10 @@ su -s /bin/sh smoke -c '
   ${installedBinary} workflow next --cursor "$cursor" --artifact "exec:$exec_id" --note "Guard placement and run commit verified."
   ${installedBinary} task show "$smoke_task"
   ${installedBinary} task comment "$smoke_task" "Release writing probe is complete."
-  ${installedBinary} workflow next --cursor "$cursor" --artifact "task:$smoke_task" --note "Release writing probe complete."
+  printf "%s\\n" "Release writing probe is complete." > /tmp/close-note.txt
+  close_ref=$(${installedBinary} workflow attach --cursor "$cursor" --file /tmp/close-note.txt | sed -n "s/^\\(attached-text:[0-9a-f-]*\\)$/\\1/p")
+  test -n "$close_ref"
+  ${installedBinary} workflow next --cursor "$cursor" --artifact "$close_ref" --note "Release writing probe complete."
 '
 
 printf '%s\\n' 'preserve this unrelated file' > /tmp/bin/unrelated-file

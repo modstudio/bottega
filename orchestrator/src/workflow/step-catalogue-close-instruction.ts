@@ -90,6 +90,18 @@ export function unsupportedCloseEvidenceFlags(
   }
 }
 
+/** The `--artifact task:<KEY>` forms naming no comment, on a step whose declared floors accept no bare task. */
+export function bareTaskArtifactForms(
+  declaredFloors: readonly FloorEntry[],
+  body: string,
+): string[] {
+  if (declaredFloors.some((floor) => !isFloorKind(floor) || floor === 'tracker-transition'))
+    return []
+  return [...body.matchAll(/--artifact (task:[^\s`]+)/g)]
+    .map(([, form]) => form!)
+    .filter((form) => !form.includes('#comment:'))
+}
+
 export function closeInstructionTaskTargetErrors(item: Record<string, unknown>): string[] {
   if (typeof item.body !== 'string') return []
   const slug = String(item.slug ?? '')

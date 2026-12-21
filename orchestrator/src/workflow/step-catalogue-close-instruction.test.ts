@@ -170,3 +170,30 @@ Close this step with \`--task <KEY>\`.
     '.agents/workflow-steps/write.md: close instruction names --task, which none of its declared floors accept; --task is accepted by tracker-transition, task-open-with-notes, descendants-closed; change the instruction to an accepted flag, or change the floor',
   )
 })
+
+const stepFile = (floor: string, close: string) => ({
+  path: '.agents/workflow-steps/write.md',
+  body: `---
+title: Write
+stage: plan
+floor:
+  - ${floor}
+jobs: []
+actions: []
+autonomy: auto
+needs: []
+---
+Close this step with \`${close}\`.
+`,
+})
+
+test('workflow tree parsing refuses a bare task artifact where no tracker transition is declared', () => {
+  expect(() =>
+    parseWorkflowTree([stepFile('recorded-artifact', '--artifact task:{{key}}')]),
+  ).toThrow(
+    'close instruction names --artifact task:{{key}}, which proves only that the task exists; name a posted task comment as --artifact task:{{key}}#comment:<id>',
+  )
+  expect(() =>
+    parseWorkflowTree([stepFile('recorded-artifact', '--artifact task:{{key}}#comment:<id>')]),
+  ).not.toThrow()
+})

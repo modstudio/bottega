@@ -428,6 +428,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence-replay.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-task-comment-evidence.ts', [
+    '../../../shared/brand.ts',
     './workflow-artifact-evidence.ts',
     './workflow-artifact-reference.ts',
     './workflow-floor-artifact-freshness.ts',

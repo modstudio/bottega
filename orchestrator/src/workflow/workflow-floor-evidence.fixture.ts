@@ -114,6 +114,17 @@ export const insertRun = (
       ) as { id: string }
   ).id
 
+export const trackerTransitionFloors: Parameters<typeof gatherValidatedEvidence>[0]['floors'] = [
+  {
+    kind: 'tracker-transition',
+    deferrable: false,
+    expectedExitCode: 0,
+    expectedStatus: 'active',
+    requirePullRequest: false,
+    operatorRuling: false,
+  },
+]
+
 export const gather = async (
   d: Database,
   evidence: Parameters<typeof gatherValidatedEvidence>[0]['evidence'],

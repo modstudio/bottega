@@ -170,7 +170,6 @@ export type FloorDecision =
       action: 'allow'
       enforcement: EnforcementMode
       refs: EvidenceRef[]
-      notices?: string[]
       defer?: { floor: FloorKind; reason: string }
       satisfyId?: string
     }
