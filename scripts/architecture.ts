@@ -646,6 +646,7 @@ const declaredModules: ArchitectureModule[] = [
     '../worktree/worktree-seed.ts',
     '../worktree/worktree-types.ts',
     '../workflow/workflow-cursor-worktrees.ts',
+    './claimed-tree-release.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-sequences.ts', [
     './step-catalogue-definition.ts',

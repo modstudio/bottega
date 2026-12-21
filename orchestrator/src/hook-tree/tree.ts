@@ -31,6 +31,11 @@ import { createWithTool } from '../worktree/worktree-create.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { projectSeedPreflight, validateProjectSeed } from '../worktree/worktree-seed.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import {
+  type ClaimedTreeRelease,
+  claimedTreeRelease,
+  clearOtherClaims,
+} from './claimed-tree-release.ts'
 import { HOOK_TREE_AGENT, hookTreeEvidenceDecision } from './hook-tree.ts'
 
 function canonicalPath(path: string): string {
@@ -315,24 +320,26 @@ async function removeRecordedHookTree(
   if (!owners.length) return unownedHookTreeRemovalResult(requestedPath, wanted)
   if (owners.every((row) => !isSyntheticLifecycleJob(row.job)))
     throw await ordinaryRunOwnerRefusal(requestedPath, wanted, owners)
-  if (owners.length > 1) {
-    throw new Error(
-      `${requestedPath} is claimed by more than one lifecycle run: ${owners.map((row) => row.record_id).join(', ')}`,
-    )
-  }
+  const release: ClaimedTreeRelease =
+    owners.length > 1
+      ? claimedTreeRelease(wanted, owners, await openCursorWorktrees())
+      : { kind: 'release', ownerRunId: owners[0]!.record_id, clearRunIds: [] }
+  if (release.kind === 'hold') return { outcome: 'kept', reason: release.reason }
   writableDb()
-  const result = await closeOutRun(owners[0]!.record_id, {
+  const result = await closeOutRun(release.ownerRunId, {
     intent,
     taskFlowClient,
     releaseChangeTree: releaseChangeTreeByPath,
   })
-  if (result.outcome === 'released' || result.outcome === 'absent')
+  if (result.outcome === 'released' || result.outcome === 'absent') {
+    clearOtherClaims(wanted, owners, release.clearRunIds, intent, result.outcome)
     return successfulHookTreeRemovalResult(
       result.outcome,
       result.cursorCleanupFailure,
       result.cursorCleanupRemedy,
       result.clearedCursorClaims,
     )
+  }
   if (result.outcome === 'held')
     return {
       outcome: 'kept',

@@ -50,6 +50,65 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['orchestrator/src/lifecycle/run-tree-holder.ts'],
   },
   {
+    file: 'orchestrator/src/lifecycle/run-tree-claimants.ts',
+    allowed: [
+      'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
+      'orchestrator/src/lifecycle/run-tree-namers.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/hook-tree/claimed-tree-release.ts',
+    allowed: [
+      'orchestrator/src/close/tree-keep.ts',
+      'orchestrator/src/close/tree-keep-decision.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/lifecycle/run-tree-claimants.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+      'orchestrator/src/run/run-root-record.ts',
+      'orchestrator/src/run/run-status.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
+      'orchestrator/src/workflow/workflow-cursor-worktrees.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/worktree/gone-tree-work.ts',
+    allowed: [
+      'node:fs',
+      'node:os',
+      'node:path',
+      'shared/bounded-process.ts',
+      'shared/git-path-list.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/worktree/worktree-attribution.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/close/gone-pointer-tree.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      'orchestrator/src/cleanup/stray-worktree-inventory.ts',
+      'orchestrator/src/close/absent-tree-close-out.ts',
+      'orchestrator/src/close/close-out-report.ts',
+      'orchestrator/src/close/tree-keep-decision.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
+      'orchestrator/src/worktree/gone-tree-work.ts',
+      'orchestrator/src/worktree/worktree-attribution.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/close/retained-branch-claims.ts',
+    allowed: [
+      'shared/bounded-process.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
     allowed: [
       'shared/bounded-process.ts',
