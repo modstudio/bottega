@@ -146,8 +146,8 @@
     },
     {
       "id": "collect-slow-stamp-partial",
-      "file": "hub/src/collect.ts",
-      "symbol": "collectSlow",
+      "file": "hub/src/collect-slow-stamp.ts",
+      "symbol": "slowLegsCompleted",
       "shape": "vacuous-truth",
       "status": "migrated",
       "note": "the freshness stamp is recorded although only one slow leg ran"
