@@ -114,3 +114,23 @@ test('suppresses not-loaded gaps when the systemd user manager is unreachable', 
     }),
   ).toEqual({ lines: ['linux host     pass — setup host notices clear'], failed: false })
 })
+
+test('prints a prerequisite gap with its fix and does not fail doctor', () => {
+  const result = report({
+    prerequisites: {
+      gitPath: '/usr/bin/git',
+      gitVersion: '2.56.1',
+      relativePathsRequired: false,
+      ghPath: '/usr/bin/gh',
+      ghVersion: '2.106.1',
+      gitIdentity: { name: true, email: true },
+      gitleaksPath: null,
+      plistutilPath: '/usr/bin/plistutil',
+      clockSynchronized: true,
+    },
+  })
+  expect(result.lines[0]).toBe('linux host')
+  expect(result.lines[1]).toContain('gitleaks is missing')
+  expect(result.lines[1]).toContain('; run download gitleaks_')
+  expect(result.failed).toBe(false)
+})

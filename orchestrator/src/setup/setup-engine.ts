@@ -22,7 +22,7 @@ import {
   missingHarnessInstallPrerequisites,
   neededHarnesses,
 } from './harness-install-prerequisites.ts'
-import { linuxHostNotices } from './linux-host-notices.ts'
+import { GH_APT_REMEDY, linuxHostNotices } from './linux-host-notices.ts'
 import {
   providerCredentialTrustNotices,
   type SetupCredentialTrustFact,
@@ -450,7 +450,11 @@ function machineNotices(
   if (!machine.git.path)
     notices.push({ message: 'git is missing', fix: 'install git', blocking: true })
   if (!machine.gh.path)
-    notices.push({ message: 'gh is missing', fix: 'install gh', blocking: true })
+    notices.push({
+      message: 'gh is missing',
+      fix: machine.os?.platform === 'linux' ? GH_APT_REMEDY : 'install gh',
+      blocking: true,
+    })
   else if (!machine.gh.loggedIn)
     notices.push({
       message: 'gh is signed out',
@@ -481,6 +485,7 @@ function machineNotices(
         scheduleManager: machine.scheduleManager,
         scheduleLinger: machine.scheduleLinger,
         scheduleUser: machine.scheduleUser,
+        prerequisites: machine.hostPrerequisites,
       }),
     )
   }

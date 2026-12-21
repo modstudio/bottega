@@ -23,7 +23,7 @@ import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
-import type { LinuxHostFacts } from './linux-host-notices.ts'
+import type { HostPrerequisiteFacts, LinuxHostFacts } from './linux-host-notices.ts'
 import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
 import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
@@ -69,6 +69,7 @@ export type SetupFactsCapture = {
   scheduleManager?: boolean | null
   scheduleLinger?: boolean | null
   scheduleUser?: string | null
+  hostPrerequisites?: HostPrerequisiteFacts | null
   recordApiUrl: string
   recordApiConfigured: boolean
   platform: NodeJS.Platform
@@ -109,6 +110,7 @@ export type SetupFacts = {
   scheduleManager: boolean | null
   scheduleLinger: boolean | null
   scheduleUser: string | null
+  hostPrerequisites: HostPrerequisiteFacts | null
   recordApiUrl: string
   recordApiConfigured: boolean
   os: { platform: NodeJS.Platform; arch: NodeJS.Architecture; wsl: boolean }
@@ -148,6 +150,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     scheduleManager: capture.scheduleManager ?? null,
     scheduleLinger: capture.scheduleLinger ?? null,
     scheduleUser: capture.scheduleUser ?? null,
+    hostPrerequisites: capture.hostPrerequisites ?? null,
     recordApiUrl: capture.recordApiUrl,
     recordApiConfigured: capture.recordApiConfigured,
     os: {
@@ -279,6 +282,8 @@ type LinuxHostFactReaders = {
   scheduleManager?: (platform: NodeJS.Platform) => boolean
   scheduleLinger?: () => boolean | null
   scheduleUser?: () => string | null
+  prerequisites?: () => HostPrerequisiteFacts | null
+  relativePathsRequired?: () => boolean | null
 }
 
 function readOrUnknown<T>(read: () => T, unknown: T): T {
@@ -286,6 +291,51 @@ function readOrUnknown<T>(read: () => T, unknown: T): T {
     return read()
   } catch {
     return unknown
+  }
+}
+
+function toolVersion(path: string | null): string | null {
+  if (path === null) return null
+  const run = runCommand([path, '--version'])
+  return run.exitCode === 0 ? (run.stdout.match(/(\d+\.\d+\.\d+)/)?.[1] ?? null) : null
+}
+
+function gitConfigIsSet(gitPath: string, key: string): boolean | null {
+  const run = runCommand([gitPath, 'config', key])
+  if (run.exitCode === 0) return run.stdout.trim() !== ''
+  return run.exitCode === 1 ? false : null
+}
+
+function clockSynchronized(): boolean | null {
+  const path = which('timedatectl', { PATH: process.env.PATH })
+  if (path === null) return null
+  const run = runCommand([path, 'show', '-p', 'NTPSynchronized', '--value'])
+  if (run.exitCode !== 0) return null
+  const answer = run.stdout.trim()
+  return answer === 'yes' ? true : answer === 'no' ? false : null
+}
+
+/** Read-only host observations behind the prerequisite table; each command is bounded by COMMAND_TIMEOUT_MS. */
+function gatherHostPrerequisiteFacts(relativePathsRequired: boolean | null): HostPrerequisiteFacts {
+  const path = (name: string) => which(name, { PATH: process.env.PATH })
+  const gitPath = path('git')
+  const ghPath = path('gh')
+  return {
+    gitPath,
+    gitVersion: toolVersion(gitPath),
+    relativePathsRequired,
+    ghPath,
+    ghVersion: toolVersion(ghPath),
+    gitIdentity: gitPath
+      ? (() => {
+          const name = gitConfigIsSet(gitPath, 'user.name')
+          const email = gitConfigIsSet(gitPath, 'user.email')
+          return name === null || email === null ? null : { name, email }
+        })()
+      : null,
+    gitleaksPath: path('gitleaks'),
+    plistutilPath: path('plistutil'),
+    clockSynchronized: clockSynchronized(),
   }
 }
 
@@ -317,6 +367,17 @@ export function gatherLinuxHostFacts(readers: LinuxHostFactReaders = {}): LinuxH
     scheduleUser: distribution
       ? readOrUnknown(readers.scheduleUser ?? gatherScheduleUserFact, null)
       : null,
+    prerequisites:
+      distribution && platform === 'linux'
+        ? readOrUnknown(
+            readers.prerequisites ??
+              (() =>
+                gatherHostPrerequisiteFacts(
+                  readOrUnknown(readers.relativePathsRequired ?? (() => null), null),
+                )),
+            null,
+          )
+        : null,
   }
 }
 
@@ -368,6 +429,7 @@ export async function gatherSetupFacts(
     scheduleManager: linuxHost.scheduleManager,
     scheduleLinger: linuxHost.scheduleLinger,
     scheduleUser: linuxHost.scheduleUser,
+    hostPrerequisites: linuxHost.prerequisites ?? null,
     recordApiUrl: resolveRecordApiUrl(),
     recordApiConfigured: recordApiConfigured(),
     platform: linuxHost.platform,
