@@ -157,8 +157,8 @@
       "file": "orchestrator/src/workflow/workflow-tree-hydration.ts",
       "symbol": "decideWorkflowHydration",
       "shape": "notice-not-refusal",
-      "status": "pending",
-      "note": "drafted paths are dropped with no protection line printed"
+      "status": "exempt",
+      "note": "a drafted path is dropped only when it already equals the draft store, so nothing is lost; a test pins that no line is printed"
     }
   ]
 }
