@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 
-export const HOLDER_KINDS = [
+const HOLDER_KINDS = [
   'cursor',
   'live-run',
   'terminal-run',
@@ -38,7 +38,7 @@ const releasePredicatesSchema = z.object({
 
 export type ReleasePredicate = z.infer<typeof releasePredicatesSchema>['predicates'][number]
 
-export type VerbEdge = { from: string; to: string; ids: string[] }
+type VerbEdge = { from: string; to: string; ids: string[] }
 
 export type ReleasePredicateMeasurement = {
   total: number
