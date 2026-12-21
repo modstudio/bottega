@@ -101,9 +101,25 @@ test('a fresh clone is switched to the declared landing branch before adoption',
   expect(git(clone, 'symbolic-ref', '--short', 'HEAD')).toBe('develop')
 })
 
+test('a git failure without an error line is unreadable, not a missing branch', () => {
+  const missingPath = join(tmpdir(), 'clone-landing-absent-path')
+  let message = ''
+  try {
+    switchCloneToLandingBranch(missingPath, 'develop')
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error)
+  }
+  expect(message).toContain('project.clone-landing-branch-unreadable')
+  expect(message).toContain(`git -C ${missingPath} branch --all`)
+  expect(message).not.toContain('is not in the clone')
+})
+
 test('a missing landing branch is refused naming the branch and the clone path', () => {
   const clone = cloneWithDefaultMaster()
   expect(() => switchCloneToLandingBranch(clone, 'nowhere')).toThrow(
     `landing branch nowhere is not in the clone at ${clone}`,
+  )
+  expect(() => switchCloneToLandingBranch(clone, 'nowhere')).toThrow(
+    'from a machine that holds the project, then retry setup here',
   )
 })

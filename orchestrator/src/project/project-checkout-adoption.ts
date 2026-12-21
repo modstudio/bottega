@@ -174,14 +174,26 @@ export function switchCloneToLandingBranch(path: string, branch: string): void {
   if (current === branch) return
   const result = gitAt(path, ['switch', branch], { budget: 'git-ref-move' })
   if (result.code === 0 && !result.timedOut) return
+  const detail = result.stderr.trim()
+  if (result.timedOut || !detail) {
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'project.clone-landing-branch-unreadable',
+          `git could not be read at ${path} to switch to landing branch ${branch}${result.timedOut ? ' (git switch timed out)' : ` (git exited ${result.code} without an error line)`}`,
+          { kind: 'command', argv: ['git', '-C', path, 'branch', '--all'] },
+        ),
+      ),
+    )
+  }
   throw new Error(
     renderRefusal(
       refusal(
         'project.clone-landing-branch-missing',
-        `landing branch ${branch} is not in the clone at ${path}${result.timedOut ? ' (git switch timed out)' : `: ${result.stderr.trim()}`}`,
+        `landing branch ${branch} is not in the clone at ${path}: ${detail}`,
         {
           kind: 'edit',
-          text: `push ${branch} to the repository or correct the trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\`, then retry setup`,
+          text: `push ${branch} to the repository, or correct the project's trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\` from a machine that holds the project, then retry setup here`,
         },
       ),
     ),
