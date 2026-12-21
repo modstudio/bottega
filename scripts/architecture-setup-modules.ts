@@ -349,6 +349,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/credential-machine-trust.ts',
+      '../../../shared/record-remedies.ts',
       './provider-credential-trust.ts',
     ],
     typeOnlyAllowed: [],
