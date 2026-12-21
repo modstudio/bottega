@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { ConfigClient } from '../../../shared/config-client.ts'
+import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import type { CredentialMachine } from '../../../shared/credential-machine-trust.ts'
 import { machineApproveCommand } from '../../../shared/credential-machine-trust.ts'
 import type { Project } from '../project/projects.ts'
@@ -11,6 +11,7 @@ import {
 import {
   type GatherProviderCredentialTrustDependencies,
   gatherProviderCredentialTrustFacts,
+  withWrapState,
 } from './provider-credential-trust.ts'
 import { providerCredentialTrustNotices } from './provider-credential-trust-notice.ts'
 
@@ -161,4 +162,49 @@ test('a trusted machine with no data-key wrap is not reported as trusted', () =>
   expect(status.lines.at(-1)).toBe(machineApproveCommand('a'))
   expect(joinStatusLines([{ ...unwrapped, wrapped: true }]).allTrusted).toBe(true)
   expect(joinStatusLines([{ ...unwrapped, wrapped: undefined }]).allTrusted).toBe(true)
+})
+
+test('wrap state: a wrap, no wrap and no data key at all are read; other failures stay unreadable', async () => {
+  const trusted = {
+    status: 'checked',
+    registered: true,
+    revoked: false,
+    trusted: true,
+    ownedByAnotherUser: false,
+    space: 'a',
+    keyId: 'k',
+    publicKey: 'p',
+  } as const
+  const client = (read: () => Promise<{ wraps: unknown[] }>) =>
+    ({ currentDataKey: read }) as unknown as ConfigClient
+  const wrapped = await withWrapState(
+    client(async () => ({ wraps: [{}] })),
+    'id',
+    trusted,
+  )
+  expect(wrapped).toMatchObject({ wrapped: true })
+  const none = await withWrapState(
+    client(async () => ({ wraps: [] })),
+    'id',
+    trusted,
+  )
+  expect(none).toMatchObject({ wrapped: false })
+  const missing = await withWrapState(
+    client(async () => {
+      throw new ConfigClientError('response', '/v1/config/data-keys/current', 404, {
+        error: 'data key not found',
+      })
+    }),
+    'id',
+    trusted,
+  )
+  expect(missing).toMatchObject({ wrapped: false })
+  const broken = await withWrapState(
+    client(async () => {
+      throw new Error('record returned 500')
+    }),
+    'id',
+    trusted,
+  )
+  expect(broken).toMatchObject({ status: 'could-not-check' })
 })

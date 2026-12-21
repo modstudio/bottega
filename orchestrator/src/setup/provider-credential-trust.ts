@@ -2,7 +2,7 @@
 /** Gathers bounded hosted facts for the credential spaces provider-backed agents use. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
-import { configClient } from '../../../shared/config-client.ts'
+import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import type {
   CredentialMachine,
   CredentialMachineTrustFacts,
@@ -110,7 +110,7 @@ export type MembershipCredentialTrust =
   | { kind: 'facts'; facts: CredentialMachineTrustFacts[] }
 
 /** A trusted machine still needs a data-key wrap to open the space; look only where the trust log says it is trusted. */
-async function withWrapState(
+export async function withWrapState(
   client: ReturnType<typeof configClient>,
   spaceId: string,
   facts: CredentialMachineTrustFacts,
@@ -121,6 +121,9 @@ async function withWrapState(
     const current = await client.currentDataKey(facts.keyId, { destinationSpaceId: spaceId })
     return { ...facts, wrapped: current.wraps.length > 0 }
   } catch (error) {
+    // No current data key at all means nothing is wrapped for this machine, which is the named condition, not an unreadable space.
+    if (error instanceof ConfigClientError && error.status === 404)
+      return { ...facts, wrapped: false }
     return { status: 'could-not-check', space: facts.space, reason: cause(error) }
   }
 }
