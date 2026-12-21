@@ -380,3 +380,18 @@ test('only a note promoted to the cursor task on its task-open-with-notes floor 
     gather(d, { artifacts: [`note:${noteId}`] }, { readNote: staleNote('DEV-977') }),
   ).rejects.toThrow('note record time is 2026-08-01, before step activation 2026-09-01')
 })
+
+test('a bare task on a tracker without comment ids is refused with the attach remedy', async () => {
+  const readTask = () => ({
+    recordId: 'task-DEV-977',
+    key: 'DEV-977',
+    updatedAt: '2026-09-02',
+    status: 'active',
+    statusCategory: 'active',
+    commentIds: [],
+    commentsVerifiable: false,
+  })
+  await expect(gather(database(), { artifacts: ['task:DEV-977'] }, { readTask })).rejects.toThrow(
+    'does not report comment ids, so record the evidence with `bottega workflow attach`',
+  )
+})

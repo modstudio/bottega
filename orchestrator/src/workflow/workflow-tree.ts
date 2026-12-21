@@ -2,7 +2,10 @@
 /** Knows the pure markdown mirror for production workflows. Must not know filesystems, stores, commands, projects, or transports. */
 import { isDeepStrictEqual } from 'node:util'
 import type { CatalogueSequence, CatalogueStep } from './step-catalogue.ts'
-import { unsupportedCloseEvidenceFlags } from './step-catalogue-close-instruction.ts'
+import {
+  bareTaskArtifactForms,
+  unsupportedCloseEvidenceFlags,
+} from './step-catalogue-close-instruction.ts'
 import type { WorkflowDefinition } from './workflows.ts'
 
 export type WorkflowTreeStore = {
@@ -298,6 +301,12 @@ function parsedCatalogueStep(
       `${file.path}: close instruction names ${finding.flag}, which none of its declared floors accept; ` +
         `${finding.flag} is accepted by ${finding.acceptingFloors.join(', ')}; ` +
         'change the instruction to an accepted flag, or change the floor',
+    )
+  }
+  for (const form of bareTaskArtifactForms(step.floor, step.body)) {
+    throw new Error(
+      `${file.path}: close instruction names --artifact ${form}, which proves only that the task exists; ` +
+        `name a posted task comment as --artifact ${form}#comment:<id>, or declare a tracker-transition floor`,
     )
   }
   return step

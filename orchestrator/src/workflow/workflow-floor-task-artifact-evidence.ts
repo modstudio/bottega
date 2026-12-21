@@ -36,7 +36,10 @@ export async function resolveTaskArtifact(
   if (ref.kind === 'task') {
     if (!hasTrackerTransitionFloor)
       throw new Error(
-        `--artifact ${raw} proves only that the task exists, and this step needs a posted record; post a task comment during this step and pass --artifact task:${ref.key}#comment:<id>`,
+        `--artifact ${raw} proves only that the task exists, and this step needs a posted record; ` +
+          (task.commentsVerifiable === false
+            ? `this tracker does not report comment ids, so record the evidence with \`${PLATFORM_SLUG} workflow attach\` and pass the printed attached-text id`
+            : `post a task comment during this step and pass --artifact task:${ref.key}#comment:<id>`),
       )
     const untimed = FRESHNESS.untimedReason(
       FRESHNESS.task,
