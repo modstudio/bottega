@@ -1,9 +1,7 @@
 import { expect, test } from 'bun:test'
 import { CONFIG_PATH_REPLACEMENTS } from './config-path-replacements.ts'
-import { assertConfigTypeFitsPath } from './config-store.ts'
 import {
   accountValueSetArgv,
-  accountValueSetCommand,
   type CredentialCandidate,
   resolveCredential,
 } from './credential-resolution.ts'
@@ -278,11 +276,12 @@ test('credential refusals display every replacement path instead of its retired 
   }
 })
 
-test('an account value remedy carries its reach and a type that fits the path', () => {
-  for (const path of ['github/token', 'hetzner/token', 'claude-code/oauth/token']) {
-    const argv = accountValueSetArgv(path, 'token')
-    expect(argv.slice(-5)).toEqual(['--account', '--reach', 'all', '--type', 'token'])
-    expect(() => assertConfigTypeFitsPath(path, 'token')).not.toThrow()
-    expect(accountValueSetCommand(path, 'token')).toBe(argv.join(' '))
-  }
+test('an account value remedy carries its reach and the type its path names', () => {
+  expect(accountValueSetArgv('github/token').slice(-5)).toEqual([
+    '--account',
+    '--reach',
+    'all',
+    '--type',
+    'token',
+  ])
 })

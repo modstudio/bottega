@@ -134,7 +134,7 @@ test('requires a command remedy rendered alone through renderRemedyLine to name 
 test('refuses an account config set argv without a reach and accepts one with it', () => {
   expect(
     accountArgvReachFinding([PLATFORM_SLUG, 'config', 'set', 'a/token', '--account']),
-  ).toContain("add '--reach', 'all'")
+  ).toContain('add `--reach all`')
   expect(
     accountArgvReachFinding([
       PLATFORM_SLUG,
@@ -160,6 +160,6 @@ test('judges the argv literal of a command remedy and names its file and line', 
   const baseline = emptyBaseline()
   baseline.commandCases['orchestrator/src/example.ts#<top-level>'] = { exemption: 'fixture' }
   expect(refusalRemedyViolations(findings, baseline)).toEqual([
-    "orchestrator/src/example.ts:3: command remedy `<expression> config set a/token --account` stores in the active space only; add '--reach', 'all' to its argv",
+    'orchestrator/src/example.ts:3: config set --account stores in the active space only; add `--reach all` (argv: `--reach`, `all`) to the remedy',
   ])
 })

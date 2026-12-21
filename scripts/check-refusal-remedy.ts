@@ -66,12 +66,16 @@ function commandRemedy(argument: ts.Expression | undefined): boolean {
   return Boolean(kind && ts.isStringLiteral(kind) && kind.text === 'command')
 }
 
-/** Pure judgment of one command remedy argv: an account config set must carry its reach. */
-export function accountArgvReachFinding(argv: readonly string[]): string | null {
-  const text = argv.join(' ')
-  if (!text.includes('config set') || !argv.includes('--account') || argv.includes('--reach'))
+/** Pure judgment of remedy text: an account config set must carry its reach. */
+export function accountRemedyReachFinding(text: string): string | null {
+  if (!text.includes('config set') || !text.includes('--account') || text.includes('--reach'))
     return null
-  return `command remedy \`${text}\` stores in the active space only; add '--reach', 'all' to its argv`
+  return 'config set --account stores in the active space only; add `--reach all` (argv: `--reach`, `all`) to the remedy'
+}
+
+/** The same judgment over a command remedy argv. */
+export function accountArgvReachFinding(argv: readonly string[]): string | null {
+  return accountRemedyReachFinding(argv.join(' '))
 }
 
 function argvLiteral(argument: ts.Expression | undefined): string[] | null {

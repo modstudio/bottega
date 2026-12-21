@@ -163,7 +163,7 @@ export async function createHetznerClient(
           'credential hetzner/token does not resolve on this machine',
           {
             kind: 'command',
-            argv: accountValueSetArgv('hetzner/token', 'token'),
+            argv: accountValueSetArgv('hetzner/token'),
           },
         ),
       ),
