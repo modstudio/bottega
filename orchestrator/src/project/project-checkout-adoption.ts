@@ -7,9 +7,9 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { readHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
-import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { recordMemberships, requireRecordSpaceMembership } from '../record/record-space.ts'
 import {
@@ -175,8 +175,22 @@ export function switchCloneToLandingBranch(path: string, branch: string): void {
   const result = gitAt(path, ['switch', branch], { budget: 'git-ref-move' })
   if (result.code === 0 && !result.timedOut) return
   throw new Error(
-    `landing branch ${branch} is not in the clone at ${path}${result.timedOut ? ' (git switch timed out)' : `: ${result.stderr.trim()}`}\ncleared by: push ${branch} to the repository or correct the project's trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\`, then retry setup`,
+    renderRefusal(
+      refusal(
+        'project.clone-landing-branch-missing',
+        `landing branch ${branch} is not in the clone at ${path}${result.timedOut ? ' (git switch timed out)' : `: ${result.stderr.trim()}`}`,
+        {
+          kind: 'edit',
+          text: `push ${branch} to the repository or correct the trunk with \`${PLATFORM_SLUG} project set <name> --settings '{"trunk":"<branch>"}'\`, then retry setup`,
+        },
+      ),
+    ),
   )
+}
+
+function declaredLandingBranch(project: RecordProject): string | null {
+  const trunk = (project.settings as { trunk?: unknown } | null | undefined)?.trunk
+  return (typeof trunk === 'string' && trunk.trim()) || project.landingBranch
 }
 
 /** Register one newly cloned checkout through the hosted adoption write path. */
@@ -188,7 +202,7 @@ export async function registerClonedHostedProject(name: string, path: string): P
     (candidate) => candidate.name === name && !candidate.retiredAt,
   )
   if (!project) throw new Error(`hosted project ${name} is not active in the pinned space`)
-  const landing = declaredTrunk(project.settings ?? {}) ?? project.landingBranch
+  const landing = declaredLandingBranch(project)
   if (landing) switchCloneToLandingBranch(path, landing)
   return addProject(hostedProjectAddInput(project, path), requireRecordSpaceMembership)
 }

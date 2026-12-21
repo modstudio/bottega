@@ -193,8 +193,17 @@ test('a failed clone refusal carries git error lines, not its progress lines', a
     alreadyLocal: false,
     missingCheckoutMessage: 'alpha is missing',
   }
-  const clone: SetupAction = { kind: 'clone-project', bin: '/bin/gh', project: hosted, path: target }
-  const service = { add: async () => {}, fillAbsent: async () => {}, adoptClonedCheckout: async () => {} }
+  const clone: SetupAction = {
+    kind: 'clone-project',
+    bin: '/bin/gh',
+    project: hosted,
+    path: target,
+  }
+  const service = {
+    add: async () => {},
+    fillAbsent: async () => {},
+    adoptClonedCheckout: async () => {},
+  }
   const withError = await applySetupActions([clone], service, () =>
     commandResult(
       128,

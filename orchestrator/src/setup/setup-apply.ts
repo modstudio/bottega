@@ -482,7 +482,7 @@ const CLONE_PROGRESS_LINE =
   /^(Cloning into\b|remote: (Enumerating|Counting|Compressing|Total)\b|(Receiving|Unpacking) objects:|Resolving deltas:|Updating files:|Checking out files:)/
 
 /** Keep git's error lines from a clone's output and drop its progress lines. */
-export function cloneErrorLines(output: string): string {
+function cloneErrorLines(output: string): string {
   return output
     .split(/[\r\n]+/)
     .map((line) => line.trim())

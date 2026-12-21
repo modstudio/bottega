@@ -68,7 +68,16 @@ afterAll(() => {
 })
 
 function git(cwd: string, ...args: string[]): string {
-  const result = Bun.spawnSync(['git', '-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args])
+  const result = Bun.spawnSync([
+    'git',
+    '-C',
+    cwd,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.test',
+    ...args,
+  ])
   if (result.exitCode !== 0) throw new Error(result.stderr.toString())
   return result.stdout.toString().trim()
 }
