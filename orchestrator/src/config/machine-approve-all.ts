@@ -47,18 +47,28 @@ function relayRefusal(error: unknown, relay: SelectedSpace): never {
   throw error
 }
 
+/** The code is spent once the relay finishes, so a retry in another space trusts the known key directly. */
+function retryTrustCommand(joiner: TrustLogKey, slug: string): string {
+  const trust = credentialMachineTrustCommands({
+    space: slug,
+    keyId: joiner.keyId,
+    publicKey: Buffer.from(joiner.publicKey).toString('base64url'),
+  }).trust
+  return `\`${trust} --yes\``
+}
+
 async function approveOtherSpace(
   joiner: TrustLogKey,
   selected: SelectedSpace,
   ports: Ports,
 ): Promise<SpaceOutcome> {
-  const retry = `\`${machineApproveCommand(selected.slug)}\``
+  const retry = retryTrustCommand(joiner, selected.slug)
   const { own, registered } = await localRecord(selected, ports)
   const { state: initial } = await loadVerifiedTrustLog(ports, selected)
   if (initial && !initial.keys.has(own.keyId))
     return {
       kind: 'skipped',
-      detail: `this machine is not trusted by the space machine trust log; have an owner approve it from an approved machine, then run ${retry}`,
+      detail: `this machine is not trusted by the space machine trust log; have an owner approve it from an approved machine, then, from this machine, run ${retry}`,
     }
   if (
     !registeredKeyAgrees(
@@ -109,8 +119,8 @@ export async function machineApproveAllSpaces(
   report(relay, {
     kind: 'approved',
     detail: relayed.anchored
-      ? 'approved'
-      : `not anchored; run \`${PLATFORM_SLUG} machine anchor --space ${relay.slug}\`)`,
+      ? ''
+      : `not anchored; run \`${PLATFORM_SLUG} machine anchor --space ${relay.slug}\``,
   })
   const failures: string[] = []
   const memberships = (await ports.client.whoami()).memberships.filter(
@@ -127,7 +137,7 @@ export async function machineApproveAllSpaces(
     report(space, outcome)
     if (outcome.kind === 'failed')
       failures.push(
-        `space ${space.slug}: ${outcome.detail}; retry with \`${machineApproveCommand(space.slug, codeText)}\``,
+        `space ${space.slug}: ${outcome.detail}; retry with ${retryTrustCommand(relayed.joiner, space.slug)}`,
       )
   }
   if (failures.length)

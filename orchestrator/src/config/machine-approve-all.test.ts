@@ -75,7 +75,7 @@ test('a failing middle space does not stop the others and is listed with its ret
     },
   })
   await expect(run).rejects.toThrow(
-    /space c: wrap failed; retry with `.*machine approve 1-a-b --space c`/,
+    /space c: wrap failed; retry with `.*machine config machine trust .* --space c --yes`/,
   )
   expect(visited).toEqual(['b', 'c', 'd'])
   expect(lines).toContain('space c: failed: wrap failed')
