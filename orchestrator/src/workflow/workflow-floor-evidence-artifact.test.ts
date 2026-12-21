@@ -392,6 +392,6 @@ test('a bare task on a tracker without comment ids is refused with the attach re
     commentsVerifiable: false,
   })
   await expect(gather(database(), { artifacts: ['task:DEV-977'] }, { readTask })).rejects.toThrow(
-    'does not report comment ids, so record the evidence with `bottega workflow attach`',
+    'does not report comment ids, so record the evidence with `workflow attach`',
   )
 })
