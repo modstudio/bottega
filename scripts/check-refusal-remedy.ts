@@ -3,6 +3,7 @@ import { dirname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Glob } from 'bun'
 import * as ts from 'typescript'
+import { type CheckVerdict, finishCheck } from '../shared/check-execution.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/refusal-remedy.json')
@@ -21,6 +22,7 @@ export type RefusalRemedyFindings = {
   forwardedOutputWithoutRemedy: { file: string; line: number }[]
   commandRemedies: { id: string; file: string; line: number }[]
   commandArgvs: { file: string; line: number; argv: string[] }[]
+  unreadableRemedies: { file: string; line: number }[]
 }
 
 export function productionPath(path: string): boolean {
@@ -60,10 +62,231 @@ function propertyNamed(
   return property && ts.isPropertyAssignment(property) ? property : null
 }
 
-function commandRemedy(argument: ts.Expression | undefined): boolean {
-  if (!argument || !ts.isObjectLiteralExpression(argument)) return false
-  const kind = propertyNamed(argument, 'kind')?.initializer
-  return Boolean(kind && ts.isStringLiteral(kind) && kind.text === 'command')
+type RemedyKind = 'command' | 'other' | 'unreadable'
+/** `file#name` to kind for each top-level helper or const whose definition is itself an inline kind object. */
+type RemedyHelpers = ReadonlyMap<string, RemedyKind>
+
+const REFUSAL_PASS_PORT = 'hub/src/refusal-pass-port.ts'
+
+function worstKind(kinds: readonly RemedyKind[]): RemedyKind {
+  if (kinds.includes('unreadable')) return 'unreadable'
+  return kinds.includes('command') ? 'command' : 'other'
+}
+
+// Exempt: a bare identifier that is a parameter of an enclosing function is a forwarded remedy; it is checked where it is produced.
+function isForwardedParameter(node: ts.Identifier): boolean {
+  for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
+    if (
+      ts.isFunctionLike(current) &&
+      current.parameters.some(
+        (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === node.text,
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function unwrapped(node: ts.Expression): ts.Expression {
+  let current = node
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
+type ImportBinding = { from: string; name: string }
+
+/** The module and exported name a local identifier was imported as, or null when it was not imported by name. */
+function importBinding(source: ts.SourceFile, local: string): ImportBinding | null {
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+      continue
+    const clause = statement.importClause
+    if (!clause?.namedBindings || clause.isTypeOnly || !ts.isNamedImports(clause.namedBindings)) {
+      continue
+    }
+    for (const element of clause.namedBindings.elements) {
+      if (!element.isTypeOnly && element.name.text === local) {
+        return {
+          from: statement.moduleSpecifier.text,
+          name: (element.propertyName ?? element.name).text,
+        }
+      }
+    }
+  }
+  return null
+}
+
+function moduleCandidates(importer: string, specifier: string): string[] {
+  if (!specifier.startsWith('.')) return []
+  const target = normalize(join(dirname(importer), specifier))
+  return [target, `${target}.ts`, join(target, 'index.ts')]
+}
+
+/** The kind of a helper this file imported by name, found in the exporting module and nowhere else. */
+function importedKind(name: ts.Identifier, helpers: RemedyHelpers): RemedyKind {
+  const source = name.getSourceFile()
+  const imported = importBinding(source, name.text)
+  if (!imported) return 'unreadable'
+  for (const target of moduleCandidates(source.fileName, imported.from)) {
+    const kind = helpers.get(`${target}#${imported.name}`)
+    if (kind) return kind
+  }
+  return 'unreadable'
+}
+
+/** `refusalPass().remedy(code)` from the hub's refusal pass port is always an edit remedy. */
+function isRefusalPassRemedy(node: ts.Expression): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false
+  const port = node.expression.expression
+  if (node.expression.name.text !== 'remedy' || !ts.isCallExpression(port)) return false
+  if (!ts.isIdentifier(port.expression)) return false
+  const source = node.getSourceFile()
+  const imported = importBinding(source, port.expression.text)
+  return (
+    imported?.name === 'refusalPass' &&
+    moduleCandidates(source.fileName, imported.from).includes(REFUSAL_PASS_PORT)
+  )
+}
+
+// Exempt: a helper call or const reference (local or indexed) is readable only when its definition is an inline kind object this check scans.
+function namedRemedyKind(node: ts.Expression, helpers: RemedyHelpers, depth: number): RemedyKind {
+  if (isRefusalPassRemedy(node)) return 'other'
+  const name = ts.isCallExpression(node) ? node.expression : node
+  if (!ts.isIdentifier(name)) return 'unreadable'
+  for (let scope: ts.Node | undefined = name.parent; scope; scope = scope.parent) {
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue
+    const local = scopeDefinitions(scope).get(name.text) ?? []
+    if (local.length > 0 && depth < 4) {
+      return worstKind(
+        local.flatMap((definition) =>
+          definition.values.map((value) => commandRemedy(value, helpers, depth + 1)),
+        ),
+      )
+    }
+  }
+  return importedKind(name, helpers)
+}
+
+/** A remedy is a command, another inline kind, or unreadable (a template, spread or unresolvable name). */
+function commandRemedy(
+  argument: ts.Expression | undefined,
+  helpers: RemedyHelpers,
+  depth = 0,
+): RemedyKind {
+  if (!argument || remedyMayBeMissing(argument)) return 'other'
+  const node = unwrapped(argument)
+  if (ts.isArrayLiteralExpression(node)) {
+    return worstKind(node.elements.map((element) => commandRemedy(element, helpers, depth)))
+  }
+  if (ts.isSpreadElement(node)) return commandRemedy(node.expression, helpers, depth)
+  if (ts.isConditionalExpression(node)) {
+    return worstKind([
+      commandRemedy(node.whenTrue, helpers, depth),
+      commandRemedy(node.whenFalse, helpers, depth),
+    ])
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    const kindValue = propertyNamed(node, 'kind')?.initializer
+    const kind = kindValue ? unwrapped(kindValue) : undefined
+    if (!kind || !ts.isStringLiteral(kind)) return 'unreadable'
+    return kind.text === 'command' ? 'command' : 'other'
+  }
+  if (ts.isIdentifier(node) && isForwardedParameter(node)) return 'other'
+  const mapped = mapCallback(node)
+  if (mapped)
+    return worstKind(
+      returnedExpressions(mapped.body).map((value) => commandRemedy(value, helpers, depth)),
+    )
+  return ts.isCallExpression(node) || ts.isIdentifier(node)
+    ? namedRemedyKind(node, helpers, depth)
+    : 'unreadable'
+}
+
+// Exempt: list.map(callback) is readable when the callback itself returns inline kind objects.
+function mapCallback(node: ts.Expression): ts.ArrowFunction | ts.FunctionExpression | null {
+  if (
+    !ts.isCallExpression(node) ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    node.expression.name.text !== 'map'
+  ) {
+    return null
+  }
+  const callback = node.arguments[0]
+  return callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
+    ? callback
+    : null
+}
+
+function returnedExpressions(body: ts.ConciseBody): ts.Expression[] {
+  if (!ts.isBlock(body)) return [body]
+  const found: ts.Expression[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return
+    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression)
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(body, visit)
+  return found
+}
+
+function helperDefinition(statement: ts.Statement): HelperDefinition[] {
+  if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
+    return [{ name: statement.name.text, values: returnedExpressions(statement.body) }]
+  }
+  if (!ts.isVariableStatement(statement)) return []
+  return statement.declarationList.declarations.flatMap((declaration) => {
+    const init = declaration.initializer
+    if (!init || !ts.isIdentifier(declaration.name)) return []
+    const values =
+      ts.isArrowFunction(init) || ts.isFunctionExpression(init)
+        ? returnedExpressions(init.body)
+        : [init]
+    return [{ name: declaration.name.text, values }]
+  })
+}
+
+type HelperDefinition = { name: string; values: ts.Expression[] }
+const SCOPE_INDEX = new WeakMap<ts.Node, Map<string, HelperDefinition[]>>()
+
+/** A scope's helper definitions by name, built once per scope rather than rescanned on every lookup. */
+function scopeDefinitions(scope: ts.Block | ts.SourceFile): Map<string, HelperDefinition[]> {
+  const cached = SCOPE_INDEX.get(scope)
+  if (cached) return cached
+  const index = new Map<string, HelperDefinition[]>()
+  for (const definition of scope.statements.flatMap(helperDefinition)) {
+    index.set(definition.name, [...(index.get(definition.name) ?? []), definition])
+  }
+  SCOPE_INDEX.set(scope, index)
+  return index
+}
+
+/** Index every top-level helper or const by the kind its definition resolves to; a name defined twice differently is unreadable. */
+function remedyHelpers(sources: readonly ts.SourceFile[]): RemedyHelpers {
+  let helpers = new Map<string, RemedyKind>()
+  for (let round = 0; round < 3; round++) {
+    const next = new Map<string, RemedyKind>()
+    for (const source of sources) {
+      for (const definition of source.statements.flatMap(helperDefinition)) {
+        const kind =
+          definition.values.length === 0
+            ? 'unreadable'
+            : worstKind(definition.values.map((value) => commandRemedy(value, helpers)))
+        const key = `${source.fileName}#${definition.name}`
+        const earlier = next.get(key)
+        next.set(key, earlier && earlier !== kind ? 'unreadable' : kind)
+      }
+    }
+    helpers = next
+  }
+  return helpers
 }
 
 /** Pure judgment of remedy text: an account config set must carry its reach. */
@@ -200,6 +423,27 @@ function remedyMayBeMissing(node: ts.Expression): boolean {
   )
 }
 
+function recordRemedy(
+  findings: RefusalRemedyFindings,
+  file: string,
+  source: ts.SourceFile,
+  node: ts.CallExpression,
+  remedy: ts.Expression | undefined,
+  helpers: RemedyHelpers,
+): void {
+  recordCommandArgv(findings, file, source, node, remedy)
+  const kind = commandRemedy(remedy, helpers)
+  if (kind === 'command') {
+    findings.commandRemedies.push({
+      id: `${file}#${enclosingName(node)}`,
+      file,
+      line: lineOf(source, node),
+    })
+  } else if (kind === 'unreadable') {
+    findings.unreadableRemedies.push({ file, line: lineOf(source, node) })
+  }
+}
+
 export function refusalRemedyFindings(
   files: Readonly<Record<string, string>>,
 ): RefusalRemedyFindings {
@@ -209,10 +453,16 @@ export function refusalRemedyFindings(
     forwardedOutputWithoutRemedy: [],
     commandRemedies: [],
     commandArgvs: [],
+    unreadableRemedies: [],
   }
-  for (const [file, text] of Object.entries(files)) {
-    if (!productionPath(file)) continue
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const parsed = Object.entries(files)
+    .filter(([file]) => productionPath(file))
+    .map(([file, text]) => ({
+      file,
+      source: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+    }))
+  const helpers = remedyHelpers(parsed.map(({ source }) => source))
+  for (const { file, source } of parsed) {
     const codedBindings = refusalBindings(file, source, new Set(['refusal']))
     const remedyLineNames = new Set(['renderRemedyLine'])
     const remedyLineBindings = refusalBindings(file, source, remedyLineNames)
@@ -232,26 +482,13 @@ export function refusalRemedyFindings(
         const remedy = node.arguments[2]
         if (!remedy || remedyMayBeMissing(remedy))
           findings.missingRemedies.push({ file, line: lineOf(source, node) })
-        recordCommandArgv(findings, file, source, node, remedy)
-        if (commandRemedy(remedy)) {
-          findings.commandRemedies.push({
-            id: `${file}#${enclosingName(node)}`,
-            file,
-            line: lineOf(source, node),
-          })
-        }
+        recordRemedy(findings, file, source, node, remedy, helpers)
       }
       if (
         ts.isCallExpression(node) &&
-        isRefusalCall(node.expression, remedyLineBindings, remedyLineNames) &&
-        commandRemedy(node.arguments[0])
+        isRefusalCall(node.expression, remedyLineBindings, remedyLineNames)
       ) {
-        recordCommandArgv(findings, file, source, node, node.arguments[0])
-        findings.commandRemedies.push({
-          id: `${file}#${enclosingName(node)}`,
-          file,
-          line: lineOf(source, node),
-        })
+        recordRemedy(findings, file, source, node, node.arguments[0], helpers)
       }
       if (
         ts.isNewExpression(node) &&
@@ -383,7 +620,26 @@ export function refusalRemedyViolations(
   return violations
 }
 
-function check(): boolean {
+/** The check's conclusion: refuted by a violation, unchecked by a remedy it cannot read, or proved. */
+export function refusalRemedyVerdict(
+  findings: RefusalRemedyFindings,
+  violations: readonly string[],
+): CheckVerdict {
+  if (violations.length) return { exit: 1, message: violations.join('\n') }
+  const unreadable = findings.unreadableRemedies[0]
+  if (unreadable) {
+    return {
+      exit: 77,
+      message: `${findings.unreadableRemedies.length} refusal remedies are not an inline kind object, first ${unreadable.file}:${unreadable.line}; write the remedy inline as { kind: ..., ... }`,
+    }
+  }
+  return {
+    exit: 0,
+    message: `check-refusal-remedy: ok (${findings.rawLiterals.length} raw literals, ${findings.missingRemedies.length} shape-built refusals without remedies, ${findings.forwardedOutputWithoutRemedy.length} forwarded subprocess outputs without remedies, ${findings.commandRemedies.length} command remedies)`,
+  }
+}
+
+function check(): void {
   const files = Object.fromEntries(
     refusalSourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
   )
@@ -396,13 +652,9 @@ function check(): boolean {
       .filter(({ file }) => existsSync(resolve(ROOT, file)))
       .map(({ file }) => [file, readFileSync(resolve(ROOT, file), 'utf8')]),
   )
-  const violations = refusalRemedyViolations(findings, baseline, testFiles)
-  for (const violation of violations) console.error(violation)
-  if (violations.length) return false
-  console.log(
-    `check-refusal-remedy: ok (${findings.rawLiterals.length} raw literals, ${findings.missingRemedies.length} shape-built refusals without remedies, ${findings.forwardedOutputWithoutRemedy.length} forwarded subprocess outputs without remedies, ${findings.commandRemedies.length} command remedies)`,
+  finishCheck(
+    refusalRemedyVerdict(findings, refusalRemedyViolations(findings, baseline, testFiles)),
   )
-  return true
 }
 
-if (import.meta.main && !check()) process.exit(1)
+if (import.meta.main) check()

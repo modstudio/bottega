@@ -41,7 +41,7 @@ function exactScrubbedEnvironment(source: string): boolean {
 
 function unsafeCommandReaders({ path, source }: SourceFile): string[] {
   const findings: string[] = []
-  const arrays = source.matchAll(/\[(?:[^\[\]]|\[[^\[\]]*\])*\]/gs)
+  const arrays = source.matchAll(/\[(?:[^[\]]|\[[^[\]]*\])*\]/gs)
   for (const match of arrays) {
     const argv = match[0]
     if (!/^\[\s*['"](?:\/bin\/)?ps['"]\s*,/.test(argv)) continue

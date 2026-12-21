@@ -85,7 +85,7 @@
       "file": "scripts/check-bun-serve-timeout.ts",
       "symbol": "bunServeTimeoutViolationLines",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "a file without literal Bun.serve returns no violations; computed access escapes"
     },
     {
@@ -93,7 +93,7 @@
       "file": "scripts/check-docker-workspaces.ts",
       "symbol": "copySources",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "an unparseable COPY reads as no sources"
     },
     {
@@ -101,7 +101,7 @@
       "file": "scripts/check-main-checkout-moves.ts",
       "symbol": "literalArgv",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "a non-literal argv yields no finding"
     },
     {
@@ -109,7 +109,7 @@
       "file": "scripts/check-refusal-remedy.ts",
       "symbol": "commandRemedy",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "only an inline kind command object counts as a remedy"
     },
     {
@@ -117,7 +117,7 @@
       "file": "scripts/check-ci-workflow.ts",
       "symbol": "aggregateAcceptance",
       "shape": "vacuous-truth",
-      "status": "pending",
+      "status": "migrated",
       "note": "a skipped checkout-cli-confinement job is accepted as success"
     },
     {

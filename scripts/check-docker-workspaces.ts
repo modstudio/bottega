@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { type CheckVerdict, finishCheck } from '../shared/check-execution.ts'
 import { repositoryDockerfiles } from './repository-dockerfiles.ts'
 import { REPOSITORY_ROOT_DATA_IMPORTS } from './repository-root-data-imports.ts'
 
@@ -41,19 +42,36 @@ function dockerInstructions(text: string): DockerInstruction[] {
   return instructions
 }
 
-function copySources(body: string): string[] {
+/** The sources a COPY names, or null when the line cannot be parsed into sources and a destination. */
+function copySources(body: string): string[] | null {
   const withoutFlags = body.replace(/^(?:--\S+\s+)*/, '')
   if (withoutFlags.startsWith('[')) {
     try {
       const paths = JSON.parse(withoutFlags) as unknown
-      return Array.isArray(paths) && paths.every((path) => typeof path === 'string')
+      return Array.isArray(paths) &&
+        paths.length >= 2 &&
+        paths.every((path) => typeof path === 'string')
         ? paths.slice(0, -1)
-        : []
+        : null
     } catch {
-      return []
+      return null
     }
   }
-  return withoutFlags.split(/\s+/).slice(0, -1)
+  const words = withoutFlags.split(/\s+/)
+  return words.length >= 2 && !words.some((word) => word.startsWith('<<'))
+    ? words.slice(0, -1)
+    : null
+}
+
+/** COPY lines whose sources cannot be read; their dockerfile cannot be judged. */
+export function unparseableCopies(dockerfiles: readonly DockerfileText[]): string[] {
+  return dockerfiles.flatMap((dockerfile) =>
+    dockerInstructions(dockerfile.text)
+      .filter(
+        (instruction) => instruction.keyword === 'COPY' && copySources(instruction.body) === null,
+      )
+      .map((instruction) => `${dockerfile.path}:${instruction.line}`),
+  )
 }
 
 function copiedSourcesAtInstalls(text: string): { line: number; sources: Set<string> }[] {
@@ -63,7 +81,7 @@ function copiedSourcesAtInstalls(text: string): { line: number; sources: Set<str
     if (instruction.keyword === 'FROM') {
       sources = new Set()
     } else if (instruction.keyword === 'COPY') {
-      for (const source of copySources(instruction.body)) sources.add(source)
+      for (const source of copySources(instruction.body) ?? []) sources.add(source)
     } else if (instruction.keyword === 'RUN' && /\bbun\s+install\b/.test(instruction.body)) {
       installs.push({ line: instruction.line, sources: new Set(sources) })
     }
@@ -147,6 +165,27 @@ export function decideDockerWorkspaces(inputs: DockerWorkspaceInputs): string[] 
   return findings
 }
 
+/** The check's conclusion: refuted by a finding, unchecked by a COPY line it cannot parse, or proved. */
+export function dockerWorkspacesVerdict(
+  findings: readonly string[],
+  unparseable: readonly string[],
+  dockerfileCount: number,
+): CheckVerdict {
+  if (findings.length) {
+    return { exit: 1, message: ['docker workspace check failed', ...findings].join('\n') }
+  }
+  if (unparseable[0]) {
+    return {
+      exit: 77,
+      message: `${unparseable.length} COPY line(s) could not be parsed into sources, first ${unparseable[0]}; write each COPY as sources then a destination, or as a JSON array`,
+    }
+  }
+  return {
+    exit: 0,
+    message: `docker workspace manifests, patched dependencies, and root data check passed (${dockerfileCount} Dockerfiles)`,
+  }
+}
+
 if (import.meta.main) {
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
   const rootPackage = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
@@ -164,12 +203,5 @@ if (import.meta.main) {
     dockerignore: readFileSync(resolve(root, '.dockerignore'), 'utf8'),
     rootDataImports: REPOSITORY_ROOT_DATA_IMPORTS,
   })
-  if (findings.length) {
-    console.error('docker workspace check failed')
-    for (const finding of findings) console.error(finding)
-    process.exit(1)
-  }
-  console.log(
-    `docker workspace manifests, patched dependencies, and root data check passed (${dockerfiles.length} Dockerfiles)`,
-  )
+  finishCheck(dockerWorkspacesVerdict(findings, unparseableCopies(dockerfiles), dockerfiles.length))
 }

@@ -13,7 +13,7 @@ const stageStates = taskFlowStageStateSqlList(TASK_FLOW_STAGE_STATES)
   .split(',')
   .map((state) => state.slice(1, -1))
 const STAGE_STATE = new RegExp(`['"](${stageStates.map(regexEscape).join('|')})['"]`, 'g')
-const ARRAY_LITERAL = /\[[^\[\]]*\]/g
+const ARRAY_LITERAL = /\[[^[\]]*\]/g
 const SQL_IN_LIST = /\b(?:NOT\s+)?IN\s*\([^()]*\)/gi
 const STAGE_STATES_SQL_INTERPOLATION =
   /\$\{([^}\n]*\bTASK_FLOW_(?:OPEN|CLOSED)_STAGE_STATES_SQL\b[^}\n]*)\}/g

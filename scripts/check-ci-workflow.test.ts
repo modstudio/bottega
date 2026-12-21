@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
+  aggregateAcceptance,
+  aggregateAllowSkip,
   agreedPlaywrightDependencyPin,
   checkCiWorkflow,
   checkMacosNightlyWorkflow,
@@ -13,6 +15,7 @@ import {
 import { CI_ONLY_SUITES } from './check-plan.ts'
 
 const postgresServiceContainer = `BOTTEGA_TEST_POSTGRES_CONTAINER: \${{ job.services.postgres.id }}`
+const aggregateAllowSkipValue = aggregateAllowSkip.slice('ALLOW_SKIP: '.length)
 const processSuite = CI_ONLY_SUITES[0]!
 const playwrightPin = (
   JSON.parse(readFileSync(new URL('../hub/web/package.json', import.meta.url), 'utf8')) as {
@@ -38,7 +41,7 @@ test('refuses a workflow with a missing or extra job', () => {
           .filter((name) => name !== 'ci')
           .join(
             ', ',
-          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))' <<<"$RESULTS"`
+          )}]\n    steps:\n      env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
     .join('\n')}\n`
@@ -100,23 +103,20 @@ test('pins the aggregate acceptance for the skipped pull-request-only job', () =
   const workflow = readWorkflowFixture()
   expect(() =>
     checkCiWorkflow(
-      workflow.replace(
-        '.key == "checkout-cli-confinement" and .value.result == "skipped"',
-        '.key == "checkout-cli-confinement" and .value.result != "cancelled"',
-      ),
+      workflow.replace('.value.result == "skipped" and', '.value.result != "cancelled" and'),
     ),
-  ).toThrow('ci aggregate must accept only success, or a skipped checkout-cli-confinement job')
+  ).toThrow('ci aggregate must accept only success, or a skipped job named with a reason')
 })
 
 test('refuses an aggregate acceptance with an appended cancelled result', () => {
   expect(() =>
     checkCiWorkflow(
       readWorkflowFixture().replace(
-        'and .value.result == "skipped"))\' <<<"$RESULTS"',
-        'and .value.result == "skipped")) or .value.result == "cancelled")\' <<<"$RESULTS"',
+        '| length > 0)))\' <<<"$RESULTS"',
+        '| length > 0))) or .value.result == "cancelled")\' <<<"$RESULTS"',
       ),
     ),
-  ).toThrow('ci aggregate must accept only success, or a skipped checkout-cli-confinement job')
+  ).toThrow('ci aggregate must accept only success, or a skipped job named with a reason')
 })
 
 test('refuses a needed job that targets a macOS runner', () => {
@@ -631,7 +631,7 @@ function readWorkflowFixture() {
           .filter((name) => name !== 'ci')
           .join(
             ', ',
-          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))' <<<"$RESULTS"`
+          )}]\n    steps:\n      env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
     .join('\n')}\n`
@@ -698,3 +698,26 @@ function processHooksJobFixture() {
 function readMacosNightlyWorkflow() {
   return readFileSync(new URL('../.github/workflows/macos-nightly.yml', import.meta.url), 'utf8')
 }
+
+test('refuses an aggregate that accepts a skipped job without naming it with a reason', () => {
+  const workflow = readWorkflowFixture()
+  const expected = 'ci aggregate must accept only success, or a skipped job named with a reason'
+  expect(() =>
+    checkCiWorkflow(workflow.replace(' and (($allow[.key] // "") | length > 0)', '')),
+  ).toThrow(expected)
+  expect(() => checkCiWorkflow(workflow.replace(aggregateAllowSkipValue, `'{}'`))).toThrow(expected)
+  expect(() =>
+    checkCiWorkflow(
+      workflow.replace('{"checkout-cli-confinement":"runs', '{"release-smoke":"runs'),
+    ),
+  ).toThrow(expected)
+  expect(() =>
+    checkCiWorkflow(
+      workflow.replace(
+        '{"checkout-cli-confinement":"runs on pull_request events only; the merge queue skips it"}',
+        '{"checkout-cli-confinement":""}',
+      ),
+    ),
+  ).toThrow(expected)
+  expect(() => checkCiWorkflow(workflow.replace(/ ALLOW_SKIP: .*\n/, '\n'))).toThrow(expected)
+})

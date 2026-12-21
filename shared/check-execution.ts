@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PLATFORM_SLUG } from './brand.ts'
+import type { Proof } from './proof.ts'
 
 export const CHECK_EXECUTION_FILE_ENV = `${PLATFORM_SLUG.toUpperCase()}_CHECK_EXECUTION_FILE`
 export const UNIT_TEST_CHECK_CATEGORY = 'unit-tests'
@@ -52,6 +53,41 @@ export function parseGateFailureFooterLine(
 export function exitUnchecked(reason: string): never {
   console.log(`${UNCHECKED_LINE_PREFIX}${reason}`)
   process.exit(UNCHECKED_EXIT_CODE)
+}
+
+/** What a check concluded: 0 proved, 1 refuted with its violations, 77 could not read its input. */
+export type CheckVerdict = { exit: 0 | 1 | 77; message: string }
+
+/** Print a verdict and leave through its exit code, so a check's main only gathers input and calls this. */
+export function finishCheck(
+  verdict: CheckVerdict,
+  exit: (code: number) => void = process.exit,
+): void {
+  if (verdict.exit === UNCHECKED_EXIT_CODE) {
+    console.log(`${UNCHECKED_LINE_PREFIX}${verdict.message}`)
+    exit(UNCHECKED_EXIT_CODE)
+    return
+  }
+  if (verdict.exit === 1) {
+    console.error(verdict.message)
+    exit(1)
+    return
+  }
+  console.log(verdict.message)
+}
+
+/** The one reading of a check's exit: 0 is proved, 77 is unproven, anything else is refuted. */
+export function checkProof(exitCode: number, reason?: string): Proof {
+  if (exitCode === 0) return { kind: 'proved' }
+  if (exitCode === UNCHECKED_EXIT_CODE) {
+    const missing = reason ?? 'check could not run'
+    return {
+      kind: 'unproven',
+      missing: [missing],
+      remedy: `clear it so the check can read its input: ${missing}`,
+    }
+  }
+  return { kind: 'refuted', obligation: 'check', detail: `exited ${exitCode}` }
 }
 
 export function uncheckedReasonFromLines(lines: readonly string[]): string | undefined {
