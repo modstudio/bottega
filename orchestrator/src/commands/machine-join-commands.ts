@@ -22,7 +22,7 @@ const retireUnusedDefaultLocalProjectAfterBind = async () =>
   ).attemptDefaultLocalProjectRetirement({ log })
 
 export function registerMachineJoinCommands(machine: Command, selectSpace: SelectSpace): void {
-  machine
+  const joinCommand = machine
     .command('join')
     .description('print a pairing code and wait for an approved machine')
     .option('--space <slug>', 'join this record space')
@@ -36,6 +36,17 @@ export function registerMachineJoinCommands(machine: Command, selectSpace: Selec
       const approved = await machineJoin(selected, { client, env: process.env, output: log })
       await retireUnusedDefaultLocalProjectAfterBind()
       log(`approved by ${approved.label} (${approved.keyId})`)
+    })
+  joinCommand
+    .command('status')
+    .description(
+      'show, per record space, whether this machine is registered and trusted, and the ordered next commands',
+    )
+    .action(async () => {
+      const { machineJoinStatus } = await import('../setup/machine-join-status.ts')
+      const status = await machineJoinStatus()
+      for (const line of status.lines) log(line)
+      if (!status.allTrusted) process.exitCode = 1
     })
   machine
     .command('approve <code...>')

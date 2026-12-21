@@ -344,6 +344,18 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     reason: 'Keep bounded hosted trust reads outside pure setup proposal policy.',
   },
   {
+    name: 'machine-join-status-boundary',
+    file: 'orchestrator/src/setup/machine-join-status.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/credential-machine-trust.ts',
+      './provider-credential-trust.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep the join checklist a reader of the shared trust decision, with hosted reads left to the trust gatherer.',
+  },
+  {
     name: 'provider-credential-trust-notice-boundary',
     file: 'orchestrator/src/setup/provider-credential-trust-notice.ts',
     allowed: ['../../../shared/brand.ts', '../../../shared/credential-machine-trust.ts'],
