@@ -256,7 +256,7 @@ describe('a relevant set the round plan asks nothing of', () => {
 
   test('a re-lens that touched a tier-3 path is never named a decided empty round', () => {
     const tierThree = {
-      unlisted: 3 as const,
+      unlisted: 0 as const,
       paths: [{ pattern: '^src/', tier: 3 as const, reason: 'fixture', firm: true as const }],
     }
     const verdict = decideReviewFunnel(
