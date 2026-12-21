@@ -2,6 +2,7 @@
 /** Pure floor-satisfaction for a workflow step. Must not know stores, processes, or clocks. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { proofPasses } from '../../../shared/proof.ts'
 import { WITHHELD_SECRET_SHAPED } from '../../../shared/secret-shaped.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import {
@@ -41,6 +42,7 @@ export {
   trackerTransitionTaskRemedy,
 } from './workflow-floor-kinds.ts'
 
+import { recordedArtifactProof, untimedArtifactRefusal } from './workflow-floor-artifact-proof.ts'
 import {
   type NewerUserAnswer,
   operatorRulingRemedy,
@@ -628,7 +630,7 @@ function floorIsMet(
       ? (evidence.artifacts ?? []).some(
           (entry) => decidePullRequestEvidence(pullRequestFacts(entry)).met,
         )
-      : (evidence.artifacts ?? []).some((entry) => entry.artifact.exists)
+      : proofPasses(recordedArtifactProof(evidence.artifacts))
   if (floor.kind === 'class-measured') return classMeasured?.met === true
   if (floor.kind === 'tracker-transition') return taskMet(floor, evidence)
   if (floor.kind === 'task-open-with-notes')
@@ -735,6 +737,8 @@ function floorUnmetMessage(
     )
   const pullRequest = pullRequestUnmetMessage(floor, evidence, classMeasured)
   if (pullRequest) return pullRequest
+  const untimed = untimedArtifactRefusal(floor.kind, evidence.artifacts)
+  if (untimed) return untimed
   const existing =
     `floor ${floor.kind} is unmet; pass ${closingFlagsForFloor(floor)}` +
     (floor.kind === 'command-exit'
@@ -820,10 +824,6 @@ function unfinishedReviewRefusal(floors: Floor[], evidence: ValidatedEvidence): 
   const unfinished = evidence.review?.unfinishedReviewIds ?? []
   if (!unfinished.length || !floors.some((floor) => floor.kind === 'ruling')) return null
   return `floor ruling is unmet: review ids ${unfinished.join(', ')} in this round are unfinished`
-}
-
-function evidenceNotices(evidence: ValidatedEvidence): string[] {
-  return [...new Set((evidence.artifacts ?? []).flatMap(({ artifact }) => artifact.notice ?? []))]
 }
 
 function refuseDefer(floors: Floor[]): FloorDecision {
@@ -1016,7 +1016,6 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
     action: 'allow',
     enforcement: 'floors',
     refs: evidenceRefs(evidence),
-    ...(evidenceNotices(evidence).length ? { notices: evidenceNotices(evidence) } : {}),
     ...deferred,
     ...satisfied,
   }

@@ -18,10 +18,10 @@ export function resolveTaskCommentArtifact(
     )
   if (!task.commentIds.map(String).includes(ref.id))
     throw new Error(`--artifact ${raw} is not a comment on ${ref.key}`)
-  const notice = FRESHNESS.notice(
+  const untimed = FRESHNESS.untimedReason(
     FRESHNESS.taskComment,
     task.commentWrittenAt?.[ref.id],
     stepActivatedAt,
   )
-  return { ref: raw, exists: true, ...(notice ? { notice } : {}) }
+  return { ref: raw, exists: true, ...(untimed ? { untimed } : {}) }
 }

@@ -187,12 +187,12 @@ test('tasks must change during the active step when their tracker reports an upd
       openObligations: [],
     }),
   ).toMatchObject({
-    action: 'allow',
-    notices: ['freshness unchecked: the tracker returns no task update time'],
+    action: 'refuse',
+    message: expect.stringContaining('task:<KEY>#comment:<id>'),
   })
 })
 
-test('a fresh tracker task without its own update time reports freshness unchecked', async () => {
+test('a fresh tracker task without its own update time is untimed', async () => {
   const d = database()
   const trackerRead = hubTaskReadFromJson('DEV-977', {
     task: {
@@ -211,7 +211,7 @@ test('a fresh tracker task without its own update time reports freshness uncheck
   expect(evidence.artifacts?.[0]?.artifact).toEqual({
     ref: 'task:DEV-977',
     exists: true,
-    notice: 'freshness unchecked: the tracker returns no task update time',
+    untimed: 'the tracker returns no task update time',
   })
 })
 
@@ -261,8 +261,8 @@ test('task comments and documents must change during the active step', async () 
       openObligations: [],
     }),
   ).toMatchObject({
-    action: 'allow',
-    notices: ['freshness unchecked: external tracker returns no comment time'],
+    action: 'refuse',
+    message: expect.stringContaining('bottega workflow attach'),
   })
 
   const readTaskDocument = (updatedAt: string) => async (value: string) => ({

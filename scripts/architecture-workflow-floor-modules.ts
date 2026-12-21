@@ -215,6 +215,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-floor.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/proof.ts',
     '../../../shared/reference.ts',
     '../../../shared/secret-shaped.ts',
     '../record/machine-name.ts',
@@ -225,6 +226,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-artifact-reference.ts',
     './workflow-checkout-refusal.ts',
     './workflow-class-measured-floor.ts',
+    './workflow-floor-artifact-proof.ts',
     './workflow-floor-evidence-refs.ts',
     './workflow-floor-kinds.ts',
     './workflow-floor-operator-remedy.ts',
@@ -402,6 +404,11 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-floor-artifact-freshness.ts', [
     './workflow-cursor-trail.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-floor-artifact-proof.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/proof.ts',
+    './workflow-artifact-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-task-read.ts', [
     'node:child_process',
