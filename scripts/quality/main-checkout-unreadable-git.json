@@ -1,0 +1,140 @@
+{
+  "sites": [
+    {
+      "file": "orchestrator/src/branch/offline-branch-landing.ts",
+      "function": "localBranches",
+      "shape": "rest-parameter runner",
+      "ordinal": 1,
+      "line": 45,
+      "reason": "git(cwd, ...args) takes the subcommand as positional strings, which this check reads only as an array"
+    },
+    {
+      "file": "orchestrator/src/branch/offline-branch-landing.ts",
+      "function": "classifyExistingBranch",
+      "shape": "rest-parameter runner",
+      "ordinal": 1,
+      "line": 78,
+      "reason": "same rest-parameter git(cwd, ...args) runner"
+    },
+    {
+      "file": "orchestrator/src/branch/offline-branch-landing.ts",
+      "function": "classifyExistingBranch",
+      "shape": "rest-parameter runner",
+      "ordinal": 2,
+      "line": 84,
+      "reason": "same rest-parameter git(cwd, ...args) runner"
+    },
+    {
+      "file": "orchestrator/src/branch/offline-branch-landing.ts",
+      "function": "observeProject",
+      "shape": "rest-parameter runner",
+      "ordinal": 1,
+      "line": 118,
+      "reason": "an arrow forwards its own args to the rest-parameter runner"
+    },
+    {
+      "file": "orchestrator/src/git/git-environment.ts",
+      "function": "prepareTemporaryGitIndex",
+      "shape": "callback wrapper",
+      "ordinal": 1,
+      "line": 258,
+      "reason": "an arrow forwards its own args to git() inside an object of git adapters"
+    },
+    {
+      "file": "orchestrator/src/git/git-environment.ts",
+      "function": "prepareTemporaryGitIndex",
+      "shape": "callback wrapper",
+      "ordinal": 2,
+      "line": 259,
+      "reason": "an arrow forwards its own args to gitOk() inside an object of git adapters"
+    },
+    {
+      "file": "orchestrator/src/git/git-environment.ts",
+      "function": "prepareTemporaryGitIndex",
+      "shape": "callback wrapper",
+      "ordinal": 3,
+      "line": 260,
+      "reason": "an arrow forwards its own args to gitRaw() inside an object of git adapters"
+    },
+    {
+      "file": "orchestrator/src/git/git-environment.ts",
+      "function": "branchOf",
+      "shape": "rest-parameter runner",
+      "ordinal": 1,
+      "line": 536,
+      "reason": "gitContext(cwd, ...args) takes the subcommand as positional strings"
+    },
+    {
+      "file": "orchestrator/src/pull-request/pr-admission.ts",
+      "function": "resolvePullRequestChangeForProject",
+      "shape": "anonymous runner",
+      "ordinal": 1,
+      "line": 139,
+      "reason": "the ['git', ...args] array sits in an unnamed callback, so its callers cannot be found"
+    },
+    {
+      "file": "orchestrator/src/review/review-coverage.ts",
+      "function": "coverageGit",
+      "shape": "anonymous runner",
+      "ordinal": 1,
+      "line": 22,
+      "reason": "the ['git', ...args] array sits in an unnamed callback, so its callers cannot be found"
+    },
+    {
+      "file": "orchestrator/src/review/review-pins.ts",
+      "function": "requireChangeIdentity",
+      "shape": "helper-built argv",
+      "ordinal": 1,
+      "line": 66,
+      "reason": "nulPathListArgs([...]) builds the argv from an array literal the check does not read through a helper"
+    },
+    {
+      "file": "orchestrator/src/review/review-pins.ts",
+      "function": "requireChangeIdentity",
+      "shape": "callback wrapper",
+      "ordinal": 1,
+      "line": 70,
+      "reason": "an arrow forwards its own args to the git runner"
+    },
+    {
+      "file": "orchestrator/src/review/review-pins.ts",
+      "function": "requireChangeIdentity",
+      "shape": "callback wrapper",
+      "ordinal": 2,
+      "line": 75,
+      "reason": "an arrow forwards its own args to the git runner"
+    },
+    {
+      "file": "orchestrator/src/review/review-pins.ts",
+      "function": "mapGitDiffSections",
+      "shape": "callback wrapper",
+      "ordinal": 1,
+      "line": 128,
+      "reason": "an arrow forwards its own diffArgs to the git runner"
+    },
+    {
+      "file": "orchestrator/src/review/review-pins.ts",
+      "function": "reviewGit",
+      "shape": "callback wrapper",
+      "ordinal": 1,
+      "line": 170,
+      "reason": "a callback forwards its own args to the git runner"
+    },
+    {
+      "file": "orchestrator/src/review/review-target.ts",
+      "function": "spawnGitProbe",
+      "shape": "anonymous runner",
+      "ordinal": 1,
+      "line": 60,
+      "reason": "the ['git', '-C', cwd, ...args] array sits in an unnamed callback, so its callers cannot be found"
+    },
+    {
+      "file": "shared/test-git-repository.ts",
+      "function": "git",
+      "shape": "rest-parameter runner",
+      "ordinal": 1,
+      "line": 10,
+      "reason": "git(cwd, env, ...args) takes the subcommand as positional strings"
+    }
+  ]
+}

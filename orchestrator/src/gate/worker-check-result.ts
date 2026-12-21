@@ -2,7 +2,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
-import { UNCHECKED_EXIT_CODE } from '../../../shared/check-execution.ts'
+import { checkProof } from '../../../shared/check-execution.ts'
 import {
   decideWorkerCheckVerdict,
   type WorkerCheckCandidate,
@@ -44,12 +44,13 @@ function latestFinishedWorkerCheckExecution(
 
 function failingLegs(database: Database, executionRecordId: string): string[] {
   return database
-    .query<{ check_name: string }, [string, number]>(
-      `SELECT check_name FROM check_execution
-       WHERE gate_execution_record_id=? AND exit_code NOT IN (0,?)
+    .query<{ check_name: string; exit_code: number }, [string]>(
+      `SELECT check_name, exit_code FROM check_execution
+       WHERE gate_execution_record_id=? AND exit_code IS NOT NULL
        ORDER BY rowid`,
     )
-    .all(executionRecordId, UNCHECKED_EXIT_CODE)
+    .all(executionRecordId)
+    .filter((row) => checkProof(row.exit_code).kind === 'refuted')
     .map((row) => row.check_name)
 }
 

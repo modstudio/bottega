@@ -224,6 +224,27 @@
     },
     "orchestrator/src/machine-sleep/machine-sleep-command.ts#machineSleepEvaluation": {
       "test": "orchestrator/src/machine-sleep/machine-sleep-command.test.ts: dry run refuses before gathering facts when the provider key is absent"
+    },
+    "orchestrator/src/release/release-migration-preparation.ts#migrationSetUnreadableRefusal": {
+      "test": "orchestrator/src/release/release-rung-runner.test.ts: candidate-only Postgres migration refuses before migration or deploy"
+    },
+    "orchestrator/src/database/database-commands.ts#assertInFlightMigrationAllowed": {
+      "test": "orchestrator/src/database/database-commands.test.ts: migrate refuses a non-additive pending range under live runs unless explicitly forced"
+    },
+    "orchestrator/src/record/record-auth-command.ts#existingAccountSignUpRefusal": {
+      "test": "orchestrator/src/record/record-auth-command.test.ts: sign-up directs an existing account fact to sign in"
+    },
+    "orchestrator/src/release/release-required.ts#releaseRungUnprovedRefusal": {
+      "test": "orchestrator/src/release/release-required-lineage.test.ts: lineage check, release run, and override clear a coded machine update rung refusal"
+    },
+    "hub/src/hosted-push-conflict.ts#rejected": {
+      "test": "hub/src/hosted-push-changes.test.ts: a stale guarded item aborts every write in its batch"
+    },
+    "orchestrator/src/transport/transport.ts#missingAcpExecutableGap": {
+      "test": "orchestrator/src/transport/transport-acp.test.ts: machine setup clears the ACP executable gap only for an installable agent harness"
+    },
+    "orchestrator/src/pull-request/task-cursor-admission.ts#decidePullRequestTaskCursorAdmission": {
+      "test": "orchestrator/src/pull-request/task-cursor-admission.test.ts: admits pull-request verbs only at a step that declares their action"
     }
   }
 }

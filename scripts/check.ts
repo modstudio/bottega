@@ -10,6 +10,7 @@ import { changeViewPlan } from '../shared/change-view.ts'
 import {
   CHECK_EXECUTION_FILE_ENV,
   type CheckExecutionRecord,
+  checkProof,
   formatCheckLegBodyLine,
   formatFailingLegTailHeading,
   GATE_FAILURES_MARKER,
@@ -156,7 +157,8 @@ function collectChild(child: Bun.Subprocess, exitCode: number) {
     exitCode,
     ...(remaining === undefined ? {} : { remaining }),
   }
-  if (exitCode === UNCHECKED_EXIT_CODE && measurement.check) deferredExecutions.set(child, record)
+  if (checkProof(exitCode).kind === 'unproven' && measurement.check)
+    deferredExecutions.set(child, record)
   else appendExecution(record)
   activeChildren.delete(child)
 }
@@ -371,9 +373,8 @@ async function recordGateStep(check: StaticCheck): Promise<GateStepResult> {
     category: check.category,
     reportPath: check.reportPath,
   })
-  const reason =
-    result.exitCode === UNCHECKED_EXIT_CODE ? uncheckedReasonFromLines(result.detail) : undefined
-  if (reason) {
+  const reason = uncheckedReasonFromLines(result.detail)
+  if (reason && checkProof(result.exitCode, reason).kind === 'unproven') {
     uncheckedChecks.push({ check: check.name, reason })
     return { name: check.name, exitCode: 0, detail: [], omittedDetailLines: 0 }
   }
@@ -663,11 +664,12 @@ if ((await installDependencies()) !== 0) process.exit(1)
 const dependencyAuditResult = await inherit(['bun', DEPENDENCY_AUDIT_SCRIPT], root, {
   check: 'dependency audit',
 })
-if (dependencyAuditResult.exitCode === UNCHECKED_EXIT_CODE) {
+const dependencyAuditProof = checkProof(dependencyAuditResult.exitCode)
+if (dependencyAuditProof.kind === 'unproven') {
   const reason = uncheckedReasonFromLines(dependencyAuditResult.detail)
   if (!reason) process.exit(1)
   uncheckedChecks.push({ check: 'dependency audit', reason })
-} else if (dependencyAuditResult.exitCode !== 0) process.exit(1)
+} else if (dependencyAuditProof.kind === 'refuted') process.exit(1)
 
 const selected = new Set(selectedCheckLegs(checkArguments))
 let workerQualityBase: string | undefined

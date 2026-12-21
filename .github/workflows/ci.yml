@@ -395,4 +395,5 @@ jobs:
       - name: Require every CI job
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))' <<<"$RESULTS"
+          ALLOW_SKIP: '{"checkout-cli-confinement":"runs on pull_request events only; the merge queue skips it"}'
+        run: jq -e --argjson allow "$ALLOW_SKIP" 'all(to_entries[]; .value.result == "success" or (.value.result == "skipped" and (($allow[.key] // "") | length > 0)))' <<<"$RESULTS"

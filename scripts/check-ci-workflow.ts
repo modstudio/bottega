@@ -16,8 +16,10 @@ const playwrightTrustWorkspaceCommand =
   'git config --system --add safe.directory "$GITHUB_WORKSPACE"'
 const releaseSmokeCommand = 'bun scripts/smoke-release.ts'
 const migrationCommand = `./bin/${PLATFORM_SLUG} machine migrate`
-const aggregateAcceptance =
-  'jq -e \'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))\' <<<"$RESULTS"'
+export const aggregateAllowSkip =
+  'ALLOW_SKIP: \'{"checkout-cli-confinement":"runs on pull_request events only; the merge queue skips it"}\''
+export const aggregateAcceptance =
+  'jq -e --argjson allow "$ALLOW_SKIP" \'all(to_entries[]; .value.result == "success" or (.value.result == "skipped" and (($allow[.key] // "") | length > 0)))\' <<<"$RESULTS"'
 const installProofCommand = 'bun run release:install-proof -- "v$(jq -r .version package.json)"'
 const checkoutCliConfinementCommands = [
   'bun run --cwd orchestrator check:checkout-cli-confinement',
@@ -337,9 +339,13 @@ export function checkCiWorkflow(source: string): void {
       )
     }
   }
-  if (!workflowRunCommands(workflowJob(source, 'ci')).includes(aggregateAcceptance)) {
+  const aggregate = workflowJob(source, 'ci')
+  if (
+    !workflowRunCommands(aggregate).includes(aggregateAcceptance) ||
+    !aggregate.includes(aggregateAllowSkip)
+  ) {
     throw new Error(
-      `ci aggregate must accept only success, or a skipped checkout-cli-confinement job: ${aggregateAcceptance}`,
+      `ci aggregate must accept only success, or a skipped job named with a reason in ALLOW_SKIP: ${aggregateAllowSkip} then ${aggregateAcceptance}`,
     )
   }
   checkPlaywrightJobs(source, actual)
