@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { unknownBottegaCommandWords } from '../orchestrator/src/doc/doc-command-mentions.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { PLATFORM_COMMAND_WORDS } from '../shared/command-spellings.ts'
+import { accountRemedyReachFinding } from './check-refusal-remedy.ts'
 
 const startedAt = performance.now()
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
@@ -107,6 +108,8 @@ function check(): boolean {
               (finding) => `${path}:${index + 1}: ${finding}`,
             ),
           )
+          const reach = accountRemedyReachFinding(line)
+          if (reach) lineFindings.push(`${path}:${index + 1}: ${reach}`)
           return lineFindings
         }),
     )

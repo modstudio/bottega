@@ -72,7 +72,9 @@ test('an absent named Claude token refuses instead of falling back to login', as
       async () => ({ state: 'absent' }),
       { tokenSetting: 'personal' },
     ),
-  ).rejects.toThrow(`${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`)
+  ).rejects.toThrow(
+    `${PLATFORM_SLUG} config set claude-code/personal/token --account --reach all --type token`,
+  )
 })
 
 test('an unreadable Claude OAuth token refuses with its resolution remedy', async () => {

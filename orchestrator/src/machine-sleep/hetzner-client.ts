@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { boundedFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { accountValueSetArgv } from '../../../shared/credential-resolution.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   type OptionalConfigResolution,
@@ -162,7 +163,7 @@ export async function createHetznerClient(
           'credential hetzner/token does not resolve on this machine',
           {
             kind: 'command',
-            argv: [PLATFORM_SLUG, 'config', 'set', 'hetzner/token', '--account'],
+            argv: accountValueSetArgv('hetzner/token'),
           },
         ),
       ),

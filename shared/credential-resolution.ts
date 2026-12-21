@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from './brand.ts'
 import { replacementConfigPath } from './config-path-replacements.ts'
-import { configResolutionOrder, type ResolutionScope } from './config-store.ts'
+import { configResolutionOrder, parseConfigPath, type ResolutionScope } from './config-store.ts'
 import {
   type CredentialEnvironment,
   type CredentialIdentity,
@@ -77,20 +77,30 @@ type CredentialSetTarget = {
   spaceName?: string
 }
 
+/** The one spelling of a remedy that stores an account value: reach all, and the type its path names. */
+export function accountValueSetArgv(path: string): string[] {
+  const type = parseConfigPath(path).at(-1)!
+  return [PLATFORM_SLUG, 'config', 'set', path, '--account', '--reach', 'all', '--type', type]
+}
+
+export function accountValueSetCommand(path: string): string {
+  return accountValueSetArgv(path).join(' ')
+}
+
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
 function credentialSetRemedy(target: CredentialSetTarget): string {
   const name = replacementConfigPath(
     credentialIdentityPath(target.provider, target.name, target.type),
   )
-  const bindOption = target.account
-    ? ' --account'
-    : target.projectName
-      ? ` --project ${target.projectName}`
-      : ` --space ${target.spaceName}`
   const payerOption = target.payer === 'shared' ? ' --shared' : ''
   const modeOption = target.mode === 'default' ? '' : ` --mode ${target.mode}`
   const environmentOption = target.environment === 'local' ? '' : ` --env ${target.environment}`
-  return `${PLATFORM_SLUG} config set ${name}${bindOption}${payerOption}${modeOption}${environmentOption}`
+  const options = `${payerOption}${modeOption}${environmentOption}`
+  if (target.account) return `${accountValueSetCommand(name)}${options}`
+  const bindOption = target.projectName
+    ? ` --project ${target.projectName}`
+    : ` --space ${target.spaceName}`
+  return `${PLATFORM_SLUG} config set ${name}${bindOption}${options}`
 }
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */

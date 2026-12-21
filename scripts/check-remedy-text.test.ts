@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { accountRemedyReachFinding } from './check-refusal-remedy.ts'
 import {
   plainRecordPullCitationFindings,
   remedyCommandCitationFindings,
@@ -29,7 +30,7 @@ test('classifies command citations against the complete registered path', () => 
 test('refuses a registered compatibility shim when cited as a remedy', () => {
   expect(
     remedyCommandCitationFindings(
-      'run \`${PLATFORM_SLUG} credential resolve anthropic/oauth-token --project platform\`',
+      'run `${PLATFORM_SLUG} credential resolve anthropic/oauth-token --project platform`',
       [...known, 'credential', 'credential resolve'],
     ),
   ).toEqual([`${PLATFORM_SLUG} credential resolve`])
@@ -62,4 +63,16 @@ test('refuses plain record pull and allows targeted pulls and doc comments', () 
   ).toEqual([])
   expect(plainRecordPullCitationFindings(`// run ${placeholder} record pull`)).toEqual([])
   expect(plainRecordPullCitationFindings(` * run ${PLATFORM_SLUG} record pull`)).toEqual([])
+})
+
+test('refuses an account config set line without a reach and accepts one with it', () => {
+  expect(
+    accountRemedyReachFinding(`store it with ${PLATFORM_SLUG} config set github/token --account`),
+  ).toContain('add `--reach all`')
+  expect(
+    accountRemedyReachFinding(
+      `store it with ${PLATFORM_SLUG} config set github/token --account --reach all`,
+    ),
+  ).toBeNull()
+  expect(accountRemedyReachFinding(`${PLATFORM_SLUG} config set a --space s --shared`)).toBeNull()
 })

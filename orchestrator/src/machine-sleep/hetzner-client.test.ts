@@ -234,7 +234,7 @@ test('setting the account token clears the missing-token refusal', async () => {
   await expect(
     createHetznerClient({ resolveCredential: async () => ({ state: 'absent' }) }),
   ).rejects.toThrow(
-    `credential hetzner/token does not resolve on this machine\nrefusal: hetzner.token-missing\ncleared by: ${PLATFORM_SLUG} config set hetzner/token --account`,
+    `credential hetzner/token does not resolve on this machine\nrefusal: hetzner.token-missing\ncleared by: ${PLATFORM_SLUG} config set hetzner/token --account --reach all --type token`,
   )
   expect(called).toBe(false)
   await createHetznerClient({ resolveCredential: resolveToken })
