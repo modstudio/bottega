@@ -21,6 +21,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-trail.ts',
     './workflow-definition.ts',
     './workflow-step-sequences.ts',
+    './workflow-template.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-reference.ts', [
     './step-catalogue.ts',

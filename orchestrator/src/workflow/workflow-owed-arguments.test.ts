@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   owedStepArguments,
   owedWorkflowArguments,
-  releasedRebindArguments,
+  releasedArguments,
 } from './workflow-owed-arguments.ts'
 
 const definition = {
@@ -22,33 +22,46 @@ const rebound = (name: string, newValue: string) => ({
 
 describe('owed workflow arguments', () => {
   test('a rebind argument emptied by a release is released until it is bound again', () => {
-    expect(releasedRebindArguments([rebound('worktree', '')])).toEqual(['worktree'])
-    expect(releasedRebindArguments([rebound('worktree', ''), rebound('worktree', '/new')])).toEqual(
-      [],
-    )
-    expect(releasedRebindArguments([])).toEqual([])
+    expect(releasedArguments([rebound('worktree', '')])).toEqual(['worktree'])
+    expect(releasedArguments([rebound('worktree', ''), rebound('worktree', '/new')])).toEqual([])
+    expect(releasedArguments([])).toEqual([])
   })
 
-  test('a released rebind argument is dropped when no remaining step names it', () => {
+  test('a released argument is dropped when no remaining step names it', () => {
     const missing = [{ name: 'worktree' }, { name: 'branch' }]
-    expect(owedWorkflowArguments(definition, missing, ['worktree'], ['Run {{branch}}'])).toEqual([
+    expect(owedWorkflowArguments(missing, ['worktree'], new Set(['branch']))).toEqual([
       { name: 'branch' },
     ])
   })
 
   test('a remaining step that names the argument keeps it owed', () => {
     const missing = [{ name: 'worktree' }]
-    expect(owedWorkflowArguments(definition, missing, ['worktree'], ['cd {{worktree}}'])).toEqual(
-      missing,
-    )
+    expect(owedWorkflowArguments(missing, ['worktree'], new Set(['worktree']))).toEqual(missing)
   })
 
   test('an argument no release cleared stays owed', () => {
     const missing = [{ name: 'worktree' }, { name: 'branch' }]
-    expect(owedWorkflowArguments(definition, missing, [], [])).toEqual(missing)
-    expect(owedWorkflowArguments(definition, [{ name: 'branch' }], ['branch'], [])).toEqual([
-      { name: 'branch' },
-    ])
+    expect(owedWorkflowArguments(missing, [], new Set())).toEqual(missing)
+  })
+
+  test('a released argument the definition does not flag rebind is still released', () => {
+    const plain = {
+      ...definition,
+      arguments: [{ name: 'worktree', required: true, description: '' }],
+    }
+    const steps = [{ slug: 'a', body: 'A', floor: [] }] as never
+    const modes = [{ mode: { slug: 'm', steps: [] }, steps: [{ slug: 'a' }] }] as never
+    const owed = (released: string[]) =>
+      owedStepArguments({
+        definition: { ...plain, title: '', description: '', modes: [] } as never,
+        catalogueSteps: steps,
+        modes,
+        stepSlug: 'a',
+        args: {},
+        released,
+      }).map(({ name }) => name)
+    expect(owed(['worktree'])).toEqual([])
+    expect(owed([])).toEqual(['worktree'])
   })
 
   test('owed steps count text from the named step onward, floor and status included', () => {

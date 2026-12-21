@@ -25,7 +25,7 @@ import {
   stepPass,
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
-import { releasedRebindArguments } from './workflow-owed-arguments.ts'
+import { releasedArguments } from './workflow-owed-arguments.ts'
 import { cursorAutonomyLines, renderWorkflowStep, withSelfRuling } from './workflow-render.ts'
 import type { WorkflowSelfRulingInput } from './workflow-self-ruling-mutation.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
@@ -204,7 +204,7 @@ export async function renderWorkflowAdvanceResult(input: {
         },
         cursorAutonomy(row, live),
         composition.cursorBinding,
-        releasedRebindArguments(closed),
+        releasedArguments(closed),
       ),
       row.record_id,
       d,
