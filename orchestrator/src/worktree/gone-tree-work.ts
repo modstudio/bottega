@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { ORCH_RUN_MARKER } from './worktree-attribution.ts'
 
@@ -40,13 +41,16 @@ export function observeGoneTreeWork(input: {
     if (startBoundedSync(['git', 'read-tree', tip], { budget, cwd, env: env }).exitCode !== 0)
       return { kind: 'unreadable', what: `commit ${tip} in ${input.repoRoot}` }
     const workEnv = { ...env, GIT_WORK_TREE: input.treePath }
-    const changed = startBoundedSync(['git', 'diff', '--name-only', '--no-renames', '-z'], {
-      budget,
-      cwd,
-      env: workEnv,
-    })
+    const changed = startBoundedSync(
+      ['git', 'diff', ...nulPathListArgs(['--name-only', '--no-renames'])],
+      {
+        budget,
+        cwd,
+        env: workEnv,
+      },
+    )
     const untracked = startBoundedSync(
-      ['git', 'ls-files', '--others', '--exclude-standard', '-z'],
+      ['git', 'status', '--porcelain', '-z', '--untracked-files=all'],
       {
         budget,
         cwd,
@@ -56,9 +60,12 @@ export function observeGoneTreeWork(input: {
     if (changed.exitCode !== 0 || untracked.exitCode !== 0)
       return { kind: 'unreadable', what: `the files in ${input.treePath}` }
     const paths = new Set(
-      [...changed.stdout.split('\0'), ...untracked.stdout.split('\0')].filter(
-        (path) => path !== '' && path !== ORCH_RUN_MARKER,
-      ),
+      [
+        ...splitNulPaths(changed.stdout),
+        ...splitNulPaths(untracked.stdout)
+          .filter((entry) => entry.startsWith('?? '))
+          .map((entry) => entry.slice(3)),
+      ].filter((path) => path !== ORCH_RUN_MARKER),
     )
     const files = paths.size
     return files === 0 ? { kind: 'none' } : { kind: 'uncommitted', files }
