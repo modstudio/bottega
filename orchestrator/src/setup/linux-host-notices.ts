@@ -15,7 +15,8 @@ export type HostPrerequisiteFacts = {
   /** True when a registered project's recipe sets relativePaths; null when no recipe was read. */
   relativePathsRequired: boolean | null
   ghPath: string | null
-  ghVersion: string | null
+  /** Whether `gh pr checks --help` lists the `bucket` field `pr merge` reads; null when unreadable. */
+  ghPrChecksBucket: boolean | null
   gitIdentity: { name: boolean; email: boolean } | null
   gitleaksPath: string | null
   plistutilPath: string | null
@@ -35,8 +36,6 @@ export type LinuxHostFacts = {
 }
 
 const GIT_RELATIVE_PATHS_MINIMUM = '2.48.0'
-/** Ubuntu's gh lacks `gh pr checks --json`, which `pr merge` reads (bottega#3348). */
-const GH_MINIMUM = '2.50.0'
 export const GIT_CORE_PPA_REMEDY =
   'sudo add-apt-repository -y ppa:git-core/ppa && sudo apt-get update && sudo apt-get install -y git'
 export const GH_APT_REMEDY =
@@ -75,12 +74,12 @@ const HOST_PREREQUISITE_ROWS: readonly PrerequisiteRow[] = [
       : null,
   (facts) => {
     if (facts.ghPath === null) return null
-    if (facts.ghVersion === null)
-      return { message: 'gh version could not be read', fix: null, blocking: false }
-    return versionAtLeast(facts.ghVersion, GH_MINIMUM)
+    if (facts.ghPrChecksBucket === null)
+      return { message: 'gh pr merge support could not be read', fix: null, blocking: false }
+    return facts.ghPrChecksBucket
       ? null
       : {
-          message: `gh ${facts.ghVersion} is older than ${GH_MINIMUM}, which pr merge needs`,
+          message: 'gh is too old for pr merge: gh pr checks has no bucket field',
           fix: GH_APT_REMEDY,
           blocking: false,
         }
@@ -146,7 +145,16 @@ function systemdLingerMessage(schedules: ScheduleSetupFact[]): string {
 }
 
 export function linuxHostNotices(facts: LinuxHostFacts): SetupNotice[] {
-  if (facts.installationKind !== 'distribution' || facts.platform !== 'linux') return []
+  if (facts.platform !== 'linux') return []
+  const notices = facts.installationKind === 'distribution' ? scheduleNotices(facts) : []
+  for (const row of HOST_PREREQUISITE_ROWS) {
+    const notice = facts.prerequisites ? row(facts.prerequisites) : null
+    if (notice) notices.push(notice)
+  }
+  return notices
+}
+
+function scheduleNotices(facts: LinuxHostFacts): SetupNotice[] {
   const required = schedulesRequired(facts)
   const fix = required
     ? wslSystemdRemedy({
@@ -163,10 +171,6 @@ export function linuxHostNotices(facts: LinuxHostFacts): SetupNotice[] {
       fix: `loginctl enable-linger ${facts.scheduleUser ?? '<user>'}`,
       blocking: false,
     })
-  }
-  for (const row of HOST_PREREQUISITE_ROWS) {
-    const notice = facts.prerequisites ? row(facts.prerequisites) : null
-    if (notice) notices.push(notice)
   }
   return notices
 }

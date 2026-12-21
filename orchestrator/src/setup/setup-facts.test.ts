@@ -193,7 +193,7 @@ test('gathers prerequisite facts only on a Linux distribution install', () => {
     gitVersion: '2.56.1',
     relativePathsRequired: null,
     ghPath: null,
-    ghVersion: null,
+    ghPrChecksBucket: null,
     gitIdentity: null,
     gitleaksPath: null,
     plistutilPath: null,

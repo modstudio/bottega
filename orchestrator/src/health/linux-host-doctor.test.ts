@@ -122,7 +122,7 @@ test('prints a prerequisite gap with its fix and does not fail doctor', () => {
       gitVersion: '2.56.1',
       relativePathsRequired: false,
       ghPath: '/usr/bin/gh',
-      ghVersion: '2.106.1',
+      ghPrChecksBucket: true,
       gitIdentity: { name: true, email: true },
       gitleaksPath: null,
       plistutilPath: '/usr/bin/plistutil',
@@ -133,4 +133,19 @@ test('prints a prerequisite gap with its fix and does not fail doctor', () => {
   expect(result.lines[1]).toContain('gitleaks is missing')
   expect(result.lines[1]).toContain('; run download gitleaks_')
   expect(result.failed).toBe(false)
+})
+
+test('passes the injected relativePaths need to the gather readers', () => {
+  let seen: boolean | null | undefined
+  linuxHostDoctorReport(
+    'linux',
+    'distribution',
+    'full',
+    (readers) => {
+      seen = readers?.relativePathsRequired?.()
+      return healthy
+    },
+    true,
+  )
+  expect(seen).toBe(true)
 })

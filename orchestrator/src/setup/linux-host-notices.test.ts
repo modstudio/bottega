@@ -17,7 +17,7 @@ const ready: HostPrerequisiteFacts = {
   gitVersion: '2.56.1',
   relativePathsRequired: true,
   ghPath: '/usr/bin/gh',
-  ghVersion: '2.106.1',
+  ghPrChecksBucket: true,
   gitIdentity: { name: true, email: true },
   gitleaksPath: '/home/op/.local/bin/gitleaks',
   plistutilPath: '/usr/bin/plistutil',
@@ -44,7 +44,7 @@ test('a fully prepared host raises no prerequisite notice', () => {
   expect(notices(null)).toEqual([])
 })
 
-test('prerequisite notices apply only to Linux distribution installs', () => {
+test('prerequisite notices apply only on Linux', () => {
   expect(linuxHostNotices({ ...host({ gitleaksPath: null }), platform: 'darwin' })).toEqual([])
 })
 
@@ -64,17 +64,24 @@ test('git older than 2.48 is a gap only where a recipe sets relativePaths', () =
   expect(notices({ gitVersion: null })).toEqual([])
 })
 
-test('a gh older than the pr merge minimum names the apt repository route', () => {
-  expect(notices({ ghVersion: '2.45.0' })).toEqual([
+test('a gh without the bucket field names the apt repository route', () => {
+  expect(notices({ ghPrChecksBucket: false })).toEqual([
     expect.objectContaining({ fix: GH_APT_REMEDY, blocking: false }),
   ])
-  expect(notices({ ghVersion: '2.50.0' })).toEqual([])
-  expect(notices({ ghPath: null, ghVersion: null })).toEqual([])
+  expect(notices({ ghPrChecksBucket: true })).toEqual([])
+  expect(notices({ ghPath: null, ghPrChecksBucket: null })).toEqual([])
 })
 
-test('an unreadable gh version says so without a failure', () => {
-  expect(notices({ ghVersion: null })).toEqual([
-    { message: 'gh version could not be read', fix: null, blocking: false },
+test('an unreadable gh capability says so without a failure', () => {
+  expect(notices({ ghPrChecksBucket: null })).toEqual([
+    { message: 'gh pr merge support could not be read', fix: null, blocking: false },
+  ])
+})
+
+test('a developer checkout on Linux gets the prerequisite rows but no schedule notices', () => {
+  const checkout = { ...host({ gitleaksPath: null }), installationKind: 'checkout' as const }
+  expect(linuxHostNotices({ ...checkout, scheduleLinger: false })).toEqual([
+    expect.objectContaining({ fix: GITLEAKS_REMEDY }),
   ])
 })
 

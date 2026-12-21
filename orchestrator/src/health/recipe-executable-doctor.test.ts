@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
-import { recipeExecutableDoctorLines, reportProjectLifecycles } from './recipe-executable-doctor.ts'
+import {
+  recipeExecutableDoctorLines,
+  relativePathsSet,
+  reportProjectLifecycles,
+} from './recipe-executable-doctor.ts'
 
 test('reports missing tools from every tracked recipe phase', () => {
   expect(
@@ -102,4 +106,16 @@ describe('project lifecycle recipe executable diagnosis', () => {
     expect(report.lines.filter((line) => line.includes('MISSING'))).toEqual([])
     expect(report.exitCodes).toEqual([])
   })
+})
+
+test('reports whether any registered tracked recipe sets relativePaths', () => {
+  const project = { name: 'p', path: '/p', settings: { worktree: { recipePath: 'p.jsonc' } } }
+  const load = (relativePaths: boolean) =>
+    (() => ({ ok: true, errors: [], recipe: { relativePaths } })) as unknown as Parameters<
+      typeof relativePathsSet
+    >[1]
+  expect(relativePathsSet([project], load(true))).toBe(true)
+  expect(relativePathsSet([project], load(false))).toBe(false)
+  expect(relativePathsSet([], load(true))).toBe(false)
+  expect(relativePathsSet([{ ...project, settings: {} }], load(true))).toBe(false)
 })

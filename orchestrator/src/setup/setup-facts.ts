@@ -300,6 +300,12 @@ function toolVersion(path: string | null): string | null {
   return run.exitCode === 0 ? (run.stdout.match(/(\d+\.\d+\.\d+)/)?.[1] ?? null) : null
 }
 
+function ghPrChecksBucket(ghPath: string | null): boolean | null {
+  if (ghPath === null) return null
+  const run = runCommand([ghPath, 'pr', 'checks', '--help'])
+  return run.exitCode === 0 ? `${run.stdout}\n${run.stderr}`.includes('bucket') : null
+}
+
 function gitConfigIsSet(gitPath: string, key: string): boolean | null {
   const run = runCommand([gitPath, 'config', key])
   if (run.exitCode === 0) return run.stdout.trim() !== ''
@@ -325,7 +331,7 @@ function gatherHostPrerequisiteFacts(relativePathsRequired: boolean | null): Hos
     gitVersion: toolVersion(gitPath),
     relativePathsRequired,
     ghPath,
-    ghVersion: toolVersion(ghPath),
+    ghPrChecksBucket: ghPrChecksBucket(ghPath),
     gitIdentity: gitPath
       ? (() => {
           const name = gitConfigIsSet(gitPath, 'user.name')
@@ -368,7 +374,7 @@ export function gatherLinuxHostFacts(readers: LinuxHostFactReaders = {}): LinuxH
       ? readOrUnknown(readers.scheduleUser ?? gatherScheduleUserFact, null)
       : null,
     prerequisites:
-      distribution && platform === 'linux'
+      platform === 'linux'
         ? readOrUnknown(
             readers.prerequisites ??
               (() =>
@@ -384,8 +390,9 @@ export function gatherLinuxHostFacts(readers: LinuxHostFactReaders = {}): LinuxH
 export async function gatherSetupFacts(
   registrationRunner?: SetupCommandRunner,
   dockerRequired = false,
+  relativePathsRequired: boolean | null = null,
 ): Promise<SetupFacts> {
-  const linuxHost = gatherLinuxHostFacts()
+  const linuxHost = gatherLinuxHostFacts({ relativePathsRequired: () => relativePathsRequired })
   const gitPath = which('git', { PATH: process.env.PATH })
   const ghPath = which('gh', { PATH: process.env.PATH })
   const nodePath = which('node', { PATH: process.env.PATH })

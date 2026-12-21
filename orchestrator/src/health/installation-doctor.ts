@@ -33,6 +33,7 @@ async function reportDatabaseStatus(log: DoctorReporter['log']): Promise<void> {
 export async function reportInstallationStatus(
   presentation: Pick<DoctorReporter, 'log' | 'exitCode'>,
   machineLevel: MachineLevel,
+  relativePathsRequired: boolean | null = null,
 ): Promise<void> {
   const { log, exitCode } = presentation
   await reportDatabaseStatus(log)
@@ -61,7 +62,13 @@ export async function reportInstallationStatus(
   )
   for (const line of launchAgents.lines) log(line)
   if (launchAgents.failed) exitCode(1)
-  const linuxHost = linuxHostDoctorReport(process.platform, installationKind, machineLevel)
+  const linuxHost = linuxHostDoctorReport(
+    process.platform,
+    installationKind,
+    machineLevel,
+    undefined,
+    relativePathsRequired,
+  )
   for (const line of linuxHost.lines) log(line)
   if (linuxHost.failed) exitCode(1)
   reportBrowserToolsDoctor(presentation)

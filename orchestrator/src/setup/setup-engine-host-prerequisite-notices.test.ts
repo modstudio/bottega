@@ -17,7 +17,7 @@ test('setup plan carries the shared host prerequisite rows on a Linux distributi
       gitVersion: '2.56.1',
       relativePathsRequired: false,
       ghPath: '/bin/gh',
-      ghVersion: '2.106.1',
+      ghPrChecksBucket: true,
       gitIdentity: { name: true, email: true },
       gitleaksPath: '/bin/gitleaks',
       plistutilPath: null,

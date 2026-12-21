@@ -77,7 +77,7 @@ import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { reportInstallationStatus } from './installation-doctor.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
-import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
+import { relativePathsSet, reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }
@@ -755,7 +755,7 @@ export async function doctorCommand(
   if (failingEvalSlugs.length) {
     log(`FAILING CANON EVALS: ${failingEvalSlugs.join(', ')}`)
   }
-  await reportInstallationStatus(presentation, machineLevel)
+  await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
   await reportRecordDoctor(presentation)
   const { harnessHealth } = await import('./health.ts')
   const costlyFailures = harnessHealth()
