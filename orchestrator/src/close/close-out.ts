@@ -594,8 +594,9 @@ function attemptCloseOutRun(
   const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
   if (gone.kind === 'result') return gone.result
   const archiveGone = gone.kind === 'archive'
+  const treeMissing = treeAbsent || archiveGone
   const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent: treeAbsent || archiveGone,
+    treeAbsent: treeMissing,
     treePath,
     repoRoot,
     conversationIds,
@@ -710,7 +711,7 @@ function attemptCloseOutRun(
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
               // A gone-pointer tree cannot be proved reconstructible; it is archived below.
-              treeAbsent: treeAbsent || archiveGone,
+              treeAbsent: treeMissing,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -722,8 +723,11 @@ function attemptCloseOutRun(
             const ownerHold = coordinatorLeaseHold(row.root_record_id, treePath, process.pid)
             if (ownerHold) return ownerHold
             terminateCloseOutProcesses(Boolean(options.dryRun), row.record_id)
-            const hold = orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
-              treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
+            const hold = orderedCloseOutHold(
+              orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
+                treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
+              ),
+              () => archiveGoneTree(goneTree, archiveGone),
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -735,8 +739,6 @@ function attemptCloseOutRun(
               treeAbsent,
             })
             if (!release.proceed) return release.result
-            const archiveHold = archiveGone ? archiveGoneTree(goneTree) : null
-            if (archiveHold) return archiveHold
             const branchSnapshot = retainedBranch ? branchTip(repoRoot, retainedBranch) : null
             const retainedRef = retainedRefForRun(branchSnapshot, row.root_record_id)
             const pinFailure = protectRetainedBranch({
@@ -765,7 +767,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              treeAbsent || archiveGone || readerArchiveMovedTree(scratch.archive),
+              treeMissing || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {

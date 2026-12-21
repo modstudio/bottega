@@ -56,7 +56,9 @@ function isGonePointerTree(tree: GonePointerTree): boolean {
     })
 }
 
-function heldResult(tree: GonePointerTree, detail: string): CloseOutResult {
+type HeldTree = { runId: string; worktree: string; outcome: 'held'; detail: string }
+
+function heldResult(tree: GonePointerTree, detail: string): HeldTree {
   return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail }
 }
 
@@ -97,7 +99,8 @@ export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePoi
 }
 
 /** The destructive step, run where a present tree is removed: archive it or hold with the path. */
-export function archiveGoneTree(tree: GonePointerTree): CloseOutResult | null {
+export function archiveGoneTree(tree: GonePointerTree, planned: boolean): HeldTree | null {
+  if (!planned) return null
   const archived = archiveDirectoryByPath({
     project: tree.project ?? 'unregistered',
     root: dirname(tree.treePath),
