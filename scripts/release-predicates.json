@@ -448,7 +448,7 @@
       "question": "is the path claimed by exactly one lifecycle run",
       "holders": ["claim-row"],
       "remedyVerb": null,
-      "status": "pending"
+      "status": "migrated"
     },
     {
       "id": "hook-tree-absent-claimed",

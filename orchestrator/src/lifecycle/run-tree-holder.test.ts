@@ -61,7 +61,7 @@ const FACTS: Record<RunTreeHolderFact['kind'], RunTreeHolderFact> = {
   'terminal-run-owner': { kind: 'terminal-run-owner', runId: 'run-2' },
   'cwd-inside': { kind: 'cwd-inside', path: '/tmp/tree/sub' },
   'multiple-claims': { kind: 'multiple-claims', claimants: ['session-a', 'session-b'] },
-  'pointer-gone': { kind: 'pointer-gone', work: 'uncommitted' },
+  'pointer-gone': { kind: 'pointer-gone', work: 'uncommitted', files: 2 },
   unreadable: { kind: 'unreadable', what: 'the run ledger' },
 }
 

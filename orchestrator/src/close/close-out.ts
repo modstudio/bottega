@@ -23,7 +23,6 @@ import {
   claimSettlement,
   isSharedReaderWorktreeClaim,
   type ResourceClaimState,
-  recordRetainedRefClaim,
   sandboxDirectoryRelease,
   settleClaims,
   settledStateForCloseOut,
@@ -44,7 +43,6 @@ import { branchTip, removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { releaseAbsentCloseOutResidue } from './absent-close-out-residue.ts'
 import {
-  absentTreeCloseOut,
   failedResourceRemovalResult,
   pointerMustClear,
   successfulReleaseResult,
@@ -82,6 +80,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
+import { absentTreeCloseOutArchivingGone } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -96,6 +95,7 @@ import {
   retainedBranchReason,
   retainedRefForRun,
 } from './retained-branch.ts'
+import { recordRetainedBranchClaims } from './retained-branch-claims.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
@@ -549,53 +549,36 @@ function attemptCloseOutRun(
   const turnHead = turnHeadForCloseOut(row, treePath)
   const readerBaseCommit =
     root?.carry_base_commit ?? row.carry_base_commit ?? effective.base_commit ?? ''
-  const recordRetainedBranch = (tip: string | null, retainedRef?: string | null) => {
-    if (!retainedBranch || !tip) return
-    writeTransaction(() => {
-      db()
-        .query('UPDATE run SET branch_kept=?, branch_kept_tip=? WHERE record_id=?')
-        .run(retainedBranch, tip, row.root_record_id)
-      if (row.record_id !== row.root_record_id && turnHead) {
-        db()
-          .query('UPDATE run SET branch_kept=?, branch_kept_tip=? WHERE record_id=?')
-          .run(turnHead.branch, turnHead.tip, row.record_id)
-        settleClaims(db(), {
-          rootRunId: row.root_record_id,
-          kind: 'branch',
-          state: 'retained',
-          settledAt: nowIso(),
-          ...closeOutSettlement(`branch retained at ${turnHead.tip}`, options.intent),
-          allocationKey: `refs/heads/${turnHead.branch}`,
-        })
-      }
-      settleClaims(db(), {
-        rootRunId: row.root_record_id,
-        kind: 'branch',
-        state: 'retained',
-        settledAt: nowIso(),
-        ...closeOutSettlement(`branch retained at ${tip}`, options.intent),
-        allocationKey: `refs/heads/${retainedBranch}`,
-      })
-      if (retainedRef)
-        recordRetainedRefClaim(db(), {
-          rootRunId: row.root_record_id,
-          runId: row.record_id,
-          projectId: root?.project_record_id ?? row.project_record_id,
-          ref: retainedRef,
-          tip,
-          claimedAt: nowIso(),
-        })
+  const recordRetainedBranch = (tip: string | null, retainedRef?: string | null) =>
+    recordRetainedBranchClaims({
+      tip,
+      retainedRef,
+      retainedBranch,
+      turnHead,
+      row,
+      projectRecordId: root?.project_record_id ?? row.project_record_id,
+      settlement: (detail) => closeOutSettlement(detail, options.intent),
     })
-  }
-  const absentTree = absentTreeCloseOut({
-    runId: row.root_record_id,
-    treePath,
-    repo: effective.repo,
-    cwd: effective.cwd,
-    retainedBranch,
-    dryRun: options.dryRun,
-    recordRetainedBranch,
-  })
+  const conversationIds = (
+    db().query(CONVERSATION_IDS_SQL).all(row.root_record_id, row.root_record_id) as RunIdRow[]
+  ).map((turn) => turn.record_id)
+  const absentTree = absentTreeCloseOutArchivingGone(
+    {
+      runId: row.root_record_id,
+      treePath,
+      repo: effective.repo,
+      cwd: effective.cwd,
+      retainedBranch,
+      dryRun: options.dryRun,
+      recordRetainedBranch,
+    },
+    {
+      branch: effective.branch,
+      baseCommit: effective.base_commit,
+      conversationIds,
+      sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
+    },
+  )
   if (absentTree.result) return absentTree.result
   const { absent: treeAbsent, repoRoot } = absentTree
   if (!repoRoot)
@@ -605,9 +588,6 @@ function attemptCloseOutRun(
       outcome: 'failed',
       detail: 'repository root not found',
     }
-  const conversationIds = (
-    db().query(CONVERSATION_IDS_SQL).all(row.root_record_id, row.root_record_id) as RunIdRow[]
-  ).map((turn) => turn.record_id)
   const ownershipResult = presentTreeOwnershipResult({
     treeAbsent,
     treePath,

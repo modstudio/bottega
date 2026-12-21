@@ -299,6 +299,8 @@ export const importBoundaries: ImportBoundary[] = [
       './close-out-preparation.ts',
       './close-out-report.ts',
       './close-out-change-tree.ts',
+      './gone-pointer-tree.ts',
+      './retained-branch-claims.ts',
       './close-out-options.ts',
       './close-out-tree-naming.ts',
       './path-inside.ts',

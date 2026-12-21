@@ -348,3 +348,34 @@ export function archiveStrayWorktreeDirectory(input: {
     return { ok: false, error: String((error as Error).message ?? error) }
   }
 }
+
+/** Archive a run's tree whose git pointer is gone, in the one archive format stray directories use. */
+export function archiveRunTreeDirectory(input: {
+  project: string
+  treePath: string
+  runsDirectory?: string
+  now?: Date
+}): { ok: true; destination: string } | { ok: false; error: string; archivePath: string } {
+  const archivePath = join(resolve(readerCloneArchiveDirectory(input.runsDirectory)), input.project)
+  try {
+    const result = archiveStrayWorktreeDirectory({
+      directory: {
+        project: input.project,
+        root: join(input.treePath, '..'),
+        path: input.treePath,
+        name: basename(input.treePath),
+        modifiedMs: 0,
+        ageMs: 0,
+        claimed: true,
+        established: true,
+        reason: null,
+        decision: 'archive',
+      },
+      runsDirectory: input.runsDirectory,
+      now: input.now,
+    })
+    return result.ok ? result : { ok: false, error: result.error, archivePath }
+  } catch (error) {
+    return { ok: false, error: String((error as Error).message ?? error), archivePath }
+  }
+}

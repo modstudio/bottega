@@ -15,7 +15,8 @@ export type RunTreeHolderFact =
   | { kind: 'terminal-run-owner'; runId: string }
   | { kind: 'cwd-inside'; path: string }
   | { kind: 'multiple-claims'; claimants: readonly string[] }
-  | { kind: 'pointer-gone'; work: 'none' | 'uncommitted' }
+  | { kind: 'pointer-gone'; work: 'none' }
+  | { kind: 'pointer-gone'; work: 'uncommitted'; files: number }
   | { kind: 'pointer-gone'; work: 'archive-unwritable'; archivePath: string }
   | { kind: 'unreadable'; what: string }
 
@@ -57,7 +58,9 @@ export function holderReason(fact: RunTreeHolderFact): string {
     case 'pointer-gone':
       return fact.work === 'archive-unwritable'
         ? `the tree pointer is gone and the archive path ${fact.archivePath} is not writable`
-        : `the tree pointer is gone with ${fact.work} work`
+        : fact.work === 'uncommitted'
+          ? `the tree pointer is gone and the tree holds ${fact.files} uncommitted file${fact.files === 1 ? '' : 's'}`
+          : 'the tree pointer is gone with no work to keep'
     case 'unreadable':
       return `could not observe ${fact.what}`
     default: {
