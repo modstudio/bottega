@@ -832,7 +832,6 @@ async function nextWorkflowStepImpl(
     text: workflowAdvanceResultText({
       takeoverNotice: takeover.notice,
       rendered,
-      floorNotices: close.floor.notices ?? [],
       taskLinkNotice,
       keptTextNotice,
       claimWarning,

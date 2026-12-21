@@ -127,7 +127,6 @@ function persistedAdvanceNoticesError(
 export function workflowAdvanceResultText(input: {
   takeoverNotice: string | null
   rendered: string
-  floorNotices: readonly string[]
   taskLinkNotice?: string | null
   keptTextNotice: string
   claimWarning: string | null
@@ -135,7 +134,6 @@ export function workflowAdvanceResultText(input: {
   return [
     input.takeoverNotice,
     input.rendered,
-    ...input.floorNotices,
     input.taskLinkNotice,
     input.keptTextNotice,
     input.claimWarning,

@@ -12,6 +12,7 @@ import {
   planningIdentity,
   projectId,
   setTrackerStates,
+  trackerTransitionFloors,
   unlinkedIdentity,
 } from './workflow-floor-evidence.fixture.ts'
 import { gatherRuling } from './workflow-floor-evidence.ts'
@@ -791,13 +792,16 @@ test('a fresh tracker task read verifies its own comment ids and refuses another
   ).toEqual({ ref: 'task:DEV-977#comment:4', exists: true })
 })
 
+const gatherTask = (d: ReturnType<typeof database>, artifact: string, id = identity) =>
+  gather(d, { artifacts: [artifact] }, {}, id, trackerTransitionFloors)
+
 test('a task artifact requires the fresh task key to match the cursor', async () => {
   const d = database()
-  expect((await gather(d, { artifacts: ['task:DEV-977'] })).artifacts?.[0]?.artifact).toEqual({
+  expect((await gatherTask(d, 'task:DEV-977')).artifacts?.[0]?.artifact).toEqual({
     ref: 'task:DEV-977',
     exists: true,
   })
-  expect(async () => await gather(d, { artifacts: ['task:DEV-1'] })).toThrow(
+  expect(async () => await gatherTask(d, 'task:DEV-1')).toThrow(
     "--artifact task:DEV-1 task is not this cursor's DEV-977",
   )
 })
@@ -812,13 +816,10 @@ test('an unlinked keyed cursor accepts only its own task label as task evidence'
 
 test('an unlinked keyed cursor accepts only its own task label as an artifact', async () => {
   const d = database()
-  expect(async () => await gather(d, { artifacts: ['task:DEV-1'] }, {}, unlinkedIdentity)).toThrow(
+  expect(async () => await gatherTask(d, 'task:DEV-1', unlinkedIdentity)).toThrow(
     "--artifact task:DEV-1 task is not this cursor's DEV-977",
   )
-  expect(
-    (await gather(d, { artifacts: ['task:DEV-977'] }, {}, unlinkedIdentity)).artifacts?.[0]
-      ?.artifact,
-  ).toEqual({
+  expect((await gatherTask(d, 'task:DEV-977', unlinkedIdentity)).artifacts?.[0]?.artifact).toEqual({
     ref: 'task:DEV-977',
     exists: true,
   })

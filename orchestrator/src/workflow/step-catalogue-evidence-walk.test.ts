@@ -309,6 +309,53 @@ describe('step evidence walk', () => {
   )
 })
 
+/** The `--artifact task:<KEY>` references in a step text that name no comment. */
+function bareTaskForms(body: string): string[] {
+  return [...body.matchAll(/--artifact (task:[^\s`]+)/g)]
+    .map(([, form]) => form!)
+    .filter((form) => !form.includes('#comment:'))
+}
+
+/** The bare task forms a step text offers on a close whose floors lack a tracker transition. */
+function bareTaskFormsOnNonTransitionFloor(body: string, floorKinds: readonly string[]): string[] {
+  return floorKinds.includes('tracker-transition') ? [] : bareTaskForms(body)
+}
+
+describe('a posted record is proved by the comment form', () => {
+  test('a step text naming a bare task form on a recorded-artifact floor is flagged', () => {
+    expect(
+      bareTaskFormsOnNonTransitionFloor('close with `--artifact task:DEV-1`', [
+        'recorded-artifact',
+      ]),
+    ).toEqual(['task:DEV-1'])
+    expect(
+      bareTaskFormsOnNonTransitionFloor('close with `--artifact task:DEV-1#comment:<id>`', [
+        'recorded-artifact',
+      ]),
+    ).toEqual([])
+    expect(
+      bareTaskFormsOnNonTransitionFloor('close with `--artifact task:DEV-1`', [
+        'tracker-transition',
+      ]),
+    ).toEqual([])
+  })
+
+  test('no walked step text offers a bare task form on a step whose floor lacks tracker-transition', () => {
+    const offending: string[] = []
+    for (const catalogued of tracked.steps) {
+      const resolved = resolveWorkflowStepTemplates(catalogued, resolveTemplate)
+      const step = { ...catalogued, ...resolved }
+      const outcomes = catalogued.outcomes?.length ? catalogued.outcomes : [undefined]
+      for (const outcome of outcomes) {
+        const kinds = decideCloseFloors(step, outcome).map(({ kind }) => kind)
+        for (const form of bareTaskFormsOnNonTransitionFloor(step.body, kinds))
+          offending.push(`${catalogued.slug}: ${form}`)
+      }
+    }
+    expect([...new Set(offending)]).toEqual([])
+  })
+})
+
 describe('the repairs each refuse the evidence they do not accept', () => {
   test('a done epic closes at start; an epic with an open descendant is refused', () => {
     const epic = samples['start:epic-done']!

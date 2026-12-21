@@ -11,7 +11,7 @@ needs:
 ---
 After the plan is approved, carry every entry from `facts.workflowText` into the plan, then create or update the task in this project's {{tracker.kind}} tracker through {{tracker.protocol}} with `{{tracker.actions.create}}` or `{{tracker.actions.update}}`. The task description carries only the outcome and verifiable acceptance criteria. Write the approved plan as one task document titled `{{key}} Plan` on `{{key}}` with `{{tracker.actions.document}}`: relevant current-state context, explicit boundaries, dependencies, the work breakdown, and the approved decisions that constrain implementation, written so a worker can pick it up cold. When the plan calls for child tasks, create them with `parent_key = {{key}}`. A step closed on a run contributed no text to `facts.workflowText`; read that run's result and carry its conclusion into the plan document. Preserve the key returned by the tracker rather than guessing it. Task creation does not acknowledge attachment references.
 
-Close this step with `--artifact task:{{key}}`.
+Post a task comment on `{{key}}` during this step naming what was written, with `{{tracker.actions.comment}}`, and close this step with `--artifact task:{{key}}#comment:<id>` for that comment, where `<id>` is the comment id printed or listed after posting.
 
 An update replaces a description the task already has; the hub tracker requires `--force` for it. First carry anything the old description holds beyond the outcome and acceptance criteria, such as a promoted note's text and its sightings, into the plan document.
 

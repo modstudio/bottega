@@ -10,6 +10,7 @@ import {
   identity,
   insertRun,
   projectId,
+  trackerTransitionFloors,
   unlinkedIdentity,
 } from './workflow-floor-evidence.fixture.ts'
 import { hubTaskReadFromJson } from './workflow-floor-task-read.ts'
@@ -130,14 +131,15 @@ test('tasks must change during the active step when their tracker reports an upd
     commentsVerifiable: true,
   })
 
+  const bareRefusal =
+    'proves only that the task exists, and this step needs a posted record; post a task comment during this step and pass --artifact task:DEV-977#comment:<id>'
   await expect(
     gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask('2026-08-01') }),
-  ).rejects.toThrow(
-    'task record time is 2026-08-01, before step activation 2026-09-01; write or change the task record during this step, then cite it',
-  )
+  ).rejects.toThrow(bareRefusal)
+  // The reproduction: the task was updated after the step began and no comment was written.
   await expect(
-    gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask('2026-08-01') }),
-  ).rejects.not.toThrow('--task')
+    gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask('2026-09-02') }),
+  ).rejects.toThrow(bareRefusal)
 
   await expect(
     gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask('2026-08-01') }, identity, [
@@ -166,31 +168,14 @@ test('tasks must change during the active step when their tracker reports an upd
     ]),
   ).rejects.not.toThrow('needs no write')
   await expect(
-    gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask('2026-09-02') }),
+    gather(
+      d,
+      { artifacts: ['task:DEV-977'] },
+      { readTask: readTask('2026-09-02') },
+      identity,
+      trackerTransitionFloors,
+    ),
   ).resolves.toBeDefined()
-
-  const untimed = await gather(d, { artifacts: ['task:DEV-977'] }, { readTask: readTask(null) })
-  expect(
-    decideFloorSatisfaction({
-      floors: [
-        {
-          kind: 'recorded-artifact',
-          deferrable: false,
-          expectedExitCode: 0,
-          expectedStatus: 'done',
-          requirePullRequest: false,
-          operatorRuling: false,
-        },
-      ],
-      evidence: untimed,
-      enforcement: 'floors',
-      finishing: false,
-      openObligations: [],
-    }),
-  ).toMatchObject({
-    action: 'refuse',
-    message: expect.stringContaining('task:<KEY>#comment:<id>'),
-  })
 })
 
 test('a fresh tracker task without its own update time is untimed', async () => {
@@ -208,7 +193,13 @@ test('a fresh tracker task without its own update time is untimed', async () => 
     tracker_comments_verifiable: true,
   })
 
-  const evidence = await gather(d, { artifacts: ['task:DEV-977'] }, { readTask: () => trackerRead })
+  const evidence = await gather(
+    d,
+    { artifacts: ['task:DEV-977'] },
+    { readTask: () => trackerRead },
+    identity,
+    trackerTransitionFloors,
+  )
   expect(evidence.artifacts?.[0]?.artifact).toEqual({
     ref: 'task:DEV-977',
     exists: true,
