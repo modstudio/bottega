@@ -108,6 +108,7 @@ describe('measureReleasePredicates', () => {
     )
     expect(result.cycles).toEqual([])
     expect(result.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['a>b', 'b>c'])
+    expect(result.selfRemedies).toEqual([{ verb: 'c', ids: ['self'] }])
   })
 })
 

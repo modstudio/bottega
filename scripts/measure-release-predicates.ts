@@ -47,9 +47,23 @@ export type ReleasePredicateMeasurement = {
   edges: VerbEdge[]
   /** Each cycle is its edges in walk order; the first verb is the one that sorts first. */
   cycles: VerbEdge[][]
+  /** Verbs whose refusal names the same verb as its remedy, with the predicate ids. */
+  selfRemedies: { verb: string; ids: string[] }[]
   /** Registered predicates with no single verb, so they carry no edge. */
   unattributed: string[]
   broken: string[]
+}
+
+function findSelfRemedies(
+  predicates: readonly ReleasePredicate[],
+): ReleasePredicateMeasurement['selfRemedies'] {
+  const byVerb = new Map<string, string[]>()
+  for (const { id, verb, remedyVerb } of predicates) {
+    if (verb && verb === remedyVerb) byVerb.set(verb, [...(byVerb.get(verb) ?? []), id])
+  }
+  return [...byVerb]
+    .map(([verb, ids]) => ({ verb, ids }))
+    .sort((a, b) => a.verb.localeCompare(b.verb))
 }
 
 function buildEdges(predicates: readonly ReleasePredicate[]): VerbEdge[] {
@@ -114,6 +128,7 @@ export function measureReleasePredicates(
     perHolder,
     edges,
     cycles: findCycles(edges),
+    selfRemedies: findSelfRemedies(predicates),
     unattributed: predicates
       .filter((predicate) => !predicate.verb)
       .map((predicate) => predicate.id),
@@ -151,6 +166,8 @@ function main() {
   console.log(`verb-to-remedy edges: ${result.edges.length}`)
   for (const edge of result.edges) console.log(`  ${edgeText(edge)}`)
   console.log(`not in graph (no single verb): ${result.unattributed.length}`)
+  for (const self of result.selfRemedies)
+    console.log(`self-remedies: ${self.verb} (${self.ids.join(', ')})`)
   console.log(`cycles: ${result.cycles.length}`)
   for (const cycle of result.cycles) {
     console.log(`  ${[...cycle.map((edge) => edge.from), cycle[0]?.from].join(' -> ')}`)
