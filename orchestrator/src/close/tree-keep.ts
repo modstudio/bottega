@@ -8,6 +8,7 @@ import { db, liveRuns, nowIso } from '../database/db.ts'
 import { hookTreeHoldDecision } from '../hook-tree/hook-tree.ts'
 import { landingTreeHoldDecision } from '../landing-tree/landing-tree.ts'
 import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
@@ -16,9 +17,9 @@ import {
   type CloseOutIntent,
   closeOutIntentAuthority,
   decideTreeKeep,
+  heldTreeText,
   type TreeKeepDecision,
   type TreeNamer,
-  treeNamersText,
 } from './tree-keep-decision.ts'
 
 function realTreePath(path: string): string | null {
@@ -31,7 +32,8 @@ function realTreePath(path: string): string | null {
   }
 }
 
-function treeKeepNamers(
+/** The open cursors and other live runs that name the tree at this path. */
+export function treeKeepNamers(
   path: string,
   conversationRootId: string,
   cursorWorktrees: OpenCursorWorktree[],
@@ -47,6 +49,7 @@ function treeKeepNamers(
       number: cursor.number,
       workflow: cursor.workflow,
       project: cursor.project,
+      reference: workflowCursorReference(cursor.number, cursor.project).cli,
     })
   }
   for (const run of liveRuns(database)) {
@@ -172,11 +175,13 @@ export function closeOutKeepTreeDecision(
       hold: {
         held: true,
         until: null,
-        reason:
-          `tree kept because ${treeNamersText(naming.namers)} names it` +
-          (intent === 'landed' && landedFact.failure
+        reason: heldTreeText(
+          naming.namers,
+          rootId,
+          intent === 'landed' && landedFact.failure
             ? ` and landing could not be established: ${landedFact.failure}`
-            : ''),
+            : '',
+        ),
       },
       naming,
     }

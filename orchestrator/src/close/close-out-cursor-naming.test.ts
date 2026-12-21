@@ -22,7 +22,8 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       try {
         const result = await closeOutRun(fixture.id, { intent })
         expect(result.outcome).toBe('held')
-        expect(result.detail).toContain(`open workflow cursor ${number} (ship-task, segnavia)`)
+        expect(result.detail).toContain(`ship-task workflow cursor ${number} names this tree`)
+        expect(result.detail).toContain(`workflow next --cursor ${number} --project segnavia`)
         expect(existsSync(fixture.tree)).toBe(true)
       } finally {
         rmSync(fixture.repo, { recursive: true, force: true })
@@ -104,7 +105,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       try {
         const result = await closeOutRun(fixture.id, { intent: 'landed' })
         expect(result).toMatchObject({ outcome: 'held' })
-        expect(result.detail).toContain(`open workflow cursor ${number} (ship-task, segnavia)`)
+        expect(result.detail).toContain(`ship-task workflow cursor ${number} names this tree`)
         expect(existsSync(fixture.tree)).toBe(true)
       } finally {
         rmSync(fixture.repo, { recursive: true, force: true })

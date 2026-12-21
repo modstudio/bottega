@@ -81,7 +81,7 @@ function keepingHolderDecision(fact: KeepingHolder, alsoTerminal: string): MayRe
   }
 }
 
-function runTreeHolderDecision(
+export function runTreeHolderDecision(
   holders: readonly RunTreeHolderFact[],
 ): MayReleaseDecision | undefined {
   const terminal = holders.find((fact) => fact.kind === 'terminal-run-owner')

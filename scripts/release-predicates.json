@@ -348,7 +348,7 @@
       "question": "does an open workflow cursor or a live run name this tree and does the close-out intent allow ignoring that",
       "holders": ["cursor", "live-run"],
       "remedyVerb": null,
-      "status": "pending"
+      "status": "migrated"
     },
     {
       "id": "close-out-landed-naming-fact",

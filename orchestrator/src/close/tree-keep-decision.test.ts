@@ -3,6 +3,7 @@ import {
   CLOSE_OUT_INTENTS,
   closeOutIntentAuthority,
   decideTreeKeep,
+  heldTreeText,
   type TreeNamer,
 } from './tree-keep-decision.ts'
 
@@ -11,6 +12,7 @@ const cursor: TreeNamer = {
   number: 1003,
   workflow: 'ship-task',
   project: 'segnavia',
+  reference: ' --cursor 1003 --project segnavia',
 }
 const liveRun: TreeNamer = { kind: 'live-run', recordId: 'run-record-id' }
 
@@ -50,5 +52,22 @@ describe('tree keep decision', () => {
       action: 'proceed-named',
       namers: [cursor],
     })
+  })
+})
+
+describe('held tree text', () => {
+  test('a cursor hold reports its reason then the cursor-clearing remedy, never a release verb', () => {
+    const text = heldTreeText([cursor], 'run-a')
+    expect(text).toContain(
+      'ship-task workflow cursor 1003 names this tree; run run-a owns this tree',
+    )
+    expect(text).toContain('workflow next --cursor 1003 --project segnavia')
+    expect(text).not.toContain('run close-out')
+  })
+
+  test('a live-run hold reports the run-clearing remedy and an extra fact follows the reason', () => {
+    const text = heldTreeText([liveRun], 'run-a', ' and landing could not be established: x')
+    expect(text).toContain('run run-record-id is live on this tree')
+    expect(text).toContain('and landing could not be established: x; wait for run run-record-id')
   })
 })

@@ -1,6 +1,9 @@
 // concern: tree keep decision
 /** Pure policy for trees named by open workflow cursors or live runs. */
 
+import { type MayReleaseDecision, runTreeHolderDecision } from '../lifecycle/may-release.ts'
+import { holdersForNamers, type RunTreeNamer } from '../lifecycle/run-tree-namers.ts'
+
 export const CLOSE_OUT_INTENTS = [
   'terminal',
   'sweep',
@@ -12,9 +15,8 @@ export const CLOSE_OUT_INTENTS = [
 
 export type CloseOutIntent = (typeof CLOSE_OUT_INTENTS)[number]
 
-export type TreeNamer =
-  | { kind: 'cursor'; number: number; workflow: string; project: string }
-  | { kind: 'live-run'; recordId: string }
+/** A cursor namer carries its cli handle, which the observing adapter spells. */
+export type TreeNamer = RunTreeNamer
 
 export type TreeKeepDecision =
   | { action: 'proceed' }
@@ -52,6 +54,33 @@ export function decideTreeKeep(input: {
   if (authority.namedTree === 'landed' && input.landed === true)
     return { action: 'proceed-named', namers: input.namers }
   return { action: 'hold', namers: input.namers }
+}
+
+/**
+ * The one answer to "does a cursor or live run keep this tree the terminal run owns": the
+ * release decision over the namers' holder facts, or undefined when nothing keeps it.
+ */
+export function namedTreeHolderDecision(
+  namers: readonly TreeNamer[],
+  terminalOwnerRunId: string,
+): MayReleaseDecision | undefined {
+  return runTreeHolderDecision(holdersForNamers(namers, terminalOwnerRunId))
+}
+
+/** What a hold reports: the keep's reason, any extra fact, then the holder's own clearing action. */
+export function heldTreeText(
+  namers: readonly TreeNamer[],
+  terminalOwnerRunId: string,
+  extra = '',
+): string {
+  const decision = namedTreeHolderDecision(namers, terminalOwnerRunId)
+  if (
+    decision === undefined ||
+    decision.kind === 'release' ||
+    decision.kind === 'archive-then-release'
+  )
+    return `tree kept because ${treeNamersText(namers)} names it${extra}`
+  return `${decision.reason}${extra}; ${decision.remedy}`
 }
 
 export function treeNamersText(namers: readonly TreeNamer[]): string {

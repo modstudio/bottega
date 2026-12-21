@@ -18,11 +18,14 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
+import { closeOutKeepTreeDecision } from '../close/tree-keep.ts'
 import { db } from '../database/db.ts'
 import { removeHookTree } from '../hook-tree/tree.ts'
 import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import {
   landingTreeCursorBindingWarning,
   landingTreeSeedRequest,
@@ -515,3 +518,75 @@ test.each(['landing-tree', 'hook-tree'])(
     ).toEqual({ state: 'absent' })
   },
 )
+
+// Note 3232: tree open and run close-out answered one tree differently and named each other.
+test('tree open hands back a terminal run tree an open cursor names and reports close-out reason', async () => {
+  const repository = gitRepository('landing-terminal-cursor')
+  const projectName = `landing-terminal-cursor-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const branch = 'DEV-2954-terminal-cursor'
+  const treePath = `${repository}-tree`
+  const run = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  try {
+    git(repository, 'branch', branch, 'HEAD')
+    git(repository, 'worktree', 'add', treePath, branch)
+    db()
+      .query('UPDATE run SET cwd=?,launch_cwd=?,branch=?,worktree=? WHERE record_id=?')
+      .run(repository, repository, branch, treePath, run)
+    const cursor = addOpenCursorWorktree(db(), { project: projectName, worktree: treePath })
+
+    const opened = await openLandingTree(run)
+    const closeOut = closeOutKeepTreeDecision(
+      run,
+      treePath,
+      'terminal',
+      await openCursorWorktrees(),
+    )
+
+    expect(opened.path).toBe(treePath)
+    expect(opened.branch).toBe(branch)
+    const reason = `cursor-names-tree: ship-task workflow cursor ${cursor} names this tree; run ${run} owns this tree`
+    expect(opened.warning).toContain(reason)
+    expect(closeOut.hold.held).toBeTrue()
+    expect(closeOut.hold.held && closeOut.hold.reason).toContain(reason)
+    expect(opened.warning).not.toContain('run close-out')
+    // The sequence of note 3232 ends: a second open answers the same, no verb names the other.
+    expect((await openLandingTree(run)).path).toBe(treePath)
+  } finally {
+    removeGitRepository(treePath)
+    removeGitRepository(repository)
+  }
+})
+
+test('tree open still refuses a terminal run tree no cursor or live run names', async () => {
+  const repository = gitRepository('landing-terminal-unnamed')
+  const projectName = `landing-terminal-unnamed-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const branch = 'DEV-2954-terminal-unnamed'
+  const treePath = `${repository}-tree`
+  const run = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  try {
+    git(repository, 'branch', branch, 'HEAD')
+    git(repository, 'worktree', 'add', treePath, branch)
+    db()
+      .query('UPDATE run SET cwd=?,launch_cwd=?,branch=?,worktree=? WHERE record_id=?')
+      .run(repository, repository, branch, treePath, run)
+
+    await expect(openLandingTree(run)).rejects.toThrow(`run bottega run close-out ${run}`)
+  } finally {
+    removeGitRepository(treePath)
+    removeGitRepository(repository)
+  }
+})
