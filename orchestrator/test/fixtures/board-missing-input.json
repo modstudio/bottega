@@ -1,0 +1,30 @@
+[
+  {
+    "name": "absent store is legitimately empty",
+    "input": "absent",
+    "observation": "empty",
+    "proof": "owed-nothing",
+    "roots": 0
+  },
+  {
+    "name": "unreadable store is unknown, never an empty board",
+    "input": "unreadable",
+    "observation": "unknown",
+    "proof": "unproven",
+    "roots": 0
+  },
+  {
+    "name": "present store without rows is empty",
+    "input": "present-empty",
+    "observation": "empty",
+    "proof": "proved",
+    "roots": 0
+  },
+  {
+    "name": "present store with a request shows requests",
+    "input": "present-nonempty",
+    "observation": "requests",
+    "proof": "proved",
+    "roots": 1
+  }
+]

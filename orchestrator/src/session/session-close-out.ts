@@ -1027,11 +1027,9 @@ export function formatSessionCloseOut(report: SessionCloseOutReport): string {
     lines.push(`warning: ${warning.item}: ${warning.detail}; cleanup: ${warning.cleanup}`)
   for (const error of report.errors)
     lines.push(`error: ${error.item}: ${error.detail}; retry: ${error.retry}`)
-  if (report.dryRun && report.mechanical.length > 0) {
+  if (report.dryRun) {
     lines.push(
-      report.verdict.clean
-        ? `owned items would be released by the ${report.mechanical.length} planned action(s); session would then be clean`
-        : `owned items would be released by the ${report.mechanical.length} planned action(s); ${report.verdict.residue} owned item(s) would remain`,
+      `dry run: would release ${report.mechanical.length} planned action(s); the result is not verified until the real close-out runs (${PLATFORM_SLUG} session close-out)`,
     )
   } else {
     lines.push(

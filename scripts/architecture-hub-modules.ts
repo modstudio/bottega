@@ -319,6 +319,7 @@ export const hubModuleSpecs = [
   },
   { file: 'hub/src/collect-watch-schedule.ts', allowed: [] },
   { file: 'hub/src/collect-slow-health.ts', allowed: ['./collect-cadence.ts'] },
+  { file: 'hub/src/collect-slow-stamp.ts', allowed: [] },
   { file: 'hub/src/setting-stamp.ts', allowed: ['./db.ts'] },
   { file: 'hub/src/write-hold.ts', allowed: [] },
   {

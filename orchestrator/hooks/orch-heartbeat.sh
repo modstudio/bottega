@@ -426,6 +426,16 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
     holds_observed=$(printf '%s' "$request_rows" | \
       python3 "$ROOT/hooks/heartbeat-decision.py" holds 2>/dev/null); holds_parse_rc=$?
   fi
+  # A store that exists but cannot be read is unknown, never a quiet board.
+  board_unknown=""
+  case "$requests_observed" in
+    UNKNOWN*)
+      board_unknown=${requests_observed#UNKNOWN}
+      board_unknown=${board_unknown#$'\t'}
+      board_unknown=${board_unknown%%$'\n'*}
+      requests_parse_rc=1
+      ;;
+  esac
 
   inbox_reason=""
   runs_reason=""
@@ -462,6 +472,9 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
       fi
       if [ "$completion_rc" -ne 0 ] && [ -n "$completion_reason" ]; then
         observation_reasons="${observation_reasons}${observation_reasons:+; }completion=$completion_reason"
+      fi
+      if [ -n "$board_unknown" ]; then
+        observation_reasons="${observation_reasons}${observation_reasons:+; }board: unknown ($board_unknown)"
       fi
       observation_reason_suffix=""
       if [ -n "$observation_reasons" ]; then

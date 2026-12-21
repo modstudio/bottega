@@ -133,7 +133,7 @@
       "file": "orchestrator/hooks/heartbeat-board-observation.py",
       "symbol": "observe_board_requests",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "a missing board store reads as a quiet board"
     },
     {
@@ -141,7 +141,7 @@
       "file": "orchestrator/src/session/session-close-out.ts",
       "symbol": "formatSessionCloseOut",
       "shape": "notice-not-refusal",
-      "status": "pending",
+      "status": "migrated",
       "note": "a dry run states the session would then be clean"
     },
     {
@@ -149,7 +149,7 @@
       "file": "hub/src/collect.ts",
       "symbol": "collectSlow",
       "shape": "vacuous-truth",
-      "status": "pending",
+      "status": "migrated",
       "note": "the freshness stamp is recorded although only one slow leg ran"
     },
     {

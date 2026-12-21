@@ -321,6 +321,9 @@ if __name__ == "__main__":
         print(decision.state_key)
     elif sys.argv[1:] and sys.argv[1] == "requests" and len(sys.argv) == 4:
         rows = json.load(sys.stdin)
+        if rows.get("observation") == "unknown":
+            print("UNKNOWN", rows.get("reason", ""), sep="\t")
+            raise SystemExit(0)
         requests = open_board_requests(
             rows["roots"],
             rows["replies"],
