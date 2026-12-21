@@ -269,6 +269,25 @@ describe('decideProjectAdd', () => {
     })
   })
 
+  test('refuses a name hosted in another space and absent from the requested one', () => {
+    const result = decideProjectAdd({
+      name: 'probe',
+      requestedStack: null,
+      stackWasRequested: false,
+      requestedSettings: {},
+      selectedSpace: 'beta',
+      hostedProjects: [hosted()],
+      memberships,
+    })
+    expect(result.decision.kind).toBe('refuse')
+    const reason = (result.decision as { reason: string }).reason
+    expect(reason).toContain('"probe"')
+    expect(reason).toContain('alpha')
+    expect(reason).toContain('beta')
+    expect(reason).toContain(`${PLATFORM_SLUG} project list --json`)
+    expect(reason).toContain("--name 'probe' --space 'alpha'")
+  })
+
   test('resolves a case-insensitive space id to its membership instead of the active space', () => {
     expect(
       decideProjectAdd({

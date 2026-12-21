@@ -210,6 +210,33 @@ function decideMint(
   }
 }
 
+/** A name hosted only in another space is a mismatch, not a new project to mint. */
+function hostedElsewhereRefusal(
+  input: {
+    name: string
+    hostedProjects: readonly AddHostedProject[]
+    memberships: readonly RecordSpaceMembership[]
+  },
+  requested: RecordSpaceMembership | undefined,
+): string | null {
+  if (!requested) return null
+  const hosting = input.hostedProjects.find(
+    (project) => project.name === input.name && project.spaceId !== requested.spaceId,
+  )
+  if (!hosting) return null
+  const hostingSpace = spaceLabel(hosting.spaceId, input.memberships, hosting.spaceName)
+  return renderRefusal(
+    refusal(
+      'project.add-name-hosted-elsewhere',
+      `project add refused: project ${JSON.stringify(input.name)} is hosted in record space ${hostingSpace}, not in the requested space ${requested.slug}; \`${PLATFORM_SLUG} project list --json\` shows what is registered locally`,
+      {
+        kind: 'edit',
+        text: `${PLATFORM_SLUG} project add <path> --name ${shellQuote(input.name)} --space ${shellQuote(hostingSpace)}, or choose a different --name`,
+      },
+    ),
+  )
+}
+
 export function decideProjectAdd(input: {
   name: string
   requestedStack: string | null
@@ -263,6 +290,8 @@ export function decideProjectAdd(input: {
     }
   }
   if (named.length === 0) {
+    const elsewhere = hostedElsewhereRefusal(input, selectedMembership ?? declaredMembership)
+    if (elsewhere) return { decision: { kind: 'refuse', reason: elsewhere } }
     return decideMint(input, selectedMembership, declaredMembership)
   }
 
