@@ -19,11 +19,15 @@ import {
 } from '../project/project-checkout-adoption.ts'
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { type Project, projectAmong, projectByName, projects } from '../project/projects.ts'
+import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import {
   readActiveSpaceAgentDeclarations,
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
-import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
+import {
+  resolvedProjectWorktreeLifecycle,
+  resolveWorktreeLifecycle,
+} from '../worktree/worktree-lifecycle.ts'
 import { browserToolsNotices, gatherBrowserToolsPlanFact } from './browser-tools.ts'
 import { gatherClaudeSigninPlanFact } from './claude-signin.ts'
 import { gatherProviderCredentialTrustFacts } from './provider-credential-trust.ts'
@@ -150,6 +154,23 @@ export function includeRegisteredMainStackDockerUse(
   }))
 }
 
+/** True when a registered project's tracked recipe sets relativePaths; the adapter supplies the loader. */
+export function registeredRecipesSetRelativePaths(
+  registered: readonly Pick<Project, 'path' | 'settings'>[],
+  load: typeof loadTrackedRecipe = loadTrackedRecipe,
+): boolean {
+  return registered.some((project) => {
+    const resolution = resolvedProjectWorktreeLifecycle(
+      project.settings.worktree,
+      project.path,
+      existsSync,
+    )
+    if (resolution.form !== 'tracked-recipe') return false
+    const loaded = load(project.path, resolution.recipePath)
+    return loaded.ok && loaded.recipe?.relativePaths === true
+  })
+}
+
 async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   const [repositories, state] = await Promise.all([
     gatherRepositoryFactsReport(folders),
@@ -162,6 +183,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   const machine = await gatherSetupFacts(
     undefined,
     repositories.repositories.some(({ runsThroughDocker }) => runsThroughDocker),
+    registeredRecipesSetRelativePaths(state.projects),
   )
   let hostedProjectNames: string[] = []
   let hostedCloneProjects: Awaited<

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LEGACY_ORCHESTRATOR_DATABASE } from '../../../shared/state-directory.ts'
+import { machine } from '../../test/fixtures/setup-engine.ts'
 import {
   addAgent,
   agentRowDeclarationWithEnablement,
@@ -12,9 +13,12 @@ import {
 } from '../agent/agent-registry.ts'
 import type { Project } from '../project/projects.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
+import { GIT_CORE_PPA_REMEDY } from './linux-host-notices.ts'
 import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { LocalAgentDeclaration } from './setup-agent-declarations.ts'
 import type { SetupPlan } from './setup-engine.ts'
+import { proposeSetup } from './setup-engine.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
 import { planSetupActions } from './setup-planner.ts'
@@ -23,6 +27,7 @@ import {
   addMcpConfigMigrations,
   createSetupService,
   includeRegisteredMainStackDockerUse,
+  registeredRecipesSetRelativePaths,
   setupService,
 } from './setup-service.ts'
 
@@ -364,4 +369,53 @@ test('the setup service owns the pending state-file dry run and does not open th
     diff: [pending],
   })
   expect(planCalls).toBe(0)
+})
+
+const recipeProject = { path: '/p', settings: { worktree: { recipePath: 'p.jsonc' } } }
+const loaded = (relativePaths: boolean) =>
+  (() => ({ ok: true, errors: [], recipe: { relativePaths } })) as unknown as Parameters<
+    typeof registeredRecipesSetRelativePaths
+  >[1]
+
+function planWithOldGit(relativePathsRequired: boolean) {
+  return proposeSetup(
+    resolveWorktreeLifecycle,
+    {
+      ...machine,
+      os: { ...machine.os, platform: 'linux' as const },
+      hostPrerequisites: {
+        gitPath: '/bin/git',
+        gitVersion: '2.43.0',
+        relativePathsRequired,
+        ghPath: '/bin/gh',
+        ghPrChecksBucket: true,
+        gitIdentity: { name: true, email: true },
+        gitleaksPath: '/bin/gitleaks',
+        plistutilPath: '/bin/plistutil',
+        clockSynchronized: true,
+      },
+    },
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    { state: 'not-set' },
+  )
+}
+
+test('a registered recipe that sets relativePaths makes the plan carry the git 2.48 notice', () => {
+  const required = registeredRecipesSetRelativePaths([recipeProject], loaded(true))
+  expect(required).toBe(true)
+  expect(planWithOldGit(required).notices).toContainEqual(
+    expect.objectContaining({ fix: GIT_CORE_PPA_REMEDY }),
+  )
+})
+
+test('a registered recipe without relativePaths leaves the plan without the git 2.48 notice', () => {
+  const required = registeredRecipesSetRelativePaths([recipeProject], loaded(false))
+  expect(required).toBe(false)
+  expect(planWithOldGit(required).notices.map(({ fix }) => fix)).not.toContain(GIT_CORE_PPA_REMEDY)
 })
