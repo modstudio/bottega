@@ -498,8 +498,8 @@ function registerMachineAttentionCommands(program: Command): void {
     .option('--short-name <name>', 'short machine name')
     .option('--display-name <name>', 'display machine name')
     .allowExcessArguments(false)
-    .action((options) =>
-      renameMachine({ shortName: options.shortName, displayName: options.displayName }),
+    .action(async (options) =>
+      log(await renameMachine({ shortName: options.shortName, displayName: options.displayName })),
     )
   program
     .command('retire <short-name>')

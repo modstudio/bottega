@@ -77,6 +77,7 @@ function registerMachineIdentityCommands(machine: Command): void {
       )
       await retireUnusedDefaultLocalProjectAfterBind()
       log(keyId)
+      log(services.homeSpaceConfirmation(selected.slug, selected.spaceId))
       await adoption.reportCheckedOutHostedProjects(
         { log },
         credentialMachineTrustCommands({ space: selected.slug }).init,

@@ -11,6 +11,7 @@ import type {
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { noDataKeyWrapRemedy } from '../../../shared/credential-machine-trust.ts'
 import {
+  hostedConfigSpacePath,
   readHostedConfigIdentity,
   writeHostedConfigIdentity,
 } from '../../../shared/hosted-config-space.ts'
@@ -109,6 +110,13 @@ async function wrapsFor(
   )
 }
 
+/** The confirmation line machine init prints: the home space this machine is pinned to. */
+export const homeSpaceConfirmation = (
+  slug: string,
+  spaceId: string,
+  env: ConfigEnvironment = process.env,
+) => `home space: ${slug} (${spaceId}), pinned in ${hostedConfigSpacePath(env)}`
+
 export async function machineInit(
   selectedSpaceId: string,
   label = hostname(),
@@ -120,8 +128,9 @@ export async function machineInit(
   const current = await client.whoami()
   if (pinned) {
     if (selectedSpaceId !== pinned.spaceId)
-      throw new Error(pinnedSpaceMismatchRemedy(pinned.spaceId))
-    if (current.user.id !== pinned.userId) throw new Error(pinnedUserMismatchRemedy(pinned.userId))
+      throw new Error(pinnedSpaceMismatchRemedy(pinned.spaceId, hostedConfigSpacePath(env)))
+    if (current.user.id !== pinned.userId)
+      throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath(env)))
   }
   const existing = readMachineKey(env)
   let signingPair = readMachineSigningKey(env)
@@ -439,7 +448,7 @@ async function namedSpace(
   const current = await client.whoami()
   const pinned = readHostedConfigIdentity(env)
   if (pinned && current.user.id !== pinned.userId)
-    throw new Error(pinnedUserMismatchRemedy(pinned.userId))
+    throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath(env)))
   return {
     destination: { destinationSpaceId: selected.spaceId },
     slug: selected.slug,
