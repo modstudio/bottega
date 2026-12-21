@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { teardownHostedChangeTreeChildren } from './change-tree-teardown.ts'
+import { ipv6LoopbackAvailable } from './ipv6-loopback.fixture.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
   ownServiceGroups,
@@ -9,12 +10,25 @@ import {
   serviceStopIdentityDecision,
   startTreeServices,
   stopRecordedTreeService,
+  tcpReady,
   treeServiceLeaseHeldError,
   treeServiceLogDirectory,
   treeServiceLogPath,
 } from './tree-services.ts'
 
 const confinement = { launch: async (argv: string[]) => argv }
+
+test.skipIf(!ipv6LoopbackAvailable())(
+  'tcp readiness accepts an IPv6 loopback listener (skipped when ::1 is unavailable)',
+  async () => {
+    const listener = Bun.listen({ hostname: '::1', port: 0, socket: { data() {} } })
+    try {
+      expect(await tcpReady(listener.port)).toBe(true)
+    } finally {
+      listener.stop(true)
+    }
+  },
+)
 
 test('tree service logs are partitioned by tree', () => {
   const first = treeServiceLogDirectory('DEV-2928-orch-first')

@@ -234,9 +234,9 @@ function defaultLogPath(treeName: string, serviceName: string): string {
   return treeServiceLogPath(treeName, serviceName)
 }
 
-async function tcpReady(port: number): Promise<boolean> {
+async function tcpAddressReady(host: '127.0.0.1' | '::1', port: number): Promise<boolean> {
   return await new Promise((resolve) => {
-    const socket = createConnection({ host: '127.0.0.1', port })
+    const socket = createConnection({ host, port })
     const finish = (ready: boolean) => {
       socket.destroy()
       resolve(ready)
@@ -246,6 +246,10 @@ async function tcpReady(port: number): Promise<boolean> {
     socket.once('timeout', () => finish(false))
     socket.once('error', () => finish(false))
   })
+}
+
+export async function tcpReady(port: number): Promise<boolean> {
+  return (await tcpAddressReady('127.0.0.1', port)) || (await tcpAddressReady('::1', port))
 }
 
 const defaultDeps: StartTreeServicesDeps = {
