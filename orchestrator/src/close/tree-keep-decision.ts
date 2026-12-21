@@ -67,30 +67,19 @@ function namedTreeHolderDecision(
   return runTreeHolderDecision(holdersForNamers(namers, terminalOwnerRunId))
 }
 
-/** What a hold reports: the keep's reason, any extra fact, then the holder's own clearing action. */
+/**
+ * What a hold reports: the keep's reason, any extra fact, then the holder's own clearing action.
+ * The namers must be non-empty, so a keep is certain; an empty list is a caller defect and throws.
+ */
 export function heldTreeText(
   namers: readonly TreeNamer[],
   terminalOwnerRunId: string,
   extra = '',
 ): string {
   const decision = namedTreeHolderDecision(namers, terminalOwnerRunId)
-  if (
-    decision === undefined ||
-    decision.kind === 'release' ||
-    decision.kind === 'archive-then-release'
-  )
-    return `tree kept because ${treeNamersText(namers)} names it${extra}`
+  if (decision?.kind !== 'keep')
+    throw new Error('heldTreeText needs at least one cursor or live run that names the tree')
   return `${decision.reason}${extra}; ${decision.remedy}`
-}
-
-function treeNamersText(namers: readonly TreeNamer[]): string {
-  return namers
-    .map((namer) =>
-      namer.kind === 'cursor'
-        ? `open workflow cursor ${namer.number} (${namer.workflow}, ${namer.project})`
-        : `live run ${namer.recordId}`,
-    )
-    .join(', ')
 }
 
 export type TreeNamingClearState = 'named' | 'cleared' | 'not-cleared' | 'dry-run'

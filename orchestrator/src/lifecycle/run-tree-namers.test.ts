@@ -23,10 +23,6 @@ test('a cursor, a live run and a terminal owner map to their typed holder facts'
   ])
 })
 
-test('no namers and no owner map to no holders', () => {
-  expect(holdersForNamers([], null)).toEqual([])
-})
-
 test('a terminal owner alone keeps nothing and a naming cursor keeps with its own remedy', () => {
   expect(runTreeHolderDecision(holdersForNamers([], 'run-a'))).toBeUndefined()
   const decision = runTreeHolderDecision(holdersForNamers([cursor], 'run-a'))

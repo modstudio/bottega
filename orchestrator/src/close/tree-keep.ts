@@ -33,9 +33,9 @@ function realTreePath(path: string): string | null {
 }
 
 /** The open cursors and other live runs that name the tree at this path. */
-export function treeKeepNamers(
+function treeKeepNamers(
   path: string,
-  conversationRootId: string,
+  excludedConversationRootId: string | null,
   cursorWorktrees: OpenCursorWorktree[],
   database: Database = db(),
 ): TreeNamer[] {
@@ -53,11 +53,31 @@ export function treeKeepNamers(
     })
   }
   for (const run of liveRuns(database)) {
-    if (run.rootRecordId === conversationRootId || !run.worktree) continue
+    if (run.rootRecordId === excludedConversationRootId || !run.worktree) continue
     if (realTreePath(run.worktree) !== canonical) continue
     namers.push({ kind: 'live-run', recordId: run.recordId })
   }
   return namers
+}
+
+/**
+ * Why an open cursor or any live run keeps the tree a run owns, or null when none names it.
+ * Tree open and tree remove ask this of a terminal owner; close-out gives the same text for a
+ * hold, so one holder decision answers all three verbs.
+ */
+export function ownedTreeKeepText(
+  path: string,
+  ownerRecordId: string,
+  cursorWorktrees: OpenCursorWorktree[],
+  database: Database = db(),
+): string | null {
+  const rootId = (
+    database
+      .query('SELECT COALESCE(parent_run_record_id,record_id) root FROM run WHERE record_id=?')
+      .get(ownerRecordId) as { root: string }
+  ).root
+  const namers = treeKeepNamers(path, null, cursorWorktrees, database)
+  return namers.length === 0 ? null : heldTreeText(namers, rootId)
 }
 
 /** Canonical paths named by an open cursor or live run for one project. */

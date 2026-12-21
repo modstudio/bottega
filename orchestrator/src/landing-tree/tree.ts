@@ -6,8 +6,7 @@ import { createHash } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
-import { treeKeepNamers } from '../close/tree-keep.ts'
-import { heldTreeText } from '../close/tree-keep-decision.ts'
+import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
@@ -109,19 +108,12 @@ function terminalRunAt(path: string): { recordId: string; job: string } | null {
   return rows.find(({ status }) => TERMINAL_RUN_STATUS_SET.has(status)) ?? null
 }
 
-/** Why an open cursor or live run keeps the tree a terminal run owns; the text close-out reports. */
 async function terminalOwnerKeepText(
   path: string,
   owner: { recordId: string; job: string },
 ): Promise<string | null> {
   if (isSyntheticLifecycleJob(owner.job)) return null
-  const rootId = (
-    db()
-      .query('SELECT COALESCE(parent_run_record_id,record_id) root FROM run WHERE record_id=?')
-      .get(owner.recordId) as { root: string }
-  ).root
-  const namers = treeKeepNamers(path, rootId, await openCursorWorktrees(), db())
-  return namers.length === 0 ? null : heldTreeText(namers, rootId)
+  return ownedTreeKeepText(path, owner.recordId, await openCursorWorktrees(), db())
 }
 
 /**

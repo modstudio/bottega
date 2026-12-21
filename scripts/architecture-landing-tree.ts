@@ -42,7 +42,6 @@ export const landingTreeModules = [
       'bun:sqlite',
       'node:crypto',
       '../close/close-out.ts',
-      '../close/tree-keep-decision.ts',
       '../close/tree-keep.ts',
       '../database/db.ts',
       '../git/git-environment.ts',

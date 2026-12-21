@@ -591,3 +591,37 @@ test('tree open still refuses a terminal run tree no cursor or live run names', 
     removeGitRepository(repository)
   }
 })
+
+test('tree open keeps a terminal run tree a live turn on the same chain still uses', async () => {
+  const repository = gitRepository('landing-terminal-own-chain')
+  const projectName = `landing-terminal-own-chain-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const branch = 'DEV-2954-own-chain'
+  const treePath = `${repository}-tree`
+  const run = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  const turn = addRun({ agent: 'codex', job: 'implement', status: 'running', repo: projectName })
+  try {
+    git(repository, 'branch', branch, 'HEAD')
+    git(repository, 'worktree', 'add', treePath, branch)
+    db()
+      .query('UPDATE run SET cwd=?,launch_cwd=?,branch=?,worktree=? WHERE record_id=?')
+      .run(repository, repository, branch, treePath, run)
+    db()
+      .query('UPDATE run SET parent_run_record_id=?,turn=0,worktree=? WHERE record_id=?')
+      .run(run, treePath, turn)
+
+    const opened = await openLandingTree(run)
+
+    expect(opened.path).toBe(treePath)
+    expect(opened.warning).toContain(`run ${turn} is live on this tree`)
+  } finally {
+    removeGitRepository(treePath)
+    removeGitRepository(repository)
+  }
+})
