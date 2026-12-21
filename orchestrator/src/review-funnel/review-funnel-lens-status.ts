@@ -11,6 +11,7 @@ const REVIEW_FUNNEL_LENS_STATUSES = [
   'not-applicable',
   'waived-at-ceiling',
   'overridden',
+  'unproven',
 ] as const
 
 export type ReviewFunnelLensStatus = (typeof REVIEW_FUNNEL_LENS_STATUSES)[number]

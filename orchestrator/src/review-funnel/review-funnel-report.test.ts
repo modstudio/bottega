@@ -18,6 +18,7 @@ const verdict = (next: ReviewFunnelVerdict['next']['action']): ReviewFunnelVerdi
   budget: { roundsUsed: 0, ceiling: 1, atCeiling: false },
   selection: { mode: 'evaluate', lenses: [] },
   lenses: [],
+  owed: { lenses: [], emptyBy: 'fixture declares no review owed' },
   next: { action: next },
   remedy: 'command',
 })

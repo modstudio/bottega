@@ -308,7 +308,9 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './probe-identifier.ts',
   ]),
   module('orchestrator/src/workflow/workflow-review-owed-decision.ts', [
+    '../../../shared/proof.ts',
     '../review-funnel/review-funnel-lens-status.ts',
+    '../review-funnel/review-funnel-owed-proof.ts',
   ]),
   module('orchestrator/src/workflow/workflow-review-owed-checkout.ts', [
     'bun:sqlite',

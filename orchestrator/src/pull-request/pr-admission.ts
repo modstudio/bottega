@@ -45,6 +45,10 @@ import {
   type ReviewFunnelDecisionSurface,
   recordReviewFunnelDecision,
 } from '../review-funnel/review-funnel-decision-log.ts'
+import {
+  declareLensesRemedy,
+  EMPTY_DECLARATION_CONDITION,
+} from '../review-funnel/review-funnel-owed-proof.ts'
 import { budgetedRoundApplicabilityForChange } from '../review-funnel/review-funnel-plan-service.ts'
 import {
   activeReviewFunnelPolicy,
@@ -353,6 +357,9 @@ export function triageRefusal(
     lines.push(
       `findings without a disposition: ${decision.undisposedFindings.map((finding) => `${finding.reviewNumber}/${finding.ordinal}`).join(', ')}; cleared by: ${decision.undisposedFindings.map((finding) => `${PLATFORM_SLUG} review triage ${finding.reviewNumber} ${finding.ordinal} <disposition>`).join('; ')}`,
     )
+  }
+  if (decision.emptyReviewUnproven) {
+    lines.push(`${EMPTY_DECLARATION_CONDITION}; ${declareLensesRemedy(change.project.name)}`)
   }
   lines.push(...decision.missingLenses.map((missing) => missingLensLine(change, missing)))
   const alreadyComplete = alreadyCompleteLensesLine(decision)

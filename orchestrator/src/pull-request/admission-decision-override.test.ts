@@ -40,6 +40,7 @@ function verdictFor(head: string): ReviewFunnelVerdict {
     budget: { roundsUsed: 0, ceiling: 3, atCeiling: false },
     selection: { mode: 'evaluate', lenses: [] },
     lenses: [],
+    owed: { lenses: [], emptyBy: 'fixture declares no review owed' },
     next: { action: 'dispatch' },
     remedy: 'review',
   } as unknown as ReviewFunnelVerdict

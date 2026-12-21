@@ -123,6 +123,7 @@ function funnelVerdict(head: string): ReviewFunnelVerdict {
     budget: { roundsUsed: 0, ceiling: 2, atCeiling: false },
     selection: { mode: 'evaluate', lenses: [] },
     lenses: [{ lens: 'correctness', status: 'owed', reason: 'initial' }],
+    owed: { lenses: ['correctness'] },
     next: { action: 'dispatch', lenses: ['correctness'] },
     remedy: `${PLATFORM_SLUG} review lens correctness ${headBranch}`,
   }

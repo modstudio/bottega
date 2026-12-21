@@ -8,6 +8,8 @@ const verdict = (
   lenses: [
     { lens: 'correctness', status, reason: status === 'owed' ? ('initial' as const) : status },
   ],
+  owed: { lenses: ['correctness'] },
+  change: { project: 'fixture' },
   remedy: `${PLATFORM_SLUG} run start review-lens --review DEV-2302-work`,
 })
 

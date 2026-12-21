@@ -28,6 +28,7 @@ export function replayReviewFunnelRows(
         lenses: [],
       },
       lenses: row.verdict.lenses,
+      owed: row.verdict.owed ?? after.owed,
       next: row.verdict.next,
       remedy: row.verdict.remedy,
     }

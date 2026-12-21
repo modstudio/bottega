@@ -70,7 +70,10 @@ async function gatherReviewOwedFloor(
     facts,
     verdict,
   })
-  return { ...decision, noLensOwed: verdict.next.action !== 'dispatch' }
+  return {
+    ...decision,
+    noLensOwed: verdict.next.action !== 'dispatch' && verdict.next.action !== 'declare-lenses',
+  }
 }
 
 export const productionReviewOwedFloor = (

@@ -85,6 +85,7 @@ describe('pull-request triage decision at tier zero', () => {
         findingCount: 0,
         admissionPath: 'architect_read',
         readRecordId: 'record-9',
+        owedNothingBy: 'tier 0: no review owed at this size',
       },
     })
   })

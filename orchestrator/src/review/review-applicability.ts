@@ -19,8 +19,13 @@ export function isAlwaysRelevantLens(lens: string): boolean {
   return lens === 'correctness'
 }
 
+/** The source named when the tier rules that no review is owed at this size. */
+export const TIER_ZERO_OWED_NOTHING = 'tier 0: no review owed at this size'
+
 export type ApplicableReview = {
   lenses: string[]
+  /** Set only when `lenses` is empty because the declaration says nothing is owed for this change. */
+  emptyBy?: string
   secondOpinion?: string
   lensBases?: Record<string, string>
   secondOpinionBasis?: string
@@ -58,6 +63,9 @@ export function selectReviewApplicability(
   )
   return {
     lenses,
+    ...(lenses.length === 0 && applicable.lenses.length === 0 && applicable.emptyBy
+      ? { emptyBy: applicable.emptyBy }
+      : {}),
     ...(applicable.secondOpinion && selected.has(applicable.secondOpinion)
       ? { secondOpinion: applicable.secondOpinion }
       : {}),
@@ -107,13 +115,46 @@ export function lensesSelectingPaths(
   return selected
 }
 
+/**
+ * The declared reason no lens applies: every lens the tier admits is scoped to paths the change
+ * does not touch. An empty declaration, a tier gate or the unscoped skip is not a declared
+ * exclusion, so it returns undefined.
+ */
+function pathScopedEmptyBy(
+  declaration: ReviewSettings,
+  tier: 1 | 2 | 3,
+  changedPaths: readonly string[],
+): string | undefined {
+  const admitted = declaration.lenses.filter((entry) => tier >= (entry.minTier ?? 1))
+  if (!admitted.length || admitted.some((entry) => !entry.paths)) return undefined
+  const excluded = admitted.filter((entry) => !declaredGlobsMatch(changedPaths, entry.paths!))
+  if (excluded.length !== admitted.length) return undefined
+  return excluded
+    .map(
+      (entry) =>
+        `lens ${entry.lens} is declared for ${entry.paths!.join(', ')} and no changed path matches`,
+    )
+    .join('; ')
+}
+
 /** Decide the review opinions that apply, preserving lens declaration order. */
 export function applicableReview(
   tier: 0 | 1 | 2 | 3,
   changedPaths: readonly string[],
   review: ReviewSettings | undefined,
 ): ApplicableReview {
-  if (tier === 0) return { lenses: [] }
+  if (tier === 0) return { lenses: [], emptyBy: TIER_ZERO_OWED_NOTHING }
+  const decided = applicableReviewLenses(tier, changedPaths, review)
+  if (decided.lenses.length) return decided
+  const emptyBy = pathScopedEmptyBy(review ?? BUILT_IN_REVIEW, tier, changedPaths)
+  return emptyBy ? { ...decided, emptyBy } : decided
+}
+
+function applicableReviewLenses(
+  tier: 1 | 2 | 3,
+  changedPaths: readonly string[],
+  review: ReviewSettings | undefined,
+): ApplicableReview {
   const declaration = review ?? BUILT_IN_REVIEW
   const { lenses: selected, bases: lensBases } = selectedLensRules(declaration, tier, changedPaths)
   const secondOpinion = declaration.secondOpinion
