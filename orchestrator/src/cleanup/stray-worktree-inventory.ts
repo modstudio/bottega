@@ -320,7 +320,8 @@ export function archiveStrayWorktreeDirectory(input: {
 
 /**
  * Move one directory below a worktrees root into the archive, whatever decided it may go. A
- * failure names the archive directory that had to be writable.
+ * failure names the archive directory and says whether the archive refused the directory or a
+ * write failed.
  */
 export function archiveDirectoryByPath(input: {
   project: string
@@ -329,10 +330,17 @@ export function archiveDirectoryByPath(input: {
   name: string
   runsDirectory?: string
   now?: Date
-}): { ok: true; destination: string } | { ok: false; error: string; archivePath: string } {
+}):
+  | { ok: true; destination: string }
+  | { ok: false; error: string; archivePath: string; reason: 'refused' | 'write-failed' } {
   const archiveRoot = resolve(readerCloneArchiveDirectory(input.runsDirectory))
   const archivePath = join(archiveRoot, input.project)
-  const failed = (error: string) => ({ ok: false as const, error, archivePath })
+  const failed = (error: string, reason: 'refused' | 'write-failed' = 'refused') => ({
+    ok: false as const,
+    error,
+    archivePath,
+    reason,
+  })
   try {
     const root = realpathSync(input.root)
     const source = realpathSync(input.path)
@@ -360,6 +368,6 @@ export function archiveDirectoryByPath(input: {
     utimesSync(destination, archivedAt, archivedAt)
     return { ok: true, destination }
   } catch (error) {
-    return failed(String((error as Error).message ?? error))
+    return failed(String((error as Error).message ?? error), 'write-failed')
   }
 }

@@ -27,25 +27,30 @@ export type GonePointerTree = {
   sharerRunIds: readonly string[]
 }
 
+type GoneVerdict = 'not-gone' | 'gone' | { unreadable: string }
+
 /** The tree's marker names this conversation, yet git neither lists it nor reads it as a checkout. */
-function isGonePointerTree(tree: GonePointerTree): boolean {
-  if (!existsSync(tree.treePath) || !existsSync(join(tree.treePath, ORCH_RUN_MARKER))) return false
+function goneVerdict(tree: GonePointerTree): GoneVerdict {
+  if (!existsSync(tree.treePath) || !existsSync(join(tree.treePath, ORCH_RUN_MARKER)))
+    return 'not-gone'
   const real = realpathSync(tree.treePath)
   // A tree below its project's main checkout still reads as "inside a work tree" once its own
   // pointer is gone, so the checkout test is whose top level git reports, not whether it reports.
   const toplevel = gitOk(['rev-parse', '--show-toplevel'], tree.treePath)
-  if (toplevel !== null && existsSync(toplevel) && realpathSync(toplevel) === real) return false
+  if (toplevel !== null && existsSync(toplevel) && realpathSync(toplevel) === real)
+    return 'not-gone'
   const marker = readWorktreeMarker(tree.treePath)
-  if (marker.state !== 'present') return false
+  if (marker.state !== 'present') return 'not-gone'
   const ownership = markerTreeOwnership({
     conversationRunIds: tree.conversationIds,
     treeSharerRunIds: tree.sharerRunIds,
     repoRoot: tree.repoRoot,
     marker: { state: 'present', runRecordId: marker.runRecordId, repoRoot: marker.repoRoot },
   })
-  if (ownership !== 'owned') return false
-  const listed = gitOk(['worktree', 'list', '--porcelain'], tree.repoRoot) ?? ''
-  return !listed
+  if (ownership !== 'owned') return 'not-gone'
+  const listed = gitOk(['worktree', 'list', '--porcelain'], tree.repoRoot)
+  if (listed === null) return { unreadable: `the worktree listing of ${tree.repoRoot}` }
+  return listed
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
     .some((line) => {
@@ -54,6 +59,8 @@ function isGonePointerTree(tree: GonePointerTree): boolean {
         candidate === tree.treePath || (existsSync(candidate) && realpathSync(candidate) === real)
       )
     })
+    ? 'not-gone'
+    : 'gone'
 }
 
 type HeldTree = { runId: string; worktree: string; outcome: 'held'; detail: string }
@@ -72,14 +79,17 @@ export type GonePointerPlan =
  * answers a hold or a dry-run forecast, or says the tree may be archived at the removal step.
  */
 export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePointerPlan {
-  if (!isGonePointerTree(tree)) return { kind: 'not-gone' }
-  const work = observeGoneTreeWork(tree)
+  const verdict = goneVerdict(tree)
+  if (verdict === 'not-gone') return { kind: 'not-gone' }
+  const work = typeof verdict === 'string' ? observeGoneTreeWork(tree) : null
   const fact: RunTreeHolderFact =
-    work.kind === 'unreadable'
-      ? { kind: 'unreadable', what: work.what }
-      : work.kind === 'uncommitted'
-        ? { kind: 'pointer-gone', work: 'uncommitted', files: work.files }
-        : { kind: 'pointer-gone', work: 'none' }
+    typeof verdict !== 'string'
+      ? { kind: 'unreadable', what: verdict.unreadable }
+      : work?.kind === 'unreadable'
+        ? { kind: 'unreadable', what: work.what }
+        : work?.kind === 'uncommitted'
+          ? { kind: 'pointer-gone', work: 'uncommitted', files: work.files }
+          : { kind: 'pointer-gone', work: 'none' }
   const decision = runTreeHolderDecision([fact])
   if (decision?.kind === 'keep' || decision?.kind === 'stop')
     return {
@@ -109,7 +119,9 @@ export function archiveGoneTree(tree: GonePointerTree, planned: boolean): HeldTr
   })
   if (archived.ok) return null
   const decision = runTreeHolderDecision([
-    { kind: 'pointer-gone', work: 'archive-unwritable', archivePath: archived.archivePath },
+    archived.reason === 'write-failed'
+      ? { kind: 'pointer-gone', work: 'archive-unwritable', archivePath: archived.archivePath }
+      : { kind: 'unreadable', what: `what the archive refused: ${archived.error}` },
   ])
   return heldResult(
     tree,

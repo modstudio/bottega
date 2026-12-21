@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir } from '../../test/fixtures/store.ts'
 import {
+  archiveDirectoryByPath,
   archiveStrayWorktreeDirectory,
   inventoryStrayWorktreeDirectories,
   type StrayWorktreeDirectory,
@@ -68,5 +69,23 @@ test('archive refuses a destination escaped by a dot-segment project name', () =
     expect(existsSync(join(fixture, 'state', 'archive', 'outside'))).toBe(false)
   } finally {
     rmSync(fixture, { recursive: true, force: true })
+  }
+})
+
+test('archiving a directory that is a git checkout is a refusal, not a write failure', () => {
+  const root = join(dir, 'archive-reason', 'worktrees')
+  const candidate = join(root, 'checkout')
+  mkdirSync(join(candidate, '.git'), { recursive: true })
+  try {
+    const result = archiveDirectoryByPath({
+      project: 'archive-reason',
+      root,
+      path: candidate,
+      name: 'checkout',
+    })
+    expect(result).toMatchObject({ ok: false, reason: 'refused' })
+    expect(existsSync(candidate)).toBe(true)
+  } finally {
+    rmSync(join(dir, 'archive-reason'), { recursive: true, force: true })
   }
 })

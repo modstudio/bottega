@@ -9,6 +9,7 @@ import { git } from '../git/git-environment.ts'
 import { upsertProject } from '../project/projects.ts'
 import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
+import { gonePointerPlan } from './gone-pointer-tree.ts'
 
 /** A run whose recorded tree is a plain directory: its git pointer is gone and no checkout names it. */
 function gonePointerFixture() {
@@ -181,6 +182,38 @@ describe('close-out of a tree whose git pointer is gone', () => {
     } finally {
       holder.kill()
       fixture.cleanup()
+    }
+  })
+})
+
+describe('a gone-pointer verdict reads the worktree listing', () => {
+  test('a repo root that is not a repository holds with an unreadable listing, never gone', () => {
+    const root = join(realpathSync(dir), `not-a-repo-${newRecordId()}`)
+    const runId = newRecordId()
+    const tree = join(root, 'tree')
+    mkdirSync(tree, { recursive: true })
+    writeFileSync(join(tree, '.orch-run'), `${runId}\n${root}\nsource: git\n`)
+    try {
+      const plan = gonePointerPlan(
+        {
+          runId,
+          treePath: tree,
+          repoRoot: root,
+          project: null,
+          branch: null,
+          baseCommit: null,
+          conversationIds: [runId],
+          sharerRunIds: [],
+        },
+        false,
+      )
+      expect(plan.kind).toBe('result')
+      if (plan.kind !== 'result') return
+      expect(plan.result).toMatchObject({ outcome: 'held' })
+      expect(plan.result.detail).toContain(`the worktree listing of ${root}`)
+      expect(existsSync(tree)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

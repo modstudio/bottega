@@ -88,7 +88,7 @@ export function holderRemedy(fact: RunTreeHolderFact): string {
         ? `make ${fact.archivePath} writable and rerun`
         : 'commit or archive the files the tree still holds'
     case 'unreadable':
-      return `run ${PLATFORM_SLUG} machine doctor to read ${fact.what}`
+      return `fix what keeps ${fact.what} from being read, then repeat the close-out that observes it`
     default: {
       const unreachable: never = fact
       return unreachable
