@@ -6,6 +6,8 @@ export type CheckedCredentialMachineTrustFacts = {
   revoked: boolean
   trusted: boolean
   ownedByAnotherUser: boolean
+  /** Whether the space's current data key is wrapped for this machine; absent when the reader did not look. */
+  wrapped?: boolean
   space: string
   keyId: string
   publicKey: string
@@ -86,7 +88,7 @@ export function credentialMachineTrustSteps(facts: CheckedCredentialMachineTrust
       commands.register,
       credentialMachineTrustCommands({ space: facts.space }).trust,
     ]
-  if (facts.trusted) return []
+  if (facts.trusted && facts.wrapped !== false) return []
   return [...(facts.registered ? [] : [commands.register]), commands.trust]
 }
 
@@ -108,44 +110,6 @@ export function credentialMachineTrustRemedy(facts: CredentialMachineTrustFacts)
     return `on this machine, run \`${steps[0]}\` to make a new key, then \`${steps[1]}\`; then from a machine already trusted in that space, run \`${steps[2]}\``
   const trust = `from a machine already trusted in that space, run \`${steps.at(-1)}\``
   return steps.length === 1 ? trust : `on this machine, run \`${steps[0]}\`; then ${trust}`
-}
-
-export type CredentialMachineTrustSpaceReport = {
-  space: string
-  state: 'trusted' | 'unreadable' | 'other-account' | 'needs-repair'
-  headline: string
-  /** Ordered next commands; the last one runs on a machine already trusted in the space. */
-  steps: string[]
-}
-
-/** One space's state and ordered next commands, built from the same steps and commands doctor and setup plan name. */
-export function credentialMachineTrustSpaceReport(
-  facts: CredentialMachineTrustFacts,
-): CredentialMachineTrustSpaceReport {
-  if (facts.status === 'could-not-check') {
-    const commands = credentialMachineTrustCommands({ space: facts.space })
-    return {
-      space: facts.space,
-      state: 'unreadable',
-      headline: `unreadable: ${facts.reason}`,
-      steps: [commands.register, commands.trust],
-    }
-  }
-  if (facts.ownedByAnotherUser)
-    return {
-      space: facts.space,
-      state: 'other-account',
-      headline: 'this machine key belongs to another account; sign back in as that account',
-      steps: [],
-    }
-  const steps = credentialMachineTrustSteps(facts)
-  if (!steps.length) return { space: facts.space, state: 'trusted', headline: 'trusted', steps: [] }
-  const headline = facts.revoked
-    ? 'revoked: this machine needs a new key'
-    : facts.registered
-      ? 'registered, not trusted'
-      : 'not registered, not trusted'
-  return { space: facts.space, state: 'needs-repair', headline, steps }
 }
 
 export function noDataKeyWrapRemedy(input: {

@@ -84,3 +84,21 @@ test('a credential machine key owned by another user offers only the supported a
   expect(remedy).not.toContain('machine config machine register')
   expect(remedy).not.toContain('machine config machine trust')
 })
+
+test('a trusted machine with no data-key wrap still owes the trust step; an unread wrap does not', () => {
+  const base = {
+    status: 'checked',
+    registered: true,
+    revoked: false,
+    trusted: true,
+    ownedByAnotherUser: false,
+    space: 'a',
+    keyId: 'k',
+    publicKey: 'p',
+  } as const
+  expect(credentialMachineTrustSteps({ ...base, wrapped: false })).toEqual([
+    credentialMachineTrustCommands(base).trust,
+  ])
+  expect(credentialMachineTrustSteps({ ...base, wrapped: true })).toEqual([])
+  expect(credentialMachineTrustSteps(base)).toEqual([])
+})

@@ -105,8 +105,25 @@ export async function gatherProviderCredentialTrustFacts(
 
 export type MembershipCredentialTrust =
   | { kind: 'signed-out' }
+  | { kind: 'no-machine-key' }
   | { kind: 'unreadable'; reason: string }
   | { kind: 'facts'; facts: CredentialMachineTrustFacts[] }
+
+/** A trusted machine still needs a data-key wrap to open the space; look only where the trust log says it is trusted. */
+async function withWrapState(
+  client: ReturnType<typeof configClient>,
+  spaceId: string,
+  facts: CredentialMachineTrustFacts,
+): Promise<CredentialMachineTrustFacts> {
+  if (facts.status !== 'checked' || !facts.trusted || facts.revoked || facts.ownedByAnotherUser)
+    return facts
+  try {
+    const current = await client.currentDataKey(facts.keyId, { destinationSpaceId: spaceId })
+    return { ...facts, wrapped: current.wraps.length > 0 }
+  } catch (error) {
+    return { status: 'could-not-check', space: facts.space, reason: cause(error) }
+  }
+}
 
 /** Read this machine's trust in every membership space of the signed-in account, not only declared ones. */
 export async function gatherMembershipCredentialTrustFacts(
@@ -126,7 +143,7 @@ export async function gatherMembershipCredentialTrustFacts(
   } catch (error) {
     return { kind: 'unreadable', reason: cause(error) }
   }
-  if (!machine) return { kind: 'unreadable', reason: 'machine key is not initialized' }
+  if (!machine) return { kind: 'no-machine-key' }
 
   let client: ReturnType<typeof configClient>
   let memberships: ReturnType<typeof parseRecordSpaceMemberships>
@@ -137,11 +154,15 @@ export async function gatherMembershipCredentialTrustFacts(
     return { kind: 'unreadable', reason: cause(error) }
   }
   const facts = await Promise.all(
-    memberships.map((membership) =>
-      readCredentialMachineTrustFactsOrUnchecked(client, {
-        space: { kind: 'known', spaceId: membership.spaceId, slug: membership.slug },
-        machine,
-      }),
+    memberships.map(async (membership) =>
+      withWrapState(
+        client,
+        membership.spaceId,
+        await readCredentialMachineTrustFactsOrUnchecked(client, {
+          space: { kind: 'known', spaceId: membership.spaceId, slug: membership.slug },
+          machine,
+        }),
+      ),
     ),
   )
   return { kind: 'facts', facts: facts.sort((a, b) => a.space.localeCompare(b.space)) }

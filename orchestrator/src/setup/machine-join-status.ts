@@ -4,7 +4,8 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type CredentialMachineTrustFacts,
-  credentialMachineTrustSpaceReport,
+  credentialMachineTrustCommands,
+  credentialMachineTrustSteps,
   machineApproveCommand,
 } from '../../../shared/credential-machine-trust.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
@@ -16,6 +17,46 @@ import {
 export type MachineJoinStatus = { lines: string[]; allTrusted: boolean }
 
 const signIn = recordSignInRemedy('<email>').argv.join(' ')
+
+type CredentialMachineTrustSpaceReport = {
+  space: string
+  state: 'trusted' | 'unreadable' | 'other-account' | 'needs-repair'
+  headline: string
+  /** Ordered next commands; the last one runs on a machine already trusted in the space. */
+  steps: string[]
+}
+
+/** One space's state and ordered next commands, built from the steps and commands doctor and setup plan name. */
+export function credentialMachineTrustSpaceReport(
+  facts: CredentialMachineTrustFacts,
+): CredentialMachineTrustSpaceReport {
+  if (facts.status === 'could-not-check') {
+    const commands = credentialMachineTrustCommands({ space: facts.space })
+    return {
+      space: facts.space,
+      state: 'unreadable',
+      headline: `unreadable: ${facts.reason}`,
+      steps: [commands.register, commands.trust],
+    }
+  }
+  if (facts.ownedByAnotherUser)
+    return {
+      space: facts.space,
+      state: 'other-account',
+      headline: 'this machine key belongs to another account; sign back in as that account',
+      steps: [],
+    }
+  const steps = credentialMachineTrustSteps(facts)
+  if (!steps.length) return { space: facts.space, state: 'trusted', headline: 'trusted', steps: [] }
+  const headline = facts.revoked
+    ? 'revoked: this machine needs a new key'
+    : facts.trusted
+      ? 'trusted, but no data key is wrapped for this machine'
+      : facts.registered
+        ? 'registered, not trusted'
+        : 'not registered, not trusted'
+  return { space: facts.space, state: 'needs-repair', headline, steps }
+}
 
 /** Render the join checklist for every space; the approver's command closes the list. */
 export function joinStatusLines(facts: readonly CredentialMachineTrustFacts[]): MachineJoinStatus {
@@ -48,6 +89,13 @@ export async function machineJoinStatus(
   if (read.kind === 'signed-out')
     return {
       lines: [`not signed in; run \`${signIn}\`, then \`${PLATFORM_SLUG} machine join status\``],
+      allTrusted: false,
+    }
+  if (read.kind === 'no-machine-key')
+    return {
+      lines: [
+        `this machine has no key; run \`${PLATFORM_SLUG} machine config machine init --space <slug>\`, then \`${PLATFORM_SLUG} machine join status\``,
+      ],
       allTrusted: false,
     }
   if (read.kind === 'unreadable')

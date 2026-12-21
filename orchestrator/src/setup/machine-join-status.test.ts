@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 import type { ConfigClient } from '../../../shared/config-client.ts'
 import type { CredentialMachine } from '../../../shared/credential-machine-trust.ts'
+import { machineApproveCommand } from '../../../shared/credential-machine-trust.ts'
+import type { Project } from '../project/projects.ts'
 import {
   credentialMachineTrustSpaceReport,
-  machineApproveCommand,
-} from '../../../shared/credential-machine-trust.ts'
-import type { Project } from '../project/projects.ts'
-import { joinStatusLines, machineJoinStatus } from './machine-join-status.ts'
+  joinStatusLines,
+  machineJoinStatus,
+} from './machine-join-status.ts'
 import {
   type GatherProviderCredentialTrustDependencies,
   gatherProviderCredentialTrustFacts,
@@ -112,8 +113,7 @@ test('an account-level failure is one message, never a space named after the fai
   const noKey = await machineJoinStatus({ ...deps(), machine: () => null })
   expect(noKey.allTrusted).toBe(false)
   expect(noKey.lines).toHaveLength(1)
-  expect(noKey.lines[0]).toContain('machine key is not initialized')
-  expect(noKey.lines.join('\n')).not.toContain('--space')
+  expect(noKey.lines[0]).toContain('machine config machine init --space <slug>')
   const throwing = await machineJoinStatus({
     ...deps(),
     sessionToken: () => {
@@ -141,4 +141,24 @@ test('status lines report all trusted only when every space is trusted and list 
   const some = joinStatusLines([checked('a', true), checked('b', false)])
   expect(some.allTrusted).toBe(false)
   expect(some.lines.at(-1)).toBe(machineApproveCommand('b'))
+})
+
+test('a trusted machine with no data-key wrap is not reported as trusted', () => {
+  const unwrapped = {
+    status: 'checked',
+    registered: true,
+    revoked: false,
+    trusted: true,
+    wrapped: false,
+    ownedByAnotherUser: false,
+    space: 'a',
+    keyId: 'k',
+    publicKey: 'p',
+  } as const
+  const status = joinStatusLines([unwrapped])
+  expect(status.allTrusted).toBe(false)
+  expect(status.lines[0]).toBe('space a: trusted, but no data key is wrapped for this machine')
+  expect(status.lines.at(-1)).toBe(machineApproveCommand('a'))
+  expect(joinStatusLines([{ ...unwrapped, wrapped: true }]).allTrusted).toBe(true)
+  expect(joinStatusLines([{ ...unwrapped, wrapped: undefined }]).allTrusted).toBe(true)
 })
