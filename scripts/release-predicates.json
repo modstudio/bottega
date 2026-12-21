@@ -1,0 +1,824 @@
+{
+  "predicates": [
+    {
+      "id": "landing-tree-existing-checkout-live",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeExistingCheckoutRefusal",
+      "verb": "tree open",
+      "question": "does a live tree already hold the branch",
+      "holders": ["branch-checkout"],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-existing-checkout-synthetic-owner",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeExistingCheckoutRefusal",
+      "verb": "tree open",
+      "question": "does a terminal synthetic lifecycle run own the tree that holds the branch",
+      "holders": ["branch-checkout", "terminal-run"],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-existing-checkout-terminal-owner",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeExistingCheckoutRefusal",
+      "verb": "tree open",
+      "question": "does a terminal run own the tree that holds the branch",
+      "holders": ["branch-checkout", "terminal-run"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-opening-refusal",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeOpeningRefusal",
+      "verb": "tree open",
+      "question": "does the run record a branch and the create lifecycle accept one",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-no-project-checkout",
+      "file": "orchestrator/src/landing-tree/tree.ts",
+      "symbol": "resolveLandingTarget",
+      "verb": "tree open",
+      "question": "does the run have a registered project checkout",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-no-recoverable-tip",
+      "file": "orchestrator/src/landing-tree/tree.ts",
+      "symbol": "resolveLandingTarget",
+      "verb": "tree open",
+      "question": "is the branch tip recoverable from refs",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-creation-postcondition",
+      "file": "orchestrator/src/landing-tree/tree.ts",
+      "symbol": "finishCreatedLandingTree",
+      "verb": "tree open",
+      "question": "did creation leave the branch at the expected tip with run ownership",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "tree-create-cwd-in-project",
+      "file": "orchestrator/src/hook-tree/tree-commands.ts",
+      "symbol": "treeCreateCommand",
+      "verb": "tree create",
+      "question": "is the caller working directory inside a registered project",
+      "holders": ["cwd"],
+      "remedyVerb": "project list",
+      "status": "pending"
+    },
+    {
+      "id": "tree-create-cursor-ambiguity",
+      "file": "orchestrator/src/hook-tree/tree-commands.ts",
+      "symbol": "bindTaskKeyWorktree",
+      "verb": "tree create",
+      "question": "does the task key resolve to exactly one open workflow cursor",
+      "holders": ["cursor"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "may-release-wanted",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "does the change still desire this tree",
+      "holders": [],
+      "remedyVerb": "change show",
+      "status": "pending"
+    },
+    {
+      "id": "may-release-other-machine",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "is the tree on this machine",
+      "holders": [],
+      "remedyVerb": "change reconcile",
+      "status": "pending"
+    },
+    {
+      "id": "may-release-fenced",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "is the tree epoch current",
+      "holders": [],
+      "remedyVerb": "change show",
+      "status": "pending"
+    },
+    {
+      "id": "may-release-live-claim",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "does anything alive claim this tree",
+      "holders": ["claim-row", "process", "lease"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "may-release-unknown-owner",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "does the worktree lock name this change",
+      "holders": ["lock"],
+      "remedyVerb": "change show",
+      "status": "pending"
+    },
+    {
+      "id": "may-release-unique-work",
+      "file": "orchestrator/src/lifecycle/may-release.ts",
+      "symbol": "mayRelease",
+      "verb": null,
+      "question": "does the tree hold uncommitted or untracked work",
+      "holders": ["dirty-work"],
+      "remedyVerb": "tree reclaim",
+      "status": "pending"
+    },
+    {
+      "id": "change-tree-teardown-recheck",
+      "file": "orchestrator/src/lifecycle/change-tree-teardown.ts",
+      "symbol": "teardownChangeTree",
+      "verb": null,
+      "question": "does the release decision still hold after children and lock steps",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-release-decision",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeReleaseDecision",
+      "verb": null,
+      "question": "may this architect landing tree be released",
+      "holders": ["terminal-run", "dirty-work"],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-run-scope",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup-decision.ts",
+      "symbol": "decideShipCleanup",
+      "verb": "tree ship-cleanup",
+      "question": "is this run in scope for ship-cleanup and may its tree or run be removed or kept",
+      "holders": ["live-run", "terminal-run"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-verdict",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup-decision.ts",
+      "symbol": "decideShipCleanupVerdict",
+      "verb": "tree ship-cleanup",
+      "question": "did cleanup leave residue owned by nobody",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "pr-merge-cleanup-retry",
+      "file": "orchestrator/src/pull-request/pr-post-landing.ts",
+      "symbol": "mergedOutput",
+      "verb": "pr merge",
+      "question": "did the post-merge ship cleanup succeed so the merge may be reported clean",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "removal-working-directory",
+      "file": "orchestrator/src/worktree/removal-working-directory.ts",
+      "symbol": "removalWorkingDirectoryRefusal",
+      "verb": null,
+      "question": "would removing this tree remove the caller current working directory",
+      "holders": ["cwd"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "tree-process-cwd-scan-error-retry",
+      "file": "orchestrator/src/close/tree-process-cwd-hold.ts",
+      "symbol": "treeProcessCwdHold",
+      "verb": "run close-out",
+      "question": "could the process working-directory scan establish whether the tree is in use",
+      "holders": ["cwd", "process"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "tree-process-cwd-scan-error-sweep",
+      "file": "orchestrator/src/close/tree-process-cwd-hold.ts",
+      "symbol": "treeProcessCwdHold",
+      "verb": "run close-out",
+      "question": "could the process working-directory scan establish whether the tree is in use",
+      "holders": ["cwd", "process"],
+      "remedyVerb": "machine sweep",
+      "status": "pending"
+    },
+    {
+      "id": "tree-process-cwd-processes-retry",
+      "file": "orchestrator/src/close/tree-process-cwd-hold.ts",
+      "symbol": "treeProcessCwdHold",
+      "verb": "run close-out",
+      "question": "do live processes have a working directory inside this tree",
+      "holders": ["cwd", "process"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "tree-process-cwd-processes-sweep",
+      "file": "orchestrator/src/close/tree-process-cwd-hold.ts",
+      "symbol": "treeProcessCwdHold",
+      "verb": "run close-out",
+      "question": "do live processes have a working directory inside this tree",
+      "holders": ["cwd", "process"],
+      "remedyVerb": "machine sweep",
+      "status": "pending"
+    },
+    {
+      "id": "tree-process-cwd-decision",
+      "file": "orchestrator/src/close/tree-process-cwd-decision.ts",
+      "symbol": "treeProcessCwdDecision",
+      "verb": "run close-out",
+      "question": "which live processes outside the caller own group have a working directory inside this tree",
+      "holders": ["cwd", "process"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "tree-ownership",
+      "file": "orchestrator/src/worktree/worktree-attribution.ts",
+      "symbol": "inspectTreeOwnership",
+      "verb": null,
+      "question": "is this tree owned, attached or unknown",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "adopted-tree-close-out",
+      "file": "orchestrator/src/close/close-out-adoption.ts",
+      "symbol": "adoptedTreeCloseOutDecision",
+      "verb": "run close-out",
+      "question": "does this tree belong to this run automatic teardown",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-ownership-result",
+      "file": "orchestrator/src/close/close-out.ts",
+      "symbol": "ownershipCloseOutResult",
+      "verb": "run close-out",
+      "question": "did tree ownership resolve so the pointer may be cleared",
+      "holders": ["ownership", "pointer"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-terminal-hold",
+      "file": "orchestrator/src/close/close-out.ts",
+      "symbol": "terminalHoldResult",
+      "verb": "run close-out",
+      "question": "is the conversation terminal",
+      "holders": ["terminal-run"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-conversation-liveness",
+      "file": "orchestrator/src/close/conversation-liveness.ts",
+      "symbol": "liveCloseOutResult",
+      "verb": "run close-out",
+      "question": "is any turn of this conversation alive",
+      "holders": ["live-run", "lease", "process"],
+      "remedyVerb": "run wait",
+      "status": "pending"
+    },
+    {
+      "id": "close-out-process-inventory",
+      "file": "orchestrator/src/close/close-out.ts",
+      "symbol": "attemptCloseOutRun",
+      "verb": "run close-out",
+      "question": "could process liveness be established",
+      "holders": ["process"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-vendor-process-group",
+      "file": "orchestrator/src/close/close-out.ts",
+      "symbol": "attemptCloseOutRun",
+      "verb": "run close-out",
+      "question": "does the recorded vendor process or group still have a live member",
+      "holders": ["process"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-worktree-lease",
+      "file": "orchestrator/src/close/close-out.ts",
+      "symbol": "attemptCloseOutRun",
+      "verb": "run close-out",
+      "question": "does a project lease hold this tree",
+      "holders": ["lease"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-keep-tree-naming",
+      "file": "orchestrator/src/close/tree-keep.ts",
+      "symbol": "closeOutKeepTreeDecision",
+      "verb": "run close-out",
+      "question": "does an open workflow cursor or a live run name this tree and does the close-out intent allow ignoring that",
+      "holders": ["cursor", "live-run"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "close-out-landed-naming-fact",
+      "file": "orchestrator/src/close/tree-keep.ts",
+      "symbol": "landedNamingFact",
+      "verb": "run close-out",
+      "question": "did this tree branch land",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "worktree-registered-or-borrowed",
+      "file": "orchestrator/src/worktree/worktree-attribution.ts",
+      "symbol": "orphanSafety",
+      "verb": null,
+      "question": "is this a registered git worktree or a marked borrowed checkout",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "worktree-dirty",
+      "file": "orchestrator/src/worktree/worktree-attribution.ts",
+      "symbol": "classifyWorktreeDirty",
+      "verb": null,
+      "question": "does the tree hold uncommitted or untracked work",
+      "holders": ["dirty-work"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "keep-tree-hold",
+      "file": "orchestrator/src/worktree/keep-tree-hold.ts",
+      "symbol": "keepTreeHold",
+      "verb": null,
+      "question": "is an explicit keep-tree hold still in force",
+      "holders": ["keep-hold"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "remove-worktree-change-owned",
+      "file": "orchestrator/src/worktree/worktree-remove.ts",
+      "symbol": "removeWorktree",
+      "verb": null,
+      "question": "does a change own this directory",
+      "holders": ["ownership"],
+      "remedyVerb": "tree reclaim",
+      "status": "pending"
+    },
+    {
+      "id": "remove-branch-retention",
+      "file": "orchestrator/src/worktree/worktree-remove.ts",
+      "symbol": "removeFor",
+      "verb": null,
+      "question": "may the branch be deleted with its tree",
+      "holders": ["branch-checkout"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "remove-branch-safety",
+      "file": "orchestrator/src/worktree/worktree-remove.ts",
+      "symbol": "removeBranch",
+      "verb": null,
+      "question": "is it safe to delete this branch now",
+      "holders": ["branch-checkout"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "read-only-removal-refusal",
+      "file": "orchestrator/src/worktree/worktree-remove.ts",
+      "symbol": "readOnlyRemovalRefusal",
+      "verb": null,
+      "question": "is this a reader clone safely under the readers root",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "hook-tree-non-architect-owners",
+      "file": "orchestrator/src/hook-tree/tree.ts",
+      "symbol": "removeRecordedHookTree",
+      "verb": "tree remove",
+      "question": "are the runs recorded on this path architect tree runs",
+      "holders": ["claim-row", "ownership"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "hook-tree-multiple-claims",
+      "file": "orchestrator/src/hook-tree/tree.ts",
+      "symbol": "removeRecordedHookTree",
+      "verb": "tree remove",
+      "question": "is the path claimed by exactly one lifecycle run",
+      "holders": ["claim-row"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "hook-tree-absent-claimed",
+      "file": "orchestrator/src/hook-tree/tree.ts",
+      "symbol": "absentClaimedHookTreeDecision",
+      "verb": "tree remove",
+      "question": "is an absent path historically claimed",
+      "holders": ["claim-row"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "hook-tree-unowned",
+      "file": "orchestrator/src/hook-tree/tree.ts",
+      "symbol": "unownedHookTreeRemovalResult",
+      "verb": "tree remove",
+      "question": "does any run record own this path",
+      "holders": ["claim-row"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "claimed-worktree-refusal",
+      "file": "orchestrator/src/resources/resource-claims.ts",
+      "symbol": "claimedWorktreeRefusal",
+      "verb": null,
+      "question": "do recorded worktree claims name this path",
+      "holders": ["claim-row"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "reclaim-shared-worktree",
+      "file": "orchestrator/src/reclaim/reclaim.ts",
+      "symbol": "sharedWorktreeRefusal",
+      "verb": "machine reclaim",
+      "question": "is this tree still claimed by another conversation",
+      "holders": ["claim-row", "live-run"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "reclaim-prove-worktree",
+      "file": "orchestrator/src/reclaim/reclaim.ts",
+      "symbol": "proveWorktree",
+      "verb": "machine reclaim",
+      "question": "is this worktree reconstructible",
+      "holders": ["terminal-run", "keep-hold", "dirty-work", "ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "reclaim-dirty-tree",
+      "file": "orchestrator/src/reclaim/reclaim-worktree-dirty.ts",
+      "symbol": "reclaimDirtyTreeRefusal",
+      "verb": "machine reclaim",
+      "question": "does reclaiming an existing tree discard uncommitted work",
+      "holders": ["dirty-work"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "reclaim-protected-branch",
+      "file": "orchestrator/src/reclaim/reclaim.ts",
+      "symbol": "protectedBranchRefusal",
+      "verb": "machine reclaim",
+      "question": "is this a registered landing or production branch",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "reclaim-unreachable-branch",
+      "file": "orchestrator/src/reclaim/reclaim.ts",
+      "symbol": "unreachableBranchRefusal",
+      "verb": "machine reclaim",
+      "question": "are the branch commits reachable from the landing branch",
+      "holders": [],
+      "remedyVerb": "tree branch landed",
+      "status": "pending"
+    },
+    {
+      "id": "discard-attached-tree",
+      "file": "orchestrator/src/cleanup/cleanup.ts",
+      "symbol": "assertDiscardTreeOwnership",
+      "verb": "run discard",
+      "question": "is this an attached tree that is not this run own",
+      "holders": ["ownership"],
+      "remedyVerb": "run close-out",
+      "status": "pending"
+    },
+    {
+      "id": "discard-unknown-ownership",
+      "file": "orchestrator/src/cleanup/cleanup.ts",
+      "symbol": "assertDiscardTreeOwnership",
+      "verb": "run discard",
+      "question": "could ownership of this tree be established",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-orphan-candidate",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideFilesystemOrphanCandidate",
+      "verb": "machine sweep",
+      "question": "may the sweep reclaim this filesystem orphan",
+      "holders": ["ownership", "live-run", "dirty-work"],
+      "remedyVerb": "machine sweep",
+      "status": "pending"
+    },
+    {
+      "id": "sweep-orphan-under-lock",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideFilesystemOrphanUnderLock",
+      "verb": "machine sweep",
+      "question": "is the orphan still safe to remove after taking the cleanup lock",
+      "holders": ["claim-row", "lock"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-orphan-after-removal",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideFilesystemOrphanAfterRemoval",
+      "verb": "machine sweep",
+      "question": "did removal finish without an ownership race",
+      "holders": ["claim-row"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-conversation-project-ownership",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideConversationProjectOwnership",
+      "verb": "machine sweep",
+      "question": "do the root, every turn and the requested project agree",
+      "holders": ["ownership"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-recorded-run-pointer",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideRecordedRunPointer",
+      "verb": "machine sweep",
+      "question": "did the recorded pointer change since it was read",
+      "holders": ["pointer"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-recorded-run-pre-inventory",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideRecordedRunPreInventory",
+      "verb": "machine sweep",
+      "question": "is the resource inventory available before cleanup",
+      "holders": [],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-recorded-run-close-out",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideRecordedRunCloseOut",
+      "verb": "machine sweep",
+      "question": "did close-out release the recorded run tree or does a keep-tree hold remain",
+      "holders": ["keep-hold"],
+      "remedyVerb": "run discard",
+      "status": "pending"
+    },
+    {
+      "id": "sweep-absent-claim",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideAbsentClaim",
+      "verb": "machine sweep",
+      "question": "may a claim on an absent resource be cleared",
+      "holders": ["claim-row", "live-run", "lease", "process"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-unattended-reclaim",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideUnattendedReclaim",
+      "verb": "machine sweep",
+      "question": "may an unattended reclaim take this resource",
+      "holders": ["terminal-run", "dirty-work"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-candidate",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "isSweepCandidate",
+      "verb": "machine sweep",
+      "question": "is this run a sweep candidate",
+      "holders": ["terminal-run"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-project-held-worktrees",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
+      "symbol": "decideProjectSweep",
+      "verb": "machine sweep",
+      "question": "may the project sweep run while worktrees are held",
+      "holders": ["keep-hold"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "sweep-named-orphan-hold",
+      "file": "orchestrator/src/cleanup/cleanup-sweep-named-tree.ts",
+      "symbol": "holdNamedFilesystemOrphans",
+      "verb": "machine sweep",
+      "question": "does an open cursor or live run name this orphan",
+      "holders": ["cursor", "live-run"],
+      "remedyVerb": null,
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-hold-clean-kept",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeHoldDecision",
+      "verb": "run close-out",
+      "question": "is a clean landing tree kept because its branch holds its work",
+      "holders": ["dirty-work"],
+      "remedyVerb": "tree open",
+      "status": "pending"
+    },
+    {
+      "id": "landing-tree-hold-unique-work",
+      "file": "orchestrator/src/landing-tree/landing-tree.ts",
+      "symbol": "landingTreeHoldDecision",
+      "verb": "run close-out",
+      "question": "does the landing tree hold unique work",
+      "holders": ["dirty-work"],
+      "remedyVerb": "tree branch dispose",
+      "status": "pending"
+    },
+    {
+      "id": "hook-tree-hold",
+      "file": "orchestrator/src/hook-tree/hook-tree.ts",
+      "symbol": "hookTreeHoldDecision",
+      "verb": "run close-out",
+      "question": "is this a hook tree its owner keeps",
+      "holders": [],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-measurement-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reportMeasurementErrors",
+      "verb": "tree ship-cleanup",
+      "question": "did the run storage measurement finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-close-out-error-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "closeBranchWorktree",
+      "verb": "tree ship-cleanup",
+      "question": "did closing out the run worktree finish without an error",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-close-out-kept-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reportKeptCloseOutResult",
+      "verb": "tree ship-cleanup",
+      "question": "did close-out release the run worktree",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-tree-held-remove",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "releaseLandingTree",
+      "verb": "tree ship-cleanup",
+      "question": "does the command run from this landing tree or does the tree removal keep it",
+      "holders": ["cwd"],
+      "remedyVerb": "tree remove",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-tree-failed-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "releaseLandingTree",
+      "verb": "tree ship-cleanup",
+      "question": "did removing the landing tree finish without a failure",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-leftover-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "reclaimRemovedTreeLeftovers",
+      "verb": "tree ship-cleanup",
+      "question": "did reclaiming processes and Compose resources of a removed tree finish without errors",
+      "holders": ["process"],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-run-storage-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "removeRunStorage",
+      "verb": "tree ship-cleanup",
+      "question": "did removing the run storage finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-branch-prune-retry",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "pruneMergedBranches",
+      "verb": "tree ship-cleanup",
+      "question": "did pruning the merged task branches finish without errors",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-branch-not-landed",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "requireLandingMergedAt",
+      "verb": "tree ship-cleanup",
+      "question": "has the branch been confirmed landed",
+      "holders": [],
+      "remedyVerb": "pr merge",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-landing-time-missing",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "requireLandingMergedAt",
+      "verb": "tree ship-cleanup",
+      "question": "does the branch have a recorded landing time",
+      "holders": [],
+      "remedyVerb": "tree branch landed",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-no-project",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "shipCleanup",
+      "verb": "tree ship-cleanup",
+      "question": "does the working directory resolve to a registered project",
+      "holders": [],
+      "remedyVerb": "tree ship-cleanup",
+      "status": "pending"
+    },
+    {
+      "id": "ship-cleanup-caller-owned-kept",
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "symbol": "formatCallerOwnedKeptItem",
+      "verb": "tree ship-cleanup",
+      "question": "is the kept tree held only by this command own processes",
+      "holders": ["process"],
+      "remedyVerb": "machine sweep",
+      "status": "pending"
+    }
+  ]
+}

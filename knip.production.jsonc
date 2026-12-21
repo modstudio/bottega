@@ -75,6 +75,7 @@
         "scripts/audit-hot-store-statements.ts!",
         "scripts/measure-review-rebase-carries.ts!",
         "scripts/measure-proof-sites.ts!",
+        "scripts/measure-release-predicates.ts!",
         "scripts/probe-bounded-calls.ts!",
         "scripts/probe-startup-phases.ts!",
         "scripts/test-focused.ts!",
