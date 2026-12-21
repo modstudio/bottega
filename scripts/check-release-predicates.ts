@@ -39,7 +39,7 @@ export type ReleasePredicateBaseline = z.infer<typeof baselineSchema>
 const BASELINE_FILE = 'scripts/quality/release-predicates.json'
 const REGISTER_FILE = 'scripts/release-predicates.json'
 
-// Stored as verb lists, not rendered paths: `open -` in a path reads as the macOS open command.
+// Stored as verb lists, not rendered paths, so a spelled-out arrow never reads as a shell flag.
 const cycleKey = ({ verbs }: { verbs: readonly string[] }) => [...verbs, verbs[0]].join(' -> ')
 
 const edgeKey = (edge: { entry: string; from: string; to: string }) =>
