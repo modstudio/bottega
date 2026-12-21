@@ -681,7 +681,7 @@ function taskOpenWithNotesUnmetMessage(
   return `floor task-open-with-notes is unmet: ${failures.join('; ')}; leave ${workflowKey ?? 'the cursor task'} open and retry with --task <KEY>${taskOpenWithNotesRemedy(evidence, workflowKey)}`
 }
 
-function pullRequestUnmetMessage(
+function artifactUnmetMessage(
   floor: Floor,
   evidence: ValidatedEvidence,
   classMeasured?: ClassMeasuredDecision,
@@ -689,7 +689,8 @@ function pullRequestUnmetMessage(
   if (floor.kind === 'class-measured') {
     return !classMeasured || classMeasured.met ? null : classMeasured.message
   }
-  if (floor.commandEvidence !== 'pull-request') return null
+  if (floor.commandEvidence !== 'pull-request')
+    return untimedArtifactRefusal(floor.kind, evidence.artifacts)
   if (floor.kind !== 'command-exit' && floor.kind !== 'recorded-artifact') return null
   const facts = (evidence.artifacts ?? [])
     .map(pullRequestFacts)
@@ -735,10 +736,8 @@ function floorUnmetMessage(
       evidence.passingGateForTree,
       evidence.gate !== undefined,
     )
-  const pullRequest = pullRequestUnmetMessage(floor, evidence, classMeasured)
+  const pullRequest = artifactUnmetMessage(floor, evidence, classMeasured)
   if (pullRequest) return pullRequest
-  const untimed = untimedArtifactRefusal(floor.kind, evidence.artifacts)
-  if (untimed) return untimed
   const existing =
     `floor ${floor.kind} is unmet; pass ${closingFlagsForFloor(floor)}` +
     (floor.kind === 'command-exit'

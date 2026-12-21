@@ -1,7 +1,7 @@
 // concern: shared
 /** Decides what a set of observations proves about the obligations a step owes. */
 
-export type ObservationState = 'witnessed' | 'absent' | 'unreadable' | 'untimed' | 'contradicted'
+type ObservationState = 'witnessed' | 'absent' | 'unreadable' | 'untimed' | 'contradicted'
 
 export type Observation = { obligation: string; state: ObservationState; detail?: string }
 

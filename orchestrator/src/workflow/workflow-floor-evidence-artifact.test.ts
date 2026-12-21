@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import '../../test/fixtures/record-authority.ts'
 import { decideFloorSatisfaction } from './workflow-floor.ts'
@@ -262,7 +263,7 @@ test('task comments and documents must change during the active step', async () 
     }),
   ).toMatchObject({
     action: 'refuse',
-    message: expect.stringContaining('bottega workflow attach'),
+    message: expect.stringContaining(`${PLATFORM_SLUG} workflow attach`),
   })
 
   const readTaskDocument = (updatedAt: string) => async (value: string) => ({
