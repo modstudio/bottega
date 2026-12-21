@@ -23,7 +23,7 @@ describe('measureProofSites', () => {
       [
         site({ id: 'one' }),
         site({ id: 'two', shape: 'notice-not-refusal' }),
-        site({ id: 'three', status: 'registered' }),
+        site({ id: 'three', status: 'migrated' }),
       ],
       { 'a.ts': 'function thing() {}' },
     )
