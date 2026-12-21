@@ -181,7 +181,7 @@ export function switchCloneToLandingBranch(path: string, branch: string): void {
         refusal(
           'project.clone-landing-branch-unreadable',
           `git could not be read at ${path} to switch to landing branch ${branch}${result.timedOut ? ' (git switch timed out)' : ` (git exited ${result.code} without an error line)`}`,
-          { kind: 'command', argv: ['git', '-C', path, 'branch', '--all'] },
+          { kind: 'edit', text: `check the clone with git -C ${path} branch --all` },
         ),
       ),
     )
