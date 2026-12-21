@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -149,6 +150,18 @@ class HeartbeatBoardObservationTest(unittest.TestCase):
         self.assertEqual(decided.returncode, 0, decided.stderr)
         self.assertTrue(decided.stdout.startswith("UNKNOWN\t"), decided.stdout)
         self.assertNotIn("STATE", decided.stdout)
+
+    def test_store_path_that_cannot_be_statted_is_unknown_not_absent(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can stat through a mode 000 directory")
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        store = os.path.join(directory, "board.db")
+        open(store, "w").close()
+        os.chmod(directory, 0)
+        self.addCleanup(os.chmod, directory, 0o700)
+        observed = self.run_script("heartbeat-board-observation.py", store, "asking-session")
+        self.assertEqual(json.loads(observed.stdout)["observation"], "unknown")
 
     def test_payload_that_is_not_an_object_is_unknown_not_a_crash(self):
         connection = sqlite3.connect(self.store.name)

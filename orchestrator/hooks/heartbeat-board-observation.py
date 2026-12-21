@@ -40,8 +40,12 @@ def observe_board_requests(path: str, session_id: str, redact_secret_shaped) -> 
     A store that does not exist is legitimately empty. A store that exists but
     cannot be read or parsed is unknown, never an empty board.
     """
-    if not os.path.exists(path):
+    try:
+        os.stat(path)
+    except FileNotFoundError:
         return _observation({"roots": [], "replies": [], "holds": []})
+    except OSError as error:
+        return _unknown(error, redact_secret_shaped)
     try:
         return _observation(_read_board_rows(path, session_id, redact_secret_shaped))
     except (sqlite3.Error, ValueError, TypeError, AttributeError, OSError) as error:
