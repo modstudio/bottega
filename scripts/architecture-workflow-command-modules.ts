@@ -372,6 +372,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-transition.ts',
     './workflow-cursor-change-arguments.ts',
     './workflow-cursor-worktrees.ts',
+    './workflow-owed-arguments.ts',
     './workflow-step-arguments.ts',
     './workflow-step-reference.ts',
     './workflow-task-linking.ts',

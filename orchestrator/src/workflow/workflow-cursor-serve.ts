@@ -47,6 +47,7 @@ import {
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
+import { releasedRebindArguments } from './workflow-owed-arguments.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
@@ -445,6 +446,7 @@ async function servedWorkflowStep(
       prepared.input.selection,
       cursorAutonomy(row, live),
       prepared.expanded,
+      releasedRebindArguments(JSON.parse(row.closed) as CursorTrailEntry[]),
     ),
     row.record_id,
     database,
