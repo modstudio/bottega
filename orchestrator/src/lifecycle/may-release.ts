@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
+import { holderRemedy, type RunTreeHolderFact } from './run-tree-holder.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
 export type ReleaseClaim = {
@@ -23,11 +24,22 @@ export type MayReleaseDecision =
   | { kind: 'archive-then-release' }
   | {
       kind: 'keep'
-      cause: 'wanted' | 'other-machine' | 'fenced' | 'live-claim' | 'unique-work' | 'leased'
+      cause:
+        | 'wanted'
+        | 'other-machine'
+        | 'fenced'
+        | 'live-claim'
+        | 'unique-work'
+        | 'leased'
+        | 'live-run'
+        | 'cursor-names-tree'
+        | 'cwd-inside'
+        | 'multiple-claims'
+        | 'pointer-gone'
       reason: string
       remedy: string
     }
-  | { kind: 'stop'; cause: 'unknown-owner'; reason: string; remedy: string }
+  | { kind: 'stop'; cause: 'unknown-owner' | 'ownership-unknown'; reason: string; remedy: string }
 
 function absentTreeDecision(
   tree: LifecycleResourceRecord,
@@ -38,12 +50,86 @@ function absentTreeDecision(
   return { kind: 'release' }
 }
 
+type HolderKind = RunTreeHolderFact['kind']
+type KeepingHolderKind = 'live-run' | 'cursor-names-tree' | 'cwd-inside' | 'multiple-claims'
+const KEEPING_ORDER: readonly KeepingHolderKind[] = [
+  'live-run',
+  'cursor-names-tree',
+  'cwd-inside',
+  'multiple-claims',
+]
+
+function holderReason(fact: RunTreeHolderFact): string {
+  switch (fact.kind) {
+    case 'cursor-names-tree':
+      return `${fact.workflow} workflow cursor ${fact.cursorId} names this tree`
+    case 'live-run':
+      return `run ${fact.runId} is live on this tree`
+    case 'terminal-run-owner':
+      return `run ${fact.runId} owns this tree`
+    case 'cwd-inside':
+      return `a process working directory is inside ${fact.path}`
+    case 'multiple-claims':
+      return `${fact.claimants.length} claims hold this tree: ${fact.claimants.join(', ')}`
+    case 'pointer-gone':
+      return `the tree pointer is gone with ${fact.work} work`
+    case 'unreadable':
+      return `could not observe ${fact.what}`
+    default: {
+      const unreachable: never = fact
+      return unreachable
+    }
+  }
+}
+
+function holderFor(
+  holders: readonly RunTreeHolderFact[],
+  kind: HolderKind,
+): RunTreeHolderFact | undefined {
+  return holders.find((fact) => fact.kind === kind)
+}
+
+function runTreeHolderDecision(
+  holders: readonly RunTreeHolderFact[],
+): MayReleaseDecision | undefined {
+  const unreadable = holderFor(holders, 'unreadable')
+  if (unreadable)
+    return {
+      kind: 'stop',
+      cause: 'ownership-unknown',
+      reason: `ownership unknown: ${holderReason(unreadable)}`,
+      remedy: holderRemedy(unreadable),
+    }
+  const terminal = holderFor(holders, 'terminal-run-owner')
+  const alsoTerminal = terminal ? `; ${holderReason(terminal)}` : ''
+  for (const kind of KEEPING_ORDER) {
+    const fact = holderFor(holders, kind)
+    if (fact)
+      return {
+        kind: 'keep',
+        cause: kind,
+        reason: `${kind}: ${holderReason(fact)}${alsoTerminal}`,
+        remedy: holderRemedy(fact),
+      }
+  }
+  const gone = holders.find((fact) => fact.kind === 'pointer-gone')
+  if (gone?.kind !== 'pointer-gone') return undefined
+  if (gone.work === 'none') return { kind: 'archive-then-release' }
+  return {
+    kind: 'keep',
+    cause: 'pointer-gone',
+    reason: `pointer-gone: ${holderReason(gone)}${alsoTerminal}`,
+    remedy: holderRemedy(gone),
+  }
+}
+
 export function mayRelease(input: {
   tree: LifecycleResourceRecord
   changeEpoch: number
   changeKey: string
   machine: string
   liveClaims: readonly ReleaseClaim[]
+  runTreeHolders?: readonly RunTreeHolderFact[]
   observation: ReleaseObservation
 }): MayReleaseDecision {
   const { tree, observation } = input
@@ -79,6 +165,8 @@ export function mayRelease(input: {
       remedy: 'the machine reconciler will retry after the named holder exits',
     }
   }
+  const holderDecision = runTreeHolderDecision(input.runTreeHolders ?? [])
+  if (holderDecision) return holderDecision
   if (!observation.present) return absentTreeDecision(tree, observation)
   const lockOwner = parseChangeTreeLockReason(observation.lockReason)
   if (!lockOwner || lockOwner.changeId !== input.tree.changeId)
