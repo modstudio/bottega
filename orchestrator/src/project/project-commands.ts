@@ -29,7 +29,7 @@ import {
 import { projectAddDecision } from './project-add-record.ts'
 import { type ProjectSpaceFillRow, planProjectSpaceFill } from './project-fill-space.ts'
 import { spaceFillNeedsRuling } from './project-fill-space-decision.ts'
-import { hostedProjectListOutput } from './project-hosted-list.ts'
+import { hostedListFromFlags } from './project-hosted-list.ts'
 import {
   hostedProjectDestination,
   purgeProjectInHostedRecord,
@@ -990,19 +990,10 @@ async function dispatchPrimaryProjectCommand(
   presentation: ProjectPresentation,
   dependencies: ProjectCommandDependencies,
 ): Promise<boolean> {
-  if (sub === 'list' && flags.has('hosted')) {
-    for (const line of await hostedProjectListOutput({
-      space: flags.flag('space'),
-      json: flags.has('json'),
-      retired: flags.has('retired'),
-    }))
-      presentation.log(line)
-  } else if (sub === 'list') {
-    if (flags.has('space'))
-      throw new Error(
-        `--space applies only to the hosted listing; run \`${PLATFORM_SLUG} project list --hosted --space ${flags.flag('space')}\``,
-      )
-    listProjectsCommand(flags, presentation)
+  if (sub === 'list') {
+    const hosted = await hostedListFromFlags(flags)
+    if (hosted) for (const line of hosted) presentation.log(line)
+    else listProjectsCommand(flags, presentation)
   } else if (sub === 'add')
     await addProjectCommand(argv, flags, presentation, dependencies.requireSpaceMembership)
   else if (sub === 'set') await setProjectCommand(argv, flags, presentation)
