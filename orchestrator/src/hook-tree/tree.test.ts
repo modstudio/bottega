@@ -90,8 +90,12 @@ test('a repeated removal reports an absent tree from its released claim', async 
   expect(await removeHookTreeResult(path, 'operator-removal')).toEqual({ outcome: 'absent' })
 })
 
-function claimTwice(path: string, statuses: [string, string]): string[] {
-  return ['hook-tree', 'landing-tree'].map((job, index) => {
+function claimTwice(
+  path: string,
+  statuses: [string, string],
+  jobs: [string, string] = ['hook-tree', 'landing-tree'],
+): string[] {
+  return jobs.map((job, index) => {
     const id = addRun({ agent: '(hook)', job, status: statuses[index] })
     db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(path, path, id)
     recordCreatedWorktreeClaims(db(), {
@@ -133,4 +137,25 @@ test('removing a tree claimed by a live and a terminal lifecycle run is held nam
   const left = db().query('SELECT COUNT(*) n FROM run WHERE worktree=?').get(path) as { n: number }
   expect(left.n).toBe(2)
   expect(terminal).not.toBe(live)
+})
+
+test('removing a tree claimed by an ordinary and a lifecycle run is owned by the lifecycle run and clears both', async () => {
+  const path = `/no-such-mixed-shared-tree-${newRecordId()}`
+  const [ordinary, lifecycle] = claimTwice(path, ['ok', 'ok'], ['implement', 'hook-tree'])
+
+  const first = await removeHookTreeResult(path, 'operator-removal')
+  const retry = await removeHookTreeResult(path, 'operator-removal')
+
+  expect(first.outcome).not.toBe('failed')
+  expect(retry.outcome).toBe(first.outcome)
+  const left = db().query('SELECT COUNT(*) n FROM run WHERE worktree=?').get(path) as { n: number }
+  expect(left.n).toBe(0)
+  const outcome = (id?: string) =>
+    (
+      db().query('SELECT close_out_outcome o FROM run WHERE record_id=?').get(id!) as {
+        o: string | null
+      }
+    ).o
+  expect(outcome(lifecycle)).not.toBeNull()
+  expect(outcome(ordinary)).toBeNull()
 })

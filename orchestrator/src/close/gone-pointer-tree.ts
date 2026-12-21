@@ -34,7 +34,7 @@ function isGonePointerTree(tree: GonePointerTree): boolean {
   // A tree below its project's main checkout still reads as "inside a work tree" once its own
   // pointer is gone, so the checkout test is whose top level git reports, not whether it reports.
   const toplevel = gitOk(['rev-parse', '--show-toplevel'], tree.treePath)
-  if (toplevel !== null && realpathSync(toplevel) === real) return false
+  if (toplevel !== null && existsSync(toplevel) && realpathSync(toplevel) === real) return false
   const marker = readWorktreeMarker(tree.treePath)
   if (marker.state !== 'present') return false
   const ownership = markerTreeOwnership({
