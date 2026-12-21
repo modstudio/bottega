@@ -15,6 +15,7 @@ import {
   type SetupAction,
   setupActionChangesMachine,
   setupActionLine,
+  ignoredAnswersNotice,
   validateSetupAnswers,
 } from './setup-planner.ts'
 
@@ -164,7 +165,8 @@ export async function runInteractiveSetup(
     return cancelled(prompter, changesAlreadyMade)
 
   const validated = validateSetupAnswers(plan.questions, answers)
-  const actions = planSetupActions(plan, validated)
+  if (validated.ignoredIds.length) prompter.line(ignoredAnswersNotice(validated.ignoredIds))
+  const actions = planSetupActions(plan, validated.answers)
   const summary = actions.filter(setupActionChangesMachine).map(setupActionLine)
   presentSetupNotices(plan, prompter)
   if (summary.length === 0) {

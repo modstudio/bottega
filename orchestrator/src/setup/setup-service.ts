@@ -70,7 +70,9 @@ import {
   recommendedAnswers,
   type SetupAction,
   type SetupAnswers,
+  ignoredAnswersNotice,
   validateSetupAnswers,
+  type ValidatedSetupAnswers,
 } from './setup-planner.ts'
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
@@ -475,7 +477,7 @@ function suppliedSetupAnswers(
   plan: SetupPlan,
   answerValue: unknown,
   fixedAnswers: Partial<SetupAnswers>,
-): SetupAnswers {
+): ValidatedSetupAnswers {
   const fixed = Object.keys(fixedAnswers).length > 0
   const supplied =
     answerValue && typeof answerValue === 'object' && !Array.isArray(answerValue)
@@ -575,7 +577,15 @@ export function createSetupService(adapters: SetupServiceAdapters): SetupService
         folders,
         (plan) => {
           try {
-            return suppliedSetupAnswers(plan, answerValue, fixedAnswers)
+            const validated = suppliedSetupAnswers(plan, answerValue, fixedAnswers)
+            if (validated.ignoredIds.length) {
+              plan.notices.push({
+                message: ignoredAnswersNotice(validated.ignoredIds),
+                fix: null,
+                blocking: false,
+              })
+            }
+            return validated.answers
           } catch (error) {
             throw new SetupAnswersRefusedError(
               error instanceof Error ? error.message : String(error),
