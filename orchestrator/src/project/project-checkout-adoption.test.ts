@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
+  clonedLandingBranch,
   hostedProjectAddInput,
   missingCheckoutMessage,
   registerCheckedOutHostedProjects,
@@ -122,4 +123,18 @@ test('a missing landing branch is refused naming the branch and the clone path',
   expect(() => switchCloneToLandingBranch(clone, 'nowhere')).toThrow(
     'from a machine that holds the project, then retry setup here',
   )
+})
+
+test('the clone landing branch is the declared trunk, else the landing branch, else none', () => {
+  expect(
+    clonedLandingBranch({
+      ...hostedProject,
+      settings: { trunk: ' develop ' },
+      landingBranch: 'main',
+    }),
+  ).toBe('develop')
+  expect(clonedLandingBranch({ ...hostedProject, settings: {}, landingBranch: 'main' })).toBe(
+    'main',
+  )
+  expect(clonedLandingBranch({ ...hostedProject, settings: {}, landingBranch: null })).toBeNull()
 })

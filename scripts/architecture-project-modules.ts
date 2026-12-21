@@ -120,6 +120,7 @@ export const projectModules: ProjectModule[] = [
     '../../../shared/git.ts',
     '../../../shared/hosted-config-space.ts',
     '../../../shared/machine-config.ts',
+    '../../../shared/project-trunk.ts',
     '../../../shared/record-project-contract.ts',
     '../../../shared/refusal.ts',
     '../record/record-api-client.ts',
