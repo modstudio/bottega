@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { mayRelease, type ReleaseObservation } from './may-release.ts'
-import { holderRemedy, type RunTreeHolderFact } from './run-tree-holder.ts'
+import {
+  HOLDER_PRECEDENCE,
+  holderReason,
+  holderRemedy,
+  type RunTreeHolderFact,
+} from './run-tree-holder.ts'
 
 const tree: LifecycleResourceRecord = {
   id: 'tree-id',
@@ -39,8 +44,19 @@ const decide = (runTreeHolders?: readonly RunTreeHolderFact[]) =>
     ...(runTreeHolders ? { runTreeHolders } : {}),
   })
 
+const ARCHIVE_UNWRITABLE: RunTreeHolderFact = {
+  kind: 'pointer-gone',
+  work: 'archive-unwritable',
+  archivePath: '/var/archive',
+}
+
 const FACTS: Record<RunTreeHolderFact['kind'], RunTreeHolderFact> = {
-  'cursor-names-tree': { kind: 'cursor-names-tree', cursorId: 'cur-1', workflow: 'implement' },
+  'cursor-names-tree': {
+    kind: 'cursor-names-tree',
+    cursorId: 'cur-1',
+    workflow: 'implement',
+    reference: ` --cursor 7 --project ${PLATFORM_SLUG}`,
+  },
   'live-run': { kind: 'live-run', runId: 'run-1' },
   'terminal-run-owner': { kind: 'terminal-run-owner', runId: 'run-2' },
   'cwd-inside': { kind: 'cwd-inside', path: '/tmp/tree/sub' },
@@ -59,6 +75,11 @@ const RELEASE_VERBS = [
   'tree reclaim',
   'machine reclaim',
   'tree create',
+  'pr merge',
+  'change reconcile',
+  'change show',
+  'tree branch dispose',
+  'tree branch landed',
 ]
 
 describe('run tree holder decision', () => {
@@ -66,7 +87,12 @@ describe('run tree holder decision', () => {
     [
       'cursor-names-tree',
       [FACTS['cursor-names-tree']],
-      { kind: 'keep', cause: 'cursor-names-tree', reason: 'cur-1', remedy: 'workflow abandon' },
+      {
+        kind: 'keep',
+        cause: 'cursor-names-tree',
+        reason: 'cur-1',
+        remedy: `workflow abandon --cursor 7 --project ${PLATFORM_SLUG}`,
+      },
     ],
     [
       'live-run',
@@ -81,7 +107,12 @@ describe('run tree holder decision', () => {
     [
       'multiple-claims',
       [FACTS['multiple-claims']],
-      { kind: 'keep', cause: 'multiple-claims', reason: 'session-b', remedy: 'board claim list' },
+      {
+        kind: 'keep',
+        cause: 'multiple-claims',
+        reason: 'session-a, session-b',
+        remedy: 'session-a, session-b',
+      },
     ],
     [
       'pointer-gone uncommitted',
@@ -90,12 +121,12 @@ describe('run tree holder decision', () => {
     ],
     [
       'pointer-gone archive-unwritable',
-      [{ kind: 'pointer-gone', work: 'archive-unwritable' }],
+      [ARCHIVE_UNWRITABLE],
       {
         kind: 'keep',
         cause: 'pointer-gone',
-        reason: 'archive-unwritable',
-        remedy: 'machine doctor',
+        reason: '/var/archive',
+        remedy: 'make /var/archive writable',
       },
     ],
     [
@@ -167,14 +198,31 @@ describe('run tree holder decision', () => {
   })
 })
 
+describe('holder vocabulary', () => {
+  test('precedence covers every kind once, in the ruled order', () => {
+    expect(HOLDER_PRECEDENCE).toEqual([
+      'unreadable',
+      'live-run',
+      'cursor-names-tree',
+      'cwd-inside',
+      'multiple-claims',
+      'pointer-gone',
+      'terminal-run-owner',
+    ])
+    expect(new Set(HOLDER_PRECEDENCE).size).toBe(Object.keys(FACTS).length)
+  })
+
+  test('every kind names its holder in the reason', () => {
+    for (const fact of Object.values(FACTS)) expect(holderReason(fact)).not.toBe('')
+  })
+})
+
 describe('holderRemedy', () => {
   test('no remedy names a release verb', () => {
     for (const fact of Object.values(FACTS)) {
       const remedy = holderRemedy(fact)
       for (const verb of RELEASE_VERBS) expect(remedy).not.toContain(verb)
     }
-    expect(holderRemedy({ kind: 'pointer-gone', work: 'archive-unwritable' })).not.toContain(
-      'tree reclaim',
-    )
+    expect(holderRemedy(ARCHIVE_UNWRITABLE)).not.toContain('tree reclaim')
   })
 })

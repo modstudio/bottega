@@ -3,7 +3,13 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
-import { holderRemedy, type RunTreeHolderFact } from './run-tree-holder.ts'
+import {
+  HOLDER_PRECEDENCE,
+  holderReason,
+  holderRemedy,
+  holderRole,
+  type RunTreeHolderFact,
+} from './run-tree-holder.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
 export type ReleaseClaim = {
@@ -50,77 +56,46 @@ function absentTreeDecision(
   return { kind: 'release' }
 }
 
-type HolderKind = RunTreeHolderFact['kind']
-type KeepingHolderKind = 'live-run' | 'cursor-names-tree' | 'cwd-inside' | 'multiple-claims'
-const KEEPING_ORDER: readonly KeepingHolderKind[] = [
-  'live-run',
-  'cursor-names-tree',
-  'cwd-inside',
-  'multiple-claims',
-]
+type KeepingHolder = Exclude<RunTreeHolderFact, { kind: 'unreadable' | 'terminal-run-owner' }>
 
-function holderReason(fact: RunTreeHolderFact): string {
-  switch (fact.kind) {
-    case 'cursor-names-tree':
-      return `${fact.workflow} workflow cursor ${fact.cursorId} names this tree`
-    case 'live-run':
-      return `run ${fact.runId} is live on this tree`
-    case 'terminal-run-owner':
-      return `run ${fact.runId} owns this tree`
-    case 'cwd-inside':
-      return `a process working directory is inside ${fact.path}`
-    case 'multiple-claims':
-      return `${fact.claimants.length} claims hold this tree: ${fact.claimants.join(', ')}`
-    case 'pointer-gone':
-      return `the tree pointer is gone with ${fact.work} work`
-    case 'unreadable':
-      return `could not observe ${fact.what}`
-    default: {
-      const unreachable: never = fact
-      return unreachable
-    }
+function isKeepingHolder(fact: RunTreeHolderFact): fact is KeepingHolder {
+  return fact.kind !== 'unreadable' && fact.kind !== 'terminal-run-owner'
+}
+
+function unknownOwnerStop(fact: RunTreeHolderFact): MayReleaseDecision {
+  return {
+    kind: 'stop',
+    cause: 'ownership-unknown',
+    reason: `ownership unknown: ${holderReason(fact)}`,
+    remedy: holderRemedy(fact),
   }
 }
 
-function holderFor(
-  holders: readonly RunTreeHolderFact[],
-  kind: HolderKind,
-): RunTreeHolderFact | undefined {
-  return holders.find((fact) => fact.kind === kind)
+function keepingHolderDecision(fact: KeepingHolder, alsoTerminal: string): MayReleaseDecision {
+  if (fact.kind === 'pointer-gone' && fact.work === 'none') return { kind: 'archive-then-release' }
+  return {
+    kind: 'keep',
+    cause: fact.kind,
+    reason: `${fact.kind}: ${holderReason(fact)}${alsoTerminal}`,
+    remedy: holderRemedy(fact),
+  }
 }
 
 function runTreeHolderDecision(
   holders: readonly RunTreeHolderFact[],
 ): MayReleaseDecision | undefined {
-  const unreadable = holderFor(holders, 'unreadable')
-  if (unreadable)
-    return {
-      kind: 'stop',
-      cause: 'ownership-unknown',
-      reason: `ownership unknown: ${holderReason(unreadable)}`,
-      remedy: holderRemedy(unreadable),
-    }
-  const terminal = holderFor(holders, 'terminal-run-owner')
+  const terminal = holders.find((fact) => fact.kind === 'terminal-run-owner')
   const alsoTerminal = terminal ? `; ${holderReason(terminal)}` : ''
-  for (const kind of KEEPING_ORDER) {
-    const fact = holderFor(holders, kind)
-    if (fact)
-      return {
-        kind: 'keep',
-        cause: kind,
-        reason: `${kind}: ${holderReason(fact)}${alsoTerminal}`,
-        remedy: holderRemedy(fact),
-      }
+  for (const kind of HOLDER_PRECEDENCE) {
+    const role = holderRole(kind)
+    if (role === 'never-keeps') continue
+    const fact = holders.find((candidate) => candidate.kind === kind)
+    if (!fact) continue
+    // A kind judged as keeping that cannot be kept stops rather than releasing.
+    if (role === 'stops' || !isKeepingHolder(fact)) return unknownOwnerStop(fact)
+    return keepingHolderDecision(fact, alsoTerminal)
   }
-  const gone = holders.find((fact) => fact.kind === 'pointer-gone')
-  if (gone?.kind !== 'pointer-gone') return undefined
-  if (gone.work === 'none') return { kind: 'archive-then-release' }
-  return {
-    kind: 'keep',
-    cause: 'pointer-gone',
-    reason: `pointer-gone: ${holderReason(gone)}${alsoTerminal}`,
-    remedy: holderRemedy(gone),
-  }
+  return undefined
 }
 
 export function mayRelease(input: {
