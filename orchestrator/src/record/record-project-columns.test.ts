@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
-  type HostedMcpKeysHeld,
-  type HostedMcpKeysMatch,
   type HostedProjectColumns,
   hostedProjectColumns,
   hostedProjectSettings,
@@ -218,14 +216,16 @@ describe('hostedProjectColumns', () => {
   })
 })
 
-describe('the settings.mcp key list is held to the settings type by the typecheck leg', () => {
-  test('a key the type declares and the list lacks, or the reverse, is a type error', () => {
-    const real: HostedMcpKeysHeld = true
-    const matching: HostedMcpKeysMatch<'a' | 'b', 'a' | 'b'> = true
-    // @ts-expect-error the declared type has an extra mcp key the list lacks
-    const typeHasExtra: HostedMcpKeysMatch<'a' | 'b' | 'extra', 'a' | 'b'> = true
-    // @ts-expect-error the list has an extra entry the declared type lacks
-    const listHasExtra: HostedMcpKeysMatch<'a' | 'b', 'a' | 'b' | 'extra'> = true
-    expect([real, matching, typeHasExtra, listHasExtra]).toEqual([true, true, true, true])
+describe('a key map held to a declared type by satisfies, as the mcp column map is', () => {
+  type Declared = { a?: string; b?: string }
+  type Held = Record<keyof Declared, string>
+
+  test('a declared key the map lacks, or a map entry the type lacks, is a type error', () => {
+    const matching = { a: 'x', b: 'y' } as const satisfies Held
+    // @ts-expect-error the declared type has a key the map lacks
+    const typeHasExtra = { a: 'x' } as const satisfies Held
+    // @ts-expect-error the map has an entry the declared type lacks
+    const listHasExtra = { a: 'x', b: 'y', extra: 'z' } as const satisfies Held
+    expect([matching, typeHasExtra, listHasExtra]).toHaveLength(3)
   })
 })

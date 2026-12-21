@@ -136,37 +136,22 @@ function optionalStringArray(
   return value as string[]
 }
 
-/** Every key of `settings.mcp` the hosted reader accepts; the type assertion below holds the settings type to it. */
-export const HOSTED_MCP_SETTING_KEYS = [
-  'probe_tool',
-  'reader_tools',
-  'writer_tools',
-  'servers',
-] as const
-
-/** Both directions must match, else this type is the message naming the key and the list to edit. */
-export type HostedMcpKeysMatch<Declared extends string, Listed extends string> = [
-  Declared,
-] extends [Listed]
-  ? [Listed] extends [Declared]
-    ? true
-    : `HOSTED_MCP_SETTING_KEYS in record-project-columns.ts lists a key ProjectSettings.mcp does not declare: ${Exclude<Listed, Declared>}`
-  : `ProjectSettings.mcp declares a key missing from HOSTED_MCP_SETTING_KEYS in record-project-columns.ts: ${Exclude<Declared, Listed>}`
-
-type AssertTrue<Condition extends true> = Condition
-export type HostedMcpKeysHeld = AssertTrue<
-  HostedMcpKeysMatch<
-    keyof NonNullable<ProjectSettings['mcp']> & string,
-    (typeof HOSTED_MCP_SETTING_KEYS)[number]
-  >
->
+/**
+ * Every key of `settings.mcp` the hosted reader accepts, with the column carrying it. `satisfies`
+ * holds it to `ProjectSettings.mcp` both ways: a declared key missing here fails the typecheck
+ * naming the key, and so does an entry the type does not declare. Edit this map to fix either.
+ */
+const HOSTED_MCP_SETTING_COLUMNS = {
+  probe_tool: 'mcpProbeTool',
+  reader_tools: 'mcpReaderTools',
+  writer_tools: 'mcpWriterTools',
+  servers: 'mcpServers',
+} as const satisfies Record<keyof NonNullable<ProjectSettings['mcp']>, keyof HostedProjectColumns>
 
 function mcpProbeTool(settings: JsonObject, project: string): string | null {
   if (settings.mcp === undefined || settings.mcp === null) return null
   const mcp = object(settings.mcp, `project ${project} settings.mcp`)
-  const unknown = Object.keys(mcp).filter(
-    (key) => !(HOSTED_MCP_SETTING_KEYS as readonly string[]).includes(key),
-  )
+  const unknown = Object.keys(mcp).filter((key) => !Object.hasOwn(HOSTED_MCP_SETTING_COLUMNS, key))
   if (unknown.length) {
     throw new Error(
       `project ${project} has unmapped settings.mcp keys: ${unknown.sort().join(', ')}`,
