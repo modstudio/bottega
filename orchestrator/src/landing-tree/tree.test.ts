@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
@@ -584,7 +585,7 @@ test('tree open still refuses a terminal run tree no cursor or live run names', 
       .query('UPDATE run SET cwd=?,launch_cwd=?,branch=?,worktree=? WHERE record_id=?')
       .run(repository, repository, branch, treePath, run)
 
-    await expect(openLandingTree(run)).rejects.toThrow(`run bottega run close-out ${run}`)
+    await expect(openLandingTree(run)).rejects.toThrow(`run ${PLATFORM_SLUG} run close-out ${run}`)
   } finally {
     removeGitRepository(treePath)
     removeGitRepository(repository)

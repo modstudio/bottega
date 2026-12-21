@@ -60,7 +60,7 @@ export function decideTreeKeep(input: {
  * The one answer to "does a cursor or live run keep this tree the terminal run owns": the
  * release decision over the namers' holder facts, or undefined when nothing keeps it.
  */
-export function namedTreeHolderDecision(
+function namedTreeHolderDecision(
   namers: readonly TreeNamer[],
   terminalOwnerRunId: string,
 ): MayReleaseDecision | undefined {
@@ -83,7 +83,7 @@ export function heldTreeText(
   return `${decision.reason}${extra}; ${decision.remedy}`
 }
 
-export function treeNamersText(namers: readonly TreeNamer[]): string {
+function treeNamersText(namers: readonly TreeNamer[]): string {
   return namers
     .map((namer) =>
       namer.kind === 'cursor'

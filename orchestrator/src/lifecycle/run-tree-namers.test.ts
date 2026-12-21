@@ -6,8 +6,8 @@ const cursor = {
   kind: 'cursor' as const,
   number: 7,
   workflow: 'ship-task',
-  project: 'bottega',
-  reference: ' --cursor 7 --project bottega',
+  project: 'segnavia',
+  reference: ' --cursor 7 --project segnavia',
 }
 
 test('a cursor, a live run and a terminal owner map to their typed holder facts', () => {
@@ -16,7 +16,7 @@ test('a cursor, a live run and a terminal owner map to their typed holder facts'
       kind: 'cursor-names-tree',
       cursorId: '7',
       workflow: 'ship-task',
-      reference: ' --cursor 7 --project bottega',
+      reference: ' --cursor 7 --project segnavia',
     },
     { kind: 'live-run', runId: 'run-b' },
     { kind: 'terminal-run-owner', runId: 'run-a' },
