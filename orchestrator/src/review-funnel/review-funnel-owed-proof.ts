@@ -6,7 +6,13 @@ import { decideProof, type Observation, type Proof } from '../../../shared/proof
 import type { ReviewFunnelLensStatus } from './review-funnel-lens-status.ts'
 
 /** The lenses a change must have reviewed, and the declared source when that set is empty. */
-export type ReviewOwed = { lenses: string[]; emptyBy?: string; unprovenBy?: string }
+export type ReviewOwed = {
+  lenses: string[]
+  /** The declared or decided source when the set is empty; it makes the empty set pass. */
+  emptyBy?: string
+  /** Why an empty set proves nothing; it is the condition a refusal opens with. */
+  unprovenBy?: string
+}
 
 /** The statuses that prove a required lens needs nothing more. */
 const PROVING_STATUSES: ReadonlySet<ReviewFunnelLensStatus> = new Set([
@@ -15,6 +21,8 @@ const PROVING_STATUSES: ReadonlySet<ReviewFunnelLensStatus> = new Set([
   'waived-at-ceiling',
   'overridden',
 ])
+
+const GENERIC_DECLARE_REMEDY = 'declare a lens set for the project'
 
 /** What an empty or unobserved required set owes the project: a declaration that produces a lens. */
 export function declareLensesRemedy(project: string): string {
@@ -25,7 +33,8 @@ export function declareLensesRemedy(project: string): string {
 export function reviewOwedProof(input: {
   owed: ReviewOwed
   lenses: readonly { lens: string; status: ReviewFunnelLensStatus }[]
-  change: { project: string }
+  /** Names the project in the remedy; a caller that does not know it gets the generic remedy. */
+  change?: { project: string }
 }): Proof {
   const observations: Observation[] = input.lenses.map(({ lens, status }) => ({
     obligation: lens,
@@ -36,7 +45,7 @@ export function reviewOwedProof(input: {
     obligations: input.owed.lenses,
     ...(input.owed.emptyBy ? { declaredEmptyBy: input.owed.emptyBy } : {}),
     observations,
-    remedy: declareLensesRemedy(input.change.project),
+    remedy: input.change ? declareLensesRemedy(input.change.project) : GENERIC_DECLARE_REMEDY,
   })
 }
 

@@ -479,7 +479,6 @@ function emptyRequiredProof(evidence: TriageEvidence): Proof | null {
   return reviewOwedProof({
     owed: { lenses: [], ...(declared ? { emptyBy: declared } : {}) },
     lenses: [],
-    change: { project: '<project>' },
   })
 }
 
