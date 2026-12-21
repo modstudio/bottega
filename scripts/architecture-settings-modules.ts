@@ -196,7 +196,9 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/machine-approve-all.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
+    '../../../shared/config-directory.ts',
     '../../../shared/credential-machine-trust.ts',
+    '../../../shared/hosted-config-space.ts',
     '../../../shared/trust-log.ts',
     './machine-join.ts',
   ]),
