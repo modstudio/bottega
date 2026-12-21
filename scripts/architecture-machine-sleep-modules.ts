@@ -16,6 +16,7 @@ export const machineSleepModules: MachineSleepModule[] = [
     'zod',
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
+    '../../../shared/credential-resolution.ts',
     '../../../shared/refusal.ts',
     '../config-store/runtime.ts',
   ]),

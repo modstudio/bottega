@@ -448,7 +448,11 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'setup-github-token-boundary',
     file: 'orchestrator/src/setup/setup-github-token.ts',
-    allowed: ['../../../shared/brand.ts', '../config/github-token-path.ts'],
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/credential-resolution.ts',
+      '../config/github-token-path.ts',
+    ],
     typeOnlyAllowed: [],
     reason: 'Keep GitHub credential guidance pure and shared by setup planning and application.',
   },

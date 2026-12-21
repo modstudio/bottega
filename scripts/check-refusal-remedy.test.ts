@@ -132,13 +132,21 @@ test('requires a command remedy rendered alone through renderRemedyLine to name 
 })
 
 test('refuses an account config set argv without a reach and accepts one with it', () => {
-  expect(accountArgvReachFinding(['bottega', 'config', 'set', 'a/token', '--account'])).toContain(
-    "add '--reach', 'all'",
-  )
   expect(
-    accountArgvReachFinding(['bottega', 'config', 'set', 'a/token', '--account', '--reach', 'all']),
+    accountArgvReachFinding([PLATFORM_SLUG, 'config', 'set', 'a/token', '--account']),
+  ).toContain("add '--reach', 'all'")
+  expect(
+    accountArgvReachFinding([
+      PLATFORM_SLUG,
+      'config',
+      'set',
+      'a/token',
+      '--account',
+      '--reach',
+      'all',
+    ]),
   ).toBeNull()
-  expect(accountArgvReachFinding(['bottega', 'config', 'set', 'a', '--space', 's'])).toBeNull()
+  expect(accountArgvReachFinding([PLATFORM_SLUG, 'config', 'set', 'a', '--space', 's'])).toBeNull()
 })
 
 test('judges the argv literal of a command remedy and names its file and line', () => {

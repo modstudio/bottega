@@ -83,6 +83,17 @@ function argvLiteral(argument: ts.Expression | undefined): string[] | null {
   )
 }
 
+function recordCommandArgv(
+  findings: RefusalRemedyFindings,
+  file: string,
+  source: ts.SourceFile,
+  node: ts.Node,
+  argument: ts.Expression | undefined,
+): void {
+  const argv = argvLiteral(argument)
+  if (argv) findings.commandArgvs.push({ file, line: lineOf(source, node), argv })
+}
+
 function refusalImportBindings(
   file: string,
   statement: ts.Statement,
@@ -217,8 +228,7 @@ export function refusalRemedyFindings(
         const remedy = node.arguments[2]
         if (!remedy || remedyMayBeMissing(remedy))
           findings.missingRemedies.push({ file, line: lineOf(source, node) })
-        const argv = argvLiteral(remedy)
-        if (argv) findings.commandArgvs.push({ file, line: lineOf(source, node), argv })
+        recordCommandArgv(findings, file, source, node, remedy)
         if (commandRemedy(remedy)) {
           findings.commandRemedies.push({
             id: `${file}#${enclosingName(node)}`,
@@ -232,8 +242,7 @@ export function refusalRemedyFindings(
         isRefusalCall(node.expression, remedyLineBindings, remedyLineNames) &&
         commandRemedy(node.arguments[0])
       ) {
-        const argv = argvLiteral(node.arguments[0])
-        if (argv) findings.commandArgvs.push({ file, line: lineOf(source, node), argv })
+        recordCommandArgv(findings, file, source, node, node.arguments[0])
         findings.commandRemedies.push({
           id: `${file}#${enclosingName(node)}`,
           file,
@@ -316,6 +325,13 @@ function ratchetViolations(
   return violations
 }
 
+function accountArgvViolations(argvs: RefusalRemedyFindings['commandArgvs']): string[] {
+  return argvs.flatMap(({ file, line, argv }) => {
+    const finding = accountArgvReachFinding(argv)
+    return finding ? [`${file}:${line}: ${finding}`] : []
+  })
+}
+
 export function refusalRemedyViolations(
   findings: RefusalRemedyFindings,
   baseline: RefusalRemedyBaseline,
@@ -334,10 +350,7 @@ export function refusalRemedyViolations(
       baseline.forwardedOutputWithoutRemedy,
     ),
   ]
-  for (const { file, line, argv } of findings.commandArgvs) {
-    const finding = accountArgvReachFinding(argv)
-    if (finding) violations.push(`${file}:${line}: ${finding}`)
-  }
+  violations.push(...accountArgvViolations(findings.commandArgvs))
   const actualCommands = new Set(findings.commandRemedies.map(({ id }) => id))
   for (const finding of findings.commandRemedies) {
     const record = baseline.commandCases[finding.id]
