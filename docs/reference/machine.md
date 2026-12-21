@@ -17,6 +17,7 @@ set up and maintain this machine
 - [bottega machine config machine help](#bottega-machine-config-machine-help)
 - [bottega machine config machine init](#bottega-machine-config-machine-init)
 - [bottega machine config machine join](#bottega-machine-config-machine-join)
+- [bottega machine config machine join status](#bottega-machine-config-machine-join-status)
 - [bottega machine config machine recover](#bottega-machine-config-machine-recover)
 - [bottega machine config machine register](#bottega-machine-config-machine-register)
 - [bottega machine config machine revoke](#bottega-machine-config-machine-revoke)
@@ -27,6 +28,7 @@ set up and maintain this machine
 - [bottega machine gate-facts](#bottega-machine-gate-facts)
 - [bottega machine health](#bottega-machine-health)
 - [bottega machine join](#bottega-machine-join)
+- [bottega machine join status](#bottega-machine-join-status)
 - [bottega machine legacy-calls](#bottega-machine-legacy-calls)
 - [bottega machine load](#bottega-machine-load)
 - [bottega machine load sample](#bottega-machine-load-sample)
@@ -286,6 +288,17 @@ print a pairing code and wait for an approved machine
 ### Related
 
 - [bottega machine config machine](./machine.md#bottega-machine-config-machine)
+- [bottega machine config machine join status](./machine.md#bottega-machine-config-machine-join-status)
+
+## bottega machine config machine join status
+
+**Synopsis:** `bottega machine config machine join status`
+
+show, per record space, whether this machine is registered and trusted, and the ordered next commands
+
+### Related
+
+- [bottega machine config machine join](./machine.md#bottega-machine-config-machine-join)
 
 ## bottega machine config machine recover
 
@@ -425,6 +438,17 @@ print a pairing code and wait for an approved machine to approve this one
 ### Related
 
 - [bottega machine](./machine.md#bottega-machine)
+- [bottega machine join status](./machine.md#bottega-machine-join-status)
+
+## bottega machine join status
+
+**Synopsis:** `bottega machine join status`
+
+show, per record space, whether this machine is registered and trusted, and the ordered next commands
+
+### Related
+
+- [bottega machine join](./machine.md#bottega-machine-join)
 
 ## bottega machine legacy-calls
 

@@ -320,6 +320,7 @@ export const settingsModules: SettingsModule[] = [
     '../config/trust-log-anchor.ts',
     '../config/hosted-config-call-outcome.ts',
     '../project/default-local-project-retirement.ts',
+    '../setup/machine-join-status.ts',
     './hidden-prompt.ts',
     './support.ts',
   ]),

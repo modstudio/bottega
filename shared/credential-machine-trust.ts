@@ -6,6 +6,8 @@ export type CheckedCredentialMachineTrustFacts = {
   revoked: boolean
   trusted: boolean
   ownedByAnotherUser: boolean
+  /** Whether the space's current data key is wrapped for this machine; absent when the reader did not look. */
+  wrapped?: boolean
   space: string
   keyId: string
   publicKey: string
@@ -86,7 +88,7 @@ export function credentialMachineTrustSteps(facts: CheckedCredentialMachineTrust
       commands.register,
       credentialMachineTrustCommands({ space: facts.space }).trust,
     ]
-  if (facts.trusted) return []
+  if (facts.trusted && facts.wrapped !== false) return []
   return [...(facts.registered ? [] : [commands.register]), commands.trust]
 }
 

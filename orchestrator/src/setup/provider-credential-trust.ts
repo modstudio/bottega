@@ -2,7 +2,7 @@
 /** Gathers bounded hosted facts for the credential spaces provider-backed agents use. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
-import { configClient } from '../../../shared/config-client.ts'
+import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import type {
   CredentialMachine,
   CredentialMachineTrustFacts,
@@ -101,4 +101,72 @@ export async function gatherProviderCredentialTrustFacts(
       })
     }),
   )
+}
+
+export type MembershipCredentialTrust =
+  | { kind: 'signed-out' }
+  | { kind: 'no-machine-key' }
+  | { kind: 'unreadable'; reason: string }
+  | { kind: 'facts'; facts: CredentialMachineTrustFacts[] }
+
+/** A trusted machine still needs a data-key wrap to open the space; look only where the trust log says it is trusted. */
+export async function withWrapState(
+  client: ReturnType<typeof configClient>,
+  spaceId: string,
+  facts: CredentialMachineTrustFacts,
+): Promise<CredentialMachineTrustFacts> {
+  if (facts.status !== 'checked' || !facts.trusted || facts.revoked || facts.ownedByAnotherUser)
+    return facts
+  try {
+    const current = await client.currentDataKey(facts.keyId, { destinationSpaceId: spaceId })
+    return { ...facts, wrapped: current.wraps.length > 0 }
+  } catch (error) {
+    // No current data key at all means nothing is wrapped for this machine, which is the named condition, not an unreadable space.
+    if (error instanceof ConfigClientError && error.status === 404)
+      return { ...facts, wrapped: false }
+    return { status: 'could-not-check', space: facts.space, reason: cause(error) }
+  }
+}
+
+/** Read this machine's trust in every membership space of the signed-in account, not only declared ones. */
+export async function gatherMembershipCredentialTrustFacts(
+  deps: GatherProviderCredentialTrustDependencies = dependencies,
+): Promise<MembershipCredentialTrust> {
+  let token: string | null
+  try {
+    token = await deps.sessionToken()
+  } catch (error) {
+    return { kind: 'unreadable', reason: cause(error) }
+  }
+  if (!token) return { kind: 'signed-out' }
+
+  let machine: CredentialMachine | null
+  try {
+    machine = await deps.machine()
+  } catch (error) {
+    return { kind: 'unreadable', reason: cause(error) }
+  }
+  if (!machine) return { kind: 'no-machine-key' }
+
+  let client: ReturnType<typeof configClient>
+  let memberships: ReturnType<typeof parseRecordSpaceMemberships>
+  try {
+    client = deps.client()
+    memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
+  } catch (error) {
+    return { kind: 'unreadable', reason: cause(error) }
+  }
+  const facts = await Promise.all(
+    memberships.map(async (membership) =>
+      withWrapState(
+        client,
+        membership.spaceId,
+        await readCredentialMachineTrustFactsOrUnchecked(client, {
+          space: { kind: 'known', spaceId: membership.spaceId, slug: membership.slug },
+          machine,
+        }),
+      ),
+    ),
+  )
+  return { kind: 'facts', facts: facts.sort((a, b) => a.space.localeCompare(b.space)) }
 }

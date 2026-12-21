@@ -18,6 +18,7 @@ const proseAllowlist = new Map([
   ['task lookup', 'describes a failed task lookup operation, not a command'],
   ['task read', 'describes a task read operation with no reader, not a command'],
   ['task document', 'describes a workflow text document, not a command'],
+  ['machine join v1', 'names the join protocol label bound into the pairing proof, not a command'],
   ['machine setup chooses', 'continues prose after the runnable machine setup command'],
   ['machine setup requires', 'continues prose after the runnable machine setup command'],
   ['record outbox shows', 'continues prose after the runnable record outbox command'],
