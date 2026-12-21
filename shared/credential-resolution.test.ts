@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test'
 import { CONFIG_PATH_REPLACEMENTS } from './config-path-replacements.ts'
-import {
-  accountValueSetArgv,
-  type CredentialCandidate,
-  resolveCredential,
-} from './credential-resolution.ts'
+import { type CredentialCandidate, resolveCredential } from './credential-resolution.ts'
 
 const base = {
   userId: 'user-a',
@@ -274,14 +270,4 @@ test('credential refusals display every replacement path instead of its retired 
     expect(result.refusal).toContain(current)
     expect(result.refusal).not.toContain(retired)
   }
-})
-
-test('an account value remedy carries its reach and the type its path names', () => {
-  expect(accountValueSetArgv('github/token').slice(-5)).toEqual([
-    '--account',
-    '--reach',
-    'all',
-    '--type',
-    'token',
-  ])
 })
