@@ -75,6 +75,34 @@ describe('project list --hosted', () => {
     ).rejects.toThrow(/not a member of space gamma.*alpha, beta/)
   })
 
+  test('retired projects are listed only with --retired, tagged retired', async () => {
+    const withRetired = {
+      ...client(),
+      listProjects: async () => [
+        project('sp-b', 'live'),
+        { ...project('sp-b', 'gone'), retiredAt: '2026-01-01T00:00:00Z' },
+      ],
+    }
+    const hidden = await hostedProjectListOutput({ space: 'beta', json: false }, withRetired)
+    expect(hidden.join('\n')).not.toContain('gone')
+    const shown = await hostedProjectListOutput(
+      { space: 'beta', json: false, retired: true },
+      withRetired,
+    )
+    expect(shown.find((line) => line.includes('gone'))).toContain('retired')
+  })
+
+  test('--space without --hosted refuses and names the hosted form', async () => {
+    const attempt = projectCommand(
+      'list',
+      ['project', 'list'],
+      { has: (name: string) => name === 'space', flag: () => 'alpha' },
+      { log: () => {}, cwd: () => '/' },
+      { requireSpaceMembership: async () => {} },
+    )
+    await expect(attempt).rejects.toThrow(`project list --hosted --space alpha`)
+  })
+
   test('local project list without --hosted never reads the record', async () => {
     const lines: string[] = []
     let touched = false

@@ -994,10 +994,16 @@ async function dispatchPrimaryProjectCommand(
     for (const line of await hostedProjectListOutput({
       space: flags.flag('space'),
       json: flags.has('json'),
+      retired: flags.has('retired'),
     }))
       presentation.log(line)
-  } else if (sub === 'list') listProjectsCommand(flags, presentation)
-  else if (sub === 'add')
+  } else if (sub === 'list') {
+    if (flags.has('space'))
+      throw new Error(
+        `--space applies only to the hosted listing; run \`${PLATFORM_SLUG} project list --hosted --space ${flags.flag('space')}\``,
+      )
+    listProjectsCommand(flags, presentation)
+  } else if (sub === 'add')
     await addProjectCommand(argv, flags, presentation, dependencies.requireSpaceMembership)
   else if (sub === 'set') await setProjectCommand(argv, flags, presentation)
   else if (sub === 'fill-space')

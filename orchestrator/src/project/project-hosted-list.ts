@@ -61,7 +61,7 @@ export function formatHostedProjectLines(rows: readonly HostedProjectRow[]): str
 
 /** Reads each listed space on its own so an unreadable one refuses by name instead of printing empty. */
 export async function listHostedProjects(
-  input: { space?: string },
+  input: { space?: string; retired?: boolean },
   client: HostedListClient = recordApiClient(),
 ): Promise<HostedProjectRow[]> {
   const memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
@@ -76,18 +76,22 @@ export async function listHostedProjects(
         hostedUnreadableRefusal(space.slug, error instanceof Error ? error.message : String(error)),
       )
     }
-    rows.push(...projects.map((project) => ({ space: space.slug, project })))
+    rows.push(
+      ...projects
+        .filter((project) => input.retired || !project.retiredAt)
+        .map((project) => ({ space: space.slug, project })),
+    )
   }
   return sortHostedRows(rows)
 }
 
 /** The command's entry: refuse a local-only install, then list and render. */
 export async function hostedProjectListOutput(
-  input: { space?: string; json: boolean },
+  input: { space?: string; json: boolean; retired?: boolean },
   client?: HostedListClient,
 ): Promise<string[]> {
   if (!client) requireHostedRecord(LIST_COMMAND)
-  const rows = await listHostedProjects({ space: input.space }, client)
+  const rows = await listHostedProjects({ space: input.space, retired: input.retired }, client)
   if (input.json) return [JSON.stringify(rows.map(({ space, project }) => ({ space, ...project })))]
   return formatHostedProjectLines(rows)
 }
