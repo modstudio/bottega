@@ -2,6 +2,7 @@
 /** Routes machine trust through the pinned-space service or a named-space service. */
 
 import type { ConfigClient } from '../../../shared/config-client.ts'
+import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { readHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import { machineTrust, machineTrustInSpace } from './machine-identity.ts'
 
@@ -22,9 +23,10 @@ export async function trustMachine(
   label: string,
   selected: { spaceId: string; slug: string },
   client: ConfigClient,
+  env: ConfigEnvironment = process.env,
 ): Promise<number> {
-  if (trustUsesPinnedSpace(readHostedConfigIdentity()?.spaceId ?? null, selected.spaceId)) {
-    return machineTrust(keyId, publicKey, label, selected, client)
+  if (trustUsesPinnedSpace(readHostedConfigIdentity(env)?.spaceId ?? null, selected.spaceId)) {
+    return machineTrust(keyId, publicKey, label, selected, client, env)
   }
-  return machineTrustInSpace(keyId, publicKey, label, selected, client)
+  return machineTrustInSpace(keyId, publicKey, label, selected, client, env)
 }
