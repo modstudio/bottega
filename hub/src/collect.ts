@@ -29,6 +29,7 @@ import { hostedWriteMode } from './hosted-write-mode.ts'
 
 export { resolveHostedUrl }
 
+import { slowLegsCompleted } from './collect-slow-stamp.ts'
 import type { IngestReport } from './ingest/batches.ts'
 import { ingestGit } from './ingest/git.ts'
 import { ingestRunChanges, ingestRuns } from './ingest/runs.ts'
@@ -863,7 +864,7 @@ async function collectSlow(
   const results = slow.results
   let lastCompleted = slow.lastCompleted
   if (slow.ran) {
-    stampSetting('collect.slow.at')
+    if (slowLegsCompleted(results)) stampSetting('collect.slow.at')
     pruneOutboxTrace()
   }
   if (!only && resolveHostedUrl()) {

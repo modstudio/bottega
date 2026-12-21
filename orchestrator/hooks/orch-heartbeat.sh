@@ -412,20 +412,24 @@ for landing_id, branch, status, started_at, finished_at in rows:
 print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
 ' 2>/dev/null); landings_parse_rc=$?
 
-  if [ ! -e "$DB_PATH" ]; then
-    requests_observed=$'STATE\t0\t\t'
-    requests_rc=0
-    requests_parse_rc=0
-    holds_observed=$'STATE\t0\t\t'
-    holds_parse_rc=0
-  else
-    request_rows=$(python3 "$ROOT/hooks/heartbeat-board-observation.py" \
-      "$DB_PATH" "$SID" 2>/dev/null); requests_rc=$?
-    requests_observed=$(printf '%s' "$request_rows" | \
-      python3 "$ROOT/hooks/heartbeat-decision.py" requests "$SID" "$BOTTEGA" 2>/dev/null); requests_parse_rc=$?
-    holds_observed=$(printf '%s' "$request_rows" | \
-      python3 "$ROOT/hooks/heartbeat-decision.py" holds 2>/dev/null); holds_parse_rc=$?
-  fi
+  # The tool alone decides absent (empty) against unreadable (unknown); a shell
+  # existence test cannot tell the two apart.
+  request_rows=$(python3 "$ROOT/hooks/heartbeat-board-observation.py" \
+    "$DB_PATH" "$SID" 2>/dev/null); requests_rc=$?
+  requests_observed=$(printf '%s' "$request_rows" | \
+    python3 "$ROOT/hooks/heartbeat-decision.py" requests "$SID" "$BOTTEGA" 2>/dev/null); requests_parse_rc=$?
+  holds_observed=$(printf '%s' "$request_rows" | \
+    python3 "$ROOT/hooks/heartbeat-decision.py" holds 2>/dev/null); holds_parse_rc=$?
+  # A store that exists but cannot be read is unknown, never a quiet board.
+  board_unknown=""
+  case "$requests_observed" in
+    UNKNOWN*)
+      board_unknown=${requests_observed#UNKNOWN}
+      board_unknown=${board_unknown#$'\t'}
+      board_unknown=${board_unknown%%$'\n'*}
+      requests_parse_rc=1
+      ;;
+  esac
 
   inbox_reason=""
   runs_reason=""
@@ -462,6 +466,9 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
       fi
       if [ "$completion_rc" -ne 0 ] && [ -n "$completion_reason" ]; then
         observation_reasons="${observation_reasons}${observation_reasons:+; }completion=$completion_reason"
+      fi
+      if [ -n "$board_unknown" ]; then
+        observation_reasons="${observation_reasons}${observation_reasons:+; }board: unknown ($board_unknown)"
       fi
       observation_reason_suffix=""
       if [ -n "$observation_reasons" ]; then

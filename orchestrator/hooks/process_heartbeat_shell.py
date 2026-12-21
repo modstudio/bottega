@@ -917,12 +917,22 @@ esac
             (hooks / PATH.name).write_text(
                 '''#!/usr/bin/env python3
 import sys
-if sys.argv[1:] == ["tick"]:
-    print("decision exploded", file=sys.stderr)
-    print("ignored second line", file=sys.stderr)
-    raise SystemExit(7)
-reason = next((line for line in sys.stdin.read().splitlines() if line.strip()), "stderr empty")
-print(reason)
+
+
+def redact_secret_shaped(text):
+    return (text, False)
+
+
+if __name__ != "heartbeat_decision":
+    if sys.argv[1:2] in (["requests"], ["holds"]):
+        print("STATE\t0\t\t")
+        raise SystemExit(0)
+    if sys.argv[1:] == ["tick"]:
+        print("decision exploded", file=sys.stderr)
+        print("ignored second line", file=sys.stderr)
+        raise SystemExit(7)
+    reason = next((line for line in sys.stdin.read().splitlines() if line.strip()), "stderr empty")
+    print(reason)
 ''',
                 encoding="utf-8",
             )

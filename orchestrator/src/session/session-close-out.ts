@@ -1027,11 +1027,9 @@ export function formatSessionCloseOut(report: SessionCloseOutReport): string {
     lines.push(`warning: ${warning.item}: ${warning.detail}; cleanup: ${warning.cleanup}`)
   for (const error of report.errors)
     lines.push(`error: ${error.item}: ${error.detail}; retry: ${error.retry}`)
-  if (report.dryRun && report.mechanical.length > 0) {
+  if (report.dryRun) {
     lines.push(
-      report.verdict.clean
-        ? `owned items would be released by the ${report.mechanical.length} planned action(s); session would then be clean`
-        : `owned items would be released by the ${report.mechanical.length} planned action(s); ${report.verdict.residue} owned item(s) would remain`,
+      `dry run: would release ${report.mechanical.length} planned action(s); the result is not verified until the real close-out runs (${PLATFORM_SLUG} session close-out)`,
     )
   } else {
     lines.push(
@@ -1040,10 +1038,12 @@ export function formatSessionCloseOut(report: SessionCloseOutReport): string {
         : `not clean: ${report.verdict.residue} owned item(s) remain`,
     )
   }
-  lines.push(
-    report.recommendation === 'clear'
-      ? 'recommendation: clear the conversation'
-      : `recommendation: write a resume brief (${PLATFORM_SLUG} doc set --scope resume ...)`,
-  )
+  // A dry run forecasts residue after planned work that has not happened, so it recommends nothing.
+  if (!report.dryRun)
+    lines.push(
+      report.recommendation === 'clear'
+        ? 'recommendation: clear the conversation'
+        : `recommendation: write a resume brief (${PLATFORM_SLUG} doc set --scope resume ...)`,
+    )
   return lines.join('\n')
 }

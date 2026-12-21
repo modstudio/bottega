@@ -133,7 +133,7 @@
       "file": "orchestrator/hooks/heartbeat-board-observation.py",
       "symbol": "observe_board_requests",
       "shape": "unreadable-as-empty",
-      "status": "pending",
+      "status": "migrated",
       "note": "a missing board store reads as a quiet board"
     },
     {
@@ -141,15 +141,15 @@
       "file": "orchestrator/src/session/session-close-out.ts",
       "symbol": "formatSessionCloseOut",
       "shape": "notice-not-refusal",
-      "status": "pending",
+      "status": "migrated",
       "note": "a dry run states the session would then be clean"
     },
     {
       "id": "collect-slow-stamp-partial",
-      "file": "hub/src/collect.ts",
-      "symbol": "collectSlow",
+      "file": "hub/src/collect-slow-stamp.ts",
+      "symbol": "slowLegsCompleted",
       "shape": "vacuous-truth",
-      "status": "pending",
+      "status": "migrated",
       "note": "the freshness stamp is recorded although only one slow leg ran"
     },
     {
@@ -157,8 +157,8 @@
       "file": "orchestrator/src/workflow/workflow-tree-hydration.ts",
       "symbol": "decideWorkflowHydration",
       "shape": "notice-not-refusal",
-      "status": "pending",
-      "note": "drafted paths are dropped with no protection line printed"
+      "status": "exempt",
+      "note": "a drafted path is dropped only when it already equals the draft store, so nothing is lost; a test pins that no line is printed"
     }
   ]
 }

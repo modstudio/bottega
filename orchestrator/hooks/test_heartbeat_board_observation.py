@@ -1,12 +1,17 @@
 import importlib.util
 import json
+import os
+import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 
 HOOKS = Path(__file__).parent
+FIXTURES = HOOKS.parent.parent / "shared"
 
 
 def load(name, filename):
@@ -91,6 +96,86 @@ class HeartbeatBoardObservationTest(unittest.TestCase):
         )
         connection.commit()
         connection.close()
+
+    def store_for(self, state):
+        """Return the board store path that realises one fixture input state."""
+        if state == "absent":
+            return self.store.name + ".absent"
+        if state == "unreadable":
+            unreadable = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+            unreadable.write(b"this is not a sqlite database" * 20)
+            unreadable.close()
+            self.addCleanup(os.unlink, unreadable.name)
+            return unreadable.name
+        if state == "present-empty":
+            connection = sqlite3.connect(self.store.name)
+            connection.execute("DELETE FROM board_message")
+            connection.commit()
+            connection.close()
+        return self.store.name
+
+    def test_shared_missing_input_fixtures(self):
+        cases = json.loads((FIXTURES / "proof-board-missing-input.json").read_text())
+        for case in cases:
+            with self.subTest(case["name"]):
+                rows = board_observation.observe_board_requests(
+                    self.store_for(case["input"]),
+                    "asking-session",
+                    heartbeat_decision.redact_secret_shaped,
+                )
+                self.assertEqual(rows["observation"], case["observation"])
+                self.assertEqual(len(rows["roots"]), case["roots"])
+                self.tearDown()
+                self.setUp()
+
+    def run_script(self, script, *args, stdin=None):
+        return subprocess.run(
+            [sys.executable, str(HOOKS / script), *args],
+            input=stdin, capture_output=True, text=True, timeout=30,
+        )
+
+    def test_unreadable_store_prints_unknown_not_zero_requests(self):
+        unreadable = self.store_for("unreadable")
+        observed = self.run_script(
+            "heartbeat-board-observation.py", unreadable, "asking-session"
+        )
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        rows = json.loads(observed.stdout)
+        self.assertEqual(rows["observation"], "unknown")
+        self.assertIn("DatabaseError", rows["reason"])
+        decided = self.run_script(
+            "heartbeat-decision.py", "requests", "asking-session", "fixture-project",
+            stdin=observed.stdout,
+        )
+        self.assertEqual(decided.returncode, 0, decided.stderr)
+        self.assertTrue(decided.stdout.startswith("UNKNOWN\t"), decided.stdout)
+        self.assertNotIn("STATE", decided.stdout)
+
+    def test_store_path_that_cannot_be_statted_is_unknown_not_absent(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can stat through a mode 000 directory")
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        store = os.path.join(directory, "board.db")
+        open(store, "w").close()
+        os.chmod(directory, 0)
+        self.addCleanup(os.chmod, directory, 0o700)
+        observed = self.run_script("heartbeat-board-observation.py", store, "asking-session")
+        self.assertEqual(json.loads(observed.stdout)["observation"], "unknown")
+
+    def test_payload_that_is_not_an_object_is_unknown_not_a_crash(self):
+        connection = sqlite3.connect(self.store.name)
+        connection.execute(
+            "INSERT INTO hosted_board_message_cache VALUES (?,?,?,?)",
+            ("hosted-null", "request", None, "null"),
+        )
+        connection.commit()
+        connection.close()
+        observed = self.run_script(
+            "heartbeat-board-observation.py", self.store.name, "asking-session"
+        )
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        self.assertEqual(json.loads(observed.stdout)["observation"], "unknown")
 
     def test_projection_and_policy_release_only_for_delivered_external_reply(self):
         projected = self.observe()

@@ -14,10 +14,45 @@ def _safe_title(value: object, redact_secret_shaped) -> str:
     return redact_secret_shaped(title)[0]
 
 
+REASON_MAX_CHARS = 120
+
+
+def _observation(rows: dict) -> dict:
+    """Name what the rows show: `requests` when any row exists, else `empty`."""
+    present = any(rows[key] for key in ("roots", "replies", "holds"))
+    return {**rows, "observation": "requests" if present else "empty"}
+
+
+def _unknown(error: Exception, redact_secret_shaped) -> dict:
+    reason = " ".join(f"{type(error).__name__}: {error}".split())[:REASON_MAX_CHARS]
+    return {
+        "roots": [],
+        "replies": [],
+        "holds": [],
+        "observation": "unknown",
+        "reason": redact_secret_shaped(reason)[0],
+    }
+
+
 def observe_board_requests(path: str, session_id: str, redact_secret_shaped) -> dict:
-    """Return plain authored-root and reply rows from local and hosted caches."""
-    if not os.path.exists(path):
-        return {"roots": [], "replies": [], "holds": []}
+    """Return board rows and an `observation`: empty, requests or unknown.
+
+    A store that does not exist is legitimately empty. A store that exists but
+    cannot be read or parsed is unknown, never an empty board.
+    """
+    try:
+        os.stat(path)
+    except FileNotFoundError:
+        return _observation({"roots": [], "replies": [], "holds": []})
+    except OSError as error:
+        return _unknown(error, redact_secret_shaped)
+    try:
+        return _observation(_read_board_rows(path, session_id, redact_secret_shaped))
+    except (sqlite3.Error, ValueError, TypeError, AttributeError, OSError) as error:
+        return _unknown(error, redact_secret_shaped)
+
+
+def _read_board_rows(path: str, session_id: str, redact_secret_shaped) -> dict:
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
     try:
         local_receipts = {
