@@ -118,7 +118,7 @@ export type CredentialMachineTrustSpaceReport = {
   steps: string[]
 }
 
-/** One space's state and ordered next commands, the single answer status, doctor and setup plan all read. */
+/** One space's state and ordered next commands, built from the same steps and commands doctor and setup plan name. */
 export function credentialMachineTrustSpaceReport(
   facts: CredentialMachineTrustFacts,
 ): CredentialMachineTrustSpaceReport {
@@ -146,32 +146,6 @@ export function credentialMachineTrustSpaceReport(
       ? 'registered, not trusted'
       : 'not registered, not trusted'
   return { space: facts.space, state: 'needs-repair', headline, steps }
-}
-
-/** Render the join checklist for every space; the approver's command closes the list. */
-export function credentialMachineTrustStatusLines(facts: readonly CredentialMachineTrustFacts[]): {
-  lines: string[]
-  allTrusted: boolean
-} {
-  const reports = facts.map(credentialMachineTrustSpaceReport)
-  const lines: string[] = []
-  for (const report of reports) {
-    lines.push(`space ${report.space}: ${report.headline}`)
-    report.steps.forEach((step, index) => {
-      const where =
-        index === report.steps.length - 1 ? 'on a machine trusted there' : 'on this machine'
-      const condition = report.state === 'unreadable' && index === 0 ? ' (if not registered)' : ''
-      lines.push(`  ${index + 1}. ${where}${condition}: ${step}`)
-    })
-  }
-  const approvals = reports
-    .filter((report) => report.steps.length)
-    .map((report) => machineApproveCommand(report.space))
-  if (approvals.length) {
-    lines.push('approver, on a machine already trusted, with the code this machine printed:')
-    for (const approval of approvals) lines.push(approval)
-  }
-  return { lines, allTrusted: reports.every((report) => report.state === 'trusted') }
 }
 
 export function noDataKeyWrapRemedy(input: {

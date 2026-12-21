@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
 import type { ConfigClient } from '../../../shared/config-client.ts'
 import type { CredentialMachine } from '../../../shared/credential-machine-trust.ts'
-import { credentialMachineTrustSpaceReport } from '../../../shared/credential-machine-trust.ts'
+import {
+  credentialMachineTrustSpaceReport,
+  machineApproveCommand,
+} from '../../../shared/credential-machine-trust.ts'
 import type { Project } from '../project/projects.ts'
-import { machineJoinStatus } from './machine-join-status.ts'
+import { joinStatusLines, machineJoinStatus } from './machine-join-status.ts'
 import {
   type GatherProviderCredentialTrustDependencies,
   gatherProviderCredentialTrustFacts,
@@ -72,7 +75,7 @@ test('join status lists every membership space in order and ends with the approv
 test('join status refuses when signed out or when the account has no space', async () => {
   const out = await machineJoinStatus({ ...deps(), sessionToken: () => null })
   expect(out.allTrusted).toBe(false)
-  expect(out.lines[0]).toContain('record sign-in')
+  expect(out.lines[0]).toContain('record sign-in --email <email>')
   const none = {
     ...fixtureClient(),
     whoami: async () => ({ user: { id: 'user-id' }, activeSpaceId: null, memberships: [] }),
@@ -103,4 +106,39 @@ test('status, doctor and setup plan name the same next commands for the same fac
       expect(status.lines.some((line) => line.endsWith(step))).toBe(true)
     }
   }
+})
+
+test('an account-level failure is one message, never a space named after the failure', async () => {
+  const noKey = await machineJoinStatus({ ...deps(), machine: () => null })
+  expect(noKey.allTrusted).toBe(false)
+  expect(noKey.lines).toHaveLength(1)
+  expect(noKey.lines[0]).toContain('machine key is not initialized')
+  expect(noKey.lines.join('\n')).not.toContain('--space')
+  const throwing = await machineJoinStatus({
+    ...deps(),
+    sessionToken: () => {
+      throw new Error('keychain locked')
+    },
+  })
+  expect(throwing.lines).toHaveLength(1)
+  expect(throwing.lines[0]).toContain('keychain locked')
+})
+
+test('status lines report all trusted only when every space is trusted and list no approver', () => {
+  const checked = (space: string, trusted: boolean) =>
+    ({
+      status: 'checked',
+      registered: true,
+      revoked: false,
+      trusted,
+      ownedByAnotherUser: false,
+      space,
+      keyId: 'k',
+      publicKey: 'p',
+    }) as const
+  const all = joinStatusLines([checked('a', true), checked('b', true)])
+  expect(all).toEqual({ lines: ['space a: trusted', 'space b: trusted'], allTrusted: true })
+  const some = joinStatusLines([checked('a', true), checked('b', false)])
+  expect(some.allTrusted).toBe(false)
+  expect(some.lines.at(-1)).toBe(machineApproveCommand('b'))
 })

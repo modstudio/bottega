@@ -105,18 +105,18 @@ export async function gatherProviderCredentialTrustFacts(
 
 export type MembershipCredentialTrust =
   | { kind: 'signed-out' }
+  | { kind: 'unreadable'; reason: string }
   | { kind: 'facts'; facts: CredentialMachineTrustFacts[] }
 
 /** Read this machine's trust in every membership space of the signed-in account, not only declared ones. */
 export async function gatherMembershipCredentialTrustFacts(
   deps: GatherProviderCredentialTrustDependencies = dependencies,
 ): Promise<MembershipCredentialTrust> {
-  const everything = 'every record space'
   let token: string | null
   try {
     token = await deps.sessionToken()
   } catch (error) {
-    return { kind: 'facts', facts: unchecked([everything], cause(error)) }
+    return { kind: 'unreadable', reason: cause(error) }
   }
   if (!token) return { kind: 'signed-out' }
 
@@ -124,10 +124,9 @@ export async function gatherMembershipCredentialTrustFacts(
   try {
     machine = await deps.machine()
   } catch (error) {
-    return { kind: 'facts', facts: unchecked([everything], cause(error)) }
+    return { kind: 'unreadable', reason: cause(error) }
   }
-  if (!machine)
-    return { kind: 'facts', facts: unchecked([everything], 'machine key is not initialized') }
+  if (!machine) return { kind: 'unreadable', reason: 'machine key is not initialized' }
 
   let client: ReturnType<typeof configClient>
   let memberships: ReturnType<typeof parseRecordSpaceMemberships>
@@ -135,7 +134,7 @@ export async function gatherMembershipCredentialTrustFacts(
     client = deps.client()
     memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
   } catch (error) {
-    return { kind: 'facts', facts: unchecked([everything], cause(error)) }
+    return { kind: 'unreadable', reason: cause(error) }
   }
   const facts = await Promise.all(
     memberships.map((membership) =>

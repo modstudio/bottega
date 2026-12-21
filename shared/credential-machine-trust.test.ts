@@ -3,7 +3,6 @@ import { PLATFORM_SLUG } from './brand.ts'
 import {
   credentialMachineTrustCommands,
   credentialMachineTrustFacts,
-  credentialMachineTrustStatusLines,
   credentialMachineTrustSteps,
   machineAnchorCommand,
   machineApproveCommand,
@@ -84,23 +83,4 @@ test('a credential machine key owned by another user offers only the supported a
   expect(remedy).not.toContain('machine config machine init')
   expect(remedy).not.toContain('machine config machine register')
   expect(remedy).not.toContain('machine config machine trust')
-})
-
-test('status lines report all trusted only when every space is trusted and list no approver', () => {
-  const checked = (space: string, trusted: boolean) =>
-    ({
-      status: 'checked',
-      registered: true,
-      revoked: false,
-      trusted,
-      ownedByAnotherUser: false,
-      space,
-      keyId: 'k',
-      publicKey: 'p',
-    }) as const
-  const all = credentialMachineTrustStatusLines([checked('a', true), checked('b', true)])
-  expect(all).toEqual({ lines: ['space a: trusted', 'space b: trusted'], allTrusted: true })
-  const some = credentialMachineTrustStatusLines([checked('a', true), checked('b', false)])
-  expect(some.allTrusted).toBe(false)
-  expect(some.lines.at(-1)).toBe(machineApproveCommand('b'))
 })
