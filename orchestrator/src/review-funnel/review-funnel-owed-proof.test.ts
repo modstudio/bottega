@@ -273,5 +273,6 @@ describe('a relevant set the round plan asks nothing of', () => {
       DEFAULT_REVIEW_FUNNEL_POLICY,
     )
     expect(verdict.owed.emptyBy).toBeUndefined()
+    expect(verdict.owed.unprovenBy).toContain('re-lens')
   })
 })
