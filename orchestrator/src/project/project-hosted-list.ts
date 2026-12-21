@@ -20,7 +20,7 @@ type HostedListClient = Parameters<typeof readHostedProjects>[1] &
 const LIST_COMMAND = `${PLATFORM_SLUG} project list --hosted`
 
 /** The spaces a hosted listing covers: the one named, or every membership, ordered by slug. */
-export function hostedListSpaces(
+function hostedListSpaces(
   memberships: readonly RecordSpaceMembership[],
   requested: string | undefined,
 ): RecordSpaceMembership[] {
@@ -40,13 +40,13 @@ export function hostedListSpaces(
 }
 
 /** Order rows by space slug, then project name, so the same record always prints the same way. */
-export function sortHostedRows(rows: readonly HostedProjectRow[]): HostedProjectRow[] {
+function sortHostedRows(rows: readonly HostedProjectRow[]): HostedProjectRow[] {
   return [...rows].sort(
     (a, b) => a.space.localeCompare(b.space) || a.project.name.localeCompare(b.project.name),
   )
 }
 
-export function hostedUnreadableRefusal(space: string, cause: string): string {
+function hostedUnreadableRefusal(space: string, cause: string): string {
   return `space ${space} could not be read (${cause}), so its hosted projects are not listed as empty; run \`${PLATFORM_SLUG} record sign-in --email <email>\` if the session expired, then \`${LIST_COMMAND} --space ${space}\``
 }
 
