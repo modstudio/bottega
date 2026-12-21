@@ -2,6 +2,7 @@
 /** Records the branch a close-out keeps, on the run row and in its branch and retained-ref claims. */
 
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { targetGitEnvironment } from '../git/git-environment.ts'
 import { recordRetainedRefClaim, settleClaims } from '../resources/resource-claims.ts'
 
 type Settlement = ReturnType<typeof import('../resources/resource-claims.ts').claimSettlement>
@@ -47,4 +48,45 @@ export function recordRetainedBranchClaims(input: {
         claimedAt: nowIso(),
       })
   })
+}
+
+/** Delete the pin on a retained branch once the tree is gone; a failure names the ref left behind. */
+export function unpinRetainedRef(input: {
+  retainedRef: string | null
+  branchSnapshot: string | null
+  retainedBranch: string | null
+  repoRoot: string
+  runId: string
+  treePath: string
+  settlement: (detail: string) => Settlement
+}): { runId: string; worktree: string; outcome: 'failed'; detail: string } | null {
+  const { retainedRef } = input
+  if (!retainedRef) return null
+  // branch-ref-guard: non-local refs/orch/
+  const unpinned = Bun.spawnSync(['git', 'update-ref', '-d', retainedRef, input.branchSnapshot!], {
+    cwd: input.repoRoot,
+    env: targetGitEnvironment(input.repoRoot),
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (unpinned.exitCode !== 0)
+    return {
+      runId: input.runId,
+      worktree: input.treePath,
+      outcome: 'failed',
+      detail:
+        `retained branch ${input.retainedBranch} was verified, but ${retainedRef} could not be removed: ` +
+        (unpinned.stderr.toString().trim() || `git update-ref exited ${unpinned.exitCode}`),
+    }
+  writeTransaction(() => {
+    settleClaims(db(), {
+      rootRunId: input.runId,
+      kind: 'retained_ref',
+      state: 'released',
+      settledAt: nowIso(),
+      ...input.settlement(`deleted ${retainedRef}`),
+      allocationKey: retainedRef,
+    })
+  })
+  return null
 }

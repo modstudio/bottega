@@ -101,7 +101,11 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/close/retained-branch-claims.ts',
-    allowed: ['orchestrator/src/database/db.ts', 'orchestrator/src/resources/resource-claims.ts'],
+    allowed: [
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',

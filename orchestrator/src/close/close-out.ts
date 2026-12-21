@@ -9,7 +9,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
-import { gitContext, targetGitEnvironment } from '../git/git-environment.ts'
+import { gitContext } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import {
@@ -96,7 +96,7 @@ import {
   retainedBranchReason,
   retainedRefForRun,
 } from './retained-branch.ts'
-import { recordRetainedBranchClaims } from './retained-branch-claims.ts'
+import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-claims.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
@@ -795,38 +795,16 @@ function attemptCloseOutRun(
                 }
               }
             }
-            if (retainedRef) {
-              // branch-ref-guard: non-local refs/orch/
-              const unpinned = Bun.spawnSync(
-                ['git', 'update-ref', '-d', retainedRef, branchSnapshot!],
-                {
-                  cwd: repoRoot,
-                  env: targetGitEnvironment(repoRoot),
-                  stdout: 'pipe',
-                  stderr: 'pipe',
-                },
-              )
-              if (unpinned.exitCode !== 0)
-                return {
-                  runId: row.root_record_id,
-                  worktree: treePath,
-                  outcome: 'failed' as const,
-                  detail:
-                    `retained branch ${retainedBranch} was verified, but ${retainedRef} could not be removed: ` +
-                    (unpinned.stderr.toString().trim() ||
-                      `git update-ref exited ${unpinned.exitCode}`),
-                }
-              writeTransaction(() => {
-                settleClaims(db(), {
-                  rootRunId: row.root_record_id,
-                  kind: 'retained_ref',
-                  state: 'released',
-                  settledAt: nowIso(),
-                  ...closeOutSettlement(`deleted ${retainedRef}`, options.intent),
-                  allocationKey: retainedRef,
-                })
-              })
-            }
+            const unpinFailure = unpinRetainedRef({
+              retainedRef,
+              branchSnapshot,
+              retainedBranch,
+              repoRoot,
+              runId: row.root_record_id,
+              treePath,
+              settlement: (detail) => closeOutSettlement(detail, options.intent),
+            })
+            if (unpinFailure) return unpinFailure
             if (!result.removed)
               return failedResourceRemovalResult({
                 runId: row.root_record_id,
