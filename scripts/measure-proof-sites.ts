@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import * as ts from 'typescript'
 import { z } from 'zod'
 
 const SHAPES = [
@@ -23,6 +24,7 @@ const proofSitesSchema = z.object({
       shape: z.enum(SHAPES),
       status: z.enum(STATUSES),
       note: z.string().min(1),
+      proof: z.object({ file: z.string().min(1), test: z.string().min(1) }).optional(),
     }),
   ),
 })
@@ -32,9 +34,64 @@ export type ProofSite = z.infer<typeof proofSitesSchema>['sites'][number]
 export type ProofSiteMeasurement = {
   total: number
   pending: number
+  migrated: number
+  exempt: number
+  /** Migrated sites whose named proof test title is found in the named file. */
+  proofFound: number
   perShape: Record<string, number>
   entries: { id: string; fileExists: boolean; symbolFound: boolean }[]
   broken: string[]
+}
+
+const TEST_CALLEES = new Set(['test', 'it', 'describe'])
+
+function calleeRoot(expression: ts.Expression): string | undefined {
+  if (ts.isIdentifier(expression)) return expression.text
+  if (ts.isPropertyAccessExpression(expression)) return calleeRoot(expression.expression)
+  return undefined
+}
+
+/** Whether `text` calls test, it or describe with exactly `title` as its literal first argument. */
+function declaresTest(text: string, title: string): boolean {
+  const source = ts.createSourceFile('proof.ts', text, ts.ScriptTarget.Latest, true)
+  let found = false
+  const visit = (node: ts.Node): void => {
+    if (found) return
+    if (ts.isCallExpression(node)) {
+      const root = calleeRoot(node.expression)
+      const first = node.arguments[0]
+      if (
+        root &&
+        TEST_CALLEES.has(root) &&
+        first &&
+        (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) &&
+        first.text === title
+      )
+        found = true
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+/** Whether a Python file defines a function named exactly `title`. */
+function declaresPythonTest(text: string, title: string): boolean {
+  return new RegExp(
+    `^\\s*(?:async\\s+)?def ${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\(`,
+    'm',
+  ).test(text)
+}
+
+/** A migrated site's proof test is found when its named file declares a test with exactly that title. */
+export function proofTestFound(
+  site: ProofSite,
+  fileText: Readonly<Record<string, string | null>>,
+): boolean {
+  if (site.status !== 'migrated' || !site.proof) return false
+  const text = fileText[site.proof.file] ?? ''
+  if (site.proof.file.endsWith('.py')) return declaresPythonTest(text, site.proof.test)
+  return declaresTest(text, site.proof.test)
 }
 
 /** `fileText` maps a repo-relative path to its text, or null when the file is missing. */
@@ -54,9 +111,13 @@ export function measureProofSites(
     if (!fileExists) broken.push(`${site.id}: file ${site.file} is missing`)
     else if (!symbolFound) broken.push(`${site.id}: symbol ${site.symbol} is not in ${site.file}`)
   }
+  const count = (status: ProofSite['status']) => sites.filter((s) => s.status === status).length
   return {
     total: sites.length,
-    pending: sites.filter((site) => site.status === 'pending').length,
+    pending: count('pending'),
+    migrated: count('migrated'),
+    exempt: count('exempt'),
+    proofFound: sites.filter((site) => proofTestFound(site, fileText)).length,
     perShape,
     entries,
     broken,
@@ -70,7 +131,8 @@ export function readProofSites(root: string): ProofSite[] {
 
 export function readSiteFiles(root: string, sites: readonly ProofSite[]) {
   const texts: Record<string, string | null> = {}
-  for (const { file } of sites) {
+  const files = sites.flatMap((site) => [site.file, ...(site.proof ? [site.proof.file] : [])])
+  for (const file of files) {
     try {
       texts[file] = readFileSync(`${root}${file}`, 'utf8')
     } catch {
@@ -84,8 +146,11 @@ function main() {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const sites = readProofSites(root)
   const result = measureProofSites(sites, readSiteFiles(root, sites))
-  console.log(`total: ${result.total}`)
+  console.log(`registered: ${result.total}`)
+  console.log(`migrated: ${result.migrated}`)
   console.log(`pending: ${result.pending}`)
+  console.log(`exempt: ${result.exempt}`)
+  console.log(`migrated with proof test found: ${result.proofFound}`)
   for (const [shape, count] of Object.entries(result.perShape)) console.log(`${shape}: ${count}`)
   for (const entry of result.entries) {
     console.log(

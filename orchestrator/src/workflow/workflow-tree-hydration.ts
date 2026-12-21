@@ -34,6 +34,7 @@ function parsedValue(file: WorkflowTreeFile): { slug: string; value: unknown } |
     }
     const value = parsed.workflows[0]
     return value ? { slug: value.slug, value: value.definition } : null
+    // proof-site-allow: a file that does not parse classifies as unimported and is kept, never dropped
   } catch {
     return null
   }
