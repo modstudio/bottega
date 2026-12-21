@@ -45,7 +45,19 @@ function configStoreFor(hosted: ReturnType<typeof configClient>) {
   })
 }
 
-type RuntimeConfigInput = { project?: string; signal?: AbortSignal }
+type RuntimeConfigInput = { project?: string; space?: string; signal?: AbortSignal }
+
+/**
+ * The config scope of a project that may not be registered yet: a registered
+ * project resolves by name, a candidate resolves from the space it declares.
+ */
+export function runtimeConfigInputForTarget(
+  target: Pick<Project, 'name' | 'settings'> | null | undefined,
+): RuntimeConfigInput {
+  if (!target) return {}
+  if (projectByName(target.name)) return { project: target.name }
+  return target.settings.space ? { space: target.settings.space } : {}
+}
 
 export function runtimeConfigStore(input: RuntimeConfigInput = {}) {
   return configStoreFor(configClient(process.env, hostedApiFetch, undefined, input.signal))

@@ -478,6 +478,18 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+const CLONE_PROGRESS_LINE =
+  /^(Cloning into\b|remote: (Enumerating|Counting|Compressing|Total)\b|(Receiving|Unpacking) objects:|Resolving deltas:|Updating files:|Checking out files:)/
+
+/** Keep git's error lines from a clone's output and drop its progress lines. */
+function cloneErrorLines(output: string): string {
+  return output
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter((line) => line && !CLONE_PROGRESS_LINE.test(line))
+    .join('\n')
+}
+
 async function applyCloneProject(
   action: Extract<SetupAction, { kind: 'clone-project' }>,
   service: SetupProjectService,
@@ -495,7 +507,7 @@ async function applyCloneProject(
   )
   if (result.exitCode !== 0 || result.timedOut || result.error) {
     if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
-    const ghMessage = result.stderr.trim() || result.stdout.trim()
+    const ghMessage = cloneErrorLines(result.stderr) || cloneErrorLines(result.stdout)
     throw new Error(
       `gh repo clone ${action.project.repository} ${action.path} refused: ${ghMessage ? screenedMcpField(ghMessage) : commandFailureReason(result)}`,
     )
