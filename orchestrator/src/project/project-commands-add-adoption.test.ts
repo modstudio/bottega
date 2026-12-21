@@ -7,9 +7,9 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { defaultGitHubCredentialResolver } from '../config/github-token.ts'
 import { runtimeConfigInputForTarget } from '../config-store/runtime.ts'
 import { projectCommand } from './project-commands.ts'
-import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import { projectByName, projects, upsertProject } from './projects.ts'
 
 function createProjectRecordApiClient() {
@@ -108,13 +108,13 @@ test('the GitHub credential of an unregistered project resolves from its declare
   }
   expect(projectByName(candidate.name)).toBeNull()
   expect(runtimeConfigInputForTarget(candidate)).toEqual({ space: 'space-a' })
-  // The lookup may still fail later (no keychain in tests); it must not fail
-  // by looking the candidate up by name in the register.
-  const failure = await projectVisibilityLookup('acme/visibility-candidate', candidate).then(
-    () => '',
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  )
-  expect(failure).not.toContain('no project visibility-candidate')
+  const reads: unknown[] = []
+  const resolve = defaultGitHubCredentialResolver(async (path, input) => {
+    reads.push([path, input])
+    return { state: 'absent' }
+  })
+  await expect(resolve('github/token', candidate)).resolves.toEqual({ state: 'absent' })
+  expect(reads).toEqual([['github/token', { space: 'space-a' }]])
 })
 
 test('the GitHub credential of a registered project still resolves by name', () => {

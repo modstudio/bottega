@@ -19,6 +19,13 @@ export type GitHubCredentialResolver = (
 ) => Promise<OptionalConfigResolution>
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
 
+/** The runtime config reader scoped to the target's registered name or declared space. */
+export function defaultGitHubCredentialResolver(
+  read: typeof runtimeOptionalConfigValue = runtimeOptionalConfigValue,
+): GitHubCredentialResolver {
+  return (path, target) => read(path, runtimeConfigInputForTarget(target))
+}
+
 function githubTokenPath(owner?: string): string {
   return owner === undefined
     ? GITHUB_TOKEN_PATH
@@ -57,8 +64,7 @@ async function resolveGitHubTokenEnvironment(
 export function githubTokenEnvironment(
   owner: string,
   project?: ProjectConfigTarget | null,
-  resolve: GitHubCredentialResolver = (path, target) =>
-    runtimeOptionalConfigValue(path, runtimeConfigInputForTarget(target)),
+  resolve: GitHubCredentialResolver = defaultGitHubCredentialResolver(),
 ): Promise<GitHubTokenEnvironment> {
   const normalized = owner.toLowerCase()
   let resolverMemo = memoized.get(resolve)
@@ -79,8 +85,7 @@ export async function githubTokenEnvironmentForRepository(
   cwd: string,
   project?: ProjectConfigTarget | null,
   readRemote: GitRemoteReader = readOriginRemote,
-  resolve: GitHubCredentialResolver = (path, target) =>
-    runtimeOptionalConfigValue(path, runtimeConfigInputForTarget(target)),
+  resolve: GitHubCredentialResolver = defaultGitHubCredentialResolver(),
 ): Promise<GitHubTokenEnvironment> {
   const remote = readRemote(cwd)
   if (remote.exitCode !== 0) return {}
