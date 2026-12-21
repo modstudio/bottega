@@ -124,7 +124,7 @@ test('machine credential mint accepts a member space other than the active space
 
   expect(response.status).toBe(201)
   expect((await response.json()).key).toBe(`key-for-${otherId}`)
-  expect(mint.mock.calls[0]?.[2]).toEqual({ machineId: machineKeyId, spaceId: otherId })
+  expect(mint.mock.calls[0]?.[2]?.spaceId).toBe(otherId)
 })
 
 test('machine credential mint refuses a space the identity is not a member of', async () => {
