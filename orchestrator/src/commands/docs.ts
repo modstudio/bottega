@@ -89,6 +89,7 @@ const descriptions: Record<string, string> = {
   canon: 'enable canon for the project',
   apply: 'apply the proposed migration',
   retired: 'include retired projects',
+  hosted: 'list the hosted record instead of the local register',
   undo: 'reverse project retirement',
   confirm: 'repeat the project or space name to confirm deletion',
 }
@@ -489,7 +490,11 @@ function registerPort(program: Command): void {
 }
 
 const projectSpecs: readonly Spec[] = [
-  ['list', 'list registered projects', [o('--retired'), ...json]],
+  [
+    'list',
+    "list registered projects; --hosted lists the record's projects for --space or every membership",
+    [o('--retired'), o('--hosted'), o('--space <slug>'), ...json],
+  ],
   [
     'add [path]',
     'register a project',

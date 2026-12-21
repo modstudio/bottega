@@ -89,13 +89,15 @@ classify or fill missing project space declarations
 
 ## bottega project list
 
-**Synopsis:** `bottega project list [--retired] [--json]`
+**Synopsis:** `bottega project list [--retired] [--hosted] [--space <slug>] [--json]`
 
-list registered projects
+list registered projects; --hosted lists the record's projects for --space or every membership
 
 ### Options
 
 - `--retired`: include retired projects
+- `--hosted`: list the hosted record instead of the local register
+- `--space <slug>`: select a record space by id or slug
 - `--json`: print JSON output
 
 ### Related

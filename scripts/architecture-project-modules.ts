@@ -73,6 +73,14 @@ export const projectModules: ProjectModule[] = [
     './project-fill-space-decision.ts',
     './projects.ts',
   ]),
+  module('orchestrator/src/project/project-hosted-list.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/record-project-contract.ts',
+    '../../../shared/record-space-membership.ts',
+    '../record/record-api-client.ts',
+    '../record/record-cache-projects.ts',
+    '../record/record-write-authority.ts',
+  ]),
   module('orchestrator/src/project/project-space-refusals.ts', []),
   module('orchestrator/src/project/project-set-space.ts', [
     './project-settings-patch.ts',
