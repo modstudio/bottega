@@ -42,7 +42,7 @@ function registerApprove(machine: Command, selectSpace: SelectSpace): void {
     .option('--space <slug>', 'approve in this record space')
     .option(
       '--all-spaces',
-      'approve in every record space of the signed-in account, relaying through the default space',
+      "approve in every record space of the signed-in account, relaying through this machine's pinned home space",
     )
     .action(async (code: string[], options) => {
       const all = await import('../config/machine-approve-all.ts')
@@ -53,9 +53,9 @@ function registerApprove(machine: Command, selectSpace: SelectSpace): void {
         import('../config/machine-join.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await selectSpace('machine approve', options.space, client)
       if (options.allSpaces) {
-        const approvedAll = await all.machineApproveAllSpaces(code.join('-'), selected, {
+        const relay = await all.homeRelaySpace(client)
+        const approvedAll = await all.machineApproveAllSpaces(code.join('-'), relay, {
           client,
           env: process.env,
           output: log,
@@ -63,6 +63,7 @@ function registerApprove(machine: Command, selectSpace: SelectSpace): void {
         log(`approved ${approvedAll.label} (${approvedAll.keyId}) in every space`)
         return
       }
+      const selected = await selectSpace('machine approve', options.space, client)
       const approved = await join.machineApprove(code.join('-'), selected, {
         client,
         env: process.env,

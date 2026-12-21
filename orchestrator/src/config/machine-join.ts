@@ -82,7 +82,7 @@ export function registeredKeyAgrees(
   )
 }
 
-function wrapFailureRemedy(key: TrustLogKey, spaceSlug: string): string {
+export function wrapFailureRemedy(key: TrustLogKey, spaceSlug: string): string {
   const trust = credentialMachineTrustCommands({
     space: spaceSlug,
     keyId: key.keyId,
@@ -99,10 +99,13 @@ function expirationRefusal(spaceSlug: string): Error {
   return new Error(`pairing code expired; start again with \`${machineJoinCommand(spaceSlug)}\``)
 }
 
+/** The opening words of the refusal for a pairing exchange that failed or expired. */
+export const PAIRING_EXCHANGE_FAILED = 'the pairing exchange failed'
+
 function relayRefusal(error: unknown, spaceSlug: string): never {
   if (error instanceof ConfigClientError && error.status === 410)
     throw new Error(
-      `the pairing exchange failed or expired; start again with \`${machineJoinCommand(spaceSlug)}\` on the new machine`,
+      `${PAIRING_EXCHANGE_FAILED} or expired; start again with \`${machineJoinCommand(spaceSlug)}\` on the new machine`,
     )
   throw error
 }
