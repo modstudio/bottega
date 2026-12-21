@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   type FileRead,
   measureReleasePredicates,
@@ -71,8 +72,8 @@ describe('measureReleasePredicates', () => {
       known,
     )
     expect(result.broken).toEqual([
-      'bad-verb: verb tree opn is not a bottega command',
-      'bad-remedy: remedyVerb run close-outt is not a bottega command',
+      `bad-verb: verb tree opn is not a ${PLATFORM_SLUG} command`,
+      `bad-remedy: remedyVerb run close-outt is not a ${PLATFORM_SLUG} command`,
     ])
   })
 
