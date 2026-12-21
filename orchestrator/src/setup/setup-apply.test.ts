@@ -180,6 +180,36 @@ test('a failed clone removes its new target and an existing target is never touc
   expect(existsSync(target)).toBe(true)
 })
 
+test('a failed clone refusal carries git error lines, not its progress lines', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-clone-error-'))
+  temporary.push(root)
+  const target = join(root, 'alpha')
+  const hosted = {
+    spaceName: 'Team',
+    name: 'alpha',
+    repository: 'acme/alpha',
+    path: target,
+    existingTarget: false,
+    alreadyLocal: false,
+    missingCheckoutMessage: 'alpha is missing',
+  }
+  const clone: SetupAction = { kind: 'clone-project', bin: '/bin/gh', project: hosted, path: target }
+  const service = { add: async () => {}, fillAbsent: async () => {}, adoptClonedCheckout: async () => {} }
+  const withError = await applySetupActions([clone], service, () =>
+    commandResult(
+      128,
+      `Cloning into '${target}'...\nremote: Enumerating objects: 5, done.\nfatal: could not read from remote repository\nPlease make sure you have the correct access rights`,
+    ),
+  )
+  expect(withError[0]?.message).toContain('fatal: could not read from remote repository')
+  expect(withError[0]?.message).toContain('correct access rights')
+  expect(withError[0]?.message).not.toContain('Cloning into')
+  const onlyProgress = await applySetupActions([clone], service, () =>
+    commandResult(128, `Cloning into '${target}'...`),
+  )
+  expect(onlyProgress[0]?.message).toContain('exit code 128')
+})
+
 test('a cloned project is registered through the hosted adoption service', async () => {
   const root = mkdtempSync(join(tmpdir(), 'setup-clone-register-'))
   temporary.push(root)
