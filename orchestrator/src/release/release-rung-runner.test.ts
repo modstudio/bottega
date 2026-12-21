@@ -858,6 +858,7 @@ test('prepared hosted deploy launches no candidate process that opens the local 
     }
     if (trimmed === 'fi') {
       markedPathActive.pop()
+      continue
     }
   }
   expect(storeOpeningLaunches).toBe(0)

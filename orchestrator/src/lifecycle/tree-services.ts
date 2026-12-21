@@ -307,7 +307,7 @@ async function recordStartedService(
     },
     { kind: 'service', name, undo },
   )
-  const written: ServiceChild = { ...created, kind: 'service' }
+  let written: ServiceChild = { ...created, kind: 'service' }
   if (sameServiceUndo(written, undo)) return written
   const observed = await input.lifecycle.writeResourceObservation(
     written.id,
