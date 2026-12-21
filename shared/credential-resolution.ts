@@ -78,12 +78,12 @@ type CredentialSetTarget = {
 }
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-function credentialSetRemedy(target: CredentialSetTarget): string {
+export function credentialSetRemedy(target: CredentialSetTarget): string {
   const name = replacementConfigPath(
     credentialIdentityPath(target.provider, target.name, target.type),
   )
   const bindOption = target.account
-    ? ' --account'
+    ? ' --account --reach all'
     : target.projectName
       ? ` --project ${target.projectName}`
       : ` --space ${target.spaceName}`

@@ -86,6 +86,13 @@ export function plainRecordPullCitationFindings(line: string): string[] {
   )
 }
 
+/** Pure classification of an account-bound config set remedy that omits its reach. */
+export function accountRemedyReachFindings(line: string): string[] {
+  if (!line.includes('config set') || !line.includes('--account') || line.includes('--reach'))
+    return []
+  return ['config set --account stores in the active space only; add `--reach all` to the remedy']
+}
+
 function check(): boolean {
   const findings = sourceRoots
     .flatMap(sourceFiles)
@@ -104,6 +111,11 @@ function check(): boolean {
           )
           lineFindings.push(
             ...plainRecordPullCitationFindings(line).map(
+              (finding) => `${path}:${index + 1}: ${finding}`,
+            ),
+          )
+          lineFindings.push(
+            ...accountRemedyReachFindings(line).map(
               (finding) => `${path}:${index + 1}: ${finding}`,
             ),
           )

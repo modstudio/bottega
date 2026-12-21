@@ -68,7 +68,7 @@ test('doctor reports a missing wrapper and token with both remedies', () => {
     lines: [
       'claude sign-in on · missing · would use none',
       `  ${PLATFORM_SLUG} machine setup apply`,
-      `  ${PLATFORM_SLUG} config set claude-code/oauth/token --account`,
+      `  ${PLATFORM_SLUG} config set claude-code/oauth/token --account --reach all`,
     ],
     failed: true,
   })
@@ -121,7 +121,7 @@ test('doctor reports a named token without deferring to login mode', () => {
     lines: [
       'claude token personal · missing',
       `  ${PLATFORM_SLUG} machine setup apply`,
-      `  ${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`,
+      `  ${PLATFORM_SLUG} config set claude-code/personal/token --account --reach all --type token`,
     ],
     failed: true,
   })

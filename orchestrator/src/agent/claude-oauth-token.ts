@@ -65,12 +65,12 @@ export function namedClaudeTokenMissing(name: string): string {
 }
 
 export function namedClaudeTokenSetCommand(name: string): string {
-  return `${PLATFORM_SLUG} config set ${claudeTokenChoice(name).path} --account --type token`
+  return `${PLATFORM_SLUG} config set ${claudeTokenChoice(name).path} --account --reach all --type token`
 }
 
 export function claudeOAuthCredentialSetCommand(): string {
   const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
-  return `${PLATFORM_SLUG} config set ${replacementConfigPath(credentialIdentityPath(provider, name, type))} --account`
+  return `${PLATFORM_SLUG} config set ${replacementConfigPath(credentialIdentityPath(provider, name, type))} --account --reach all`
 }
 
 export type ClaudeOAuthResolver = (

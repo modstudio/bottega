@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { CONFIG_PATH_REPLACEMENTS } from './config-path-replacements.ts'
-import { type CredentialCandidate, resolveCredential } from './credential-resolution.ts'
+import {
+  type CredentialCandidate,
+  credentialSetRemedy,
+  resolveCredential,
+} from './credential-resolution.ts'
 
 const base = {
   userId: 'user-a',
@@ -270,4 +274,18 @@ test('credential refusals display every replacement path instead of its retired 
     expect(result.refusal).toContain(current)
     expect(result.refusal).not.toContain(retired)
   }
+})
+
+test('an account set remedy carries its reach while project and space binds do not', () => {
+  const target = {
+    provider: 'openrouter',
+    name: null,
+    type: 'api-key',
+    mode: 'default' as const,
+    environment: 'local' as const,
+    payer: 'personal' as const,
+  }
+  expect(credentialSetRemedy({ ...target, account: true })).toContain('--account --reach all')
+  expect(credentialSetRemedy({ ...target, projectName: 'alpha' })).not.toContain('--reach')
+  expect(credentialSetRemedy({ ...target, spaceName: 'space-a' })).not.toContain('--reach')
 })

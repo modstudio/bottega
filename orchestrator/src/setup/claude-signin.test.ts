@@ -333,7 +333,7 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
 
 test('apply refuses a missing token with the credential set remedy', async () => {
   await expect(applyClaudeSignin(null, { HOME: temporaryRoot() })).rejects.toThrow(
-    `${PLATFORM_SLUG} config set claude-code/oauth/token --account`,
+    `${PLATFORM_SLUG} config set claude-code/oauth/token --account --reach all`,
   )
 })
 
@@ -349,7 +349,7 @@ test('apply refuses a missing named token with its exact account-scope remedy', 
   await expect(
     applyClaudeSignin(null, { HOME: temporaryRoot() }, null, 'personal', false),
   ).rejects.toThrow(
-    `claude-code/personal/token is not stored; machine.claude_token names personal; store it with ${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`,
+    `claude-code/personal/token is not stored; machine.claude_token names personal; store it with ${PLATFORM_SLUG} config set claude-code/personal/token --account --reach all --type token`,
   )
 })
 

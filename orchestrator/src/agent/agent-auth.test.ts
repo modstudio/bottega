@@ -236,7 +236,7 @@ describe('agent auth classification', () => {
 
     expect(result).toEqual({
       status: 'signed-out',
-      detail: `refusal: agent-auth.anthropic-oauth-token-absent\ncleared by: ${PLATFORM_SLUG} config set claude-code/oauth/token --account`,
+      detail: `refusal: agent-auth.anthropic-oauth-token-absent\ncleared by: ${PLATFORM_SLUG} config set claude-code/oauth/token --account --reach all`,
     })
     expect(spawned).toBe(false)
   })
