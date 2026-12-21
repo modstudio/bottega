@@ -66,7 +66,7 @@ import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'
 import {
-  ignoredAnswersNotice,
+  noteIgnoredAnswers,
   planSetupActions,
   recommendedAnswers,
   type SetupAction,
@@ -494,13 +494,7 @@ function answersNoticingIgnored(
   fixedAnswers: Partial<SetupAnswers>,
 ): SetupAnswers {
   const validated = suppliedSetupAnswers(plan, answerValue, fixedAnswers)
-  if (validated.ignoredIds.length) {
-    plan.notices.push({
-      message: ignoredAnswersNotice(validated.ignoredIds),
-      fix: null,
-      blocking: false,
-    })
-  }
+  noteIgnoredAnswers(plan.notices, validated.ignoredIds)
   return validated.answers
 }
 

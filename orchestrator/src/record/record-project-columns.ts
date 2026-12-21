@@ -136,13 +136,30 @@ function optionalStringArray(
   return value as string[]
 }
 
-/** Every key of `settings.mcp` the hosted reader accepts; scripts/check-hosted-settings-keys.ts holds the settings type to it. */
+/** Every key of `settings.mcp` the hosted reader accepts; the type assertion below holds the settings type to it. */
 export const HOSTED_MCP_SETTING_KEYS = [
   'probe_tool',
   'reader_tools',
   'writer_tools',
   'servers',
 ] as const
+
+/** Both directions must match, else this type is the message naming the key and the list to edit. */
+export type HostedMcpKeysMatch<Declared extends string, Listed extends string> = [
+  Declared,
+] extends [Listed]
+  ? [Listed] extends [Declared]
+    ? true
+    : `HOSTED_MCP_SETTING_KEYS in record-project-columns.ts lists a key ProjectSettings.mcp does not declare: ${Exclude<Listed, Declared>}`
+  : `ProjectSettings.mcp declares a key missing from HOSTED_MCP_SETTING_KEYS in record-project-columns.ts: ${Exclude<Declared, Listed>}`
+
+type AssertTrue<Condition extends true> = Condition
+export type HostedMcpKeysHeld = AssertTrue<
+  HostedMcpKeysMatch<
+    keyof NonNullable<ProjectSettings['mcp']> & string,
+    (typeof HOSTED_MCP_SETTING_KEYS)[number]
+  >
+>
 
 function mcpProbeTool(settings: JsonObject, project: string): string | null {
   if (settings.mcp === undefined || settings.mcp === null) return null

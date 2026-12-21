@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  type HostedMcpKeysHeld,
+  type HostedMcpKeysMatch,
   type HostedProjectColumns,
   hostedProjectColumns,
   hostedProjectSettings,
@@ -213,5 +215,17 @@ describe('hostedProjectColumns', () => {
         ],
       },
     })
+  })
+})
+
+describe('the settings.mcp key list is held to the settings type by the typecheck leg', () => {
+  test('a key the type declares and the list lacks, or the reverse, is a type error', () => {
+    const real: HostedMcpKeysHeld = true
+    const matching: HostedMcpKeysMatch<'a' | 'b', 'a' | 'b'> = true
+    // @ts-expect-error the declared type has an extra mcp key the list lacks
+    const typeHasExtra: HostedMcpKeysMatch<'a' | 'b' | 'extra', 'a' | 'b'> = true
+    // @ts-expect-error the list has an extra entry the declared type lacks
+    const listHasExtra: HostedMcpKeysMatch<'a' | 'b', 'a' | 'b' | 'extra'> = true
+    expect([real, matching, typeHasExtra, listHasExtra]).toEqual([true, true, true, true])
   })
 })

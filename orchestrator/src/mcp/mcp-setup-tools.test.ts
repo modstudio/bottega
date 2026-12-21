@@ -253,6 +253,25 @@ describe('setup MCP tools', () => {
         { line: `Project ready (${folder}/ready)`, status: 'applied', message: null },
       ],
       refused: false,
+      notices: [],
+    })
+  })
+
+  test('setup_apply returns the notice naming answers setup ignored', async () => {
+    const service = serviceFor(fixturePlan())
+    const result = await withClient(service, (client) =>
+      client.callTool({
+        name: 'setup_apply',
+        arguments: {
+          folders: [folder],
+          include: [`${folder}/alpha`],
+          answers: { [question.id]: 'ALT', 'retired:question': 'x' },
+        },
+      }),
+    )
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toMatchObject({
+      notices: [expect.stringContaining('retired:question')],
     })
   })
 
@@ -279,7 +298,6 @@ describe('setup MCP tools', () => {
 
   test.each([
     ['a missing answer', {}],
-    ['an unknown question id', { [question.id]: 'ALPHA', unknown: 'value' }],
     ['an option the question does not offer', { [question.id]: 'NOPE' }],
   ])('setup_apply refuses %s and applies nothing', async (_name, answers) => {
     let applyCalls = 0

@@ -11,7 +11,7 @@ import {
 import { selectSetupFolders } from './setup-folder-selection.ts'
 import { orderSetupNotices } from './setup-notice-order.ts'
 import {
-  ignoredAnswersNotice,
+  noteIgnoredAnswers,
   planSetupActions,
   type SetupAction,
   setupActionChangesMachine,
@@ -165,7 +165,7 @@ export async function runInteractiveSetup(
     return cancelled(prompter, changesAlreadyMade)
 
   const validated = validateSetupAnswers(plan.questions, answers)
-  if (validated.ignoredIds.length) prompter.line(ignoredAnswersNotice(validated.ignoredIds))
+  noteIgnoredAnswers(plan.notices, validated.ignoredIds)
   const actions = planSetupActions(plan, validated.answers)
   const summary = actions.filter(setupActionChangesMachine).map(setupActionLine)
   presentSetupNotices(plan, prompter)

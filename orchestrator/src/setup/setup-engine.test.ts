@@ -25,7 +25,6 @@ import {
 import type { SetupFacts } from './setup-facts.ts'
 import { legacyMcpServerName } from './setup-mcp.ts'
 import {
-  ignoredAnswersNotice,
   plannedKeystoreAction,
   planSetupActions,
   recommendedAnswers,
@@ -773,9 +772,6 @@ test('answers validation drops ids of questions setup no longer asks and names t
   const validated = validateSetupAnswers(plan.questions, { ...recommended, 'old:question': 'x' })
   expect(validated.answers).toEqual(recommended)
   expect(validated.ignoredIds).toEqual(['old:question'])
-  expect(ignoredAnswersNotice(validated.ignoredIds)).toBe(
-    'ignored answers for questions setup no longer asks: old:question',
-  )
 })
 
 test('does not plan main MCP registration read-backs owned by settings apply', () => {

@@ -32,6 +32,7 @@ import type {
   McpServer,
 } from './setup-mcp.ts'
 import type { McpConfigMigration } from './setup-mcp-config.ts'
+import type { SetupNotice } from './setup-notice-types.ts'
 import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 import type { SshTunnel } from './ssh-tunnels-policy.ts'
@@ -277,9 +278,17 @@ export function validateSetupAnswers(
   return { answers: kept, ignoredIds }
 }
 
-/** The one notice line naming answers dropped because setup no longer asks their questions. */
-export function ignoredAnswersNotice(ignoredIds: string[]): string {
-  return `ignored answers for questions setup no longer asks: ${ignoredIds.join(', ')}`
+/** Marks the notice naming answers dropped because setup no longer asks their questions. */
+export const IGNORED_ANSWERS_NOTICE_PREFIX = 'ignored answers for questions setup no longer asks: '
+
+/** The one owner of the ignored-answers notice: decides it and appends it, non-blocking, to the plan's notices. */
+export function noteIgnoredAnswers(notices: SetupNotice[], ignoredIds: string[]): void {
+  if (!ignoredIds.length) return
+  notices.push({
+    message: `${IGNORED_ANSWERS_NOTICE_PREFIX}${ignoredIds.join(', ')}`,
+    fix: null,
+    blocking: false,
+  })
 }
 
 function resolvedSettings(

@@ -7,6 +7,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { SETUP_ACTION_STATUSES } from '../setup/setup-apply.ts'
 import {
+  IGNORED_ANSWERS_NOTICE_PREFIX,
   planSetupActions,
   recommendedAnswers,
   setupActionChangesMachine,
@@ -70,6 +71,8 @@ const applyOutputSchema = z
   .object({
     actions: z.array(actionResultSchema),
     refused: z.boolean(),
+    /** Plan notices naming answers setup ignored because it no longer asks their questions. */
+    notices: z.array(z.string()),
   })
   .strict()
 
@@ -175,6 +178,9 @@ export function registerSetupTools(
           applyOutputSchema.parse({
             actions,
             refused: actions.some((action) => action.status === 'refused'),
+            notices: outcome.plan.notices
+              .map((notice) => notice.message)
+              .filter((message) => message.startsWith(IGNORED_ANSWERS_NOTICE_PREFIX)),
           }),
         )
       } catch (error) {
