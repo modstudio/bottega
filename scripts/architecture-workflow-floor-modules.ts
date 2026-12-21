@@ -15,6 +15,14 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-arguments.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-step-arguments.ts', []),
+  module('orchestrator/src/workflow/workflow-owed-arguments.ts', [
+    './step-catalogue-definition.ts',
+    './workflow-arguments.ts',
+    './workflow-cursor-trail.ts',
+    './workflow-definition.ts',
+    './workflow-step-sequences.ts',
+    './workflow-template.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-step-reference.ts', [
     './step-catalogue.ts',
     './workflow-definition.ts',
@@ -746,6 +754,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-selection.ts',
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',
+    './workflow-owed-arguments.ts',
     './workflow-render.ts',
     './workflow-self-ruling-mutation.ts',
     './workflow-text.ts',

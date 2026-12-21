@@ -30,6 +30,7 @@ import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
 import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
+import { owedStepArguments } from './workflow-owed-arguments.ts'
 import {
   mergedChangeSources,
   resolveWorkflowProjectFacts,
@@ -904,6 +905,7 @@ export function getWorkflowStep(
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
   cursorBinding?: CursorChangeBinding,
+  releasedArguments: readonly string[] = [],
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -923,11 +925,14 @@ export function getWorkflowStep(
     throw new Error(`workflow "${slug}" has no mode "${selection.mode}"`)
   if (!referenced || !step) throw new Error(`workflow "${slug}" has no step "${stepSlug}"`)
   refuseMissingWorkflowStepArguments(
-    missingWorkflowArguments(
+    owedStepArguments({
       definition,
-      selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
+      catalogueSteps: catalogue.definition.steps,
+      modes: selectedMode ? [selectedMode] : containingModes,
+      stepSlug,
       args,
-    ),
+      released: releasedArguments,
+    }),
     boundChangeTreeLine(cursorBinding, args.key),
   )
   const project = projectByName(projectName, d)
