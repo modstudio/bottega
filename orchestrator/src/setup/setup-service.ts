@@ -66,10 +66,12 @@ import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'
 import {
+  noteIgnoredAnswers,
   planSetupActions,
   recommendedAnswers,
   type SetupAction,
   type SetupAnswers,
+  type ValidatedSetupAnswers,
   validateSetupAnswers,
 } from './setup-planner.ts'
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
@@ -475,7 +477,7 @@ function suppliedSetupAnswers(
   plan: SetupPlan,
   answerValue: unknown,
   fixedAnswers: Partial<SetupAnswers>,
-): SetupAnswers {
+): ValidatedSetupAnswers {
   const fixed = Object.keys(fixedAnswers).length > 0
   const supplied =
     answerValue && typeof answerValue === 'object' && !Array.isArray(answerValue)
@@ -484,6 +486,16 @@ function suppliedSetupAnswers(
         ? fixedAnswers
         : answerValue
   return validateSetupAnswers(plan.questions, supplied)
+}
+
+function answersNoticingIgnored(
+  plan: SetupPlan,
+  answerValue: unknown,
+  fixedAnswers: Partial<SetupAnswers>,
+): SetupAnswers {
+  const validated = suppliedSetupAnswers(plan, answerValue, fixedAnswers)
+  noteIgnoredAnswers(plan.notices, validated.ignoredIds)
+  return validated.answers
 }
 
 export function createSetupService(adapters: SetupServiceAdapters): SetupService {
@@ -575,7 +587,7 @@ export function createSetupService(adapters: SetupServiceAdapters): SetupService
         folders,
         (plan) => {
           try {
-            return suppliedSetupAnswers(plan, answerValue, fixedAnswers)
+            return answersNoticingIgnored(plan, answerValue, fixedAnswers)
           } catch (error) {
             throw new SetupAnswersRefusedError(
               error instanceof Error ? error.message : String(error),

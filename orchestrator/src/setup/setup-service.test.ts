@@ -22,7 +22,7 @@ import type { SetupPlan } from './setup-engine.ts'
 import { proposeSetup } from './setup-engine.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
-import { planSetupActions } from './setup-planner.ts'
+import { planSetupActions, recommendedAnswers } from './setup-planner.ts'
 import {
   addDeclaredAgentsToPlan,
   addMcpConfigMigrations,
@@ -307,6 +307,27 @@ test('an answers refusal reverses a state-file move before actions begin', async
 
   await expect(service.apply([], null)).rejects.toThrow('reversed state-file move')
   expect(events).toEqual(['reversed'])
+})
+
+test('an old answers file with an extra id applies and names the ignored id in a notice', async () => {
+  const plan = proposeSetup(resolveWorktreeLifecycle, machine, [], [], [])
+  const answers = { ...recommendedAnswers(plan), 'retired:question': 'yes' }
+  const applied: unknown[][] = []
+  const service = createSetupService({
+    plan: async () => plan,
+    applyActions: async (actions) => {
+      applied.push(actions)
+      return []
+    },
+  })
+
+  const outcome = await service.apply([], answers)
+  expect(applied).toHaveLength(1)
+  expect(outcome.plan.notices).toContainEqual({
+    message: 'ignored answers for questions setup no longer asks: retired:question',
+    fix: null,
+    blocking: false,
+  })
 })
 
 test('cancelling a prepared interactive setup reverses its state-file move', async () => {

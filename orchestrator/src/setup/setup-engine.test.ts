@@ -755,21 +755,23 @@ test('derives bounded unique prefixes and excludes TASK', () => {
   expect(deriveKeyPrefix('task', new Set())).toBe('TASK1')
 })
 
-test('answers validation refuses unknown, missing, and invalid options', () => {
+test('answers validation refuses missing and invalid options', () => {
   const plan = proposeSetup(machine, [repository()], [], [])
   expect(() => validateSetupAnswers(plan.questions, {})).toThrow('missing answer')
-  expect(() =>
-    validateSetupAnswers(plan.questions, {
-      ...recommendedAnswers(plan),
-      unknown: 'value',
-    }),
-  ).toThrow('unknown answer id')
   expect(() =>
     validateSetupAnswers(plan.questions, {
       ...recommendedAnswers(plan),
       [plan.questions[0]!.id]: 'invalid',
     }),
   ).toThrow('invalid option')
+})
+
+test('answers validation drops ids of questions setup no longer asks and names them', () => {
+  const plan = proposeSetup(machine, [repository()], [], [])
+  const recommended = recommendedAnswers(plan)
+  const validated = validateSetupAnswers(plan.questions, { ...recommended, 'old:question': 'x' })
+  expect(validated.answers).toEqual(recommended)
+  expect(validated.ignoredIds).toEqual(['old:question'])
 })
 
 test('does not plan main MCP registration read-backs owned by settings apply', () => {

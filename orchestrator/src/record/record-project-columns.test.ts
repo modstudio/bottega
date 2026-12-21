@@ -215,3 +215,17 @@ describe('hostedProjectColumns', () => {
     })
   })
 })
+
+describe('a key map held to a declared type by satisfies, as the mcp column map is', () => {
+  type Declared = { a?: string; b?: string }
+  type Held = Record<keyof Declared, string>
+
+  test('a declared key the map lacks, or a map entry the type lacks, is a type error', () => {
+    const matching = { a: 'x', b: 'y' } as const satisfies Held
+    // @ts-expect-error the declared type has a key the map lacks
+    const typeHasExtra = { a: 'x' } as const satisfies Held
+    // @ts-expect-error the map has an entry the declared type lacks
+    const listHasExtra = { a: 'x', b: 'y', extra: 'z' } as const satisfies Held
+    expect([matching, typeHasExtra, listHasExtra]).toHaveLength(3)
+  })
+})

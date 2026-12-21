@@ -247,15 +247,19 @@ export function setupActionLine(action: SetupAction): string {
   }
 }
 
-export function validateSetupAnswers(questions: SetupQuestion[], value: unknown): SetupAnswers {
+export type ValidatedSetupAnswers = { answers: SetupAnswers; ignoredIds: string[] }
+
+/** Keeps answers to asked questions; ids of questions setup no longer asks are returned, not refused. */
+export function validateSetupAnswers(
+  questions: SetupQuestion[],
+  value: unknown,
+): ValidatedSetupAnswers {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('answers must be a JSON object mapping question id to option id')
   }
   const answers = value as Record<string, unknown>
   const known = new Map(questions.map((question) => [question.id, question]))
-  for (const id of Object.keys(answers)) {
-    if (!known.has(id)) throw new Error(`unknown answer id ${JSON.stringify(id)}`)
-  }
+  const ignoredIds = Object.keys(answers).filter((id) => !known.has(id))
   for (const question of questions) {
     if (!Object.hasOwn(answers, question.id)) {
       throw new Error(`missing answer for ${JSON.stringify(question.id)}`)
@@ -267,7 +271,26 @@ export function validateSetupAnswers(questions: SetupQuestion[], value: unknown)
       )
     }
   }
-  return answers as SetupAnswers
+  const kept = Object.fromEntries(
+    Object.entries(answers).filter(([id]) => known.has(id)),
+  ) as SetupAnswers
+  return { answers: kept, ignoredIds }
+}
+
+/** Marks the notice naming answers dropped because setup no longer asks their questions. */
+export const IGNORED_ANSWERS_NOTICE_PREFIX = 'ignored answers for questions setup no longer asks: '
+
+/** The one owner of the ignored-answers notice: decides it and appends it, non-blocking, to the plan's notices. */
+export function noteIgnoredAnswers(
+  notices: { message: string; fix: string | null; blocking: boolean }[],
+  ignoredIds: string[],
+): void {
+  if (!ignoredIds.length) return
+  notices.push({
+    message: `${IGNORED_ANSWERS_NOTICE_PREFIX}${ignoredIds.join(', ')}`,
+    fix: null,
+    blocking: false,
+  })
 }
 
 function resolvedSettings(

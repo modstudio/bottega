@@ -136,13 +136,22 @@ function optionalStringArray(
   return value as string[]
 }
 
+/**
+ * Every key of `settings.mcp` the hosted reader accepts, with the column carrying it. `satisfies`
+ * holds it to `ProjectSettings.mcp` both ways: a declared key missing here fails the typecheck
+ * naming the key, and so does an entry the type does not declare. Edit this map to fix either.
+ */
+const HOSTED_MCP_SETTING_COLUMNS = {
+  probe_tool: 'mcpProbeTool',
+  reader_tools: 'mcpReaderTools',
+  writer_tools: 'mcpWriterTools',
+  servers: 'mcpServers',
+} as const satisfies Record<keyof NonNullable<ProjectSettings['mcp']>, keyof HostedProjectColumns>
+
 function mcpProbeTool(settings: JsonObject, project: string): string | null {
   if (settings.mcp === undefined || settings.mcp === null) return null
   const mcp = object(settings.mcp, `project ${project} settings.mcp`)
-  const unknown = Object.keys(mcp).filter(
-    (key) =>
-      key !== 'probe_tool' && key !== 'reader_tools' && key !== 'writer_tools' && key !== 'servers',
-  )
+  const unknown = Object.keys(mcp).filter((key) => !Object.hasOwn(HOSTED_MCP_SETTING_COLUMNS, key))
   if (unknown.length) {
     throw new Error(
       `project ${project} has unmapped settings.mcp keys: ${unknown.sort().join(', ')}`,
