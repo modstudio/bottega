@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import type { CredentialMachine } from '../../../shared/credential-machine-trust.ts'
-import { machineApproveCommand } from '../../../shared/credential-machine-trust.ts'
+import {
+  machineApproveAllSpacesCommand,
+  machineApproveCommand,
+} from '../../../shared/credential-machine-trust.ts'
 import type { Project } from '../project/projects.ts'
 import {
   credentialMachineTrustSpaceReport,
@@ -71,7 +74,8 @@ test('join status lists every membership space in order and ends with the approv
   expect(status.lines.indexOf('space alpha: not registered, not trusted')).toBeLessThan(
     status.lines.findIndex((line) => line.startsWith('space beta')),
   )
-  expect(status.lines.at(-1)).toMatch(/machine approve <code> --space gamma$/)
+  expect(status.lines.at(-1)).toBe(machineApproveAllSpacesCommand())
+  expect(text).not.toContain('machine approve <code> --space')
 })
 
 test('join status refuses when signed out or when the account has no space', async () => {

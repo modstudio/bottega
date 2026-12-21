@@ -29,6 +29,10 @@ export type CredentialMachine = { keyId: string; publicKey: Uint8Array }
 export const machineApproveCommand = (space: string, code = '<code>'): string =>
   `${PLATFORM_SLUG} machine approve ${code} --space ${space}`
 
+/** The one approver line for a joining machine that needs approval in several spaces. */
+export const machineApproveAllSpacesCommand = (code = '<code>'): string =>
+  `${PLATFORM_SLUG} machine approve ${code} --all-spaces`
+
 export const machineJoinCommand = (space: string): string =>
   `${PLATFORM_SLUG} machine join --space ${space}`
 

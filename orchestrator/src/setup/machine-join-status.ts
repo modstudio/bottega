@@ -6,6 +6,7 @@ import {
   type CredentialMachineTrustFacts,
   credentialMachineTrustCommands,
   credentialMachineTrustSteps,
+  machineApproveAllSpacesCommand,
   machineApproveCommand,
 } from '../../../shared/credential-machine-trust.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
@@ -76,7 +77,8 @@ export function joinStatusLines(facts: readonly CredentialMachineTrustFacts[]): 
     .map((report) => machineApproveCommand(report.space))
   if (approvals.length) {
     lines.push('approver, on a machine already trusted, with the code this machine printed:')
-    for (const approval of approvals) lines.push(approval)
+    if (approvals.length > 1) lines.push(machineApproveAllSpacesCommand())
+    else lines.push(approvals[0]!)
   }
   return { lines, allTrusted: reports.every((report) => report.state === 'trusted') }
 }
