@@ -2,7 +2,6 @@
 /** Reduces recorded review evidence to the funnel's admission gap and landing snapshot. */
 
 import { type Proof, proofPasses } from '../../../shared/proof.ts'
-import { reviewOwedProof } from './review-funnel-owed-proof.ts'
 import {
   type ApplicableReview,
   type ReviewFunnelPlan,
@@ -18,6 +17,7 @@ import { reviewCountsAsRound } from '../review/review-role.ts'
 import { identifySecondOpinionRun } from '../review/review-second-opinion.ts'
 import type { ReviewLensOwedReason } from '../review/review-vocabulary.ts'
 import { sameStoredChangeOrWitness } from '../review/same-change.ts'
+import { reviewOwedProof } from './review-funnel-owed-proof.ts'
 
 export type TriageReviewGroup = {
   reviews: readonly TriageReviewRow[]
