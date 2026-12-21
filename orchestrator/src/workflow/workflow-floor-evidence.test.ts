@@ -863,7 +863,7 @@ test('task evidence carries empty tracker states when the cursor project stores 
   expect((await gather(database(), { task: 'DEV-977' })).task?.trackerStates).toEqual({})
 })
 
-test('a tracker without comment ids names the task artifact remedy', async () => {
+test('a tracker without comment ids names the attach remedy', async () => {
   expect(
     async () =>
       await gather(
@@ -881,7 +881,7 @@ test('a tracker without comment ids names the task artifact remedy', async () =>
           }),
         },
       ),
-  ).toThrow('use --artifact task:DEV-977 to verify the task instead')
+  ).toThrow('workflow attach` and pass the printed attached-text id instead')
 })
 
 test('a snapshot plus a merged PR satisfies tracker evidence', async () => {
