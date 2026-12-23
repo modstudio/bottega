@@ -12,7 +12,10 @@ const module = (file: string, allowed: string[]) => ({
 
 export const recordCacheModules = [
   module('orchestrator/src/record/record-cache-counts-contract.ts', []),
-  module('orchestrator/src/record/record-cache-ownership.ts', ['../doc/doc-write-allowed.ts']),
+  module('orchestrator/src/record/record-cache-ownership.ts', [
+    '../../../shared/record-write-space.ts',
+    '../doc/doc-write-allowed.ts',
+  ]),
   module('orchestrator/src/record/record-cache-doc-deferrals.ts', [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
@@ -55,6 +58,14 @@ export const recordCacheModules = [
     './record-api-client.ts',
     './record-cache-doc-owner-rows.ts',
     './record-doc-owner-report.ts',
+  ]),
+  module('orchestrator/src/record/record-doctor-doc-owners.ts', [
+    'bun:sqlite',
+    '../../../shared/brand.ts',
+    '../doc/doc-write-allowed.ts',
+    './record-doc-owner-report.ts',
+    './record-doc-owner-report-gather.ts',
+    './record-doctor-check.ts',
   ]),
   module('orchestrator/src/record/record-cache-doc-owner-rows.ts', [
     'bun:sqlite',

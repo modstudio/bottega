@@ -413,7 +413,7 @@ const SQL_PREPARE_EXEMPTIONS: readonly SqlExemption[] = [
   ...exempt(
     'orchestrator/src/doc/doc-read-store.ts',
     [
-      'f8888ced32de32c0',
+      '3498628f56f2fee4',
       '05f81e19badd9e47',
       'e656228abf466e19',
       '8fe195c1c889a2e8',

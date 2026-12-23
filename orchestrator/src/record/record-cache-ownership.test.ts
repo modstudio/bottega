@@ -21,7 +21,7 @@ test('a project address belongs to its destination and every other address to th
   expect(address('canon', null)).toBe('space-personal')
 })
 
-test('a project with no resolvable space, or no personal space, has no owner', () => {
+test('a registered project with no resolvable space, or no personal space, has no owner', () => {
   expect(
     recordCacheAddressOwner({
       scope: 'canon',
@@ -32,15 +32,23 @@ test('a project with no resolvable space, or no personal space, has no owner', (
   ).toBeNull()
   expect(
     recordCacheAddressOwner({
+      scope: 'global',
+      subject: null,
+      personalSpaceId: null,
+      projectSpaces,
+    }),
+  ).toBeNull()
+})
+
+test('a project not registered on this machine is owned by the personal space like a project-less doc', () => {
+  expect(
+    recordCacheAddressOwner({
       scope: 'canon',
       subject: 'unregistered',
       personalSpaceId: 'space-personal',
       projectSpaces,
     }),
-  ).toBeNull()
-  expect(
-    recordCacheAddressOwner({ scope: 'global', subject: null, personalSpaceId: null, projectSpaces }),
-  ).toBeNull()
+  ).toBe('space-personal')
 })
 
 test('the cache decision and the hosted write decision agree on every address', () => {
@@ -61,25 +69,45 @@ test('the cache decision and the hosted write decision agree on every address', 
       project ? { kind: 'project', name: project } : { kind: 'personal' },
       facts,
     )
-    expect(recordCacheAddressOwner({ scope, subject, personalSpaceId: 'space-personal', projectSpaces })).toBe(
-      'spaceId' in written ? written.spaceId : null,
-    )
+    expect(
+      recordCacheAddressOwner({ scope, subject, personalSpaceId: 'space-personal', projectSpaces }),
+    ).toBe('spaceId' in written ? written.spaceId : null)
   }
 })
 
 test('a pulling space may apply only documents whose address it owns', () => {
   const base = { personalSpaceId: 'space-personal', projectSpaces }
   expect(
-    recordCacheSpaceOwnsAddress({ scope: 'canon', subject: 'alpha', pullingSpaceId: 'space-alpha', ...base }),
+    recordCacheSpaceOwnsAddress({
+      scope: 'canon',
+      subject: 'alpha',
+      pullingSpaceId: 'space-alpha',
+      ...base,
+    }),
   ).toBe(true)
   expect(
-    recordCacheSpaceOwnsAddress({ scope: 'global', subject: null, pullingSpaceId: 'space-alpha', ...base }),
+    recordCacheSpaceOwnsAddress({
+      scope: 'global',
+      subject: null,
+      pullingSpaceId: 'space-alpha',
+      ...base,
+    }),
   ).toBe(false)
   expect(
-    recordCacheSpaceOwnsAddress({ scope: 'global', subject: null, pullingSpaceId: 'space-personal', ...base }),
+    recordCacheSpaceOwnsAddress({
+      scope: 'global',
+      subject: null,
+      pullingSpaceId: 'space-personal',
+      ...base,
+    }),
   ).toBe(true)
   expect(
-    recordCacheSpaceOwnsAddress({ scope: 'project', subject: 'outside', pullingSpaceId: 'space-personal', ...base }),
+    recordCacheSpaceOwnsAddress({
+      scope: 'project',
+      subject: 'outside',
+      pullingSpaceId: 'space-personal',
+      ...base,
+    }),
   ).toBe(false)
 })
 

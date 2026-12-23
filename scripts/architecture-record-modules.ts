@@ -652,6 +652,7 @@ export const recordModules = [
     './record-auth.ts',
     './record-attribution.ts',
     './record-cache-parity.ts',
+    './record-doctor-doc-owners.ts',
     './record-doctor-check.ts',
     './record-project-destination.ts',
     './record-session.ts',

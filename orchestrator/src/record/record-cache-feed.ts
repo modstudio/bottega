@@ -5,7 +5,7 @@ import { RECORD_ACTIVE_SPACE_REMEDY } from '../../../shared/record-remedies.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { nowIso, writeTransaction } from '../database/db.ts'
 import { projectRowByName } from '../project/projects.ts'
-import { rememberActiveRecordSpace } from '../project-space.ts'
+import { rememberActiveRecordSpace, rememberPersonalRecordSpace } from '../project-space.ts'
 import { applySubjectRecord, deleteSubjectRecord, purgeSubjectSpace } from '../subject/subjects.ts'
 import { type RecordApiClient, recordApiClient } from './record-api-client.ts'
 import type { RecordChangePage } from './record-api-client-changes.ts'
@@ -658,7 +658,12 @@ async function resetAt(
   deferred: DeferredDocFallbacks,
 ) {
   const pulled = await deps.pullKeysets(local, identity, spaces)
-  rememberKeysetDocDeferrals(deferred, docSpacesWithin(spaces, identity, local, deps), pulled, local)
+  rememberKeysetDocDeferrals(
+    deferred,
+    docSpacesWithin(spaces, identity, local, deps),
+    pulled,
+    local,
+  )
   writeTransaction(() => {
     writeCursor(local, CURSOR, cursor)
     writeCursor(local, SPACES, JSON.stringify(remembered))
@@ -690,6 +695,7 @@ async function prepareFeedIdentity(
   const identity = suppliedIdentity ?? (await client.whoami())
   rememberSignedInRecordUser(identity.user, local)
   if (identity.activeSpaceId) rememberActiveRecordSpace(local, identity.activeSpaceId)
+  if (identity.personalSpaceId) rememberPersonalRecordSpace(local, identity.personalSpaceId)
   const spaces = pulledSpaces(deps.cacheSpaces(identity, local))
   const remembered = rememberedSpaces(local)
   const memberships = parseRecordSpaceMemberships(identity.memberships)

@@ -14,6 +14,7 @@ import type {
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { decodeStoredDocAudiences, encodeStoredDocAudiences } from './doc-audiences-codec.ts'
+import { localDocRecordId } from './doc-local-resolver.ts'
 import type { Doc } from './doc-read-store.ts'
 import {
   assertLocalRevisionWrite,
@@ -35,11 +36,13 @@ const LATEST_REVISION_SQL =
   '(SELECT r.record_id FROM doc_revision r WHERE r.doc_record_id=d.record_id ORDER BY r.number DESC LIMIT 1)'
 
 function getDoc(input: Address): Doc | null {
+  const recordId = localDocRecordId(db(), input)
+  if (!recordId) return null
   const row = db()
     .query(
-      `SELECT d.*, p.slug AS parent_slug, ${LATEST_REVISION_SQL} AS revision FROM doc d LEFT JOIN doc p ON p.record_id=d.parent_record_id WHERE d.scope=? AND d.subject IS ? AND d.owner IS ? AND d.slug=?`,
+      `SELECT d.*, p.slug AS parent_slug, ${LATEST_REVISION_SQL} AS revision FROM doc d LEFT JOIN doc p ON p.record_id=d.parent_record_id WHERE d.record_id=?`,
     )
-    .get(input.scope, input.subject, input.owner, input.slug) as
+    .get(recordId) as
     | (Omit<
         Doc,
         | 'audiences'

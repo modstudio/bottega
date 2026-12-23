@@ -90,6 +90,26 @@ function openingMarkdownFence(line: string): MarkdownFence | null {
   return { marker: opening[0] as MarkdownFence['marker'], length: opening.length }
 }
 
+/** One live row per slug; a slug cached in several spaces resolves through the owner-space rule. */
+function liveCanonBySlug(
+  live: readonly Doc[],
+  subject: string | null,
+  owner: string | null,
+): Map<string, Doc> {
+  const bySlug = new Map<string, Doc>()
+  const repeated = new Set<string>()
+  for (const row of live) {
+    if (bySlug.has(row.slug)) repeated.add(row.slug)
+    bySlug.set(row.slug, row)
+  }
+  for (const slug of repeated) {
+    const resolved = getDocStore('canon', subject, slug, owner)
+    if (resolved?.status === 'current') bySlug.set(slug, resolved)
+    else bySlug.delete(slug)
+  }
+  return bySlug
+}
+
 function closesMarkdownFence(line: string, fence: MarkdownFence): boolean {
   const closing = line.match(/^ {0,3}(`+|~+)\s*$/)?.[1]
   return closing?.[0] === fence.marker && closing.length >= fence.length
@@ -191,7 +211,7 @@ export async function importCanon(input: {
   })
   const written = writeTransaction(() => {
     const live = listDocsStore({ scope: 'canon', subject, owner, status: 'current' })
-    const liveBySlug = new Map(live.map((row) => [row.slug, row]))
+    const liveBySlug = liveCanonBySlug(live, subject, owner)
     for (const row of current) {
       const existing = liveBySlug.get(row.slug)
       if (existing) assertCurrentCanonRevision(row, existing.revision, false)

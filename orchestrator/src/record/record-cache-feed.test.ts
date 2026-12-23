@@ -769,6 +769,7 @@ test('switching the active space keeps an accessible old mirror and pulls the ne
     async () => ({
       ...identity,
       activeSpaceId: 'space-b',
+      personalSpaceId: 'space-b',
       memberships: [
         ...identity.memberships,
         {
@@ -836,6 +837,7 @@ test('purge clears keyset cursors so a later rejoin pulls from the start', async
     async () => ({
       ...identity,
       activeSpaceId: 'lost-space',
+      personalSpaceId: 'lost-space',
       memberships: [
         {
           space_id: 'lost-space',

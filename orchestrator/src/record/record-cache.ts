@@ -11,7 +11,7 @@ import { tolerantDelete } from '../database/tolerant-delete.ts'
 import { encodeStoredDocAudiences } from '../doc/doc-audiences-codec.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projects } from '../project/projects.ts'
-import { rememberActiveRecordSpace } from '../project-space.ts'
+import { rememberActiveRecordSpace, rememberPersonalRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applySubjectRecord } from '../subject/subjects.ts'
 import { recordApiClient, recordApiClientInjected } from './record-api-client.ts'
@@ -128,18 +128,15 @@ function applyDocPage(
   return { docs, skippedDocs, cursor }
 }
 
-async function pullDocsForSpace(
+/** The one unscoped docs cursor of an older release belongs to the space that release pulled. */
+function readDocsCursorAdoptingLegacy(
   local: Database,
-  input: {
-    spaceId: string
-    activeSpaceId: string
-    personalSpaceId: string | null
-    projectSpaces: ReadonlyMap<string, string | null>
-  } & DocDeferrals,
-): Promise<{ docs: number; skippedDocs: number; cursorKey: string; cursor?: RecordCursor }> {
-  const cursorKey = docsCursorKey(input.spaceId)
+  spaceId: string,
+  legacyCursorSpaceId: string,
+): RecordCursor | undefined {
+  const cursorKey = docsCursorKey(spaceId)
   let cursor = readRecordCursor(local, cursorKey, true)
-  if (input.spaceId === input.activeSpaceId && cursor === undefined) {
+  if (spaceId === legacyCursorSpaceId && cursor === undefined) {
     const legacy = readCursor(local, DOCS_CURSOR)
     if (legacy !== undefined) {
       writeCursor(local, cursorKey, legacy)
@@ -147,6 +144,20 @@ async function pullDocsForSpace(
       deleteCursor(local, DOCS_CURSOR)
     }
   }
+  return cursor
+}
+
+async function pullDocsForSpace(
+  local: Database,
+  input: {
+    spaceId: string
+    legacyCursorSpaceId: string
+    personalSpaceId: string | null
+    projectSpaces: ReadonlyMap<string, string | null>
+  } & DocDeferrals,
+): Promise<{ docs: number; skippedDocs: number; cursorKey: string; cursor?: RecordCursor }> {
+  const cursorKey = docsCursorKey(input.spaceId)
+  let cursor = readDocsCursorAdoptingLegacy(local, input.spaceId, input.legacyCursorSpaceId)
   let docs = 0
   let skippedDocs = 0
   const client = recordApiClient()
@@ -205,7 +216,7 @@ async function pullDocs(
   for (const spaceId of spaces) {
     const pulled = await pullDocsForSpace(local, {
       spaceId,
-      activeSpaceId: identity.activeSpaceId as string,
+      legacyCursorSpaceId: identity.activeSpaceId as string,
       personalSpaceId: identity.personalSpaceId ?? null,
       projectSpaces,
       unresolvedParents,
@@ -241,6 +252,7 @@ async function pullRecordCacheKeysets(
   if (!identity.activeSpaceId) throw new Error(RECORD_ACTIVE_SPACE_REMEDY)
   rememberSignedInRecordUser(identity.user, local)
   rememberActiveRecordSpace(local, identity.activeSpaceId)
+  if (identity.personalSpaceId) rememberPersonalRecordSpace(local, identity.personalSpaceId)
   let cache = recordCacheSpaces(identity, local)
   const within = (set: readonly string[]) =>
     requestedSpaces ? set.filter((space) => requestedSpaces.includes(space)) : [...set]

@@ -7,8 +7,9 @@ import { docWriteProjectName } from '../doc/doc-write-allowed.ts'
 /**
  * The owner space of an address under the rule hosted writes use: its project's declared space,
  * else the personal space. `projectSpaces` holds each registered project's already resolved
- * destination (null when the register could not resolve one), so a project absent from it, or
- * mapped to null, has no determinable owner.
+ * destination (null when the register could not resolve one), so a registered project mapped to
+ * null has no determinable owner. A project absent from it is not registered on this machine and
+ * its docs belong to the personal space like a project-less doc.
  */
 export function recordCacheAddressOwner(input: {
   scope: string
@@ -16,7 +17,8 @@ export function recordCacheAddressOwner(input: {
   personalSpaceId: string | null
   projectSpaces: ReadonlyMap<string, string | null>
 }): string | null {
-  const project = docWriteProjectName(input.scope, input.subject)
+  const named = docWriteProjectName(input.scope, input.subject)
+  const project = named && input.projectSpaces.has(named) ? named : null
   const resolved = project ? input.projectSpaces.get(project) : null
   const decision = recordWriteSpace(
     project ? { kind: 'project', name: project } : { kind: 'personal' },

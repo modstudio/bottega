@@ -421,6 +421,7 @@ export const docModules: DocModule[] = [
     '../../../shared/docs.ts',
     '../database/db.ts',
     './doc-audiences-codec.ts',
+    './doc-local-resolver.ts',
     './doc-write-allowed.ts',
   ]),
   module('orchestrator/src/doc/doc-tree-rules.ts', [
@@ -449,6 +450,7 @@ export const docModules: DocModule[] = [
     '../database/db.ts',
     '../refusal-error.ts',
     './doc-audiences-codec.ts',
+    './doc-local-resolver.ts',
     './doc-read-store.ts',
     './doc-tree-rules.ts',
   ]),
@@ -457,8 +459,17 @@ export const docModules: DocModule[] = [
     '../../../shared/record/schema.ts',
     '../database/db.ts',
     './doc-audiences-codec.ts',
+    './doc-local-resolver.ts',
     './doc-read-store.ts',
     './doc-revision-store.ts',
+    './doc-write-allowed.ts',
+  ]),
+  module('orchestrator/src/doc/doc-local-resolver.ts', [
+    'bun:sqlite',
+    '../../../shared/brand.ts',
+    '../project-space.ts',
+    '../project-space-cache.ts',
+    '../record/record-cache-ownership.ts',
     './doc-write-allowed.ts',
   ]),
   module('orchestrator/src/doc/doc-owner.ts', [
