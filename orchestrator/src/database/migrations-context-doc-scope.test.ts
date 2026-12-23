@@ -55,11 +55,12 @@ test('context scope rebuild keeps every doc row and the unique addresses', () =>
     expect(
       database
         .query<{ name: string; unique: number }, []>(
-          "SELECT name, \"unique\" FROM pragma_index_list('doc') WHERE name IN ('doc_address','doc_record_id') ORDER BY name",
+          "SELECT name, \"unique\" FROM pragma_index_list('doc') WHERE name IN ('doc_hosted_address','doc_local_address','doc_record_id') ORDER BY name",
         )
         .all(),
     ).toEqual([
-      { name: 'doc_address', unique: 1 },
+      { name: 'doc_hosted_address', unique: 1 },
+      { name: 'doc_local_address', unique: 1 },
       { name: 'doc_record_id', unique: 1 },
     ])
   } finally {

@@ -55,7 +55,7 @@ describe('Drizzle migration journal', () => {
     const d = fresh()
     const indexes = d
       .query(
-        "SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN ('canon_pack_address','doc_address') ORDER BY name",
+        "SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN ('canon_pack_address','doc_local_address','doc_hosted_address') ORDER BY name",
       )
       .all() as { name: string; sql: string }[]
     expect(indexes).toEqual([
@@ -64,8 +64,12 @@ describe('Drizzle migration journal', () => {
         sql: "CREATE UNIQUE INDEX canon_pack_address ON canon_pack(job,COALESCE(project,''))",
       },
       {
-        name: 'doc_address',
-        sql: "CREATE UNIQUE INDEX doc_address ON doc(scope,COALESCE(subject,''),COALESCE(owner,''),slug)",
+        name: 'doc_hosted_address',
+        sql: "CREATE UNIQUE INDEX doc_hosted_address ON doc(space_id,scope,COALESCE(subject,''),COALESCE(owner,''),slug) WHERE space_id IS NOT NULL",
+      },
+      {
+        name: 'doc_local_address',
+        sql: "CREATE UNIQUE INDEX doc_local_address ON doc(scope,COALESCE(subject,''),COALESCE(owner,''),slug) WHERE space_id IS NULL",
       },
     ])
     d.close()
