@@ -141,6 +141,7 @@ describe('tracked design routing and signoff', () => {
   const planTask = tracked.workflows.find(({ slug }) => slug === 'plan-task')!.definition
   const fixDefect = tracked.workflows.find(({ slug }) => slug === 'fix-defect')!.definition
   const designSignoff = tracked.steps.find(({ slug }) => slug === 'design-signoff')!
+  const suggestCollaborators = tracked.steps.find(({ slug }) => slug === 'suggest-collaborators')!
 
   test('tracked landing steps declare their actions and every step declares jobs', () => {
     expect(tracked.steps.every((step) => Array.isArray(step.jobs))).toBe(true)
@@ -151,6 +152,44 @@ describe('tracked design routing and signoff', () => {
   test('operator revision reenters design', () => {
     expect(designSignoff.outcomes).toEqual(['approved', 'revise'])
     expect(designSignoff.reenter).toEqual({ to: 'design', outcome: 'revise' })
+  })
+
+  test('plan-task offers the project-gated collaborator suggestion at each planning point', () => {
+    expect(suggestCollaborators).toMatchObject({
+      title: 'Suggest who to involve',
+      stage: 'plan',
+      floor: ['recorded-artifact'],
+      jobs: [],
+      autonomy: 'auto',
+      needs: ['screen-users'],
+      projectDefault: 'off',
+    })
+    expect(suggestCollaborators.body).toContain('{{screen-users.server}}')
+    expect(suggestCollaborators.body).toContain('{{screen-users.tool}}')
+
+    const modeSteps = (mode: string) =>
+      expandWorkflowModeSteps(
+        planTask.modes.find(({ slug }) => slug === mode)!.steps,
+        tracked.sequences,
+      ).map(({ slug }) => slug)
+    const feature = modeSteps('feature')
+    const fix = modeSteps('fix')
+    const requirements = modeSteps('requirements')
+    expect(feature.slice(feature.indexOf('discover'), feature.indexOf('research') + 1)).toEqual([
+      'discover',
+      'suggest-collaborators',
+      'research',
+    ])
+    expect(fix.slice(fix.indexOf('research'), fix.indexOf('recurrence') + 1)).toEqual([
+      'research',
+      'suggest-collaborators',
+      'recurrence',
+    ])
+    expect(requirements.slice(requirements.indexOf('discover'))).toEqual([
+      'discover',
+      'suggest-collaborators',
+      'write',
+    ])
   })
 
   test('the feature mode requires operator signoff for schema or names', () => {

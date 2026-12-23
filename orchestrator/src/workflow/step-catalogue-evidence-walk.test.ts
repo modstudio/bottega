@@ -198,6 +198,7 @@ row({
 row({ step: 'dedupe', evidence: { ruling: ruling() } })
 row({ step: 'refresh', evidence: {} }, exec())
 row({ step: 'discover', evidence: { ruling: ruling() } })
+artifactRow('suggest-collaborators', text())
 row({ step: 'research', outcome: 'schema-or-names', evidence: {} }, headings('Overlap search'))
 row({ step: 'research', outcome: 'neither', evidence: {} }, headings('Overlap search'))
 artifactRow('prior-art', text())
