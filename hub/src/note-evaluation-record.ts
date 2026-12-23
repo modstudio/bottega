@@ -2,6 +2,7 @@
 /** Formats and reads the machine portion of a note evaluation document. */
 
 import type { NoteClassPass } from './note-classification.ts'
+import type { NoteConsolidation } from './note-consolidation.ts'
 import type { FailedCuratorPage, NoteCurationResult } from './note-curation.ts'
 import type { NoteProposal, RankedClass } from './note-curation-decisions.ts'
 import {
@@ -30,6 +31,7 @@ export type NoteEvaluationRecordData = NoteEvaluationBaseData & {
   invalidEntries: number
   stopped: string | null
   ranking: RankedClass[]
+  consolidation?: NoteConsolidation
 }
 
 type SummaryInput = {
@@ -39,6 +41,7 @@ type SummaryInput = {
   result: NoteEvaluationResult
   classPass?: NoteClassPass
   curation?: NoteCurationResult
+  consolidation?: NoteConsolidation
   ranking?: RankedClass[]
 }
 
@@ -92,6 +95,7 @@ function classEvaluationLines(
   classPass: NoteClassPass,
   curation: NoteCurationResult,
   surface: NoteEvaluationSurface,
+  consolidation?: NoteConsolidation,
 ): string[] {
   const lines = [
     surface === 'record' ? jevRecordLine(classPass) : classPass.status,
@@ -102,6 +106,13 @@ function classEvaluationLines(
   if (curation.stopped) {
     lines.push(
       surface === 'record' ? 'Curation stopped: yes' : `Curation stopped: ${curation.stopped}`,
+    )
+  }
+  if (consolidation?.stopped) {
+    lines.push(
+      surface === 'record'
+        ? 'Consolidation stopped: yes'
+        : `Consolidation stopped: ${consolidation.stopped}`,
     )
   }
   if (surface === 'stdout') {
@@ -137,6 +148,7 @@ export function appendCurationRecord(
   curation: NoteCurationResult,
   proposals: NoteProposal[],
   ranking: RankedClass[],
+  consolidation?: NoteConsolidation,
 ): string {
   const data: NoteEvaluationRecordData = {
     ...base,
@@ -146,13 +158,16 @@ export function appendCurationRecord(
     invalidEntries: curation.invalidEntries,
     stopped: curation.stopped,
     ranking,
+    ...(consolidation
+      ? { consolidation: { stopped: consolidation.stopped, mappings: consolidation.mappings } }
+      : {}),
   }
   const lines = [
     body,
     '',
     '## Class evaluation',
     '',
-    ...classEvaluationLines(classPass, curation, 'record'),
+    ...classEvaluationLines(classPass, curation, 'record', consolidation),
   ]
   lines.push('', '## Ranked classes', '')
   if (!ranking.length) lines.push('No class ranking was obtained.')
@@ -179,7 +194,9 @@ export function formatNoteEvaluationSummary(input: SummaryInput): string {
     for (const note of cluster.notes) lines.push(`- ${note.label}: ${note.text}`)
   }
   if (input.classPass && input.curation)
-    lines.push(...classEvaluationLines(input.classPass, input.curation, 'stdout'))
+    lines.push(
+      ...classEvaluationLines(input.classPass, input.curation, 'stdout', input.consolidation),
+    )
   let proposedIndex = 0
   for (const [index, item] of (input.ranking ?? []).entries()) {
     if (item.proposed) proposedIndex++

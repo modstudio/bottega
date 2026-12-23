@@ -203,6 +203,24 @@ export function projectSearchProblems(value: unknown, mode: SettingsObjectMode):
   return problems
 }
 
+export function projectNotesProblems(value: unknown, mode: SettingsObjectMode): string[] {
+  if (value === undefined) return []
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return ['notes must be an object']
+  }
+  const notes = value as Record<string, unknown>
+  const problems = unknownKeyProblems(Object.keys(notes), (name) => name === 'classEpic', mode).map(
+    (name) => `notes.${name} is not recognized`,
+  )
+  if (
+    notes.classEpic !== undefined &&
+    (typeof notes.classEpic !== 'string' || !/^[A-Z][A-Z0-9]*-[0-9]+$/.test(notes.classEpic))
+  ) {
+    problems.push('notes.classEpic must be a task key such as DEV-1002')
+  }
+  return problems
+}
+
 export function reviewLensProblems(
   review: ProjectSettings['review'],
   enabledLensIds: readonly string[] | undefined,

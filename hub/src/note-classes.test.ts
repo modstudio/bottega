@@ -68,3 +68,18 @@ test('note classes refuses an evaluation that obtained no class ranking', async 
     'obtained no class ranking; Jev status: Jev class pass obtained no answers: missing credential',
   )
 })
+
+test('note classes reports a consolidation stop before Jev status', async () => {
+  const body = appendCurationRecord(
+    '# evaluation',
+    evaluationData(),
+    { ran: false, status: 'Jev fallback', answers: 0, proposals: [], remaining: [] },
+    { proposals: [], failedPages: [], invalidEntries: 0, stopped: null },
+    [],
+    [],
+    { stopped: 'reply exceeded the cap; merge classes under the epic', mappings: [] },
+  )
+  await expect(readNoteClasses({ project: 'alpha' }, async () => ({ body }))).rejects.toThrow(
+    'Consolidation stopped: reply exceeded the cap; merge classes under the epic',
+  )
+})

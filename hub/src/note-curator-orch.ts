@@ -34,11 +34,23 @@ async function run(args: string[], stdin?: string): Promise<string> {
   return result.stdout.trim()
 }
 
-export async function dispatchNoteEvaluationCurator(
+export function dispatchNoteEvaluationCurator(
   cwd: string,
   prompt: string,
 ): Promise<CuratorRunReply> {
-  const schema = runtimeAssetPath('hub/src/note-curator-reply.schema.json')
+  return dispatchSchemaRun(cwd, prompt, 'hub/src/note-curator-reply.schema.json')
+}
+
+export function dispatchNoteConsolidation(cwd: string, prompt: string): Promise<CuratorRunReply> {
+  return dispatchSchemaRun(cwd, prompt, 'hub/src/note-consolidation-reply.schema.json')
+}
+
+async function dispatchSchemaRun(
+  cwd: string,
+  prompt: string,
+  schemaAsset: string,
+): Promise<CuratorRunReply> {
+  const schema = runtimeAssetPath(schemaAsset)
   const reference = await run(
     ['run', 'start', 'understand', '--cwd', cwd, '--schema', schema],
     prompt,

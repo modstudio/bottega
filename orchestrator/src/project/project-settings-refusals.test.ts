@@ -86,3 +86,13 @@ test('tree-script guard applies only to strict register writes', () => {
     'release.beforePullRequest.0.run executes unlisted tree script scripts/newer.ts; add it to shared/tree-run-scripts.ts',
   ])
 })
+
+test('notes.classEpic must be a task key and no other notes key is accepted', () => {
+  expect(validateProjectSettings({ notes: { classEpic: 'SEG-12' } }, 'strict')).toEqual([])
+  expect(validateProjectSettings({ notes: { classEpic: 'seg-12' } }, 'strict')).toEqual([
+    'notes.classEpic must be a task key such as DEV-1002',
+  ])
+  expect(
+    validateProjectSettings({ notes: { epic: 'SEG-12' } } as unknown as ProjectSettings, 'strict'),
+  ).toEqual(['notes.epic is not recognized'])
+})

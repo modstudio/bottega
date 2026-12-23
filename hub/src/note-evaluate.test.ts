@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { newRecordId } from '../../shared/record-id.ts'
 import { db, writeTransaction } from './db.ts'
 import { readLiveSeedClasses, runNoteClassPass } from './note-classification.ts'
+import { consolidateProposedClasses } from './note-consolidation.ts'
 import { curateEvaluationNotes } from './note-curation.ts'
 import { rankNoteClasses, type SeedClass } from './note-curation-decisions.ts'
 import { evaluateNotes } from './note-evaluate.ts'
@@ -51,7 +52,10 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
         recall: { produced: 0, total: 0, unreadable: 0, fraction: null },
         clusters: [],
       }),
-      readSeed: async () => seed,
+      readSeed: async () => ({
+        classes: seed,
+        unavailable: null,
+      }),
       classPass: async () => ({
         ran: true,
         status: 'Jev class pass obtained 1/2 answers',
@@ -67,6 +71,20 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
           },
         ],
         remaining: [curatorNote],
+      }),
+      consolidate: async (_cwd, proposals) => ({
+        stopped: null,
+        mappings: [
+          { name: 'Two', kind: 'group', value: 'Shared', definition: 'shared definition' },
+        ],
+        proposals: proposals.map((proposal) =>
+          'proposed' in proposal.class
+            ? {
+                ...proposal,
+                class: { proposed: { name: 'Shared', definition: 'shared definition' } },
+              }
+            : proposal,
+        ),
       }),
       curate: async () => ({
         proposals: [
@@ -98,12 +116,17 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
   expect(rankCalls).toBe(1)
   expect(recorded).toContain('Run time: 2026-11-26T19:00:00.000Z')
   expect(emitted).toContain('Run time: 2026-11-26T19:00:00.000Z')
-  expect(emitted).toContain('proposed P1')
-  expect(
-    parseCurationRecord(recorded)
-      ?.ranking.flatMap((item) => item.notes)
-      .sort(),
-  ).toEqual(['alpha#1', 'alpha#2'])
+  expect(emitted).toContain('proposed P1 shared: Shared')
+  const parsed = parseCurationRecord(recorded)
+  expect(parsed?.ranking.flatMap((item) => item.notes).sort()).toEqual(['alpha#1', 'alpha#2'])
+  expect(parsed?.proposals).toContainEqual(
+    expect.objectContaining({ class: { proposed: { name: 'Two', definition: 'two' } } }),
+  )
+  expect(parsed?.consolidation).toEqual({
+    stopped: null,
+    mappings: [{ name: 'Two', kind: 'group', value: 'Shared', definition: 'shared definition' }],
+  })
+  expect(parsed?.consolidation).not.toHaveProperty('proposals')
 })
 
 test('evaluation emits the curation stop reason before a record write refusal', async () => {
@@ -126,13 +149,22 @@ test('evaluation emits the curation stop reason before a record write refusal', 
           recall: { produced: 0, total: 0, unreadable: 0, fraction: null },
           clusters: [],
         }),
-        readSeed: async () => [],
+        readSeed: async () => ({
+          classes: [],
+          unavailable: `Class seed unavailable: project alpha has no notes.classEpic; set it with ${PLATFORM_SLUG} project set alpha --settings`,
+        }),
         classPass: async (notes) => ({
           ran: false,
-          status: 'Jev class pass skipped',
+          status:
+            'Jev class pass skipped: the class seed is empty; file an open class task under the epic',
           answers: 0,
           proposals: [],
           remaining: [...notes],
+        }),
+        consolidate: async (_cwd, proposals) => ({
+          stopped: null,
+          mappings: [],
+          proposals: [...proposals],
         }),
         curate: async () => ({
           proposals: [],
@@ -142,8 +174,11 @@ test('evaluation emits the curation stop reason before a record write refusal', 
         }),
         rank: () => [],
         appendRecord: appendCurationRecord,
-        writeRecord: async () => {
+        writeRecord: async (_project, body) => {
           expect(emitted).toContain(stop)
+          expect(emitted.match(/Class seed unavailable/g)).toHaveLength(1)
+          expect(parseCurationRecord(body)?.jev.status).toContain('project set')
+          expect(parseCurationRecord(body)?.jev.status).not.toContain('file an open class task')
           throw new Error('doc lint refused the record')
         },
         now: () => '2026-11-26T19:00:00.000Z',
@@ -166,7 +201,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
       stack: null,
       canon: true,
       repository: true,
-      settings: {},
+      settings: { notes: { classEpic: 'DEV-2079' } },
     },
     {
       record_id: bottegaRecordId,
@@ -224,7 +259,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
          (record_id,key,project,title,status,status_category,source,first_seen,last_seen)
          VALUES (?, 'DEV-2079', ?, 'Class epic', 'open', 'open', 'local', '2026-01-01', '2026-01-01')`,
       )
-      .run(epicId, PLATFORM_SLUG)
+      .run(epicId, project)
     const insertClass = database.query(
       `INSERT INTO task
        (record_id,key,project,title,status,status_category,parent_key,parent_record_id,body,
@@ -235,7 +270,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
       insertClass.run(
         newRecordId(),
         `DEV-${3000 + index}`,
-        PLATFORM_SLUG,
+        project,
         `Class ${code}: Class ${code}`,
         epicId,
         `Definition ${code}`,
@@ -301,6 +336,20 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
               reused: false,
             }),
           }),
+        consolidate: (cwd, proposals, seed) =>
+          consolidateProposedClasses(cwd, proposals, seed, async () => ({
+            runId: 'r2',
+            reply: {
+              mappings: [
+                {
+                  name: 'Proposed class',
+                  kind: 'group',
+                  value: 'Proposed class',
+                  definition: 'A proposal',
+                },
+              ],
+            },
+          })),
         curate: (cwd, notes, clusters, seed) =>
           curateEvaluationNotes(cwd, notes, clusters, seed, async () => {
             dispatches++
