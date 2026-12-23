@@ -12,6 +12,7 @@ modes:
       - dedupe
       - refresh
       - discover
+      - suggest-collaborators
       - research
       - prior-art
       - design
@@ -32,6 +33,7 @@ modes:
       - refresh
       - reproduce
       - research
+      - suggest-collaborators
       - recurrence
       - step: prior-art
         when:
@@ -67,6 +69,7 @@ modes:
     steps:
       - dedupe
       - discover
+      - suggest-collaborators
       - write
 ---
 Turn an intention into an approved, evidence-based task that another worker can pick up cold. Choose `feature` for new or changed behavior, `fix` for reproducible incorrect behavior, or `requirements` to record settled requirements without technical design. Whether the task already exists is carried separately by the optional key argument.
