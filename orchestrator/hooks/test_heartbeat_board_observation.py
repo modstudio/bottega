@@ -98,7 +98,7 @@ class HeartbeatBoardObservationTest(unittest.TestCase):
         connection.close()
 
     def store_for(self, state):
-        """Return the board store path that realises one fixture input state."""
+        """Return the board store path that realizes one fixture input state."""
         if state == "absent":
             return self.store.name + ".absent"
         if state == "unreadable":
