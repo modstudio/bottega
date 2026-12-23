@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import type { DocOwnerRepairDependencies } from './record-doc-owner-repair.ts'
@@ -179,7 +180,7 @@ test('dry run lists exactly the report rows, supports --only, and makes no write
   const missing = await run(fixture, { write: false, only: ['settings/_/missing'] })
   expect(missing).toEqual({
     code: 1,
-    output: 'settings/_/missing\t-\trefused: address is not listed by bottega record doc-owners',
+    output: `settings/_/missing\t-\trefused: address is not listed by ${PLATFORM_SLUG} record doc-owners`,
   })
 })
 
@@ -189,12 +190,12 @@ test('write moves every reported row and a repeat moves none', async () => {
   expect(first.code).toBe(0)
   expect(first.output).toContain('pre-move list:')
   expect(first.output).toContain('settings/_/first\told\tmoved')
-  expect(first.output).toContain('run: bottega record pull')
+  expect(first.output).toContain(`run: ${PLATFORM_SLUG} record sync`)
   expect(fixture.spaces.get(personal)?.filter((row) => row.deletedAt == null)).toHaveLength(2)
   expect(fixture.spaces.get(legacy)?.filter((row) => row.deletedAt != null)).toHaveLength(2)
 
   const repeat = await run(fixture, { write: true })
-  expect(repeat).toEqual({ code: 0, output: 'run: bottega record pull' })
+  expect(repeat).toEqual({ code: 0, output: `run: ${PLATFORM_SLUG} record sync` })
   expect(fixture.calls).toEqual({ put: 2, delete: 2 })
 })
 

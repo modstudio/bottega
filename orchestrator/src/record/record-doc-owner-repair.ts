@@ -2,20 +2,21 @@
 /** Reads the owner report and applies its legacy document moves through hosted document clients. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DocAudiences, DocForm, DocKind, DocStatus } from '../../../shared/docs.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { hostedDocClient } from '../doc/doc-hosted-client.ts'
 import type { DocDelivery } from '../doc/doc-write-allowed.ts'
-import type { RecordIdentity } from './record-auth.ts'
 import { type RecordApiClient, recordApiClient } from './record-api-client.ts'
+import type { RecordIdentity } from './record-auth.ts'
 import {
-  decideDocOwnerRepair,
   type DocOwnerRepairDecision,
+  decideDocOwnerRepair,
   type RepairDoc,
   sameRepairDocContent,
 } from './record-doc-owner-repair-decision.ts'
-import { gatherDocOwnerReport } from './record-doc-owner-report-gather.ts'
 import type { DocOwnerAddress, DocOwnerReport } from './record-doc-owner-report.ts'
+import { gatherDocOwnerReport } from './record-doc-owner-report-gather.ts'
 
 const PAGE_LIMIT = 100
 const REPAIR_REASON = 'DEV-2969 repair of a legacy project-less document owner'
@@ -95,7 +96,7 @@ function repairDoc(row: Record<string, unknown>): RepairDoc {
   }
 }
 
-export function docOwnerRepairAddress(address: DocOwnerAddress): string {
+function docOwnerRepairAddress(address: DocOwnerAddress): string {
   return `${address.scope}/${address.subject ?? '_'}/${address.slug}`
 }
 
@@ -340,7 +341,9 @@ export async function repairDocOwners(
 
   const selection = selectedRows(reportRows(report), input.only)
   for (const address of selection.missing)
-    presentation.log(`${address}\t-\trefused: address is not listed by bottega record doc-owners`)
+    presentation.log(
+      `${address}\t-\trefused: address is not listed by ${PLATFORM_SLUG} record doc-owners`,
+    )
   const identity = (await dependencies.apiClient.whoami()) as RecordIdentity
   const prepared = await Promise.all(
     selection.rows.map((row) => prepareRow(row, identity, dependencies)),
@@ -362,7 +365,7 @@ export async function repairDocOwners(
     outcomes.push(outcome)
     presentation.log(outcomeLine(row, outcome))
   }
-  presentation.log('run: bottega record pull')
+  presentation.log(`run: ${PLATFORM_SLUG} record sync`)
   const failed = outcomes.some(
     (outcome) => outcome.startsWith('refused:') || outcome.startsWith('copy exists'),
   )
