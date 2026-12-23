@@ -45,19 +45,21 @@ import { promoteSharedWorkflow } from './workflow-shared-promotion-store.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { type WorkflowModeStepList, workflowModesForStep } from './workflow-step-reference.ts'
 import {
-  expandWorkflowModeSteps,
+  composedSteps,
+  enabledSuccessor,
+  refuseOffStep,
+  selectProjectSteps,
+} from './workflow-step-selection.ts'
+import {
   expandWorkflowSteps,
   inspectWorkflowSteps,
   isConditionalStep,
   isSequenceReference,
   workflowConditionErrors,
   workflowModeStepError,
-  workflowStepSuccessor,
 } from './workflow-step-sequences.ts'
 import {
   keylessTrackerActionMetadata,
-  resolveWorkflowStepExpectedStatus,
-  resolveWorkflowStepFloors,
   resolveWorkflowStepTemplates,
   resolveWorkflowTemplate,
 } from './workflow-template.ts'
@@ -828,12 +830,13 @@ export function composeWorkflow(
   collectMissingWorkflowArguments(needs, definition, mode, args)
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
-  const selectedEntries = mode
-    ? expandWorkflowModeSteps(mode.steps, catalogue.definition.sequences ?? [])
-    : []
-  const selected = selectedEntries.map(({ slug: stepSlug }) =>
-    compatibleCatalogueStep(catalogue.definition.steps.find((step) => step.slug === stepSlug)!),
-  )
+  const { entries, selected, output } = selectProjectSteps({
+    workflow: slug,
+    mode,
+    project,
+    catalogue: catalogue.definition,
+    selection,
+  })
   const effectiveAutonomy =
     autonomy ??
     resolveAutonomy(
@@ -868,21 +871,13 @@ export function composeWorkflow(
     mode: mode ? { slug: mode.slug, title: mode.title } : null,
     declaredArguments: definition.arguments,
     arguments: args,
-    steps:
-      selected.map((step, index) => {
-        const resolve = (template: string) => resolveWorkflowTemplate(template, values)
-        return {
-          ...step,
-          n: index + 1,
-          resolvedAutonomy: effectiveAutonomy.steps[step.slug]!,
-          floor: resolveWorkflowStepFloors(step, resolve),
-          when: selectedEntries[index]?.when,
-          deferrable: step.deferrable ?? [],
-          expectedStatus: resolveWorkflowStepExpectedStatus(step, resolve),
-          requirePullRequest: Boolean(step.requirePullRequest),
-          operatorRuling: Boolean(step.operatorRuling),
-        }
-      }) ?? [],
+    steps: composedSteps(
+      selected,
+      entries,
+      (template) => resolveWorkflowTemplate(template, values),
+      effectiveAutonomy,
+    ),
+    ...output,
     docs: {
       global: { scope: 'global' as const },
       stack: { scope: 'stack' as const, subject: resolved.stack },
@@ -937,6 +932,8 @@ export function getWorkflowStep(
   )
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
+  const served = { stepSlug, project, catalogue: catalogue.definition, selection }
+  refuseOffStep(served)
   const effectiveAutonomy =
     autonomy ??
     resolveAutonomy(
@@ -965,12 +962,7 @@ export function getWorkflowStep(
       onKeylessTrackerAction: (path) => keylessTrackerActionPaths.add(path),
     })
   const templates = resolveWorkflowStepTemplates(step, resolve)
-  const next = workflowStepSuccessor(
-    stepSlug,
-    catalogue.definition.steps,
-    selectedMode,
-    containingModes,
-  )
+  const next = enabledSuccessor({ ...served, selectedMode, containingModes })
   return {
     ...step,
     floor: templates.floor,

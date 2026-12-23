@@ -41,12 +41,14 @@ import { registerLocalProject } from './project-registration.ts'
 import { formatProjectRelink, relinkProjectByName } from './project-relink.ts'
 import { persistLocalProjectSet } from './project-rename.ts'
 import { projectSetSettingsPatch } from './project-set-space.ts'
+import { stableSettingsJson } from './project-settings.ts'
 import {
   mergeProjectSettings,
   type SettingsPatchEffect,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
 import { skipLegacyCreateMigration } from './project-settings-refusals.ts'
+import { stepSettingWriteProblems } from './project-step-settings.ts'
 import type { ForgeVisibilityLookup } from './project-visibility.ts'
 import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
@@ -338,7 +340,10 @@ export async function addProject(
     register: projects(),
     enabledLensIds: enabledLensIds(targetSpace?.id ?? null),
   })
-  adoptedMalformed.push(...treeRunScriptProblems(input.name, candidate.settings, 'strict'))
+  adoptedMalformed.push(
+    ...treeRunScriptProblems(input.name, candidate.settings, 'strict'),
+    ...stepSettingWriteProblems(candidate, input.settings, targetSpace?.id ?? null),
+  )
   if (adoptedMalformed.length) throw new Error(adoptedMalformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
   assertCompleteDeclaration(incomplete, candidate.name)
@@ -549,33 +554,19 @@ function validatedFillCandidate(current: Project, input: FillAbsentProjectInput)
       enabledLensSpaceId: lensSpaceId,
     },
   })
+  const candidate = { ...current, stack: input.fill.stack ?? current.stack, settings }
+  malformed.push(...stepSettingWriteProblems(candidate, input.fill.settings, lensSpaceId))
   if (malformed.length) throw new Error(malformed.join('\n'))
-  const candidate = {
-    ...current,
-    stack: input.fill.stack ?? current.stack,
-    settings,
-  }
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length) throw new Error(incomplete.join('\n'))
   return candidate
-}
-
-function canonicalSettingValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalSettingValue)
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, canonicalSettingValue(child)]),
-  )
 }
 
 function sameProjectConfiguration(left: Project, right: Project): boolean {
   return (
     left.path === right.path &&
     left.stack === right.stack &&
-    JSON.stringify(canonicalSettingValue(left.settings)) ===
-      JSON.stringify(canonicalSettingValue(right.settings))
+    stableSettingsJson(left.settings) === stableSettingsJson(right.settings)
   )
 }
 
@@ -758,6 +749,7 @@ function validateProjectSetCandidate(
       enabledLensSpaceId: lensSpaceId,
     },
   }).filter((problem) => !skipLegacyCreateMigration(project, candidate, problem))
+  malformed.push(...stepSettingWriteProblems(candidate, settingsPatch, lensSpaceId))
   if (malformed.length) throw new Error(malformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
   assertCompleteDeclaration(incomplete, candidate.name)

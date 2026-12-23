@@ -41,6 +41,13 @@ export const projectModules: ProjectModule[] = [
     './project-settings.ts',
   ]),
   module('orchestrator/src/project/project-settings-patch.ts', []),
+  module('orchestrator/src/project/project-step-settings.ts', [
+    '../database/db.ts',
+    '../workflow/step-catalogue.ts',
+    '../workflow/workflow-step-plan.ts',
+    './project-injection.ts',
+    './project-read.ts',
+  ]),
   module('orchestrator/src/project/project-purge-local.ts', [
     'bun:sqlite',
     'node:fs',

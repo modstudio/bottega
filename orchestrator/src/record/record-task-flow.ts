@@ -43,7 +43,7 @@ const STAGE_SELECT = `
   s.catalogue_version_id stage_catalogue_version_id,cv.n stage_catalogue_version_number,
   s.arguments stage_arguments,s.active_ordinal stage_active_ordinal,s.active_slug stage_active_slug,
   s.state stage_state,s.closed_step_notes stage_closed_step_notes,s.question stage_question,
-  s.autonomy stage_autonomy,s.enforcement stage_enforcement,s.total_steps stage_total_steps,
+  s.autonomy stage_autonomy,s.enforcement stage_enforcement,s.total_steps stage_total_steps,s.step_plan stage_step_plan,
   s.opened_machine_id stage_opened_machine_id,
   s.taken_over_from_machine_id stage_taken_over_from_machine_id,
   s.last_advanced_machine_id stage_last_advanced_machine_id,
@@ -57,7 +57,7 @@ const STAGE_LIST_SUMMARY_SELECT = `
   s.workflow_version_id stage_workflow_version_id,wv.n stage_workflow_version_number,
   s.catalogue_version_id stage_catalogue_version_id,cv.n stage_catalogue_version_number,
   s.arguments stage_arguments,s.active_ordinal stage_active_ordinal,s.active_slug stage_active_slug,
-  s.state stage_state,s.question stage_question,s.enforcement stage_enforcement,s.total_steps stage_total_steps,
+  s.state stage_state,s.question stage_question,s.enforcement stage_enforcement,s.total_steps stage_total_steps,s.step_plan stage_step_plan,
   s.opened_machine_id stage_opened_machine_id,
   s.taken_over_from_machine_id stage_taken_over_from_machine_id,
   s.last_advanced_machine_id stage_last_advanced_machine_id,
@@ -105,6 +105,7 @@ function toHostedStageSummary(row: Record<string, unknown>): HostedStageSummary 
     autonomy: row.stage_autonomy == null ? null : String(row.stage_autonomy),
     enforcement: row.stage_enforcement == null ? null : String(row.stage_enforcement),
     totalSteps: Number(row.stage_total_steps),
+    ...(row.stage_step_plan ? { stepPlan: row.stage_step_plan as HostedStage['stepPlan'] } : {}),
     openedMachineId: String(row.stage_opened_machine_id),
     takenOverFromMachineId:
       row.stage_taken_over_from_machine_id == null

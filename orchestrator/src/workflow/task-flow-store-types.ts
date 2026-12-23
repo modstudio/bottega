@@ -59,6 +59,8 @@ export type TaskFlowStageCursorRow = {
   closed: string
   question: string | null
   total_steps: number
+  /** JSON step choices fixed at compose; absent or null on a cursor from before they were kept. */
+  step_plan?: string | null
   created_at: string
   enforcement: EnforcementMode
   opened_machine_id: string | null
@@ -97,6 +99,7 @@ export type WorkflowCursorInsert = {
   closed: string
   question: string | null
   totalSteps: number
+  stepPlan?: string | null
   createdAt: string
   updatedAt: string
   enforcement: string
@@ -333,6 +336,7 @@ export function workflowStageInsert(input: {
   closedStepNotes?: unknown[]
   autonomy: string | null
   totalSteps: number
+  stepPlan?: Record<string, 'on' | 'off'>
   openedMachineId: string
   createdAt: string
 }) {

@@ -12,7 +12,8 @@ import {
   resolveWorkflowProjectFacts,
   stepNeedsCloseState,
 } from './workflow-project-facts.ts'
-import { expandWorkflowSteps } from './workflow-step-sequences.ts'
+import { decideStepPlan } from './workflow-step-plan.ts'
+import { expandWorkflowModeSteps, expandWorkflowSteps } from './workflow-step-sequences.ts'
 import {
   resolveWorkflowStepTemplate,
   resolveWorkflowTemplate,
@@ -51,7 +52,15 @@ type WorkflowStepResolutionFailure = {
   reason: string
 }
 
+type WorkflowStepPlanFailure = {
+  project: string
+  workflow: string
+  mode: string
+  reason: string
+}
+
 export type WorkflowRenderCheckResult = {
+  planFailures: WorkflowStepPlanFailure[]
   failures: WorkflowPlaceholderFailure[]
   unresolvedProjects: WorkflowFactResolutionFailure[]
   notApplicable: WorkflowFactResolutionFailure[]
@@ -188,6 +197,7 @@ function checkStepRendering(
 }
 
 type RenderCheckAccumulator = {
+  planFailures: WorkflowStepPlanFailure[]
   failures: WorkflowPlaceholderFailure[]
   resolutionFailures: WorkflowStepResolutionFailure[]
   unresolvedByProject: Map<string, WorkflowFactMiss>
@@ -230,6 +240,63 @@ function workflowFactFailures(
   }))
 }
 
+/** The steps a project runs in one mode, or why composing that mode would be refused. */
+function projectModeSteps(
+  project: Project,
+  workflow: string,
+  mode: WorkflowMode,
+  catalogue: StepCatalogueDefinition,
+): { entries: { slug: string }[] } | { refusal: string } {
+  const entries = expandWorkflowModeSteps(mode.steps, catalogue.sequences ?? [])
+  try {
+    return decideStepPlan({
+      workflow,
+      mode: mode.slug,
+      project: project.name,
+      entries,
+      catalogueSteps: catalogue.steps,
+      settings: project.settings.steps,
+    })
+  } catch (error) {
+    return { refusal: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function checkModeRendering(
+  accumulator: RenderCheckAccumulator,
+  project: Project,
+  workflow: { slug: string; definition: WorkflowDefinition },
+  mode: WorkflowMode,
+  catalogue: StepCatalogueDefinition,
+  args: Record<string, string>,
+  composedWorkflows: ReadonlySet<string>,
+): void {
+  const { slug, definition } = workflow
+  const plan = projectModeSteps(project, slug, mode, catalogue)
+  if ('refusal' in plan) {
+    accumulator.planFailures.push({
+      project: project.name,
+      workflow: slug,
+      mode: mode.slug,
+      reason: plan.refusal,
+    })
+    return
+  }
+  for (const { slug: stepSlug } of plan.entries) {
+    const step = catalogue.steps.find((candidate) => candidate.slug === stepSlug)
+    if (!step) continue
+    recordStepResult(
+      accumulator,
+      checkStepRendering(project, slug, definition, mode, step, args),
+      project.name,
+      slug,
+      mode.slug,
+      stepSlug,
+      composedWorkflows,
+    )
+  }
+}
+
 export function checkWorkflowRendering(
   workflows: { slug: string; definition: WorkflowDefinition }[],
   catalogue: StepCatalogueDefinition,
@@ -237,35 +304,32 @@ export function checkWorkflowRendering(
   composedWorkflowsByProject: ReadonlyMap<string, ReadonlySet<string>>,
 ): WorkflowRenderCheckResult {
   const accumulator: RenderCheckAccumulator = {
+    planFailures: [],
     failures: [],
     resolutionFailures: [],
     unresolvedByProject: new Map(),
     notApplicableByProject: new Map(),
   }
-  const bySlug = new Map(catalogue.steps.map((step) => [step.slug, step]))
 
   for (const project of registeredProjects) {
     for (const { slug, definition } of workflows) {
       const args = standInArguments(definition, project)
       for (const mode of definition.modes) {
-        for (const stepSlug of expandWorkflowSteps(mode.steps, catalogue.sequences ?? [])) {
-          const step = bySlug.get(stepSlug)
-          if (!step) continue
-          recordStepResult(
-            accumulator,
-            checkStepRendering(project, slug, definition, mode, step, args),
-            project.name,
-            slug,
-            mode.slug,
-            stepSlug,
-            composedWorkflowsByProject.get(project.name) ?? new Set(),
-          )
-        }
+        checkModeRendering(
+          accumulator,
+          project,
+          { slug, definition },
+          mode,
+          catalogue,
+          args,
+          composedWorkflowsByProject.get(project.name) ?? new Set(),
+        )
       }
     }
   }
 
   return {
+    planFailures: accumulator.planFailures,
     failures: accumulator.failures,
     unresolvedProjects: workflowFactFailures(accumulator.unresolvedByProject),
     notApplicable: workflowFactFailures(accumulator.notApplicableByProject),
@@ -275,6 +339,9 @@ export function checkWorkflowRendering(
 
 export function workflowRenderCheckLines(result: WorkflowRenderCheckResult): string[] {
   return [
+    ...result.planFailures.map(
+      (failure) => `${failure.project}  ${failure.workflow}  ${failure.mode}  ${failure.reason}`,
+    ),
     ...result.failures.map(
       (failure) =>
         `${failure.project}  ${failure.workflow}  ${failure.mode}  ${failure.step}  ${failure.field}  ${failure.placeholder}`,
@@ -295,10 +362,16 @@ export function workflowRenderCheckLines(result: WorkflowRenderCheckResult): str
 }
 
 export function renderCheckRefusal(result: WorkflowRenderCheckResult): string | null {
-  const lines = result.failures.map(
-    (failure) =>
-      `- project ${failure.project}, workflow ${failure.workflow}, mode ${failure.mode}, step ${failure.step}, field ${failure.field}, placeholder ${failure.placeholder}`,
-  )
+  const lines = [
+    ...result.planFailures.map(
+      (failure) =>
+        `- project ${failure.project}, workflow ${failure.workflow}, mode ${failure.mode}: ${failure.reason}`,
+    ),
+    ...result.failures.map(
+      (failure) =>
+        `- project ${failure.project}, workflow ${failure.workflow}, mode ${failure.mode}, step ${failure.step}, field ${failure.field}, placeholder ${failure.placeholder}`,
+    ),
+  ]
   if (!lines.length) return null
   return [
     'production workflow steps do not render for every registered project:',

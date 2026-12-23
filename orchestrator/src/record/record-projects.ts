@@ -140,7 +140,7 @@ export async function upsertHostedProjectRow(
       id, space_id, name, key_prefixes, checkout_path, stack, canon, managed_context, agent_keys,
       visibility, repository, landing_branch, production_branch, gate, worker_check, gate_input, gate_tooling, focused_tests, require_clean_main, color,
       color_dark, env_prefix, mcp_server, worker_mcp_servers, secret_paths,
-      mcp_probe_tool, mcp_reader_tools, mcp_writer_tools, mcp_servers, docs, reference, signals, review, test_substance, mechanical_checks, release, states, tracker, worktree, retired_at, created_at
+      mcp_probe_tool, mcp_reader_tools, mcp_writer_tools, mcp_servers, docs, reference, signals, review, test_substance, mechanical_checks, release, states, tracker, worktree, steps, screen_users, retired_at, created_at
     ) VALUES (
       ${id}::uuid, ${input.spaceId}::uuid, ${input.name}, ${tx.array(columns.keyPrefixes, 'text')},
       ${input.path}, ${input.stack}, ${input.canon}, ${columns.managedContext},
@@ -164,6 +164,8 @@ export async function upsertHostedProjectRow(
       ${bindJsonb(tx, columns.states)},
       ${bindJsonb(tx, columns.tracker)},
       ${bindJsonb(tx, columns.worktree)},
+      ${bindJsonb(tx, columns.steps)},
+      ${bindJsonb(tx, columns.screenUsers)},
       ${input.retiredAt},
       now()
     )
@@ -205,6 +207,8 @@ export async function upsertHostedProjectRow(
       states = EXCLUDED.states,
       tracker = EXCLUDED.tracker,
       worktree = EXCLUDED.worktree,
+      steps = EXCLUDED.steps,
+      screen_users = EXCLUDED.screen_users,
       retired_at = EXCLUDED.retired_at
     WHERE ${expectedRevision}::bigint IS NULL
        OR project.revision = ${expectedRevision}::bigint
@@ -254,6 +258,8 @@ export function mapRecordProjectRow(row: Record<string, unknown>): RecordProject
     states: row.states as HostedProjectColumns['states'],
     tracker: row.tracker as HostedProjectColumns['tracker'],
     worktree: row.worktree as HostedProjectColumns['worktree'],
+    steps: (row.steps ?? null) as HostedProjectColumns['steps'],
+    screenUsers: (row.screen_users ?? null) as HostedProjectColumns['screenUsers'],
   }
   return {
     id: String(row.id),

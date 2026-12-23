@@ -44,7 +44,7 @@ type StageMutationBody =
   | TaskFlowIntentBody<'abandon'>
 type JsonBinder = (sql: SQL, value: unknown) => unknown
 
-const jsonColumns = new Set(['arguments', 'closed_step_notes', 'satisfied_evidence'])
+const jsonColumns = new Set(['arguments', 'closed_step_notes', 'satisfied_evidence', 'step_plan'])
 const isJsonColumn = (column: string) => jsonColumns.has(column)
 
 function conflict(
@@ -223,7 +223,7 @@ async function insertStage(
     (id,space_id,flow_record_id,project_id,number,workflow,mode,workflow_key,instance_id,session_id,
      workflow_version_id,catalogue_version_id,arguments,active_ordinal,active_slug,state,closed_step_notes,
      question,autonomy,enforcement,total_steps,opened_machine_id,taken_over_from_machine_id,
-     last_advanced_machine_id,handed_off_from_record_id,revision,last_request_id,created_at,updated_at)
+     last_advanced_machine_id,handed_off_from_record_id,revision,last_request_id,created_at,updated_at,step_plan)
     VALUES (${row.id}::uuid,${spaceId}::uuid,${row.flowRecordId}::uuid,${row.projectId}::uuid,${number},
       ${row.workflow},${row.mode},${row.workflowKey},${row.instanceId},${row.sessionId},
       ${row.workflowVersionId}::uuid,${row.catalogueVersionId}::uuid,${jsonb(tx, row.arguments)},
@@ -231,7 +231,8 @@ async function insertStage(
       ${row.question},${row.autonomy},${row.enforcement},${row.totalSteps},${row.openedMachineId}::uuid,
       ${row.takenOverFromMachineId}::uuid,${row.lastAdvancedMachineId}::uuid,
       ${row.handedOffFromRecordId ?? null}::uuid,${revision},${requestId}::uuid,
-      ${row.createdAt}::timestamptz,${row.updatedAt}::timestamptz)`
+      ${row.createdAt}::timestamptz,${row.updatedAt}::timestamptz,
+      ${row.stepPlan ? jsonb(tx, row.stepPlan) : null})`
   return { revision, number }
 }
 

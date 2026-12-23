@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { selectedStepCatalogue, showPinnedStepCatalogue } from './step-catalogue.ts'
 import type { WorkflowDefinition } from './workflow-definition.ts'
+import type { StepPlan } from './workflow-step-plan.ts'
 
 export type WorkflowSelection = {
   version?: number
@@ -10,6 +11,10 @@ export type WorkflowSelection = {
   catalogueVersion?: number
   catalogueVersionRecordId?: string
   mode?: string
+  /** A cursor's recorded step choices; null is a cursor from before they were recorded. */
+  stepPlan?: StepPlan | null
+  /** A composition read only for its shape before the cursor is known; never refuses a step list. */
+  previewOnly?: boolean
 }
 
 export type WorkflowNeeds = {

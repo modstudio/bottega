@@ -34,6 +34,7 @@ export function checkResolvedWorkflowRendering(
 ): Promise<ResolvedWorkflowRenderCheckResult> {
   return composedWorkflowsByProject(d, registeredProjects).then((composedWorkflows) => {
     const result: ResolvedWorkflowRenderCheckResult = {
+      planFailures: [],
       failures: [],
       unresolvedProjects: [],
       notApplicable: [],
@@ -57,6 +58,7 @@ export function checkResolvedWorkflowRendering(
           [project],
           composedWorkflows,
         )
+        result.planFailures.push(...checked.planFailures)
         result.failures.push(...checked.failures)
         result.unresolvedProjects.push(...checked.unresolvedProjects)
         result.notApplicable.push(...checked.notApplicable)

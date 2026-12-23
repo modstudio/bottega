@@ -79,6 +79,12 @@ const samples = {
     value: { notes: 'plain git' },
   },
   workerMcpServers: { setting: ['orch'], column: 'workerMcpServers', value: ['orch'] },
+  steps: { setting: { loop: 'on' }, column: 'steps', value: { loop: 'on' } },
+  screenUsers: {
+    setting: { server: 'starship', tool: 'screen-users' },
+    column: 'screenUsers',
+    value: { server: 'starship', tool: 'screen-users' },
+  },
 } satisfies Record<
   keyof typeof PROJECT_SETTING_COLUMNS,
   { setting: unknown; column: keyof HostedProjectColumns; value: unknown }

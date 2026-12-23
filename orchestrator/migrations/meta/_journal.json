@@ -1962,6 +1962,14 @@
       "tag": "0254_doc_space_address",
       "breakpoints": true,
       "compatibility": "fenced"
+    },
+    {
+      "idx": 255,
+      "version": "6",
+      "when": 1794758400029,
+      "tag": "0255_cursor_step_plan",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

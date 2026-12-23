@@ -28,6 +28,7 @@ import {
 import { releasedArguments } from './workflow-owed-arguments.ts'
 import { cursorAutonomyLines, renderWorkflowStep, withSelfRuling } from './workflow-render.ts'
 import type { WorkflowSelfRulingInput } from './workflow-self-ruling-mutation.ts'
+import { storedStepPlan } from './workflow-step-plan.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
 import { type composeWorkflow, getWorkflowStep } from './workflows.ts'
 
@@ -44,6 +45,7 @@ type AdvanceRow = {
   workflow_version_record_id: string
   catalogue_version: number
   catalogue_version_record_id: string
+  step_plan?: string | null
   args: string
   autonomy: string | null
 }
@@ -201,6 +203,7 @@ export async function renderWorkflowAdvanceResult(input: {
           versionRecordId: row.workflow_version_record_id,
           catalogueVersion: row.catalogue_version,
           catalogueVersionRecordId: row.catalogue_version_record_id,
+          stepPlan: storedStepPlan(row.step_plan),
         },
         cursorAutonomy(row, live),
         composition.cursorBinding,

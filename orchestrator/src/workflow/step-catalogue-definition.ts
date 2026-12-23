@@ -33,6 +33,8 @@ export type CatalogueStep = {
   stage?: AutonomyStage
   autonomy: AutonomyValue
   needs: WorkflowFactSource[]
+  /** Absent means required: no project setting can turn the step off. */
+  projectDefault?: 'on' | 'off'
 }
 
 export type CatalogueSequence = {

@@ -41,6 +41,7 @@ import { applyFloorDecision } from './workflow-floor-apply.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { handoffSourceRefusal, handoffTargetRefusal } from './workflow-handoff-refusal.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
+import { recordedStepPlan } from './workflow-step-plan.ts'
 import {
   followTaskCursorClaim,
   type TaskCursorClaimPorts,
@@ -247,6 +248,7 @@ async function handoffPayload(
         activeSlug: composition.steps[0]!.slug,
         autonomy: storedCursorAutonomyForComposition(input.live.resolution, composition),
         totalSteps: composition.steps.length,
+        stepPlan: recordedStepPlan(composition),
         openedMachineId: machine,
         createdAt: at,
       }),

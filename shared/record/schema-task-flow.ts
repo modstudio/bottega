@@ -90,6 +90,7 @@ export const taskFlowStage = pgTable.withRLS(
     autonomy: text(),
     enforcement: text(),
     totalSteps: integer('total_steps').notNull(),
+    stepPlan: jsonb('step_plan'),
     openedMachineId: uuid('opened_machine_id')
       .notNull()
       .references(() => machine.id),

@@ -57,6 +57,7 @@ import {
   type FinishExploreLifecycle,
 } from './workflow-explore-lifecycle-close.ts'
 import type { GraduatedExplore } from './workflow-handoff-types.ts'
+import { recordedStepPlan, storedPlanJson } from './workflow-step-plan.ts'
 import type { composeWorkflow } from './workflows.ts'
 
 type Composition = ReturnType<typeof composeWorkflow>
@@ -330,6 +331,7 @@ async function readComposeFacts(
       closed: JSON.stringify(inheritance?.closedStepNotes ?? []),
       question: null,
       totalSteps: composition.steps.length,
+      stepPlan: storedPlanJson(recordedStepPlan(composition)),
       createdAt: at,
       updatedAt: at,
       enforcement: 'floors',
@@ -399,6 +401,7 @@ function composeIntent(
       closedStepNotes: JSON.parse(rowInput.closed) as unknown[],
       autonomy: facts.autonomyJson,
       totalSteps: composition.steps.length,
+      stepPlan: recordedStepPlan(composition),
       openedMachineId: machine,
       createdAt: at,
     }),
@@ -437,6 +440,7 @@ function applyHostedCompose(
       closed: rowInput.closed,
       question: rowInput.question,
       total_steps: rowInput.totalSteps,
+      step_plan: rowInput.stepPlan,
       created_at: rowInput.createdAt,
       enforcement: rowInput.enforcement as SelectableCursorRow['enforcement'],
       opened_machine_id: rowInput.openedMachineId,

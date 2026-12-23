@@ -84,6 +84,7 @@ import {
   recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
+import { recordedSelection } from './workflow-step-plan.ts'
 import {
   followTaskCursorClaim,
   followTaskCursorClaimWithWarning,
@@ -180,7 +181,7 @@ export async function composeWorkflowWithCursor(
   listNotes?: ListWorkflowNotesPort,
   resolveChange?: WorkflowChangeTreeResolver,
 ) {
-  const shape = composeWorkflow(slug, project, mode, args, d, selection)
+  const shape = composeWorkflow(slug, project, mode, args, d, { ...selection, previewOnly: true })
   if (!shape.mode || shape.needs.arguments) return { ...shape, cursor: null, graduated: undefined }
   await refuseLocalComposeBranch(
     {
@@ -208,7 +209,7 @@ export async function composeWorkflowWithCursor(
   const start = decideCursorStart(existing?.state ?? null)
   const composition =
     start === 'reuse'
-      ? shape
+      ? composeWorkflow(slug, project, mode, args, d, recordedSelection(selection, existing!))
       : composeWorkflow(slug, project, mode, args, d, selection, live.resolution)
   const handedOff =
     start === 'reuse'

@@ -243,6 +243,7 @@ export async function renderCheckCommand(
   if (json) presentation.log(JSON.stringify(result))
   else for (const line of resolvedWorkflowRenderCheckLines(result)) presentation.log(line)
   if (
+    result.planFailures.length ||
     result.failures.length ||
     result.unresolvedProjects.length ||
     result.resolutionFailures.length
@@ -909,7 +910,10 @@ export async function composeCommand(
     version: positive(flagValue(argv, 'version'), '--version'),
     catalogueVersion: positive(flagValue(argv, 'catalogue-version'), '--catalogue-version'),
   }
-  const preliminary = composeWorkflow(argv[2]!, project, mode, args, undefined, selection)
+  const preliminary = composeWorkflow(argv[2]!, project, mode, args, undefined, {
+    ...selection,
+    previewOnly: true,
+  })
   const session = parseAutonomy(flagValues(argv, 'autonomy').join(','), 'session')
   const context = await resolveWorkflowCursorContext(
     project,

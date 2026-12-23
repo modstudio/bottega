@@ -33,6 +33,7 @@ import {
   type RepinClosedStep,
   type RepinStep,
 } from './workflow-repin-decision.ts'
+import { composedStepPlan, recordedStepPlan, type StepPlan } from './workflow-step-plan.ts'
 import { composeWorkflow } from './workflows.ts'
 
 const repinSteps = (composition: ReturnType<typeof composeWorkflow>): RepinStep[] =>
@@ -64,7 +65,7 @@ const repinExpected = (row: SelectableCursorRow): TaskFlowIntentInput<'repin'>['
   noOpenWorkflowQuestion: true,
 })
 
-async function currentCursorArguments(row: SelectableCursorRow, d: Database) {
+async function currentCursorArguments(row: SelectableCursorRow, d: Database, stepPlan: StepPlan) {
   const stored = JSON.parse(row.args) as Record<string, string>
   return expandedCursorArguments({
     stored,
@@ -72,6 +73,7 @@ async function currentCursorArguments(row: SelectableCursorRow, d: Database) {
     project: row.project,
     mode: row.mode_slug,
     database: d,
+    selection: { stepPlan },
     autonomy: cursorAutonomy(row),
   })
 }
@@ -86,14 +88,16 @@ export async function repinWorkflowCursor(input: {
   if (!reason) throw new Error('repin reason is required; pass --reason "<why>"')
   const d = input.database ?? db()
   const oldComposition = await cursorComposition(input.row, d)
-  const expanded = await currentCursorArguments(input.row, d)
+  // Recorded choices carry over; only steps the cursor never had take the current setting.
+  const stepPlan = composedStepPlan(oldComposition)
+  const expanded = await currentCursorArguments(input.row, d, stepPlan)
   const nextComposition = composeWorkflow(
     input.row.workflow_slug,
     input.row.project,
     input.row.mode_slug,
     expanded.args,
     d,
-    {},
+    { stepPlan },
     cursorAutonomy(input.row),
     expanded,
   )
@@ -146,6 +150,7 @@ export async function repinWorkflowCursor(input: {
         workflowVersionId: nextComposition.workflow.record_id,
         catalogueVersionId: nextComposition.catalogue.record_id,
         totalSteps: nextComposition.steps.length,
+        stepPlan: recordedStepPlan(nextComposition, input.row.step_plan),
         closedStepNotes: [...trail, event],
         updatedAt: at,
       },

@@ -42,6 +42,7 @@ export async function resolveCompositionLiveAutonomy(
   const composition = composeWorkflow(input.slug, input.project, input.mode, input.args, d, {
     ...input.selection,
     mode: input.mode,
+    previewOnly: true,
   })
   return {
     resolution: await resolveProjectAutonomy(

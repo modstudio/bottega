@@ -259,3 +259,28 @@ describe('tracked design routing and signoff', () => {
     },
   )
 })
+
+test('projectDefault survives a tree render and parse', () => {
+  const store: WorkflowTreeStore = {
+    steps: [
+      {
+        slug: 'loop',
+        title: 'Loop in',
+        stage: 'plan',
+        floor: ['ruling'],
+        jobs: [],
+        actions: [],
+        autonomy: 'auto',
+        needs: ['screen-users'],
+        projectDefault: 'off',
+        body: 'Ask them.',
+      },
+    ],
+    sequences: [],
+    workflows: [],
+  }
+  const { writes } = planWorkflowHydration({ store, tree: [] })
+
+  expect(writes[0]!.body).toContain('projectDefault: "off"')
+  expect(parseWorkflowTree(writes).steps).toEqual(store.steps)
+})
