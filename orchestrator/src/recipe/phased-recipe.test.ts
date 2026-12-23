@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { composerImageTag } from './composer-container.ts'
 import { schemaHash } from './database-template-plan.ts'
 import { resolvePhasedRecipe } from './phased-recipe.ts'
 import type { PhasedRecipeInput } from './recipe-schema.ts'
@@ -11,6 +12,10 @@ const facts = {
   composerLock: false,
   packageLock: false,
   composeFile: null,
+  phpLine: null,
+  uid: 501,
+  gid: 20,
+  composerCacheDir: '/state/composer-cache',
 }
 const command = { command: 'true', args: [] }
 
@@ -101,12 +106,15 @@ describe('phased recipe resolution', () => {
     expect(
       resolvePhasedRecipe(
         { stack: 'php-docker' },
-        { ...facts, composerLock: true, composeFile: 'compose.yaml' },
+        { ...facts, composerLock: true, composeFile: 'compose.yaml', phpLine: '8.5' },
       ).create,
     ).toEqual([
       {
         name: 'composer autoload',
-        run: { command: 'composer', args: ['dump-autoload'] },
+        run: {
+          command: 'docker',
+          args: expect.arrayContaining([composerImageTag('8.5'), 'composer', 'dump-autoload']),
+        },
         recipePhase: 'provision',
       },
     ])
@@ -136,7 +144,13 @@ describe('phased recipe resolution', () => {
     expect(
       resolvePhasedRecipe(
         { stack: 'bun' },
-        { ...facts, inferredStack: 'php-docker', composerLock: true, composeFile: 'compose.yaml' },
+        {
+          ...facts,
+          inferredStack: 'php-docker',
+          composerLock: true,
+          composeFile: 'compose.yaml',
+          phpLine: '8.5',
+        },
       ).provision?.[0]?.path,
     ).toBe('node_modules')
     expect(() => resolvePhasedRecipe({ phases: {} }, facts)).toThrow(

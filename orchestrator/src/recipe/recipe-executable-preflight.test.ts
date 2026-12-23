@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingRecipeExecutables, recipeExecutableRefusal } from './recipe-executable-preflight.ts'
 import type { Step } from './recipe-step.ts'
+import { STACK_ADAPTERS } from './stack-adapters.ts'
 
 const step = (command: string, exec?: Step['exec']): Step => ({
   name: 'root-deps',
@@ -22,6 +23,27 @@ describe('recipe executable prerequisites', () => {
     expect(missingRecipeExecutables([{ phase: 'create', step: step('bun') }], () => true)).toEqual(
       [],
     )
+  })
+
+  test('derives docker, not composer, from the php-docker provision step', () => {
+    const create = STACK_ADAPTERS['php-docker']({
+      platform: 'linux',
+      bunLock: false,
+      bunLockb: false,
+      composerLock: true,
+      packageLock: false,
+      composeFile: 'compose.yaml',
+      phpLine: '8.5',
+      uid: 501,
+      gid: 20,
+      composerCacheDir: '/state/composer-cache',
+    }).create!
+    expect(
+      missingRecipeExecutables(
+        create.map((entry) => ({ phase: 'create', step: entry })),
+        () => false,
+      ),
+    ).toEqual([{ phase: 'create', step: 'composer autoload', tool: 'docker' }])
   })
 
   test('skips commands whose executable cannot be derived for the host', () => {

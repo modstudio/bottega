@@ -55,16 +55,25 @@ export const recipeModules: RecipeModule[] = [
     './recipe-schema.ts',
     './tracked-recipe-types.ts',
   ]),
+  module('orchestrator/src/recipe/composer-container.ts', [
+    'node:crypto',
+    '../resources/docker-executable.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+  ]),
   module('orchestrator/src/recipe/prepare-cache.ts', [
     'node:crypto',
     'node:fs',
     'node:path',
     '../../../shared/state-directory.ts',
+    '../refusal-error.ts',
+    './composer-container.ts',
   ]),
   module('orchestrator/src/recipe/provision-group-validation.ts', []),
   module('orchestrator/src/recipe/stack-adapters.ts', [
     '../repository-stack.ts',
     '../worktree/worktree-provision.ts',
+    './composer-container.ts',
   ]),
   module('orchestrator/src/recipe/phased-recipe.ts', [
     '../lifecycle/change-tree-child-name.ts',

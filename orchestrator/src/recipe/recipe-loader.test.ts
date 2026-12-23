@@ -139,6 +139,7 @@ describe('tracked recipe loading', () => {
 
     rmSync(join(project, 'bun.lock'))
     writeFileSync(join(project, 'composer.lock'), '{}')
+    writeFileSync(join(project, 'composer.json'), '{"require":{"php":"^8.5"}}')
     writeFileSync(join(project, 'package-lock.json'), '{}')
     writeFileSync(join(project, 'compose.yml'), 'services: {}')
     writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"phases":{}}}')
@@ -152,6 +153,19 @@ describe('tracked recipe loading', () => {
     writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"stack":"bun"}}')
     const overridden = loadTrackedRecipe(project, 'recipe.jsonc')
     expect(overridden.ok && overridden.recipe?.provision?.[0]?.path).toBe('node_modules')
+  })
+
+  test('a version-1 recipe in a PHP-Docker repository needs no require.php', () => {
+    const project = projectDirectory()
+    writeFileSync(join(project, 'composer.lock'), '{}')
+    writeFileSync(join(project, 'composer.json'), '{"require":{}}')
+    writeFileSync(join(project, 'compose.yml'), 'services: {}')
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"create":[]}}')
+    const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(loaded.ok ? null : loaded.errors).toBeNull()
+
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"phases":{}}}')
+    expect(loadTrackedRecipe(project, 'recipe.jsonc').ok).toBe(false)
   })
 
   test('refuses version-1 commands beside phases with their path', () => {

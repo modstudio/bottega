@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { inferRecipeStack } from '../repository-stack.ts'
+import { composerImageTag } from './composer-container.ts'
 import { bunLinkBackend, STACK_ADAPTERS } from './stack-adapters.ts'
 
 const facts = {
@@ -8,6 +9,10 @@ const facts = {
   composerLock: false,
   packageLock: false,
   composeFile: null,
+  phpLine: null,
+  uid: 501,
+  gid: 20,
+  composerCacheDir: '/state/composer-cache',
 }
 
 describe('recipe stack adapters', () => {
@@ -49,6 +54,7 @@ describe('recipe stack adapters', () => {
         platform: 'linux',
         packageLock: true,
         composeFile: 'compose.yml',
+        phpLine: '8.5',
       }),
     ).toEqual({
       provision: [
@@ -56,7 +62,9 @@ describe('recipe stack adapters', () => {
           path: 'vendor',
           method: 'install',
           lockfile: 'composer.lock',
-          install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+          install: expect.stringMatching(
+            /^docker run --rm .* -v \{path\}:\{path\} -w \{path\} \S+ composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --ignore-platform-req=ext-\*$/,
+          ),
           prepareCache: 'php-docker',
           recipePhase: 'prepare',
         },
@@ -72,7 +80,29 @@ describe('recipe stack adapters', () => {
       create: [
         {
           name: 'composer autoload',
-          run: { command: 'composer', args: ['dump-autoload'] },
+          run: {
+            command: 'docker',
+            args: [
+              'run',
+              '--rm',
+              '--user',
+              '501:20',
+              '-e',
+              'COMPOSER_HOME=/tmp/composer-home',
+              '-e',
+              'COMPOSER_CACHE_DIR=/composer-cache',
+              '-v',
+              '/state/composer-cache:/composer-cache',
+              '-v',
+              '{path}:{path}',
+              '-w',
+              '{path}',
+              composerImageTag('8.5'),
+              'composer',
+              'dump-autoload',
+              '--ignore-platform-req=ext-*',
+            ],
+          },
           recipePhase: 'provision',
         },
       ],

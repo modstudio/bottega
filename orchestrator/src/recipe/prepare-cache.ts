@@ -14,7 +14,17 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { prepareCacheDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
+import {
+  prepareCacheDirectory,
+  resolveStateRoot,
+  type StateEnvironment,
+} from '../../../shared/state-directory.ts'
+import { RefusalError } from '../refusal-error.ts'
+import {
+  composerContainerArgv,
+  ensureComposerImage,
+  phpLineFromComposerJson,
+} from './composer-container.ts'
 
 export type PrepareInput = { path: string; contents: string | Uint8Array }
 type PrepareCacheManifest = {
@@ -25,6 +35,14 @@ type PrepareCacheManifest = {
 }
 
 /** Hash declared lockfiles, platform, and architecture with unambiguous framing. */
+/**
+ * The files a prepared key hashes: the declared lockfiles plus composer.json, whose
+ * require.php picks the PHP line Composer runs under.
+ */
+export function prepareKeyPaths(lockfiles: readonly string[]): string[] {
+  return [...new Set([...lockfiles, 'composer.json'])].sort()
+}
+
 export function prepareKey(
   inputs: readonly PrepareInput[],
   platform: NodeJS.Platform,
@@ -111,6 +129,7 @@ function assertComposerCacheable(build: string): void {
 export type PrepareRunner = (
   argv: string[],
   cwd: string,
+  options?: { stdin?: string },
 ) => {
   exitCode: number | null
   stdout: string
@@ -149,7 +168,19 @@ export function preparePhpDockerCache(input: {
   now?: () => string
 }): PreparedCache {
   const declared = [...new Set(input.lockfiles)].sort()
-  const inputs = declared.map((path) => ({ path, contents: readFileSync(join(input.tree, path)) }))
+  const inputs = prepareKeyPaths(declared).map((path) => ({
+    path,
+    contents: readFileSync(join(input.tree, path)),
+  }))
+  const phpLine = phpLineFromComposerJson(readFileSync(join(input.tree, 'composer.json'), 'utf8'))
+  if (typeof phpLine !== 'string') throw new RefusalError(phpLine)
+  const uid = process.getuid?.()
+  const gid = process.getgid?.()
+  if (uid === undefined || gid === undefined) {
+    throw new Error('PHP-Docker prepare could not resolve the host uid and gid for Docker')
+  }
+  const composerCache = join(resolveStateRoot(input.env), 'composer-cache')
+  mkdirSync(composerCache, { recursive: true })
   const key = prepareKey(inputs, input.platform, input.arch)
   const directory = prepareCacheDirectory(input.env, input.project, key)
   const manifestPath = join(directory, 'manifest.json')
@@ -159,6 +190,8 @@ export function preparePhpDockerCache(input: {
     return { key, directory, outputs, built: false, complete: () => {} }
   }
 
+  // A cache hit needs no image; only a build runs Composer.
+  ensureComposerImage(phpLine, (argv, options) => input.runner(argv, input.tree, options))
   rmSync(directory, { recursive: true, force: true })
   const build = join(directory, `.build-${randomUUID()}`)
   mkdirSync(build, { recursive: true })
@@ -173,14 +206,14 @@ export function preparePhpDockerCache(input: {
     const runner = input.runner
     requireCommand(
       runner,
-      [
-        'composer',
-        'install',
-        '--no-interaction',
-        '--prefer-dist',
-        '--no-scripts',
-        '--no-autoloader',
-      ],
+      composerContainerArgv({
+        line: phpLine,
+        dir: build,
+        uid,
+        gid,
+        cacheDir: composerCache,
+        args: ['install', '--no-interaction', '--prefer-dist', '--no-scripts', '--no-autoloader'],
+      }),
       build,
     )
     if (declared.includes('package-lock.json')) requireCommand(runner, ['npm', 'ci'], build)

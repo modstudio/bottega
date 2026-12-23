@@ -8,7 +8,7 @@ import { db } from '../database/db.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
-import { prepareKey, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
+import { prepareKey, prepareKeyPaths, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 
 export type PrepareCacheReclamationReport = {
@@ -75,7 +75,10 @@ function reclaimProjectPrepareCache(input: {
   if (!cached.length) return null
   const lockfiles = [...new Set(cached.map((entry) => entry.lockfile!))].sort()
   const currentKey = prepareKey(
-    lockfiles.map((path) => ({ path, contents: readFileSync(resolve(project.path, path)) })),
+    prepareKeyPaths(lockfiles).map((path) => ({
+      path,
+      contents: readFileSync(resolve(project.path, path)),
+    })),
     input.platform,
     input.arch,
   )
