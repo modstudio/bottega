@@ -1,7 +1,7 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { applyMigrations } from '../database/migrations.ts'
+import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordDocOwnersCommand } from './record-doc-owner-command.ts'
 import {
@@ -75,8 +75,7 @@ describe('doc owner report gathering', () => {
   } as unknown as RecordIdentity
 
   function localStore(): Database {
-    const local = new Database(':memory:')
-    applyMigrations(local)
+    const local = migratedTestDatabase()
     local
       .query(
         `INSERT INTO project (record_id,name,path,settings) VALUES (?,'alpha','/alpha','{"space":"proj"}')`,

@@ -7,12 +7,12 @@ import type { RecordWriteSpaceFacts } from '../../../shared/record-write-space.t
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projects } from '../project/projects.ts'
 import { recordApiClient } from './record-api-client.ts'
+import { cachedDocOwnerRows } from './record-cache-doc-owner-rows.ts'
 import {
   buildDocOwnerReport,
   type DocOwnerAddress,
   type DocOwnerReport,
   type HostedSpaceDocs,
-  type LocalDocRow,
 } from './record-doc-owner-report.ts'
 
 const PAGE_LIMIT = 100
@@ -60,22 +60,6 @@ async function hostedSpaceDocs(
   }
 }
 
-function localDocRows(local: Database): LocalDocRow[] {
-  return local
-    .query<
-      {
-        scope: string
-        subject: string | null
-        owner: string | null
-        slug: string
-        space_id: string | null
-      },
-      []
-    >('SELECT scope,subject,owner,slug,space_id FROM doc ORDER BY scope,subject,owner,slug')
-    .all()
-    .map((row) => ({ ...addressOf(row), spaceId: row.space_id }))
-}
-
 export async function gatherDocOwnerReport(
   local: Database,
   client: DocClient = recordApiClient(),
@@ -99,5 +83,5 @@ export async function gatherDocOwnerReport(
       }),
     ),
   )
-  return buildDocOwnerReport({ hosted, local: localDocRows(local), facts })
+  return buildDocOwnerReport({ hosted, local: cachedDocOwnerRows(local), facts })
 }

@@ -53,6 +53,11 @@ export const recordCacheModules = [
     '../project/declared-record-space.ts',
     '../project/projects.ts',
     './record-api-client.ts',
+    './record-cache-doc-owner-rows.ts',
+    './record-doc-owner-report.ts',
+  ]),
+  module('orchestrator/src/record/record-cache-doc-owner-rows.ts', [
+    'bun:sqlite',
     './record-doc-owner-report.ts',
   ]),
   module('orchestrator/src/record/record-doc-owner-command.ts', [
