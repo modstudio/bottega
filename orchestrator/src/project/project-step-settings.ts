@@ -4,7 +4,11 @@
 import { db } from '../database/db.ts'
 import { selectedStepCatalogue } from '../workflow/step-catalogue.ts'
 import { stepSettingProblems } from '../workflow/workflow-step-plan.ts'
-import { missingFactSources, type WorkflowFactSource } from './project-injection.ts'
+import {
+  injectionSettingKey,
+  missingFactSources,
+  type WorkflowFactSource,
+} from './project-injection.ts'
 import type { Project } from './project-read.ts'
 
 export function stepSettingWriteProblems(
@@ -20,5 +24,6 @@ export function stepSettingWriteProblems(
     supplied,
     catalogueSteps: selectedStepCatalogue(undefined, db(), spaceId).definition.steps,
     missingFacts: (needs) => missingFactSources(candidate, needs as WorkflowFactSource[]),
+    factWritten: (need) => Object.hasOwn(supplied, injectionSettingKey(need)),
   })
 }

@@ -40,6 +40,7 @@ export function decideStepPlan<Entry extends PlanEntry>(input: {
   const toggle = (slug: string): StepToggle => {
     const fallback = bySlug.get(slug)!.projectDefault
     // A required step runs even where an older version of it was recorded off.
+    // This is deliberate for a repin too: the cursor adopts what the newer catalogue requires.
     if (recorded === null || fallback === undefined) return 'on'
     if (recorded && Object.hasOwn(recorded, slug)) return recorded[slug]!
     return settings[slug] ?? fallback
@@ -114,10 +115,9 @@ export function stepSettingProblems(input: {
   supplied: Record<string, unknown>
   catalogueSteps: readonly (PlanStep & { needs: readonly string[] })[]
   missingFacts: (needs: readonly string[]) => readonly string[]
+  factWritten: (need: string) => boolean
 }): string[] {
   const suppliedSteps = (input.supplied.steps ?? {}) as Record<string, unknown>
-  const factWritten = (need: string) =>
-    Object.hasOwn(input.supplied, need === 'screen-users' ? 'screenUsers' : need)
   return Object.entries(input.steps).flatMap(([slug, value]) => {
     const written = Object.hasOwn(suppliedSteps, slug)
     const step = input.catalogueSteps.find((candidate) => candidate.slug === slug)
@@ -126,7 +126,7 @@ export function stepSettingProblems(input: {
       return written && step.projectDefault === undefined
         ? [`steps.${slug}: the step is required and cannot be turned off`]
         : []
-    if (!written && !step.needs.some(factWritten)) return []
+    if (!written && !step.needs.some(input.factWritten)) return []
     return input
       .missingFacts(step.needs)
       .map((need) => `steps.${slug}: turning the step on needs the ${need} project fact`)
@@ -135,13 +135,19 @@ export function stepSettingProblems(input: {
 
 /**
  * The plan a new cursor stores. A mode with no optional step has no choice to record and
- * stays null, which every reader serves as all steps on.
+ * stays null, which every reader serves as all steps on. A cursor that already stores a
+ * plan is always rewritten, because a repin write cannot clear the stored one.
  */
-export function recordedStepPlan(composition: {
-  steps: readonly { slug: string; projectDefault?: StepToggle }[]
-  offSteps?: readonly { slug: string }[]
-}): StepPlan | undefined {
-  return composition.offSteps?.length || composition.steps.some((step) => step.projectDefault)
+export function recordedStepPlan(
+  composition: {
+    steps: readonly { slug: string; projectDefault?: StepToggle }[]
+    offSteps?: readonly { slug: string }[]
+  },
+  stored?: string | null,
+): StepPlan | undefined {
+  return stored ||
+    composition.offSteps?.length ||
+    composition.steps.some((step) => step.projectDefault)
     ? composedStepPlan(composition)
     : undefined
 }

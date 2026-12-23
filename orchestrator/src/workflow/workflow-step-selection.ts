@@ -70,19 +70,15 @@ export function composedSteps(
   }))
 }
 
-/**
- * The modes a single served step is read against, with the project's off steps removed.
- * Asking for an off step is refused.
- */
-function enabledModes(input: {
+type ServedStep = {
   stepSlug: string
   project: Pick<Project, 'name' | 'settings'>
   catalogue: StepCatalogueDefinition
   selection: WorkflowSelection
-  selectedMode: ExpandedMode | undefined
-  containingModes: ExpandedMode[]
-}) {
-  const off = new Set(
+}
+
+function offStepSlugs(input: ServedStep): ReadonlySet<string> {
+  return new Set(
     decideStepPlan({
       workflow: '',
       mode: '',
@@ -94,10 +90,24 @@ function enabledModes(input: {
       previewOnly: true,
     }).offSteps.map(({ slug }) => slug),
   )
-  if (off.has(input.stepSlug) && !input.selection.previewOnly)
+}
+
+/** Asking for a step the project leaves out is refused. */
+export function refuseOffStep(input: ServedStep): void {
+  if (!input.selection.previewOnly && offStepSlugs(input).has(input.stepSlug))
     throw new Error(
       `workflow step "${input.stepSlug}" is off for this project (${input.project.name})`,
     )
+}
+
+/** The modes a single served step is read against, with the project's off steps removed. */
+function enabledModes(
+  input: ServedStep & {
+    selectedMode: ExpandedMode | undefined
+    containingModes: ExpandedMode[]
+  },
+) {
+  const off = offStepSlugs(input)
   const enabled = (entry: ExpandedMode): ExpandedMode => ({
     mode: entry.mode,
     steps: entry.steps.filter(({ slug }) => !off.has(slug)),

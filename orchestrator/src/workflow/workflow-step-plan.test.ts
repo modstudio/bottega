@@ -3,6 +3,7 @@ import {
   composedStepPlan,
   decideStepPlan,
   projectDefaultErrors,
+  recordedStepPlan,
   stepSettingProblems,
 } from './workflow-step-plan.ts'
 
@@ -67,6 +68,12 @@ describe('decideStepPlan', () => {
     expect(() => decide({ entries: [{ slug: 'loop' }] })).toThrow('every step off')
   })
 
+  test('stores no plan for a mode without a choice unless one is already stored', () => {
+    const required = { steps: [{ slug: 'work' }] }
+    expect(recordedStepPlan(required)).toBeUndefined()
+    expect(recordedStepPlan(required, '{"work":"off"}')).toEqual({ work: 'on' })
+  })
+
   test('records every step of a composition', () => {
     expect(composedStepPlan({ steps: [{ slug: 'work' }], offSteps: [{ slug: 'loop' }] })).toEqual({
       work: 'on',
@@ -80,7 +87,15 @@ describe('step setting writes', () => {
     steps: Record<string, 'on' | 'off'>,
     supplied: Record<string, unknown>,
     missing: string[] = [],
-  ) => stepSettingProblems({ steps, supplied, catalogueSteps, missingFacts: () => missing })
+    factWritten = (need: string) => need === 'screen-users' && 'screenUsers' in supplied,
+  ) =>
+    stepSettingProblems({
+      steps,
+      supplied,
+      catalogueSteps,
+      missingFacts: () => missing,
+      factWritten,
+    })
 
   test('refuses an unknown slug, a required step off and a step missing its fact', () => {
     expect(problems({ gone: 'on' }, { steps: { gone: 'on' } })).toEqual([
@@ -97,6 +112,11 @@ describe('step setting writes', () => {
   test('judges a removed fact and leaves an orphaned override alone', () => {
     expect(problems({ loop: 'on' }, { screenUsers: null }, ['screen-users'])).toHaveLength(1)
     expect(problems({ gone: 'on', work: 'off' }, { gate: 'x' })).toEqual([])
+  })
+
+  test('takes which write touched a fact from its caller', () => {
+    const supplied = { screenUsers: null }
+    expect(problems({ loop: 'on' }, supplied, ['screen-users'], () => false)).toEqual([])
   })
 
   test('accepts only on or off as a catalogue default', () => {

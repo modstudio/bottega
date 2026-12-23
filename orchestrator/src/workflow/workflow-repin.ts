@@ -33,7 +33,7 @@ import {
   type RepinClosedStep,
   type RepinStep,
 } from './workflow-repin-decision.ts'
-import { composedStepPlan, type StepPlan } from './workflow-step-plan.ts'
+import { composedStepPlan, recordedStepPlan, type StepPlan } from './workflow-step-plan.ts'
 import { composeWorkflow } from './workflows.ts'
 
 const repinSteps = (composition: ReturnType<typeof composeWorkflow>): RepinStep[] =>
@@ -150,7 +150,7 @@ export async function repinWorkflowCursor(input: {
         workflowVersionId: nextComposition.workflow.record_id,
         catalogueVersionId: nextComposition.catalogue.record_id,
         totalSteps: nextComposition.steps.length,
-        stepPlan: composedStepPlan(nextComposition),
+        stepPlan: recordedStepPlan(nextComposition, input.row.step_plan),
         closedStepNotes: [...trail, event],
         updatedAt: at,
       },

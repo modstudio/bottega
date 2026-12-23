@@ -243,6 +243,7 @@ export async function renderCheckCommand(
   if (json) presentation.log(JSON.stringify(result))
   else for (const line of resolvedWorkflowRenderCheckLines(result)) presentation.log(line)
   if (
+    result.planFailures.length ||
     result.failures.length ||
     result.unresolvedProjects.length ||
     result.resolutionFailures.length

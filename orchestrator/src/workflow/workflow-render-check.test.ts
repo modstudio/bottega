@@ -11,6 +11,7 @@ import {
 } from './step-catalogue.ts'
 import {
   checkWorkflowRendering,
+  renderCheckRefusal,
   unresolvedWorkflowStepPlaceholders,
   workflowRenderCheckLines,
 } from './workflow-render-check.ts'
@@ -98,11 +99,46 @@ describe('workflow render check', () => {
         composedWorkflows('flow'),
       ),
     ).toEqual({
+      planFailures: [],
       failures: [],
       unresolvedProjects: [],
       notApplicable: [],
       resolutionFailures: [],
     })
+  })
+
+  test('returns a blocking failure for each mode a project could not compose', () => {
+    const optional = catalogue('Check.', [])
+    optional.steps[0]!.projectDefault = 'on'
+    optional.steps[0]!.outcomes = ['ready']
+    optional.steps.push({ ...optional.steps[0]!, slug: 'after', projectDefault: undefined })
+    const definition: WorkflowDefinition = {
+      ...workflow('check'),
+      modes: [
+        { slug: 'empty', title: 'Empty', default: true, steps: ['check'] },
+        {
+          slug: 'dependent',
+          title: 'Dependent',
+          steps: ['check', { step: 'after', when: { step: 'check', outcome: ['ready'] } }],
+        },
+      ],
+    }
+
+    const result = checkWorkflowRendering(
+      [{ slug: 'flow', definition }],
+      optional,
+      [project({ steps: { check: 'off' } })],
+      composedWorkflows(),
+    )
+
+    expect(result.planFailures.map(({ mode, reason }) => [mode, reason.split(';')[0]])).toEqual([
+      ['empty', 'workflow "flow" mode "empty" has every step off for project fixture'],
+      ['dependent', 'step "after" depends on step "check", which is off for project fixture'],
+    ])
+    expect(renderCheckRefusal(result)).toContain(
+      '- project fixture, workflow flow, mode empty: workflow "flow"',
+    )
+    expect(workflowRenderCheckLines(result)).toHaveLength(2)
   })
 
   test('reports an optional-fact placeholder only when the resolved project lacks it', () => {
@@ -370,6 +406,7 @@ describe('workflow render check', () => {
     )
 
     expect(result).toEqual({
+      planFailures: [],
       failures: [],
       unresolvedProjects: [],
       notApplicable: [],

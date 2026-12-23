@@ -624,18 +624,21 @@ type InjectionValues<Project extends InjectableProject> = {
   'screen-users': ScreenUsersSettings
 }
 
-const injectionSettingKey = (source: Exclude<InjectionSource, 'stack'>) =>
-  source === 'screen-users' ? 'screenUsers' : source
+/** The register setting that stores a fact. */
+export const injectionSettingKey = <Source extends string>(source: Source) =>
+  (source === 'screen-users' ? 'screenUsers' : source) as Source extends 'screen-users'
+    ? 'screenUsers'
+    : Source
 
 function injectionValue(project: InjectableProject, source: InjectionSource) {
   return source === 'stack' ? project.stack : project.settings[injectionSettingKey(source)]
 }
 
 /** The facts among `needs` this project has not declared, without resolving any of them. */
-export function missingFactSources(
+export function missingFactSources<Need extends WorkflowFactSource>(
   project: InjectableProject,
-  needs: readonly WorkflowFactSource[],
-): WorkflowFactSource[] {
+  needs: readonly Need[],
+): Need[] {
   return needs.filter((need) => {
     if (need === 'reference') return !project.settings.reference
     if (need === 'mainStack' || !(injectionSources as readonly string[]).includes(need))
@@ -701,10 +704,7 @@ export function resolveInjection<
   needs: Needs,
   args: Record<string, string> = {},
 ): ResolvedInjection<Project, Needs> {
-  const missing = [...new Set(needs)].filter((source) => {
-    const value = injectionValue(project, source)
-    return source !== 'mainStack' && (value === undefined || value === null)
-  })
+  const missing = missingFactSources<InjectionSource>(project, [...new Set(needs)])
   if (missing.length) {
     throw new MissingWorkflowInjectionFactsError(project, missing)
   }

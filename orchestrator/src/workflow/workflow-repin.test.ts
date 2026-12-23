@@ -51,6 +51,7 @@ test('repin writes current versions, total steps, and an audit trail entry', asy
   expect(updated.catalogue_version).toBe(draft.n)
   expect(updated.workflow_version).toBe(original.workflow_version)
   expect(updated.total_steps).toBe(composed.steps.length)
+  expect(updated.step_plan).toBeNull()
   expect(trail.at(-1)).toMatchObject({
     event: 'repinned',
     catalogue: { from: original.catalogue_version, to: draft.n },

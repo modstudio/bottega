@@ -12,7 +12,13 @@ import { cursorComposition } from './workflow-cursor-serve.ts'
 import { args, context, database } from './workflow-cursor-test.fixture.ts'
 import { renderWorkflowComposition } from './workflow-render.ts'
 import { repinWorkflowCursor } from './workflow-repin.ts'
-import { composeWorkflow } from './workflows.ts'
+import {
+  composeWorkflow,
+  getWorkflowStep,
+  productionWorkflows,
+  promoteWorkflowLocal,
+  setWorkflowLocal,
+} from './workflows.ts'
 
 const OPTIONAL_POSITION = 1
 
@@ -60,6 +66,51 @@ test('a step turned on without its fact is refused and default-off is listed', (
   expect(() => composeWorkflow('flow', 'fixture', 'default', args, d)).toThrow(
     'screen-users; set with:',
   )
+})
+
+test('a step lookup refuses a default-off step before asking for its absent fact', () => {
+  const d = database()
+  const optional = markOptional(d, ['screen-users'])
+
+  expect(() => getWorkflowStep('flow', 'fixture', optional, args, d)).toThrow(
+    `workflow step "${optional}" is off for this project (fixture)`,
+  )
+})
+
+test('a repin rewrites a stored plan when no optional step is left', async () => {
+  const d = database()
+  const optional = markOptional(d)
+  const composed = await composeWorkflowWithCursor(
+    'flow',
+    'fixture',
+    'default',
+    args,
+    context,
+    d,
+    {},
+    {},
+  )
+  const stored = async () =>
+    (await taskFlowReadStore(d).stageByHandle('fixture', composed.cursor!.id))!
+  const { definition } = productionWorkflows(d, null).find(({ slug }) => slug === 'flow')!
+  const draft = setWorkflowLocal(
+    'flow',
+    {
+      ...definition,
+      modes: definition.modes.map((mode) => ({
+        ...mode,
+        steps: mode.steps.filter((entry) => entry !== optional),
+      })),
+    },
+    'drop the optional step',
+    'test',
+    d,
+  )
+  promoteWorkflowLocal('flow', draft.n, 'drop the optional step', 'test', d)
+
+  await repinWorkflowCursor({ row: await stored(), reason: 'adopt', context, database: d })
+
+  expect(JSON.parse((await stored()).step_plan!)).not.toHaveProperty(optional)
 })
 
 test('an open cursor keeps its step list across a setting change and a repin', async () => {

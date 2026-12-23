@@ -44,7 +44,12 @@ import { workflowPromotionReport } from './workflow-shared-promotion.ts'
 import { promoteSharedWorkflow } from './workflow-shared-promotion-store.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { type WorkflowModeStepList, workflowModesForStep } from './workflow-step-reference.ts'
-import { composedSteps, enabledSuccessor, selectProjectSteps } from './workflow-step-selection.ts'
+import {
+  composedSteps,
+  enabledSuccessor,
+  refuseOffStep,
+  selectProjectSteps,
+} from './workflow-step-selection.ts'
 import {
   expandWorkflowSteps,
   inspectWorkflowSteps,
@@ -927,6 +932,8 @@ export function getWorkflowStep(
   )
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
+  const served = { stepSlug, project, catalogue: catalogue.definition, selection }
+  refuseOffStep(served)
   const effectiveAutonomy =
     autonomy ??
     resolveAutonomy(
@@ -955,7 +962,6 @@ export function getWorkflowStep(
       onKeylessTrackerAction: (path) => keylessTrackerActionPaths.add(path),
     })
   const templates = resolveWorkflowStepTemplates(step, resolve)
-  const served = { stepSlug, project, catalogue: catalogue.definition, selection }
   const next = enabledSuccessor({ ...served, selectedMode, containingModes })
   return {
     ...step,
