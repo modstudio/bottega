@@ -35,6 +35,27 @@ function sessionContextResumeUnreadableLine(count: number): string {
   return `session context: kept ${count} holder${count === 1 ? '' : 's'} because hosted resume briefs could not be read`
 }
 
+/** Null when a record space could not be read, which fails the pass instead of reading as empty. */
+async function readSessionHolders(database: Database, presentation: CleanupPresentation) {
+  try {
+    return await sessionContextHolders(database)
+  } catch (error) {
+    presentation.error(
+      `session context unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return null
+  }
+}
+
+function reportKeptHolders(
+  presentation: CleanupPresentation,
+  notOwned: number,
+  resumeUnreadable: number,
+): void {
+  if (notOwned) presentation.log(sessionContextOwnershipLine(notOwned))
+  if (resumeUnreadable) presentation.log(sessionContextResumeUnreadableLine(resumeUnreadable))
+}
+
 export async function sweepSessionContext(input: {
   enabled: boolean
   dryRun: boolean
@@ -47,7 +68,9 @@ export async function sweepSessionContext(input: {
   let notOwned = 0
   let resumeUnreadable = 0
   const readSource = contextItemReadSourceFor(database)
-  for (const holder of await sessionContextHolders(database)) {
+  const holders = await readSessionHolders(database, input.presentation)
+  if (!holders) return true
+  for (const holder of holders) {
     const activity = gatherOwnerActivity(database, {
       ownerSessionId: holder.session,
       holderActivityAt: holder.updatedAt,
@@ -72,8 +95,7 @@ export async function sweepSessionContext(input: {
     if (decision === 'not-owned-by-this-install') continue
     if (decision === 'drop' && (await dropSweptHolder(input, holder))) failed = true
   }
-  if (notOwned) input.presentation.log(sessionContextOwnershipLine(notOwned))
-  if (resumeUnreadable) input.presentation.log(sessionContextResumeUnreadableLine(resumeUnreadable))
+  reportKeptHolders(input.presentation, notOwned, resumeUnreadable)
   return failed
 }
 

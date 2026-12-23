@@ -16,6 +16,7 @@ import type { HubTaskReference } from '../workflow/workflow-task-reference.ts'
 import { contextCursorWarning } from './context-cursor-warning-decision.ts'
 import { hostedContextItemClient } from './context-item-hosted-client.ts'
 import {
+  type CataloguedContextItem,
   getContextItem,
   listContextHolders,
   listContextItems,
@@ -348,6 +349,31 @@ export async function sessionResumeBriefState(
   }
 }
 
+type SessionDropOwner = Parameters<typeof hostedContextItemClient>[1]
+
+/** The write owner of a session holder whose listed space is unknown, from the session's project. */
+function recordedSessionOwner(session: string, holder: string): SessionDropOwner {
+  const sessionOwner = db()
+    .query<{ project: string | null }, [string]>('SELECT project FROM presence WHERE session_id=?')
+    .get(session)
+  const runOwner = sessionOwner?.project?.trim()
+    ? null
+    : db()
+        .query<{ project: string | null }, [string]>(
+          `SELECT project.name AS project
+           FROM run JOIN project ON project.record_id=run.project_record_id
+           WHERE run.session_id=? ORDER BY run.number DESC LIMIT 1`,
+        )
+        .get(session)
+  const project = sessionOwner?.project?.trim() || runOwner?.project?.trim()
+  if (!project)
+    throw new Error(
+      `session ${session} has no recorded owning project\n` +
+        'remedy: restore the session registry row with its owning project, then retry the lifecycle operation',
+    )
+  return holder.startsWith('session:') ? { kind: 'session', checkoutProject: project } : undefined
+}
+
 /** Hosted lifecycle removal is unconditional like task clearing; the selected record revision guards against a changed item. */
 async function dropSessionContextItemForLifecycle(input: {
   session: string
@@ -355,11 +381,16 @@ async function dropSessionContextItemForLifecycle(input: {
   id: string
   localExpectedRevision: string
   reason: string
+  /** The hosted space the item was listed from; without it the holder's own destination applies. */
+  spaceId?: string
 }) {
   assertWorkerDocStoreWriteAllowed('dropSessionContextItemForLifecycle')
   const holder = input.holder ?? `session:${input.session}`
   writableDb()
-  const item = await getContextItem(holder, input.id)
+  const listedIn: SessionDropOwner = input.spaceId
+    ? { kind: 'space', value: input.spaceId }
+    : undefined
+  const item = await getContextItem(holder, input.id, db(), listedIn)
   if (!item) return { holder, id: input.id, outcome: 'already-absent' as const }
   const result = await applyRecordWriteAuthority({
     local: () =>
@@ -372,34 +403,9 @@ async function dropSessionContextItemForLifecycle(input: {
           `context item ${holder}/${input.id} changed since it was selected\n` +
             'remedy: retry the lifecycle operation',
         )
-      const sessionOwner = db()
-        .query<{ project: string | null }, [string]>(
-          'SELECT project FROM presence WHERE session_id=?',
-        )
-        .get(input.session)
-      const runOwner = sessionOwner?.project?.trim()
-        ? null
-        : db()
-            .query<{ project: string | null }, [string]>(
-              `SELECT project.name AS project
-               FROM run JOIN project ON project.record_id=run.project_record_id
-               WHERE run.session_id=? ORDER BY run.number DESC LIMIT 1`,
-            )
-            .get(input.session)
-      const project = sessionOwner?.project?.trim() || runOwner?.project?.trim()
-      if (!project)
-        throw new Error(
-          `session ${input.session} has no recorded owning project\n` +
-            'remedy: restore the session registry row with its owning project, then retry the lifecycle operation',
-        )
       const client = await hostedContextItemClient(
         holder,
-        holder.startsWith('session:')
-          ? {
-              kind: 'session',
-              checkoutProject: project,
-            }
-          : undefined,
+        listedIn ?? recordedSessionOwner(input.session, holder),
       )
       const hosted = await client.remove(item.recordId, { expectedRevision: item.revision })
       return hosted.removed ? ('dropped' as const) : ('already-absent' as const)
@@ -448,7 +454,7 @@ export type SessionContextDropResult = {
 /** The single lifecycle loop for dropping selected items from one session holder. */
 export async function dropSessionContextItemsForLifecycle(input: {
   session: string
-  items: Awaited<ReturnType<typeof sessionContextItems>>
+  items: CataloguedContextItem[]
   reason: string
   dryRun?: boolean
 }): Promise<SessionContextDropResult[]> {
@@ -472,6 +478,7 @@ export async function dropSessionContextItemsForLifecycle(input: {
         id: item.id,
         localExpectedRevision: item.revision,
         reason: input.reason,
+        spaceId: item.spaceId,
       })
       results.push({
         item,

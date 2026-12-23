@@ -1,12 +1,19 @@
 // concern: context-item-hosted-client
 /** Binds hosted context-item writes to the holder's record destination. */
 
+import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { splitContextHolder } from '../../../shared/context-item-vocabulary.ts'
+import {
+  type ContextHolderKind,
+  splitContextHolder,
+} from '../../../shared/context-item-vocabulary.ts'
 import type { RecordWriteOwner } from '../../../shared/record-write-space.ts'
 import { projectAt } from '../project/projects.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { recordWriteDestination } from '../record/record-write-destination.ts'
+import {
+  projectsDeclaringRecordSpace,
+  recordWriteDestination,
+} from '../record/record-write-destination.ts'
 import { contextCursorOwner, resolveContextTaskByRecordId } from './context-write-adapter.ts'
 
 export async function contextItemOwner(holder: string): Promise<RecordWriteOwner | null> {
@@ -35,6 +42,23 @@ export async function contextItemOwner(holder: string): Promise<RecordWriteOwner
     )
   }
   return null
+}
+
+/**
+ * Every record space that can hold this kind: that of each registered project declaring one, plus
+ * the personal space for sessions, which write there from a checkout of no project. Never derived
+ * from the cwd. A project declaring no space cannot have hosted context.
+ */
+export function contextHolderCatalogueOwners(
+  holderKind: ContextHolderKind,
+  database: Database,
+): Array<{ label: string; owner: RecordWriteOwner }> {
+  const owners: Array<{ label: string; owner: RecordWriteOwner }> = projectsDeclaringRecordSpace(
+    database,
+  ).map((name) => ({ label: `project ${name}`, owner: { kind: 'project', name } }))
+  if (holderKind === 'session')
+    owners.push({ label: 'the personal space', owner: { kind: 'personal' } })
+  return owners
 }
 
 export async function hostedContextItemClient(holder: string, suppliedOwner?: RecordWriteOwner) {
