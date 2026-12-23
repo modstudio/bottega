@@ -33,7 +33,7 @@ function realTreePath(path: string): string | null {
 }
 
 /** The open cursors and other live runs that name the tree at this path. */
-function treeKeepNamers(
+export function treeKeepNamers(
   path: string,
   excludedConversationRootId: string | null,
   cursorWorktrees: OpenCursorWorktree[],

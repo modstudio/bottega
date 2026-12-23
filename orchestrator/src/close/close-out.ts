@@ -9,7 +9,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
-import { gitContext, targetGitEnvironment } from '../git/git-environment.ts'
+import { gitContext } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import {
@@ -23,7 +23,6 @@ import {
   claimSettlement,
   isSharedReaderWorktreeClaim,
   type ResourceClaimState,
-  recordRetainedRefClaim,
   sandboxDirectoryRelease,
   settleClaims,
   settledStateForCloseOut,
@@ -82,6 +81,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
+import { archiveGoneTree, gonePointerPlan } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -96,6 +96,7 @@ import {
   retainedBranchReason,
   retainedRefForRun,
 } from './retained-branch.ts'
+import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-claims.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
@@ -549,44 +550,19 @@ function attemptCloseOutRun(
   const turnHead = turnHeadForCloseOut(row, treePath)
   const readerBaseCommit =
     root?.carry_base_commit ?? row.carry_base_commit ?? effective.base_commit ?? ''
-  const recordRetainedBranch = (tip: string | null, retainedRef?: string | null) => {
-    if (!retainedBranch || !tip) return
-    writeTransaction(() => {
-      db()
-        .query('UPDATE run SET branch_kept=?, branch_kept_tip=? WHERE record_id=?')
-        .run(retainedBranch, tip, row.root_record_id)
-      if (row.record_id !== row.root_record_id && turnHead) {
-        db()
-          .query('UPDATE run SET branch_kept=?, branch_kept_tip=? WHERE record_id=?')
-          .run(turnHead.branch, turnHead.tip, row.record_id)
-        settleClaims(db(), {
-          rootRunId: row.root_record_id,
-          kind: 'branch',
-          state: 'retained',
-          settledAt: nowIso(),
-          ...closeOutSettlement(`branch retained at ${turnHead.tip}`, options.intent),
-          allocationKey: `refs/heads/${turnHead.branch}`,
-        })
-      }
-      settleClaims(db(), {
-        rootRunId: row.root_record_id,
-        kind: 'branch',
-        state: 'retained',
-        settledAt: nowIso(),
-        ...closeOutSettlement(`branch retained at ${tip}`, options.intent),
-        allocationKey: `refs/heads/${retainedBranch}`,
-      })
-      if (retainedRef)
-        recordRetainedRefClaim(db(), {
-          rootRunId: row.root_record_id,
-          runId: row.record_id,
-          projectId: root?.project_record_id ?? row.project_record_id,
-          ref: retainedRef,
-          tip,
-          claimedAt: nowIso(),
-        })
+  const recordRetainedBranch = (tip: string | null, retainedRef?: string | null) =>
+    recordRetainedBranchClaims({
+      tip,
+      retainedRef,
+      retainedBranch,
+      turnHead,
+      row,
+      projectRecordId: root?.project_record_id ?? row.project_record_id,
+      settlement: (detail) => closeOutSettlement(detail, options.intent),
     })
-  }
+  const conversationIds = (
+    db().query(CONVERSATION_IDS_SQL).all(row.root_record_id, row.root_record_id) as RunIdRow[]
+  ).map((turn) => turn.record_id)
   const absentTree = absentTreeCloseOut({
     runId: row.root_record_id,
     treePath,
@@ -605,11 +581,22 @@ function attemptCloseOutRun(
       outcome: 'failed',
       detail: 'repository root not found',
     }
-  const conversationIds = (
-    db().query(CONVERSATION_IDS_SQL).all(row.root_record_id, row.root_record_id) as RunIdRow[]
-  ).map((turn) => turn.record_id)
+  const goneTree = {
+    runId: row.root_record_id,
+    treePath,
+    repoRoot,
+    project: effective.repo,
+    branch: effective.branch,
+    baseCommit: effective.base_commit,
+    conversationIds,
+    sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
+  }
+  const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
+  if (gone.kind === 'result') return gone.result
+  const archiveGone = gone.kind === 'archive'
+  const treeMissing = treeAbsent || archiveGone
   const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent,
+    treeAbsent: treeMissing,
     treePath,
     repoRoot,
     conversationIds,
@@ -723,7 +710,8 @@ function attemptCloseOutRun(
               runId: row.root_record_id,
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
-              treeAbsent,
+              // A gone-pointer tree cannot be proved reconstructible; it is archived below.
+              treeAbsent: treeMissing,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -735,8 +723,11 @@ function attemptCloseOutRun(
             const ownerHold = coordinatorLeaseHold(row.root_record_id, treePath, process.pid)
             if (ownerHold) return ownerHold
             terminateCloseOutProcesses(Boolean(options.dryRun), row.record_id)
-            const hold = orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
-              treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
+            const hold = orderedCloseOutHold(
+              orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
+                treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
+              ),
+              () => archiveGoneTree(goneTree, archiveGone),
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -776,7 +767,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              treeAbsent || readerArchiveMovedTree(scratch.archive),
+              treeMissing || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {
@@ -804,38 +795,16 @@ function attemptCloseOutRun(
                 }
               }
             }
-            if (retainedRef) {
-              // branch-ref-guard: non-local refs/orch/
-              const unpinned = Bun.spawnSync(
-                ['git', 'update-ref', '-d', retainedRef, branchSnapshot!],
-                {
-                  cwd: repoRoot,
-                  env: targetGitEnvironment(repoRoot),
-                  stdout: 'pipe',
-                  stderr: 'pipe',
-                },
-              )
-              if (unpinned.exitCode !== 0)
-                return {
-                  runId: row.root_record_id,
-                  worktree: treePath,
-                  outcome: 'failed' as const,
-                  detail:
-                    `retained branch ${retainedBranch} was verified, but ${retainedRef} could not be removed: ` +
-                    (unpinned.stderr.toString().trim() ||
-                      `git update-ref exited ${unpinned.exitCode}`),
-                }
-              writeTransaction(() => {
-                settleClaims(db(), {
-                  rootRunId: row.root_record_id,
-                  kind: 'retained_ref',
-                  state: 'released',
-                  settledAt: nowIso(),
-                  ...closeOutSettlement(`deleted ${retainedRef}`, options.intent),
-                  allocationKey: retainedRef,
-                })
-              })
-            }
+            const unpinFailure = unpinRetainedRef({
+              retainedRef,
+              branchSnapshot,
+              retainedBranch,
+              repoRoot,
+              runId: row.root_record_id,
+              treePath,
+              settlement: (detail) => closeOutSettlement(detail, options.intent),
+            })
+            if (unpinFailure) return unpinFailure
             if (!result.removed)
               return failedResourceRemovalResult({
                 runId: row.root_record_id,

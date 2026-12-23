@@ -308,30 +308,53 @@ export function archiveStrayWorktreeDirectory(input: {
 }): { ok: true; destination: string } | { ok: false; error: string } {
   if (input.directory.decision !== 'archive')
     return { ok: false, error: `decision is ${input.directory.decision}, not archive` }
-  const root = realpathSync(input.directory.root)
-  const source = realpathSync(input.directory.path)
-  if (!isWithin(source, root) || lstatSync(input.directory.root).isSymbolicLink())
-    return {
-      ok: false,
-      error: `${input.directory.path} is not below a non-symlinked worktrees root`,
-    }
-  if (lstatSync(input.directory.path).isSymbolicLink() || existsSync(join(source, '.git')))
-    return {
-      ok: false,
-      error: `${input.directory.path} is no longer an ordinary non-git directory`,
-    }
+  return archiveDirectoryByPath({
+    project: input.directory.project,
+    root: input.directory.root,
+    path: input.directory.path,
+    name: input.directory.name,
+    runsDirectory: input.runsDirectory,
+    now: input.now,
+  })
+}
+
+/**
+ * Move one directory below a worktrees root into the archive, whatever decided it may go. A
+ * failure names the archive directory and says whether the archive refused the directory or a
+ * write failed.
+ */
+export function archiveDirectoryByPath(input: {
+  project: string
+  root: string
+  path: string
+  name: string
+  runsDirectory?: string
+  now?: Date
+}):
+  | { ok: true; destination: string }
+  | { ok: false; error: string; archivePath: string; reason: 'refused' | 'write-failed' } {
   const archiveRoot = resolve(readerCloneArchiveDirectory(input.runsDirectory))
-  const destination = resolve(
-    archiveRoot,
-    input.directory.project,
-    `${input.directory.name}-${formatReaderCloneArchiveStamp(input.now ?? new Date())}`,
-  )
-  if (!isWithin(destination, archiveRoot))
-    return {
-      ok: false,
-      error: `archive destination ${destination} is not strictly inside ${archiveRoot}`,
-    }
+  const archivePath = join(archiveRoot, input.project)
+  const failed = (error: string, reason: 'refused' | 'write-failed' = 'refused') => ({
+    ok: false as const,
+    error,
+    archivePath,
+    reason,
+  })
   try {
+    const root = realpathSync(input.root)
+    const source = realpathSync(input.path)
+    if (!isWithin(source, root) || lstatSync(input.root).isSymbolicLink())
+      return failed(`${input.path} is not below a non-symlinked worktrees root`)
+    if (lstatSync(input.path).isSymbolicLink() || existsSync(join(source, '.git')))
+      return failed(`${input.path} is no longer an ordinary non-git directory`)
+    const destination = resolve(
+      archiveRoot,
+      input.project,
+      `${input.name}-${formatReaderCloneArchiveStamp(input.now ?? new Date())}`,
+    )
+    if (!isWithin(destination, archiveRoot))
+      return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
     mkdirSync(join(destination, '..'), { recursive: true })
     writeFileSync(join(destination, '..', STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
     try {
@@ -345,6 +368,6 @@ export function archiveStrayWorktreeDirectory(input: {
     utimesSync(destination, archivedAt, archivedAt)
     return { ok: true, destination }
   } catch (error) {
-    return { ok: false, error: String((error as Error).message ?? error) }
+    return failed(String((error as Error).message ?? error), 'write-failed')
   }
 }

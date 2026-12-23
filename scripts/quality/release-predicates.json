@@ -1,0 +1,221 @@
+{
+  "pending": [
+    "adopted-tree-close-out",
+    "change-tree-teardown-recheck",
+    "claimed-worktree-refusal",
+    "close-out-conversation-liveness",
+    "close-out-keep-tree-naming",
+    "close-out-landed-naming-fact",
+    "close-out-ownership-result",
+    "close-out-process-inventory",
+    "close-out-terminal-hold",
+    "close-out-vendor-process-group",
+    "close-out-worktree-lease",
+    "discard-attached-tree",
+    "discard-unknown-ownership",
+    "hook-tree-absent-claimed",
+    "hook-tree-hold",
+    "hook-tree-non-architect-owners",
+    "hook-tree-unowned",
+    "keep-tree-hold",
+    "landing-tree-creation-postcondition",
+    "landing-tree-existing-checkout-live",
+    "landing-tree-existing-checkout-synthetic-owner",
+    "landing-tree-existing-checkout-terminal-owner",
+    "landing-tree-hold-clean-kept",
+    "landing-tree-hold-unique-work",
+    "landing-tree-no-project-checkout",
+    "landing-tree-no-recoverable-tip",
+    "landing-tree-opening-refusal",
+    "landing-tree-release-decision",
+    "may-release-fenced",
+    "may-release-live-claim",
+    "may-release-other-machine",
+    "may-release-unique-work",
+    "may-release-unknown-owner",
+    "may-release-wanted",
+    "pr-merge-cleanup-retry",
+    "read-only-removal-refusal",
+    "reclaim-dirty-tree",
+    "reclaim-protected-branch",
+    "reclaim-prove-worktree",
+    "reclaim-shared-worktree",
+    "reclaim-unreachable-branch",
+    "removal-working-directory",
+    "remove-branch-retention",
+    "remove-branch-safety",
+    "remove-worktree-change-owned",
+    "ship-cleanup-branch-not-landed",
+    "ship-cleanup-branch-prune-retry",
+    "ship-cleanup-caller-owned-kept",
+    "ship-cleanup-close-out-error-retry",
+    "ship-cleanup-close-out-kept-retry",
+    "ship-cleanup-landing-time-missing",
+    "ship-cleanup-landing-tree-failed-retry",
+    "ship-cleanup-landing-tree-held-remove",
+    "ship-cleanup-leftover-retry",
+    "ship-cleanup-measurement-retry",
+    "ship-cleanup-no-project",
+    "ship-cleanup-run-scope",
+    "ship-cleanup-run-storage-retry",
+    "ship-cleanup-verdict",
+    "sweep-absent-claim",
+    "sweep-candidate",
+    "sweep-conversation-project-ownership",
+    "sweep-named-orphan-hold",
+    "sweep-orphan-after-removal",
+    "sweep-orphan-candidate",
+    "sweep-orphan-under-lock",
+    "sweep-project-held-worktrees",
+    "sweep-recorded-run-close-out",
+    "sweep-recorded-run-pointer",
+    "sweep-recorded-run-pre-inventory",
+    "sweep-unattended-reclaim",
+    "tree-create-cursor-ambiguity",
+    "tree-create-cwd-in-project",
+    "tree-ownership",
+    "tree-process-cwd-decision",
+    "tree-process-cwd-processes-retry",
+    "tree-process-cwd-processes-sweep",
+    "tree-process-cwd-scan-error-retry",
+    "tree-process-cwd-scan-error-sweep",
+    "worktree-dirty",
+    "worktree-registered-or-borrowed"
+  ],
+  "noSingleRemedy": [
+    "adopted-tree-close-out",
+    "close-out-keep-tree-naming",
+    "close-out-ownership-result",
+    "close-out-process-inventory",
+    "close-out-terminal-hold",
+    "close-out-vendor-process-group",
+    "close-out-worktree-lease",
+    "discard-unknown-ownership",
+    "hook-tree-absent-claimed",
+    "hook-tree-multiple-claims",
+    "hook-tree-unowned",
+    "keep-tree-hold",
+    "landing-tree-creation-postcondition",
+    "may-release-live-claim",
+    "reclaim-dirty-tree",
+    "reclaim-prove-worktree",
+    "removal-working-directory",
+    "remove-branch-retention",
+    "remove-branch-safety",
+    "ship-cleanup-run-scope",
+    "ship-cleanup-verdict",
+    "sweep-absent-claim",
+    "sweep-candidate",
+    "sweep-conversation-project-ownership",
+    "sweep-named-orphan-hold",
+    "sweep-orphan-after-removal",
+    "sweep-orphan-under-lock",
+    "sweep-project-held-worktrees",
+    "sweep-recorded-run-pointer",
+    "sweep-unattended-reclaim",
+    "tree-create-cursor-ambiguity",
+    "tree-ownership",
+    "tree-process-cwd-decision",
+    "worktree-dirty",
+    "worktree-registered-or-borrowed"
+  ],
+  "remedyEdges": [
+    {
+      "entry": "reclaim-shared-worktree",
+      "from": "machine reclaim",
+      "to": "run close-out"
+    },
+    {
+      "entry": "sweep-recorded-run-close-out",
+      "from": "machine sweep",
+      "to": "run discard"
+    },
+    {
+      "entry": "pr-merge-cleanup-retry",
+      "from": "pr merge",
+      "to": "tree ship-cleanup"
+    },
+    {
+      "entry": "tree-process-cwd-scan-error-sweep",
+      "from": "run close-out",
+      "to": "machine sweep"
+    },
+    {
+      "entry": "tree-process-cwd-processes-sweep",
+      "from": "run close-out",
+      "to": "machine sweep"
+    },
+    {
+      "entry": "landing-tree-hold-clean-kept",
+      "from": "run close-out",
+      "to": "tree open"
+    },
+    {
+      "entry": "hook-tree-hold",
+      "from": "run close-out",
+      "to": "tree remove"
+    },
+    {
+      "entry": "discard-attached-tree",
+      "from": "run discard",
+      "to": "run close-out"
+    },
+    {
+      "entry": "landing-tree-existing-checkout-terminal-owner",
+      "from": "tree open",
+      "to": "run close-out"
+    },
+    {
+      "entry": "landing-tree-existing-checkout-live",
+      "from": "tree open",
+      "to": "tree remove"
+    },
+    {
+      "entry": "landing-tree-existing-checkout-synthetic-owner",
+      "from": "tree open",
+      "to": "tree remove"
+    },
+    {
+      "entry": "hook-tree-non-architect-owners",
+      "from": "tree remove",
+      "to": "run close-out"
+    },
+    {
+      "entry": "ship-cleanup-caller-owned-kept",
+      "from": "tree ship-cleanup",
+      "to": "machine sweep"
+    },
+    {
+      "entry": "ship-cleanup-branch-not-landed",
+      "from": "tree ship-cleanup",
+      "to": "pr merge"
+    },
+    {
+      "entry": "ship-cleanup-landing-tree-held-remove",
+      "from": "tree ship-cleanup",
+      "to": "tree remove"
+    }
+  ],
+  "cycles": [
+    {
+      "verbs": ["machine sweep", "run discard", "run close-out"],
+      "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
+    },
+    {
+      "verbs": ["pr merge", "tree ship-cleanup"],
+      "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
+    },
+    {
+      "verbs": ["run close-out", "tree open"],
+      "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
+    },
+    {
+      "verbs": ["run close-out", "tree open", "tree remove"],
+      "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
+    },
+    {
+      "verbs": ["run close-out", "tree remove"],
+      "reason": "state-blind graph: the register cannot tell which holder state applies; the runtime answers are state-aware (slices 2 and 4)"
+    }
+  ]
+}

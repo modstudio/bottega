@@ -82,6 +82,14 @@ export function heldTreeText(
   return `${decision.reason}${extra}; ${decision.remedy}`
 }
 
+/** The one wording of a tree a decision keeps: the tree, why, and the action that clears it. */
+export function heldDecisionText(
+  path: string,
+  decision: Extract<MayReleaseDecision, { kind: 'keep' | 'stop' }>,
+): string {
+  return `${path} is held: ${decision.reason}; to clear: ${decision.remedy}`
+}
+
 export type TreeNamingClearState = 'named' | 'cleared' | 'not-cleared' | 'dry-run'
 
 function cursorClaimText(
