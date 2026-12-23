@@ -7,8 +7,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { personalRecordSpace } from '../project-space.ts'
-import { cachedProjectSpace } from '../project-space-cache.ts'
+import { cachedProjectSpace, personalRecordSpace } from '../project-space-cache.ts'
 import { recordCacheAddressOwner } from '../record/record-cache-ownership.ts'
 import { docWriteProjectName } from './doc-write-allowed.ts'
 

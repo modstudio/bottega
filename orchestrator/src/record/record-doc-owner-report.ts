@@ -2,8 +2,13 @@
 /** Pure report of project-less docs per hosted space and of local docs whose owner differs. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type RecordWriteSpaceFacts, recordWriteSpace } from '../../../shared/record-write-space.ts'
+import { RECORD_PERSONAL_SPACE_REMEDY } from '../../../shared/record-remedies.ts'
+import {
+  projectWriteSpace,
+  type RecordWriteSpaceFacts,
+} from '../../../shared/record-write-space.ts'
 import { docWriteProjectName } from '../doc/doc-write-allowed.ts'
+import { recordCacheAddressOwner } from './record-cache-ownership.ts'
 
 export type DocOwnerAddress = {
   scope: string
@@ -40,16 +45,31 @@ function isProjectLess(address: DocOwnerAddress): boolean {
   return docWriteProjectName(address.scope, address.subject) === null
 }
 
-/** The owner a doc has under the write rule: its project's declared space, else the personal space. */
+/**
+ * The owner a doc has: the cache's own decision, fed the projects the register declares. A
+ * registered project resolves through its declared space; any other doc belongs to the personal
+ * space. The remedy names why an owner could not be told.
+ */
 function docOwnerSpace(
   address: DocOwnerAddress,
   facts: RecordWriteSpaceFacts,
 ): { spaceId: string } | { refused: string; remedy: string } {
   const project = docWriteProjectName(address.scope, address.subject)
-  return recordWriteSpace(
-    project ? { kind: 'project', name: project } : { kind: 'personal' },
-    facts,
-  )
+  const registered = project !== null && project in facts.declaredSpaces
+  const projectSpaces = new Map<string, string | null>()
+  let remedy = RECORD_PERSONAL_SPACE_REMEDY
+  if (registered) {
+    const decision = projectWriteSpace(project, facts)
+    projectSpaces.set(project, 'spaceId' in decision ? decision.spaceId : null)
+    if ('refused' in decision) remedy = decision.remedy
+  }
+  const spaceId = recordCacheAddressOwner({
+    scope: address.scope,
+    subject: address.subject,
+    personalSpaceId: facts.personalSpaceId,
+    projectSpaces,
+  })
+  return spaceId ? { spaceId } : { refused: 'owner-undetermined', remedy }
 }
 
 export function buildDocOwnerReport(input: {

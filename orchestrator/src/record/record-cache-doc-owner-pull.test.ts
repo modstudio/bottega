@@ -8,7 +8,7 @@ import {
 import { memorySpaceAgentClient } from '../../test/fixtures/record-api-space-agents.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
-import { personalRecordSpace } from '../project-space.ts'
+import { personalRecordSpace } from '../project-space-cache.ts'
 import type { RecordApiClient } from './record-api-client.ts'
 import { unusedContextItemClientMethods } from './record-api-context-items.fixture.ts'
 import type { RecordIdentity } from './record-auth.ts'

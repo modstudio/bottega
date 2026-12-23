@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 
 const PROJECT_SPACES = 'record_project_spaces'
+const PERSONAL_SPACE = 'record_personal_space'
 
 function read(local: Database): string | undefined {
   return local
@@ -41,4 +42,20 @@ export function cachedProjectSpaces(local: Database): Record<string, string | nu
 export function cachedProjectSpace(local: Database, project: string | null): string | null {
   if (!project) return null
   return cachedProjectSpaces(local)[project] ?? null
+}
+
+/** Remembers the personal space so readers with no identity can tell which space owns a project-less doc. */
+export function rememberPersonalRecordSpace(local: Database, spaceId: string): void {
+  local
+    .query(
+      'INSERT INTO schema_meta (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+    )
+    .run(PERSONAL_SPACE, spaceId)
+}
+
+export function personalRecordSpace(local: Database): string | null {
+  const value = local
+    .query<{ value: string }, [string]>('SELECT value FROM schema_meta WHERE key=?')
+    .get(PERSONAL_SPACE)?.value
+  return value ?? null
 }

@@ -12,7 +12,7 @@ import {
 import { gatherDocOwnerReport } from './record-doc-owner-report-gather.ts'
 
 const facts = {
-  declaredSpaces: { alpha: 'proj' },
+  declaredSpaces: { alpha: 'proj', beta: null },
   personalSpaceId: 'personal',
   memberships: [
     { spaceId: 'personal', slug: 'me', permission: 'write' },
@@ -34,6 +34,7 @@ describe('doc owner report decision', () => {
         { ...alphaCanon, spaceId: 'proj' },
         { ...alphaCanon, slug: 'other', spaceId: 'personal' },
         { scope: 'canon', subject: 'ghost', owner: null, slug: 'x', spaceId: 'proj' },
+        { scope: 'canon', subject: 'beta', owner: null, slug: 'y', spaceId: 'proj' },
       ],
       facts,
     })
@@ -43,8 +44,13 @@ describe('doc owner report decision', () => {
     expect(report.localChanges).toEqual([
       { address: { ...settings }, stored: 'proj', owner: 'personal' },
       { address: { ...alphaCanon, slug: 'other' }, stored: 'personal', owner: 'proj' },
+      {
+        address: { scope: 'canon', subject: 'ghost', owner: null, slug: 'x' },
+        stored: 'proj',
+        owner: 'personal',
+      },
     ])
-    expect(report.localUndetermined.map((row) => row.address.subject)).toEqual(['ghost'])
+    expect(report.localUndetermined.map((row) => row.address.subject)).toEqual(['beta'])
     expect(docOwnerReportExitCode(report)).toBe(0)
     expect(renderDocOwnerReport(report)).toContain('settings/-/machine (owner u1)')
   })
