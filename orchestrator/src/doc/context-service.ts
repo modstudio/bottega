@@ -5,6 +5,7 @@ import {
   type ContextHolderKind,
   type ContextItemKind,
   splitContextHolder,
+  survivesTaskClear,
 } from '../../../shared/context-item-vocabulary.ts'
 import { withholdSecretShapedDetail } from '../../../shared/secret-shaped.ts'
 import { db, sessionId, writableDb } from '../database/db.ts'
@@ -18,6 +19,7 @@ import {
   getContextItem,
   listContextHolders,
   listContextItems,
+  removeLocalContextHolder,
   removeLocalContextItem,
   setLocalContextItem,
 } from './context-item-store.ts'
@@ -228,13 +230,12 @@ export async function clearTaskHolderForLifecycle(input: {
       holder,
       owner: { kind: 'task', projectName: input.project },
     })
-  ).filter((item) => item.kind !== 'ruling')
+  ).filter((item) => !survivesTaskClear(item))
   if (input.dryRun) return { holder, removed: items.length, alreadyAbsent: 0 }
   writableDb()
   const result = await applyRecordWriteAuthority({
     local: () => ({
-      removed: items.filter((item) => removeLocalContextItem(holder, item.id, item.revision))
-        .length,
+      removed: removeLocalContextHolder(holder, survivesTaskClear),
       alreadyAbsent: 0,
     }),
     hosted: async () => {

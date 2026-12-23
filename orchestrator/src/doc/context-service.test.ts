@@ -15,6 +15,7 @@ import { contextCursorWarning } from './context-cursor-warning-decision.ts'
 import { listContextItems } from './context-item-store.ts'
 import {
   clearTaskContext,
+  clearTaskHolderForLifecycle,
   cursorAncestorTasks,
   dropContextItem,
   dropSessionContextItemsForLifecycle,
@@ -358,6 +359,25 @@ test('whole-holder clear removes every context item except rulings', async () =>
     expect.objectContaining({ removed: 2, alreadyAbsent: 0 }),
   )
   expect((await getContext({ task: task.key })).items.map((item) => item.id)).toEqual(['ruling'])
+})
+
+test('a clear removes an item revised after it was listed', async () => {
+  installContextFacts()
+  for (const id of ['first', 'second'])
+    await setContextItem({ task: task.key, id, kind: 'fact', source: 'test', body: `The ${id}.` })
+
+  // The local listing has run by the time the call returns its promise; the delete has not.
+  const clearing = clearTaskHolderForLifecycle({
+    holderId: task.record_id,
+    project: task.project,
+    dryRun: false,
+  })
+  db()
+    .query("UPDATE context_item SET updated_at='2026-11-13T19:41:54.000Z' WHERE slug='second'")
+    .run()
+
+  expect(await clearing).toEqual(expect.objectContaining({ removed: 2, alreadyAbsent: 0 }))
+  expect((await getContext({ task: task.key })).items).toEqual([])
 })
 
 test('cursor context accepts its owning session and refuses a foreign session', async () => {

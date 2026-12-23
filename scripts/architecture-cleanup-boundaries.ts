@@ -680,6 +680,7 @@ export const cleanupBoundarySpecs = [
     name: 'cleanup-sweep-hub-tasks-boundary',
     file: 'orchestrator/src/cleanup/cleanup-sweep-hub-tasks.ts',
     allowed: [
+      '../../../shared/context-item-vocabulary.ts',
       '../doc/context-item-store.ts',
       '../doc/context-service.ts',
       '../project/projects.ts',
@@ -694,7 +695,7 @@ export const cleanupBoundarySpecs = [
   {
     name: 'task-context-reap-decision-boundary',
     file: 'orchestrator/src/cleanup/task-context-reap-decision.ts',
-    allowed: [],
+    allowed: ['../../../shared/tracker-status-category.ts'],
     typeOnlyAllowed: ['../workflow/workflow-task-reference.ts'],
     reason: 'Keep done-task context reaping as a pure decision over supplied facts.',
   },

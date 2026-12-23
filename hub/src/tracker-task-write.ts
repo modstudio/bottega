@@ -1,6 +1,6 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { TRACKER_PROTOCOLS } from '../../shared/tracker-actions.ts'
-import type { StatusCategory } from '../../shared/tracker-status-category.ts'
+import { isFinishedTaskStatus, type StatusCategory } from '../../shared/tracker-status-category.ts'
 import {
   resolveTrackerWriteState,
   type TrackerTask,
@@ -78,7 +78,7 @@ async function clearFinishedContext(
   task: TaskRow,
   dependencies: TrackerWriteDependencies,
 ): Promise<void> {
-  if (task.status_category !== 'done' && task.status_category !== 'dropped') return
+  if (!isFinishedTaskStatus(task.status_category)) return
   try {
     await (dependencies.clearContext ?? clearTaskContext)(task.key)
   } catch (error) {

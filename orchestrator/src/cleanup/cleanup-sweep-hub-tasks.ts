@@ -1,6 +1,7 @@
 // concern: cleanup sweep task state
 /** Shares one hub read between run-link repair and done-task context cleanup. */
 
+import { survivesTaskClear } from '../../../shared/context-item-vocabulary.ts'
 import { listContextHolders } from '../doc/context-item-store.ts'
 import { clearTaskHolderForLifecycle } from '../doc/context-service.ts'
 import { projects } from '../project/projects.ts'
@@ -82,7 +83,7 @@ export async function sweepHubTasks(
     (await listContextHolders('task')).map((holder) => ({
       holderId: holder.holderId,
       // A clear keeps rulings, so they are not work for it.
-      itemCount: holder.items.filter((item) => item.kind !== 'ruling').length,
+      itemCount: holder.items.filter((item) => !survivesTaskClear(item)).length,
     })),
     tasks,
   )

@@ -16,6 +16,7 @@ export const contextHealthModules: ContextHealthModule[] = [
   module('orchestrator/src/context-health/context-health.ts', [
     '../../../shared/brand.ts',
     '../../../shared/context-item-vocabulary.ts',
+    '../../../shared/tracker-status-category.ts',
     '../doc/context-cursor-warning-decision.ts',
     '../doc/doc-context-write.ts',
     '../doc/doc-lint.ts',
