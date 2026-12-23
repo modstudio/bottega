@@ -18,10 +18,9 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { formatReaderCloneArchiveStamp } from '../close/reader-scratch-release.ts'
 import { gitResult } from '../git/git-environment.ts'
-import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import {
   readerCloneArchiveDirectory,
   STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER,
@@ -231,7 +230,7 @@ export function inventoryStrayWorktreeDirectories(input: {
             project: input.project,
             root,
             path: root,
-            name: recipeTreeName(root),
+            name: basename(root),
             nowMs,
             reason: 'worktrees root is symlinked',
           }),
@@ -247,7 +246,7 @@ export function inventoryStrayWorktreeDirectories(input: {
           project: input.project,
           root,
           path: root,
-          name: recipeTreeName(root),
+          name: basename(root),
           nowMs,
           reason: `worktrees root is unreadable: ${String((error as Error).message ?? error)}`,
         }),

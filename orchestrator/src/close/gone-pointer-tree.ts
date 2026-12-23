@@ -2,12 +2,11 @@
 /** Decides a run tree that is no longer a git checkout, and archives it only when told to. */
 
 import { existsSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
 import { gitOk } from '../git/git-environment.ts'
 import { runTreeHolderDecision } from '../lifecycle/may-release.ts'
 import type { RunTreeHolderFact } from '../lifecycle/run-tree-holder.ts'
-import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import { observeGoneTreeWork } from '../worktree/gone-tree-work.ts'
 import {
   markerTreeOwnership,
@@ -116,7 +115,7 @@ export function archiveGoneTree(tree: GonePointerTree, planned: boolean): HeldTr
     project: tree.project ?? 'unregistered',
     root: dirname(tree.treePath),
     path: tree.treePath,
-    name: recipeTreeName(tree.treePath),
+    name: basename(tree.treePath),
   })
   if (archived.ok) return null
   const decision = runTreeHolderDecision([
