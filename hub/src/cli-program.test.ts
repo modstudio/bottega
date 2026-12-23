@@ -9,6 +9,8 @@ import { commentTask, createTask, showTask } from './task.ts'
 import { UNATTRIBUTED } from './task-attribution.ts'
 import { createTaskDocument, getTaskDocument } from './task-document.ts'
 
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 let parentCaller: string | undefined
 
 beforeEach(() => {
@@ -105,8 +107,13 @@ test('Commander binds scalar, repeatable, and presence options without losing ta
   const hostedUrl = process.env.BOTTEGA_HOSTED_URL
   delete process.env.BOTTEGA_HOSTED_URL
   try {
-    const parent = await createTask({ project: 'workshop', title: 'Parent' })
-    const child = await createTask({ project: 'workshop', title: 'Child', parent: parent.key })
+    const parent = await createTask({ body: SHAPED, project: 'workshop', title: 'Parent' })
+    const child = await createTask({
+      body: SHAPED,
+      project: 'workshop',
+      title: 'Child',
+      parent: parent.key,
+    })
     expect(await run(createHubProgram(), ['task', 'set', child.key, '--no-parent'])).toBe(0)
     expect((await showTask(child.key)).task.parent_key).toBeNull()
     const document = await createTaskDocument(
@@ -152,7 +159,7 @@ test('local comment edit and delete do not require --expect', async () => {
   const hostedUrl = process.env.BOTTEGA_HOSTED_URL
   delete process.env.BOTTEGA_HOSTED_URL
   try {
-    const task = await createTask({ project: 'workshop', title: 'Local comments' })
+    const task = await createTask({ body: SHAPED, project: 'workshop', title: 'Local comments' })
     const edited = await commentTask(task.key, {}, 'before edit', UNATTRIBUTED)
     const deleted = await commentTask(task.key, {}, 'before delete', UNATTRIBUTED)
 
@@ -177,7 +184,7 @@ test('a malformed --expect refuses with the task show remedy', async () => {
     stderr.push(String(message)),
   )
   try {
-    const task = await createTask({ project: 'workshop', title: 'Revision edge' })
+    const task = await createTask({ body: SHAPED, project: 'workshop', title: 'Revision edge' })
     expect(
       await run(createHubProgram(), [
         'task',

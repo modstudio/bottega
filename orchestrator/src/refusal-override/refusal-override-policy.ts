@@ -23,6 +23,8 @@ const NON_HOOK_PASSABLE_CODES = [
   'session.heartbeat-unarmed',
   'workflow.floor-unmet',
   'task.possible-duplicate',
+  'task.title-shape',
+  'task.description-shape',
   'agent.capacity-loss',
   'doc.word-limit',
   'doc.form-missing',

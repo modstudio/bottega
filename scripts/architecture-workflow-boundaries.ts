@@ -48,6 +48,7 @@ const taskReadPortImporters = [
   'orchestrator/src/epic/epic.ts',
   'orchestrator/src/issue/issue-dispatch.ts',
   'orchestrator/src/issue/issue-dispatch.test.ts',
+  'orchestrator/src/issue/issue-report-document.ts',
   'orchestrator/src/issue/issue.ts',
   'orchestrator/src/mcp/mcp.ts',
   'orchestrator/src/spare/spare-runner.ts',

@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { HOSTED_COMMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { maskHostedTableWrite } from '../../shared/hosted-secret-mask.ts'
+import { formatNoteLabel } from '../../shared/note-label.ts'
 import { bindJsonb } from '../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { MISSING_PROJECT_ID_REMEDY } from '../../shared/record-project-identity.ts'
@@ -21,6 +22,7 @@ import { nextNoteNumber } from './note-number.ts'
 import {
   type NotePromotionAnchor,
   notePromotionBody,
+  notePromotionDescription,
   requiredPromotionTitle,
 } from './note-promotion-body.ts'
 
@@ -241,7 +243,12 @@ export async function promoteHostedNote(
           project: note.project,
           projectId: noteProjectId,
           title: requiredPromotionTitle(input.title),
-          body,
+          body: notePromotionDescription(
+            formatNoteLabel(note.project, note.number),
+            note.text,
+            note.sightings,
+            anchors,
+          ),
         })
       },
       input.task !== undefined && !projectHasRemoteTracker(promotionProject?.tracker),

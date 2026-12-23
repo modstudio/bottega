@@ -30,6 +30,7 @@ import {
   MAX_ISSUES_PER_PASS,
 } from './issue-queue.ts'
 import { filedIssueQueueFailureAction } from './issue-queue-failure.ts'
+import { withFiledReport } from './issue-report-document.ts'
 
 type HeldIssueTree = { runId: string; path: string; why: string }
 
@@ -87,8 +88,22 @@ async function hub(args: string[]): Promise<string> {
 
 async function task(
   key: string,
-): Promise<{ task: FiledIssueTaskRow; comments?: { body?: unknown }[] }> {
-  return await taskReader().show(key, { project: PLATFORM_SLUG })
+): Promise<{ task: FiledIssueTaskRow; comments?: { body?: unknown }[]; report: string | null }> {
+  return await withFiledReport(
+    await taskReader().show(key, { project: PLATFORM_SLUG }),
+    PLATFORM_SLUG,
+  )
+}
+
+/** Candidate rows with their report documents; a settled task is never a candidate, so none is read. */
+async function withRowReports(rows: FiledIssueTaskRow[]): Promise<FiledIssueTaskRow[]> {
+  return Promise.all(
+    rows.map(async (row) =>
+      ['open', 'active', 'review'].includes(row.status_category ?? '')
+        ? { ...row, report: (await withFiledReport({ task: row }, PLATFORM_SLUG)).report }
+        : row,
+    ),
+  )
 }
 
 /** Explicit retries may reclaim handed-back issues; the queue never does. */
@@ -217,13 +232,15 @@ export async function dispatchFiledIssues(key?: string): Promise<boolean> {
   }
   const rows = await readProjectTaskList(PLATFORM_SLUG)
   const candidates = eligibleFiledIssueTasks(
-    rows.map((row) => ({
-      key: row.key,
-      title: row.title ?? null,
-      body: row.body ?? null,
-      status_category: row.status_category ?? null,
-      opened_at: row.opened_at ?? null,
-    })),
+    await withRowReports(
+      rows.map((row) => ({
+        key: row.key,
+        title: row.title ?? null,
+        body: row.body ?? null,
+        status_category: row.status_category ?? null,
+        opened_at: row.opened_at ?? null,
+      })),
+    ),
     liveLease,
   )
   const dispatched = new Set<string>()
@@ -291,7 +308,7 @@ export async function filedIssueQueueState(
   reader: ProjectTaskListReader = readProjectTaskList,
 ): Promise<FiledIssueQueueState> {
   const rows = await readLiveProjectTasks(reader, PLATFORM_SLUG)
-  const filedRows: FiledIssueTaskRow[] = [
+  const listedRows: FiledIssueTaskRow[] = [
     ...new Map(rows.map((task) => [`${task.project}\0${task.key}`, task])).values(),
   ].map((task) => ({
     key: task.key,
@@ -300,9 +317,11 @@ export async function filedIssueQueueState(
     status_category: task.status_category ?? null,
     opened_at: task.opened_at ?? null,
   }))
+  const filedRows = await withRowReports(listedRows)
   const waiting = filedRows.flatMap((task) => {
     try {
-      return task.status_category === 'review' && parseFiledIssue({ task }).kind === 'defect'
+      return task.status_category === 'review' &&
+        parseFiledIssue({ task, report: task.report }).kind === 'defect'
         ? [{ key: task.key, title: task.title }]
         : []
     } catch {

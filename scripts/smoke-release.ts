@@ -195,7 +195,8 @@ su -s /bin/sh smoke -c '
   printf "%s\\n" "$confinement_output" | grep -F "filesystem-probe  cross-project CLI  ran" | grep -F "${PLATFORM_SLUG} task show <probe task>=ran"
   ${installedBinary} workflow import --cwd /tmp/probe-repository --reason "DEV-2421 release smoke workflow"
   ${installedBinary} workflow promote-tree --cwd /tmp/probe-repository --reason "DEV-2421 release smoke workflow"
-  smoke_task=$(${installedBinary} task new --project release-smoke --title "Verify installed release")
+  printf "## Objective\\n\\nVerify the installed release.\\n\\n## Acceptance criteria\\n\\n- [ ] The smoke passes.\\n" > /tmp/smoke-task.md
+  smoke_task=$(${installedBinary} task new --project release-smoke --title "Verify installed release" --body-file /tmp/smoke-task.md)
   compose_output=$(${installedBinary} workflow compose verify-release --project release-smoke --arg key="$smoke_task" 2>&1)
   printf "%s\\n" "$compose_output"
   cursor=$(printf "%s\\n" "$compose_output" | sed -n "s/.*Cursor \\([0-9][0-9]*\\) was opened for workflow verify-release .*/\\1/p")

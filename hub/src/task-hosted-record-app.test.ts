@@ -29,6 +29,9 @@ import { hostedGetTask } from './task-client.ts'
 import { taskBodyVersion } from './task-detail.ts'
 import { createTaskDocument, getLocalTaskDocument, updateTaskDocument } from './task-document.ts'
 
+const shaped = (text: string) => `## Objective\n\n${text}\n\n## Acceptance criteria\n\n- [ ] Done.`
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 const spaceId = '01990000-0000-7000-8000-000000002520'
 const userId = '01990000-0000-7000-8000-000000002521'
 const projectId = projectRecordIdFor('gamma')
@@ -112,7 +115,7 @@ afterAll(async () => {
 
 test('create and edit from one client store are visible in the other without pull', async () => {
   const created = await recordCreate(
-    { project: 'gamma', title: 'Created from client A' },
+    { body: SHAPED, project: 'gamma', title: 'Created from client A' },
     {
       hosted: {
         baseUrl: 'https://hub.example.test',
@@ -154,11 +157,11 @@ test('create and edit from one client store are visible in the other without pul
 
 async function createSharedSpaceTasks() {
   const gamma = await recordCreate(
-    { project: 'gamma', title: 'Shared-space gamma task' },
+    { body: SHAPED, project: 'gamma', title: 'Shared-space gamma task' },
     { hosted: hosted(), skipDuplicateCheck: true },
   )
   const eta = await recordCreate(
-    { project: 'eta', title: 'Shared-space eta task' },
+    { body: SHAPED, project: 'eta', title: 'Shared-space eta task' },
     { hosted: hosted(), skipDuplicateCheck: true },
   )
   return { gamma, eta }
@@ -186,7 +189,7 @@ const hosted = () => ({ baseUrl: 'https://hub.example.test', token: 'test', fetc
 
 test('comment authors may edit and delete while other record users are refused', async () => {
   const task = await recordCreate(
-    { project: 'gamma', title: 'Comment authorship' },
+    { body: SHAPED, project: 'gamma', title: 'Comment authorship' },
     { hosted: hosted() },
   )
   const author = { actorUserId: userId, actorName: 'Record author', agent: 'codex', runId: '42' }
@@ -231,7 +234,7 @@ test('hosted task body writes preserve tracker capability refusals', async () =>
     SET ROLE record_actor;
   `)
   await expect(
-    setTaskBody('GAM-998', { project: 'gamma' }, 'refused', taskBodyVersion(null), {
+    setTaskBody('GAM-998', { project: 'gamma' }, shaped('refused'), taskBodyVersion(null), {
       hosted: hosted(),
     }),
   ).rejects.toThrow('hub cannot establish what its tracker accepts')
@@ -247,7 +250,10 @@ test('hosted writes use the project-declared record space', async () => {
     return recordFetch(input, init)
   }
   const options = { hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch } }
-  const task = await recordCreate({ project: 'gamma', title: 'Declared destination' }, options)
+  const task = await recordCreate(
+    { body: SHAPED, project: 'gamma', title: 'Declared destination' },
+    options,
+  )
   await commentTask(
     task.key,
     { project: 'gamma' },
@@ -264,14 +270,14 @@ test('hosted writes use the project-declared record space', async () => {
 
 test('a stale hosted body replacement names the current revision and preserves the body', async () => {
   const task = await recordCreate(
-    { project: 'gamma', title: 'Revision guard', body: 'Before' },
+    { project: 'gamma', title: 'Revision guard', body: shaped('Before') },
     { hosted: hosted() },
   )
   const initialRevision = task.revision!
   const accepted = await setTaskBody(
     task.key,
     { project: 'gamma' },
-    'Accepted',
+    shaped('Accepted'),
     String(initialRevision),
     { hosted: hosted() },
   )
@@ -280,7 +286,7 @@ test('a stale hosted body replacement names the current revision and preserves t
   const refused = await setTaskBody(
     task.key,
     { project: 'gamma' },
-    'Stale',
+    shaped('Stale'),
     String(initialRevision),
     { hosted: hosted() },
   ).catch((error: unknown) => error)
@@ -295,7 +301,7 @@ test('a stale hosted body replacement names the current revision and preserves t
     [task.record_id],
   )
   await database.exec('SET ROLE record_actor;')
-  expect(stored.rows).toEqual([{ body: 'Accepted', revision: accepted.revision }])
+  expect(stored.rows).toEqual([{ body: shaped('Accepted'), revision: accepted.revision }])
 })
 
 test('hosted document updates use the declared space and refuse a stale version', async () => {
@@ -312,7 +318,7 @@ test('hosted document updates use the declared space and refuse a stale version'
     hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch },
   }
   const task = await recordCreate(
-    { project: 'gamma', title: 'Document destination' },
+    { body: SHAPED, project: 'gamma', title: 'Document destination' },
     { ...options, skipDuplicateCheck: true },
   )
   const document = await createTaskDocument(
@@ -356,7 +362,7 @@ test('hosted role writes refuse another holder before posting a document or chan
     hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch },
   }
   const task = await recordCreate(
-    { project: 'gamma', title: 'One hosted role holder' },
+    { body: SHAPED, project: 'gamma', title: 'One hosted role holder' },
     { ...options, skipDuplicateCheck: true },
   )
   const holder = await createTaskDocument(
@@ -406,7 +412,7 @@ test('hosted document create demotes a role holder left stale by a hosted clear'
     hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch: recordFetch },
   }
   const task = await recordCreate(
-    { project: 'gamma', title: 'Stale local role holder' },
+    { body: SHAPED, project: 'gamma', title: 'Stale local role holder' },
     { ...options, skipDuplicateCheck: true },
   )
   const first = await createTaskDocument(
@@ -443,11 +449,11 @@ test('a hosted list scoped to an undeclared-space project refuses', async () => 
 
 test('a hosted parent update normalizes the key and remains listable by parent', async () => {
   const parent = await recordCreate(
-    { project: 'gamma', title: 'Normalize parent fixture' },
+    { body: SHAPED, project: 'gamma', title: 'Normalize parent fixture' },
     { hosted: hosted(), skipDuplicateCheck: true },
   )
   const child = await recordCreate(
-    { project: 'gamma', title: 'Normalize child fixture' },
+    { body: SHAPED, project: 'gamma', title: 'Normalize child fixture' },
     { hosted: hosted(), skipDuplicateCheck: true },
   )
 
@@ -473,7 +479,7 @@ test('a hosted parent update normalizes the key and remains listable by parent',
 
 test('a rejected hosted task status change leaves no status event', async () => {
   const task = await recordCreate(
-    { project: 'gamma', title: 'Deleted before status change' },
+    { body: SHAPED, project: 'gamma', title: 'Deleted before status change' },
     { hosted: hosted() },
   )
   let deleted = false
@@ -509,7 +515,7 @@ test('a rejected hosted task status change leaves no status event', async () => 
 
 test('work.task composes the hosted task, comments, documents, and project', async () => {
   const task = await recordCreate(
-    { project: 'gamma', title: 'Inspectable hosted task', body: 'Task body' },
+    { project: 'gamma', title: 'Inspectable hosted task', body: shaped('Task body') },
     { hosted: hosted() },
   )
   const comment = await commentTask(

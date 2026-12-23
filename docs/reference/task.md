@@ -25,6 +25,7 @@ tasks and task documents
 - [bottega task push](#bottega-task-push)
 - [bottega task recent](#bottega-task-recent)
 - [bottega task set](#bottega-task-set)
+- [bottega task shape](#bottega-task-shape)
 - [bottega task show](#bottega-task-show)
 - [bottega task tracker-new](#bottega-task-tracker-new)
 
@@ -50,6 +51,7 @@ tasks and task documents
 - [bottega task push](./task.md#bottega-task-push)
 - [bottega task recent](./task.md#bottega-task-recent)
 - [bottega task set](./task.md#bottega-task-set)
+- [bottega task shape](./task.md#bottega-task-shape)
 - [bottega task show](./task.md#bottega-task-show)
 - [bottega task tracker-new](./task.md#bottega-task-tracker-new)
 
@@ -360,6 +362,21 @@ change task fields; external trackers support status when adapted
 - `--abandon <reason>`: record why unlanded work may be abandoned
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+
+### Related
+
+- [bottega task](./task.md#bottega-task)
+
+## bottega task shape
+
+**Synopsis:** `bottega task shape [--project <X>] [--json]`
+
+count the tasks whose title or description breaks the task shape, by status
+
+### Options
+
+- `--project <X>`: limit the count to this project
+- `--json`: write the counts as JSON
 
 ### Related
 

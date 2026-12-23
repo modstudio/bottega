@@ -1,4 +1,6 @@
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
+import { FILED_ISSUE_REPORT_TITLE, hasFiledReportDocument } from './issue-report-document.ts'
 
 export type FiledIssue = {
   key: string
@@ -41,6 +43,16 @@ function section(body: string, heading: string, next: string[], boundary: number
   return parsedBody.slice(from, ends.length ? Math.min(...ends) : undefined).trim()
 }
 
+/** The text a filed issue is read from: its report document when marked, else its description. */
+function filedReportText(shown: unknown, key: string, body: string): string {
+  if (!hasFiledReportDocument(body)) return body
+  const report = (shown as { report?: unknown }).report
+  if (typeof report === 'string') return report
+  throw new Error(
+    `${key} has no filed issue report document; attach it with: ${PLATFORM_SLUG} task doc new ${key} --title "${FILED_ISSUE_REPORT_TITLE}" --body-file <path>`,
+  )
+}
+
 function filedIssueTask(shown: unknown): { key: string; body: string; title: string } {
   const task =
     shown &&
@@ -61,7 +73,7 @@ function filedIssueTask(shown: unknown): { key: string; body: string; title: str
   }
   return {
     key: task.key as string,
-    body: task.body as string,
+    body: filedReportText(shown, task.key as string, task.body as string),
     title: 'title' in task && typeof task.title === 'string' ? task.title : '',
   }
 }

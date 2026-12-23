@@ -38,6 +38,7 @@ import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
 import { machineAttribution } from './task-machine-attribution.ts'
 import { printShownTask, printShownTaskDocument, printTaskRow } from './task-print.ts'
+import { formatTaskShapeReport, measureTaskShape } from './task-shape-report.ts'
 import { createAdvertisedTrackerTaskKey } from './tracker-new.ts'
 import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
 import {
@@ -307,6 +308,20 @@ function registerTaskCreationCommands(task: Command): void {
     })
 }
 
+function registerTaskShapeCommand(task: Command): void {
+  task
+    .command('shape')
+    .description('count the tasks whose title or description breaks the task shape, by status')
+    .option('--project <X>', 'limit the count to this project')
+    .option('--json', 'write the counts as JSON')
+    .action(async (_options, command) => {
+      open()
+      const options = taskOptions(command)
+      const report = measureTaskShape(await listTasks({ project: options.project }))
+      console.log(options.json ? JSON.stringify(report) : formatTaskShapeReport(report))
+    })
+}
+
 function registerTaskQueryCommands(task: Command): void {
   task
     .command('list')
@@ -327,6 +342,7 @@ function registerTaskQueryCommands(task: Command): void {
       else if (!rows.length) console.log('no tasks')
       else rows.forEach(printTaskRow)
     })
+  registerTaskShapeCommand(task)
   task
     .command('show <key>')
     .description('show a task with its documents and comments')

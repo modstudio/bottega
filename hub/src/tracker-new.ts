@@ -12,6 +12,7 @@ import {
   trackerWriteCategory,
 } from '../../shared/trackers.ts'
 import { projectHasRemoteTracker } from './hosted-write-mode.ts'
+import { assertTaskShape, newTaskShapeCommand } from './task-shape-check.ts'
 
 export type TaskCreationDestination = 'tracker' | 'hosted'
 
@@ -52,6 +53,7 @@ export async function createAdvertisedTrackerTaskKey(
   project: TrackerProject,
   task: CreateTrackerTask,
 ): Promise<string> {
+  assertTaskShape({ title: task.title, body: task.body }, newTaskShapeCommand(project.name))
   const result = await createAdvertisedTrackerTask(client, project, task)
   const protocol = project.settings.tracker?.protocol
   const key = protocol ? trackerCreatedTaskKey(protocol as TrackerProtocol, result) : null

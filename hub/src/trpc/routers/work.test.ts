@@ -68,6 +68,8 @@ test('task reads disable edits when machine identity resolution throws', async (
   expect(result.comments[0]).toMatchObject({ canEdit: false, canDelete: false })
 })
 
+const shaped = (text: string) => `## Objective\n\n${text}\n\n## Acceptance criteria\n\n- [ ] Done.`
+
 test('setBody maps the service stale-body error to CONFLICT and leaves the body unchanged', async () => {
   const recordId = Bun.randomUUIDv7()
   const stamp = new Date().toISOString()
@@ -88,18 +90,18 @@ test('setBody maps the service stale-body error to CONFLICT and leaves the body 
   await caller.setBody({
     key: 'DEV-1',
     scope: { recordId },
-    body: 'saved',
+    body: shaped('saved'),
     expectedVersion: taskBodyVersion('current'),
   })
   await expect(
     caller.setBody({
       key: 'DEV-1',
       scope: { recordId },
-      body: 'stale',
+      body: shaped('stale'),
       expectedVersion: taskBodyVersion('current'),
     }),
   ).rejects.toMatchObject({ code: 'CONFLICT' })
   expect(
     db().query<{ body: string }, [string]>('SELECT body FROM task WHERE record_id=?').get(recordId),
-  ).toEqual({ body: 'saved' })
+  ).toEqual({ body: shaped('saved') })
 })

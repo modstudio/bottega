@@ -23,7 +23,7 @@ export const TASK_WRITE_BASELINE = {
     count: 4,
     reason: 'task write, later slice',
   },
-  'orchestrator/src/issue/issue.ts': { count: 4, reason: 'task write, later slice' },
+  'orchestrator/src/issue/issue.ts': { count: 3, reason: 'task write, later slice' },
   'orchestrator/src/mcp/mcp.ts': { count: 1, reason: 'task write, later slice' },
 } as const
 

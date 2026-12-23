@@ -29,6 +29,9 @@ import { taskBodyVersion } from './task-detail.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { hostedTaskWriteOptions } from './task-write-destination.ts'
 
+const shaped = (text: string) => `## Objective\n\n${text}\n\n## Acceptance criteria\n\n- [ ] Done.`
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 beforeAll(resetFixtureStore)
 
 const hosted = {
@@ -217,7 +220,10 @@ describe('hosted-authoritative existing-row edits', () => {
 
   test('new still needs hosting and local-authoritative edits queue nothing', async () => {
     await expect(
-      createTask({ project: 'gamma', title: 'Cannot create offline' }, { hosted: unreachable }),
+      createTask(
+        { body: SHAPED, project: 'gamma', title: 'Cannot create offline' },
+        { hosted: unreachable },
+      ),
     ).rejects.toThrow('hosted hub unavailable')
     const id = seed('BET-70', 'beta')
     await setTask('BET-70', { recordId: id }, { title: 'Local only' }, UNATTRIBUTED, {
@@ -289,7 +295,7 @@ describe('local task tracker', () => {
   test('a hub-protocol project still mints through hub', async () => {
     let write: Record<string, unknown> | null = null
     const task = await createTask(
-      { project: 'workshop', title: `Hub-owned ${crypto.randomUUID()}` },
+      { body: SHAPED, project: 'workshop', title: `Hub-owned ${crypto.randomUUID()}` },
       {
         hosted: {
           ...hosted,
@@ -311,37 +317,44 @@ describe('local task tracker', () => {
 
   test('issues above the highest existing number for the project prefix', async () => {
     seed('BET-700', 'beta')
-    expect((await createTask({ project: 'beta', title: 'Next beta task' }, { hosted })).key).toBe(
-      'BET-701',
-    )
+    expect(
+      (await createTask({ body: SHAPED, project: 'beta', title: 'Next beta task' }, { hosted }))
+        .key,
+    ).toBe('BET-701')
   })
 
   test('an mcp-sourced key participates in issuance and cannot collide', async () => {
     seed('DEL-900', 'delta', 'mcp')
-    const task = await createTask({ project: 'delta', title: 'After tracker task' }, { hosted })
+    const task = await createTask(
+      { body: SHAPED, project: 'delta', title: 'After tracker task' },
+      { hosted },
+    )
     expect(task.key).toBe('DEL-901')
     expect((await showTask('DEL-900')).task.source).toBe('mcp')
   })
 
   test('refuses issuance when the registered project has no prefix', async () => {
     expect(
-      createTask({ project: 'nested', title: 'Cannot number this' }, { hosted }),
+      createTask({ body: SHAPED, project: 'nested', title: 'Cannot number this' }, { hosted }),
     ).rejects.toThrow(`${PLATFORM_SLUG} project set nested --settings '{"keyPrefixes":["ABC"]}'`)
   })
 
   test('refuses an unusable title at the shared creation boundary', async () => {
-    expect(createTask({ project: 'workshop', title: '' }, { hosted })).rejects.toThrow(
-      'task title is required',
-    )
-    expect(createTask({ project: 'workshop', title: ' \n ' }, { hosted })).rejects.toThrow(
-      'task title is required',
-    )
+    expect(
+      createTask({ body: SHAPED, project: 'workshop', title: '' }, { hosted }),
+    ).rejects.toThrow('task title is required')
+    expect(
+      createTask({ body: SHAPED, project: 'workshop', title: ' \n ' }, { hosted }),
+    ).rejects.toThrow('task title is required')
   })
 
   test('stores a parent and exposes the child through the same task row', async () => {
-    const parent = await createTask({ project: 'workshop', title: 'Parent' }, { hosted })
+    const parent = await createTask(
+      { body: SHAPED, project: 'workshop', title: 'Parent' },
+      { hosted },
+    )
     const child = await createTask(
-      { project: 'workshop', title: 'Child', parent: parent.key },
+      { body: SHAPED, project: 'workshop', title: 'Child', parent: parent.key },
       { hosted },
     )
     expect(child.parent_key).toBe(parent.key)
@@ -352,7 +365,7 @@ describe('local task tracker', () => {
 
   test('a local task survives the tracker ingest write path', async () => {
     const local = await createTask(
-      { project: 'gamma', title: 'Keep this local', body: 'Local body' },
+      { project: 'gamma', title: 'Keep this local', body: shaped('Local body') },
       { hosted },
     )
     writeTransaction((conn) =>
@@ -378,7 +391,7 @@ describe('local task tracker', () => {
     expect(after.source).toBe('local')
     expect(after.title).toBe('Keep this local')
     expect(after.status_category).toBe('open')
-    expect(after.body).toBe('Local body')
+    expect(after.body).toBe(shaped('Local body'))
     expect(after.assignee).toBe('Local Owner')
   })
 
@@ -486,20 +499,20 @@ describe('local task tracker', () => {
     test('writes only the matching version', async () => {
       resetFixtureStore()
       const id = seed(`BODY-${crypto.randomUUID()}`, 'epsilon')
-      await setTaskBody('ignored', { recordId: id }, 'first', taskBodyVersion(null))
-      const firstVersion = taskBodyVersion('first')
-      await setTaskBody('ignored', { recordId: id }, 'second', firstVersion)
-      await expect(setTaskBody('ignored', { recordId: id }, 'stale', firstVersion)).rejects.toThrow(
-        'body changed since version',
-      )
-      expect((await showTask('ignored', { recordId: id })).task.body).toBe('second')
+      await setTaskBody('ignored', { recordId: id }, shaped('first'), taskBodyVersion(null))
+      const firstVersion = taskBodyVersion(shaped('first'))
+      await setTaskBody('ignored', { recordId: id }, shaped('second'), firstVersion)
+      await expect(
+        setTaskBody('ignored', { recordId: id }, shaped('stale'), firstVersion),
+      ).rejects.toThrow('body changed since version')
+      expect((await showTask('ignored', { recordId: id })).task.body).toBe(shaped('second'))
     })
 
     const expectCapabilityRefusal = async () => {
       resetFixtureStore()
       const external = seed(`EXT-${crypto.randomUUID()}`, 'alpha', 'mcp')
       await expect(
-        setTaskBody('ignored', { recordId: external }, 'no', taskBodyVersion(null)),
+        setTaskBody('ignored', { recordId: external }, shaped('no'), taskBodyVersion(null)),
       ).rejects.toThrow('No adapter has proven a task description write')
     }
 
@@ -609,10 +622,16 @@ describe('local-authoritative task writes', () => {
     })
 
     test('refuses by default, naming the match and the entry form', async () => {
-      const first = await createTask({ project: 'beta', title: 'Rotate the signing keys' })
-      const error = await createTask({ project: 'beta', title: 'Rotate the signing keys' }).catch(
-        (caught) => caught,
-      )
+      const first = await createTask({
+        body: SHAPED,
+        project: 'beta',
+        title: 'Rotate the signing keys',
+      })
+      const error = await createTask({
+        body: SHAPED,
+        project: 'beta',
+        title: 'Rotate the signing keys',
+      }).catch((caught) => caught)
       expect(error).toBeInstanceOf(DuplicateTaskError)
       expect((error as DuplicateTaskError).candidates.map(({ key }) => key)).toContain(first.key)
       const text = renderRefusal(duplicateTaskRefusal((error as DuplicateTaskError).candidates))
@@ -625,8 +644,12 @@ describe('local-authoritative task writes', () => {
 
     test('creates the task when the port passes the refusal for that title', async () => {
       passing(true)
-      await createTask({ project: 'beta', title: 'Rotate the signing keys' })
-      const again = await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      await createTask({ body: SHAPED, project: 'beta', title: 'Rotate the signing keys' })
+      const again = await createTask({
+        body: SHAPED,
+        project: 'beta',
+        title: 'Rotate the signing keys',
+      })
       expect(again.key).toMatch(/^BET-/)
       expect(asked).toEqual([
         {
@@ -637,25 +660,25 @@ describe('local-authoritative task writes', () => {
     })
 
     test('refuses when the port declines the pass', async () => {
-      await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      await createTask({ body: SHAPED, project: 'beta', title: 'Rotate the signing keys' })
       passing(false)
       await expect(
-        createTask({ project: 'beta', title: 'Rotate the signing keys' }),
+        createTask({ body: SHAPED, project: 'beta', title: 'Rotate the signing keys' }),
       ).rejects.toBeInstanceOf(DuplicateTaskError)
     })
   })
 
   test('local lookup returns a deduplicated requested task with its ancestor chain', async () => {
     const root = await createTask(
-      { project: 'beta', title: 'Lookup root' },
+      { body: SHAPED, project: 'beta', title: 'Lookup root' },
       { skipDuplicateCheck: true },
     )
     const parent = await createTask(
-      { project: 'beta', title: 'Lookup parent', parent: root.key },
+      { body: SHAPED, project: 'beta', title: 'Lookup parent', parent: root.key },
       { skipDuplicateCheck: true },
     )
     const leaf = await createTask(
-      { project: 'beta', title: 'Lookup leaf', parent: parent.key },
+      { body: SHAPED, project: 'beta', title: 'Lookup leaf', parent: parent.key },
       { skipDuplicateCheck: true },
     )
 
@@ -671,6 +694,7 @@ describe('local-authoritative task writes', () => {
 
   test('mints the next key, then update close and comment write hub.db', async () => {
     const created = await createTask({
+      body: SHAPED,
       project: 'beta',
       title: `Local-authoritative write ${crypto.randomUUID()}`,
     })
@@ -693,7 +717,11 @@ describe('local-authoritative task writes', () => {
   })
 
   test('set refuses a done transition with an unlanded branch without mutating', async () => {
-    const created = await createTask({ project: 'beta', title: 'Unlanded set transition' })
+    const created = await createTask({
+      body: SHAPED,
+      project: 'beta',
+      title: 'Unlanded set transition',
+    })
     await expect(
       setTask(created.key, {}, { status: 'done' }, UNATTRIBUTED, {
         classify: async (_project, key) =>
@@ -711,7 +739,11 @@ describe('local-authoritative task writes', () => {
   })
 
   test('set allows a done transition when every branch is landed or deleted', async () => {
-    const created = await createTask({ project: 'beta', title: 'Landed set transition' })
+    const created = await createTask({
+      body: SHAPED,
+      project: 'beta',
+      title: 'Landed set transition',
+    })
     const closed = await setTask(created.key, {}, { status: 'done' }, UNATTRIBUTED, {
       classify: async (_project, key) => ({
         ...branchClassification(key),
@@ -738,7 +770,11 @@ describe('local-authoritative task writes', () => {
   })
 
   test('a failed abandon comment leaves the task open', async () => {
-    const created = await createTask({ project: 'beta', title: 'Failed abandon comment' })
+    const created = await createTask({
+      body: SHAPED,
+      project: 'beta',
+      title: 'Failed abandon comment',
+    })
     await expect(
       setTask(created.key, {}, { status: 'done' }, UNATTRIBUTED, {
         abandonReason: 'work deliberately abandoned',
@@ -760,15 +796,19 @@ describe('local-authoritative task writes', () => {
   })
 
   test('a remote-tracker project refuses local writes when hosting is absent', async () => {
-    await expect(createTask({ project: 'alpha', title: 'Must not mint locally' })).rejects.toThrow(
-      "project 'alpha' owns task creation in its tracker",
-    )
+    await expect(
+      createTask({ body: SHAPED, project: 'alpha', title: 'Must not mint locally' }),
+    ).rejects.toThrow("project 'alpha' owns task creation in its tracker")
   })
 
   test('a hosted-bound install with BOTTEGA_HOSTED_URL unset refuses hub-protocol writes', async () => {
     writeTransaction((conn) => persistInstallBinding(conn, 'space-a'))
     await expect(
-      createTask({ project: 'workshop', title: 'Must not mint locally on a bound install' }),
+      createTask({
+        body: SHAPED,
+        project: 'workshop',
+        title: 'Must not mint locally on a bound install',
+      }),
     ).rejects.toThrow("project 'workshop' belongs to a hosted space")
   })
 
@@ -798,7 +838,7 @@ describe('local-authoritative task writes', () => {
 
   test('a never-bound project with no key prefix is refused locally', async () => {
     await expect(
-      createTask({ project: 'nested', title: 'Cannot number this locally' }),
+      createTask({ body: SHAPED, project: 'nested', title: 'Cannot number this locally' }),
     ).rejects.toThrow(`${PLATFORM_SLUG} project set nested --settings '{"keyPrefixes":["ABC"]}'`)
   })
 })

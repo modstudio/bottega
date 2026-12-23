@@ -15,7 +15,7 @@ test('task key admission proceeds when the tracker finds the task', async () => 
 test('task key admission refuses a task the tracker did not find', async () => {
   expect(await check({ state: 'not-found' })).toEqual({
     action: 'refuse',
-    message: `task DEV-1028 does not exist in project fixture; create it with ${PLATFORM_SLUG} task new --project fixture, or correct --key`,
+    message: `task DEV-1028 does not exist in project fixture; create it with ${PLATFORM_SLUG} task new --project fixture --title "<point>" --body-file <path>, or correct --key`,
   })
 })
 

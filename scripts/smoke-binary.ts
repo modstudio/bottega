@@ -213,7 +213,16 @@ try {
   }
   await smoke(
     binary,
-    ['task', 'new', '--project', 'tasks', '--title', 'smoke'],
+    [
+      'task',
+      'new',
+      '--project',
+      'tasks',
+      '--title',
+      'smoke',
+      '--body',
+      '## Objective\n\nSmoke.\n\n## Acceptance criteria\n\n- [ ] Listed.',
+    ],
     stateHome,
     'TASK-1',
   )

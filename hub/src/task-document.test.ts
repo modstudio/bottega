@@ -12,6 +12,8 @@ import {
   updateTaskDocument,
 } from './task-document.ts'
 
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 declareFixtureProjectSpace('workshop', 'workshop')
 
 const seed = (key: string, project: string) => {
@@ -121,6 +123,7 @@ describe('task documents', () => {
 
   test('creates, updates with versioning, and deletes a local document', async () => {
     const task = await createTask({
+      body: SHAPED,
       project: 'beta',
       title: 'Document service lifecycle',
     })
@@ -149,6 +152,7 @@ describe('task documents', () => {
 
   test('never reuses document numbers after deletion', async () => {
     const task = await createTask({
+      body: SHAPED,
       project: 'beta',
       title: 'Stable document numbers',
     })
@@ -180,7 +184,7 @@ describe('task documents', () => {
   })
 
   test('local role writes refuse another holder without changing either row', async () => {
-    const task = await createTask({ project: 'beta', title: 'One role holder' })
+    const task = await createTask({ body: SHAPED, project: 'beta', title: 'One role holder' })
     const holder = await createTaskDocument(
       { task: task.key, title: 'Current handoff', role: 'handoff' },
       {},
