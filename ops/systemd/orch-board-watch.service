@@ -6,7 +6,7 @@ Type=simple
 ExecStart="__BOTTEGA_BIN__" board watch
 Restart=always
 RestartSec=30
-Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"
+Environment="PATH=__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 Environment="HOME=__HOME__"
 Environment="__STATE_HOME_ENV__=__STATE_HOME__"
 WorkingDirectory=%h

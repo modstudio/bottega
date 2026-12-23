@@ -23,6 +23,29 @@ function sharedTaskReader(reader: ProjectTaskListReader): ProjectTaskListReader 
   }
 }
 
+/**
+ * A sweep that stops early has not reached its finished-task context clear, so run that clear
+ * before passing the failure on. A sweep that finishes has already run it.
+ */
+export async function clearTaskContextIfSweepStops(
+  sweep: () => Promise<void>,
+  clear: () => Promise<unknown>,
+  report: (message: string) => void,
+): Promise<void> {
+  try {
+    await sweep()
+  } catch (error) {
+    try {
+      await clear()
+    } catch (clearError) {
+      report(
+        `task context unavailable: ${clearError instanceof Error ? clearError.message : String(clearError)}`,
+      )
+    }
+    throw error
+  }
+}
+
 export async function sweepHubTasks(
   dryRun: boolean,
   hubTaskReader: ProjectTaskListReader,
@@ -58,7 +81,8 @@ export async function sweepHubTasks(
   const decision = decideTaskContextReap(
     (await listContextHolders('task')).map((holder) => ({
       holderId: holder.holderId,
-      itemCount: holder.items.length,
+      // The sweep keeps rulings, so they are not work for it.
+      itemCount: holder.items.filter((item) => item.kind !== 'ruling').length,
     })),
     tasks,
   )
@@ -72,6 +96,7 @@ export async function sweepHubTasks(
         holderId: holder.holderId,
         project: holder.project,
         dryRun,
+        keepRulings: true,
       })
       cleared++
       removed += result.removed
@@ -85,8 +110,8 @@ export async function sweepHubTasks(
   }
   presentation.log(
     dryRun
-      ? `task context: would clear ${cleared} done tasks, would remove ${removed} items, already absent ${alreadyAbsent}, kept ${decision.keptOpen} open, unresolved ${decision.unresolved.length}`
-      : `task context: cleared ${cleared} done tasks, removed ${removed} items, already absent ${alreadyAbsent}, kept ${decision.keptOpen} open, unresolved ${decision.unresolved.length}`,
+      ? `task context: would clear ${cleared} finished tasks, would remove ${removed} items, already absent ${alreadyAbsent}, kept ${decision.keptOpen} open, unresolved ${decision.unresolved.length}`
+      : `task context: cleared ${cleared} finished tasks, removed ${removed} items, already absent ${alreadyAbsent}, kept ${decision.keptOpen} open, unresolved ${decision.unresolved.length}`,
   )
   return failed || runLinks.kind === 'error'
 }

@@ -204,6 +204,7 @@ export async function clearTaskContext(input: { task: string }) {
     holderId: task.record_id,
     project: task.project,
     dryRun: false,
+    keepRulings: false,
   })
   return {
     holder,
@@ -218,17 +219,26 @@ export async function clearTaskHolderForLifecycle(input: {
   holderId: string
   project: string
   dryRun: boolean
+  /** An automatic clear keeps the user's rulings; an explicit clear removes them too. */
+  keepRulings: boolean
 }) {
   assertWorkerDocStoreWriteAllowed('clearTaskHolderForLifecycle')
   const holder = taskContextHolder(input.holderId)
-  const items = await listContextItems({
-    holder,
-    owner: { kind: 'task', projectName: input.project },
-  })
+  const items = (
+    await listContextItems({
+      holder,
+      owner: { kind: 'task', projectName: input.project },
+    })
+  ).filter((item) => !(input.keepRulings && item.kind === 'ruling'))
   if (input.dryRun) return { holder, removed: items.length, alreadyAbsent: 0 }
   writableDb()
   const result = await applyRecordWriteAuthority({
-    local: () => ({ removed: removeLocalContextHolder(holder), alreadyAbsent: 0 }),
+    local: () => ({
+      removed: input.keepRulings
+        ? items.filter((item) => removeLocalContextItem(holder, item.id, item.revision)).length
+        : removeLocalContextHolder(holder),
+      alreadyAbsent: 0,
+    }),
     hosted: async () => {
       const client = await hostedContextItemClient(
         holder,

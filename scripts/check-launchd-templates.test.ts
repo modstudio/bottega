@@ -14,6 +14,7 @@ import {
   launchdFieldTypeViolations,
   launchdPreflight,
   missingInstallRules,
+  servicePathOrderViolations,
   systemdTemplateMappingErrors,
   templatePlaceholders,
 } from './check-launchd-templates.ts'
@@ -25,6 +26,35 @@ describe('templatePlaceholders', () => {
     expect(
       templatePlaceholders('<integer>__B__</integer><key>__A__</key><integer>__B__</integer>'),
     ).toEqual(['__B__', '__A__'])
+  })
+})
+
+describe('servicePathOrderViolations', () => {
+  const unit = (path: string) => `[Service]\nEnvironment="PATH=${path}"\n`
+  const plist = (path: string) => `<key>PATH</key>\n<string>${path}</string>`
+
+  test('accepts the user bin first for systemd and after package managers for launchd', () => {
+    expect(servicePathOrderViolations('a.service', unit('__HOME__/.local/bin:/usr/bin'))).toEqual(
+      [],
+    )
+    expect(
+      servicePathOrderViolations(
+        'a.plist.template',
+        plist('/opt/homebrew/bin:/usr/local/bin:__HOME__/.local/bin:/usr/bin'),
+      ),
+    ).toEqual([])
+  })
+
+  test('refuses a system directory ahead of the user bin, or no user bin', () => {
+    for (const path of [
+      '/usr/bin:__HOME__/.local/bin',
+      '/usr/local/bin:__HOME__/.local/bin',
+      '/usr/bin',
+    ])
+      expect(servicePathOrderViolations('a.service', unit(path))).toHaveLength(1)
+    expect(
+      servicePathOrderViolations('a.plist.template', plist('/usr/bin:__HOME__/.local/bin')),
+    ).toHaveLength(1)
   })
 })
 

@@ -534,7 +534,7 @@ function registerContextTools(server: McpServer): void {
   server.registerTool(
     'clear_context',
     {
-      description: 'Remove every context item from one task holder.',
+      description: 'Remove every context item from one task holder, rulings included.',
       inputSchema: z.object({ task: z.string() }),
     },
     async (input) => text(await clearTaskContext(input)),

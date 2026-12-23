@@ -175,6 +175,18 @@ function compactionBriefs(briefs: ContextHealthFacts['briefs']) {
   })
 }
 
+/** A ruling outlives its task by design, so on a finished one it is neither residue nor unreached. */
+function withoutKeptRulings(items: ContextHealthItem[]): ContextHealthItem[] {
+  return items.filter(
+    (item) =>
+      item.kind !== 'ruling' || (item.taskStatus !== 'done' && item.taskStatus !== 'dropped'),
+  )
+}
+
+function doneResidue(items: ContextHealthItem[]): ContextHealthItem[] {
+  return withoutKeptRulings(items).filter((item) => item.taskStatus === 'done')
+}
+
 function s1ProjectCounts(items: ContextHealthFinding[]) {
   return [...Map.groupBy(items, (item) => item.project!)].map(([project, projectItems]) => ({
     project,
@@ -201,7 +213,7 @@ export function contextHealth(facts: ContextHealthFacts): ContextHealthReport {
   const withFinding = (items: ContextHealthItem[]) => items.map((item) => finding(item, now))
   const openCursors = reachedContextCursors(facts.cursorStages, facts.liveRunCursorIds)
   const s1 = withFinding(
-    facts.items.filter(
+    withoutKeptRulings(facts.items).filter(
       (item) =>
         item.taskKey &&
         item.project &&
@@ -212,7 +224,7 @@ export function contextHealth(facts: ContextHealthFacts): ContextHealthReport {
         }) !== null,
     ),
   )
-  const s2 = withFinding(facts.items.filter((item) => item.taskStatus === 'done'))
+  const s2 = withFinding(doneResidue(facts.items))
   const s3 = withFinding(
     facts.items.filter((item) => item.body.length > CONTEXT_ITEM_MAX_CHARS[item.kind]),
   )

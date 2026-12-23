@@ -6,7 +6,7 @@ Type=simple
 ExecStart="__FLYCTL__" proxy __RECORD_TUNNEL_LOCAL_PORT__:__RECORD_TUNNEL_REMOTE_PORT__ -a __RECORD_TUNNEL_APP__
 Restart=always
 RestartSec=30
-Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"
+Environment="PATH=__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 Environment="HOME=__HOME__"
 WorkingDirectory=%h
 

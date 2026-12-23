@@ -29,8 +29,10 @@ export function decideTaskContextReap(
     const task = tasksById.get(holder.holderId)
     if (!task) {
       decision.unresolved.push(holder)
-    } else if (task.status_category === 'done') {
-      decision.clear.push({ ...holder, key: task.key, project: task.project })
+    } else if (task.status_category === 'done' || task.status_category === 'dropped') {
+      // A finished holder with nothing left to clear holds only what the sweep keeps.
+      if (holder.itemCount > 0)
+        decision.clear.push({ ...holder, key: task.key, project: task.project })
     } else {
       decision.keptOpen++
     }

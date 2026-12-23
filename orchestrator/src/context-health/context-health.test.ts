@@ -34,6 +34,15 @@ const facts = (overrides: Partial<ContextHealthFacts> = {}): ContextHealthFacts 
 })
 
 describe('context health signals', () => {
+  test('a ruling on a finished task is neither done residue nor unreached', () => {
+    for (const taskStatus of ['done', 'dropped'] as const) {
+      const { s1, s2 } = contextHealth(
+        facts({ items: [baseItem({ kind: 'ruling', taskStatus })] }),
+      ).signals
+      expect([...s1, ...s2]).toEqual([])
+    }
+  })
+
   test('S1 counts task context not carried by a cursor and clears when carried', () => {
     const item = baseItem({
       holder: 'task:t1',
