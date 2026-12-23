@@ -14,9 +14,9 @@ const SPACE_B = '22222222-2222-4222-8222-222222222222'
 
 function insertDoc(database: Database, id: string, slug: string, spaceId: string | null): void {
   database
-    .query(`INSERT INTO doc(record_id,scope,subject,slug,title,body,delivery,created_at,updated_at,audiences,space_id)
-      VALUES (?,'global',NULL,?,'T','Body '||?,'demand','a','b','["technical"]',?)`)
-    .run(id, slug, slug, spaceId)
+    .query(`INSERT INTO doc(record_id,scope,subject,slug,title,body,delivery,created_at,updated_at,audiences,space_id,summary,checked_against_commit,source_files,position,featured)
+      VALUES (?,'global',NULL,?,'T','Body '||?,'demand','a','b','["technical"]',?,'sum-'||?,'sha-'||?,'["f-'||?||'"]',7,1)`)
+    .run(id, slug, slug, spaceId, slug, slug, slug)
 }
 
 test('doc rebuild keeps every row, revision and related-subject link, and scopes the address to a space', () => {
@@ -49,27 +49,26 @@ test('doc rebuild keeps every row, revision and related-subject link, and scopes
     const revisions = rows.map((row, index) => {
       const id = newRecordId()
       database
-        .query(`INSERT INTO doc_revision(record_id,number,doc_record_id,scope,subject,slug,op,title,body,delivery,author,reason,at,audiences)
-          VALUES (?,?,?,'global',NULL,?,'create','T','b','demand','tester','seed','a','["technical"]')`)
-        .run(id, index + 1, row.id, row.slug)
+        .query(`INSERT INTO doc_revision(record_id,number,doc_record_id,scope,subject,slug,op,title,body,delivery,author,reason,at,audiences,summary,checked_against_commit,source_files,related_subject_ids,position,featured)
+          VALUES (?,?,?,'global',NULL,?,'create','T','b','demand','tester','seed','a','["technical"]','rsum-'||?,'rsha-'||?,'["rf-'||?||'"]','["rel-'||?||'"]',5,1)`)
+        .run(id, index + 1, row.id, row.slug, row.slug, row.slug, row.slug, row.slug)
       return id
     })
     const related = newRecordId()
     database
       .query('INSERT INTO doc_related_subject(record_id,doc_record_id,subject_id) VALUES (?,?,?)')
       .run(related, rows[1]!.id, subject)
-    const hash = () =>
-      database
-        .query<{ h: string }, []>(
-          `SELECT group_concat(record_id||'|'||slug||'|'||body||'|'||COALESCE(space_id,'')||'|'||COALESCE(parent_record_id,'')||'|'||position, ';') h
-           FROM (SELECT * FROM doc ORDER BY record_id)`,
-        )
-        .get()!.h
-    const before = hash()
+    const everyRow = () =>
+      JSON.stringify(
+        ['doc', 'doc_revision', 'doc_related_subject'].map((table) =>
+          database.query(`SELECT * FROM ${table} ORDER BY record_id`).all(),
+        ),
+      )
+    const before = everyRow()
 
     expect(applyMigrations(database)).toContain(BOUNDARY)
 
-    expect(hash()).toBe(before)
+    expect(everyRow()).toBe(before)
     const count = (table: string) =>
       database.query<{ n: number }, []>(`SELECT COUNT(*) n FROM ${table}`).get()!.n
     expect([count('doc'), count('doc_revision'), count('doc_related_subject')]).toEqual([4, 3, 1])
