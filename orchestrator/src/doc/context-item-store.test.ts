@@ -199,3 +199,25 @@ test('one unreadable space fails the listing and names it', async () => {
     'project catalogue-space-b: record API 503',
   )
 })
+
+test('a project declaring no record space is left out instead of failing the listing', async () => {
+  hostedSpaces({ 'space-a': 'task:a' })
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'catalogue-undeclared',
+    path: `/w/${newRecordId()}`,
+    settings: {},
+  })
+  expect((await listContextHolders('task')).map((group) => group.holder)).toEqual(['task:a'])
+})
+
+test('a declared space this login has not joined fails the listing', async () => {
+  hostedSpaces({ 'space-a': 'task:a' })
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'catalogue-unjoined',
+    path: `/w/${newRecordId()}`,
+    settings: { space: 'space-unjoined' },
+  })
+  await expect(listContextHolders('task')).rejects.toThrow('project catalogue-unjoined: ')
+})

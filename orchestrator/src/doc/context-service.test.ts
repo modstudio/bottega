@@ -916,3 +916,75 @@ test('single-item drop leaves a local mirror alone when hosted row is absent', a
     else process.env.BOTTEGA_RECORD_API_URL = priorUrl
   }
 })
+
+test('lifecycle drop reads and removes a session item in the space it was listed from', async () => {
+  const session = newRecordId()
+  const ownerProject = `session-owner-${session}`
+  const priorUrl = process.env.BOTTEGA_RECORD_API_URL
+  const at = '2026-11-16T00:00:00.000Z'
+  // Both the working directory and the session's recorded project lead to another space.
+  upsertProject({
+    recordId: newRecordId(),
+    name: ownerProject,
+    path: process.cwd(),
+    settings: { space: 'owner-space' },
+  })
+  db()
+    .query(
+      `INSERT INTO presence(session_id,harness,role,machine,project,cwd,last_seen)
+       VALUES (?,'codex','architect','test-machine',?,?,?)`,
+    )
+    .run(session, ownerProject, process.cwd(), at)
+  const item = {
+    recordId: newRecordId(),
+    holder: `session:${session}`,
+    id: 'elsewhere',
+    kind: 'fact' as const,
+    body: 'Held in another space.',
+    source: 'test',
+    questionNumber: null,
+    target: null,
+    revision: at,
+    createdAt: at,
+    updatedAt: at,
+  }
+  const removedFrom: Array<string | undefined> = []
+  try {
+    process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+    rememberHostedRecord(db())
+    installRecordApiClient({
+      ...createMemoryRecordApiClient(),
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'owner-space',
+        personalSpaceId: 'personal-space',
+        memberships: ['owner-space', 'listed-space', 'personal-space'].map((space) => ({
+          space_id: space,
+          slug: space,
+          permission: 'write',
+        })),
+      }),
+      getContextItem: async (_holder, _slug, destination) =>
+        'destinationSpaceId' in destination && destination.destinationSpaceId === 'listed-space'
+          ? item
+          : null,
+      deleteContextItem: async (_id, _input, destination) => {
+        removedFrom.push(destination.destinationSpaceId)
+        return { removed: true }
+      },
+    })
+
+    expect(
+      await dropSessionContextItemsForLifecycle({
+        session,
+        reason: 'test listed space',
+        items: [{ ...item, spaceId: 'listed-space' }],
+      }),
+    ).toEqual([expect.objectContaining({ outcome: 'dropped', error: null })])
+    expect(removedFrom).toEqual(['listed-space'])
+  } finally {
+    installRecordApiClient(null)
+    if (priorUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = priorUrl
+  }
+})

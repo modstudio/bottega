@@ -8,6 +8,7 @@ import {
   splitContextHolder,
 } from '../../../shared/context-item-vocabulary.ts'
 import type { RecordWriteOwner } from '../../../shared/record-write-space.ts'
+import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectAt, projects } from '../project/projects.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { recordWriteDestination } from '../record/record-write-destination.ts'
@@ -42,16 +43,17 @@ export async function contextItemOwner(holder: string): Promise<RecordWriteOwner
 }
 
 /**
- * Every record space that can hold this kind: each registered project's, plus the personal space
- * for sessions, which write there from a checkout of no project. Never derived from the cwd.
+ * Every record space that can hold this kind: that of each registered project declaring one, plus
+ * the personal space for sessions, which write there from a checkout of no project. Never derived
+ * from the cwd. A project declaring no space cannot have hosted context.
  */
 export function contextHolderCatalogueOwners(
   holderKind: ContextHolderKind,
   database: Database,
 ): Array<{ label: string; owner: RecordWriteOwner }> {
-  const owners: Array<{ label: string; owner: RecordWriteOwner }> = projects({}, database).map(
-    ({ name }) => ({ label: `project ${name}`, owner: { kind: 'project', name } }),
-  )
+  const owners: Array<{ label: string; owner: RecordWriteOwner }> = projects({}, database)
+    .filter(({ settings }) => declaredRecordSpace(settings) !== null)
+    .map(({ name }) => ({ label: `project ${name}`, owner: { kind: 'project', name } }))
   if (holderKind === 'session')
     owners.push({ label: 'the personal space', owner: { kind: 'personal' } })
   return owners
