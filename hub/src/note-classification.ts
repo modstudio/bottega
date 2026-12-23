@@ -2,6 +2,7 @@
 /** Reads the live class seed and performs the fail-open Jev class pass. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { noteClassQuestionForSeed } from './note-class-registry.ts'
 import type { CuratorNote, NoteProposal, SeedClass } from './note-curation-decisions.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
 import { mapConcurrent } from './note-evaluation.ts'
@@ -10,10 +11,8 @@ import type { TaskRow } from './task-row.ts'
 import {
   NOTE_CLASS_ACCEPT_CONFIDENCE,
   NOTE_CLASS_ACCEPT_POLICY,
-  NOTE_CLASS_QUESTIONS,
   NOTE_CLASS_SUBJECT_KIND,
   type NoteClassAcceptPolicy,
-  noteClassCodes,
 } from './typed-question-declarations.ts'
 import {
   askHubTypedQuestionWithReuse,
@@ -31,10 +30,11 @@ export function seedClassesFromTasks(tasks: readonly TaskRow[]): SeedClass[] {
       ? [{ task, code: title[1]!, name: title[2]! }]
       : []
   })
-  const question = selectNoteClassQuestion(liveClasses.map(({ code }) => code))
+  // The curator seed and the asked question read one resolver, so a code never holds two definitions.
+  const { question } = noteClassQuestionForSeed(liveClasses.map(({ code }) => code))
   return liveClasses
     .flatMap(({ task, code, name }) => {
-      const definition = (question ?? NOTE_CLASS_FALLBACK_QUESTION).criteria[code]
+      const definition = question?.criteria[code]
       return definition
         ? [{ code, name, definition }]
         : [{ code, name, definition: task.body?.trim() || name }]
@@ -60,8 +60,6 @@ export type NoteClassPass = {
   remaining: CuratorNote[]
 }
 
-const NOTE_CLASS_FALLBACK_QUESTION = NOTE_CLASS_QUESTIONS.find(({ version }) => version === 1)!
-
 function noteClassAcceptConfidence(
   version: number,
   code: string,
@@ -70,24 +68,15 @@ function noteClassAcceptConfidence(
   return policy[version]?.[code] ?? NOTE_CLASS_ACCEPT_CONFIDENCE
 }
 
-export function selectNoteClassQuestion(seedCodes: readonly string[]) {
-  const seed = [...seedCodes].sort().join(',')
-  return NOTE_CLASS_QUESTIONS.filter(
-    (question) => noteClassCodes(question.criteria).join(',') === seed,
-  ).reduce<(typeof NOTE_CLASS_QUESTIONS)[number] | undefined>(
-    (selected, question) =>
-      !selected || question.version > selected.version ? question : selected,
-    undefined,
-  )
-}
-
 function classPassRefusal(seed: readonly SeedClass[]): string {
   const seedCodes = [...new Set(seed.map(({ code }) => code))].sort()
-  const declarations = [...NOTE_CLASS_QUESTIONS]
-    .sort((left, right) => left.version - right.version)
-    .map((question) => `v${question.version} ${noteClassCodes(question.criteria).join(',')}`)
-    .join('; ')
-  return `Jev class pass skipped: seed ${seedCodes.join(',')} matches no declared note_class version (${declarations}); declare a new note_class version`
+  return `Jev class pass skipped: no seed code (${seedCodes.join(',') || 'none'}) has a definition; add the code's definition to the note class registry`
+}
+
+function omittedSuffix(omitted: readonly string[]): string {
+  return omitted.length
+    ? `; omitted ${omitted.join(',')} with no definition: add the code's definition to the note class registry`
+    : ''
 }
 
 export async function runNoteClassPass(
@@ -95,7 +84,7 @@ export async function runNoteClassPass(
   seed: readonly SeedClass[],
   dependencies: ClassPassDependencies = defaultDependencies,
 ): Promise<NoteClassPass> {
-  const question = selectNoteClassQuestion(seed.map(({ code }) => code))
+  const { question, omitted } = noteClassQuestionForSeed(seed.map(({ code }) => code))
   if (!question)
     return {
       ran: false,
@@ -108,7 +97,7 @@ export async function runNoteClassPass(
   if (!credential.available)
     return {
       ran: false,
-      status: credential.reason,
+      status: `${credential.reason}${omittedSuffix(omitted)}`,
       answers: 0,
       proposals: [],
       remaining: [...notes],
@@ -150,8 +139,8 @@ export async function runNoteClassPass(
     ran: true,
     status:
       notes.length > 0 && answers === 0
-        ? `Jev class pass obtained no answers: the typed-question service returned no answers (note_class v${question.version})`
-        : `Jev class pass obtained ${answers}/${notes.length} answers (note_class v${question.version})`,
+        ? `Jev class pass obtained no answers: the typed-question service returned no answers (note_class v${question.version})${omittedSuffix(omitted)}`
+        : `Jev class pass obtained ${answers}/${notes.length} answers (note_class v${question.version})${omittedSuffix(omitted)}`,
     answers,
     proposals,
     remaining,
