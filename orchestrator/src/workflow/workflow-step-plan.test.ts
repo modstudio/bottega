@@ -3,7 +3,6 @@ import {
   composedStepPlan,
   decideStepPlan,
   projectDefaultErrors,
-  recordedStepPlan,
   stepSettingProblems,
 } from './workflow-step-plan.ts'
 
@@ -68,10 +67,10 @@ describe('decideStepPlan', () => {
     expect(() => decide({ entries: [{ slug: 'loop' }] })).toThrow('every step off')
   })
 
-  test('stores no plan for a mode without a choice unless one is already stored', () => {
-    const required = { steps: [{ slug: 'work' }] }
-    expect(recordedStepPlan(required)).toBeUndefined()
-    expect(recordedStepPlan(required, '{"work":"off"}')).toEqual({ work: 'on' })
+  test('refuses a mode entry missing from the step catalogue with its remedy', () => {
+    expect(() => decide({ entries: [{ slug: 'missing' }] })).toThrow(
+      'step "missing" that is not in the step catalogue; add it with: bottega workflow catalogue set',
+    )
   })
 
   test('records every step of a composition', () => {

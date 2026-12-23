@@ -4,7 +4,7 @@
 import type { Project } from '../project/project-read.ts'
 import type { AutonomyResolution, WorkflowAutonomyResolution } from './autonomy.ts'
 import { compatibleCatalogueStep, type StepCatalogueDefinition } from './step-catalogue.ts'
-import { decideStepPlan } from './workflow-step-plan.ts'
+import { decideStepPlan, offStepRefusal } from './workflow-step-plan.ts'
 import {
   type ExpandedMode,
   type ExpandedWorkflowStep,
@@ -95,9 +95,7 @@ function offStepSlugs(input: ServedStep): ReadonlySet<string> {
 /** Asking for a step the project leaves out is refused. */
 export function refuseOffStep(input: ServedStep): void {
   if (!input.selection.previewOnly && offStepSlugs(input).has(input.stepSlug))
-    throw new Error(
-      `workflow step "${input.stepSlug}" is off for this project (${input.project.name})`,
-    )
+    throw new Error(offStepRefusal(input.project.name, input.stepSlug))
 }
 
 /** The modes a single served step is read against, with the project's off steps removed. */

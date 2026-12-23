@@ -18,6 +18,7 @@ import type {
   ReleaseSettings,
   ReviewSettings,
   SignalsSettings,
+  StepPlan,
   TestSubstanceSettings,
 } from './project-injection.ts'
 
@@ -263,7 +264,7 @@ export type ProjectSettings = {
    */
   worktree?: WorktreeTool
   /** Differences from the shared workflows' step defaults, by step slug. */
-  steps?: Record<string, 'on' | 'off'>
+  steps?: StepPlan
   /** The MCP tool that names who uses a screen heavily. */
   screenUsers?: { server: string; tool: string }
 }

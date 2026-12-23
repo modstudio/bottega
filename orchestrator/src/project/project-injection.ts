@@ -396,7 +396,12 @@ const gateSchema = z.string().trim().min(1)
 const trunkSchema = z.string().trim().min(1)
 const screenUsersSchema = (mode: SettingsObjectMode) =>
   objectIn(mode)({ server: z.string().trim().min(1), tool: z.string().trim().min(1) })
-const stepsSchema = z.record(z.string(), z.enum(['on', 'off']))
+export const STEP_TOGGLES = ['on', 'off'] as const
+export const stepToggleSchema = z.enum(STEP_TOGGLES)
+export type StepToggle = z.infer<typeof stepToggleSchema>
+/** Step slug to toggle: a project's `steps` setting, and the choices a cursor records. */
+export type StepPlan = Record<string, StepToggle>
+const stepsSchema = z.record(z.string(), stepToggleSchema)
 type ScreenUsersSettings = z.infer<ReturnType<typeof screenUsersSchema>>
 // The shared shape keeps protocol open so hub can read any stored row; the
 // register edge accepts only protocols a workflow can act on.
@@ -577,7 +582,7 @@ type InjectionSettings = {
   mechanicalChecks?: unknown
   mainStack?: { consumers: string[]; requiredServices?: string[] }
   screenUsers?: ScreenUsersSettings
-  steps?: Record<string, 'on' | 'off'>
+  steps?: StepPlan
 }
 
 type InjectableProject = {

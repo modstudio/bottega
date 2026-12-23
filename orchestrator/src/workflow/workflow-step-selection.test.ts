@@ -8,7 +8,7 @@ import {
 } from './step-catalogue.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
-import { cursorComposition } from './workflow-cursor-serve.ts'
+import { cursorComposition, getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { args, context, database } from './workflow-cursor-test.fixture.ts'
 import { renderWorkflowComposition } from './workflow-render.ts'
 import { repinWorkflowCursor } from './workflow-repin.ts'
@@ -68,12 +68,17 @@ test('a step turned on without its fact is refused and default-off is listed', (
   )
 })
 
-test('a step lookup refuses a default-off step before asking for its absent fact', () => {
+test('step lookups refuse a default-off step with the setting command', async () => {
   const d = database()
   const optional = markOptional(d, ['screen-users'])
 
   expect(() => getWorkflowStep('flow', 'fixture', optional, args, d)).toThrow(
-    `workflow step "${optional}" is off for this project (fixture)`,
+    `workflow step "${optional}" is off for this project (fixture); turn it on with: bottega project set fixture`,
+  )
+  await expect(
+    getWorkflowStepWithCursor('flow', 'fixture', optional, args, 'default', context, d, {}),
+  ).rejects.toThrow(
+    `workflow step "${optional}" is off for this project (fixture); turn it on with: bottega project set fixture`,
   )
 })
 

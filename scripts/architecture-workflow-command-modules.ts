@@ -135,6 +135,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-step-plan.ts', [
     '../../../shared/brand.ts',
+    '../project/project-injection.ts',
     './workflow-definition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-selection.ts', [

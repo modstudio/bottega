@@ -49,7 +49,7 @@ import {
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { releasedArguments } from './workflow-owed-arguments.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
-import { storedStepPlan } from './workflow-step-plan.ts'
+import { offStepRefusal, storedStepPlan } from './workflow-step-plan.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
@@ -189,7 +189,11 @@ async function prepareStepServe(
     { mode, steps: composition.steps.map((step) => step.slug) },
   ])
   const index = composition.steps.findIndex((step) => step.slug === resolvedStepSlug)
-  if (index < 0) throw new Error(`workflow "${slug}" has no step "${resolvedStepSlug}"`)
+  if (index < 0) {
+    if (composition.offSteps?.some(({ slug: offSlug }) => offSlug === resolvedStepSlug))
+      throw new Error(offStepRefusal(project, resolvedStepSlug))
+    throw new Error(`workflow "${slug}" has no step "${resolvedStepSlug}"`)
+  }
   const requested = composition.steps[index]!
   return {
     row,

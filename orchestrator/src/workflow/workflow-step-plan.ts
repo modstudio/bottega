@@ -5,12 +5,14 @@
  */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  STEP_TOGGLES,
+  type StepPlan,
+  type StepToggle,
+} from '../project/project-injection.ts'
 import { workflowStepConditions } from './workflow-definition.ts'
 
-const STEP_TOGGLES = ['on', 'off'] as const
-export type StepToggle = (typeof STEP_TOGGLES)[number]
-/** Step slug to toggle: a project's `steps` setting, and the choices a cursor records. */
-export type StepPlan = Record<string, StepToggle>
+export type { StepPlan, StepToggle } from '../project/project-injection.ts'
 const OFF_FOR_PROJECT = 'off for this project'
 
 export type OffStep = { slug: string; title: string; status: typeof OFF_FOR_PROJECT }
@@ -37,6 +39,12 @@ export function decideStepPlan<Entry extends PlanEntry>(input: {
 }): { entries: Entry[]; offSteps: OffStep[]; notices: string[] } {
   const { entries, settings = {}, recorded } = input
   const bySlug = new Map(input.catalogueSteps.map((step) => [step.slug, step]))
+  const missing = entries.find(({ slug }) => !bySlug.has(slug))
+  if (missing)
+    throw new Error(
+      `workflow "${input.workflow}" mode "${input.mode}" names step "${missing.slug}" that is not in the step catalogue; ` +
+        `add it with: ${PLATFORM_SLUG} workflow catalogue set --file <path> --reason <reason>, then promote it, or remove it from the workflow mode`,
+    )
   const toggle = (slug: string): StepToggle => {
     const fallback = bySlug.get(slug)!.projectDefault
     // A required step runs even where an older version of it was recorded off.
@@ -80,9 +88,12 @@ function ignoredOverrides(settings: StepPlan, steps: ReadonlyMap<string, PlanSte
   })
 }
 
-function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
+export function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
   return `${PLATFORM_SLUG} project set ${project} --settings '{"steps":{"${slug}":"${value}"}}'`
 }
+
+export const offStepRefusal = (project: string, slug: string): string =>
+  `workflow step "${slug}" is off for this project (${project}); turn it on with: ${stepSettingCommand(project, slug, 'on')}`
 
 /** The plan a composition records: every step it runs as on, every step it left out as off. */
 export function composedStepPlan(composition: {
