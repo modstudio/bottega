@@ -65,6 +65,11 @@ function declaredSchemas(): DeclaredSchema[] {
       name: 'note curator reply (hub/src/note-curator-reply.schema.json)',
       file: 'hub/src/note-curator-reply.schema.json',
     },
+    // Passed by hub/src/note-curator-orch.ts to the note-consolidation run.
+    {
+      name: 'note consolidation reply (hub/src/note-consolidation-reply.schema.json)',
+      file: 'hub/src/note-consolidation-reply.schema.json',
+    },
     // Written by orchestrator/src/issue/issue.ts for the diagnosis dispatch.
     { name: 'issue diagnosis (ISSUE_DIAGNOSIS_SCHEMA)', schema: ISSUE_DIAGNOSIS_SCHEMA },
     // Written by orchestrator/src/session-losses/session-losses-adapter.ts for the judge run.

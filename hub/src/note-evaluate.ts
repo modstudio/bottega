@@ -2,6 +2,7 @@
 /** Owns the complete read, evaluate, curate, rank, and record pipeline. */
 
 import { readLiveSeedClasses, runNoteClassPass } from './note-classification.ts'
+import { consolidateProposedClasses } from './note-consolidation.ts'
 import { curateEvaluationNotes } from './note-curation.ts'
 import { rankNoteClasses } from './note-curation-decisions.ts'
 import { evaluateNotePairs, noteEvaluationBody } from './note-evaluation.ts'
@@ -22,6 +23,7 @@ type Dependencies = {
   readSeed: typeof readLiveSeedClasses
   classPass: typeof runNoteClassPass
   curate: typeof curateEvaluationNotes
+  consolidate: typeof consolidateProposedClasses
   rank: typeof rankNoteClasses
   appendRecord: typeof appendCurationRecord
   writeRecord: typeof writeNoteEvaluationRecord
@@ -36,6 +38,7 @@ const dependencies: Dependencies = {
   readSeed: readLiveSeedClasses,
   classPass: runNoteClassPass,
   curate: curateEvaluationNotes,
+  consolidate: consolidateProposedClasses,
   rank: rankNoteClasses,
   appendRecord: appendCurationRecord,
   writeRecord: writeNoteEvaluationRecord,
@@ -64,9 +67,22 @@ export async function evaluateNotes(
     const { classes: seed, unavailable } = await deps.readSeed(project)
     const classPass = await deps.classPass(notes, seed)
     const curation = await deps.curate(registered.path, classPass.remaining, result.clusters, seed)
-    const proposals = [...classPass.proposals, ...curation.proposals]
+    const consolidation = await deps.consolidate(
+      registered.path,
+      [...classPass.proposals, ...curation.proposals],
+      seed,
+    )
+    const proposals = consolidation.proposals
     const ranking = deps.rank(notes, proposals, seed)
-    body = deps.appendRecord(baseBody, baseData, classPass, curation, proposals, ranking)
+    body = deps.appendRecord(
+      baseBody,
+      baseData,
+      classPass,
+      curation,
+      proposals,
+      ranking,
+      consolidation,
+    )
     summary = formatNoteEvaluationSummary({
       project,
       noteCount: notes.length,
@@ -74,6 +90,7 @@ export async function evaluateNotes(
       result,
       classPass,
       curation,
+      consolidation,
       ranking,
     })
     if (unavailable) summary = `${summary}\n${unavailable}`

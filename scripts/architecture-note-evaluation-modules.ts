@@ -88,6 +88,7 @@ export const noteEvaluationModuleSpecs = [
     file: 'hub/src/note-evaluate.ts',
     allowed: [
       './note-classification.ts',
+      './note-consolidation.ts',
       './note-curation-decisions.ts',
       './note-curation.ts',
       './note-evaluation-record.ts',
@@ -105,6 +106,10 @@ export const noteEvaluationModuleSpecs = [
   {
     file: 'hub/src/note-curation-decisions.ts',
     allowed: ['./note-evaluation.ts'],
+  },
+  {
+    file: 'hub/src/note-consolidation.ts',
+    allowed: ['zod', './note-curation-decisions.ts', './note-curator-orch.ts'],
   },
   {
     file: 'hub/src/note-curation.ts',
@@ -130,6 +135,7 @@ export const noteEvaluationModuleSpecs = [
     file: 'hub/src/note-evaluation-record.ts',
     allowed: [
       './note-classification.ts',
+      './note-consolidation.ts',
       './note-curation-decisions.ts',
       './note-curation.ts',
       './note-evaluation-identity.ts',

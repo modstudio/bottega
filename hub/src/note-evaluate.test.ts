@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { newRecordId } from '../../shared/record-id.ts'
 import { db, writeTransaction } from './db.ts'
 import { readLiveSeedClasses, runNoteClassPass } from './note-classification.ts'
+import { consolidateProposedClasses } from './note-consolidation.ts'
 import { curateEvaluationNotes } from './note-curation.ts'
 import { rankNoteClasses, type SeedClass } from './note-curation-decisions.ts'
 import { evaluateNotes } from './note-evaluate.ts'
@@ -71,6 +72,11 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
         ],
         remaining: [curatorNote],
       }),
+      consolidate: async (_cwd, proposals) => ({
+        stopped: 'r1: run failed',
+        mappings: [],
+        proposals: proposals.filter(({ class: proposed }) => 'seed' in proposed),
+      }),
       curate: async () => ({
         proposals: [
           {
@@ -101,13 +107,15 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
   expect(rankCalls).toBe(1)
   expect(recorded).toContain('Run time: 2026-11-26T19:00:00.000Z')
   expect(emitted).toContain('Run time: 2026-11-26T19:00:00.000Z')
-  expect(emitted).toContain('proposed P1')
+  expect(emitted).toContain('Consolidation stopped: r1: run failed')
+  expect(recorded).toContain('Consolidation stopped: yes')
+  expect(emitted).not.toContain('proposed P1')
   expect(emitted).toContain('Class seed unavailable: project alpha has no notes.classEpic')
   expect(
     parseCurationRecord(recorded)
       ?.ranking.flatMap((item) => item.notes)
       .sort(),
-  ).toEqual(['alpha#1', 'alpha#2'])
+  ).toEqual(['alpha#1'])
 })
 
 test('evaluation emits the curation stop reason before a record write refusal', async () => {
@@ -137,6 +145,11 @@ test('evaluation emits the curation stop reason before a record write refusal', 
           answers: 0,
           proposals: [],
           remaining: [...notes],
+        }),
+        consolidate: async (_cwd, proposals) => ({
+          stopped: null,
+          mappings: [],
+          proposals: [...proposals],
         }),
         curate: async () => ({
           proposals: [],
@@ -305,6 +318,20 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
               reused: false,
             }),
           }),
+        consolidate: (cwd, proposals, seed) =>
+          consolidateProposedClasses(cwd, proposals, seed, async () => ({
+            runId: 'r2',
+            reply: {
+              mappings: [
+                {
+                  name: 'Proposed class',
+                  kind: 'group',
+                  value: 'Proposed class',
+                  definition: 'A proposal',
+                },
+              ],
+            },
+          })),
         curate: (cwd, notes, clusters, seed) =>
           curateEvaluationNotes(cwd, notes, clusters, seed, async () => {
             dispatches++
