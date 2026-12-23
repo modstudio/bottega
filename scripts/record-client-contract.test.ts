@@ -92,7 +92,7 @@ test('the current record client contract is fresh', async () => {
   )
 })
 
-test('the contract app refuses a machine credential for a foreign space', async () => {
+test('the contract app refuses a machine credential for a space the user is not a member of', async () => {
   const response = await recordClientContractApp().request('/v1/config/machine-credentials', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -105,8 +105,8 @@ test('the contract app refuses a machine credential for a foreign space', async 
   expect([response.status, await response.json()]).toEqual([
     403,
     {
-      error: 'machine credential space is not the active record space',
-      remedy: `run \`${PLATFORM_SLUG} record space switch <slug>\` to select the credential space, then approve the machine again`,
+      error: 'signed-in user is not a member of record space 01990000-0000-7000-8000-000000000002',
+      remedy: expect.stringContaining(`\`${PLATFORM_SLUG} record space list\``),
     },
   ])
 })
