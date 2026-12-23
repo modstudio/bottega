@@ -122,6 +122,45 @@ describe('array-mcp task writes', () => {
     expect(cleared).toEqual(['done ADN-1659', 'dropped ADN-1659'])
   })
 
+  test('an external set to a finished status clears the context', async () => {
+    const cleared: string[] = []
+    await setTaskThroughTracker(
+      'ADN-1659',
+      {},
+      { status: 'cancelled' },
+      UNATTRIBUTED,
+      { confirm: 'production' },
+      {
+        ...dependencies(async () => ({ id: taskId })),
+        clearContext: async (key) => {
+          cleared.push(key)
+        },
+      },
+    )
+    expect(cleared).toEqual(['ADN-1659'])
+  })
+
+  test('a local close clears the context', async () => {
+    writeTransaction((conn) =>
+      conn.query(`UPDATE task SET source='local' WHERE key='ADN-1659'`).run(),
+    )
+    const current = (await showTask('ADN-1659')).task
+    const cleared: string[] = []
+    await closeTaskThroughTracker(
+      'ADN-1659',
+      {},
+      UNATTRIBUTED,
+      { confirm: 'production' },
+      {
+        localClose: async () => ({ ...current, status: 'done', status_category: 'done' }),
+        clearContext: async (key) => {
+          cleared.push(key)
+        },
+      },
+    )
+    expect(cleared).toEqual(['ADN-1659'])
+  })
+
   test('a failed context clear leaves the status written and prints one remedy line', async () => {
     const printed = spyOn(console, 'error').mockImplementation(() => {})
     try {
