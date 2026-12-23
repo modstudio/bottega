@@ -18,6 +18,7 @@ import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-
 import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
+import { storedStepPlan } from './workflow-step-plan.ts'
 import { composeWorkflow } from './workflows.ts'
 
 export type CursorListOptions = {
@@ -80,6 +81,7 @@ async function listedCursorArguments(
     versionRecordId: row.workflow_version_record_id,
     catalogueVersion: row.catalogue_version,
     catalogueVersionRecordId: row.catalogue_version_record_id,
+    stepPlan: storedStepPlan(row.step_plan),
   }
   const stored = JSON.parse(row.args)
   const expanded = await expandedCursorArguments({

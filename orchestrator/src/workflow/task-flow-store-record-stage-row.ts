@@ -49,6 +49,7 @@ export function stageRow(
     closed: JSON.stringify(required(stage.closedStepNotes, 'closed step notes')),
     question: stage.question ?? null,
     total_steps: stage.totalSteps,
+    step_plan: stage.stepPlan ? JSON.stringify(stage.stepPlan) : null,
     created_at: stage.createdAt,
     updated_at: stage.updatedAt,
     enforcement: required(

@@ -61,6 +61,8 @@ export type HostedProjectColumns = {
   states: JsonObject | null
   tracker: JsonObject | null
   worktree: JsonObject | null
+  steps: JsonObject | null
+  screenUsers: JsonObject | null
 }
 
 type HostedSettingKey = Exclude<
@@ -99,6 +101,8 @@ export const PROJECT_SETTING_COLUMNS = {
   trunk: 'landingBranch',
   worktree: 'worktree',
   workerMcpServers: 'workerMcpServers',
+  steps: 'steps',
+  screenUsers: 'screenUsers',
 } as const satisfies Record<HostedSettingKey, keyof HostedProjectColumns>
 
 type JsonObject = Record<string, unknown>
@@ -188,6 +192,11 @@ function settingDocument(settings: JsonObject, key: string, project: string): Js
   return document(settings[key], `project ${project} settings.${key}`)
 }
 
+const stepSettingColumns = (settings: JsonObject, project: string) => ({
+  [PROJECT_SETTING_COLUMNS.steps]: settingDocument(settings, 'steps', project),
+  [PROJECT_SETTING_COLUMNS.screenUsers]: settingDocument(settings, 'screenUsers', project),
+})
+
 export function hostedProjectColumns(
   settings: Record<string, unknown>,
   project: string,
@@ -272,6 +281,7 @@ export function hostedProjectColumns(
     [PROJECT_SETTING_COLUMNS.states]: settingDocument(settings, 'states', project),
     [PROJECT_SETTING_COLUMNS.tracker]: settingDocument(settings, 'tracker', project),
     [PROJECT_SETTING_COLUMNS.worktree]: settingDocument(settings, 'worktree', project),
+    ...stepSettingColumns(settings, project),
   }
 }
 

@@ -123,6 +123,10 @@ const hostedTaskFlowStageSummarySchema = z.object({
   takenOverFromMachineId: nullableId,
   lastAdvancedMachineId: z.string().uuid(),
   handedOffFromRecordId: nullableId.optional(),
+  stepPlan: z
+    .record(z.string(), z.enum(['on', 'off']))
+    .nullable()
+    .optional(),
   revision: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),

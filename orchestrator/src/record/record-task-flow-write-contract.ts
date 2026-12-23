@@ -37,6 +37,7 @@ const stamp = z.string().datetime()
 const revision = z.number().int().positive()
 const nullableId = id.nullable()
 const nullableText = z.string().nullable()
+const stepPlan = z.record(z.string(), z.enum(['on', 'off']))
 
 const flowInsert = z.object({
   id,
@@ -79,6 +80,7 @@ const stageInsert = z.object({
   createdAt: stamp,
   updatedAt: stamp,
   handedOffFromRecordId: nullableId.optional(),
+  stepPlan: stepPlan.nullable().optional(),
 })
 
 const importedStage = stageInsert.extend({ revision })
@@ -207,6 +209,7 @@ const taskFlowRepinSchema = z.object({
       workflowVersionId: id,
       catalogueVersionId: id,
       totalSteps: z.number().int().positive(),
+      stepPlan: stepPlan.optional(),
       closedStepNotes: z.array(z.unknown()),
       updatedAt: stamp,
     }),

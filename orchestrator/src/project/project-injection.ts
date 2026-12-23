@@ -394,6 +394,10 @@ const mechanicalChecksSchema = (mode: SettingsObjectMode) =>
 
 const gateSchema = z.string().trim().min(1)
 const trunkSchema = z.string().trim().min(1)
+const screenUsersSchema = (mode: SettingsObjectMode) =>
+  objectIn(mode)({ server: z.string().trim().min(1), tool: z.string().trim().min(1) })
+const stepsSchema = z.record(z.string(), z.enum(['on', 'off']))
+type ScreenUsersSettings = z.infer<ReturnType<typeof screenUsersSchema>>
 // The shared shape keeps protocol open so hub can read any stored row; the
 // register edge accepts only protocols a workflow can act on.
 const trackerSchema = (mode: SettingsObjectMode) =>
@@ -572,6 +576,8 @@ type InjectionSettings = {
   testSubstance?: TestSubstanceSettings
   mechanicalChecks?: unknown
   mainStack?: { consumers: string[]; requiredServices?: string[] }
+  screenUsers?: ScreenUsersSettings
+  steps?: Record<string, 'on' | 'off'>
 }
 
 type InjectableProject = {
@@ -591,6 +597,7 @@ const injectionSources = [
   'review',
   'stack',
   'mainStack',
+  'screen-users',
 ] as const
 export type InjectionSource = (typeof injectionSources)[number]
 export const workflowFactSources = [
@@ -614,6 +621,28 @@ type InjectionValues<Project extends InjectableProject> = {
   review: NonNullable<Project['settings']['review']>
   stack: NonNullable<Project['stack']>
   mainStack: { requiredServices: string[]; requiredServicesText: string }
+  'screen-users': ScreenUsersSettings
+}
+
+const injectionSettingKey = (source: Exclude<InjectionSource, 'stack'>) =>
+  source === 'screen-users' ? 'screenUsers' : source
+
+function injectionValue(project: InjectableProject, source: InjectionSource) {
+  return source === 'stack' ? project.stack : project.settings[injectionSettingKey(source)]
+}
+
+/** The facts among `needs` this project has not declared, without resolving any of them. */
+export function missingFactSources(
+  project: InjectableProject,
+  needs: readonly WorkflowFactSource[],
+): WorkflowFactSource[] {
+  return needs.filter((need) => {
+    if (need === 'reference') return !project.settings.reference
+    if (need === 'mainStack' || !(injectionSources as readonly string[]).includes(need))
+      return false
+    const value = injectionValue(project, need as InjectionSource)
+    return value === undefined || value === null
+  })
 }
 
 type ResolvedInjection<
@@ -631,6 +660,7 @@ const settingCommands: Record<Exclude<InjectionSource, 'stack'>, string> = {
   signals: `--settings '{"signals":{"sources":[{"name":"<label>","list":"<command-or-tool>"}]}}'`,
   review: `--settings '{"review":{"lenses":[{"lens":"<catalogue-lens-id>"}]}}'`,
   mainStack: `--settings '{"mainStack":{"consumers":[],"requiredServices":[]}}'`,
+  'screen-users': `--settings '{"screenUsers":{"server":"<mcp-server>","tool":"<tool>"}}'`,
 }
 
 function commandFor(project: InjectableProject, source: InjectionSource): string {
@@ -672,7 +702,7 @@ export function resolveInjection<
   args: Record<string, string> = {},
 ): ResolvedInjection<Project, Needs> {
   const missing = [...new Set(needs)].filter((source) => {
-    const value = source === 'stack' ? project.stack : project.settings[source]
+    const value = injectionValue(project, source)
     return source !== 'mainStack' && (value === undefined || value === null)
   })
   if (missing.length) {
@@ -681,7 +711,7 @@ export function resolveInjection<
 
   const resolved: Partial<InjectionValues<Project>> = {}
   for (const source of needs) {
-    const value = source === 'stack' ? project.stack : project.settings[source]
+    const value = injectionValue(project, source)
     if (source === 'tracker') {
       Object.assign(resolved, { tracker: resolvedTracker(project, value as TrackerSettings, args) })
     } else if (source === 'docs') {
@@ -736,6 +766,8 @@ export type ValidatedInjectionSettings = Pick<
   | 'review'
   | 'testSubstance'
   | 'mechanicalChecks'
+  | 'screenUsers'
+  | 'steps'
 >
 
 /**
@@ -758,6 +790,8 @@ export function validateProjectInjectionSettings(
     ['mechanicalChecks', mechanicalChecksSchema(mode)],
     ['gate', gateSchema],
     ['trunk', trunkSchema],
+    ['screenUsers', screenUsersSchema(mode)],
+    ['steps', stepsSchema],
   ] as const) {
     if (settings[name] === undefined) continue
     let value: unknown = settings[name]

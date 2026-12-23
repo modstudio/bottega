@@ -29,6 +29,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-step-sequences.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-transition.ts', [
+    './workflow-step-plan.ts',
     '../record/record-task-flow-contract.ts',
     './workflow-definition.ts',
   ]),
@@ -96,6 +97,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-transition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-keyless-close.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     './autonomy.ts',
     './workflow-cursor-autonomy.ts',
@@ -128,6 +130,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-list.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../project/projects.ts',
@@ -641,6 +644,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     'node:crypto',
     '../../../shared/record-id.ts',
@@ -745,6 +749,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-result.ts', [
+    './workflow-step-plan.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',
     '../record/record-api-client-task-flow.ts',

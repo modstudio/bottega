@@ -82,6 +82,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-reference.ts',
   ]),
   module('orchestrator/src/workflow/workflow-handoff.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     '../../../shared/record-id.ts',
     '../database/db.ts',
@@ -132,8 +133,23 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-handoff-refusal.ts', [
     '../record/record-task-flow-contract.ts',
   ]),
+  module('orchestrator/src/workflow/workflow-step-plan.ts', [
+    '../../../shared/brand.ts',
+    './workflow-definition.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-step-selection.ts', [
+    '../project/project-read.ts',
+    './autonomy.ts',
+    './step-catalogue.ts',
+    './workflow-step-plan.ts',
+    './workflow-step-sequences.ts',
+    './workflow-template.ts',
+    './workflow-version-selection.ts',
+  ]),
+  module('orchestrator/src/workflow/step-catalogue-citations.ts', []),
   module('orchestrator/src/workflow/workflow-repin-decision.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-repin.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/caller-classification.ts',
@@ -320,6 +336,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/projects.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-compose.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     '../../../shared/record-id.ts',
     '../database/db.ts',
@@ -351,6 +368,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-serve.ts', [
+    './workflow-step-plan.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/machine-identity.ts',

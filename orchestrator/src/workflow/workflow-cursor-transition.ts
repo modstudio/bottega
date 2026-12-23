@@ -1,5 +1,6 @@
 import { isClosedStageState, type TaskFlowStageState } from '../record/record-task-flow-contract.ts'
 import { type WorkflowStepWhen, workflowStepConditions } from './workflow-definition.ts'
+import { storedStepPlan } from './workflow-step-plan.ts'
 
 export { workflowStepConditionText } from './workflow-definition.ts'
 
@@ -247,6 +248,7 @@ export function decideCursorCompositionInput(
     workflow_version_record_id?: string
     catalogue_version: number
     catalogue_version_record_id?: string
+    step_plan?: string | null
   } | null,
   args: Record<string, string>,
   mode: string,
@@ -267,6 +269,7 @@ export function decideCursorCompositionInput(
       ...(cursor.catalogue_version_record_id
         ? { catalogueVersionRecordId: cursor.catalogue_version_record_id }
         : {}),
+      stepPlan: storedStepPlan(cursor.step_plan),
     },
   }
 }

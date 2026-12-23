@@ -112,6 +112,8 @@ function renderRunnableComposition(result: WorkflowComposition): string {
       (step) =>
         `${step.n}. ${step.slug} — ${step.title}${step.when ? `; ${conditionText(step.when)}` : ''} [autonomy=${step.resolvedAutonomy.value}(${step.resolvedAutonomy.scope}) floor=${step.floor.join('|')} needs=${step.needs.join('|') || '-'}${renderedJobs(step.jobs)}]`,
     ),
+    ...(result.offSteps ?? []).map((step) => `- ${step.slug} — ${step.title}: ${step.status}`),
+    ...(result.stepNotices ?? []),
   ].join('\n')
 }
 

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { writableDb } from '../database/db.ts'
+import { seedWorkflows } from '../workflow/workflow-seeds.ts'
 import { fillAbsentProjectSettings } from './project-commands.ts'
 import type { ProjectSettings } from './project-settings.ts'
 import { projectByName, upsertProject } from './projects.ts'
@@ -115,4 +117,21 @@ test('recomputes the branch check when the candidate changes before the write', 
     path: '/projects/new',
     settings: { trunk: 'main' },
   })
+})
+
+test('a register write refuses a step setting for a step the catalogue does not have', async () => {
+  seedWorkflows(writableDb())
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'setup-fill-steps',
+    path: mkdtempSync(join(tmpdir(), 'orch-fill-steps-')),
+    settings: {},
+  })
+
+  await expect(
+    fillAbsentProjectSettings({
+      name: 'setup-fill-steps',
+      fill: { settings: { steps: { 'no-such-step': 'on' } } },
+    }),
+  ).rejects.toThrow('there is no workflow step "no-such-step"')
 })

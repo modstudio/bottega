@@ -326,7 +326,7 @@ test('task-flow import is exact and idempotent while minting stage numbers in bo
     reason: 'already-exists',
   })
 
-  const live = stage(STAGE_LIVE, 'live')
+  const live = { ...stage(STAGE_LIVE, 'live'), stepPlan: { loop: 'off' as const } }
   const liveResult = await writeRecordTaskFlowTransaction(
     'compose',
     { ...principal, requestId: REQUEST_LIVE, stageInsert: live, stageChanges: [] },
@@ -334,6 +334,9 @@ test('task-flow import is exact and idempotent while minting stage numbers in bo
     pgliteJsonb,
   )
   expect(liveResult.stage).toEqual({ id: STAGE_LIVE, number: 3 })
+  expect(
+    (await postgres.query(`SELECT step_plan FROM task_flow_stage WHERE id='${STAGE_LIVE}'`)).rows,
+  ).toEqual([{ step_plan: { loop: 'off' } }])
 })
 
 test('question import preserves history, audits, idempotency, and numbering beside live asks', async () => {

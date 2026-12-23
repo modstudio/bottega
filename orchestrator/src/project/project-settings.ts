@@ -262,6 +262,10 @@ export type ProjectSettings = {
    * instance.
    */
   worktree?: WorktreeTool
+  /** Differences from the shared workflows' step defaults, by step slug. */
+  steps?: Record<string, 'on' | 'off'>
+  /** The MCP tool that names who uses a screen heavily. */
+  screenUsers?: { server: string; tool: string }
 }
 
 export type StoredProjectSettings = Omit<ProjectSettings, 'autonomy'> & {

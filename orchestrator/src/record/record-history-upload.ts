@@ -189,6 +189,7 @@ function stageImport(stage: Record<string, unknown>, flowId: string, projectId: 
     autonomy: (stage.autonomy as string | null) ?? null,
     enforcement: String(stage.enforcement),
     totalSteps: Number(stage.total_steps),
+    ...(stage.step_plan ? { stepPlan: json(stage.step_plan) as Record<string, 'on' | 'off'> } : {}),
     openedMachineId: requiredString(
       stage.opened_machine_id,
       `cursor ${stage.number} opening machine`,

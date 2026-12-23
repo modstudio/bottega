@@ -12,7 +12,8 @@ import {
   resolveWorkflowProjectFacts,
   stepNeedsCloseState,
 } from './workflow-project-facts.ts'
-import { expandWorkflowSteps } from './workflow-step-sequences.ts'
+import { decideStepPlan } from './workflow-step-plan.ts'
+import { expandWorkflowModeSteps, expandWorkflowSteps } from './workflow-step-sequences.ts'
 import {
   resolveWorkflowStepTemplate,
   resolveWorkflowTemplate,
@@ -248,7 +249,16 @@ export function checkWorkflowRendering(
     for (const { slug, definition } of workflows) {
       const args = standInArguments(definition, project)
       for (const mode of definition.modes) {
-        for (const stepSlug of expandWorkflowSteps(mode.steps, catalogue.sequences ?? [])) {
+        const { entries } = decideStepPlan({
+          workflow: slug,
+          mode: mode.slug,
+          project: project.name,
+          entries: expandWorkflowModeSteps(mode.steps, catalogue.sequences ?? []),
+          catalogueSteps: catalogue.steps,
+          settings: project.settings.steps,
+          previewOnly: true,
+        })
+        for (const { slug: stepSlug } of entries) {
           const step = bySlug.get(stepSlug)
           if (!step) continue
           recordStepResult(

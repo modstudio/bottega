@@ -56,7 +56,7 @@ export async function expandedCursorArguments(input: {
     input.mode,
     withoutHandles,
     database,
-    input.selection,
+    { ...input.selection, previewOnly: true },
     input.autonomy,
   )
   const declared = new Set(shape.declaredArguments.map(({ name }) => name))

@@ -65,6 +65,9 @@ function document(frontMatter: Record<string, unknown>, body: string): string {
   return `---\n${yaml}\n---\n${body}\n`
 }
 
+const projectDefaultFrontMatter = (projectDefault: CatalogueStep['projectDefault']) =>
+  projectDefault === undefined ? {} : { projectDefault }
+
 const sectionsFrontMatter = (sections: readonly string[] | undefined) =>
   sections?.length ? { sections } : {}
 
@@ -98,6 +101,7 @@ function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
         ...(step.actions.length ? { actions: step.actions } : {}),
         autonomy: step.autonomy,
         needs: step.needs,
+        ...projectDefaultFrontMatter(step.projectDefault),
       },
       step.body,
     ),
@@ -237,6 +241,7 @@ const STEP_FRONTMATTER_KEY_SCHEMA = {
   actions: true,
   autonomy: true,
   needs: true,
+  projectDefault: true,
 } satisfies Record<StepFrontmatterKey, true>
 
 const STEP_FRONTMATTER_KEYS = new Set<string>(Object.keys(STEP_FRONTMATTER_KEY_SCHEMA))
@@ -293,6 +298,9 @@ function parsedCatalogueStep(
     actions: (frontMatter.actions ?? []) as string[],
     autonomy: frontMatter.autonomy as CatalogueStep['autonomy'],
     needs: frontMatter.needs as CatalogueStep['needs'],
+    ...(frontMatter.projectDefault === undefined
+      ? {}
+      : { projectDefault: frontMatter.projectDefault as CatalogueStep['projectDefault'] }),
     body,
   }
   const closeInstructionDecision = unsupportedCloseEvidenceFlags(step.floor, step.body)

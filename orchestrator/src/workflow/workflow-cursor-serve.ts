@@ -49,6 +49,7 @@ import {
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { releasedArguments } from './workflow-owed-arguments.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
+import { storedStepPlan } from './workflow-step-plan.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
@@ -68,6 +69,7 @@ export async function cursorComposition(
     versionRecordId: row.workflow_version_record_id,
     catalogueVersion: row.catalogue_version,
     catalogueVersionRecordId: row.catalogue_version_record_id,
+    stepPlan: storedStepPlan(row.step_plan),
   }
   const stored = JSON.parse(row.args) as Record<string, string>
   const autonomy = cursorAutonomy(row, live)
@@ -137,7 +139,7 @@ async function prepareStepServe(
   const preliminary =
     handled && decideCursorStart(handled.state) === 'reuse'
       ? await cursorComposition(handled, database, live, resolveChange)
-      : composeWorkflow(slug, project, mode, args, database, { mode }, autonomy)
+      : composeWorkflow(slug, project, mode, args, database, { mode, previewOnly: true }, autonomy)
   const preliminaryStepSlug = resolveWorkflowStepReference(stepSlug, [
     { mode, steps: preliminary.steps.map((step) => step.slug) },
   ])

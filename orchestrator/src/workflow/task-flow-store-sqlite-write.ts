@@ -19,7 +19,7 @@ type Mutation = { id: string; expectedRevision: number; values: Record<string, u
 type SqlRow = Record<string, SQLQueryBindings>
 export type TaskFlowSqliteWriteResult<K extends TaskFlowLiveIntent> = TaskFlowIntentResult<K>
 
-const jsonValues = new Set(['arguments', 'closedStepNotes', 'satisfiedEvidence'])
+const jsonValues = new Set(['arguments', 'closedStepNotes', 'satisfiedEvidence', 'stepPlan'])
 
 function storedValue(key: string, value: unknown): SQLQueryBindings {
   if (jsonValues.has(key) || (typeof value === 'object' && value !== null))
@@ -128,7 +128,7 @@ function applyStageValues(database: Database, mutation: Mutation, next: number):
     last_advanced_machine_id=COALESCE(?,last_advanced_machine_id),
     workflow_version_record_id=COALESCE(?,workflow_version_record_id),
     catalogue_version_record_id=COALESCE(?,catalogue_version_record_id),
-    total_steps=COALESCE(?,total_steps),updated_at=COALESCE(?,updated_at),revision=?
+    total_steps=COALESCE(?,total_steps),step_plan=COALESCE(?,step_plan),updated_at=COALESCE(?,updated_at),revision=?
     WHERE record_id=?`)
     .run(
       value('flowRecordId'),
@@ -149,6 +149,7 @@ function applyStageValues(database: Database, mutation: Mutation, next: number):
       value('workflowVersionId'),
       value('catalogueVersionId'),
       value('totalSteps'),
+      value('stepPlan'),
       value('updatedAt'),
       next,
       mutation.id,
@@ -300,8 +301,8 @@ function insertStage(
       (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,task_record_id,
        task_flow_record_id,instance_id,session_id,workflow_version_record_id,catalogue_version_record_id,
        args,autonomy,ordinal,step_slug,state,closed,question,total_steps,created_at,updated_at,enforcement,
-       opened_machine_id,taken_over_from_machine_id,last_advanced_machine_id,handed_off_from_record_id,revision)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+       opened_machine_id,taken_over_from_machine_id,last_advanced_machine_id,handed_off_from_record_id,revision,step_plan)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(
       // @ts-expect-error The validated intent guarantees every required SQLite binding.
       row.id,
@@ -333,6 +334,7 @@ function insertStage(
       row.lastAdvancedMachineId,
       row.handedOffFromRecordId ?? null,
       revisionValue,
+      row.stepPlan ? JSON.stringify(row.stepPlan) : null,
     )
   return { id: String(row.id), number }
 }

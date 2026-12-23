@@ -909,7 +909,10 @@ export async function composeCommand(
     version: positive(flagValue(argv, 'version'), '--version'),
     catalogueVersion: positive(flagValue(argv, 'catalogue-version'), '--catalogue-version'),
   }
-  const preliminary = composeWorkflow(argv[2]!, project, mode, args, undefined, selection)
+  const preliminary = composeWorkflow(argv[2]!, project, mode, args, undefined, {
+    ...selection,
+    previewOnly: true,
+  })
   const session = parseAutonomy(flagValues(argv, 'autonomy').join(','), 'session')
   const context = await resolveWorkflowCursorContext(
     project,

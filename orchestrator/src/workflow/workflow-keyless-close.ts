@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { workflowTaskBindingCommand } from './workflow-cursor-format.ts'
+import { storedStepPlan } from './workflow-step-plan.ts'
 import { KEYLESS_TRACKER_ACTION_KEY } from './workflow-template.ts'
 import { getWorkflowStep } from './workflows.ts'
 
@@ -22,6 +23,7 @@ type KeylessCloseCursor = {
   workflow_version_record_id: string
   catalogue_version: number
   catalogue_version_record_id: string
+  step_plan?: string | null
   autonomy: string | null
 }
 
@@ -51,6 +53,7 @@ export function refuseKeylessStepClose(
       versionRecordId: row.workflow_version_record_id,
       catalogueVersion: row.catalogue_version,
       catalogueVersionRecordId: row.catalogue_version_record_id,
+      stepPlan: storedStepPlan(row.step_plan),
     },
     cursorAutonomy(row, live),
   )
