@@ -8,10 +8,12 @@ import {
   splitContextHolder,
 } from '../../../shared/context-item-vocabulary.ts'
 import type { RecordWriteOwner } from '../../../shared/record-write-space.ts'
-import { declaredRecordSpace } from '../project/declared-record-space.ts'
-import { projectAt, projects } from '../project/projects.ts'
+import { projectAt } from '../project/projects.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { recordWriteDestination } from '../record/record-write-destination.ts'
+import {
+  projectsDeclaringRecordSpace,
+  recordWriteDestination,
+} from '../record/record-write-destination.ts'
 import { contextCursorOwner, resolveContextTaskByRecordId } from './context-write-adapter.ts'
 
 export async function contextItemOwner(holder: string): Promise<RecordWriteOwner | null> {
@@ -51,9 +53,9 @@ export function contextHolderCatalogueOwners(
   holderKind: ContextHolderKind,
   database: Database,
 ): Array<{ label: string; owner: RecordWriteOwner }> {
-  const owners: Array<{ label: string; owner: RecordWriteOwner }> = projects({}, database)
-    .filter(({ settings }) => declaredRecordSpace(settings) !== null)
-    .map(({ name }) => ({ label: `project ${name}`, owner: { kind: 'project', name } }))
+  const owners: Array<{ label: string; owner: RecordWriteOwner }> = projectsDeclaringRecordSpace(
+    database,
+  ).map((name) => ({ label: `project ${name}`, owner: { kind: 'project', name } }))
   if (holderKind === 'session')
     owners.push({ label: 'the personal space', owner: { kind: 'personal' } })
   return owners

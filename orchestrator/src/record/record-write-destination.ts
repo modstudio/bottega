@@ -9,6 +9,13 @@ import { projects } from '../project/projects.ts'
 import { type RecordApiClient, RecordApiRequestError } from './record-api-client.ts'
 import type { RecordWriteDestination } from './record-api-client-paths.ts'
 
+/** Active projects that declare a record space; only these can have hosted rows. */
+export function projectsDeclaringRecordSpace(database?: Database): string[] {
+  return projects({}, database)
+    .filter((project) => declaredRecordSpace(project.settings) !== null)
+    .map((project) => project.name)
+}
+
 export async function recordWriteDestination(
   client: RecordApiClient,
   owner: RecordWriteOwner | null,
