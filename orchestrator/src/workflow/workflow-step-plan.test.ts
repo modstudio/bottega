@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   composedStepPlan,
   decideStepPlan,
@@ -69,7 +70,7 @@ describe('decideStepPlan', () => {
 
   test('refuses a mode entry missing from the step catalogue with its remedy', () => {
     expect(() => decide({ entries: [{ slug: 'missing' }] })).toThrow(
-      'step "missing" that is not in the step catalogue; add it with: bottega workflow catalogue set',
+      `step "missing" that is not in the step catalogue; add it with: ${PLATFORM_SLUG} workflow catalogue set`,
     )
   })
 

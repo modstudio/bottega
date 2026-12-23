@@ -13,6 +13,7 @@ import {
 import { workflowStepConditions } from './workflow-definition.ts'
 
 export type { StepPlan, StepToggle } from '../project/project-injection.ts'
+
 const OFF_FOR_PROJECT = 'off for this project'
 
 export type OffStep = { slug: string; title: string; status: typeof OFF_FOR_PROJECT }
@@ -88,7 +89,7 @@ function ignoredOverrides(settings: StepPlan, steps: ReadonlyMap<string, PlanSte
   })
 }
 
-export function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
+function stepSettingCommand(project: string, slug: string, value: StepToggle): string {
   return `${PLATFORM_SLUG} project set ${project} --settings '{"steps":{"${slug}":"${value}"}}'`
 }
 

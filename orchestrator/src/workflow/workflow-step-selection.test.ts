@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { WorkflowFactSource } from '../project/project-injection.ts'
 import {
   productionStepCatalogue,
@@ -73,12 +74,12 @@ test('step lookups refuse a default-off step with the setting command', async ()
   const optional = markOptional(d, ['screen-users'])
 
   expect(() => getWorkflowStep('flow', 'fixture', optional, args, d)).toThrow(
-    `workflow step "${optional}" is off for this project (fixture); turn it on with: bottega project set fixture`,
+    `workflow step "${optional}" is off for this project (fixture); turn it on with: ${PLATFORM_SLUG} project set fixture`,
   )
   await expect(
     getWorkflowStepWithCursor('flow', 'fixture', optional, args, 'default', context, d, {}),
   ).rejects.toThrow(
-    `workflow step "${optional}" is off for this project (fixture); turn it on with: bottega project set fixture`,
+    `workflow step "${optional}" is off for this project (fixture); turn it on with: ${PLATFORM_SLUG} project set fixture`,
   )
 })
 

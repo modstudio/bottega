@@ -397,7 +397,7 @@ const trunkSchema = z.string().trim().min(1)
 const screenUsersSchema = (mode: SettingsObjectMode) =>
   objectIn(mode)({ server: z.string().trim().min(1), tool: z.string().trim().min(1) })
 export const STEP_TOGGLES = ['on', 'off'] as const
-export const stepToggleSchema = z.enum(STEP_TOGGLES)
+const stepToggleSchema = z.enum(STEP_TOGGLES)
 export type StepToggle = z.infer<typeof stepToggleSchema>
 /** Step slug to toggle: a project's `steps` setting, and the choices a cursor records. */
 export type StepPlan = Record<string, StepToggle>
