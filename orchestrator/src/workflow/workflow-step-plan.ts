@@ -5,11 +5,7 @@
  */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  STEP_TOGGLES,
-  type StepPlan,
-  type StepToggle,
-} from '../project/project-injection.ts'
+import { STEP_TOGGLES, type StepPlan, type StepToggle } from '../project/project-injection.ts'
 import { workflowStepConditions } from './workflow-definition.ts'
 
 export type { StepPlan, StepToggle } from '../project/project-injection.ts'
