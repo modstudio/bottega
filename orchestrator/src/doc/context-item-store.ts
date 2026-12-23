@@ -2,10 +2,11 @@
 /** Selects the authoritative context-item reader while retaining local-only persistence. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type {
-  ContextHolderKind,
-  ContextItemHolderGroup,
-  StoredContextItem,
+import {
+  type ContextHolderKind,
+  type ContextItemHolderGroup,
+  contextItemHolderGroup,
+  type StoredContextItem,
 } from '../../../shared/context-item-vocabulary.ts'
 import { db } from '../database/db.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -14,7 +15,10 @@ import {
   throwIfRecordRefused,
 } from '../record/record-write-authority.ts'
 import type { RecordWriteDecision } from '../record/record-write-decision.ts'
-import { hostedContextItemDestination } from './context-item-hosted-client.ts'
+import {
+  contextHolderCatalogueOwners,
+  hostedContextItemDestination,
+} from './context-item-hosted-client.ts'
 import {
   getLocalContextItem,
   listLocalContextHolders,
@@ -31,6 +35,12 @@ type ContextItemReadOwner = NonNullable<Parameters<typeof hostedContextItemDesti
 export type ContextItemHolderEntry = string | { holder: string; owner: ContextItemReadOwner }
 
 type ContextItemReadSource = 'local' | 'hosted'
+
+/** A catalogued item; `spaceId` names the hosted space it was read from and is absent locally. */
+export type CataloguedContextItem = StoredContextItem & { spaceId?: string }
+type CataloguedHolderGroup = Omit<ContextItemHolderGroup, 'items'> & {
+  items: CataloguedContextItem[]
+}
 
 /** Pure install-mode decision for the context-item read boundary. */
 export function contextItemReadSource(decision: RecordWriteDecision): ContextItemReadSource {
@@ -106,15 +116,50 @@ export async function getContextItem(
   }
 }
 
+async function inSpace<Result>(label: string, read: () => Promise<Result>): Promise<Result> {
+  try {
+    return await read()
+  } catch (error) {
+    throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+async function listHostedContextHolders(
+  holderKind: ContextHolderKind,
+  database: Database,
+): Promise<CataloguedHolderGroup[]> {
+  const client = recordApiClient()
+  const spaces = new Map<string, string>()
+  for (const { label, owner } of contextHolderCatalogueOwners(holderKind, database)) {
+    const { destinationSpaceId } = await inSpace(label, () =>
+      hostedContextItemDestination('session:context-holder-catalogue', owner),
+    )
+    if (!spaces.has(destinationSpaceId)) spaces.set(destinationSpaceId, label)
+  }
+  const items = (
+    await Promise.all(
+      [...spaces].map(async ([spaceId, label]) => {
+        const groups = await inSpace(label, () =>
+          client.listContextHolders(holderKind, { destinationSpaceId: spaceId }),
+        )
+        return groups.flatMap((group) => group.items.map((item) => ({ ...item, spaceId })))
+      }),
+    )
+  ).flat()
+  return [...Map.groupBy(items, (item) => item.holder)]
+    .map(([holder, held]) => contextItemHolderGroup(holder, held))
+    .sort((left, right) => left.holderId.localeCompare(right.holderId))
+}
+
+/** Lists every holder of one kind on this machine. A space that cannot be read fails the listing. */
 export async function listContextHolders(
   holderKind: ContextHolderKind,
   database: Database = db(),
-): Promise<ContextItemHolderGroup[]> {
+): Promise<CataloguedHolderGroup[]> {
   if (contextItemReadSourceFor(database) === 'local')
     return listLocalContextHolders(holderKind, database)
   try {
-    const destination = await hostedContextItemDestination('session:context-holder-catalogue')
-    return await recordApiClient().listContextHolders(holderKind, destination)
+    return await listHostedContextHolders(holderKind, database)
   } catch (error) {
     return contextItemReadFailure(error)
   }

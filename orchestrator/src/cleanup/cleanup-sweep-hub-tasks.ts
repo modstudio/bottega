@@ -79,8 +79,17 @@ export async function sweepHubTasks(
     )
     return true
   }
+  let holders: Awaited<ReturnType<typeof listContextHolders>>
+  try {
+    holders = await listContextHolders('task')
+  } catch (error) {
+    presentation.error(
+      `task context unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return true
+  }
   const decision = decideTaskContextReap(
-    (await listContextHolders('task')).map((holder) => ({
+    holders.map((holder) => ({
       holderId: holder.holderId,
       // A clear keeps rulings, so they are not work for it.
       itemCount: holder.items.filter((item) => !survivesTaskClear(item)).length,
