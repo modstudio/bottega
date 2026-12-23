@@ -304,6 +304,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'record audit-secrets',
   'record collector-legs',
   'record doc-owners',
+  'record doc-owners-repair',
   'record doctor',
   'record help',
   'record lease',

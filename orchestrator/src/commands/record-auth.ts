@@ -22,7 +22,7 @@ import {
 } from '../record/record-password.ts'
 import { promptHidden } from './hidden-prompt.ts'
 import { requestedMachineNames } from './machine-name-options.ts'
-import { log } from './support.ts'
+import { collect, log } from './support.ts'
 
 const presentation = {
   log,
@@ -726,6 +726,34 @@ export function register(program: Command): void {
           process.exitCode = code
         },
       }),
+    )
+  record
+    .command('doc-owners-repair')
+    .description('move reported legacy project-less docs into the personal space')
+    .option('--write', 'apply the reported moves; without this flag the command is a dry run')
+    .option(
+      '--only <scope/subject-or-_/slug>',
+      'limit the repair to this reported address (repeatable)',
+      collect,
+      [],
+    )
+    .addHelpText(
+      'after',
+      `\nUse after \`${PLATFORM_SLUG} record doc-owners\` reports project-less docs in a non-personal hosted space. The dry run reads and lists the complete current rows but writes nothing. --write creates each current document in the personal space and then tombstones its source; source history stays with that tombstone. The command refuses unreadable or unwritable spaces, unsafe relationships, unreported --only addresses, and personal-space collisions with different content. Clear the named refusal and run the same command again.\n\nExample:\n  ${PLATFORM_SLUG} record doc-owners-repair --only settings/_/machine --write\n`,
+    )
+    .action(async (options) =>
+      (await import('../record/record-doc-owner-repair-command.ts')).recordDocOwnersRepairCommand(
+        {
+          write: Boolean(options.write),
+          only: Array.isArray(options.only) ? options.only.map(String) : [],
+        },
+        {
+          log,
+          exitCode: (code) => {
+            process.exitCode = code
+          },
+        },
+      ),
     )
   record
     .command('doctor')
