@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { inferRecipeStack } from '../repository-stack.ts'
+import { composerImageTag } from './composer-container.ts'
 import { bunLinkBackend, STACK_ADAPTERS } from './stack-adapters.ts'
 
 const facts = {
@@ -94,7 +95,7 @@ describe('recipe stack adapters', () => {
               '{path}:{path}',
               '-w',
               '{path}',
-              'bottega-composer:php8.5',
+              composerImageTag('8.5'),
               'composer',
               'dump-autoload',
               '--ignore-platform-req=ext-*',

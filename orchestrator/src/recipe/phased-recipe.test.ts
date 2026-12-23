@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { composerImageTag } from './composer-container.ts'
 import { schemaHash } from './database-template-plan.ts'
 import { resolvePhasedRecipe } from './phased-recipe.ts'
 import type { PhasedRecipeInput } from './recipe-schema.ts'
@@ -112,7 +113,7 @@ describe('phased recipe resolution', () => {
         name: 'composer autoload',
         run: {
           command: 'docker',
-          args: expect.arrayContaining(['bottega-composer:php8.5', 'composer', 'dump-autoload']),
+          args: expect.arrayContaining([composerImageTag('8.5'), 'composer', 'dump-autoload']),
         },
         recipePhase: 'provision',
       },

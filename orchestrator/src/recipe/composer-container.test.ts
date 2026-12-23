@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,10 +37,11 @@ test.each(['{}', '{"require":{}}', '{"require":{"php":"next"}}', 'not json'])(
 )
 
 test('builds the documented image and exact container argv', () => {
-  expect(composerImageTag('8.5')).toBe('bottega-composer:php8.5')
-  expect(composerImageDockerfile('8.5')).toBe(
-    'FROM php:8.5-cli\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer',
-  )
+  const dockerfile =
+    'FROM php:8.5-cli\nRUN apt-get update && apt-get install -y --no-install-recommends unzip git && rm -rf /var/lib/apt/lists/*\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer'
+  const imageTag = `bottega-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
+  expect(composerImageTag('8.5')).toBe(imageTag)
+  expect(composerImageDockerfile('8.5')).toBe(dockerfile)
   expect(
     composerContainerArgv({
       line: '8.5',
@@ -65,7 +67,7 @@ test('builds the documented image and exact container argv', () => {
     '/work/tree:/work/tree',
     '-w',
     '/work/tree',
-    'bottega-composer:php8.5',
+    imageTag,
     'composer',
     'dump-autoload',
     '--ignore-platform-req=ext-*',
@@ -79,13 +81,23 @@ test('inspects before building and passes the Dockerfile on stdin only after a m
     return { exitCode: argv[1] === 'image' ? 1 : 0, stdout: '', stderr: '' }
   }
   ensureComposerImage('8.5', runner)
+  const dockerfile = composerImageDockerfile('8.5')
+  const imageTag = `bottega-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
   expect(calls).toEqual([
-    { argv: ['docker', 'image', 'inspect', 'bottega-composer:php8.5'] },
+    { argv: ['docker', 'image', 'inspect', imageTag] },
     {
-      argv: ['docker', 'build', '-t', 'bottega-composer:php8.5', '-'],
-      stdin: 'FROM php:8.5-cli\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer',
+      argv: ['docker', 'build', '-t', imageTag, '-'],
+      stdin: dockerfile,
     },
   ])
+})
+
+test('content-addresses the image tag from its install-capable Dockerfile', () => {
+  const dockerfile = composerImageDockerfile('8.5')
+  const hash = createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)
+  expect(composerImageTag('8.5')).toBe(`bottega-composer:php8.5-${hash}`)
+  expect(dockerfile).toContain('unzip')
+  expect(dockerfile).toContain('git')
 })
 
 test('production code has no bare Composer argv outside the ruled setup exception', () => {

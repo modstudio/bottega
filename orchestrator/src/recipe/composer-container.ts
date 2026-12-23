@@ -2,6 +2,7 @@
 /** Chooses and runs Composer on the PHP line declared by the project. */
 
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import { createHash } from 'node:crypto'
 
 export type ComposerRunner = (
   argv: string[],
@@ -38,11 +39,12 @@ export function phpLineFromComposerJson(text: string): string | Refusal {
 }
 
 export function composerImageTag(line: string): string {
-  return `bottega-composer:php${line}`
+  const hash = createHash('sha256').update(composerImageDockerfile(line)).digest('hex').slice(0, 12)
+  return `bottega-composer:php${line}-${hash}`
 }
 
 export function composerImageDockerfile(line: string): string {
-  return `FROM php:${line}-cli\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer`
+  return `FROM php:${line}-cli\nRUN apt-get update && apt-get install -y --no-install-recommends unzip git && rm -rf /var/lib/apt/lists/*\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer`
 }
 
 export function composerContainerArgv(input: {
@@ -83,7 +85,7 @@ function dockerFailure(result: ReturnType<ComposerRunner>): string {
   )
 }
 
-/** Ensure the local Composer image exists, building its documented two-stage image on a miss. */
+/** Ensure the local Composer image exists, building its content-addressed image on a miss. */
 export function ensureComposerImage(line: string, runner: ComposerRunner): void {
   const tag = composerImageTag(line)
   if (runner(['docker', 'image', 'inspect', tag]).exitCode === 0) return

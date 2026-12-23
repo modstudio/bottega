@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
+import { composerImageTag } from './composer-container.ts'
 import {
   type PrepareRunner,
   prepareKey,
@@ -68,14 +69,17 @@ test('the first prepare builds once and a later prepare with the same key builds
   expect(existsSync(join(first.directory, 'manifest.json'))).toBeFalse()
   first.complete('cp')
   const second = preparePhpDockerCache(input)
+  const imageTag = composerImageTag('8.5')
   expect(second).toMatchObject({ key: first.key, built: false })
   expect(commands).toEqual([
-    'docker image inspect bottega-composer:php8.5',
+    `docker image inspect ${imageTag}`,
     expect.stringMatching(
-      /^docker run --rm --user \d+:\d+ -e COMPOSER_HOME=\/tmp\/composer-home -e COMPOSER_CACHE_DIR=\/composer-cache -v .*\/composer-cache:\/composer-cache -v .*:\S+ -w \S+ bottega-composer:php8\.5 composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --ignore-platform-req=ext-\*$/,
+      new RegExp(
+        `^docker run --rm --user \\d+:\\d+ -e COMPOSER_HOME=/tmp/composer-home -e COMPOSER_CACHE_DIR=/composer-cache -v .*/composer-cache:/composer-cache -v .*:\\S+ -w \\S+ ${imageTag.replace('.', '\\.')} composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --ignore-platform-req=ext-\\*$`,
+      ),
     ),
     'npm ci',
-    'docker image inspect bottega-composer:php8.5',
+    `docker image inspect ${imageTag}`,
   ])
   expect(JSON.parse(readFileSync(join(first.directory, 'manifest.json'), 'utf8'))).toMatchObject({
     key: first.key,
