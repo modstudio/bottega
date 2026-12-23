@@ -185,7 +185,7 @@ describe('task documents', () => {
       { task: task.key, title: 'Current handoff', role: 'handoff' },
       {},
     )
-    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\``
+    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or free the role with \`${PLATFORM_SLUG} task doc set ${holder.label} --no-role --version ${holder.version}\` and retry`
 
     const createError = await createTaskDocument(
       { task: task.key, title: 'Duplicate handoff', role: 'handoff' },
