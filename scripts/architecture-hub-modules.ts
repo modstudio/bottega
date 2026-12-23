@@ -839,6 +839,7 @@ export const hubModuleSpecs = [
       './task-close.ts',
       './task-closed-residue.ts',
       './task-document.ts',
+      './task-document-role.ts',
       './task-duplicate-refusal.ts',
       './task-hosted-cli.ts',
       './task-machine-attribution.ts',
