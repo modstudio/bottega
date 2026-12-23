@@ -105,7 +105,7 @@ function toHostedStageSummary(row: Record<string, unknown>): HostedStageSummary 
     autonomy: row.stage_autonomy == null ? null : String(row.stage_autonomy),
     enforcement: row.stage_enforcement == null ? null : String(row.stage_enforcement),
     totalSteps: Number(row.stage_total_steps),
-    stepPlan: (row.stage_step_plan ?? null) as HostedStage['stepPlan'],
+    ...(row.stage_step_plan ? { stepPlan: row.stage_step_plan as HostedStage['stepPlan'] } : {}),
     openedMachineId: String(row.stage_opened_machine_id),
     takenOverFromMachineId:
       row.stage_taken_over_from_machine_id == null
