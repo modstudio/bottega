@@ -20,13 +20,20 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
     'prepare-cache-boundary',
     'orchestrator/src/recipe/prepare-cache.ts',
-    ['node:crypto', 'node:fs', 'node:path', '../../../shared/state-directory.ts'],
+    [
+      'node:crypto',
+      'node:fs',
+      'node:path',
+      '../../../shared/state-directory.ts',
+      '../refusal-error.ts',
+      './composer-container.ts',
+    ],
     'Keep prepared dependency filesystem policy independent of lifecycle rows and project registration.',
   ),
   boundary(
     'recipe-stack-adapters-boundary',
     'orchestrator/src/recipe/stack-adapters.ts',
-    ['../repository-stack.ts', '../worktree/worktree-provision.ts'],
+    ['../repository-stack.ts', '../worktree/worktree-provision.ts', './composer-container.ts'],
     'Keep stack inference and adapter defaults pure and independent of filesystem and execution adapters.',
   ),
   boundary(
@@ -71,6 +78,9 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
       './database-template-plan.ts',
       './recipe-schema.ts',
       '../repository-stack.ts',
+      '../../../shared/refusal.ts',
+      '../../../shared/state-directory.ts',
+      './composer-container.ts',
     ],
     'Keep tracked recipe loading independent of execution, persistence, and CLI concerns.',
   ),

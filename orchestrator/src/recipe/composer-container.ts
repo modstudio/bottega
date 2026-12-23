@@ -2,7 +2,9 @@
 /** Chooses and runs Composer on the PHP line declared by the project. */
 
 import { createHash } from 'node:crypto'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 
 export type ComposerRunner = (
   argv: string[],
@@ -40,7 +42,7 @@ export function phpLineFromComposerJson(text: string): string | Refusal {
 
 export function composerImageTag(line: string): string {
   const hash = createHash('sha256').update(composerImageDockerfile(line)).digest('hex').slice(0, 12)
-  return `bottega-composer:php${line}-${hash}`
+  return `${PLATFORM_SLUG}-composer:php${line}-${hash}`
 }
 
 export function composerImageDockerfile(line: string): string {
@@ -56,7 +58,7 @@ export function composerContainerArgv(input: {
   args: string[]
 }): string[] {
   return [
-    'docker',
+    DOCKER_EXECUTABLE,
     'run',
     '--rm',
     '--user',
@@ -88,8 +90,8 @@ function dockerFailure(result: ReturnType<ComposerRunner>): string {
 /** Ensure the local Composer image exists, building its content-addressed image on a miss. */
 export function ensureComposerImage(line: string, runner: ComposerRunner): void {
   const tag = composerImageTag(line)
-  if (runner(['docker', 'image', 'inspect', tag]).exitCode === 0) return
-  const built = runner(['docker', 'build', '-t', tag, '-'], {
+  if (runner([DOCKER_EXECUTABLE, 'image', 'inspect', tag]).exitCode === 0) return
+  const built = runner([DOCKER_EXECUTABLE, 'build', '-t', tag, '-'], {
     stdin: composerImageDockerfile(line),
   })
   if (built.exitCode !== 0) throw new Error(dockerFailure(built))

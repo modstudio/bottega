@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import {
   type ComposerRunner,
@@ -39,7 +40,7 @@ test.each(['{}', '{"require":{}}', '{"require":{"php":"next"}}', 'not json'])(
 test('builds the documented image and exact container argv', () => {
   const dockerfile =
     'FROM php:8.5-cli\nRUN apt-get update && apt-get install -y --no-install-recommends unzip git && rm -rf /var/lib/apt/lists/*\nCOPY --from=composer:2 /usr/bin/composer /usr/bin/composer'
-  const imageTag = `bottega-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
+  const imageTag = `${PLATFORM_SLUG}-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
   expect(composerImageTag('8.5')).toBe(imageTag)
   expect(composerImageDockerfile('8.5')).toBe(dockerfile)
   expect(
@@ -82,7 +83,7 @@ test('inspects before building and passes the Dockerfile on stdin only after a m
   }
   ensureComposerImage('8.5', runner)
   const dockerfile = composerImageDockerfile('8.5')
-  const imageTag = `bottega-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
+  const imageTag = `${PLATFORM_SLUG}-composer:php8.5-${createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)}`
   expect(calls).toEqual([
     { argv: ['docker', 'image', 'inspect', imageTag] },
     {
@@ -95,7 +96,7 @@ test('inspects before building and passes the Dockerfile on stdin only after a m
 test('content-addresses the image tag from its install-capable Dockerfile', () => {
   const dockerfile = composerImageDockerfile('8.5')
   const hash = createHash('sha256').update(dockerfile).digest('hex').slice(0, 12)
-  expect(composerImageTag('8.5')).toBe(`bottega-composer:php8.5-${hash}`)
+  expect(composerImageTag('8.5')).toBe(`${PLATFORM_SLUG}-composer:php8.5-${hash}`)
   expect(dockerfile).toContain('unzip')
   expect(dockerfile).toContain('git')
 })
