@@ -59,6 +59,7 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
     'recipe-lifecycle-boundary',
     'orchestrator/src/recipe/recipe-lifecycle.ts',
     [
+      'node:path',
       './compose-provision-plan.ts',
       './recipe-schema.ts',
       './recipe-step.ts',
