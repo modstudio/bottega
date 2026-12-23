@@ -31,9 +31,18 @@ export const noteEvaluationModuleSpecs = [
     allowed: ['bun:sqlite'],
   },
   {
+    file: 'hub/src/note-class-registry.ts',
+    allowed: [
+      'node:crypto',
+      '../../shared/typed-question/registry.ts',
+      './typed-question-declarations.ts',
+    ],
+  },
+  {
     file: 'hub/src/note-classification.ts',
     allowed: [
       '../../shared/brand.ts',
+      './note-class-registry.ts',
       './note-curation-decisions.ts',
       './note-duplicate-question.ts',
       './note-evaluation.ts',
