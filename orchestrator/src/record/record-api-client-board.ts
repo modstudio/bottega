@@ -6,6 +6,7 @@ import type {
   RecordRequestDestination,
   RecordWriteDestination,
 } from './record-api-client-paths.ts'
+import { recordPathSegment } from './record-api-client-paths.ts'
 import type {
   HostedBoardAcceptInput,
   HostedBoardChanges,
@@ -98,7 +99,7 @@ function recordBoardRootClient(request: RecordClientRequest): BoardRootClient {
         ...destination,
       }),
     withdrawBoardMessage: (id, destination, input, signal) =>
-      request(`/v1/board/messages/${id}/withdraw`, {
+      request(`/v1/board/messages/${recordPathSegment(id)}/withdraw`, {
         method: 'POST',
         body: JSON.stringify(input ?? {}),
         signal,
@@ -114,17 +115,20 @@ function recordBoardMessageClient(request: RecordClientRequest) {
       input: HostedBoardReplyInput,
       destination: RecordWriteDestination,
     ) =>
-      request<HostedBoardWriteClientResponse>(`/v1/board/messages/${rootId}/replies`, {
-        method: 'POST',
-        body: hostedBoardReplyBody(input),
-        ...destination,
-      }),
+      request<HostedBoardWriteClientResponse>(
+        `/v1/board/messages/${recordPathSegment(rootId)}/replies`,
+        {
+          method: 'POST',
+          body: hostedBoardReplyBody(input),
+          ...destination,
+        },
+      ),
     acceptBoardAnswer: (
       id: string,
       input: HostedBoardAcceptInput,
       destination: RecordWriteDestination,
     ) =>
-      request<HostedBoardThread>(`/v1/board/messages/${id}/accept`, {
+      request<HostedBoardThread>(`/v1/board/messages/${recordPathSegment(id)}/accept`, {
         method: 'POST',
         body: JSON.stringify(input),
         ...destination,
@@ -134,7 +138,7 @@ function recordBoardMessageClient(request: RecordClientRequest) {
       destination: RecordWriteDestination,
       input?: HostedBoardSessionInput,
     ) =>
-      request<HostedBoardMessage>(`/v1/board/messages/${id}/filing-lease`, {
+      request<HostedBoardMessage>(`/v1/board/messages/${recordPathSegment(id)}/filing-lease`, {
         method: 'POST',
         body: JSON.stringify(input ?? {}),
         ...destination,
@@ -144,23 +148,28 @@ function recordBoardMessageClient(request: RecordClientRequest) {
       input: HostedBoardFilingCompleteInput,
       destination: RecordWriteDestination,
     ) =>
-      request<HostedBoardMessage>(`/v1/board/messages/${id}/filing-lease/complete`, {
-        method: 'POST',
-        body: JSON.stringify(input),
-        ...destination,
-      }),
+      request<HostedBoardMessage>(
+        `/v1/board/messages/${recordPathSegment(id)}/filing-lease/complete`,
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+          ...destination,
+        },
+      ),
     failBoardFilingLease: (
       id: string,
       input: HostedBoardFilingFailInput,
       destination: RecordWriteDestination,
     ) =>
-      request<HostedBoardMessage>(`/v1/board/messages/${id}/filing-lease/fail`, {
+      request<HostedBoardMessage>(`/v1/board/messages/${recordPathSegment(id)}/filing-lease/fail`, {
         method: 'POST',
         body: JSON.stringify(input),
         ...destination,
       }),
-    getBoardThread: (id: string) => request<HostedBoardThread>(`/v1/board/threads/${id}`),
-    getBoardStatus: (id: string) => request<HostedBoardStatus>(`/v1/board/messages/${id}/status`),
+    getBoardThread: (id: string) =>
+      request<HostedBoardThread>(`/v1/board/threads/${recordPathSegment(id)}`),
+    getBoardStatus: (id: string) =>
+      request<HostedBoardStatus>(`/v1/board/messages/${recordPathSegment(id)}/status`),
     putBoardReceipt: (
       input: HostedBoardReceiptInput,
       destination: RecordWriteDestination,

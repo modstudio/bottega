@@ -6,6 +6,7 @@ import {
   boardClaimListPath,
   type RecordClientRequest,
   type RecordWriteDestination,
+  recordPathSegment,
 } from './record-api-client-paths.ts'
 import type { HostedBoardClaim, HostedBoardTakeClaimInput } from './record-board-contract.ts'
 
@@ -48,13 +49,13 @@ export function recordBoardClaimClient(request: RecordClientRequest): RecordBoar
         ...destination,
       }),
     renewBoardClaim: (id, destination, input) =>
-      request(`/v1/board/claims/${id}/renew`, {
+      request(`/v1/board/claims/${recordPathSegment(id)}/renew`, {
         method: 'POST',
         body: JSON.stringify(input ?? {}),
         ...destination,
       }),
     releaseBoardClaim: (id, destination, input) =>
-      request(`/v1/board/claims/${id}/release`, {
+      request(`/v1/board/claims/${recordPathSegment(id)}/release`, {
         method: 'POST',
         body: JSON.stringify(input ?? {}),
         ...destination,

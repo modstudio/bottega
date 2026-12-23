@@ -12,6 +12,10 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import {
+  assertGenericClientRefusalRetainsServerRemedy,
+  assertRecordIdPathsEncoded,
+} from '../../test/fixtures/record-api-client-id-paths.ts'
+import {
   installRecordSessionRunner,
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
@@ -28,9 +32,10 @@ import {
   recordInvitationListResponse,
 } from './record-api-client.ts'
 import { classifyBoardStreamResponse } from './record-api-client-board-stream.ts'
-import { recordApiError } from './record-api-client-error.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 import { RecordProjectSpaceConflictError } from './record-project-space-contract.ts'
+
+test('hostile record ids stay in one path segment', assertRecordIdPathsEncoded)
 
 describe('record HTTP authentication responses', () => {
   test('sign-in posts without an Origin and prefers the bearer response header', async () => {
@@ -164,12 +169,10 @@ describe('record HTTP authentication responses', () => {
   })
 })
 
-test('a generic client refusal retains the server remedy', () => {
-  expect(
-    recordApiError({ error: 'the write names no space', remedy: 'retry with --space <slug>' }, 409)
-      .message,
-  ).toBe('the write names no space\nretry with --space <slug>')
-})
+test(
+  'a generic client refusal retains the server remedy',
+  assertGenericClientRefusalRetainsServerRemedy,
+)
 
 test('member removal posts the email and resolved organization id', async () => {
   const previousEnv = process.env.NODE_ENV

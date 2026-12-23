@@ -205,7 +205,26 @@ export async function readHostedDocReference(address: string): Promise<Record<st
   if (!scope || !rawSubject || !slug)
     throw new Error(`invalid document address ${JSON.stringify(address)}`)
   const subject = rawSubject === '_' ? null : rawSubject
-  return (await hostedDocClient(scope, subject)).getDoc(encodeURIComponent(slug))
+  const client = await hostedDocClient(scope, subject)
+  const listed = await client.listDocs({ scope, subject, slug, limit: 1 })
+  const row = listed.items[0]
+  if ((!row || typeof row.id !== 'string') && listed.unreadable?.length) {
+    throw new RefusalError(
+      refusal(
+        'doc.hosted-reference-unreadable-row',
+        `refusing hosted document read: ${listed.unreadable
+          .map(({ id, reason }) => `${id}: ${reason}`)
+          .join('; ')}`,
+        {
+          kind: 'edit',
+          text: 'make the listed hosted document row readable, then retry the command',
+        },
+      ),
+    )
+  }
+  if (!row || typeof row.id !== 'string')
+    throw new RecordApiRequestError(`hosted document ${address} does not exist`, 'refused', 404)
+  return client.getDoc(row.id)
 }
 
 export function isMissingHostedDoc(cause: unknown): boolean {

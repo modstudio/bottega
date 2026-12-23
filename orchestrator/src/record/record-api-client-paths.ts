@@ -14,6 +14,8 @@ export const RECORD_SPACE_AGENTS_ROUTE = '/v1/space-agents'
 export const RECORD_CONTEXT_ITEM_HOLDERS_ROUTE = '/v1/context-items/holders'
 export const CONTEXT_ITEM_HOLDER_BATCH_LIMIT = 100
 
+export const recordPathSegment = (id: string): string => encodeURIComponent(id)
+
 export type RecordRequestDestination = { destinationSpaceId?: string }
 export type RecordWriteDestination = { destinationSpaceId: string }
 export type RecordApiAuthentication = {
@@ -102,6 +104,18 @@ export type RecordClientRequest = <T>(
     destinationSpaceId?: string
   },
 ) => Promise<T>
+
+export async function listDocRevisionsRequest(
+  id: string,
+  destination: RecordRequestDestination | undefined,
+  request: RecordClientRequest,
+): Promise<Record<string, unknown>[]> {
+  const body = await request<{ items?: Record<string, unknown>[] }>(
+    `/v1/docs/${recordPathSegment(id)}/revisions`,
+    destination,
+  )
+  return Array.isArray(body) ? body : (body.items ?? [])
+}
 
 export function subjectMutationBody(
   input: { project: string; projectId?: string | null },
