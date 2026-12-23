@@ -5,6 +5,9 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineCredentialWire } from '../../../shared/record-machine-credential.ts'
+import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
+import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
+import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
 import { idSchema, keyIdSchema } from './record-api-wire.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
@@ -52,14 +55,17 @@ export function registerRecordMachineCredentialRoutes(
       )
     const input = machineCredentialBody.safeParse(await context.req.json().catch(() => null))
     if (!input.success) return context.json({ error: 'invalid machine key body' }, 400)
-    if (identity.activeSpaceId !== input.data.spaceId)
+    const memberships = parseRecordSpaceMemberships(identity.memberships)
+    if (!memberships.some((membership) => membership.spaceId === input.data.spaceId))
       return context.json(
         {
-          error: 'machine credential space is not the active record space',
-          remedy: `run \`${PLATFORM_SLUG} record space switch <slug>\` to select the credential space, then approve the machine again`,
+          error: `signed-in user is not a member of record space ${input.data.spaceId}`,
+          remedy: recordSpaceMembershipRefusal(input.data.spaceId),
         },
         403,
       )
+    const access = recordSpaceAccessDecision('write', input.data.spaceId, memberships)
+    if (!access.allowed) return context.json({ error: access.error, remedy: access.remedy }, 403)
     return context.json(
       await deps.mintMachineCredential(context.req.raw.headers, identity, input.data),
       201,

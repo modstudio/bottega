@@ -35,6 +35,45 @@ function registerJoinStatus(joinCommand: Command): void {
     })
 }
 
+function registerApprove(machine: Command, selectSpace: SelectSpace): void {
+  machine
+    .command('approve <code...>')
+    .description('approve a joining machine with its pairing code')
+    .option('--space <slug>', 'approve in this record space')
+    .option(
+      '--all-spaces',
+      "approve in every record space of the signed-in account, relaying through this machine's pinned home space",
+    )
+    .action(async (code: string[], options) => {
+      const all = await import('../config/machine-approve-all.ts')
+      const refusal = all.allSpacesOptionRefusal(options)
+      if (refusal) throw new Error(refusal)
+      const [{ hostedConfigClient }, join] = await Promise.all([
+        import('../config/hosted-config-call-outcome.ts'),
+        import('../config/machine-join.ts'),
+      ])
+      const client = hostedConfigClient()
+      if (options.allSpaces) {
+        const relay = await all.homeRelaySpace(client)
+        const approvedAll = await all.machineApproveAllSpaces(code.join('-'), relay, {
+          client,
+          env: process.env,
+          output: log,
+        })
+        log(`approved ${approvedAll.label} (${approvedAll.keyId}) in every space`)
+        return
+      }
+      const selected = await selectSpace('machine approve', options.space, client)
+      const approved = await join.machineApprove(code.join('-'), selected, {
+        client,
+        env: process.env,
+        output: log,
+      })
+      log(`approved ${approved.label} (${approved.keyId})`)
+      if (!approved.anchored) log(join.unanchoredApprovalNotice(selected.slug))
+    })
+}
+
 export function registerMachineJoinCommands(machine: Command, selectSpace: SelectSpace): void {
   const joinCommand = machine
     .command('join')
@@ -52,25 +91,7 @@ export function registerMachineJoinCommands(machine: Command, selectSpace: Selec
       log(`approved by ${approved.label} (${approved.keyId})`)
     })
   registerJoinStatus(joinCommand)
-  machine
-    .command('approve <code...>')
-    .description('approve a joining machine with its pairing code')
-    .option('--space <slug>', 'approve in this record space')
-    .action(async (code: string[], options) => {
-      const [{ hostedConfigClient }, join] = await Promise.all([
-        import('../config/hosted-config-call-outcome.ts'),
-        import('../config/machine-join.ts'),
-      ])
-      const client = hostedConfigClient()
-      const selected = await selectSpace('machine approve', options.space, client)
-      const approved = await join.machineApprove(code.join('-'), selected, {
-        client,
-        env: process.env,
-        output: log,
-      })
-      log(`approved ${approved.label} (${approved.keyId})`)
-      if (!approved.anchored) log(join.unanchoredApprovalNotice(selected.slug))
-    })
+  registerApprove(machine, selectSpace)
   machine
     .command('anchor')
     .description('anchor this record space machine trust log')

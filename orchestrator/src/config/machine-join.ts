@@ -45,12 +45,12 @@ import {
 } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { encoded } from './data-key-access.ts'
-import { machineTrust } from './machine-identity.ts'
+import { trustMachine } from './machine-trust.ts'
 import { appendSignedTrustLogEntry } from './trust-log-append.ts'
 
 const MACHINE_JOIN_POLL_MS = 2_000
-type SelectedSpace = { spaceId: string; slug: string }
-type Ports = {
+export type SelectedSpace = { spaceId: string; slug: string }
+export type Ports = {
   client: ConfigClient
   env: ConfigEnvironment
   at?: number | (() => number)
@@ -82,7 +82,7 @@ export function registeredKeyAgrees(
   )
 }
 
-function wrapFailureRemedy(key: TrustLogKey, spaceSlug: string): string {
+export function wrapFailureRemedy(key: TrustLogKey, spaceSlug: string): string {
   const trust = credentialMachineTrustCommands({
     space: spaceSlug,
     keyId: key.keyId,
@@ -99,10 +99,13 @@ function expirationRefusal(spaceSlug: string): Error {
   return new Error(`pairing code expired; start again with \`${machineJoinCommand(spaceSlug)}\``)
 }
 
+/** The opening words of the refusal for a pairing exchange that failed or expired. */
+export const PAIRING_EXCHANGE_FAILED = 'the pairing exchange failed'
+
 function relayRefusal(error: unknown, spaceSlug: string): never {
   if (error instanceof ConfigClientError && error.status === 410)
     throw new Error(
-      `the pairing exchange failed or expired; start again with \`${machineJoinCommand(spaceSlug)}\` on the new machine`,
+      `${PAIRING_EXCHANGE_FAILED} or expired; start again with \`${machineJoinCommand(spaceSlug)}\` on the new machine`,
     )
   throw error
 }
@@ -199,7 +202,7 @@ async function burn(
 const mismatch = (spaceSlug: string) =>
   new Error(`the pairing code did not match; start again with \`${machineJoinCommand(spaceSlug)}\``)
 
-async function loadVerifiedTrustLog(ports: Ports, selected: SelectedSpace) {
+export async function loadVerifiedTrustLog(ports: Ports, selected: SelectedSpace) {
   return verifiedTrustLogForSpace(ports.client, selected.spaceId, ports.env)
 }
 
@@ -394,7 +397,7 @@ async function verifiedJoiner(
   return joiner
 }
 
-async function approveAndWrap(
+export async function approveAndWrap(
   joiner: TrustLogKey,
   own: TrustLogKey,
   selected: SelectedSpace,
@@ -415,7 +418,7 @@ async function approveAndWrap(
       )
     : null
   try {
-    await machineTrust(
+    await trustMachine(
       joiner.keyId,
       encoded(joiner.publicKey),
       joiner.label,
@@ -538,7 +541,7 @@ export async function machineApprove(
   codeText: string,
   selected: SelectedSpace,
   ports: Ports,
-): Promise<{ label: string; keyId: string; anchored: boolean }> {
+): Promise<{ label: string; keyId: string; anchored: boolean; joiner: TrustLogKey }> {
   const code: PairingCode = parsePairingCode(codeText)
   const { own: record } = await localRecord(selected, ports)
   const destination = { destinationSpaceId: selected.spaceId }
@@ -621,5 +624,5 @@ export async function machineApprove(
   )
   if (approved.failure) throw approved.failure
   if (credentialFailure) throw credentialFailure.error
-  return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null }
+  return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null, joiner }
 }
