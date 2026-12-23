@@ -715,6 +715,19 @@ export function register(program: Command): void {
       )
     })
   record
+    .command('doc-owners')
+    .description(
+      'report project-less docs per hosted space and local docs whose owner differs from their stored space',
+    )
+    .action(async () =>
+      (await import('../record/record-doc-owner-command.ts')).recordDocOwnersCommand({
+        log,
+        exitCode: (code) => {
+          process.exitCode = code
+        },
+      }),
+    )
+  record
     .command('doctor')
     .description('check hosted record configuration and access')
     .action(async () => {

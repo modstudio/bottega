@@ -41,4 +41,24 @@ export const recordCacheModules = [
     './record-cache-ownership.ts',
     './record-doctor-check.ts',
   ]),
+  module('orchestrator/src/record/record-doc-owner-report.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/record-write-space.ts',
+    '../doc/doc-write-allowed.ts',
+  ]),
+  module('orchestrator/src/record/record-doc-owner-report-gather.ts', [
+    'bun:sqlite',
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/record-write-space.ts',
+    '../project/declared-record-space.ts',
+    '../project/projects.ts',
+    './record-api-client.ts',
+    './record-doc-owner-report.ts',
+  ]),
+  module('orchestrator/src/record/record-doc-owner-command.ts', [
+    'bun:sqlite',
+    '../database/db.ts',
+    './record-doc-owner-report.ts',
+    './record-doc-owner-report-gather.ts',
+  ]),
 ]

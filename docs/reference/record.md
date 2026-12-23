@@ -7,6 +7,7 @@ the hosted record and outbox
 - [bottega record](#bottega-record)
 - [bottega record audit-secrets](#bottega-record-audit-secrets)
 - [bottega record collector-legs](#bottega-record-collector-legs)
+- [bottega record doc-owners](#bottega-record-doc-owners)
 - [bottega record doctor](#bottega-record-doctor)
 - [bottega record help](#bottega-record-help)
 - [bottega record lease](#bottega-record-lease)
@@ -79,6 +80,7 @@ the hosted record and outbox
 
 - [bottega record audit-secrets](./record.md#bottega-record-audit-secrets)
 - [bottega record collector-legs](./record.md#bottega-record-collector-legs)
+- [bottega record doc-owners](./record.md#bottega-record-doc-owners)
 - [bottega record doctor](./record.md#bottega-record-doctor)
 - [bottega record help](./record.md#bottega-record-help)
 - [bottega record lease](./record.md#bottega-record-lease)
@@ -127,6 +129,16 @@ show persisted collector-leg state
 
 - `--json`: write the collector-leg state as JSON
 - `--quarantined`: list hosted changes quarantined during local apply
+
+### Related
+
+- [bottega record](./record.md#bottega-record)
+
+## bottega record doc-owners
+
+**Synopsis:** `bottega record doc-owners`
+
+report project-less docs per hosted space and local docs whose owner differs from their stored space
 
 ### Related
 
