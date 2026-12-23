@@ -114,7 +114,12 @@ test('production code has no bare Composer argv outside the ruled setup exceptio
   visit(sourceRoot)
   const offenders = files.flatMap((path) => {
     const source = readFileSync(path, 'utf8')
-    if (!/(?:\[\s*['"]composer['"]|command:\s*['"]composer['"])/m.test(source)) return []
+    if (
+      !/(?:\[\s*['"]composer['"]|command:\s*['"]composer['"]|['"`]composer\s+(?:install|update|dump-autoload)\b)/m.test(
+        source,
+      )
+    )
+      return []
     const relative = path.slice(sourceRoot.length + 1)
     if (relative === 'recipe/composer-container.ts') return []
     if (

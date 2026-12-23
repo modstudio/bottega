@@ -43,7 +43,7 @@ test('the tracked create writer records a live key that reclamation reads and ke
   const tree = join(root, 'tree')
   mkdirSync(main)
   mkdirSync(tree)
-  writeFileSync(join(tree, 'composer.json'), '{"require":{}}')
+  writeFileSync(join(tree, 'composer.json'), '{"require":{"php":"^8.5"}}')
   writeFileSync(join(tree, 'composer.lock'), '{"packages":[]}')
   const projectName = `prepare-live-${newRecordId()}`
   const projectId = newRecordId()

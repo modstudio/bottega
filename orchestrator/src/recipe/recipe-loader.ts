@@ -1,16 +1,26 @@
 // concern: tracked worktree recipe loading
 /** Knows how to resolve, read, parse, and validate one tracked recipe, and the base a project's lifecycle declares. Must not execute it or know register persistence. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
-import { inferRecipeStack, type StackFileFacts, stackFileFacts } from '../repository-stack.ts'
+import {
+  inferRecipeStack,
+  type RecipeStack,
+  type StackFileFacts,
+  stackFileFacts,
+} from '../repository-stack.ts'
 import { phpLineFromComposerJson } from './composer-container.ts'
 import type { SchemaFile } from './database-template-plan.ts'
 import { resolveConfigDocument } from './phased-recipe.ts'
-import { configDocumentSchema, isVersion2Recipe, type TrackedRecipe } from './recipe-schema.ts'
+import {
+  type ConfigDocumentInput,
+  configDocumentSchema,
+  isVersion2Recipe,
+  type TrackedRecipe,
+} from './recipe-schema.ts'
 
 export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
@@ -98,29 +108,12 @@ function parseTrackedRecipe(
   if (result.success) {
     try {
       const inferredStack = inferRecipeStack(fileFacts)
-      const declaredStack =
-        result.data.worktree && isVersion2Recipe(result.data.worktree)
-          ? result.data.worktree.stack
-          : undefined
-      const effectiveStack = declaredStack ?? inferredStack
-      const phpLineDecision =
-        effectiveStack === 'php-docker' ? phpLineFromComposerJson(composerJson ?? '{}') : null
-      if (phpLineDecision !== null && typeof phpLineDecision !== 'string') {
-        throw new Error(renderRefusal(phpLineDecision))
-      }
-      const uid = process.getuid?.()
-      const gid = process.getgid?.()
-      if (effectiveStack === 'php-docker' && (uid === undefined || gid === undefined)) {
-        throw new Error('could not resolve the host uid and gid for the php-docker stack')
-      }
+      const docker = phpDockerFacts(result.data.worktree, inferredStack, composerJson)
       const resolved = resolveConfigDocument(result.data, {
         ...fileFacts,
         inferredStack,
         platform: process.platform,
-        phpLine: phpLineDecision,
-        uid: uid ?? 0,
-        gid: gid ?? 0,
-        composerCacheDir: join(resolveStateRoot(process.env), 'composer-cache'),
+        ...docker,
         schemaFiles,
         projectName,
       })
@@ -249,4 +242,31 @@ export function declaredRecipeBaseRef(input: {
   } catch {
     return null
   }
+}
+
+/**
+ * The facts the php-docker adapter needs. Only a version-2 recipe resolves through a stack
+ * adapter; a version-1 recipe is used as written and needs none of them.
+ */
+function phpDockerFacts(
+  worktree: ConfigDocumentInput['worktree'],
+  inferredStack: RecipeStack | null,
+  composerJson: string | null | undefined,
+): { phpLine: string | null; uid: number; gid: number; composerCacheDir: string } {
+  const phased = worktree && isVersion2Recipe(worktree) ? worktree : undefined
+  const composerCacheDir = join(resolveStateRoot(process.env), 'composer-cache')
+  const uid = process.getuid?.()
+  const gid = process.getgid?.()
+  const stack = phased ? (phased.stack ?? inferredStack) : null
+  if (stack !== 'php-docker') {
+    return { phpLine: null, uid: uid ?? 0, gid: gid ?? 0, composerCacheDir }
+  }
+  const phpLine = phpLineFromComposerJson(composerJson ?? '{}')
+  if (typeof phpLine !== 'string') throw new Error(renderRefusal(phpLine))
+  if (uid === undefined || gid === undefined) {
+    throw new Error('could not resolve the host uid and gid for the php-docker stack')
+  }
+  // Every php-docker Composer container mounts this cache, so it exists before any step runs.
+  mkdirSync(composerCacheDir, { recursive: true })
+  return { phpLine, uid, gid, composerCacheDir }
 }

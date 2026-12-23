@@ -272,8 +272,11 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
     { path: 'node_modules', reason: 'existing target' },
   ])
   provisionWorktree(main, tree2, entries, undefined, undefined, undefined, cache)
-  expect(commands).toHaveLength(5)
+  // Only the first tree builds; the later two hit the cache and make no Docker call.
+  expect(commands).toHaveLength(3)
+  expect(commands[0]).toStartWith('docker image inspect ')
   expect(commands[1]).toStartWith('docker run ')
+  expect(commands[2]).toBe('npm ci')
   expect(recordedKeys).toHaveLength(3)
   expect(recordedKeys[1]).toBe(recordedKeys[0])
   expect(recordedKeys[2]).toBe(recordedKeys[0])

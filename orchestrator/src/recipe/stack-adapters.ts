@@ -46,21 +46,30 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
   },
   'php-docker': (input) => {
     if (!input.phpLine) throw new Error('php-docker stack requires composer.json require.php')
-    const [command, ...args] = composerContainerArgv({
-      line: input.phpLine,
-      dir: '{path}',
-      uid: input.uid,
-      gid: input.gid,
-      cacheDir: input.composerCacheDir,
-      args: ['dump-autoload'],
-    })
+    const container = (args: string[]) =>
+      composerContainerArgv({
+        line: input.phpLine!,
+        dir: '{path}',
+        uid: input.uid,
+        gid: input.gid,
+        cacheDir: input.composerCacheDir,
+        args,
+      })
+    const [command, ...args] = container(['dump-autoload'])
     return {
       provision: [
         {
           path: 'vendor',
           method: 'install',
           lockfile: 'composer.lock',
-          install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+          // The prepared cache runs this install in its own build directory; the text records what runs.
+          install: container([
+            'install',
+            '--no-interaction',
+            '--prefer-dist',
+            '--no-scripts',
+            '--no-autoloader',
+          ]).join(' '),
           prepareCache: 'php-docker',
           recipePhase: 'prepare',
         },

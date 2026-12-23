@@ -35,6 +35,14 @@ type PrepareCacheManifest = {
 }
 
 /** Hash declared lockfiles, platform, and architecture with unambiguous framing. */
+/**
+ * The files a prepared key hashes: the declared lockfiles plus composer.json, whose
+ * require.php picks the PHP line Composer runs under.
+ */
+export function prepareKeyPaths(lockfiles: readonly string[]): string[] {
+  return [...new Set([...lockfiles, 'composer.json'])].sort()
+}
+
 export function prepareKey(
   inputs: readonly PrepareInput[],
   platform: NodeJS.Platform,
@@ -160,7 +168,10 @@ export function preparePhpDockerCache(input: {
   now?: () => string
 }): PreparedCache {
   const declared = [...new Set(input.lockfiles)].sort()
-  const inputs = declared.map((path) => ({ path, contents: readFileSync(join(input.tree, path)) }))
+  const inputs = prepareKeyPaths(declared).map((path) => ({
+    path,
+    contents: readFileSync(join(input.tree, path)),
+  }))
   const phpLine = phpLineFromComposerJson(readFileSync(join(input.tree, 'composer.json'), 'utf8'))
   if (typeof phpLine !== 'string') throw new RefusalError(phpLine)
   const uid = process.getuid?.()
@@ -170,7 +181,6 @@ export function preparePhpDockerCache(input: {
   }
   const composerCache = join(resolveStateRoot(input.env), 'composer-cache')
   mkdirSync(composerCache, { recursive: true })
-  ensureComposerImage(phpLine, (argv, options) => input.runner(argv, input.tree, options))
   const key = prepareKey(inputs, input.platform, input.arch)
   const directory = prepareCacheDirectory(input.env, input.project, key)
   const manifestPath = join(directory, 'manifest.json')
@@ -180,6 +190,8 @@ export function preparePhpDockerCache(input: {
     return { key, directory, outputs, built: false, complete: () => {} }
   }
 
+  // A cache hit needs no image; only a build runs Composer.
+  ensureComposerImage(phpLine, (argv, options) => input.runner(argv, input.tree, options))
   rmSync(directory, { recursive: true, force: true })
   const build = join(directory, `.build-${randomUUID()}`)
   mkdirSync(build, { recursive: true })

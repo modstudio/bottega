@@ -62,7 +62,9 @@ describe('recipe stack adapters', () => {
           path: 'vendor',
           method: 'install',
           lockfile: 'composer.lock',
-          install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+          install: expect.stringMatching(
+            /^docker run --rm .* -v \{path\}:\{path\} -w \{path\} \S+ composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --ignore-platform-req=ext-\*$/,
+          ),
           prepareCache: 'php-docker',
           recipePhase: 'prepare',
         },

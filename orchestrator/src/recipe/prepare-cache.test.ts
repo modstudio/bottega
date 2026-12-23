@@ -7,6 +7,7 @@ import { composerImageTag } from './composer-container.ts'
 import {
   type PrepareRunner,
   prepareKey,
+  prepareKeyPaths,
   preparePhpDockerCache,
   reclaimPrepareCache,
 } from './prepare-cache.ts'
@@ -45,6 +46,14 @@ test('prepare key covers sorted paths, contents, platform, and architecture', ()
   expect(prepareKey(inputs, 'linux', 'arm64')).not.toBe(baseline)
 })
 
+test('prepare key paths add composer.json, whose require.php picks the PHP line', () => {
+  expect(prepareKeyPaths(['composer.lock', 'package-lock.json', 'composer.lock'])).toEqual([
+    'composer.json',
+    'composer.lock',
+    'package-lock.json',
+  ])
+})
+
 test('the first prepare builds once and a later prepare with the same key builds nothing', () => {
   const { tree, env } = fixture()
   const commands: string[] = []
@@ -79,7 +88,6 @@ test('the first prepare builds once and a later prepare with the same key builds
       ),
     ),
     'npm ci',
-    `docker image inspect ${imageTag}`,
   ])
   expect(JSON.parse(readFileSync(join(first.directory, 'manifest.json'), 'utf8'))).toMatchObject({
     key: first.key,
