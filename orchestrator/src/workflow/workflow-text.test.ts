@@ -1,6 +1,5 @@
 import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import {
   createMemoryRecordApiClient,
@@ -12,6 +11,12 @@ import {
   promoteStepCatalogueLocal,
   setStepCatalogueLocal,
 } from './step-catalogue.ts'
+import { abandonSelectedWorkflowCursorForClose } from './workflow-cursor.ts'
+import { closeCursor } from './workflow-cursor-close.ts'
+import {
+  type SelectableCursorRow,
+  selectWorkflowCursorForClose,
+} from './workflow-cursor-selection.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import {
   abandonCursor,
@@ -24,22 +29,13 @@ import {
   attachWorkflowTextByHandle,
   decideWorkflowTextAttach,
   redactWorkflowTextAttachmentTokens,
+  showWorkflowText,
   WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES,
   WORKFLOW_TEXT_CURSOR_MAX_BYTES,
   workflowTextFacts,
   workflowTextIdsToDelete,
   workflowTextLinkState,
 } from './workflow-text.ts'
-import {
-  closeCursorWithTextCopy,
-  copyWorkflowTextForCursor,
-  cursorForWorkflowTextCopy,
-  showWorkflowText,
-  type WorkflowTaskDocument,
-  type WorkflowTextDocumentPorts,
-  workflowTextCopyReport,
-  workflowTextUncopiedReport,
-} from './workflow-text-copy.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 const context = { session: 'text-owner' }
@@ -490,7 +486,7 @@ describe('workflow text lifecycle', () => {
     await abandon(abandoned, abandonedCursor, 'no longer needed')
     expect(rowCount(abandoned, abandonedCursor)).toBe(0)
     await expect(showWorkflowText(abandonedReference, abandoned)).rejects.toThrow(
-      `${abandonedReference} has no live workflow text or copy link in this machine's store; an id attached on another machine is readable only through its task document.`,
+      `${abandonedReference} has no live workflow text or copy link in this machine's store; an id attached on another machine is not readable here.`,
     )
   })
 
@@ -538,456 +534,70 @@ describe('workflow text lifecycle', () => {
   })
 })
 
-const taskReader = async () => ({
-  key: 'DEV-1975',
-  record_id: 'task-dev-1975',
-  project: 'fixture',
-})
-
 function linkCursor(d: Database, cursor: number): void {
   d.query('UPDATE workflow_cursor SET task_record_id=? WHERE number=?').run('task-dev-1975', cursor)
 }
 
-function documentFake(initial: WorkflowTaskDocument[] = []): {
-  ports: WorkflowTextDocumentPorts
-  created: { title: string; body: string; reference: string }[]
-} {
-  const documents = [...initial]
-  const created: { title: string; body: string; reference: string }[] = []
-  return {
-    created,
-    ports: {
-      async list() {
-        return documents
-      },
-      async create(_task, _project, title, body) {
-        const reference = `DEV-1975/${documents.length + 1}`
-        documents.push({ reference, title })
-        created.push({ title, body, reference })
-        return reference
-      },
-    },
-  }
-}
+const copyCount = (d: Database) =>
+  d.query<{ count: number }, []>('SELECT COUNT(*) count FROM workflow_text_copy').get()?.count
 
-describe('task-linked workflow text preservation', () => {
-  test('a task kept in its own tracker reports unsupported once and preserves every text', async () => {
+describe('task-linked workflow text', () => {
+  test('closing keeps every attachment in the workflow record and copies none', async () => {
     const d = database()
     const cursor = await open(d)
     linkCursor(d, cursor)
     const references = [
-      await attachWorkflowTextByHandle(cursor, 'first external text', context, d),
-      await attachWorkflowTextByHandle(cursor, 'second external text', context, d),
+      await attachWorkflowTextByHandle(cursor, 'first', context, d),
+      await attachWorkflowTextByHandle(cursor, 'second', context, d),
     ]
-    let documentCalls = 0
-    const documents: WorkflowTextDocumentPorts = {
-      async list() {
-        documentCalls += 1
-        return []
-      },
-      async create() {
-        documentCalls += 1
-        return 'DEV-1975/1'
-      },
-    }
-
-    const result = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(cursor, d),
+    await closeCursor(
+      { action: 'abandon', surface: 'cli', cursor, args: {}, context, reason: 'done' },
       d,
-      async () => ({
-        key: 'STAR-6294',
-        record_id: 'task-dev-1975',
-        project: 'fixture',
-        source: 'git',
-      }),
-      documents,
     )
-    const expected =
-      `task STAR-6294 is kept in its project's own tracker; workflow text copy does not support it, ` +
-      `and each text stays readable with ${PLATFORM_SLUG} workflow text show <reference>: ${references.join(', ')}`
-    const reports = [workflowTextCopyReport(result), workflowTextUncopiedReport(result)]
-
-    expect(reports).toEqual([expected, expected])
-    expect(reports.join('\n')).not.toContain('retry:')
-    expect(documentCalls).toBe(0)
-    expect(rowCount(d, cursor)).toBe(2)
+    expect(copyCount(d)).toBe(0)
     expect(
       await Promise.all(references.map((reference) => showWorkflowText(reference, d))),
     ).toEqual([
-      expect.objectContaining({ kind: 'live', body: 'first external text' }),
-      expect.objectContaining({ kind: 'live', body: 'second external text' }),
+      expect.objectContaining({ kind: 'live', body: 'first' }),
+      expect.objectContaining({ kind: 'live', body: 'second' }),
     ])
   })
 
-  test("a task whose source is 'local' copies every text normally", async () => {
+  test('a copy recorded earlier still redirects once its cursor closes', async () => {
     const d = database()
     const cursor = await open(d)
     linkCursor(d, cursor)
-    await attachWorkflowTextByHandle(cursor, 'first local text', context, d)
-    await attachWorkflowTextByHandle(cursor, 'second local text', context, d)
-    const fake = documentFake()
-
-    const result = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(cursor, d),
+    const reference = await attachWorkflowTextByHandle(cursor, 'copied before', context, d)
+    d.query(
+      `INSERT INTO workflow_text_copy
+         (record_id,workflow_text_record_id,cursor_record_id,task_document_reference,copied_at)
+       SELECT ?,record_id,cursor_record_id,'DEV-1975/1',created_at FROM workflow_step_text`,
+    ).run(newRecordId())
+    await closeCursor(
+      { action: 'abandon', surface: 'cli', cursor, args: {}, context, reason: 'done' },
       d,
-      async () => ({
-        key: 'DEV-1975',
-        record_id: 'task-dev-1975',
-        project: 'fixture',
-        source: 'local',
-      }),
-      fake.ports,
     )
-    const reports = [workflowTextCopyReport(result), workflowTextUncopiedReport(result)]
-
-    expect(fake.created.map((row) => row.body)).toEqual(['first local text', 'second local text'])
-    expect(
-      d.query<{ count: number }, []>('SELECT COUNT(*) count FROM workflow_text_copy').get()?.count,
-    ).toBe(2)
-    expect(result.copied).toHaveLength(2)
-    expect(result.unsupported).toBeNull()
-    expect(
-      reports.every((report) => !report.includes('workflow text copy does not support it')),
-    ).toBe(true)
+    expect(rowCount(d, cursor)).toBe(0)
+    expect(await showWorkflowText(reference, d)).toMatchObject({
+      kind: 'redirect',
+      documentReference: 'DEV-1975/1',
+    })
   })
 
-  test("a task record from another project is not readable through the cursor's project", async () => {
+  test('a cursor that moved after selection is refused rather than closed from a stale row', async () => {
     const d = database()
     const cursor = await open(d)
-    linkCursor(d, cursor)
-    await attachWorkflowTextByHandle(cursor, 'project-scoped text', context, d)
-    let documentCalls = 0
-    const documents: WorkflowTextDocumentPorts = {
-      async list() {
-        documentCalls += 1
-        return []
-      },
-      async create() {
-        documentCalls += 1
-        return 'DEV-1975/1'
-      },
-    }
-
-    const result = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(cursor, d),
+    const selected = (await selectWorkflowCursorForClose(
+      {},
+      cursor,
+      context.session,
       d,
-      async () => ({
-        key: 'OTHER-1',
-        record_id: 'task-dev-1975',
-        project: 'another-project',
-        source: 'local',
-      }),
-      documents,
-    )
-    expect(result.uncopied).toEqual([
-      expect.objectContaining({
-        reason: 'task record task-dev-1975 is not readable in project fixture',
-      }),
-    ])
-    expect(documentCalls).toBe(0)
-  })
-
-  test('the close service copies through a context-only task link and leaves a redirect', async () => {
-    const d = database()
-    const cursor = await open(d)
-    d.query("UPDATE workflow_cursor SET workflow_key='DEV-1975',args=? WHERE number=?").run(
-      JSON.stringify({ key: 'DEV-1975' }),
+    )) as SelectableCursorRow
+    d.query("UPDATE workflow_cursor SET ordinal=1,step_slug='text-consumer' WHERE number=?").run(
       cursor,
     )
-    const reference = await attachWorkflowTextByHandle(cursor, 'context-linked body', context, d)
-    const fake = documentFake()
-    await closeCursorWithTextCopy(
-      {
-        action: 'abandon',
-        surface: 'cli',
-        project: 'fixture',
-        workflow: 'text-fixture',
-        mode: 'default',
-        key: 'DEV-1975',
-        cursor,
-        args: { key: 'DEV-1975' },
-        context: { ...context, taskRecordId: 'task-dev-1975' },
-        reason: 'copied before close',
-      },
-      d,
-      taskReader,
-      fake.ports,
-    )
-    expect(fake.created).toHaveLength(1)
-    expect(
-      d.query<{ count: number }, []>('SELECT COUNT(*) count FROM workflow_text_copy').get()?.count,
-    ).toBe(1)
-    expect(await showWorkflowText(reference, d)).toMatchObject({
-      kind: 'redirect',
-      documentReference: 'DEV-1975/1',
-    })
-  })
-
-  test('an unlinked close deletes its text and never calls the document port', async () => {
-    const d = database()
-    const cursor = await open(d)
-    const reference = await attachWorkflowTextByHandle(cursor, 'not linked', context, d)
-    const refusing: WorkflowTextDocumentPorts = {
-      list: async () => {
-        throw new Error('an unlinked close must not list task documents')
-      },
-      create: async () => {
-        throw new Error('an unlinked close must not create task documents')
-      },
-    }
-    const result = await closeCursorWithTextCopy(
-      { action: 'abandon', surface: 'cli', cursor, args: {}, context, reason: 'not linked' },
-      d,
-      taskReader,
-      refusing,
-    )
-    expect(result).not.toContain('uncopied')
-    expect(rowCount(d, cursor)).toBe(0)
-    await expect(showWorkflowText(reference, d)).rejects.toThrow(
-      "has no live workflow text or copy link in this machine's store",
-    )
-  })
-
-  test('refused close validation makes no document-port call', async () => {
-    let calls = 0
-    const documents: WorkflowTextDocumentPorts = {
-      async list() {
-        calls += 1
-        return []
-      },
-      async create() {
-        calls += 1
-        return 'DEV-1975/1'
-      },
-    }
-    const nextDb = database()
-    const nextCursor = await open(nextDb)
-    linkCursor(nextDb, nextCursor)
-    await attachWorkflowTextByHandle(nextCursor, 'must not copy', context, nextDb)
     await expect(
-      closeCursorWithTextCopy(
-        {
-          action: 'next',
-          project: 'fixture',
-          workflow: 'text-fixture',
-          mode: 'default',
-          cursor: nextCursor,
-          args: {},
-          context,
-        },
-        nextDb,
-        taskReader,
-        documents,
-      ),
-    ).rejects.toThrow('--note is required')
-
-    const terminalDb = database()
-    const terminalCursor = await open(terminalDb)
-    linkCursor(terminalDb, terminalCursor)
-    await attachWorkflowTextByHandle(terminalCursor, 'terminal text', context, terminalDb)
-    await abandon(terminalDb, terminalCursor, 'first close')
-    await expect(
-      closeCursorWithTextCopy(
-        {
-          action: 'abandon',
-          surface: 'cli',
-          cursor: terminalCursor,
-          args: {},
-          context,
-          reason: 'refused repeat',
-        },
-        terminalDb,
-        taskReader,
-        documents,
-      ),
-    ).rejects.toThrow('is abandoned')
-    expect(calls).toBe(0)
-  })
-
-  test('a cursor that moves during the copy is refused rather than closed from a stale row', async () => {
-    const moves = [
-      {
-        update: "UPDATE workflow_cursor SET ordinal=1,step_slug='text-consumer' WHERE number=?",
-        refusal: 'changed while its attached text was copied',
-        state: 'running',
-      },
-      {
-        update: "UPDATE workflow_cursor SET state='abandoned' WHERE number=?",
-        refusal: 'is abandoned',
-        state: 'abandoned',
-      },
-    ]
-    for (const move of moves) {
-      const d = database()
-      const cursor = await open(d)
-      linkCursor(d, cursor)
-      await attachWorkflowTextByHandle(cursor, 'copied while another session advances', context, d)
-      const fake = documentFake()
-      const create = fake.ports.create
-      fake.ports.create = async (...args) => {
-        d.query(move.update).run(cursor)
-        return create(...args)
-      }
-      await expect(
-        closeCursorWithTextCopy(
-          {
-            action: 'abandon',
-            surface: 'cli',
-            cursor,
-            args: {},
-            context,
-            reason: 'stale close',
-          },
-          d,
-          taskReader,
-          fake.ports,
-        ),
-      ).rejects.toThrow(move.refusal)
-      expect(
-        d
-          .query<{ state: string }, [number]>('SELECT state FROM workflow_cursor WHERE number=?')
-          .get(cursor)?.state,
-      ).toBe(move.state)
-    }
-  })
-
-  test('finish and abandon preserve every attachment as a readable document redirect', async () => {
-    for (const terminal of ['finish', 'abandon'] as const) {
-      const d = database()
-      const cursor = await open(d)
-      linkCursor(d, cursor)
-      const fake = documentFake()
-      const references: string[] = []
-      if (terminal === 'finish') {
-        for (const note of ['source', 'consumer', 'final']) {
-          const reference = await attachWorkflowTextByHandle(
-            cursor,
-            `${terminal} ${note}`,
-            context,
-            d,
-          )
-          references.push(reference)
-          await copyWorkflowTextForCursor(
-            await cursorForWorkflowTextCopy(cursor, d),
-            d,
-            taskReader,
-            fake.ports,
-          )
-          await nextWorkflowStep(
-            'text-fixture',
-            'fixture',
-            'default',
-            {},
-            note,
-            context,
-            d,
-            { artifacts: [reference] },
-            {},
-            cursor,
-          )
-        }
-      } else {
-        references.push(
-          await attachWorkflowTextByHandle(cursor, `${terminal} first`, context, d),
-          await attachWorkflowTextByHandle(cursor, `${terminal} second`, context, d),
-        )
-        await copyWorkflowTextForCursor(
-          await cursorForWorkflowTextCopy(cursor, d),
-          d,
-          taskReader,
-          fake.ports,
-        )
-        await abandon(d, cursor, 'done')
-      }
-      for (const reference of references) {
-        const shown = await showWorkflowText(reference, d)
-        expect(shown.kind).toBe('redirect')
-      }
-      expect(fake.created.map((row) => row.body)).toEqual(
-        terminal === 'finish'
-          ? ['finish source', 'finish consumer', 'finish final']
-          : ['abandon first', 'abandon second'],
-      )
-    }
-  })
-
-  test('a failed copy does not block close, and terminal retry copies then deletes the live row', async () => {
-    const d = database()
-    const cursor = await open(d)
-    linkCursor(d, cursor)
-    const reference = await attachWorkflowTextByHandle(cursor, 'survives failure', context, d)
-    const failing = documentFake()
-    failing.ports.create = async () => {
-      throw new Error('document service unavailable')
-    }
-    const failed = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(cursor, d),
-      d,
-      taskReader,
-      failing.ports,
-    )
-    expect(failed.uncopied).toHaveLength(1)
-    await abandon(d, cursor, 'close anyway')
-    expect(workflowTextUncopiedReport(failed)).toContain('workflow text copy --cursor')
-    expect(await showWorkflowText(reference, d)).toMatchObject({
-      kind: 'live',
-      body: 'survives failure',
-    })
-
-    const retry = documentFake()
-    await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(cursor, d),
-      d,
-      taskReader,
-      retry.ports,
-    )
-    expect(rowCount(d, cursor)).toBe(0)
-    expect(await showWorkflowText(reference, d)).toMatchObject({
-      kind: 'redirect',
-      documentReference: 'DEV-1975/1',
-    })
-  })
-
-  test('retry reuses only an exact first title token, never a prefix collision', async () => {
-    const exactDb = database()
-    const exactCursor = await open(exactDb)
-    linkCursor(exactDb, exactCursor)
-    const exactReference = await attachWorkflowTextByHandle(exactCursor, 'exact', context, exactDb)
-    const exactId = exactReference.slice('attached-text:'.length)
-    const exact = documentFake([
-      { reference: 'DEV-1975/7', title: `attached-text:${exactId} original-step` },
-    ])
-    const exactResult = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(exactCursor, exactDb),
-      exactDb,
-      taskReader,
-      exact.ports,
-    )
-    expect(exactResult.copied).toEqual([
-      { id: exactId, documentReference: 'DEV-1975/7', reused: true },
-    ])
-    expect(exact.created).toHaveLength(0)
-
-    const prefixDb = database()
-    const prefixCursor = await open(prefixDb)
-    linkCursor(prefixDb, prefixCursor)
-    const prefixReference = await attachWorkflowTextByHandle(
-      prefixCursor,
-      'prefix',
-      context,
-      prefixDb,
-    )
-    const prefixId = prefixReference.slice('attached-text:'.length)
-    const prefix = documentFake([
-      { reference: 'DEV-1975/8', title: `attached-text:${prefixId}x collision` },
-    ])
-    const prefixResult = await copyWorkflowTextForCursor(
-      await cursorForWorkflowTextCopy(prefixCursor, prefixDb),
-      prefixDb,
-      taskReader,
-      prefix.ports,
-    )
-    expect(prefixResult.copied[0]).toMatchObject({ reused: false })
-    expect(prefix.created[0]?.title).toBe(`attached-text:${prefixId} text-source`)
+      abandonSelectedWorkflowCursorForClose(selected, 'stale close', context, d, {}),
+    ).rejects.toThrow('changed while it was being closed')
   })
 })

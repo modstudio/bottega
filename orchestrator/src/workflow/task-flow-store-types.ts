@@ -139,13 +139,6 @@ export type TaskFlowTextRow = {
   created_at?: string
 }
 export type TaskFlowTextBodyRow = Omit<TaskFlowTextRow, 'id'>
-export type TaskFlowUncopiedTextRow = {
-  record_id: string
-  step_slug: string
-  body: string
-  created_at: string
-}
-
 type TaskFlowObligationFloorRow = {
   id: string
   floor: string

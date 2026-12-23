@@ -46,7 +46,7 @@ beforeAll(async () => {
     await database.query(
       `INSERT INTO hub_task_document
         (id,space_id,project_name,task_key,task_id,number,role,title,body,version,created_at,updated_at)
-       VALUES ($1,$2,$3,'DEV-1',$4,$5,'handoff',$6,$7,'v1',$8,$8)`,
+       VALUES ($1,$2,$3,'DEV-1',$4,$5,NULL,$6,$7,'v1',$8,$8)`,
       [documentId, spaceId, PLATFORM_NAME, id(1512), index + 2, `Large doc ${index}`, body, at],
     )
   }

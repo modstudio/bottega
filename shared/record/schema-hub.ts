@@ -141,7 +141,18 @@ export const hubTaskDocument = pgTable.withRLS(
       'hub_task_document_live_number_check',
       sql`${table.deletedAt} IS NOT NULL OR ${table.number} IS NOT NULL`,
     ),
-    check('hub_task_document_role_check', sql`${table.role} IS NULL OR ${table.role} = 'handoff'`),
+    uniqueIndex('hub_task_document_one_role_unique')
+      .on(table.taskId, table.role)
+      .where(sql`${table.role} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+    uniqueIndex('hub_task_document_unlinked_one_role_unique')
+      .on(table.spaceId, table.taskKey, table.role)
+      .where(
+        sql`${table.taskId} IS NULL AND ${table.role} IS NOT NULL AND ${table.deletedAt} IS NULL`,
+      ),
+    check(
+      'hub_task_document_role_check',
+      sql`${table.role} IS NULL OR ${table.role} IN ('requirements', 'plan', 'research', 'handoff')`,
+    ),
     ...tenantPolicies(HOSTED_DOCUMENT_TABLE, table.spaceId),
   ],
 )

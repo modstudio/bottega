@@ -110,7 +110,7 @@ describe('workflow cursor task reference', () => {
     expect(output).toContain(token)
     expect(output).toContain('workflow key DEV-822 in project fixture has an unresolved task link')
     expect(output).toContain(
-      `${PLATFORM_SLUG} workflow text copy --cursor ${composed.cursor!.id} --project fixture --task DEV-822`,
+      `they stay in the workflow record, readable with ${PLATFORM_SLUG} workflow text show <reference>`,
     )
     expect(output).toContain(
       "workflow task DEV-822 in project fixture is unresolved; file or fix the task in the project's tracker, then rerun",
@@ -157,7 +157,7 @@ describe('workflow cursor task reference', () => {
     expect(output).toContain(token)
     expect(output).toContain('workflow key DEV-822 in project fixture has an unresolved task link')
     expect(output).toContain(
-      `${PLATFORM_SLUG} workflow text copy --cursor ${composed.cursor!.id} --project fixture --task DEV-822`,
+      `they stay in the workflow record, readable with ${PLATFORM_SLUG} workflow text show <reference>`,
     )
     expect(d.query('SELECT COUNT(*) AS count FROM workflow_step_text').get()).toEqual({ count: 1 })
   })

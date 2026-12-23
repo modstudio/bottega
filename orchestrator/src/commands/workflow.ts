@@ -17,10 +17,7 @@ import { cursorsCommand } from '../workflow/workflow-cursor-report.ts'
 import { RECORD_EVIDENCE_FLAG } from '../workflow/workflow-evidence-payload.ts'
 import { handoffCommand } from '../workflow/workflow-handoff-command.ts'
 import { registerWorkflowStepActionCommands } from '../workflow/workflow-step-action-commands.ts'
-import {
-  copyWorkflowTextCommand,
-  showWorkflowTextCommand,
-} from '../workflow/workflow-text-commands.ts'
+import { showWorkflowTextCommand } from '../workflow/workflow-text-commands.ts'
 import {
   hydrateCommand,
   importCommand,
@@ -503,9 +500,9 @@ function registerWorkflowCursorAdmin({
 }: WorkflowRegistration): void {
   const text = workflow
     .command('text')
-    .description('read and preserve workflow text attachments')
+    .description('read workflow text attachments')
     .action(() => {
-      throw new Error(`unknown: ${PLATFORM_SLUG} workflow text. Try show | copy`)
+      throw new Error(`unknown: ${PLATFORM_SLUG} workflow text. Try show`)
     })
   jsonOption(text.command('show <reference>').description('show a workflow text attachment'))
     .allowExcessArguments(false)
@@ -515,22 +512,6 @@ function registerWorkflowCursorAdmin({
           productArgv('workflow', ['text', 'show', reference], options),
           output(options),
         ),
-    )
-  jsonOption(
-    text
-      .command('copy')
-      .description('copy uncopied cursor text to task documents')
-      .requiredOption('--cursor <value>', 'select this workflow cursor')
-      .option('--project <value>', 'select this registered project')
-      .option('--task <key>', 'copy a keyless cursor to this task'),
-  )
-    .allowExcessArguments(false)
-    .action((options) =>
-      copyWorkflowTextCommand(
-        productArgv('workflow', ['text', 'copy'], options),
-        output(options),
-        handlerOptions,
-      ),
     )
   const cursor = workflow.command('cursor').description('inspect workflow cursor identities')
   cursor

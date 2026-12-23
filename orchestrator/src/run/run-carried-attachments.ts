@@ -3,10 +3,10 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  showWorkflowText,
   workflowTextAttachmentToken,
   workflowTextAttachmentTokens,
 } from '../workflow/workflow-text.ts'
-import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
 import { WorkflowTextNotHeldError } from '../workflow/workflow-text-missing.ts'
 import { boundUtf8, TASK_TEXT_MAX_BYTES } from './run-pack-prompt.ts'
 

@@ -47,7 +47,6 @@ workflows and their cursors
 - [bottega workflow start-child](#bottega-workflow-start-child)
 - [bottega workflow step](#bottega-workflow-step)
 - [bottega workflow text](#bottega-workflow-text)
-- [bottega workflow text copy](#bottega-workflow-text-copy)
 - [bottega workflow text show](#bottega-workflow-text-show)
 - [bottega workflow uncovered](#bottega-workflow-uncovered)
 - [bottega workflow versions](#bottega-workflow-versions)
@@ -787,30 +786,12 @@ render one workflow step by slug or position
 
 **Synopsis:** `bottega workflow text`
 
-read and preserve workflow text attachments
+read workflow text attachments
 
 ### Related
 
 - [bottega workflow](./workflow.md#bottega-workflow)
-- [bottega workflow text copy](./workflow.md#bottega-workflow-text-copy)
 - [bottega workflow text show](./workflow.md#bottega-workflow-text-show)
-
-## bottega workflow text copy
-
-**Synopsis:** `bottega workflow text copy --cursor <value> [--project <value>] [--task <key>] [--json]`
-
-copy uncopied cursor text to task documents
-
-### Options
-
-- `--cursor <value>`: select this workflow cursor
-- `--project <value>`: select this registered project
-- `--task <key>`: copy a keyless cursor to this task
-- `--json`: print JSON output
-
-### Related
-
-- [bottega workflow text](./workflow.md#bottega-workflow-text)
 
 ## bottega workflow text show
 

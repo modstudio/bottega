@@ -47,7 +47,6 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
   TaskFlowTextRow,
-  TaskFlowUncopiedTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
 import type { WorkflowCursorHandoffLink } from './workflow-cursor-transition.ts'
@@ -158,7 +157,6 @@ interface TaskFlowQueries {
   textRecordIdsForStage(stageRecordId: string): string[]
   copiedTextRecordIdsForStage(stageRecordId: string): string[]
   stageProject(recordId: string): string | null
-  uncopiedTextsForStage(stageRecordId: string): TaskFlowUncopiedTextRow[]
   liveTextAttachment(recordId: string): { cursor: number; step_slug: string; body: string } | null
   copiedTextReference(recordId: string): string | null
   openObligationRecordIds(stageRecordId: string): string[]

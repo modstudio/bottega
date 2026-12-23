@@ -20,6 +20,7 @@ import { ResolutionMissError } from '../identity/identity-local-run.ts'
 import { projectForTaskKey, projects, taskKeyPrefix } from '../project/projects.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { taskReader } from '../workflow/task-read-port.ts'
 import {
   type HubTaskPuller,
   type HubTaskReference,
@@ -31,7 +32,6 @@ import {
   taskReadRefusal,
   taskRecordFailureNamesMissingTask,
 } from '../workflow/workflow-task-reference.ts'
-import { productionWorkflowTextDocumentPorts } from '../workflow/workflow-text-copy.ts'
 import {
   type ContextItem,
   type ContextProfile,
@@ -101,8 +101,8 @@ async function pointerRefusal(value: string, database: Database): Promise<string
 async function resolveTaskDocumentPointer(pointer: string): Promise<string> {
   const key = pointer.slice(0, pointer.indexOf('/'))
   try {
-    const docs = await productionWorkflowTextDocumentPorts.list(key, PLATFORM_SLUG)
-    if (docs.some((doc) => doc.reference === pointer)) return pointer
+    const docs = await taskReader().documents(key, { project: PLATFORM_SLUG })
+    if (docs.some((doc) => doc.label === pointer)) return pointer
     throw new ContextWriteRefusalError(
       referenceNotVisibleRefusal(
         `task ${key}`,

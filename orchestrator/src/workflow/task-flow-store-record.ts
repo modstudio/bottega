@@ -504,21 +504,6 @@ class RecordTaskFlowReadStore {
   async stageProject(recordId: string) {
     return (await this.byId(recordId))?.stage.projectName ?? null
   }
-  async uncopiedTextsForStage(stageRecordId: string) {
-    const result = await this.byId(stageRecordId)
-    if (!result) return []
-    const copied = new Set(
-      (result.stage.textCopies ?? []).map(({ workflowTextRecordId }) => workflowTextRecordId),
-    )
-    return (result.stage.stepTexts ?? [])
-      .filter(({ id }) => !copied.has(id))
-      .map((text) => ({
-        record_id: text.id,
-        step_slug: text.stepSlug,
-        body: text.body,
-        created_at: text.createdAt,
-      }))
-  }
   async liveTextAttachment(recordId: string) {
     const result = await this.readText(recordId)
     return result?.text

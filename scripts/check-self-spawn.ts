@@ -25,10 +25,6 @@ export const TASK_WRITE_BASELINE = {
   },
   'orchestrator/src/issue/issue.ts': { count: 4, reason: 'task write, later slice' },
   'orchestrator/src/mcp/mcp.ts': { count: 1, reason: 'task write, later slice' },
-  'orchestrator/src/workflow/workflow-text-copy.ts': {
-    count: 1,
-    reason: 'task write, later slice',
-  },
 } as const
 
 type Binding =

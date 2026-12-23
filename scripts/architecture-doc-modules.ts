@@ -155,7 +155,7 @@ export const docModules: DocModule[] = [
     '../record/record-api-client.ts',
     '../workflow/workflow-task-reference.ts',
     '../workflow/task-flow-store.ts',
-    '../workflow/workflow-text-copy.ts',
+    '../workflow/task-read-port.ts',
     './doc-context-write.ts',
     './doc-hosted-client.ts',
     './doc-hosted-history.ts',

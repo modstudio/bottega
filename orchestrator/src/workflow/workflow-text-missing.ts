@@ -22,10 +22,8 @@ export function missingWorkflowTextMessage(
   return {
     condition:
       `${token} has no live workflow text or copy link in this machine's store; ` +
-      'an id attached on another machine is readable only through its task document.',
-    remedy:
-      `re-attach the text with ${PLATFORM_SLUG} workflow attach, read another machine's attachment ` +
-      'through its task document, or paste the body into the spec',
+      'an id attached on another machine is not readable here.',
+    remedy: `re-attach the text with ${PLATFORM_SLUG} workflow attach, or paste the body into the spec`,
   }
 }
 

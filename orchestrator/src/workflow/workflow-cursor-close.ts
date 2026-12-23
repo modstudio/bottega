@@ -1,0 +1,136 @@
+// concern: workflows
+/** Selects, validates and closes a workflow cursor. */
+
+import type { Database } from 'bun:sqlite'
+import { db } from '../database/db.ts'
+import type { LiveCursorAutonomy } from './autonomy.ts'
+import { abandonSelectedWorkflowCursorForClose, nextWorkflowStep } from './workflow-cursor.ts'
+import { cursorName } from './workflow-cursor-format.ts'
+import {
+  refuseMissingAbandonReason,
+  refuseMissingCloseNote,
+  refuseTerminalCursor,
+} from './workflow-cursor-result.ts'
+import {
+  readThroughWorkflowCursorContext,
+  refuseForeignCursorAbandon,
+  type SelectableCursorRow,
+  selectWorkflowCursorForClose,
+  type WorkflowCursorContext,
+} from './workflow-cursor-selection.ts'
+import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
+import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
+import {
+  assertWorkflowSelfRulingProse,
+  type WorkflowSelfRulingInput,
+} from './workflow-self-ruling-mutation.ts'
+
+type CloseTarget = {
+  project?: string
+  workflow?: string
+  mode?: string
+  key?: string
+  cursor?: number
+  args: Record<string, string>
+  context: WorkflowCursorContext
+}
+
+export type WorkflowCursorCloseInput =
+  | (CloseTarget & {
+      action: 'next'
+      note?: string
+      evidence?: WorkflowEvidenceInput
+      floorPorts?: FloorEvidencePorts
+      selfRuling?: WorkflowSelfRulingInput
+      outcome?: string
+      live?: LiveCursorAutonomy
+    })
+  | (CloseTarget & {
+      action: 'abandon'
+      reason?: string
+      ownerSession?: string
+      surface: 'cli' | 'mcp'
+    })
+
+/** Owns validation and the transactional close; attached text stays in the workflow record. */
+export async function closeCursor(
+  input: WorkflowCursorCloseInput,
+  database: Database = db(),
+): Promise<string> {
+  return (await closeCursorResult(input, database)).text
+}
+
+export type WorkflowCursorCloseResult = {
+  text: string
+  selfRulingQuestionNumber?: number
+  cursorNumber: number
+  cursorRecordId: string
+  workflowKey: string | null
+  finished: boolean
+  stepSlug?: string
+  stepTitle?: string
+}
+
+/** Closes a cursor while retaining the question identity created by a self-ruling. */
+export async function closeCursorResult(
+  input: WorkflowCursorCloseInput,
+  database: Database = db(),
+): Promise<WorkflowCursorCloseResult> {
+  if (input.action === 'next') await assertWorkflowSelfRulingProse(input.selfRuling)
+  const row = (await selectWorkflowCursorForClose(
+    {
+      project: input.project,
+      workflow: input.workflow,
+      mode: input.mode,
+      key: input.key,
+    },
+    input.cursor,
+    input.context.session,
+    database,
+    input.context.taskRecordId,
+    input.context.taskStatusCategory,
+    input.context.taskFlowClient,
+  )) as SelectableCursorRow | null
+  if (!row)
+    throw new Error(
+      `${cursorName(input.workflow ?? 'workflow', input.mode ?? 'default', input.key ?? '')} has no cursor; compose the workflow first`,
+    )
+  if (input.action === 'abandon')
+    refuseForeignCursorAbandon(row, input.context.session, input.ownerSession, input.surface)
+  refuseTerminalCursor(row)
+  if (input.action === 'next') refuseMissingCloseNote(input.note, row.ordinal + 1, row.step_slug)
+  else refuseMissingAbandonReason(input.reason)
+  await readThroughWorkflowCursorContext(row.project, input.context, database)
+
+  const result: WorkflowCursorCloseResult =
+    input.action === 'next'
+      ? await nextWorkflowStep(
+          row,
+          row.project,
+          input.args,
+          input.note!.trim(),
+          input.context,
+          database,
+          input.evidence,
+          input.floorPorts,
+          input.selfRuling,
+          input.outcome,
+          input.live,
+        )
+      : {
+          text: await abandonSelectedWorkflowCursorForClose(
+            row,
+            input.reason!.trim(),
+            input.context,
+            database,
+            input.args,
+          ),
+          cursorNumber: row.id,
+          cursorRecordId: row.record_id,
+          workflowKey: row.workflow_key || null,
+          finished: row.state === 'done',
+          stepSlug: row.step_slug,
+          stepTitle: undefined,
+        }
+  return result
+}

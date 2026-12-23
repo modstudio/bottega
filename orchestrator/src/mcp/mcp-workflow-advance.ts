@@ -13,15 +13,11 @@ import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { workflowNextContextMoment } from '../workflow/workflow-context-moment.ts'
 import { workflowKeyOf } from '../workflow/workflow-cursor-arguments.ts'
+import { closeCursorResult } from '../workflow/workflow-cursor-close.ts'
 import { resolveCursorLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
 import { resolveOfferedArtifacts } from '../workflow/workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from '../workflow/workflow-production-floor-ports.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from '../workflow/workflow-task-reference.ts'
-import {
-  closeCursorWithTextCopyResult,
-  productionWorkflowTextDocumentPorts,
-  type WorkflowTextDocumentPorts,
-} from '../workflow/workflow-text-copy.ts'
 import { collectContextMomentReports, resultWithContextReports } from './mcp-context-reports.ts'
 import { resolveMcpLinkedWorkflowCursor } from './mcp-workflow-cursor.ts'
 import type { nextWorkflowStepInputSchema } from './mcp-workflow-input.ts'
@@ -64,7 +60,6 @@ export async function advanceWorkflow(
     cursor,
   }: z.infer<typeof nextWorkflowStepInputSchema>,
   hubTaskLookup?: HubTaskLookup,
-  workflowTextDocuments: WorkflowTextDocumentPorts = productionWorkflowTextDocumentPorts,
   contextMomentPorts?: ContextMomentPorts,
 ) {
   assertAdvanceRecordShapes(note, self_ruling, self_ruling_basis, question)
@@ -94,45 +89,40 @@ export async function advanceWorkflow(
     cursor,
   })
   const storedSelfRuling = self_ruling?.trim()
-  const result = await closeCursorWithTextCopyResult(
-    {
-      action: 'next',
-      project,
-      workflow: slug,
-      mode: effectiveMode,
-      key: workflowKeyOf(workflowArgs) || undefined,
-      cursor,
-      args: workflowArgs,
-      context: advanceContext,
-      note,
-      evidence: {
-        ruling,
-        review: review === undefined ? undefined : resolveReviewIdentifier(db(), review),
-        gate: gate === undefined ? undefined : resolveGateIdentifier(db(), gate),
-        run: workflowRunEvidence(run),
-        artifacts: resolveOfferedArtifacts(db(), artifact),
-        className,
-        task,
-        defer,
-        satisfies,
-      },
-      floorPorts: productionWorkflowFloorPorts(),
-      selfRuling:
-        storedSelfRuling === undefined
-          ? undefined
-          : {
-              ruling: storedSelfRuling,
-              basis: self_ruling_basis ?? '',
-              question,
-              channel: 'mcp',
-            },
-      outcome,
-      live,
+  const result = await closeCursorResult({
+    action: 'next',
+    project,
+    workflow: slug,
+    mode: effectiveMode,
+    key: workflowKeyOf(workflowArgs) || undefined,
+    cursor,
+    args: workflowArgs,
+    context: advanceContext,
+    note,
+    evidence: {
+      ruling,
+      review: review === undefined ? undefined : resolveReviewIdentifier(db(), review),
+      gate: gate === undefined ? undefined : resolveGateIdentifier(db(), gate),
+      run: workflowRunEvidence(run),
+      artifacts: resolveOfferedArtifacts(db(), artifact),
+      className,
+      task,
+      defer,
+      satisfies,
     },
-    undefined,
-    undefined,
-    workflowTextDocuments,
-  )
+    floorPorts: productionWorkflowFloorPorts(),
+    selfRuling:
+      storedSelfRuling === undefined
+        ? undefined
+        : {
+            ruling: storedSelfRuling,
+            basis: self_ruling_basis ?? '',
+            question,
+            channel: 'mcp',
+          },
+    outcome,
+    live,
+  })
   try {
     const moment = workflowNextContextMoment(
       {

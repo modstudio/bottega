@@ -101,7 +101,7 @@ import { composeWorkflow } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
 
-/** Re-reads, inside the close transaction, a cursor selected before its text copy. */
+/** Re-reads, inside the close transaction, a cursor the close service selected. */
 async function reselectCursor(
   selected: SelectableCursorRow,
   args: Record<string, string>,
@@ -128,7 +128,7 @@ async function reselectCursor(
   if (moved) {
     refuseTerminalCursor(row)
     throw new Error(
-      `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} changed while its attached text was copied; run the close again`,
+      `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} changed while it was being closed; run the close again`,
     )
   }
   adoptLinkedTask(row, args, context)
@@ -905,7 +905,7 @@ async function abandonSelectedWorkflowCursor(
   return abandonWorkflowCursor(row, reason, context, d)
 }
 
-/** Abandons a cursor the close service selected before copying its attached text. */
+/** Abandons a cursor the close service selected. */
 export async function abandonSelectedWorkflowCursorForClose(
   selected: SelectableCursorRow,
   reason: string | undefined,

@@ -21,8 +21,7 @@ import {
 } from './workflow-cursor-test.fixture.ts'
 import { resolveWorkflowCursorSuccessor } from './workflow-cursor-transition.ts'
 import { handoffWorkflow } from './workflow-handoff.ts'
-import { attachWorkflowTextByHandle } from './workflow-text.ts'
-import { showWorkflowText } from './workflow-text-copy.ts'
+import { attachWorkflowTextByHandle, showWorkflowText } from './workflow-text.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 afterEach(() => installOverrideRequest(null))

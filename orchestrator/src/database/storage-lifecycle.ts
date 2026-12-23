@@ -195,7 +195,7 @@ export const orchestratorTableLifecycles: readonly TableLifecycle[] = [
   ...entries(
     ['workflow_step_text'],
     'record',
-    'orchestrator/src/workflow/workflow-text.ts#deleteWorkflowText',
+    'orchestrator/src/workflow/task-flow-store-sqlite-write.ts#deleteTexts',
   ),
   ...entries(
     ['board_reach_delivery', 'board_reach_recording_failure'],
