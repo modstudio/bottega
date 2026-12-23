@@ -32,6 +32,7 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
+import { TASK_DOCUMENT_ROLES } from './task-document-role.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
@@ -493,10 +494,7 @@ function registerTaskDocumentReadCommands(document: Command): void {
       .description('create a document attached to a task')
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'set the document title')
-      .option(
-        '--role <role>',
-        'assign this document role: requirements, plan, research or handoff',
-      ),
+      .option('--role <role>', `assign this document role: ${TASK_DOCUMENT_ROLES.join(', ')}`),
   ).action(async (key, _options, command) => {
     open()
     const options = taskOptions(command)
@@ -547,7 +545,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
       .description('change fields on a task document')
       .option('--project <X>', 'resolve the document in this project')
       .option('--title <text>', 'replace the document title')
-      .option('--role <role>', 'replace the document role: requirements, plan, research or handoff')
+      .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_ROLES.join(', ')}`)
       .addOption(new PresenceOption('--no-role', 'clear the document role'))
       .option('--version <token>', 'require this current document version'),
   ).action(async (reference, _options, command) => {

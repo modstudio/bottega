@@ -397,7 +397,11 @@ function updateObligation(database: Database, row: SqlRow): void {
     throw new Error(`workflow obligation ${String(row.id)} changed; rerun the command`)
 }
 
-function deleteTexts(database: Database, stageRecordId: string, ids: readonly string[]): void {
+export function deleteTexts(
+  database: Database,
+  stageRecordId: string,
+  ids: readonly string[],
+): void {
   const remove = database.query(
     'DELETE FROM workflow_step_text WHERE record_id=? AND cursor_record_id=?',
   )
