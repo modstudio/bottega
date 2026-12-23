@@ -331,7 +331,7 @@ test('a pointer to a nonexistent document UUID is refused before write', async (
   expect((await getContext({ task: task.key })).items).toEqual([])
 })
 
-test('whole-holder clear removes every context item', async () => {
+test('whole-holder clear removes every context item except rulings', async () => {
   installContextFacts()
   await setContextItem({
     task: task.key,
@@ -347,10 +347,17 @@ test('whole-holder clear removes every context item', async () => {
     source: 'test',
     body: 'Measured.',
   })
+  await setContextItem({
+    task: task.key,
+    id: 'ruling',
+    kind: 'ruling',
+    source: 'chat 2026-11-13',
+    body: 'Keep the history.',
+  })
   expect(await clearTaskContext({ task: task.key })).toEqual(
     expect.objectContaining({ removed: 2, alreadyAbsent: 0 }),
   )
-  expect((await getContext({ task: task.key })).items).toEqual([])
+  expect((await getContext({ task: task.key })).items.map((item) => item.id)).toEqual(['ruling'])
 })
 
 test('cursor context accepts its owning session and refuses a foreign session', async () => {

@@ -18,7 +18,6 @@ import {
   getContextItem,
   listContextHolders,
   listContextItems,
-  removeLocalContextHolder,
   removeLocalContextItem,
   setLocalContextItem,
 } from './context-item-store.ts'
@@ -195,7 +194,10 @@ export async function sessionContextItems(session: string, database: Database) {
   return listContextItems(holder, database)
 }
 
-/** Removes every item on a task holder; a whole-holder clear is not blocked by required kinds. */
+/**
+ * Removes every item on a task holder except its rulings; a ruling is deleted only by id.
+ * A whole-holder clear is not blocked by required kinds.
+ */
 export async function clearTaskContext(input: { task: string }) {
   assertWorkerDocStoreWriteAllowed('clearTaskContext')
   const { holder, task } = await resolveContextHolder(input)
@@ -204,7 +206,6 @@ export async function clearTaskContext(input: { task: string }) {
     holderId: task.record_id,
     project: task.project,
     dryRun: false,
-    keepRulings: false,
   })
   return {
     holder,
@@ -219,8 +220,6 @@ export async function clearTaskHolderForLifecycle(input: {
   holderId: string
   project: string
   dryRun: boolean
-  /** An automatic clear keeps the user's rulings; an explicit clear removes them too. */
-  keepRulings: boolean
 }) {
   assertWorkerDocStoreWriteAllowed('clearTaskHolderForLifecycle')
   const holder = taskContextHolder(input.holderId)
@@ -229,14 +228,13 @@ export async function clearTaskHolderForLifecycle(input: {
       holder,
       owner: { kind: 'task', projectName: input.project },
     })
-  ).filter((item) => !(input.keepRulings && item.kind === 'ruling'))
+  ).filter((item) => item.kind !== 'ruling')
   if (input.dryRun) return { holder, removed: items.length, alreadyAbsent: 0 }
   writableDb()
   const result = await applyRecordWriteAuthority({
     local: () => ({
-      removed: input.keepRulings
-        ? items.filter((item) => removeLocalContextItem(holder, item.id, item.revision)).length
-        : removeLocalContextHolder(holder),
+      removed: items.filter((item) => removeLocalContextItem(holder, item.id, item.revision))
+        .length,
       alreadyAbsent: 0,
     }),
     hosted: async () => {

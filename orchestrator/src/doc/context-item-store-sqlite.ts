@@ -161,10 +161,3 @@ export function removeLocalContextItem(
     return true
   })
 }
-
-export function removeLocalContextHolder(holder: string): number {
-  const { holderKind, holderId } = splitContextHolder(holder)
-  return db()
-    .query('DELETE FROM context_item WHERE holder_kind=? AND holder_id=?')
-    .run(holderKind, holderId).changes
-}

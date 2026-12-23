@@ -20,7 +20,7 @@ const wholeNonnegative = (value: number, name: string) => {
 function registerClear(context: Command): void {
   context
     .command('clear')
-    .description('remove every context item from one task holder, rulings included')
+    .description('remove every context item except rulings from one task holder')
     .requiredOption('--task <key>', 'select task holder')
     .action(async (options) => {
       const { clearTaskContext } = await import('../doc/context-service.ts')
@@ -152,8 +152,9 @@ export function register(program: Command): void {
       'after',
       '\nWrite context at these moments:\n' +
         '  workflow rule, question answer               write ruling or position\n' +
-        '  task close                                  clears the task holder at once, rulings included\n' +
-        '  machine sweep                               clears done and dropped tasks, keeping rulings\n\n' +
+        '  task done or dropped                        clears the task holder at once\n' +
+        '  machine sweep                               clears finished tasks closed another way\n' +
+        'A clear keeps rulings; context drop deletes one ruling by id.\n\n' +
         'Place each item once on the narrowest holder it binds in full: task for task-only points, epic for points binding every child, and session only when no single task or epic owns it.\n',
     )
     .option('--cwd <path>', 'resolve context for this checkout path')

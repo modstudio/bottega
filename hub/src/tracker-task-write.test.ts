@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
@@ -88,6 +88,7 @@ function dependencies(callTool: (name: string, args: Record<string, unknown>) =>
     connect: async () => ({ callTool, close: async () => {} }),
     classify: async () => branchClassification,
     listCursors: async () => [],
+    clearContext: async () => {},
   }
 }
 
@@ -95,6 +96,56 @@ describe('array-mcp task writes', () => {
   beforeEach(() => {
     resetFixtureStore()
     seedTrackerTask()
+  })
+
+  test('a task that becomes done or dropped has its context cleared, and only then', async () => {
+    writeTransaction((conn) =>
+      conn.query(`UPDATE task SET source='local' WHERE key='ADN-1659'`).run(),
+    )
+    const current = (await showTask('ADN-1659')).task
+    const cleared: string[] = []
+    for (const status of ['active', 'done', 'dropped'] as const)
+      await setTaskThroughTracker(
+        'ADN-1659',
+        {},
+        { status },
+        UNATTRIBUTED,
+        { confirm: 'production' },
+        {
+          localSet: async () => ({ ...current, status, status_category: status }),
+          listCursors: async () => [],
+          clearContext: async (key) => {
+            cleared.push(`${status} ${key}`)
+          },
+        },
+      )
+    expect(cleared).toEqual(['done ADN-1659', 'dropped ADN-1659'])
+  })
+
+  test('a failed context clear leaves the status written and prints one remedy line', async () => {
+    const printed = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const row = await closeTaskThroughTracker(
+        'ADN-1659',
+        {},
+        UNATTRIBUTED,
+        { confirm: 'production' },
+        {
+          ...dependencies(async () => ({ id: taskId, status: 'done' })),
+          clearContext: async () => {
+            throw new Error('record\nunreachable')
+          },
+        },
+      )
+      expect(row.status_category).toBe('done')
+      expect(printed.mock.calls).toEqual([
+        [
+          `task ADN-1659 is done; its stored context was not cleared: record unreachable; clear it with: ${PLATFORM_SLUG} agent context clear --task ADN-1659`,
+        ],
+      ])
+    } finally {
+      printed.mockRestore()
+    }
   })
 
   test('set routes a raw registered status through task_update before updating the cache', async () => {

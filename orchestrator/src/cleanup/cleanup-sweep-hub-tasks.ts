@@ -81,7 +81,7 @@ export async function sweepHubTasks(
   const decision = decideTaskContextReap(
     (await listContextHolders('task')).map((holder) => ({
       holderId: holder.holderId,
-      // The sweep keeps rulings, so they are not work for it.
+      // A clear keeps rulings, so they are not work for it.
       itemCount: holder.items.filter((item) => item.kind !== 'ruling').length,
     })),
     tasks,
@@ -96,7 +96,6 @@ export async function sweepHubTasks(
         holderId: holder.holderId,
         project: holder.project,
         dryRun,
-        keepRulings: true,
       })
       cleared++
       removed += result.removed

@@ -8,7 +8,7 @@ import {
   trackerWriteCategory,
 } from '../../shared/trackers.ts'
 import { observeTrackerTask } from './ingest/trackers.ts'
-import { classifyTaskBranches } from './orch.ts'
+import { classifyTaskBranches, clearTaskContext } from './orch.ts'
 import { projects, type RegisteredProject } from './projects.ts'
 import {
   closeTask,
@@ -41,6 +41,7 @@ type TrackerWriteDependencies = TrackerConnectionDependencies & {
   localSet?: typeof setTask
   localClose?: typeof closeTask
   localComment?: typeof commentTask
+  clearContext?: typeof clearTaskContext
   listCursors?: typeof openTaskWorkflowCursors
   abandonCursor?: TaskCursorAbandon
   callingSession?: string | null
@@ -67,6 +68,25 @@ async function planTaskCursorClose(
     callingSession: dependencies.callingSession,
     onAbandoned: options.cursorAbandoned,
   })
+}
+
+/**
+ * Stored context ends with its task. The status is already written, so a failed clear is
+ * reported and left for the machine sweep.
+ */
+async function clearFinishedContext(
+  task: TaskRow,
+  dependencies: TrackerWriteDependencies,
+): Promise<void> {
+  if (task.status_category !== 'done' && task.status_category !== 'dropped') return
+  try {
+    await (dependencies.clearContext ?? clearTaskContext)(task.key)
+  } catch (error) {
+    const detail = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, ' ')
+    console.error(
+      `task ${task.key} is ${task.status_category}; its stored context was not cleared: ${detail}; clear it with: ${PLATFORM_SLUG} agent context clear --task ${task.key}`,
+    )
+  }
 }
 
 async function abandonAfterWrite(
@@ -202,6 +222,7 @@ export async function setTaskThroughTracker(
       attribution,
       options,
     )
+    if (changes.status !== undefined) await clearFinishedContext(written, dependencies)
     return abandonAfterWrite(written, plan)
   }
   const project = registeredProjectFor(current, dependencies)
@@ -229,6 +250,7 @@ export async function setTaskThroughTracker(
     options.confirm,
     dependencies,
   )
+  await clearFinishedContext(written, dependencies)
   return abandonAfterWrite(written, plan)
 }
 
@@ -241,12 +263,14 @@ export async function closeTaskThroughTracker(
 ): Promise<TaskRow> {
   const current = (await showTask(key, scope)).task
   if (current.source === 'local') {
-    return (dependencies.localClose ?? closeTask)(key, scope, attribution, options)
+    const closed = await (dependencies.localClose ?? closeTask)(key, scope, attribution, options)
+    await clearFinishedContext(closed, dependencies)
+    return closed
   }
   const project = registeredProjectFor(current, dependencies)
   await prepareExternalDoneTransition(current, attribution, options.abandonReason, dependencies)
   const done = resolveExternalStatus(project, 'done')
-  return writeExternalStatus(
+  const closed = await writeExternalStatus(
     current,
     project,
     done.status,
@@ -254,6 +278,8 @@ export async function closeTaskThroughTracker(
     options.confirm,
     dependencies,
   )
+  await clearFinishedContext(closed, dependencies)
+  return closed
 }
 
 export async function commentTaskThroughTracker(

@@ -118,7 +118,7 @@ show the compact working context for an architect session
 
 **Synopsis:** `bottega agent context clear --task <key>`
 
-remove every context item from one task holder, rulings included
+remove every context item except rulings from one task holder
 
 ### Options
 

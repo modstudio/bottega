@@ -19,13 +19,12 @@ import {
   getLocalContextItem,
   listLocalContextHolders,
   listLocalContextItems,
-  removeLocalContextHolder,
   removeLocalContextItem,
   setLocalContextItem,
 } from './context-item-store-sqlite.ts'
 
 export type { StoredContextItem } from '../../../shared/context-item-vocabulary.ts'
-export { removeLocalContextHolder, removeLocalContextItem, setLocalContextItem }
+export { removeLocalContextItem, setLocalContextItem }
 
 type ContextItemReadOwner = NonNullable<Parameters<typeof hostedContextItemDestination>[1]>
 export type ContextItemHolderEntry = string | { holder: string; owner: ContextItemReadOwner }
