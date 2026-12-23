@@ -1,8 +1,8 @@
 // concern: Composer execution in Docker
 /** Chooses and runs Composer on the PHP line declared by the project. */
 
-import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { createHash } from 'node:crypto'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 
 export type ComposerRunner = (
   argv: string[],
