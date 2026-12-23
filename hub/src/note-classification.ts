@@ -6,6 +6,7 @@ import { noteClassQuestionForSeed } from './note-class-registry.ts'
 import type { CuratorNote, NoteProposal, SeedClass } from './note-curation-decisions.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
 import { mapConcurrent } from './note-evaluation.ts'
+import { projects } from './projects.ts'
 import { listTasks } from './task.ts'
 import type { TaskRow } from './task-row.ts'
 import {
@@ -19,31 +20,64 @@ import {
   typedQuestionCredentialAvailability,
 } from './typed-question-service.ts'
 
-const NOTE_CLASS_EPIC = 'DEV-2079'
-
 const CLASS_TITLE = /^Class (C[1-9][0-9]*): (.+)$/
+const DEFINITION_CHARACTERS = 600
+
+/** A class is defined by the first paragraph of its task body, or by its name when the body is empty. */
+export function classDefinitionFromBody(body: string | null, name: string): string {
+  const paragraph =
+    (body ?? '')
+      .trim()
+      .split(/\r?\n\s*\r?\n/)[0]
+      ?.trim() ?? ''
+  return paragraph ? paragraph.slice(0, DEFINITION_CHARACTERS).trim() : name
+}
 
 export function seedClassesFromTasks(tasks: readonly TaskRow[]): SeedClass[] {
-  const liveClasses = tasks.flatMap((task) => {
-    const title = task.title?.match(CLASS_TITLE)
-    return title && (task.status_category === 'open' || task.status_category === 'active')
-      ? [{ task, code: title[1]!, name: title[2]! }]
-      : []
-  })
-  // The curator seed and the asked question read one resolver, so a code never holds two definitions.
-  const { question } = noteClassQuestionForSeed(liveClasses.map(({ code }) => code))
-  return liveClasses
-    .flatMap(({ task, code, name }) => {
-      const definition = question?.criteria[code]
-      return definition
-        ? [{ code, name, definition }]
-        : [{ code, name, definition: task.body?.trim() || name }]
+  return tasks
+    .flatMap((task) => {
+      const title = task.title?.match(CLASS_TITLE)
+      return title && (task.status_category === 'open' || task.status_category === 'active')
+        ? [
+            {
+              code: title[1]!,
+              name: title[2]!,
+              definition: classDefinitionFromBody(task.body, title[2]!),
+            },
+          ]
+        : []
     })
     .sort((left, right) => left.code.localeCompare(right.code))
 }
 
-export async function readLiveSeedClasses(project = PLATFORM_SLUG): Promise<SeedClass[]> {
-  return seedClassesFromTasks(await listTasks({ project, parent: NOTE_CLASS_EPIC }))
+export type LiveSeed = { classes: SeedClass[]; unavailable: string | null }
+
+type SeedDependencies = {
+  classEpic(project: string): string | null
+  children(project: string, epic: string): Promise<TaskRow[]>
+}
+
+const seedDependencies: SeedDependencies = {
+  classEpic: (project) =>
+    projects().find((candidate) => candidate.name === project)?.settings.notes?.classEpic ?? null,
+  children: (project, epic) => listTasks({ project, parent: epic }),
+}
+
+export function classSeedUnavailable(project: string): string {
+  return `Class seed unavailable: project ${project} has no notes.classEpic; set it with ${PLATFORM_SLUG} project set ${project} --settings '{"notes":{"classEpic":"<KEY>"}}'`
+}
+
+/** The project's own class seed: the open children of the epic its register entry names. */
+export async function readLiveSeedClasses(
+  project: string,
+  dependencies: SeedDependencies = seedDependencies,
+): Promise<LiveSeed> {
+  const epic = dependencies.classEpic(project)
+  if (!epic) return { classes: [], unavailable: classSeedUnavailable(project) }
+  return {
+    classes: seedClassesFromTasks(await dependencies.children(project, epic)),
+    unavailable: null,
+  }
 }
 
 type ClassPassDependencies = {
@@ -68,27 +102,19 @@ function noteClassAcceptConfidence(
   return policy[version]?.[code] ?? NOTE_CLASS_ACCEPT_CONFIDENCE
 }
 
-function classPassRefusal(seed: readonly SeedClass[]): string {
-  const seedCodes = [...new Set(seed.map(({ code }) => code))].sort()
-  return `Jev class pass skipped: no seed code (${seedCodes.join(',') || 'none'}) has a definition; add the code's definition to the note class registry`
-}
-
-function omittedSuffix(omitted: readonly string[]): string {
-  return omitted.length
-    ? `; omitted ${omitted.join(',')} with no definition: add the code's definition to the note class registry`
-    : ''
-}
+const EMPTY_SEED_STATUS =
+  'Jev class pass skipped: the class seed is empty; file an open task titled "Class C<n>: <name>" under the project class epic'
 
 export async function runNoteClassPass(
   notes: readonly CuratorNote[],
   seed: readonly SeedClass[],
   dependencies: ClassPassDependencies = defaultDependencies,
 ): Promise<NoteClassPass> {
-  const { question, omitted } = noteClassQuestionForSeed(seed.map(({ code }) => code))
+  const question = noteClassQuestionForSeed(seed)
   if (!question)
     return {
       ran: false,
-      status: classPassRefusal(seed),
+      status: EMPTY_SEED_STATUS,
       answers: 0,
       proposals: [],
       remaining: [...notes],
@@ -97,7 +123,7 @@ export async function runNoteClassPass(
   if (!credential.available)
     return {
       ran: false,
-      status: `${credential.reason}${omittedSuffix(omitted)}`,
+      status: credential.reason,
       answers: 0,
       proposals: [],
       remaining: [...notes],
@@ -139,8 +165,8 @@ export async function runNoteClassPass(
     ran: true,
     status:
       notes.length > 0 && answers === 0
-        ? `Jev class pass obtained no answers: the typed-question service returned no answers (note_class v${question.version})${omittedSuffix(omitted)}`
-        : `Jev class pass obtained ${answers}/${notes.length} answers (note_class v${question.version})${omittedSuffix(omitted)}`,
+        ? `Jev class pass obtained no answers: the typed-question service returned no answers (note_class v${question.version})`
+        : `Jev class pass obtained ${answers}/${notes.length} answers (note_class v${question.version})`,
     answers,
     proposals,
     remaining,

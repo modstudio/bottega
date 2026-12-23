@@ -262,6 +262,15 @@ export const OrchProjectSchema = z
         keyPrefixes: z.array(z.string()).optional(),
         space: z.string().optional(),
         search: z.object({ code: z.boolean().optional() }).strict().optional(),
+        notes: z
+          .object({
+            classEpic: z
+              .string()
+              .regex(/^[A-Z][A-Z0-9]*-[0-9]+$/)
+              .optional(),
+          })
+          .strict()
+          .optional(),
         tracker: OrchTrackerSettingsSchema.optional(),
       })
       .passthrough(),

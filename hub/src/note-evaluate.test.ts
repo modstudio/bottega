@@ -51,7 +51,10 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
         recall: { produced: 0, total: 0, unreadable: 0, fraction: null },
         clusters: [],
       }),
-      readSeed: async () => seed,
+      readSeed: async (name) => ({
+        classes: seed,
+        unavailable: `Class seed unavailable: project ${name} has no notes.classEpic`,
+      }),
       classPass: async () => ({
         ran: true,
         status: 'Jev class pass obtained 1/2 answers',
@@ -99,6 +102,7 @@ test('evaluation records one ranking containing Jev and curator proposals', asyn
   expect(recorded).toContain('Run time: 2026-11-26T19:00:00.000Z')
   expect(emitted).toContain('Run time: 2026-11-26T19:00:00.000Z')
   expect(emitted).toContain('proposed P1')
+  expect(emitted).toContain('Class seed unavailable: project alpha has no notes.classEpic')
   expect(
     parseCurationRecord(recorded)
       ?.ranking.flatMap((item) => item.notes)
@@ -126,7 +130,7 @@ test('evaluation emits the curation stop reason before a record write refusal', 
           recall: { produced: 0, total: 0, unreadable: 0, fraction: null },
           clusters: [],
         }),
-        readSeed: async () => [],
+        readSeed: async () => ({ classes: [], unavailable: null }),
         classPass: async (notes) => ({
           ran: false,
           status: 'Jev class pass skipped',
@@ -166,7 +170,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
       stack: null,
       canon: true,
       repository: true,
-      settings: {},
+      settings: { notes: { classEpic: 'DEV-2079' } },
     },
     {
       record_id: bottegaRecordId,
@@ -224,7 +228,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
          (record_id,key,project,title,status,status_category,source,first_seen,last_seen)
          VALUES (?, 'DEV-2079', ?, 'Class epic', 'open', 'open', 'local', '2026-01-01', '2026-01-01')`,
       )
-      .run(epicId, PLATFORM_SLUG)
+      .run(epicId, project)
     const insertClass = database.query(
       `INSERT INTO task
        (record_id,key,project,title,status,status_category,parent_key,parent_record_id,body,
@@ -235,7 +239,7 @@ test('evaluation leaves stored notes and task rows unchanged while producing pro
       insertClass.run(
         newRecordId(),
         `DEV-${3000 + index}`,
-        PLATFORM_SLUG,
+        project,
         `Class ${code}: Class ${code}`,
         epicId,
         `Definition ${code}`,

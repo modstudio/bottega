@@ -22,6 +22,10 @@ export const PROJECT_SETTINGS_NOT_IMPORTED = [
     reason: 'local scheduled-job identity is not carried by the hosted project row',
   },
   {
+    key: 'notes',
+    reason: 'local note-triage policy is not carried by the hosted project row',
+  },
+  {
     key: 'visibilityRepository',
     reason: 'the verified identity belongs to the local registered checkout origin',
   },

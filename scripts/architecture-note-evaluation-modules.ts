@@ -46,6 +46,7 @@ export const noteEvaluationModuleSpecs = [
       './note-curation-decisions.ts',
       './note-duplicate-question.ts',
       './note-evaluation.ts',
+      './projects.ts',
       './task-row.ts',
       './task.ts',
       './typed-question-declarations.ts',

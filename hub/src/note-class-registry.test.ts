@@ -1,27 +1,24 @@
 import { expect, test } from 'bun:test'
-import {
-  derivedNoteClassVersion,
-  NOTE_CLASS_REGISTRY,
-  noteClassQuestionForSeed,
-  selectNoteClassQuestion,
-} from './note-class-registry.ts'
-import { NOTE_CLASS_QUESTIONS, noteClassCodes } from './typed-question-declarations.ts'
+import { derivedNoteClassVersion, noteClassQuestionForSeed } from './note-class-registry.ts'
+import { NOTE_CLASS_QUESTIONS } from './typed-question-declarations.ts'
 
-const REGISTRY_CODES = Object.keys(NOTE_CLASS_REGISTRY).sort()
 const DECLARED_VERSIONS = NOTE_CLASS_QUESTIONS.map(({ version }) => version)
+const seed = [
+  { code: 'C2', definition: 'two' },
+  { code: 'C1', definition: 'one' },
+]
 
-const nonEmptySubsets = Array.from({ length: 2 ** REGISTRY_CODES.length - 1 }, (_, index) =>
-  REGISTRY_CODES.filter((_code, bit) => (index + 1) & (1 << bit)),
-)
+test('the question holds exactly the seed definitions plus none, whatever the order', () => {
+  const forward = noteClassQuestionForSeed(seed)!
+  const backward = noteClassQuestionForSeed([...seed].reverse())!
+  expect(forward.criteria.C1).toBe('one')
+  expect(forward.criteria.C2).toBe('two')
+  expect(Object.keys(forward.criteria).sort()).toEqual(['C1', 'C2', 'none'])
+  expect(forward.version).toBe(backward.version)
+})
 
-test('every non-empty subset of registry codes yields a question, whatever the order', () => {
-  for (const codes of nonEmptySubsets) {
-    const forward = noteClassQuestionForSeed(codes)
-    const backward = noteClassQuestionForSeed([...codes].reverse())
-    expect(forward.question).not.toBeNull()
-    expect(forward.question?.version).toBe(backward.question!.version)
-    expect(forward.omitted).toEqual([])
-  }
+test('an empty seed has no question', () => {
+  expect(noteClassQuestionForSeed([])).toBeNull()
 })
 
 test('a changed definition changes the version and identical criteria keep it', () => {
@@ -35,28 +32,8 @@ test('a changed definition changes the version and identical criteria keep it', 
 })
 
 test('a derived version is a positive safe integer that is never a declared version', () => {
-  for (const codes of nonEmptySubsets) {
-    const { question } = noteClassQuestionForSeed(codes)
-    const exact = selectNoteClassQuestion(codes)
-    if (exact) continue
-    const version = question!.version
-    expect(Number.isSafeInteger(version)).toBeTrue()
-    expect(version).toBeGreaterThanOrEqual(2 ** 47)
-    expect(DECLARED_VERSIONS).not.toContain(version)
-  }
-})
-
-test('a seed equal to a declared version returns that declared question unchanged', () => {
-  for (const declared of NOTE_CLASS_QUESTIONS) {
-    const result = noteClassQuestionForSeed(noteClassCodes(declared.criteria))
-    expect(result.question).toBe(selectNoteClassQuestion(noteClassCodes(declared.criteria)) ?? null)
-    expect(result.omitted).toEqual([])
-  }
-})
-
-test('codes outside the registry are omitted and named, sorted', () => {
-  const result = noteClassQuestionForSeed(['C13', 'C1', 'C11'])
-  expect(result.omitted).toEqual(['C11', 'C13'])
-  expect(Object.keys(result.question!.criteria).sort()).toEqual(['C1', 'none'])
-  expect(noteClassQuestionForSeed(['C11']).question).toBeNull()
+  const version = noteClassQuestionForSeed(seed)!.version
+  expect(Number.isSafeInteger(version)).toBeTrue()
+  expect(version).toBeGreaterThanOrEqual(2 ** 47)
+  expect(DECLARED_VERSIONS).not.toContain(version)
 })
