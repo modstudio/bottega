@@ -6,6 +6,7 @@ import { refusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { decodeStoredDocAudiences } from './doc-audiences-codec.ts'
+import { localDocRecordId } from './doc-local-resolver.ts'
 import type { Doc } from './doc-read-store.ts'
 import {
   deriveDocumentTreeWriteFields,
@@ -22,11 +23,13 @@ function treeDoc(
   slug: string,
   owner: string | null,
 ): Doc | null {
+  const recordId = localDocRecordId(db(), { scope, subject, owner, slug })
+  if (!recordId) return null
   const row = db()
     .query(
-      `SELECT d.*, p.slug AS parent_slug, NULL AS revision FROM doc d LEFT JOIN doc p ON p.record_id=d.parent_record_id WHERE d.scope=? AND d.subject IS ? AND d.owner IS ? AND d.slug=?`,
+      `SELECT d.*, p.slug AS parent_slug, NULL AS revision FROM doc d LEFT JOIN doc p ON p.record_id=d.parent_record_id WHERE d.record_id=?`,
     )
-    .get(scope, subject, owner, slug) as (Omit<Doc, 'audiences'> & { audiences: string }) | null
+    .get(recordId) as (Omit<Doc, 'audiences'> & { audiences: string }) | null
   return row ? { ...row, audiences: decodeStoredDocAudiences(row.audiences) } : null
 }
 

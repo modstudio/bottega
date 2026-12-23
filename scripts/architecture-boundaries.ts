@@ -435,6 +435,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../database/db.ts',
       '../database/entity-number.ts',
       './doc-audiences-codec.ts',
+      './doc-local-resolver.ts',
       './doc-read-store.ts',
       './doc-subjects.ts',
       './doc-revision-conflict.ts',

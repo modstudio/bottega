@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
+import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { getDocForAudienceStore, getDocStore, listDocMetadataStore } from './doc-read-store.ts'
 
@@ -90,5 +91,48 @@ describe('document read store', () => {
         expectedRevision: created.revision!,
       }),
     ).rejects.toThrow('document does not list')
+  })
+})
+
+describe('document reads by address across spaces', () => {
+  function seed(slug: string, space: string | null): string {
+    const id = newRecordId()
+    db()
+      .query(
+        `INSERT INTO doc (scope,subject,slug,title,body,delivery,audiences,created_at,updated_at,record_id,space_id)
+         VALUES ('global',NULL,?,?,?,'demand','["technical"]','a','a',?,?)`,
+      )
+      .run(slug, `T-${space}`, `B-${space}`, id, space)
+    return id
+  }
+
+  function rememberPersonal(): void {
+    db()
+      .query("INSERT INTO schema_meta(key,value) VALUES ('record_personal_space','space-personal')")
+      .run()
+  }
+
+  test('rows in two non-owner spaces refuse by name and point at the report', () => {
+    rememberPersonal()
+    seed('both', 'space-x')
+    seed('both', 'space-y')
+    expect(() => getDocStore('global', null, 'both')).toThrow(
+      /global\/_\/both exists in several spaces \(space-x, space-y\).*record doc-owners/,
+    )
+    seed('both', 'space-personal')
+    expect(getDocStore('global', null, 'both')?.title).toBe('T-space-personal')
+  })
+
+  test('a legacy project-less row in a non-personal space is read when it is the only row', () => {
+    rememberPersonal()
+    seed('legacy-only', 'space-alpha')
+    expect(getDocStore('global', null, 'legacy-only')?.body).toBe('B-space-alpha')
+  })
+
+  test('an address cached in two spaces is one subject match', () => {
+    rememberPersonal()
+    seed('twice', 'space-personal')
+    seed('twice', 'space-x')
+    expect(getDocStore('global', undefined, 'twice')?.title).toBe('T-space-personal')
   })
 })

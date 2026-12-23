@@ -12,7 +12,11 @@ import { RecordApiRequestError } from './record-api-client-response.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordCacheSpaces } from './record-cache.ts'
 import { isRecordCacheCounts, type RecordCacheCounts } from './record-cache-counts-contract.ts'
-import { recordCacheAddressOwner, recordCacheSpaceOwnsSubject } from './record-cache-ownership.ts'
+import {
+  recordCacheAddressOwner,
+  recordCachePulledSpaces,
+  recordCacheSpaceOwnsSubject,
+} from './record-cache-ownership.ts'
 import type { RecordDoctorCheck } from './record-doctor-check.ts'
 
 type LocalCacheCounts = {
@@ -22,7 +26,7 @@ type LocalCacheCounts = {
 
 export type RecordCacheParityInput = {
   space: string
-  activeSpace: string
+  personalSpaceId: string | null
   projectSpaces: ReadonlyMap<string, string | null>
   local: LocalCacheCounts
   hosted?: RecordCacheCounts
@@ -61,7 +65,7 @@ export function decideRecordCacheParity(input: RecordCacheParityInput): RecordDo
     const owner = recordCacheAddressOwner({
       scope: row.scope,
       subject: row.project,
-      activeSpaceId: input.activeSpace,
+      personalSpaceId: input.personalSpaceId,
       projectSpaces: input.projectSpaces,
     })
     if (owner !== input.space) continue
@@ -117,10 +121,10 @@ export async function recordCacheParityChecks(
   const cache = recordCacheSpaces(identity, local)
   const client = recordApiClient()
   return Promise.all(
-    cache.spaces.map(async (space) => {
+    recordCachePulledSpaces(cache).map(async (space) => {
       const base = {
         space,
-        activeSpace: identity.activeSpaceId!,
+        personalSpaceId: identity.personalSpaceId,
         projectSpaces: cache.projectSpaces,
         local: localCacheCounts(local, space),
       }

@@ -5,6 +5,7 @@ import { getDocRevision, listDocRevisions, listDocs } from '../../test/fixtures/
 import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
+import { rememberPersonalRecordSpace } from '../project-space-cache.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { addSubject, retireSubject } from '../subject/subjects.ts'
 import { restoreDoc, setDoc, storedDocWarnings } from './docs.ts'
@@ -508,4 +509,56 @@ test('subject filtering lists own-subject documents before related documents', a
       ({ slug }) => slug,
     ),
   ).toEqual(['own-last-title', 'related-first-title'])
+})
+
+test('a local write at an address held in an owner space and a legacy space changes only the owner row', () => {
+  rememberPersonalRecordSpace(db(), 'space-personal')
+  const ownerId = newRecordId()
+  const legacyId = newRecordId()
+  for (const [recordId, space] of [
+    [ownerId, 'space-personal'],
+    [legacyId, 'space-alpha'],
+  ] as const)
+    db()
+      .query(
+        `INSERT INTO doc (scope,subject,slug,title,body,delivery,audiences,created_at,updated_at,record_id,space_id)
+         VALUES ('global',NULL,'twin','Before','before','demand','["technical"]','a','a',?,?)`,
+      )
+      .run(recordId, space)
+  const revisions = (recordId: string) =>
+    db()
+      .query<{ n: number }, [string]>(
+        'SELECT COUNT(*) AS n FROM doc_revision WHERE doc_record_id=?',
+      )
+      .get(recordId)!.n
+
+  commitDocSet({
+    scope: 'global',
+    subject: null,
+    owner: null,
+    slug: 'twin',
+    projectId: null,
+    title: 'After',
+    body: 'after',
+    delivery: 'demand',
+    audiences: ['technical'],
+    parentId: null,
+    position: 0,
+    kind: 'working',
+    identity: { author: 'test', reason: 'write the owner row', session: null },
+    recordId: ownerId,
+    revisionId: newRecordId(),
+    revisionPolicy: 'record-accepted',
+  })
+
+  const row = (recordId: string) =>
+    db()
+      .query<{ title: string; body: string }, [string]>(
+        'SELECT title,body FROM doc WHERE record_id=?',
+      )
+      .get(recordId)
+  expect(row(ownerId)).toEqual({ title: 'After', body: 'after' })
+  expect(revisions(ownerId)).toBe(1)
+  expect(row(legacyId)).toEqual({ title: 'Before', body: 'before' })
+  expect(revisions(legacyId)).toBe(0)
 })

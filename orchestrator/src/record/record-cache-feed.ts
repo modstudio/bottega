@@ -6,6 +6,7 @@ import { parseRecordSpaceMemberships } from '../../../shared/record-space-member
 import { nowIso, writeTransaction } from '../database/db.ts'
 import { projectRowByName } from '../project/projects.ts'
 import { rememberActiveRecordSpace } from '../project-space.ts'
+import { rememberPersonalRecordSpace } from '../project-space-cache.ts'
 import { applySubjectRecord, deleteSubjectRecord, purgeSubjectSpace } from '../subject/subjects.ts'
 import { type RecordApiClient, recordApiClient } from './record-api-client.ts'
 import type { RecordChangePage } from './record-api-client-changes.ts'
@@ -42,6 +43,7 @@ import {
   purgeLensCatalogueSpace,
 } from './record-cache-lens.ts'
 import {
+  recordCachePulledSpaces,
   recordCacheSpaceOwnsAddress,
   recordCacheSpaceOwnsSubject,
 } from './record-cache-ownership.ts'
@@ -127,7 +129,11 @@ type Dependencies = {
   cacheSpaces(
     identity: RecordIdentity,
     local: Database,
-  ): { spaces: string[]; projectSpaces: ReadonlyMap<string, string | null> }
+  ): {
+    spaces: string[]
+    docSpaces: string[]
+    projectSpaces: ReadonlyMap<string, string | null>
+  }
   pullKeysets(
     local: Database,
     identity: RecordIdentity,
@@ -409,7 +415,7 @@ const order = (change: Change): number => {
 }
 
 type Ownership = {
-  activeSpaceId: string
+  personalSpaceId: string | null
   projectSpaces: ReadonlyMap<string, string | null>
 }
 
@@ -630,6 +636,15 @@ async function runFallbacks(
   return result
 }
 
+function docSpacesWithin(
+  spaces: readonly string[],
+  identity: RecordIdentity,
+  local: Database,
+  deps: Dependencies,
+): string[] {
+  return deps.cacheSpaces(identity, local).docSpaces.filter((space) => spaces.includes(space))
+}
+
 async function resetAt(
   local: Database,
   identity: RecordIdentity,
@@ -640,7 +655,12 @@ async function resetAt(
   deferred: DeferredDocFallbacks,
 ) {
   const pulled = await deps.pullKeysets(local, identity, spaces)
-  rememberKeysetDocDeferrals(deferred, spaces, pulled, local)
+  rememberKeysetDocDeferrals(
+    deferred,
+    docSpacesWithin(spaces, identity, local, deps),
+    pulled,
+    local,
+  )
   writeTransaction(() => {
     writeCursor(local, CURSOR, cursor)
     writeCursor(local, SPACES, JSON.stringify(remembered))
@@ -672,7 +692,8 @@ async function prepareFeedIdentity(
   const identity = suppliedIdentity ?? (await client.whoami())
   rememberSignedInRecordUser(identity.user, local)
   if (identity.activeSpaceId) rememberActiveRecordSpace(local, identity.activeSpaceId)
-  const spaces = deps.cacheSpaces(identity, local).spaces
+  if (identity.personalSpaceId) rememberPersonalRecordSpace(local, identity.personalSpaceId)
+  const spaces = recordCachePulledSpaces(deps.cacheSpaces(identity, local))
   const remembered = rememberedSpaces(local)
   const memberships = parseRecordSpaceMemberships(identity.memberships)
   if (!identity.activeSpaceId && !memberships.length && remembered.length) {
@@ -734,7 +755,7 @@ async function pullFeedPages(input: {
       return input.result
     }
     const page = applyPage(input.local, cursor, response, input.deps, {
-      activeSpaceId: input.identity.activeSpaceId,
+      personalSpaceId: input.identity.personalSpaceId,
       projectSpaces: input.cache.projectSpaces,
     })
     if (!page.applied) {
@@ -758,7 +779,7 @@ async function pullFeedPages(input: {
     if (page.project)
       input.result.projectRegister = await pullProjectRegister(
         input.local,
-        input.spaces,
+        input.cache.spaces,
         input.client,
       )
     cursor = response.cursor
@@ -817,7 +838,12 @@ export async function pullRecordCacheFeed(
   if (joined.length) {
     const pulled = await deps.pullKeysets(local, identity, joined)
     addResult(result, pulled.result)
-    rememberKeysetDocDeferrals(deferred, joined, pulled, local)
+    rememberKeysetDocDeferrals(
+      deferred,
+      docSpacesWithin(joined, identity, local, deps),
+      pulled,
+      local,
+    )
   }
   addResult(
     result,

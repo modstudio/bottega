@@ -7,6 +7,7 @@ import { renderRefusal } from '../../../shared/refusal.ts'
 import { db, sessionId } from '../database/db.ts'
 import { nextEntityNumber } from '../database/entity-number.ts'
 import { decodeStoredDocAudiences, encodeStoredDocAudiences } from './doc-audiences-codec.ts'
+import { localDocRecordId } from './doc-local-resolver.ts'
 import type { DocRevision, DocRevisionMetadata } from './doc-read-store.ts'
 import { DocRevisionConflictError } from './doc-revision-conflict.ts'
 import { validateHistoricDocAddress } from './doc-subjects.ts'
@@ -106,17 +107,32 @@ export function assertLocalRevisionWrite(
   }
 }
 
+/**
+ * Revisions carry the address and the doc they belong to but no space. A read by address
+ * resolves the doc row first and keeps that doc's revisions plus the unlinked ones; with no doc
+ * row left it keeps every revision at the address.
+ */
+function revisionDocId(address: {
+  scope: string
+  subject: string | null
+  owner: string | null
+  slug: string
+}): string | null {
+  return localDocRecordId(db(), address)
+}
+
 export function currentDocRevision(
   scope: string,
   subject: string | null,
   slug: string,
   owner: string | null = null,
 ): string | null {
+  const docId = revisionDocId({ scope, subject, owner, slug })
   const row = db()
     .query(
-      'SELECT record_id FROM doc_revision WHERE scope=? AND subject IS ? AND owner IS ? AND slug=? ORDER BY number DESC LIMIT 1',
+      'SELECT record_id FROM doc_revision WHERE scope=? AND subject IS ? AND owner IS ? AND slug=? AND (? IS NULL OR doc_record_id IS NULL OR doc_record_id=?) ORDER BY number DESC LIMIT 1',
     )
-    .get(scope, subject, owner, slug) as { record_id: string } | null
+    .get(scope, subject, owner, slug, docId, docId) as { record_id: string } | null
   return row?.record_id ?? null
 }
 
@@ -204,13 +220,14 @@ export function listStoredDocRevisions(
   owner: string | null = null,
 ): DocRevisionMetadata[] {
   validateHistoricDocAddress(scope, slug)
+  const docId = revisionDocId({ scope, subject, owner, slug })
   const rows = db()
     .query(
       `SELECT number, op, author, reason, at, status, kind, form, article_subject_id, related_subject_ids, source_files, checked_against_commit, summary, replacement_slug, record_id,
               length(CAST(body AS BLOB)) AS bytes
-       FROM doc_revision WHERE scope=? AND subject IS ? AND owner IS ? AND slug=? ORDER BY number DESC`,
+       FROM doc_revision WHERE scope=? AND subject IS ? AND owner IS ? AND slug=? AND (? IS NULL OR doc_record_id IS NULL OR doc_record_id=?) ORDER BY number DESC`,
     )
-    .all(scope, subject, owner, slug) as Array<
+    .all(scope, subject, owner, slug, docId, docId) as Array<
     Omit<
       DocRevisionMetadata,
       'articleSubject' | 'relatedSubjects' | 'sourceFiles' | 'checkedAgainstCommit'

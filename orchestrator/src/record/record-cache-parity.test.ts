@@ -24,7 +24,7 @@ import {
 
 const base = {
   space: 'space-a',
-  activeSpace: 'space-a',
+  personalSpaceId: 'space-a',
   projectSpaces: new Map([
     ['alpha', 'space-a'],
     ['outside', 'space-b'],

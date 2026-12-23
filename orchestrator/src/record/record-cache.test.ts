@@ -847,8 +847,8 @@ describe('record cache pull', () => {
     const hostedId = newRecordId()
     db()
       .query(
-        `INSERT INTO doc (scope,subject,slug,title,body,delivery,audiences,created_at,updated_at,record_id)
-         VALUES ('global',NULL,'collision','Local','local','demand','["technical"]','a','a',?)`,
+        `INSERT INTO doc (scope,subject,slug,title,body,delivery,audiences,created_at,updated_at,record_id,space_id)
+         VALUES ('global',NULL,'collision','Local','local','demand','["technical"]','a','a',?,'space-active')`,
       )
       .run(localId)
     installRecordApiClient(

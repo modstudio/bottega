@@ -59,6 +59,7 @@ import { recordAttributionFailure } from './record-attribution.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordCacheParityChecks } from './record-cache-parity.ts'
 import type { RecordDoctorCheck } from './record-doctor-check.ts'
+import { recordDocOwnerChecks } from './record-doctor-doc-owners.ts'
 import { recordPool } from './record-pool.ts'
 import { storedRecordToken } from './record-session.ts'
 
@@ -523,6 +524,15 @@ export async function hostedHubDestinationlessWriteFacts(input: {
   }
 }
 
+/** Parity needs an active space to compare; the doc owner check needs only an accepted session. */
+async function acceptedSessionCacheChecks(
+  database: Database,
+  identity: RecordIdentity,
+): Promise<RecordDoctorCheck[]> {
+  const parity = identity.activeSpaceId ? await recordCacheParityChecks(database, identity) : []
+  return [...parity, ...(await recordDocOwnerChecks(database))]
+}
+
 async function customerFacts(
   projects: Array<{ name: string; space: string | null }>,
   database: Database,
@@ -572,7 +582,7 @@ async function customerFacts(
       }
     }
   }
-  if (identity?.activeSpaceId) recordCacheChecks = await recordCacheParityChecks(database, identity)
+  if (identity) recordCacheChecks = await acceptedSessionCacheChecks(database, identity)
   return {
     apiConfigured,
     apiReachable,

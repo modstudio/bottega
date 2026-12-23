@@ -10,9 +10,18 @@ import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
-import { installRecordToken } from '../../test/fixtures/record-session.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
+import {
+  installRecordSessionRunner,
+  installRecordToken,
+  memoryRecordSession,
+} from '../../test/fixtures/record-session.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { configStoreFixture } from '../config-store/service.fixture.ts'
+import { db } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { seedWorkflows } from '../workflow/workflow-seeds.ts'
 import {
@@ -67,6 +76,42 @@ test('record doctor resolves the hosted hub address from machine config', async 
     if (previousRecordApiUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
     else process.env.BOTTEGA_RECORD_API_URL = previousRecordApiUrl
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('record doctor fails the doc owner check naming a project-less doc stored outside the personal space', async () => {
+  const priorApiUrl = process.env.BOTTEGA_RECORD_API_URL
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record-api.example.test'
+  const session = memoryRecordSession()
+  installRecordSessionRunner(session.runner)
+  session.setToken('fixture-session')
+  const base = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...base,
+    whoami: async () => ({
+      ...(await base.whoami()),
+      activeSpaceId: 'space-personal',
+      personalSpaceId: 'space-personal',
+      memberships: [],
+    }),
+  })
+  db()
+    .query(
+      `INSERT INTO doc (scope,subject,slug,title,body,delivery,audiences,created_at,updated_at,record_id,space_id)
+       VALUES ('global',NULL,'legacy-twin','Legacy','body','demand','["technical"]','a','a',?,'space-alpha')`,
+    )
+    .run(newRecordId())
+  try {
+    const checks = await diagnoseRecord({ recordUrl: '', migrateUrl: '' })
+    const check = checks.find(
+      (candidate) => candidate.name === 'record doc owners: docs stored outside their owner space',
+    )
+    expect(check?.status).toBe('fail')
+    expect(check?.detail).toContain('local cache, stored in space-alpha: global/-/legacy-twin')
+  } finally {
+    installRecordSessionRunner(null)
+    if (priorApiUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = priorApiUrl
   }
 })
 

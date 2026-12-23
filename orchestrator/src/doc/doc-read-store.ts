@@ -17,6 +17,7 @@ import {
 } from '../../../shared/docs.ts'
 import { db } from '../database/db.ts'
 import { decodeStoredDocAudiences } from './doc-audiences-codec.ts'
+import { localDocRecordId } from './doc-local-resolver.ts'
 import type { DocRevisionOp } from './doc-write-allowed.ts'
 
 export type Doc = {
@@ -311,7 +312,7 @@ export function getDocStore(
   if (subject === undefined) {
     const matches = database
       .query<{ subject: string | null }, [string, string | null, string]>(
-        'SELECT subject FROM doc WHERE scope=? AND owner IS ? AND slug=? ORDER BY subject',
+        'SELECT DISTINCT subject FROM doc WHERE scope=? AND owner IS ? AND slug=? ORDER BY subject',
       )
       .all(scope, owner, slug)
     if (matches.length > 1) {
@@ -321,12 +322,14 @@ export function getDocStore(
     if (matches.length === 0) return null
     subject = matches[0]!.subject
   }
+  const recordId = localDocRecordId(database, { scope, subject, owner, slug })
+  if (!recordId) return null
   const tree = docTreeSelect(database)
   const row = database
     .query(
-      `SELECT ${tree.columns}, ${LATEST_REVISION_SQL} AS revision FROM doc d${tree.join} WHERE d.scope=? AND d.subject IS ? AND d.owner IS ? AND d.slug=?`,
+      `SELECT ${tree.columns}, ${LATEST_REVISION_SQL} AS revision FROM doc d${tree.join} WHERE d.record_id=?`,
     )
-    .get(scope, subject, owner, slug) as (Doc & { featured: boolean | number }) | null
+    .get(recordId) as (Doc & { featured: boolean | number }) | null
   return row ? docRow(database, row) : null
 }
 

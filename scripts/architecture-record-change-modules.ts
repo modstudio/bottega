@@ -41,6 +41,7 @@ export const recordChangeModules = [
     '../../../shared/record-remedies.ts',
     '../database/db.ts',
     '../project-space.ts',
+    '../project-space-cache.ts',
     '../project/projects.ts',
     '../subject/subjects.ts',
     './record-api-client.ts',

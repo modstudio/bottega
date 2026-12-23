@@ -15,6 +15,10 @@ export const DOC_LOCAL_SQL_ALLOWANCES: readonly DocLocalSqlAllowance[] = [
   },
   { pattern: /orchestrator\/src\/doc\/local-doc-write\.ts$/, reason: 'local doc write path' },
   {
+    pattern: /orchestrator\/src\/doc\/doc-local-resolver\.ts$/,
+    reason: 'local doc address resolver',
+  },
+  {
     pattern: /orchestrator\/src\/doc\/local-doc-tree-service\.ts$/,
     reason: 'local doc tree write path',
   },
