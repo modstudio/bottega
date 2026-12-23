@@ -230,6 +230,7 @@ test('unsafe relationships are refused by address', async () => {
   const result = await run(fixture, { write: false })
   expect(result.code).toBe(1)
   expect(result.output).toContain('settings/_/first\told\trefused: source has live children')
+  expect(result.output).toContain('settings/_/child\told\trefused: source has a parent')
   expect(result.output).toContain('canon/_/second\told\trefused: source has related subjects')
 })
 

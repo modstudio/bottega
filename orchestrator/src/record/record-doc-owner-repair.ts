@@ -324,6 +324,46 @@ function defaultDependencies(database: Database): DocOwnerRepairDependencies {
   }
 }
 
+function presentPreMove(
+  write: boolean,
+  prepared: readonly PreparedRow[],
+  missingLines: readonly string[],
+  presentation: RepairPresentation,
+): void {
+  if (!write || (!prepared.length && !missingLines.length)) return
+  presentation.log('pre-move list:')
+  for (const row of prepared) presentation.log(outcomeLine(row, plannedOutcome(row)))
+  for (const line of missingLines) presentation.log(line)
+  presentation.log('results:')
+}
+
+function presentDryRun(
+  prepared: readonly PreparedRow[],
+  missingLines: readonly string[],
+  presentation: RepairPresentation,
+): RepairResult {
+  for (const line of missingLines) presentation.log(line)
+  for (const row of prepared) presentation.log(outcomeLine(row, plannedOutcome(row)))
+  const refused = prepared.some((row) => row.decision.action === 'refuse')
+  return { exitCode: missingLines.length || refused ? 1 : 0, rows: prepared.length }
+}
+
+async function applyPreparedRows(
+  prepared: readonly PreparedRow[],
+  identity: RecordIdentity,
+  presentation: RepairPresentation,
+): Promise<boolean> {
+  const outcomes: string[] = []
+  for (const row of prepared) {
+    const outcome = await applyRow(row, identity)
+    outcomes.push(outcome)
+    presentation.log(outcomeLine(row, outcome))
+  }
+  return outcomes.some(
+    (outcome) => outcome.startsWith('refused:') || outcome.startsWith('copy exists'),
+  )
+}
+
 export async function repairDocOwners(
   input: { write: boolean; only: readonly string[] },
   presentation: RepairPresentation,
@@ -340,34 +380,18 @@ export async function repairDocOwners(
   if (unreadable.length) return { exitCode: 1, rows: 0 }
 
   const selection = selectedRows(reportRows(report), input.only)
-  for (const address of selection.missing)
-    presentation.log(
+  const missingLines = selection.missing.map(
+    (address) =>
       `${address}\t-\trefused: address is not listed by ${PLATFORM_SLUG} record doc-owners`,
-    )
+  )
   const identity = (await dependencies.apiClient.whoami()) as RecordIdentity
   const prepared = await Promise.all(
     selection.rows.map((row) => prepareRow(row, identity, dependencies)),
   )
-  if (input.write && prepared.length) {
-    presentation.log('pre-move list:')
-    for (const row of prepared) presentation.log(outcomeLine(row, plannedOutcome(row)))
-    presentation.log('results:')
-  }
-  if (!input.write) {
-    for (const row of prepared) presentation.log(outcomeLine(row, plannedOutcome(row)))
-    const refused = prepared.some((row) => row.decision.action === 'refuse')
-    return { exitCode: selection.missing.length || refused ? 1 : 0, rows: prepared.length }
-  }
+  presentPreMove(input.write, prepared, missingLines, presentation)
+  if (!input.write) return presentDryRun(prepared, missingLines, presentation)
 
-  const outcomes: string[] = []
-  for (const row of prepared) {
-    const outcome = await applyRow(row, identity)
-    outcomes.push(outcome)
-    presentation.log(outcomeLine(row, outcome))
-  }
+  const failed = await applyPreparedRows(prepared, identity, presentation)
   presentation.log(`run: ${PLATFORM_SLUG} record sync`)
-  const failed = outcomes.some(
-    (outcome) => outcome.startsWith('refused:') || outcome.startsWith('copy exists'),
-  )
   return { exitCode: selection.missing.length || failed ? 1 : 0, rows: prepared.length }
 }
