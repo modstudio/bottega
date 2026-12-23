@@ -2,11 +2,7 @@
 /** Reads the live class seed and performs the fail-open Jev class pass. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import {
-  NOTE_CLASS_REGISTRY,
-  noteClassQuestionForSeed,
-  selectNoteClassQuestion,
-} from './note-class-registry.ts'
+import { noteClassQuestionForSeed } from './note-class-registry.ts'
 import type { CuratorNote, NoteProposal, SeedClass } from './note-curation-decisions.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
 import { mapConcurrent } from './note-evaluation.ts'
@@ -15,7 +11,6 @@ import type { TaskRow } from './task-row.ts'
 import {
   NOTE_CLASS_ACCEPT_CONFIDENCE,
   NOTE_CLASS_ACCEPT_POLICY,
-  NOTE_CLASS_QUESTIONS,
   NOTE_CLASS_SUBJECT_KIND,
   type NoteClassAcceptPolicy,
 } from './typed-question-declarations.ts'
@@ -35,11 +30,11 @@ export function seedClassesFromTasks(tasks: readonly TaskRow[]): SeedClass[] {
       ? [{ task, code: title[1]!, name: title[2]! }]
       : []
   })
-  const question = selectNoteClassQuestion(liveClasses.map(({ code }) => code))
+  // The curator seed and the asked question read one resolver, so a code never holds two definitions.
+  const { question } = noteClassQuestionForSeed(liveClasses.map(({ code }) => code))
   return liveClasses
     .flatMap(({ task, code, name }) => {
-      const definition =
-        NOTE_CLASS_REGISTRY[code] ?? (question ?? NOTE_CLASS_FALLBACK_QUESTION).criteria[code]
+      const definition = question?.criteria[code]
       return definition
         ? [{ code, name, definition }]
         : [{ code, name, definition: task.body?.trim() || name }]
@@ -64,8 +59,6 @@ export type NoteClassPass = {
   proposals: NoteProposal[]
   remaining: CuratorNote[]
 }
-
-const NOTE_CLASS_FALLBACK_QUESTION = NOTE_CLASS_QUESTIONS.find(({ version }) => version === 1)!
 
 function noteClassAcceptConfidence(
   version: number,
@@ -104,7 +97,7 @@ export async function runNoteClassPass(
   if (!credential.available)
     return {
       ran: false,
-      status: credential.reason,
+      status: `${credential.reason}${omittedSuffix(omitted)}`,
       answers: 0,
       proposals: [],
       remaining: [...notes],

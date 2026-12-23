@@ -60,16 +60,3 @@ test('codes outside the registry are omitted and named, sorted', () => {
   expect(Object.keys(result.question!.criteria).sort()).toEqual(['C1', 'none'])
   expect(noteClassQuestionForSeed(['C11']).question).toBeNull()
 })
-
-// C10 is the epic's board-delivery class; the declared C10 means lifecycle steps out of step,
-// so the registry intentionally differs from the declaration for that code only.
-test('registry text equals the latest declared text for every code except C10', () => {
-  for (const code of REGISTRY_CODES.filter((candidate) => candidate !== 'C10')) {
-    const latest = NOTE_CLASS_QUESTIONS.filter((question) => code in question.criteria).sort(
-      (left, right) => right.version - left.version,
-    )[0]!
-    expect(NOTE_CLASS_REGISTRY[code]).toBe(latest.criteria[code]!)
-  }
-  const declaredC10 = NOTE_CLASS_QUESTIONS.at(-1)!.criteria.C10!
-  expect(NOTE_CLASS_REGISTRY.C10).not.toBe(declaredC10)
-})

@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { NOTE_CLASS_REGISTRY, selectNoteClassQuestion } from './note-class-registry.ts'
+import {
+  NOTE_CLASS_REGISTRY,
+  noteClassQuestionForSeed,
+  selectNoteClassQuestion,
+} from './note-class-registry.ts'
 import { runNoteClassPass, seedClassesFromTasks } from './note-classification.ts'
 import type { CuratorNote } from './note-curation-decisions.ts'
 import type { TaskRow } from './task-row.ts'
@@ -69,22 +73,22 @@ test('each declared note_class option set selects its newest version', () => {
   }
 })
 
-test('live class task rows use the registry definition, then the selected version definition', () => {
-  for (const question of noteClassQuestions) {
-    const seed = seedClassesFromTasks(questionCodes(question).map(task))
-    const selected = selectNoteClassQuestion(questionCodes(question))!
-    expect(Object.fromEntries(seed.map(({ code, definition }) => [code, definition]))).toEqual(
-      Object.fromEntries(
-        questionCodes(selected).map((code) => [
-          code,
-          NOTE_CLASS_REGISTRY[code] ?? selected.criteria[code]!,
-        ]),
-      ),
-    )
+test('the curator seed definitions equal the criteria of the question the pass asks', () => {
+  const seeds = [
+    ...noteClassQuestions.map(questionCodes),
+    ['C1', 'C10', 'C4', 'C6', 'C7'],
+    ['C1', 'C10', 'C4', 'C6', 'C7', 'C11'],
+  ]
+  for (const codes of seeds) {
+    const seed = seedClassesFromTasks(codes.map(task))
+    const { question } = noteClassQuestionForSeed(codes)
+    for (const { code, definition } of seed) {
+      expect(definition).toBe(question?.criteria[code] ?? 'definition')
+    }
   }
 })
 
-test('a code outside the registry takes the declared fallback, then its task body', () => {
+test('a code outside the registry takes its task body', () => {
   const seed = seedClassesFromTasks(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9', 'C11'].map(task))
   expect(seed.find(({ code }) => code === 'C2')?.definition).toBe(NOTE_CLASS_REGISTRY.C2!)
   expect(seed.find(({ code }) => code === 'C9')?.definition).toBe(NOTE_CLASS_REGISTRY.C9!)
@@ -171,6 +175,20 @@ test('the selected declaration is asked and names the proposal reason', async ()
   })
   expect(askedVersion).toBe(1)
   expect(result.proposals[0]?.reason).toBe('note_class v1 confidence 0.900')
+})
+
+test('a missing credential still names a code with no definition', async () => {
+  const seed = seedClassesFromTasks(['C1', 'C11'].map(task))
+  const result = await runNoteClassPass([note], seed, {
+    credential: async () => ({
+      available: false,
+      reason: 'Jev class pass obtained no answers: missing',
+    }),
+    ask: async () => null,
+  })
+  expect(result.ran).toBeFalse()
+  expect(result.status).toContain('missing')
+  expect(result.status).toContain('omitted C11')
 })
 
 test('missing credential asks and records nothing and sends every note to curation', async () => {
