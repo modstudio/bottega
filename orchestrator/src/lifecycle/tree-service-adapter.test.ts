@@ -23,7 +23,7 @@ test("service recipe variables take the tree's name from its path, not its branc
       agent: 'codex',
     },
     {
-      source: { path: 'bottega.jsonc', commit: 'abc123' },
+      source: { path: `${PLATFORM_SLUG}.jsonc`, commit: 'abc123' },
       recipe: { create: [] },
       allocations: { index: 1, ports: {}, databases: {}, strings: {} },
     },
