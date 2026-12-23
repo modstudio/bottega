@@ -3,6 +3,10 @@
 export const CONTEXT_ITEM_KINDS = ['ruling', 'position', 'fact', 'pointer'] as const
 export type ContextItemKind = (typeof CONTEXT_ITEM_KINDS)[number]
 
+/** A ruling outlives its task: clearing a task holder never removes one. */
+export const survivesTaskClear = (item: { kind: ContextItemKind }): boolean =>
+  item.kind === 'ruling'
+
 export const CONTEXT_HOLDER_KINDS = ['task', 'session', 'cursor'] as const
 export type ContextHolderKind = (typeof CONTEXT_HOLDER_KINDS)[number]
 

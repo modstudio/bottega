@@ -15,6 +15,7 @@ import { contextCursorWarning } from './context-cursor-warning-decision.ts'
 import { listContextItems } from './context-item-store.ts'
 import {
   clearTaskContext,
+  clearTaskHolderForLifecycle,
   cursorAncestorTasks,
   dropContextItem,
   dropSessionContextItemsForLifecycle,
@@ -331,7 +332,7 @@ test('a pointer to a nonexistent document UUID is refused before write', async (
   expect((await getContext({ task: task.key })).items).toEqual([])
 })
 
-test('whole-holder clear removes every context item', async () => {
+test('whole-holder clear removes every context item except rulings', async () => {
   installContextFacts()
   await setContextItem({
     task: task.key,
@@ -347,9 +348,35 @@ test('whole-holder clear removes every context item', async () => {
     source: 'test',
     body: 'Measured.',
   })
+  await setContextItem({
+    task: task.key,
+    id: 'ruling',
+    kind: 'ruling',
+    source: 'chat 2026-11-13',
+    body: 'Keep the history.',
+  })
   expect(await clearTaskContext({ task: task.key })).toEqual(
     expect.objectContaining({ removed: 2, alreadyAbsent: 0 }),
   )
+  expect((await getContext({ task: task.key })).items.map((item) => item.id)).toEqual(['ruling'])
+})
+
+test('a clear removes an item revised after it was listed', async () => {
+  installContextFacts()
+  for (const id of ['first', 'second'])
+    await setContextItem({ task: task.key, id, kind: 'fact', source: 'test', body: `The ${id}.` })
+
+  // The local listing has run by the time the call returns its promise; the delete has not.
+  const clearing = clearTaskHolderForLifecycle({
+    holderId: task.record_id,
+    project: task.project,
+    dryRun: false,
+  })
+  db()
+    .query("UPDATE context_item SET updated_at='2026-11-13T19:41:54.000Z' WHERE slug='second'")
+    .run()
+
+  expect(await clearing).toEqual(expect.objectContaining({ removed: 2, alreadyAbsent: 0 }))
   expect((await getContext({ task: task.key })).items).toEqual([])
 })
 

@@ -1,6 +1,7 @@
 // concern: cleanup sweep task context
 /** Decides which task context holders are safe to clear from one complete hub read. */
 
+import { isFinishedTaskStatus } from '../../../shared/tracker-status-category.ts'
 import type { HubTaskReference } from '../workflow/workflow-task-reference.ts'
 
 export type TaskContextHolderFacts = {
@@ -29,8 +30,10 @@ export function decideTaskContextReap(
     const task = tasksById.get(holder.holderId)
     if (!task) {
       decision.unresolved.push(holder)
-    } else if (task.status_category === 'done') {
-      decision.clear.push({ ...holder, key: task.key, project: task.project })
+    } else if (isFinishedTaskStatus(task.status_category)) {
+      // A finished holder with nothing left to clear holds only what a clear keeps.
+      if (holder.itemCount > 0)
+        decision.clear.push({ ...holder, key: task.key, project: task.project })
     } else {
       decision.keptOpen++
     }

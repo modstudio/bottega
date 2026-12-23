@@ -21,7 +21,7 @@ if [ "$push_status" -ne 0 ] || [ "$publish_status" -ne 0 ]; then exit 1; fi</str
   <key>WorkingDirectory</key><string>__HOME__</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>__HOME__</string>
     <key>__STATE_HOME_ENV__</key><string>__STATE_HOME__</string>
   </dict>

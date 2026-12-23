@@ -542,6 +542,11 @@ export const releaseTaskClaims = (project: string, key: string): Promise<{ relea
     '--json',
   ])
 
+/** Ask orchestrator to clear a finished task's stored context; it keeps the rulings. */
+export const clearTaskContext = async (key: string): Promise<void> => {
+  await orchProcess(['agent', 'context', 'clear', '--task', key])
+}
+
 export const state = (days: number | null) =>
   parseOrchestratorJson(
     ['run', 'state', ...(days ? ['--days', String(days)] : [])],

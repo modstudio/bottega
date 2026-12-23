@@ -394,7 +394,9 @@ function registerTaskQueryCommands(task: Command): void {
 function registerTaskLifecycleCommands(task: Command): void {
   task
     .command('close <key>')
-    .description('close a task, release its claims, and prune its branches')
+    .description(
+      'close a task, release its claims, prune its branches, and clear its stored context',
+    )
     .option('--project <X>', 'resolve the task in this project')
     .option('--keep-branches', 'leave the task branches unpruned')
     .option('--abandon <reason>', 'record why unlanded work may be abandoned')

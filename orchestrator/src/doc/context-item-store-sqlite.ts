@@ -162,9 +162,15 @@ export function removeLocalContextItem(
   })
 }
 
-export function removeLocalContextHolder(holder: string): number {
-  const { holderKind, holderId } = splitContextHolder(holder)
-  return db()
-    .query('DELETE FROM context_item WHERE holder_kind=? AND holder_id=?')
-    .run(holderKind, holderId).changes
+/** Removes a holder's items except the kept ones, reading and deleting in one transaction. */
+export function removeLocalContextHolder(
+  holder: string,
+  keeps: (item: StoredContextItem) => boolean,
+): number {
+  return writeTransaction(() => {
+    const removable = listLocalContextItems(holder).filter((item) => !keeps(item))
+    for (const item of removable)
+      db().query('DELETE FROM context_item WHERE record_id=?').run(item.recordId)
+    return removable.length
+  })
 }

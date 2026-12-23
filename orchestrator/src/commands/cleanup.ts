@@ -60,39 +60,56 @@ function registerSweep(program: Command): void {
     .option('--verbose', 'list every kept run artifact')
     .allowExcessArguments(false)
     .action(async (options) => {
-      const [{ sweepRuns }, grokTrust, taskList] = await Promise.all([
+      const [{ sweepRuns }, hubTasks, grokTrust, taskList] = await Promise.all([
         import('../cleanup/cleanup-sweep.ts'),
+        import('../cleanup/cleanup-sweep-hub-tasks.ts'),
         import('../sandbox/grok-trust.ts'),
         import('../workflow/project-task-list.ts'),
       ])
       const database = (await import('../database/db.ts')).db()
       const flags = optionFlags(options)
-      if (!flags.has('dry-run')) {
-        const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
-        const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
-        const result = await reconcileMachineChangeTrees()
-        for (const line of formatReconcilePass(result)) log(line)
-      }
-      if (!flags.has('dry-run')) {
-        const { repairAskingTurns } = await import('../run/run-liveness.ts')
-        const repaired = repairAskingTurns(database, new Date().toISOString())
-        log(
-          `asking-turn repair repaired ${repaired.supersededCount + repaired.repairedAbandoned.length} rows`,
+      const presentation = cleanupPresentation(database)
+      const sweep = async () => {
+        if (!flags.has('dry-run')) {
+          const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+          const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
+          const result = await reconcileMachineChangeTrees()
+          for (const line of formatReconcilePass(result)) log(line)
+        }
+        if (!flags.has('dry-run')) {
+          const { repairAskingTurns } = await import('../run/run-liveness.ts')
+          const repaired = repairAskingTurns(database, new Date().toISOString())
+          log(
+            `asking-turn repair repaired ${repaired.supersededCount + repaired.repairedAbandoned.length} rows`,
+          )
+        }
+        await sweepRuns(
+          {
+            dryRun: flags.has('dry-run'),
+            verbose: flags.has('verbose'),
+            project: flags.flag('project'),
+            force: flags.has('force'),
+            presentation,
+          },
+          {
+            observeGrokTrustHeadings: grokTrust.observeGrokTrustHeadings,
+            grokTrustPathFromHeading: grokTrust.grokTrustPathFromHeading,
+            hubTaskReader: taskList.readProjectTaskList,
+          },
         )
       }
-      await sweepRuns(
-        {
-          dryRun: flags.has('dry-run'),
-          verbose: flags.has('verbose'),
-          project: flags.flag('project'),
-          force: flags.has('force'),
-          presentation: cleanupPresentation(database),
-        },
-        {
-          observeGrokTrustHeadings: grokTrust.observeGrokTrustHeadings,
-          grokTrustPathFromHeading: grokTrust.grokTrustPathFromHeading,
-          hubTaskReader: taskList.readProjectTaskList,
-        },
+      // A --project sweep clears no task context, so it has nothing to run after a failure.
+      if (flags.flag('project') !== undefined) return sweep()
+      await hubTasks.clearTaskContextIfSweepStops(
+        sweep,
+        () =>
+          hubTasks.sweepHubTasks(
+            flags.has('dry-run'),
+            taskList.readProjectTaskList,
+            null,
+            presentation,
+          ),
+        presentation.error,
       )
     })
 }

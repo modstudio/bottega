@@ -386,7 +386,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
   const servicePolicy = [
     'Nice=10',
     'IOSchedulingClass=idle',
-    `Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:${values.home}/.local/bin"`,
+    `Environment="PATH=${values.home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"`,
     `Environment="HOME=${values.home}"`,
     `Environment="${STATE_HOME_ENV}=${values.stateHome}"`,
     'WorkingDirectory=%h',
@@ -445,7 +445,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
       'orch-docker-prune.service',
       [
         `ExecStart="${values.concernDirectory}/bin/docker-prune.sh"`,
-        `Environment="PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:${values.home}/.local/bin"`,
+        `Environment="PATH=${values.home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin"`,
         `Environment="DOCKER_PRUNE_LOG_DIRECTORY=${values.stateHome}/logs/docker-prune"`,
         ...servicePolicy.filter((fragment) => !fragment.startsWith('Environment="PATH=')),
       ],

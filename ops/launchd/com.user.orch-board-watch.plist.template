@@ -19,7 +19,7 @@
   <key>WorkingDirectory</key><string>__INSTALL_ROOT__</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>__HOME__</string>
     <key>__STATE_HOME_ENV__</key><string>__STATE_HOME__</string>
   </dict>

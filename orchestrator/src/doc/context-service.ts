@@ -5,6 +5,7 @@ import {
   type ContextHolderKind,
   type ContextItemKind,
   splitContextHolder,
+  survivesTaskClear,
 } from '../../../shared/context-item-vocabulary.ts'
 import { withholdSecretShapedDetail } from '../../../shared/secret-shaped.ts'
 import { db, sessionId, writableDb } from '../database/db.ts'
@@ -195,7 +196,10 @@ export async function sessionContextItems(session: string, database: Database) {
   return listContextItems(holder, database)
 }
 
-/** Removes every item on a task holder; a whole-holder clear is not blocked by required kinds. */
+/**
+ * Removes every item on a task holder except its rulings; a ruling is deleted only by id.
+ * A whole-holder clear is not blocked by required kinds.
+ */
 export async function clearTaskContext(input: { task: string }) {
   assertWorkerDocStoreWriteAllowed('clearTaskContext')
   const { holder, task } = await resolveContextHolder(input)
@@ -221,14 +225,19 @@ export async function clearTaskHolderForLifecycle(input: {
 }) {
   assertWorkerDocStoreWriteAllowed('clearTaskHolderForLifecycle')
   const holder = taskContextHolder(input.holderId)
-  const items = await listContextItems({
-    holder,
-    owner: { kind: 'task', projectName: input.project },
-  })
+  const items = (
+    await listContextItems({
+      holder,
+      owner: { kind: 'task', projectName: input.project },
+    })
+  ).filter((item) => !survivesTaskClear(item))
   if (input.dryRun) return { holder, removed: items.length, alreadyAbsent: 0 }
   writableDb()
   const result = await applyRecordWriteAuthority({
-    local: () => ({ removed: removeLocalContextHolder(holder), alreadyAbsent: 0 }),
+    local: () => ({
+      removed: removeLocalContextHolder(holder, survivesTaskClear),
+      alreadyAbsent: 0,
+    }),
     hosted: async () => {
       const client = await hostedContextItemClient(
         holder,

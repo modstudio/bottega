@@ -147,6 +147,7 @@ const boardAccept = mock(async (_input: unknown) => ({ accepted: '2' }))
 const boardWithdraw = mock(async (_id: string) => ({ withdrawn: '1' }))
 
 mock.module('../orch.ts', () => ({
+  clearTaskContext: async () => {},
   docList,
   docGet,
   docSet,

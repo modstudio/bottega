@@ -1,7 +1,8 @@
 // concern: context-health
 /** Pure policy for judging stored architect context from already gathered facts. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ContextItemKind } from '../../../shared/context-item-vocabulary.ts'
+import { type ContextItemKind, survivesTaskClear } from '../../../shared/context-item-vocabulary.ts'
+import { isFinishedTaskStatus } from '../../../shared/tracker-status-category.ts'
 import { contextCursorWarning } from '../doc/context-cursor-warning-decision.ts'
 import { CONTEXT_ITEM_MAX_CHARS } from '../doc/doc-context-write.ts'
 import { STALE_REFERENCE_RULES } from '../doc/doc-lint.ts'
@@ -175,6 +176,15 @@ function compactionBriefs(briefs: ContextHealthFacts['briefs']) {
   })
 }
 
+/** A ruling outlives its task by design, so on a finished one it is neither residue nor unreached. */
+function withoutKeptRulings(items: ContextHealthItem[]): ContextHealthItem[] {
+  return items.filter((item) => !(survivesTaskClear(item) && isFinishedTaskStatus(item.taskStatus)))
+}
+
+function doneResidue(items: ContextHealthItem[]): ContextHealthItem[] {
+  return withoutKeptRulings(items).filter((item) => isFinishedTaskStatus(item.taskStatus))
+}
+
 function s1ProjectCounts(items: ContextHealthFinding[]) {
   return [...Map.groupBy(items, (item) => item.project!)].map(([project, projectItems]) => ({
     project,
@@ -201,7 +211,7 @@ export function contextHealth(facts: ContextHealthFacts): ContextHealthReport {
   const withFinding = (items: ContextHealthItem[]) => items.map((item) => finding(item, now))
   const openCursors = reachedContextCursors(facts.cursorStages, facts.liveRunCursorIds)
   const s1 = withFinding(
-    facts.items.filter(
+    withoutKeptRulings(facts.items).filter(
       (item) =>
         item.taskKey &&
         item.project &&
@@ -212,7 +222,7 @@ export function contextHealth(facts: ContextHealthFacts): ContextHealthReport {
         }) !== null,
     ),
   )
-  const s2 = withFinding(facts.items.filter((item) => item.taskStatus === 'done'))
+  const s2 = withFinding(doneResidue(facts.items))
   const s3 = withFinding(
     facts.items.filter((item) => item.body.length > CONTEXT_ITEM_MAX_CHARS[item.kind]),
   )
@@ -229,7 +239,7 @@ export function contextHealth(facts: ContextHealthFacts): ContextHealthReport {
         (duplicateKeys.get(item.body.toLowerCase().replace(/\s+/g, ' ').trim())?.size ?? 0) > 1,
     ),
   )
-  const live = facts.items.filter((item) => item.taskStatus !== 'done')
+  const live = facts.items.filter((item) => !isFinishedTaskStatus(item.taskStatus))
   const agingItems = live.filter(
     (item) =>
       (item.kind === 'fact' || item.kind === 'pointer') &&

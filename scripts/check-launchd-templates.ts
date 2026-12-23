@@ -184,6 +184,27 @@ export function missingInstallRules(input: {
     )
 }
 
+/**
+ * A scheduled job must resolve the tools in the user's own bin directory ahead of the
+ * system's: an older /usr/bin/git refuses repositories the newer one wrote. launchd keeps
+ * the Homebrew and /usr/local entries first.
+ */
+export function servicePathOrderViolations(name: string, template: string): string[] {
+  const launchd = name.endsWith('.plist.template')
+  const value = launchd
+    ? template.match(/<key>PATH<\/key>\s*<string>([^<]*)<\/string>/)?.[1]
+    : template.match(/^Environment="PATH=([^"]*)"$/m)?.[1]
+  if (value === undefined) return []
+  const entries = value.split(':')
+  const own = entries.indexOf('__HOME__/.local/bin')
+  const mayPrecede = (entry: string) => launchd && /^\/(opt\/homebrew|usr\/local)\//.test(entry)
+  if (own >= 0 && entries.slice(0, own).every(mayPrecede)) return []
+  const where = launchd ? 'after the Homebrew and /usr/local entries' : 'first'
+  return [
+    `${name}: PATH must put __HOME__/.local/bin before every system entry such as /usr/bin; move it ${where}`,
+  ]
+}
+
 /** The hour and minute an `HH:MM` clock value names, or null when malformed. */
 export function clockParts(value: string): { hour: number; minute: number } | null {
   try {
@@ -448,6 +469,14 @@ function checkStateHomeExemptions(names: readonly string[]): string[] {
 
 function main(): void {
   const templates = discoverTemplates()
+  // Judged before the plist validator preflight, which this text check does not need.
+  const pathErrors = templates.flatMap(({ name }) =>
+    servicePathOrderViolations(name, readFileSync(join(repositoryRoot, name), 'utf8')),
+  )
+  if (pathErrors.length > 0) {
+    for (const error of pathErrors) console.error(error)
+    process.exit(1)
+  }
   const launchdLabels = templates
     .map(({ name }) => name)
     .filter((name) => name.endsWith('.plist.template'))
