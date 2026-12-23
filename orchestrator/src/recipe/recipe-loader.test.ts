@@ -139,6 +139,7 @@ describe('tracked recipe loading', () => {
 
     rmSync(join(project, 'bun.lock'))
     writeFileSync(join(project, 'composer.lock'), '{}')
+    writeFileSync(join(project, 'composer.json'), '{"require":{"php":"^8.5"}}')
     writeFileSync(join(project, 'package-lock.json'), '{}')
     writeFileSync(join(project, 'compose.yml'), 'services: {}')
     writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"phases":{}}}')

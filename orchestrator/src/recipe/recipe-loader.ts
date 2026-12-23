@@ -3,11 +3,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
+import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
 import { inferRecipeStack, type StackFileFacts, stackFileFacts } from '../repository-stack.ts'
+import { phpLineFromComposerJson } from './composer-container.ts'
 import type { SchemaFile } from './database-template-plan.ts'
 import { resolveConfigDocument } from './phased-recipe.ts'
-import { configDocumentSchema, type TrackedRecipe } from './recipe-schema.ts'
+import { configDocumentSchema, isVersion2Recipe, type TrackedRecipe } from './recipe-schema.ts'
 
 export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
@@ -46,6 +49,9 @@ export function loadTrackedRecipe(
     source,
     path,
     stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath))),
+    existsSync(join(projectPath, 'composer.json'))
+      ? readFileSync(join(projectPath, 'composer.json'), 'utf8')
+      : null,
     (globs) => schemaFilesFromTree(projectPath, globs),
     projectName,
   )
@@ -73,6 +79,7 @@ function parseTrackedRecipe(
   source: string,
   label: string,
   fileFacts: StackFileFacts,
+  composerJson: string | null,
   schemaFiles?: (globs: readonly string[]) => readonly SchemaFile[],
   projectName?: string,
 ): LoadTrackedRecipeResult {
@@ -90,10 +97,30 @@ function parseTrackedRecipe(
   const result = configDocumentSchema.safeParse(parsed)
   if (result.success) {
     try {
+      const inferredStack = inferRecipeStack(fileFacts)
+      const declaredStack =
+        result.data.worktree && isVersion2Recipe(result.data.worktree)
+          ? result.data.worktree.stack
+          : undefined
+      const effectiveStack = declaredStack ?? inferredStack
+      const phpLineDecision =
+        effectiveStack === 'php-docker' ? phpLineFromComposerJson(composerJson ?? '{}') : null
+      if (phpLineDecision !== null && typeof phpLineDecision !== 'string') {
+        throw new Error(renderRefusal(phpLineDecision))
+      }
+      const uid = process.getuid?.()
+      const gid = process.getgid?.()
+      if (effectiveStack === 'php-docker' && (uid === undefined || gid === undefined)) {
+        throw new Error('could not resolve the host uid and gid for the php-docker stack')
+      }
       const resolved = resolveConfigDocument(result.data, {
         ...fileFacts,
-        inferredStack: inferRecipeStack(fileFacts),
+        inferredStack,
         platform: process.platform,
+        phpLine: phpLineDecision,
+        uid: uid ?? 0,
+        gid: gid ?? 0,
+        composerCacheDir: join(resolveStateRoot(process.env), 'composer-cache'),
         schemaFiles,
         projectName,
       })
@@ -165,6 +192,7 @@ export function loadRecipeAtBase(input: {
       source,
       `${pointer} at ${base}`,
       fileFacts,
+      gitOk(['show', `${base}:composer.json`], input.repoRoot),
       schemaFiles,
       input.projectName,
     )

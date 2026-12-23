@@ -226,7 +226,7 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
   const tree2 = join(dirname(tree), 'tree-2')
   mkdirSync(tree2)
   const writeManifests = (target: string) => {
-    writeFileSync(join(target, 'composer.json'), '{"require":{}}')
+    writeFileSync(join(target, 'composer.json'), '{"require":{"php":"^8.5"}}')
     writeFileSync(join(target, 'composer.lock'), '{"packages":[]}')
     writeFileSync(join(target, 'package.json'), '{"dependencies":{}}')
     writeFileSync(join(target, 'package-lock.json'), '{"lockfileVersion":3}')
@@ -242,7 +242,8 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
     arch: 'x64',
     runner: (argv: string[], cwd: string) => {
       commands.push(argv.join(' '))
-      const output = argv[0] === 'composer' ? 'vendor' : 'node_modules'
+      if (argv[1] === 'image') return { exitCode: 0, stdout: '', stderr: '' }
+      const output = argv[0] === 'docker' ? 'vendor' : 'node_modules'
       mkdirSync(join(cwd, output))
       writeFileSync(join(cwd, output, 'dependency'), output)
       return { exitCode: 0, stdout: '', stderr: '' }
@@ -271,7 +272,8 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
     { path: 'node_modules', reason: 'existing target' },
   ])
   provisionWorktree(main, tree2, entries, undefined, undefined, undefined, cache)
-  expect(commands).toHaveLength(2)
+  expect(commands).toHaveLength(5)
+  expect(commands[1]).toStartWith('docker run ')
   expect(recordedKeys).toHaveLength(3)
   expect(recordedKeys[1]).toBe(recordedKeys[0])
   expect(recordedKeys[2]).toBe(recordedKeys[0])

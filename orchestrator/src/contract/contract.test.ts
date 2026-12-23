@@ -87,6 +87,10 @@ test('a declared-service instruction sits beside the sandbox networking instruct
       composerLock: false,
       packageLock: false,
       composeFile: null,
+      phpLine: null,
+      uid: 501,
+      gid: 20,
+      composerCacheDir: '/state/composer-cache',
     },
   )
   const instruction = renderTreeServiceInstruction(

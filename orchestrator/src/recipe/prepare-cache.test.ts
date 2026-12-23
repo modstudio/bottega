@@ -17,7 +17,7 @@ const fixture = (packageLock = true) => {
   const tree = join(root, 'tree')
   const state = join(root, 'state')
   mkdirSync(tree)
-  writeFileSync(join(tree, 'composer.json'), '{"require":{}}')
+  writeFileSync(join(tree, 'composer.json'), '{"require":{"php":"^8.5"}}')
   writeFileSync(join(tree, 'composer.lock'), '{"packages":[]}')
   if (packageLock) {
     writeFileSync(join(tree, 'package.json'), '{"dependencies":{}}')
@@ -49,7 +49,8 @@ test('the first prepare builds once and a later prepare with the same key builds
   const commands: string[] = []
   const runner: PrepareRunner = (argv, cwd) => {
     commands.push(argv.join(' '))
-    mkdirSync(join(cwd, argv[0] === 'composer' ? 'vendor' : 'node_modules'))
+    if (argv[0] === 'docker' && argv[1] === 'run') mkdirSync(join(cwd, 'vendor'))
+    if (argv[0] === 'npm') mkdirSync(join(cwd, 'node_modules'))
     return { exitCode: 0, stdout: '', stderr: '' }
   }
   const input = {
@@ -69,8 +70,12 @@ test('the first prepare builds once and a later prepare with the same key builds
   const second = preparePhpDockerCache(input)
   expect(second).toMatchObject({ key: first.key, built: false })
   expect(commands).toEqual([
-    'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+    'docker image inspect bottega-composer:php8.5',
+    expect.stringMatching(
+      /^docker run --rm --user \d+:\d+ -e COMPOSER_HOME=\/tmp\/composer-home -e COMPOSER_CACHE_DIR=\/composer-cache -v .*\/composer-cache:\/composer-cache -v .*:\S+ -w \S+ bottega-composer:php8\.5 composer install --no-interaction --prefer-dist --no-scripts --no-autoloader --ignore-platform-req=ext-\*$/,
+    ),
     'npm ci',
+    'docker image inspect bottega-composer:php8.5',
   ])
   expect(JSON.parse(readFileSync(join(first.directory, 'manifest.json'), 'utf8'))).toMatchObject({
     key: first.key,
@@ -82,7 +87,7 @@ test('composer path repositories refuse cached prepare with the declared overrid
   const { tree, env } = fixture(false)
   writeFileSync(
     join(tree, 'composer.json'),
-    '{"repositories":[{"type":"path","url":"../local-package"}]}',
+    '{"require":{"php":"^8.5"},"repositories":[{"type":"path","url":"../local-package"}]}',
   )
   expect(() =>
     preparePhpDockerCache({
@@ -92,8 +97,9 @@ test('composer path repositories refuse cached prepare with the declared overrid
       lockfiles: ['composer.lock'],
       platform: 'linux',
       arch: 'x64',
-      runner: () => {
-        throw new Error('must refuse before install')
+      runner: (argv) => {
+        if (argv[1] !== 'image') throw new Error('must refuse before install')
+        return { exitCode: 0, stdout: '', stderr: '' }
       },
     }),
   ).toThrow('path repository "../local-package"; declare phases.prepare.install')

@@ -3,8 +3,15 @@
 
 import type { RecipeStack, StackFileFacts } from '../repository-stack.ts'
 import type { ProvisionEntry } from '../worktree/worktree-provision.ts'
+import { composerContainerArgv } from './composer-container.ts'
 
-export type StackAdapterInput = StackFileFacts & { platform: NodeJS.Platform }
+export type StackAdapterInput = StackFileFacts & {
+  platform: NodeJS.Platform
+  phpLine: string | null
+  uid: number
+  gid: number
+  composerCacheDir: string
+}
 
 /** Select Bun's non-hardlink materialization backend without consulting the host. */
 export function bunLinkBackend(platform: NodeJS.Platform): 'clonefile' | 'copyfile' {
@@ -37,36 +44,47 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
       ],
     }
   },
-  'php-docker': (input) => ({
-    provision: [
-      {
-        path: 'vendor',
-        method: 'install',
-        lockfile: 'composer.lock',
-        install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
-        prepareCache: 'php-docker',
-        recipePhase: 'prepare',
-      },
-      ...(input.packageLock
-        ? [
-            {
-              path: 'node_modules',
-              method: 'install' as const,
-              lockfile: 'package-lock.json',
-              install: 'npm ci',
-              prepareCache: 'php-docker' as const,
-              recipePhase: 'prepare' as const,
-            },
-          ]
-        : []),
-    ],
-    create: [
-      {
-        name: 'composer autoload',
-        run: { command: 'composer', args: ['dump-autoload'] },
-        recipePhase: 'provision',
-      },
-    ],
-    ...(input.composeFile ? { compose: { files: [input.composeFile] } } : {}),
-  }),
+  'php-docker': (input) => {
+    if (!input.phpLine) throw new Error('php-docker stack requires composer.json require.php')
+    const [command, ...args] = composerContainerArgv({
+      line: input.phpLine,
+      dir: '{path}',
+      uid: input.uid,
+      gid: input.gid,
+      cacheDir: input.composerCacheDir,
+      args: ['dump-autoload'],
+    })
+    return {
+      provision: [
+        {
+          path: 'vendor',
+          method: 'install',
+          lockfile: 'composer.lock',
+          install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+          prepareCache: 'php-docker',
+          recipePhase: 'prepare',
+        },
+        ...(input.packageLock
+          ? [
+              {
+                path: 'node_modules',
+                method: 'install' as const,
+                lockfile: 'package-lock.json',
+                install: 'npm ci',
+                prepareCache: 'php-docker' as const,
+                recipePhase: 'prepare' as const,
+              },
+            ]
+          : []),
+      ],
+      create: [
+        {
+          name: 'composer autoload',
+          run: { command: command!, args },
+          recipePhase: 'provision',
+        },
+      ],
+      ...(input.composeFile ? { compose: { files: [input.composeFile] } } : {}),
+    }
+  },
 }

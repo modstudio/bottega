@@ -8,6 +8,10 @@ const facts = {
   composerLock: false,
   packageLock: false,
   composeFile: null,
+  phpLine: null,
+  uid: 501,
+  gid: 20,
+  composerCacheDir: '/state/composer-cache',
 }
 
 describe('recipe stack adapters', () => {
@@ -49,6 +53,7 @@ describe('recipe stack adapters', () => {
         platform: 'linux',
         packageLock: true,
         composeFile: 'compose.yml',
+        phpLine: '8.5',
       }),
     ).toEqual({
       provision: [
@@ -72,7 +77,29 @@ describe('recipe stack adapters', () => {
       create: [
         {
           name: 'composer autoload',
-          run: { command: 'composer', args: ['dump-autoload'] },
+          run: {
+            command: 'docker',
+            args: [
+              'run',
+              '--rm',
+              '--user',
+              '501:20',
+              '-e',
+              'COMPOSER_HOME=/tmp/composer-home',
+              '-e',
+              'COMPOSER_CACHE_DIR=/composer-cache',
+              '-v',
+              '/state/composer-cache:/composer-cache',
+              '-v',
+              '{path}:{path}',
+              '-w',
+              '{path}',
+              'bottega-composer:php8.5',
+              'composer',
+              'dump-autoload',
+              '--ignore-platform-req=ext-*',
+            ],
+          },
           recipePhase: 'provision',
         },
       ],

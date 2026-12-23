@@ -39,6 +39,7 @@ const INSTALL: Record<DetectedPackageManager, string[]> = {
   npm: ['npm', 'ci'],
   pnpm: ['pnpm', 'install', '--frozen-lockfile'],
   yarn: ['yarn', 'install', '--immutable'],
+  // host composer in inferred setup recipes: follow-up note 01a2a3af
   composer: ['composer', 'install'],
   bundler: ['bundle', 'install'],
   uv: ['uv', 'sync', '--frozen'],

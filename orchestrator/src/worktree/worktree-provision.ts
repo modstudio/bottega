@@ -59,11 +59,12 @@ export type PrepareCacheProvision = {
   recordKey(key: string): void
 }
 
-const prepareCommandRunner: PrepareRunner = (argv, cwd) => {
+const prepareCommandRunner: PrepareRunner = (argv, cwd, options) => {
   const result = startBoundedSync(argv, {
     budget: 'release-build',
     cwd,
     env: installEnvironment(process.env),
+    stdin: options?.stdin,
   })
   return {
     exitCode: result.exitCode,
