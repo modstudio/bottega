@@ -115,6 +115,17 @@ test('a project with no class epic setting yields no seed and the remedy', async
   )
 })
 
+test('a configured epic with no open class child yields no seed and names the class task remedy', async () => {
+  const result = await readLiveSeedClasses('segnavia', {
+    classEpic: () => 'SEG-7',
+    children: async () => [],
+  })
+  expect(result.classes).toEqual([])
+  expect(result.unavailable).toBe(
+    'Class seed unavailable: epic SEG-7 holds no open task titled "Class C<n>: <name>"; file the project\'s classes under it',
+  )
+})
+
 test('no production hub source holds a literal class epic key', () => {
   const offenders = readdirSync(new URL('.', import.meta.url), { recursive: true })
     .map(String)

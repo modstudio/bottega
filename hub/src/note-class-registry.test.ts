@@ -15,6 +15,9 @@ test('the question holds exactly the seed definitions plus none, whatever the or
   expect(forward.criteria.C2).toBe('two')
   expect(Object.keys(forward.criteria).sort()).toEqual(['C1', 'C2', 'none'])
   expect(forward.version).toBe(backward.version)
+  expect(forward.instructions).not.toContain('developer tool')
+  expect(forward.instructions).toContain("project's software")
+  expect(forward.criteria.none).toBe('The note is not an instance of any class above.')
 })
 
 test('an empty seed has no question', () => {

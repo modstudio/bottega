@@ -65,21 +65,18 @@ export async function evaluateNotes(
   let summary = formatNoteEvaluationSummary({ project, noteCount: notes.length, at, result })
   if (!options.skipCurate) {
     const { classes: seed, unavailable } = await deps.readSeed(project)
-    const classPass = await deps.classPass(notes, seed)
+    const classPassResult = await deps.classPass(notes, seed)
+    const classPass = unavailable ? { ...classPassResult, status: unavailable } : classPassResult
     const curation = await deps.curate(registered.path, classPass.remaining, result.clusters, seed)
-    const consolidation = await deps.consolidate(
-      registered.path,
-      [...classPass.proposals, ...curation.proposals],
-      seed,
-    )
-    const proposals = consolidation.proposals
-    const ranking = deps.rank(notes, proposals, seed)
+    const rawProposals = [...classPass.proposals, ...curation.proposals]
+    const consolidation = await deps.consolidate(registered.path, rawProposals, seed)
+    const ranking = deps.rank(notes, consolidation.proposals, seed)
     body = deps.appendRecord(
       baseBody,
       baseData,
       classPass,
       curation,
-      proposals,
+      rawProposals,
       ranking,
       consolidation,
     )
@@ -93,7 +90,6 @@ export async function evaluateNotes(
       consolidation,
       ranking,
     })
-    if (unavailable) summary = `${summary}\n${unavailable}`
   }
   options.emit(summary)
   await deps.writeRecord(project, body)

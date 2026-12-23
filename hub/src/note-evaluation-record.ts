@@ -158,7 +158,9 @@ export function appendCurationRecord(
     invalidEntries: curation.invalidEntries,
     stopped: curation.stopped,
     ranking,
-    ...(consolidation ? { consolidation } : {}),
+    ...(consolidation
+      ? { consolidation: { stopped: consolidation.stopped, mappings: consolidation.mappings } }
+      : {}),
   }
   const lines = [
     body,

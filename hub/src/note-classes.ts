@@ -22,9 +22,11 @@ export async function readNoteClasses(
       `note evaluation revision has no class ranking; run ${PLATFORM_SLUG} note evaluate --project ${input.project}`,
     )
   if (!data.ranking.length) {
-    const recorded = data.stopped
-      ? `Curation stopped: ${data.stopped}`
-      : `Jev status: ${data.jev.status}`
+    const recorded = data.consolidation?.stopped
+      ? `Consolidation stopped: ${data.consolidation.stopped}`
+      : data.stopped
+        ? `Curation stopped: ${data.stopped}`
+        : `Jev status: ${data.jev.status}`
     throw new Error(
       `note evaluation revision obtained no class ranking; ${recorded}; run ${PLATFORM_SLUG} note evaluate --project ${input.project}`,
     )

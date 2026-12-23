@@ -74,10 +74,13 @@ export async function readLiveSeedClasses(
 ): Promise<LiveSeed> {
   const epic = dependencies.classEpic(project)
   if (!epic) return { classes: [], unavailable: classSeedUnavailable(project) }
-  return {
-    classes: seedClassesFromTasks(await dependencies.children(project, epic)),
-    unavailable: null,
-  }
+  const classes = seedClassesFromTasks(await dependencies.children(project, epic))
+  return classes.length
+    ? { classes, unavailable: null }
+    : {
+        classes,
+        unavailable: `Class seed unavailable: epic ${epic} holds no open task titled "Class C<n>: <name>"; file the project's classes under it`,
+      }
 }
 
 type ClassPassDependencies = {

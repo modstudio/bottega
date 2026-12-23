@@ -108,21 +108,31 @@ function applyConsolidation(
   })
 }
 
-function proposedClassCounts(proposals: readonly NoteProposal[]): Map<string, number> {
-  const counts = new Map<string, number>()
+function proposedClassCounts(
+  proposals: readonly NoteProposal[],
+): Map<string, { count: number; definition: string }> {
+  const counts = new Map<string, { count: number; definition: string }>()
   for (const { class: proposed } of proposals)
-    if ('proposed' in proposed)
-      counts.set(proposed.proposed.name, (counts.get(proposed.proposed.name) ?? 0) + 1)
+    if ('proposed' in proposed) {
+      const { name, definition } = proposed.proposed
+      const existing = counts.get(name)
+      counts.set(name, {
+        count: (existing?.count ?? 0) + 1,
+        definition: existing?.definition || definition.trim(),
+      })
+    }
   return counts
 }
 
 function consolidationPrompt(
-  counts: ReadonlyMap<string, number>,
+  counts: ReadonlyMap<string, { count: number; definition: string }>,
   seed: readonly SeedClass[],
   cap: number,
 ): string {
   const vocabulary = seed.map(({ code, name, definition }) => `- ${code}: ${name} — ${definition}`)
-  const names = [...counts].map(([name, count]) => `- ${name} (${count} notes)`)
+  const names = [...counts].map(
+    ([name, { count, definition }]) => `- ${name} — ${definition} (${count} notes)`,
+  )
   return `Group the proposed defect class names below by shared repair strategy: names whose notes are fixed by the same root change belong together. Prefer a seed class over a new group when it fits. Map every proposed name exactly once: kind seed with value the seed code, kind group with value a new group name and definition one line (reuse the same group name and definition for every member), or kind none for a name that is not a defect class. Seed classes plus distinct new groups must not exceed ${cap}. Return only the schema-bound reply.\n\nSeed classes:\n${vocabulary.join('\n')}\n\nProposed names:\n${names.join('\n')}`
 }
 
@@ -139,6 +149,12 @@ export async function consolidateProposedClasses(
   const counts = proposedClassCounts(proposals)
   if (counts.size === 0) return { stopped: null, mappings: [], proposals: [...proposals] }
   const seedOnly = proposals.filter(({ class: proposed }) => 'seed' in proposed)
+  if (seed.length >= cap)
+    return {
+      stopped: `the class epic holds ${seed.length} open classes, at or over the cap of ${cap}; close or merge classes under the epic before consolidation can run`,
+      mappings: [],
+      proposals: seedOnly,
+    }
   try {
     const { reply } = await dispatch(cwd, consolidationPrompt(counts, seed, cap))
     const verdict = validateConsolidation({ names: [...counts.keys()], seed, cap, reply })

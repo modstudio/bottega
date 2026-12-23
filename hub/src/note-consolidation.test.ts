@@ -48,13 +48,13 @@ const groupedReply = {
         : {
             name,
             kind: 'group',
-            value: `group ${index % 10}`,
-            definition: `definition ${index % 10}`,
+            value: `group ${index % 9}`,
+            definition: `definition ${index % 9}`,
           },
   ),
 }
 
-test('300 proposed names mapped by a reply never rank more than the cap', async () => {
+test('300 proposed names mapped onto 9 groups plus 2 seeds stay within the cap', async () => {
   const result = await consolidateProposedClasses(
     '/tmp/alpha',
     [seeded('alpha#s'), ...proposals300],
@@ -65,6 +65,29 @@ test('300 proposed names mapped by a reply never rank more than the cap', async 
   const ranking = rankNoteClasses([...notes300, note('alpha#s')], result.proposals, seed)
   expect(ranking.length).toBeLessThanOrEqual(NOTE_CLASS_GROUP_CAP)
   expect(ranking.length).toBeGreaterThan(seed.length)
+})
+
+test('the prompt includes the first non-empty definition for every proposed name', async () => {
+  let prompt = ''
+  await consolidateProposedClasses(
+    '/tmp/alpha',
+    [proposal('alpha#1', 'Shared'), proposal('alpha#2', 'Shared'), proposal('alpha#3', 'Other')],
+    seed,
+    async (_cwd, sent) => {
+      prompt = sent
+      return {
+        runId: 'r1',
+        reply: {
+          mappings: [
+            { name: 'Shared', kind: 'none', value: '', definition: '' },
+            { name: 'Other', kind: 'none', value: '', definition: '' },
+          ],
+        },
+      }
+    },
+  )
+  expect(prompt).toContain('- Shared — def Shared (2 notes)')
+  expect(prompt).toContain('- Other — def Other (1 notes)')
 })
 
 test('a name mapped to none leaves the ranking and stays in the record mapping', async () => {
@@ -123,6 +146,29 @@ test('no call is made when nothing proposed a new class', async () => {
   )
   expect(calls).toBe(0)
   expect(result.proposals).toHaveLength(1)
+})
+
+test('a seed at or over the cap refuses before dispatch and names the epic condition', async () => {
+  let calls = 0
+  const fullSeed = Array.from({ length: NOTE_CLASS_GROUP_CAP }, (_, index) => ({
+    code: `C${index + 1}`,
+    name: `Class ${index + 1}`,
+    definition: `definition ${index + 1}`,
+  }))
+  const result = await consolidateProposedClasses(
+    '/tmp/alpha',
+    [seeded('alpha#s'), proposal('alpha#1', 'x')],
+    fullSeed,
+    async () => {
+      calls++
+      return { runId: 'r1', reply: { mappings: [] } }
+    },
+  )
+  expect(calls).toBe(0)
+  expect(result.proposals.map(({ label }) => label)).toEqual(['alpha#s'])
+  expect(result.stopped).toBe(
+    'the class epic holds 15 open classes, at or over the cap of 15; close or merge classes under the epic before consolidation can run',
+  )
 })
 
 test('validation refuses a missing, duplicated or unknown-seed mapping', () => {
