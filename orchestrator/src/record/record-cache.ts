@@ -55,16 +55,22 @@ import { rememberSignedInRecordUser } from './record-session.ts'
 const DOCS_CURSOR = 'record_docs_cursor'
 const SCORES_CURSOR = 'record_scores_cursor'
 
+/**
+ * `spaces` is what every non-doc family pulls (active space plus project destinations).
+ * `docSpaces` is what the doc family pulls (personal space plus project destinations).
+ */
 export function recordCacheSpaces(
   identity: RecordIdentity,
   local: Database,
 ): {
   spaces: string[]
+  docSpaces: string[]
   projectSpaces: Map<string, string | null>
 } {
-  if (!identity.activeSpaceId) return { spaces: [], projectSpaces: new Map() }
+  if (!identity.activeSpaceId) return { spaces: [], docSpaces: [], projectSpaces: new Map() }
   const memberships = parseRecordSpaceMemberships(identity.memberships)
   const spaces = new Set([identity.activeSpaceId])
+  const docSpaces = new Set(identity.personalSpaceId ? [identity.personalSpaceId] : [])
   const projectSpaces = new Map<string, string | null>()
   for (const project of [...projects(undefined, local), ...projects({ retired: true }, local)]) {
     const destination = projectRecordDestination(
@@ -78,8 +84,9 @@ export function recordCacheSpaces(
     }
     projectSpaces.set(project.name, destination.spaceId)
     spaces.add(destination.spaceId)
+    docSpaces.add(destination.spaceId)
   }
-  return { spaces: [...spaces], projectSpaces }
+  return { spaces: [...spaces], docSpaces: [...docSpaces], projectSpaces }
 }
 
 function applyDocPage(
@@ -87,7 +94,7 @@ function applyDocPage(
   items: Record<string, unknown>[],
   ownership: {
     pullingSpaceId: string
-    activeSpaceId: string
+    personalSpaceId: string | null
     projectSpaces: ReadonlyMap<string, string | null>
   },
   unresolvedParents: Map<string, string>,
@@ -126,6 +133,7 @@ async function pullDocsForSpace(
   input: {
     spaceId: string
     activeSpaceId: string
+    personalSpaceId: string | null
     projectSpaces: ReadonlyMap<string, string | null>
   } & DocDeferrals,
 ): Promise<{ docs: number; skippedDocs: number; cursorKey: string; cursor?: RecordCursor }> {
@@ -160,7 +168,11 @@ async function pullDocsForSpace(
       const applied = applyDocPage(
         local,
         page.items,
-        { ...input, pullingSpaceId: input.spaceId },
+        {
+          pullingSpaceId: input.spaceId,
+          personalSpaceId: input.personalSpaceId,
+          projectSpaces: input.projectSpaces,
+        },
         input.unresolvedParents,
         input.subjectDeferrals,
       )
@@ -194,6 +206,7 @@ async function pullDocs(
     const pulled = await pullDocsForSpace(local, {
       spaceId,
       activeSpaceId: identity.activeSpaceId as string,
+      personalSpaceId: identity.personalSpaceId ?? null,
       projectSpaces,
       unresolvedParents,
       subjectDeferrals,
@@ -229,7 +242,9 @@ async function pullRecordCacheKeysets(
   rememberSignedInRecordUser(identity.user, local)
   rememberActiveRecordSpace(local, identity.activeSpaceId)
   let cache = recordCacheSpaces(identity, local)
-  const spaces = requestedSpaces ? [...requestedSpaces] : cache.spaces
+  const within = (set: readonly string[]) =>
+    requestedSpaces ? set.filter((space) => requestedSpaces.includes(space)) : [...set]
+  const spaces = within(cache.spaces)
   const projectRegister = await pullProjectRegister(local, spaces, client)
   cache = recordCacheSpaces(identity, local)
   const pulledSubjects = await pullSubjects(
@@ -238,7 +253,7 @@ async function pullRecordCacheKeysets(
     cache.projectSpaces,
     identity.activeSpaceId,
   )
-  const pulledDocs = await pullDocs(local, identity, spaces, cache.projectSpaces)
+  const pulledDocs = await pullDocs(local, identity, within(cache.docSpaces), cache.projectSpaces)
   const lensCatalogue = await pullLensCatalogue(local, spaces)
   const workflowPull = await pullWorkflowCatalogue(local, spaces)
   const portPull = await pullPortCatalogue(local, spaces)
@@ -436,12 +451,13 @@ function refusePulledDocAddressCollision(
   subject: string | null,
   owner: string | null,
   slug: string,
+  hostedSpaceId: string | undefined,
 ): void {
   const byAddress = local
-    .query<{ record_id: string }, [string, string | null, string | null, string]>(
-      'SELECT record_id FROM doc WHERE scope=? AND subject IS ? AND owner IS ? AND slug=?',
+    .query<{ record_id: string }, [string, string | null, string | null, string, string | null]>(
+      'SELECT record_id FROM doc WHERE scope=? AND subject IS ? AND owner IS ? AND slug=? AND space_id IS ?',
     )
-    .get(scope, subject, owner, slug)
+    .get(scope, subject, owner, slug, hostedSpaceId ?? null)
   if (byAddress) {
     throw new Error(
       `hosted document UUID ${recordId} collides with local document UUID ${byAddress.record_id} at ${scope}/${subject ?? '_'}/${slug}`,
@@ -515,7 +531,7 @@ function applyDoc(
     syncPulledDocRelatedSubjects(local, recordId, relatedSubjectIds)
     return 'applied'
   }
-  refusePulledDocAddressCollision(local, recordId, scope, subject, owner, slug)
+  refusePulledDocAddressCollision(local, recordId, scope, subject, owner, slug, hostedSpaceId)
   local
     .query(
       `INSERT INTO doc (scope, subject, owner, project_record_id, slug, title, body, delivery, audiences, parent_record_id, position, featured, status, kind, form, article_subject_id, source_files, checked_against_commit, summary, replacement_slug, created_at, updated_at, record_id, space_id)
