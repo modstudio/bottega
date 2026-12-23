@@ -3,12 +3,11 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { docWriteProjectName } from '../doc/doc-write-allowed.ts'
 import type { DocOwnerAddress, DocOwnerReport } from './record-doc-owner-report.ts'
 import { gatherDocOwnerReport } from './record-doc-owner-report-gather.ts'
 import type { RecordDoctorCheck } from './record-doctor-check.ts'
 
-const NAME = 'record doc owners: project-less docs outside the personal space'
+const NAME = 'record doc owners: docs stored outside their owner space'
 const SEE_REPORT = `run \`${PLATFORM_SLUG} record doc-owners\` for the full report`
 
 const addressText = (address: DocOwnerAddress): string =>
@@ -26,8 +25,7 @@ export function decideDocOwnerCheck(report: DocOwnerReport): RecordDoctorCheck {
       for (const doc of space.projectLess) lines.push(`${space.slug}: ${addressText(doc)}`)
   }
   for (const change of report.localChanges) {
-    if (change.stored === null || docWriteProjectName(change.address.scope, change.address.subject))
-      continue
+    if (change.stored === null) continue
     lines.push(`local cache, stored in ${change.stored}: ${addressText(change.address)}`)
   }
   if (!lines.length) return { name: NAME, status: 'pass', section: 'customer' }

@@ -524,6 +524,15 @@ export async function hostedHubDestinationlessWriteFacts(input: {
   }
 }
 
+/** Parity needs an active space to compare; the doc owner check needs only an accepted session. */
+async function acceptedSessionCacheChecks(
+  database: Database,
+  identity: RecordIdentity,
+): Promise<RecordDoctorCheck[]> {
+  const parity = identity.activeSpaceId ? await recordCacheParityChecks(database, identity) : []
+  return [...parity, ...(await recordDocOwnerChecks(database))]
+}
+
 async function customerFacts(
   projects: Array<{ name: string; space: string | null }>,
   database: Database,
@@ -573,10 +582,7 @@ async function customerFacts(
       }
     }
   }
-  if (identity?.activeSpaceId) {
-    recordCacheChecks = await recordCacheParityChecks(database, identity)
-    recordCacheChecks.push(...(await recordDocOwnerChecks(database)))
-  }
+  if (identity) recordCacheChecks = await acceptedSessionCacheChecks(database, identity)
   return {
     apiConfigured,
     apiReachable,

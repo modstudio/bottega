@@ -134,7 +134,7 @@ export function docOwnerActiveSpaceViolations(
   )
 }
 
-export function docOwnerActiveSpaceSourceViolations(): string[] {
+function docOwnerActiveSpaceSourceViolations(): string[] {
   const files = Object.fromEntries(
     sourceFiles(ROOT, SOURCE_ROOTS, productionTypeScript).map((path) => [
       path,

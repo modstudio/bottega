@@ -4,6 +4,12 @@
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
 import { docWriteProjectName } from '../doc/doc-write-allowed.ts'
 
+/** Every space this machine pulls, whichever family pulls it; docs and the rest pull different sets. */
+export const recordCachePulledSpaces = (cache: {
+  spaces: string[]
+  docSpaces: string[]
+}): string[] => [...new Set([...cache.spaces, ...cache.docSpaces])]
+
 /**
  * The owner space of an address under the rule hosted writes use: its project's declared space,
  * else the personal space. `projectSpaces` holds each registered project's already resolved

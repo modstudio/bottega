@@ -467,7 +467,7 @@ export const docModules: DocModule[] = [
   module('orchestrator/src/doc/doc-local-resolver.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
-    '../project-space.ts',
+    '../project/projects.ts',
     '../project-space-cache.ts',
     '../record/record-cache-ownership.ts',
     './doc-write-allowed.ts',

@@ -1,16 +1,11 @@
 import { expect, test } from 'bun:test'
 import {
   docOwnerActiveSpaceFindings,
-  docOwnerActiveSpaceSourceViolations,
   docOwnerActiveSpaceViolations,
 } from './check-doc-owner-active-space.ts'
 
 const violations = (files: Record<string, string>) =>
   docOwnerActiveSpaceViolations(docOwnerActiveSpaceFindings(files))
-
-test('production source has no doc owner decision that reads the active space', () => {
-  expect(docOwnerActiveSpaceSourceViolations()).toEqual([])
-})
 
 test('refuses an owner decision that reads the active space', () => {
   expect(

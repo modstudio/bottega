@@ -43,6 +43,7 @@ import {
   purgeLensCatalogueSpace,
 } from './record-cache-lens.ts'
 import {
+  recordCachePulledSpaces,
   recordCacheSpaceOwnsAddress,
   recordCacheSpaceOwnsSubject,
 } from './record-cache-ownership.ts'
@@ -196,11 +197,6 @@ const accessSpaces = (identity: RecordIdentity): string[] =>
   ].sort()
 
 const unionSpaces = (...sets: readonly string[][]): string[] => [...new Set(sets.flat())].sort()
-
-/** Every space this machine pulls, whichever family pulls it; docs and the rest pull different sets. */
-const pulledSpaces = (cache: { spaces: string[]; docSpaces: string[] }): string[] => [
-  ...new Set([...cache.spaces, ...cache.docSpaces]),
-]
 
 function purgeLostSpaces(local: Database, spaces: readonly string[], deps: Dependencies): number {
   if (!spaces.length) return 0
@@ -697,7 +693,7 @@ async function prepareFeedIdentity(
   rememberSignedInRecordUser(identity.user, local)
   if (identity.activeSpaceId) rememberActiveRecordSpace(local, identity.activeSpaceId)
   if (identity.personalSpaceId) rememberPersonalRecordSpace(local, identity.personalSpaceId)
-  const spaces = pulledSpaces(deps.cacheSpaces(identity, local))
+  const spaces = recordCachePulledSpaces(deps.cacheSpaces(identity, local))
   const remembered = rememberedSpaces(local)
   const memberships = parseRecordSpaceMemberships(identity.memberships)
   if (!identity.activeSpaceId && !memberships.length && remembered.length) {

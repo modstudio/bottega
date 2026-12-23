@@ -64,7 +64,6 @@ export const recordCacheModules = [
   module('orchestrator/src/record/record-doctor-doc-owners.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
-    '../doc/doc-write-allowed.ts',
     './record-doc-owner-report.ts',
     './record-doc-owner-report-gather.ts',
     './record-doctor-check.ts',

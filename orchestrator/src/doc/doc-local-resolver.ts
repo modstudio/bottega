@@ -7,6 +7,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { projectRowByName } from '../project/projects.ts'
 import { cachedProjectSpace, personalRecordSpace } from '../project-space-cache.ts'
 import { recordCacheAddressOwner } from '../record/record-cache-ownership.ts'
 import { docWriteProjectName } from './doc-write-allowed.ts'
@@ -55,8 +56,7 @@ function localDocOwnerSpace(
   address: Pick<LocalDocAddress, 'scope' | 'subject'>,
 ): string | null {
   const project = docWriteProjectName(address.scope, address.subject)
-  const registered =
-    project !== null && database.query('SELECT 1 FROM project WHERE name=?').get(project) !== null
+  const registered = project !== null && projectRowByName(project, database) !== null
   return recordCacheAddressOwner({
     scope: address.scope,
     subject: address.subject,

@@ -45,19 +45,20 @@ test('an unreadable space fails rather than counting as clean', () => {
   expect(check.detail).toContain('alpha: could not be read: forbidden')
 })
 
-test('a local row of a project doc whose owner changed is not a project-less finding', () => {
-  expect(
-    decideDocOwnerCheck(
-      report({
-        localChanges: [
-          {
-            address: { scope: 'canon', subject: 'alpha', owner: null, slug: 'rule' },
-            stored: 'a',
-            owner: 'b',
-          },
-          { address: settings, stored: null, owner: 'p' },
-        ],
-      }),
-    ).status,
-  ).toBe('pass')
+test('a local row of any doc stored outside its owner space fails, a row with no space does not', () => {
+  const check = decideDocOwnerCheck(
+    report({
+      localChanges: [
+        {
+          address: { scope: 'canon', subject: 'ghost', owner: null, slug: 'rule' },
+          stored: 'a',
+          owner: 'p',
+        },
+        { address: settings, stored: null, owner: 'p' },
+      ],
+    }),
+  )
+  expect(check.status).toBe('fail')
+  expect(check.detail).toContain('local cache, stored in a: canon/ghost/rule')
+  expect(check.detail).not.toContain('settings/-/machine')
 })
