@@ -303,6 +303,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'record',
   'record audit-secrets',
   'record collector-legs',
+  'record doc-owners',
   'record doctor',
   'record help',
   'record lease',
