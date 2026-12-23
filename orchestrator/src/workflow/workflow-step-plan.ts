@@ -38,10 +38,11 @@ export function decideStepPlan<Entry extends PlanEntry>(input: {
   const { entries, settings = {}, recorded } = input
   const bySlug = new Map(input.catalogueSteps.map((step) => [step.slug, step]))
   const toggle = (slug: string): StepToggle => {
-    if (recorded === null) return 'on'
-    if (recorded && Object.hasOwn(recorded, slug)) return recorded[slug]!
     const fallback = bySlug.get(slug)!.projectDefault
-    return fallback === undefined ? 'on' : (settings[slug] ?? fallback)
+    // A required step runs even where an older version of it was recorded off.
+    if (recorded === null || fallback === undefined) return 'on'
+    if (recorded && Object.hasOwn(recorded, slug)) return recorded[slug]!
+    return settings[slug] ?? fallback
   }
   const off = new Set(entries.filter(({ slug }) => toggle(slug) === 'off').map(({ slug }) => slug))
   const enabled = entries.filter(({ slug }) => !off.has(slug))

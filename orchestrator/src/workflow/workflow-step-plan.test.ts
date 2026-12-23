@@ -44,6 +44,13 @@ describe('decideStepPlan', () => {
     expect(slugs(decide({ settings, recorded: null }))).toEqual(['work', 'extra', 'loop'])
   })
 
+  test('runs a step that is now required although it was recorded off', () => {
+    expect(slugs(decide({ recorded: { work: 'off', extra: 'on', loop: 'off' } }))).toEqual([
+      'work',
+      'extra',
+    ])
+  })
+
   test('refuses an enabled step whose condition depends on an off step', () => {
     const conditional = [
       { slug: 'work' },
