@@ -4,6 +4,7 @@ import { readdirSync, realpathSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { type GitProbeRunner, runGitProbe } from '../../../shared/git.ts'
 import { readOriginHeadBranch, sniffStack } from '../project/projects.ts'
+import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import type { RepositoryFacts } from './repository-facts-types.ts'
 import { detectRepositoryToolchain } from './repository-toolchain.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
@@ -76,7 +77,7 @@ async function inspectRepository(
     !origin.timedOut && origin.exitCode === 0 && origin.stdout ? origin.stdout : null,
   )
   return {
-    name: basename(path),
+    name: recipeTreeName(path),
     path,
     currentBranch:
       !branch.timedOut && branch.exitCode === 0 && branch.stdout ? branch.stdout : null,

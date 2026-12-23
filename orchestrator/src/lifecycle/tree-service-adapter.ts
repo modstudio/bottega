@@ -7,6 +7,7 @@ import { refusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import { db, sessionId } from '../database/db.ts'
 import { projectByName } from '../project/project-read.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
+import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import { recipeAllocationEnvironment, trackedRecipeVars } from '../recipe/tracked-recipe.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -104,11 +105,11 @@ async function takeTreeServiceLease(input: {
   }
 }
 
-function runTreeVars(row: RunTreeRow, snapshot: RecipeSnapshot, projectPath: string) {
+export function runTreeVars(row: RunTreeRow, snapshot: RecipeSnapshot, projectPath: string) {
   return trackedRecipeVars(
     {
       branch: row.branch ?? '',
-      name: row.branch ?? '',
+      name: recipeTreeName(row.worktree!),
       base: snapshot.source.commit,
       key: row.launch_key ?? '',
       seed: row.launch_seed ?? '',

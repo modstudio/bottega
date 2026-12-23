@@ -58,6 +58,8 @@ test('tracked change provisioning marks an adopted tree for the provisioning run
       claimRecipePort: () => 24_800,
       recipe: recipeSchema.parse({ create: [] }),
       provision: (options) => {
+        expect(options.name).toBe(path.split('/').pop()!)
+        expect(options.branch).toBe(tree.branch!)
         options.attribute(worktree)
         return worktree
       },

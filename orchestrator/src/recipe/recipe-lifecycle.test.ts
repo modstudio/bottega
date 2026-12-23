@@ -4,6 +4,7 @@ import {
   creationPlan,
   destroyPlan,
   lifecycleFailure,
+  recipeTreeName,
   serveUndoPlan,
   sharedDeclarations,
   teardownVars,
@@ -21,6 +22,12 @@ const step = (name: string, undo = true): Step => ({
 const recipe = (extra: Partial<TrackedRecipe> = {}): TrackedRecipe => ({ create: [], ...extra })
 
 describe('tracked recipe lifecycle planning', () => {
+  test("takes a recipe tree's name from the path's last segment", () => {
+    expect(recipeTreeName('/projects/example/.claude/worktrees/orch-run-name')).toBe(
+      'orch-run-name',
+    )
+  })
+
   test('orders Compose and built-in databases after env files and before project create steps', () => {
     expect(
       creationPlan({

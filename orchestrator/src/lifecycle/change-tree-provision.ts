@@ -7,6 +7,7 @@ import { tryWriteContention } from '../database/db.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { WorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
+import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { PORT_BLOCK_SIZE, type TrackedRecipe } from '../recipe/recipe-schema.ts'
 import {
@@ -179,7 +180,7 @@ export async function provisionTrackedChangeTree(
         runId: input.runId,
         branch: input.worktree.branch,
         existingBranch: input.worktree.branch,
-        name: input.worktree.branch,
+        name: recipeTreeName(input.worktree.path),
         path: input.worktree.path,
         browserHost: recipeBrowserHost(),
         projectName: input.projectName ?? '(unregistered)',

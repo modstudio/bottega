@@ -26,6 +26,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
+import { recipeTreeName } from './recipe-lifecycle.ts'
 
 /**
  * How a worktree gets a database of its own.
@@ -260,7 +261,7 @@ export function teardownRecipe(
     db: dbName,
     path: worktreePath,
     port,
-    name: worktreePath.split('/').pop() ?? '',
+    name: recipeTreeName(worktreePath),
     browser_host: recipeBrowserHost(),
   }
   if (recipe.stop) {
@@ -303,7 +304,7 @@ export function runRecipe(
   databaseCreated?: (provider: RecipeDatabaseProvider, name: string) => void,
 ): StepResult[] {
   const results: StepResult[] = []
-  const vars = { db: dbName, path: worktreePath, port, name: worktreePath.split('/').pop() ?? '' }
+  const vars = { db: dbName, path: worktreePath, port, name: recipeTreeName(worktreePath) }
   const step = (name: string, cmd: string) => {
     const r = sh(fill(cmd, vars), worktreePath, { WORKTREE_DB: dbName, WORKTREE_PORT: port })
     results.push({ ...r, step: name })

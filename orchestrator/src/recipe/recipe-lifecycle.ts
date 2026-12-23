@@ -1,8 +1,14 @@
 // concern: tracked recipe lifecycle planning
 /** Plans tracked recipe lifecycle order and failure selection without executing or persisting anything. */
+import { basename } from 'node:path'
 import { composeProjectName } from './compose-provision-plan.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { Step, StepResult } from './recipe-step.ts'
+
+/** Return the directory name exposed to a tree's recipe as `{name}`. */
+export function recipeTreeName(path: string): string {
+  return basename(path)
+}
 
 /** Report declarations that remain outside allocation, creation, and teardown plans. */
 export function sharedDeclarations(recipe: TrackedRecipe): string[] {
@@ -67,7 +73,7 @@ export function teardownVars(input: {
 }): Record<string, string> {
   const vars: Record<string, string> = {
     path: input.path,
-    name: input.path.split('/').pop() ?? input.path,
+    name: recipeTreeName(input.path),
     branch: input.branch,
     base: input.base,
     key: input.key ?? '',
