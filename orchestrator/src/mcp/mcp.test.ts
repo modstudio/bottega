@@ -34,8 +34,7 @@ import {
 } from '../record/record-task-flow-contract.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from '../workflow/step-catalogue.ts'
-import { attachWorkflowTextByHandle } from '../workflow/workflow-text.ts'
-import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
+import { attachWorkflowTextByHandle, showWorkflowText } from '../workflow/workflow-text.ts'
 import {
   promoteWorkflowLocal,
   setWorkflowLocal,
@@ -645,20 +644,6 @@ describe('orch MCP', () => {
           project,
         }
       },
-      hubTaskRecordLookup: async (recordId) => ({
-        key: recordId.replace(/^task-/, ''),
-        record_id: recordId,
-        project,
-        source: 'local',
-      }),
-      workflowTextDocuments: {
-        async list() {
-          return []
-        },
-        async create() {
-          throw new Error('document service unavailable')
-        },
-      },
     })
     const client = new Client({ name: 'orch-test', version: '1.0.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -825,7 +810,7 @@ describe('orch MCP', () => {
       db()
         .query('UPDATE workflow_cursor SET revision=?,session_id=? WHERE number=?')
         .run(hostedSecond.revision, hostedSecondSession ?? null, second.id)
-      const attached = await attachWorkflowTextByHandle(second.id, 'survives the failed MCP copy', {
+      const attached = await attachWorkflowTextByHandle(second.id, 'survives the MCP close', {
         session: hostedSecondSession ?? secondSession,
       })
       db()
@@ -836,12 +821,10 @@ describe('orch MCP', () => {
         project,
         reason: 'stopped through MCP handle',
       })
-      expect(abandoned).toContain(
-        `retry: ${PLATFORM_SLUG} workflow text copy --cursor ${second.id} --project ${project}`,
-      )
+      expect(abandoned).not.toContain('retry:')
       expect(await showWorkflowText(attached)).toMatchObject({
         kind: 'live',
-        body: 'survives the failed MCP copy',
+        body: 'survives the MCP close',
       })
 
       const authoritativeFirst = await memory.readTaskFlowStage!(firstRow.record_id)

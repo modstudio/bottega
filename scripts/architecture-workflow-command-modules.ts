@@ -258,11 +258,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-text-commands.ts', [
     '../../../shared/brand.ts',
-    '../cli/args.ts',
-    './workflow-command-arguments.ts',
-    './workflow-task-reference.ts',
     './workflow-text.ts',
-    './workflow-text-copy.ts',
   ]),
   module('orchestrator/src/workflow/workflow-context-moment.ts', ['../doc/context-moment.ts']),
   module('orchestrator/src/workflow/workflow-hosted-space.ts', ['bun:sqlite']),

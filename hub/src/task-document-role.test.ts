@@ -4,7 +4,6 @@ import {
   type DocumentRoleCandidate,
   documentRole,
   documentRoleRefusal,
-  TASK_DOCUMENT_ROLES,
 } from './task-document-role.ts'
 
 const documents: DocumentRoleCandidate[] = [
@@ -13,11 +12,12 @@ const documents: DocumentRoleCandidate[] = [
 ]
 
 test('document role refusal names another holder and its clearing command', () => {
-  expect(TASK_DOCUMENT_ROLES).toEqual(['handoff'])
   expect(documentRoleRefusal(documents, 'DEV-2563', 'handoff')).toBe(
-    `role 'handoff' on task DEV-2563 is held by DEV-2563/3 "Release notes"; run \`${PLATFORM_SLUG} task doc set DEV-2563/3 --no-role --version v3\`, then retry`,
+    `role 'handoff' on task DEV-2563 is held by DEV-2563/3 "Release notes"; edit that document with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --body-file <path> --version v3\`, or free the role with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --no-role --version v3\` and retry`,
   )
   expect(documentRoleRefusal(documents, 'DEV-2563', 'handoff', 'holder')).toBeNull()
   expect(documentRole(null)).toBeNull()
-  expect(() => documentRole('review')).toThrow("invalid document role 'review': expected handoff")
+  expect(() => documentRole('review')).toThrow(
+    "invalid document role 'review': expected requirements|plan|research|handoff",
+  )
 })

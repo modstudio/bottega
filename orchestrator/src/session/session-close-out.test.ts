@@ -16,8 +16,7 @@ import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from '../doc/context-
 import { upsertProject } from '../project/projects.ts'
 import type { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
-import { workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
-import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
+import { showWorkflowText, workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
 import { heartbeatArmCommand } from './heartbeat-process-observer.ts'
 import {
   readHeartbeatStartMarkerAgeMs,

@@ -45,7 +45,6 @@ import type {
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
   TaskFlowTextRow,
-  TaskFlowUncopiedTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
 
@@ -501,17 +500,6 @@ class SqliteTaskFlowStore {
     )
   }
 
-  uncopiedTextsForStage(stageRecordId: string): TaskFlowUncopiedTextRow[] {
-    return this.database
-      .query<TaskFlowUncopiedTextRow, [string]>(
-        `SELECT t.record_id,t.step_slug,t.body,t.created_at FROM workflow_step_text t
-         LEFT JOIN workflow_text_copy c ON c.workflow_text_record_id=t.record_id
-         WHERE t.cursor_record_id=? AND c.workflow_text_record_id IS NULL
-         ORDER BY t.step_ordinal,t.rowid`,
-      )
-      .all(stageRecordId)
-  }
-
   liveTextAttachment(recordId: string): { cursor: number; step_slug: string; body: string } | null {
     return this.database
       .query<{ cursor: number; step_slug: string; body: string }, [string]>(
@@ -795,7 +783,6 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     copiedTextRecordIdsForStage: async (stageRecordId) =>
       local.copiedTextRecordIdsForStage(stageRecordId),
     stageProject: async (recordId) => local.stageProject(recordId),
-    uncopiedTextsForStage: async (stageRecordId) => local.uncopiedTextsForStage(stageRecordId),
     liveTextAttachment: async (recordId) => local.liveTextAttachment(recordId),
     copiedTextReference: async (recordId) => local.copiedTextReference(recordId),
     openObligationRecordIds: async (stageRecordId) => local.openObligationRecordIds(stageRecordId),

@@ -62,7 +62,8 @@ const taskReadPortImporters = [
   'orchestrator/src/workflow/workflow-floor-apply.test.ts',
   'orchestrator/src/workflow/workflow-floor-task-read.ts',
   'orchestrator/src/workflow/workflow-task-reference.ts',
-  'orchestrator/src/workflow/workflow-text-copy.ts',
+  'orchestrator/src/doc/context-write-adapter.ts',
+  'orchestrator/src/doc/context-write-adapter.test.ts',
 ] as const
 
 const taskReadPortImportRule = {

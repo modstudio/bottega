@@ -35,8 +35,7 @@ import {
   testPorts,
 } from './workflow-cursor-test.fixture.ts'
 import { linkWorkflowTaskLabel } from './workflow-task-linking.ts'
-import { attachWorkflowTextByHandle, deleteWorkflowText } from './workflow-text.ts'
-import { copyWorkflowTextForCursor } from './workflow-text-copy.ts'
+import { attachWorkflowTextByHandle } from './workflow-text.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 const taskFlowTables = [
@@ -331,25 +330,6 @@ test('hosted task-flow intents never touch the five local task-flow tables', asy
     context,
     database,
   )
-  const copied = await copyWorkflowTextForCursor(
-    {
-      recordId: hostedStage.id,
-      number: cursor,
-      project: 'fixture',
-      taskKey,
-      taskRecordId: taskId,
-      state: hostedStage.state,
-    },
-    database,
-    async () => ({ key: taskKey, record_id: taskId, project: 'fixture', source: 'local' }),
-    {
-      list: async () => [],
-      create: async () => 'DEV-HOSTED-GUARD/1',
-    },
-    taskFlowClient,
-  )
-  expect(copied.copied).toHaveLength(1)
-  await deleteWorkflowText(hostedStage.id, 'linked', database, taskFlowClient)
   expect(
     await linkWorkflowTaskLabel(
       database,

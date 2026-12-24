@@ -164,7 +164,7 @@ create a document attached to a task
 
 - `--project <X>`: resolve the task in this project
 - `--title <text>`: set the document title
-- `--role <role>`: assign this document role
+- `--role <role>`: assign this document role: requirements, plan, research, handoff
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 
@@ -196,7 +196,7 @@ change fields on a task document
 
 - `--project <X>`: resolve the document in this project
 - `--title <text>`: replace the document title
-- `--role <role>`: replace the document role
+- `--role <role>`: replace the document role: requirements, plan, research, handoff
 - `--no-role`: clear the document role
 - `--version <token>`: require this current document version
 - `--body <text>`: use this text as the task body

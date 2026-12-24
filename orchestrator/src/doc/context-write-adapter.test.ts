@@ -3,7 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
-import { productionWorkflowTextDocumentPorts } from '../workflow/workflow-text-copy.ts'
+import { installTaskReader, type TaskReadPort } from '../workflow/task-read-port.ts'
 import {
   type ContextFactsPorts,
   type PointerTargetPorts,
@@ -121,16 +121,15 @@ test('context pointers dispatch the workflow evidence forms through the shared p
 
 test('a missing task document keeps the not-visible refusal distinct', async () => {
   const database = migratedTestDatabase()
-  const list = productionWorkflowTextDocumentPorts.list
-  productionWorkflowTextDocumentPorts.list = async () => [
-    { reference: 'DEV-2473/5', title: 'rulings' },
-  ]
+  const previous = installTaskReader({
+    documents: async () => [{ id: 'doc', label: 'DEV-2473/5', title: 'rulings' }],
+  } as unknown as TaskReadPort)
   try {
     await expect(resolvedPointerTarget('DEV-2473/6', database)).rejects.toThrow(
       `reference is not visible in task DEV-2473; pass a document number that \`${PLATFORM_SLUG} task doc list DEV-2473\` shows`,
     )
   } finally {
-    productionWorkflowTextDocumentPorts.list = list
+    installTaskReader(previous)
     database.close()
   }
 })

@@ -1,8 +1,9 @@
 // concern: workflows
-/** Owns cursor-local text attachments and the pure decisions governing their lifetime. */
+/** Owns cursor-local text attachments, their reads and the pure decisions governing their lifetime. */
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_ID_PATTERN_SOURCE } from '../../../shared/record-id.ts'
-import { writableDb, writeTransaction } from '../database/db.ts'
+import { db, writableDb, writeTransaction } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import {
@@ -10,18 +11,15 @@ import {
   writeHostedTaskFlow,
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowLocalStore, taskFlowReadStore, taskFlowStoreMode } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
-import {
-  shellWord,
-  unresolvedHubTaskKeyRefusal,
-  workflowTextCopyCommand,
-} from './workflow-cursor-format.ts'
+import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
 import { linkWorkflowTaskLabel } from './workflow-task-linking.ts'
+import { missingWorkflowTextMessage, WorkflowTextNotHeldError } from './workflow-text-missing.ts'
 
 export const WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES = 32 * 1024
 export const WORKFLOW_TEXT_CURSOR_MAX_BYTES = 64 * 1024
@@ -61,7 +59,6 @@ export function workflowTextLinkState(row: {
 function unresolvedWorkflowTextReport(input: {
   linkState: WorkflowTextLinkState
   textIds: readonly string[]
-  cursor: number
   workflowKey: string
   project: string
 }): string {
@@ -69,7 +66,7 @@ function unresolvedWorkflowTextReport(input: {
   const tokens = input.textIds.map(workflowTextAttachmentToken).join(', ')
   return (
     `${tokens} stayed attached because workflow key ${input.workflowKey} in project ${input.project} has an unresolved task link; ` +
-    `resolve the task key, then copy these texts with ${workflowTextCopyCommand(input.cursor, input.project)} --task ${shellWord(input.workflowKey)}`
+    `they stay in the workflow record, readable with ${PLATFORM_SLUG} workflow text show <reference>`
   )
 }
 
@@ -91,7 +88,6 @@ export async function unresolvedWorkflowTextReportForStage(
   return unresolvedWorkflowTextReport({
     linkState,
     textIds: await taskFlowReadStore(database, client).textRecordIdsForStage(row.record_id),
-    cursor: row.id,
     workflowKey: row.workflow_key,
     project: row.project,
   })
@@ -410,27 +406,21 @@ export async function workflowTextDeletionIds(
   return deletable
 }
 
-export async function deleteWorkflowText(
-  cursorId: string,
-  linkState: WorkflowTextLinkState,
-  d: Database,
-  client?: WorkflowCursorContext['taskFlowClient'],
-): Promise<void> {
-  const ids = await workflowTextDeletionIds(cursorId, linkState, d, client)
-  if (!ids.length) return
-  const project = await taskFlowReadStore(d, client).stageProject(cursorId)
-  if (!project)
-    throw new Error(`workflow cursor ${cursorId} does not exist; retry with a live cursor`)
-  const payload = {
-    requestId: taskFlowRequestId('delete-text', [cursorId, ...ids.sort()]),
-    stageRecordId: cursorId,
-    ids,
-  }
-  const hosted = await writeHostedTaskFlow(
-    'delete-text',
-    payload,
-    taskFlowWriteTarget(project, d),
-    client,
-  )
-  writeTransaction(() => taskFlowLocalStore(d).write('delete-text', payload, hosted), d)
+export async function showWorkflowText(
+  idInput: string,
+  database: Database = db(),
+): Promise<
+  | { kind: 'live'; id: string; cursor: number; stepSlug: string; body: string }
+  | { kind: 'redirect'; id: string; documentReference: string }
+> {
+  const id = workflowTextAttachmentId(idInput)
+  const store = taskFlowReadStore(database)
+  const live = await store.liveTextAttachment(id)
+  if (live)
+    return { kind: 'live', id, cursor: live.cursor, stepSlug: live.step_slug, body: live.body }
+  const copied = await store.copiedTextReference(id)
+  if (copied) return { kind: 'redirect', id, documentReference: copied }
+  const token = workflowTextAttachmentToken(id)
+  const message = missingWorkflowTextMessage(token, taskFlowStoreMode(database))
+  throw new WorkflowTextNotHeldError(message.condition, message.remedy)
 }

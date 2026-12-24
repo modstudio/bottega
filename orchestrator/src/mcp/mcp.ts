@@ -54,6 +54,7 @@ import {
   type LandingBranchPorts,
   workflowComposeBranchRefusal,
 } from '../workflow/workflow-compose-branch.ts'
+import { closeCursor } from '../workflow/workflow-cursor-close.ts'
 import {
   mcpWorkflowCursorContext,
   resolveMcpSelectedCursorContext,
@@ -63,12 +64,6 @@ import {
   attachWorkflowTextByHandle,
   WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES,
 } from '../workflow/workflow-text.ts'
-import {
-  closeCursorWithTextCopy,
-  type HubTaskRecordLookup,
-  productionWorkflowTextDocumentPorts,
-  type WorkflowTextDocumentPorts,
-} from '../workflow/workflow-text-copy.ts'
 import { composeWorkflow, listResolvedWorkflows } from '../workflow/workflows.ts'
 import { fileNote, hubOutput } from './hub-notes.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
@@ -92,8 +87,6 @@ import { registerWorkflowStepTool } from './mcp-workflow-step.ts'
 export type DocsMcpPorts = LandingBranchPorts & {
   hubTaskLookup?: HubTaskLookup
   listWorkflowNotes?: WorkflowPromptNoteReader
-  hubTaskRecordLookup?: HubTaskRecordLookup
-  workflowTextDocuments?: WorkflowTextDocumentPorts
   contextMomentPorts?: ContextMomentPorts
   registerSchemaReload?: (
     onReload: (from: number, to: number) => void,
@@ -498,7 +491,7 @@ function registerWorkflowListTool(server: McpServer): void {
   )
 }
 
-async function abandonWorkflowWithTextCopy(
+async function abandonWorkflow(
   cursor: number,
   project: string,
   reason: string,
@@ -513,21 +506,16 @@ async function abandonWorkflowWithTextCopy(
     cursor,
     ports.hubTaskLookup,
   )
-  const result = await closeCursorWithTextCopy(
-    {
-      action: 'abandon',
-      cursor,
-      project,
-      args: {},
-      context,
-      reason,
-      ownerSession,
-      surface: 'mcp',
-    },
-    undefined,
-    ports.hubTaskRecordLookup,
-    ports.workflowTextDocuments ?? productionWorkflowTextDocumentPorts,
-  )
+  const result = await closeCursor({
+    action: 'abandon',
+    cursor,
+    project,
+    args: {},
+    context,
+    reason,
+    ownerSession,
+    surface: 'mcp',
+  })
   return text(result)
 }
 
@@ -678,13 +666,7 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
         'Close the current step with a one-line note and validated evidence references for its floor, then fetch the next; artifact may be one reference or a list; the cursor is the record.',
       inputSchema: nextWorkflowStepInputSchema,
     },
-    (input) =>
-      advanceWorkflow(
-        input,
-        ports.hubTaskLookup,
-        ports.workflowTextDocuments,
-        ports.contextMomentPorts,
-      ),
+    (input) => advanceWorkflow(input, ports.hubTaskLookup, ports.contextMomentPorts),
   )
 
   registerWorkflowContextTools(server, ports)
@@ -708,7 +690,7 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
       }),
     },
     async ({ cursor, project, reason, owner_session }) =>
-      abandonWorkflowWithTextCopy(cursor, project, reason, owner_session, ports),
+      abandonWorkflow(cursor, project, reason, owner_session, ports),
   )
 }
 

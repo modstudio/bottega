@@ -39,6 +39,7 @@ import {
 } from './workflow-context-moment.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
+import { closeCursor, closeCursorResult } from './workflow-cursor-close.ts'
 import { cursorCommandTarget } from './workflow-cursor-command-target.ts'
 import type { ListWorkflowNotesPort } from './workflow-cursor-compose.ts'
 import {
@@ -80,13 +81,6 @@ import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { resolveLinkedWorkflowCursorMode } from './workflow-task-linking.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 import { attachWorkflowText } from './workflow-text.ts'
-import {
-  closeCursorWithTextCopy,
-  closeCursorWithTextCopyResult,
-  type HubTaskRecordLookup,
-  productionWorkflowTextDocumentPorts,
-  type WorkflowTextDocumentPorts,
-} from './workflow-text-copy.ts'
 import { workflowWriteSpace } from './workflow-write-space.ts'
 import {
   composeWorkflow,
@@ -115,8 +109,6 @@ export type WorkflowCommandOptions = {
   /** Where a landing workflow reads the branch's commit count; the registered checkout's git by default. */
   commitCount?: CommitCountPort
   hubTaskLookup?: HubTaskLookup
-  hubTaskRecordLookup?: HubTaskRecordLookup
-  workflowTextDocuments?: WorkflowTextDocumentPorts
   contextMomentPorts?: ContextMomentPorts
   contextMomentGather?: typeof import('./workflow-context-moment.ts').workflowNextContextMoment
   idleCursorAdmission?: () => Promise<void>
@@ -562,24 +554,19 @@ export async function abandonCommand(
     undefined,
     selectedRow,
   )
-  const result = await closeCursorWithTextCopy(
-    {
-      action: 'abandon',
-      project,
-      workflow: slug,
-      mode,
-      key: workflowKeyOf(args) || undefined,
-      cursor,
-      args,
-      context,
-      reason: flagValue(argv, 'reason'),
-      ownerSession: flagValue(argv, 'owner-session'),
-      surface: 'cli',
-    },
-    undefined,
-    options.hubTaskRecordLookup,
-    options.workflowTextDocuments ?? productionWorkflowTextDocumentPorts,
-  )
+  const result = await closeCursor({
+    action: 'abandon',
+    project,
+    workflow: slug,
+    mode,
+    key: workflowKeyOf(args) || undefined,
+    cursor,
+    args,
+    context,
+    reason: flagValue(argv, 'reason'),
+    ownerSession: flagValue(argv, 'owner-session'),
+    surface: 'cli',
+  })
   print(result, result)
 }
 
@@ -734,35 +721,30 @@ export async function nextCommand(
     selectedRow,
   )
   const live = await resolveCursorLiveAutonomy({ slug, project, mode, args, context, cursor })
-  const result = await closeCursorWithTextCopyResult(
-    {
-      action: 'next',
-      project,
-      workflow: slug,
-      mode,
-      key: workflowKeyOf(args) || undefined,
-      cursor,
-      args,
-      context,
-      note,
-      evidence,
-      floorPorts: productionWorkflowFloorPorts(),
-      selfRuling:
-        storedSelfRuling === undefined
-          ? undefined
-          : {
-              ruling: storedSelfRuling,
-              basis: basis ?? '',
-              question,
-              channel: 'cli',
-            },
-      outcome: flagValue(argv, 'outcome'),
-      live,
-    },
-    undefined,
-    options.hubTaskRecordLookup,
-    options.workflowTextDocuments ?? productionWorkflowTextDocumentPorts,
-  )
+  const result = await closeCursorResult({
+    action: 'next',
+    project,
+    workflow: slug,
+    mode,
+    key: workflowKeyOf(args) || undefined,
+    cursor,
+    args,
+    context,
+    note,
+    evidence,
+    floorPorts: productionWorkflowFloorPorts(),
+    selfRuling:
+      storedSelfRuling === undefined
+        ? undefined
+        : {
+            ruling: storedSelfRuling,
+            basis: basis ?? '',
+            question,
+            channel: 'cli',
+          },
+    outcome: flagValue(argv, 'outcome'),
+    live,
+  })
   print(result.text, result.text)
   return {
     cursorRecordId: result.cursorRecordId,

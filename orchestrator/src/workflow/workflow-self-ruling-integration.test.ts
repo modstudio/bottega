@@ -15,6 +15,7 @@ import {
   composeWorkflowWithCursor,
   writeFinishingWorkflowAdvance,
 } from './workflow-cursor.ts'
+import { closeCursor, closeCursorResult } from './workflow-cursor-close.ts'
 import { resolveWorkflowLiveAutonomy } from './workflow-cursor-live-autonomy.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { selectAndNextWorkflowStep as nextWorkflowStep } from './workflow-cursor-test.fixture.ts'
@@ -22,7 +23,6 @@ import { flagForFloor } from './workflow-floor.ts'
 import { seedWorkflows } from './workflow-seeds.ts'
 import * as selfRulingMutation from './workflow-self-ruling-mutation.ts'
 import { installWorkflowStoreFixture } from './workflow-store.fixture.ts'
-import { closeCursorWithTextCopy, closeCursorWithTextCopyResult } from './workflow-text-copy.ts'
 import { composeWorkflow } from './workflows.ts'
 
 const args = {
@@ -420,9 +420,7 @@ test('review-owed is applied as the only floor and leaves no evidence floor behi
     floorPorts,
   }
 
-  await expect(closeCursorWithTextCopyResult(input, d)).rejects.toThrow(
-    'review lens is still running',
-  )
+  await expect(closeCursorResult(input, d)).rejects.toThrow('review lens is still running')
   expect(calls).toBe(1)
   expect(d.query('SELECT ordinal,step_slug FROM workflow_cursor').get()).toEqual({
     ordinal: 0,
@@ -430,7 +428,7 @@ test('review-owed is applied as the only floor and leaves no evidence floor behi
   })
 
   allow = true
-  await closeCursorWithTextCopyResult(input, d)
+  await closeCursorResult(input, d)
   expect(calls).toBe(2)
   expect(d.query('SELECT ordinal,step_slug FROM workflow_cursor').get()).toEqual({
     ordinal: 1,
@@ -441,7 +439,7 @@ test('review-owed is applied as the only floor and leaves no evidence floor behi
 test('a whitespace-padded self-ruling carries its question into the context moment', async () => {
   const d = database()
   await openAtRuling(d)
-  const result = await closeCursorWithTextCopyResult(
+  const result = await closeCursorResult(
     {
       action: 'next',
       project: 'fixture',
@@ -492,7 +490,7 @@ test('misspelled self-ruling is refused before recording or advancing', async ()
   const cursorBefore = d.query('SELECT ordinal,step_slug,state FROM workflow_cursor').get()
   const misspelling = ['me', 'ida'].join('')
   await expect(
-    closeCursorWithTextCopy(
+    closeCursor(
       {
         action: 'next',
         project: 'fixture',
