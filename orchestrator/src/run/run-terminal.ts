@@ -47,6 +47,7 @@ import {
   checkpointSkippedLine,
   latestCheckpoint,
 } from './checkpoint.ts'
+import { writeRunArtifactsComplete, writeRunArtifactsPublishing } from './run-artifact-markers.ts'
 import {
   persistRunArtifacts,
   persistTerminalSnapshot,
@@ -54,8 +55,6 @@ import {
   runTerminalReplyPath,
   type TerminalSnapshot,
   terminalRunArtifactPaths,
-  writeRunArtifactsComplete,
-  writeRunArtifactsPublishing,
 } from './run-artifacts.ts'
 import type { RunCallUsage } from './run-call-usage.ts'
 import { type GooseContextProfile, writeRunContextProfile } from './run-context-profile.ts'

@@ -1,7 +1,7 @@
 // concern: run-finish-failure
 /** Decides and records whether a finish-path failure may replace the run's current outcome. */
 import { db, nowIso, writeTransaction } from '../database/db.ts'
-import { writeRunArtifactsComplete } from './run-artifacts.ts'
+import { writeRunArtifactsComplete } from './run-artifact-markers.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import { TERMINAL_RUN_STATUS_SET } from './run-status.ts'
 import { closeRunTerminalChainQuestions, finalizeTerminalChain } from './run-terminal-chain.ts'

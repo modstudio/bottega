@@ -20,9 +20,9 @@ import {
   RUN_ARTIFACTS_PUBLISHING_FILE,
   runArtifactsComplete,
   runArtifactsPublishingStartedAt,
-  runScratchDir,
   writeRunArtifactsPublishing,
-} from './run-artifacts.ts'
+} from './run-artifact-markers.ts'
+import { runScratchDir } from './run-artifacts.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import {
   artifactPersistenceOutcome,

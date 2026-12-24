@@ -17,10 +17,10 @@ import { db } from '../database/db.ts'
 import { appendRunEvent, runEventsPath } from '../events.ts'
 import {
   runArtifactsComplete,
-  runArtifactsDir,
   writeRunArtifactsComplete,
   writeRunArtifactsPublishing,
-} from '../run/run-artifacts.ts'
+} from '../run/run-artifact-markers.ts'
+import { runArtifactsDir } from '../run/run-artifacts.ts'
 import {
   branchNote,
   collectResult,

@@ -158,46 +158,6 @@ export function terminalRunArtifactPaths(
  * BOTTEGA_RUNS remains the deliberate override used by the suite.
  */
 export const RUNS_DIR = resolveRunsDirectory(process.env)
-export const RUN_ARTIFACTS_PUBLISHING_FILE = 'artifacts-publishing'
-export const RUN_ARTIFACTS_COMPLETE_FILE = 'artifacts-complete'
-
-function runArtifactMarkerPath(id: string, markerFile: string, runsDir = RUNS_DIR): string {
-  return join(runsDir, id, markerFile)
-}
-
-export function runArtifactsPublishingStartedAt(id: string, runsDir = RUNS_DIR): number | null {
-  try {
-    return statSync(runArtifactMarkerPath(id, RUN_ARTIFACTS_PUBLISHING_FILE, runsDir)).mtimeMs
-  } catch {
-    return null
-  }
-}
-
-export function runArtifactsComplete(id: string, runsDir = RUNS_DIR): boolean {
-  return existsSync(runArtifactMarkerPath(id, RUN_ARTIFACTS_COMPLETE_FILE, runsDir))
-}
-
-function writeRunArtifactMarker(id: string, markerFile: string, runsDir = RUNS_DIR): void {
-  const path = runArtifactMarkerPath(id, markerFile, runsDir)
-  try {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, '')
-  } catch (error) {
-    console.error(
-      `orch: run ${id} could not write ${markerFile}: ${String((error as Error)?.message ?? error)}`,
-    )
-  }
-}
-
-export function writeRunArtifactsPublishing(id: string, runsDir = RUNS_DIR): void {
-  writeRunArtifactMarker(id, RUN_ARTIFACTS_PUBLISHING_FILE, runsDir)
-}
-
-/** Marks that no further artifact publication will happen, whether it succeeded or failed. */
-export function writeRunArtifactsComplete(id: string, runsDir = RUNS_DIR): void {
-  writeRunArtifactMarker(id, RUN_ARTIFACTS_COMPLETE_FILE, runsDir)
-}
-
 function legacyRunDirectory(name: string): { number: string; sandbox: boolean } | null {
   const sandbox = /^sandbox-([1-9]\d*)$/.exec(name)?.[1]
   if (sandbox) return { number: sandbox, sandbox: true }
