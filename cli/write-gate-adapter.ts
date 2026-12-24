@@ -5,7 +5,7 @@ import type { WriteGatePort } from '../hub/src/write-gate-port.ts'
 import { WRITE_REFUSAL_KEY_PREFIX } from '../shared/write-refusal-key.ts'
 
 /** The orchestrator modules load on the first question. */
-const cliWriteGatePort: WriteGatePort = {
+export const cliWriteGatePort: WriteGatePort = {
   prose() {
     const session =
       require('../orchestrator/src/record/record-session.ts') as typeof import('../orchestrator/src/record/record-session.ts')
@@ -20,11 +20,15 @@ const cliWriteGatePort: WriteGatePort = {
     try {
       const database =
         require('../orchestrator/src/database/db.ts') as typeof import('../orchestrator/src/database/db.ts')
-      database.tryWriteContention({
-        resourceKind: 'store',
-        resourceKey: `${WRITE_REFUSAL_KEY_PREFIX}${code}`,
-        eventKind: 'refusal',
-      })
+      // A hub command has not opened the store, so the count takes its own connection.
+      database.tryWriteContention(
+        {
+          resourceKind: 'store',
+          resourceKey: `${WRITE_REFUSAL_KEY_PREFIX}${code}`,
+          eventKind: 'refusal',
+        },
+        { busyTimeoutMs: 0 },
+      )
     } catch {
       // Counting must never replace the refusal it counts.
     }
