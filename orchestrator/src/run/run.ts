@@ -314,6 +314,7 @@ export async function run(
     launchCwd: opts.launchCwd,
     probe: Boolean(opts.probe),
     writesJob,
+    workflowDispatched: opts.binding !== undefined,
     spec: originalPrompt,
   })
   let prompt = runDispatchPrompt({

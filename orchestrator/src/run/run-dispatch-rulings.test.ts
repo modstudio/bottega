@@ -165,9 +165,38 @@ test('resolves an attachment token carried only by task text', async () => {
   expect(prepared.carriedAttachments).toContain('Design body from the task text attachment.')
 })
 
-test('a dead attachment token carried only by the spec refuses dispatch', async () => {
+test('an unbound spec with a dead attachment token warns and preserves the written prompt', async () => {
   const token = `attached-text:${newRecordId()}`
-  const projectRecordId = addProject('spec-attachment-refusal', '/work/spec-attachment-refusal')
+  const projectRecordId = addProject('spec-attachment-warning', '/work/spec-attachment-warning')
+  const warnings: string[] = []
+
+  const prepared = await prepareRunDispatchRulings(
+    {
+      firstTurn: true,
+      workspaceSource: 'new',
+      parentRunRecordId: null,
+      projectName: 'spec-attachment-warning',
+      projectRecordId,
+      key: 'DEV-2476',
+      repoJob: true,
+      callerCwd: '/work/spec-attachment-warning',
+      probe: false,
+      spec: `Read ${token}`,
+    },
+    {
+      attachmentReader: missingAttachmentReader(token),
+      warningWriter: (warning) => warnings.push(warning),
+    },
+  )
+
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain(`${token} (from spec)`)
+  expect(prepared.carriedAttachments).toContain(`${token} — unresolved (from spec)`)
+})
+
+test('a workflow-bound spec with a dead attachment token still refuses', async () => {
+  const token = `attached-text:${newRecordId()}`
+  const projectRecordId = addProject('bound-spec-refusal', '/work/bound-spec-refusal')
 
   await expect(
     prepareRunDispatchRulings(
@@ -175,12 +204,13 @@ test('a dead attachment token carried only by the spec refuses dispatch', async 
         firstTurn: true,
         workspaceSource: 'new',
         parentRunRecordId: null,
-        projectName: 'spec-attachment-refusal',
+        projectName: 'bound-spec-refusal',
         projectRecordId,
         key: 'DEV-2476',
         repoJob: true,
-        callerCwd: '/work/spec-attachment-refusal',
+        callerCwd: '/work/bound-spec-refusal',
         probe: false,
+        workflowDispatched: true,
         spec: `Read ${token}`,
       },
       { attachmentReader: missingAttachmentReader(token) },

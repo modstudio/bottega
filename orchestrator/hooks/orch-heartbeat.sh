@@ -13,6 +13,7 @@
 #   WAITING  runs, landings, authored requests, or board holds still live, or user rows wait on you
 #   CLEAR    no runs, landings, open requests, board holds, worker or user rows,
 #            or stalls; unowned and foreign questions never hold the loop -> exits SILENTLY
+#            after 3 consecutive CLEAR ticks
 #
 # heartbeat-decision.py exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while this
 # hook should keep watching and HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR.
@@ -122,9 +123,11 @@ BOARD_REFRESH_TIMEOUT_SECONDS="${BOARD_REFRESH_TIMEOUT_SECONDS:-10}"
 readonly TIMEOUT_MARKER_PREFIX='timed-out load='
 HEARTBEAT_KEEP_LOOP_EXIT_STATUS=0
 HEARTBEAT_CLEAR_EXIT_STATUS=10
+readonly CLEAR_TICKS_BEFORE_EXIT=3
 
 prev_key="${HEARTBEAT_PREVIOUS_STATE_KEY:-}"
 since_emit="${HEARTBEAT_SINCE_EMIT:-0}"
+clear_ticks=0
 prev_monitor_failure_key=""
 monitor_failure_ticks=0
 prev_skipped_key=""
@@ -572,16 +575,24 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
       python3 "$ROOT/hooks/heartbeat-decision.py" tick 2>"$decision_err")
   decision_rc=$?
   if [ "$decision_rc" -eq "$HEARTBEAT_CLEAR_EXIT_STATUS" ]; then
-    should_exit=1
+    clear_ticks=$((clear_ticks + 1))
+    if [ "$clear_ticks" -ge "$CLEAR_TICKS_BEFORE_EXIT" ]; then
+      should_exit=1
+    else
+      should_exit=0
+    fi
   elif [ "$decision_rc" -eq "$HEARTBEAT_KEEP_LOOP_EXIT_STATUS" ]; then
+    clear_ticks=0
     should_exit=0
   else
+    clear_ticks=0
     should_exit=0
     decision_reason=$(screened_reason "$decision_err")
     echo "[$(heartbeat_timestamp)] DEGRADED - heartbeat decision step failed with status $decision_rc: $decision_reason; continuing to watch."
   fi
   rm -f "$decision_err"
   if [ "$hold_release_failed" -eq 1 ]; then
+    clear_ticks=0
     should_exit=0
     echo "[$(heartbeat_timestamp)] DEGRADED - a resolved board hold could not be recorded; continuing to watch."
   fi
