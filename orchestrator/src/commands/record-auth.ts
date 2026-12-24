@@ -1,7 +1,8 @@
 // concern: cli
 /** Registers record authentication grammar. Must not own authentication behavior. */
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import {
   isModerationHideReason,
   MODERATION_HIDE_REASONS,
@@ -22,7 +23,7 @@ import {
 } from '../record/record-password.ts'
 import { promptHidden } from './hidden-prompt.ts'
 import { requestedMachineNames } from './machine-name-options.ts'
-import { log } from './support.ts'
+import { collect, log } from './support.ts'
 
 const presentation = {
   log,
@@ -655,6 +656,54 @@ function registerOutboxCommands(record: Command): void {
     )
 }
 
+function registerDocOwnerCommands(record: Command): void {
+  record
+    .command('doc-owners')
+    .description(
+      'report project-less docs per hosted space and local docs whose owner differs from their stored space',
+    )
+    .action(async () =>
+      (await import('../record/record-doc-owner-command.ts')).recordDocOwnersCommand({
+        log,
+        exitCode: (code) => {
+          process.exitCode = code
+        },
+      }),
+    )
+  record
+    .command('doc-owners-repair')
+    .description('move reported legacy project-less docs into the personal space')
+    .option('--write', 'apply the reported moves; without this flag the command is a dry run')
+    .addOption(
+      repeatable(
+        new Option(
+          '--only <scope/subject-or-_/slug>',
+          'limit the repair to this reported address (repeatable)',
+        )
+          .argParser(collect)
+          .default([]),
+      ),
+    )
+    .addHelpText(
+      'after',
+      `\nUse after \`${PLATFORM_SLUG} record doc-owners\` reports project-less docs in a non-personal hosted space. The dry run reads and lists the complete current rows but writes nothing. --write creates each current document in the personal space and then tombstones its source; source history stays with that tombstone. The command refuses unreadable or unwritable spaces, unsafe relationships, unreported --only addresses, and personal-space collisions with different content. Clear the named refusal and run the same command again.\n\nExample:\n  ${PLATFORM_SLUG} record doc-owners-repair --only settings/_/machine --write\n`,
+    )
+    .action(async (options) =>
+      (await import('../record/record-doc-owner-repair-command.ts')).recordDocOwnersRepairCommand(
+        {
+          write: Boolean(options.write),
+          only: Array.isArray(options.only) ? options.only.map(String) : [],
+        },
+        {
+          log,
+          exitCode: (code) => {
+            process.exitCode = code
+          },
+        },
+      ),
+    )
+}
+
 export function register(program: Command): void {
   const record = program.command('record').description('manage the hosted record and its outbox')
   registerUseCommand(record)
@@ -663,6 +712,7 @@ export function register(program: Command): void {
   registerPublicDocCommands(record)
   registerPushCommands(record)
   registerSpaceCommands(record)
+  registerDocOwnerCommands(record)
   record
     .command('audit-secrets')
     .description('scan local outbox or hosted free text for secret material')
@@ -714,19 +764,6 @@ export function register(program: Command): void {
         { availability: recordPublishAvailability() },
       )
     })
-  record
-    .command('doc-owners')
-    .description(
-      'report project-less docs per hosted space and local docs whose owner differs from their stored space',
-    )
-    .action(async () =>
-      (await import('../record/record-doc-owner-command.ts')).recordDocOwnersCommand({
-        log,
-        exitCode: (code) => {
-          process.exitCode = code
-        },
-      }),
-    )
   record
     .command('doctor')
     .description('check hosted record configuration and access')
