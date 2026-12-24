@@ -16,6 +16,11 @@ beforeAll(() => {
   }
 })
 
+// Runs first: a hub command registers no store hooks, and any later call would register them for it.
+test('the prose setting is answered in a process that has not opened the store', () => {
+  expect(cliWriteGatePort.prose().enabled).toBeTrue()
+})
+
 // Counting is best-effort and swallows its own errors, so only the stored row shows it works.
 test('a refusal is counted as a contention row', () => {
   cliWriteGatePort.recordRefusal('note.text-shape')
@@ -28,9 +33,4 @@ test('a refusal is counted as a contention row', () => {
   } finally {
     database.close()
   }
-})
-
-// A hub command registers no store hooks, so this file must not register them either.
-test('the prose setting is answered in a process that has not opened the store', () => {
-  expect(cliWriteGatePort.prose().enabled).toBeTrue()
 })
