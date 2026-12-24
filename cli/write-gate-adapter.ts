@@ -4,9 +4,17 @@
 import type { WriteGatePort } from '../hub/src/write-gate-port.ts'
 import { WRITE_REFUSAL_KEY_PREFIX } from '../shared/write-refusal-key.ts'
 
+/** A hub command registers no store hooks, and the orchestrator store opens for writing only with them. */
+function registerStoreHooks(): void {
+  const hooks =
+    require('../orchestrator/src/runtime/store-hooks.ts') as typeof import('../orchestrator/src/runtime/store-hooks.ts')
+  hooks.registerStandardHooks()
+}
+
 /** The orchestrator modules load on the first question. */
 export const cliWriteGatePort: WriteGatePort = {
   prose() {
+    registerStoreHooks()
     const session =
       require('../orchestrator/src/record/record-session.ts') as typeof import('../orchestrator/src/record/record-session.ts')
     const prose =
@@ -18,6 +26,7 @@ export const cliWriteGatePort: WriteGatePort = {
   },
   recordRefusal(code) {
     try {
+      registerStoreHooks()
       const database =
         require('../orchestrator/src/database/db.ts') as typeof import('../orchestrator/src/database/db.ts')
       // A hub command has not opened the store, so the count takes its own connection.
