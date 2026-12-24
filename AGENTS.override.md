@@ -299,7 +299,7 @@ always: true
 
 **Record** — the hosted system of record: evidence arrives by idempotent outbox sync; hosted-only data goes through its services.
 
-**Note** — a one-line observation whose project, run, branch, session, commit and file anchor are derived when filed.
+**Note** — an observation, one point line with optional evidence, whose project, run, branch, session, commit and file anchor are derived when filed.
 
 ---
 description: Module boundaries, service shape, validation, errors, and code ceilings
