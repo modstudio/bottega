@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { seedPreflight } from '../worktree/worktree-seed.ts'
 import { composerImageTag } from './composer-container.ts'
 import { schemaHash } from './database-template-plan.ts'
 import { resolvePhasedRecipe } from './phased-recipe.ts'
 import type { PhasedRecipeInput } from './recipe-schema.ts'
+import { stepCommandPlan } from './recipe-step.ts'
+import { reseedSeed, reseedStep } from './tree-reseed.ts'
 
 const facts = {
   platform: 'linux' as const,
@@ -156,5 +159,59 @@ describe('phased recipe resolution', () => {
     expect(() => resolvePhasedRecipe({ phases: {} }, facts)).toThrow(
       'version-2 recipe: no stack declared or inferred; set worktree.stack',
     )
+  })
+
+  test('carries seeds through version-2 provision and reseed paths', () => {
+    const recipe: PhasedRecipeInput = {
+      stack: 'bun',
+      seeds: {
+        choices: ['small', 'full'],
+        default: 'small',
+        reseed: { name: 'reseed', run: { command: 'reseed', args: ['{seed}'] } },
+      },
+      phases: {
+        provision: {
+          steps: [
+            {
+              name: 'provision',
+              run: { command: 'provision', args: ['{seed}'] },
+              undo: command,
+            },
+          ],
+        },
+      },
+    }
+
+    const resolved = resolvePhasedRecipe(recipe, facts)
+    expect(resolved.seeds).toEqual({
+      choices: ['small', 'full'],
+      default: 'small',
+      reseed: { name: 'reseed', run: { command: 'reseed', args: ['{seed}'] } },
+    })
+    expect(
+      seedPreflight({
+        requested: undefined,
+        registerChoices: undefined,
+        recipeSeeds: resolved.seeds,
+      }),
+    ).toEqual({ seed: 'small', refusal: null })
+    const withoutDefault = seedPreflight({
+      requested: undefined,
+      registerChoices: undefined,
+      recipeSeeds: { choices: resolved.seeds?.choices ?? [] },
+    })
+    expect(withoutDefault.refusal).toContain('--seed small')
+    expect(withoutDefault.refusal).toContain('--seed full')
+    expect(
+      stepCommandPlan(resolved.create[0]!.run, resolved.create[0]!.exec, {
+        treeRoot: '/tmp/version-2-tree',
+        vars: { seed: 'full' },
+      }),
+    ).toEqual({ ok: true, argv: ['provision', 'full'], cwd: '/tmp/version-2-tree' })
+    expect(reseedStep(resolved, '.orch/worktree.jsonc')).toEqual({
+      name: 'reseed',
+      run: { command: 'reseed', args: ['{seed}'] },
+    })
+    expect(reseedSeed('full', null, resolved.seeds?.choices ?? [])).toBe('full')
   })
 })

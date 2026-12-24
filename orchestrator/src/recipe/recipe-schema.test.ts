@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { VERSION_2_REFUSED_KEYS } from './phased-recipe-validation.ts'
 import {
   allocationEnvironmentVariable,
   configDocumentSchema,
@@ -17,6 +18,18 @@ function messages(value: unknown): string[] {
 }
 
 describe('tracked recipe refusal rules', () => {
+  test('pins the keys version 2 refuses', () => {
+    expect(VERSION_2_REFUSED_KEYS).toEqual([
+      'pre',
+      'create',
+      'refresh',
+      'serve',
+      'destroy',
+      'verifyDown',
+      'provision',
+    ])
+  })
+
   test('accepts DNS subdomain labels and names invalid or duplicate labels', () => {
     expect(recipeSchema.parse({ create: [], subdomains: ['admin', 'app-2'] }).subdomains).toEqual([
       'admin',
@@ -92,6 +105,26 @@ describe('tracked recipe refusal rules', () => {
     expect(
       messages({ create: [], seeds: { choices: ['small'], default: 'full' } }).join('\n'),
     ).toContain('default must be one of seeds.choices')
+  })
+
+  test('accepts and preserves seed choices, defaults, and reseed in version 2', () => {
+    const parsed = configDocumentSchema.parse({
+      worktree: {
+        stack: 'bun',
+        seeds: {
+          choices: ['small', '--bundle=full --budget-mb=700'],
+          default: 'small',
+          reseed: { name: 'reseed', run: command },
+        },
+        phases: {},
+      },
+    })
+
+    expect(parsed.worktree?.seeds).toEqual({
+      choices: ['small', '--bundle=full --budget-mb=700'],
+      default: 'small',
+      reseed: { name: 'reseed', run: command },
+    })
   })
 
   test('names placeholders in text and structured step arguments', () => {

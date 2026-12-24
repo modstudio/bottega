@@ -14,11 +14,11 @@ import {
   type PhasedStep,
   type RecipePhase,
   type TrackedRecipe,
-  type VERSION_1_COMMAND_KEYS,
+  type VERSION_2_REFUSED_KEYS,
 } from './recipe-schema.ts'
 import { STACK_ADAPTERS, type StackAdapterInput } from './stack-adapters.ts'
 
-type Version1CommandKey = (typeof VERSION_1_COMMAND_KEYS)[number]
+type Version2RefusedKey = (typeof VERSION_2_REFUSED_KEYS)[number]
 
 export type PhasedRecipeResolutionInput = StackAdapterInput & {
   inferredStack: RecipeStack | null
@@ -59,7 +59,7 @@ export function resolvePhasedRecipe(
       }))
     : adapter.provision
   const { stack: _stack, phases, ...declaredCommon } = recipe
-  const common: Omit<PhasedRecipeInput, 'stack' | 'phases' | Version1CommandKey> = declaredCommon
+  const common: Omit<PhasedRecipeInput, 'stack' | 'phases' | Version2RefusedKey> = declaredCommon
   const prepareDatabases = Object.fromEntries(
     Object.entries(phases?.prepare?.databases ?? {}).map(([key, database]) => {
       if (!input.schemaFiles)
