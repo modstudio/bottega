@@ -840,16 +840,28 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-shape-check.ts',
-    allowed: [
-      '../../shared/brand.ts',
-      '../../shared/refusal.ts',
-      '../../shared/task-shape.ts',
-      './refusal-pass-port.ts',
-    ],
+    allowed: ['../../shared/brand.ts', '../../shared/task-shape.ts', './refusal-pass-port.ts'],
   },
   {
     file: 'hub/src/task-shape-report.ts',
-    allowed: ['../../shared/task-shape.ts', './task-row.ts'],
+    allowed: [
+      '../../shared/task-shape.ts',
+      '../../shared/tracker-status-category.ts',
+      './task-row.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-shape-read.ts',
+    allowed: [
+      '../../shared/task-shape.ts',
+      '../../shared/tracker-status-category.ts',
+      '../../shared/trackers.ts',
+      './mcp.ts',
+      './projects.ts',
+      './task-row.ts',
+      './task-shape-report.ts',
+      './tracker-connection.ts',
+    ],
   },
   {
     file: 'hub/src/task-duplicate-refusal.ts',
@@ -861,6 +873,7 @@ export const hubModuleSpecs = [
       '../../shared/write-shape.ts',
       '../../shared/task-shape.ts',
       './task-shape-report.ts',
+      './task-shape-read.ts',
       '../../shared/brand.ts',
       '../../shared/override-vocabulary.ts',
       '../../shared/refusal.ts',

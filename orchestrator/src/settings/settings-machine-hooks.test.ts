@@ -153,15 +153,15 @@ test('typed profile hooks and an empty profile render the same canonical product
   const groups = Object.values(
     fromProfile.settings.hooks as Record<string, Array<{ hooks: unknown[] }>>,
   ).flat()
-  expect(groups.flatMap((group) => group.hooks)).toHaveLength(28)
+  expect(groups.flatMap((group) => group.hooks)).toHaveLength(29)
   expect(commands).not.toContain(OLD_ROOT)
   expect(commands.match(/git-guard\.py/g)).toHaveLength(1)
   expect(commands.match(/protect-main-checkout\.py/g)).toHaveLength(2)
   expect(commands.match(/heartbeat-remind\.py/g)).toHaveLength(9)
   expect(
     commands.match(/BOTTEGA_ORCHESTRATOR_DB='\/state\/orchestrator\/orchestrator\.db'/g),
-  ).toHaveLength(28)
-  expect(commands.match(/BOTTEGA_GLOBAL_USE=on/g)).toHaveLength(28)
+  ).toHaveLength(29)
+  expect(commands.match(/BOTTEGA_GLOBAL_USE=on/g)).toHaveLength(29)
   for (const verb of ['run start', 'board ask', 'board post']) {
     expect(commands).toContain(`Bash(${PLATFORM_SLUG} ${verb}:*)`)
     expect(commands).toContain(`Bash(./bin/${PLATFORM_SLUG} ${verb}:*)`)
@@ -228,6 +228,27 @@ test('test substance guard covers every editor tool from the rendered install', 
   ])
 })
 
+test('the task shape guard covers the task write tools on any MCP server', () => {
+  const hooks = render({}).settings.hooks as Record<
+    string,
+    Array<{ matcher?: string; hooks: Array<{ command: string }> }>
+  >
+  const matcher = new RegExp(
+    hooks.PreToolUse!.find((group) => group.hooks[0]!.command.includes('task-shape-guard.py'))!
+      .matcher!,
+  )
+  for (const tool of [
+    'mcp__adanim__task_create',
+    'mcp__stopal__task_update',
+    'mcp__alephbeis__create-task-tool',
+    'mcp__starship-dev__update-task-tool',
+    'mcp__another-server__task_create',
+  ])
+    expect(matcher.test(tool)).toBe(true)
+  for (const tool of ['mcp__adanim__task_list', 'mcp__starship__create-task-comment-tool', 'Write'])
+    expect(matcher.test(tool)).toBe(false)
+})
+
 test('product hook rendering is a fixed point', () => {
   const first = render({})
   const second = withMachineProductHooks(
@@ -249,7 +270,7 @@ test('global use off is rendered into every product hook command', () => {
     RUNTIME,
   ).settings.hooks
   const commands = JSON.stringify(hooks)
-  expect(commands.match(/BOTTEGA_GLOBAL_USE=off/g)).toHaveLength(28)
+  expect(commands.match(/BOTTEGA_GLOBAL_USE=off/g)).toHaveLength(29)
 })
 
 test('superseded handlers name exactly the removed profile entries', () => {

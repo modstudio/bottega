@@ -16,6 +16,7 @@ import {
   CONTEXT_REVIEW_HOOK_TIMEOUT_SECONDS,
   CONTEXT_REVIEW_MIN_MS,
 } from '../session/context-review-decision.ts'
+import { TASK_WRITE_MATCHER } from '../task-shape-judge.ts'
 import {
   isPlainObject,
   type OwnedSettings,
@@ -43,6 +44,7 @@ export const SCRIPT_FILES = [
   'board-head-guard.py',
   'test-substance-guard.py',
   'hub-import-guard.py',
+  'task-shape-guard.py',
 ] as const
 const LEGACY_SCRIPT_FILES = ['score-reminder.py'] as const
 
@@ -111,6 +113,11 @@ export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
     event: 'PreToolUse',
     matcher: 'Write|Edit|MultiEdit',
     script: 'hub-import-guard.py',
+  },
+  {
+    event: 'PreToolUse',
+    matcher: TASK_WRITE_MATCHER,
+    script: 'task-shape-guard.py',
   },
   {
     event: 'SubagentStart',

@@ -40,6 +40,12 @@ import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
 import { machineAttribution } from './task-machine-attribution.ts'
 import { printShownTask, printShownTaskDocument, printTaskRow } from './task-print.ts'
+import {
+  readsClosedDescriptions,
+  readTaskShapeDescriptions,
+  TASK_SHAPE_READ_CALLS,
+  TASK_SHAPE_READ_SECONDS,
+} from './task-shape-read.ts'
 import { formatTaskShapeReport, measureTaskShape } from './task-shape-report.ts'
 import { createAdvertisedTrackerTaskKey } from './tracker-new.ts'
 import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
@@ -313,14 +319,50 @@ function registerTaskCreationCommands(task: Command): void {
 function registerTaskShapeCommand(task: Command): void {
   task
     .command('shape')
-    .description('count the tasks whose title or description breaks the task shape, by status')
+    .description(
+      'count the tasks whose title or description breaks the task shape; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
+    )
     .option('--project <X>', 'limit the count to this project')
+    .option(
+      '--list',
+      'also list the breaking task keys; reads closed tracker descriptions (many tracker calls) unless --closed 0',
+    )
+    .option('--closed <n>', 'list this many closed tasks, longest descriptions first', '100')
+    .option('--read-calls <n>', 'bound the tracker calls', String(TASK_SHAPE_READ_CALLS))
+    .option('--read-seconds <n>', 'bound the tracker read time', String(TASK_SHAPE_READ_SECONDS))
     .option('--json', 'write the counts as JSON')
     .action(async (_options, command) => {
       open()
       const options = taskOptions(command)
-      const report = measureTaskShape(await listTasks({ project: options.project }))
-      console.log(options.json ? JSON.stringify(report) : formatTaskShapeReport(report))
+      const bound = (flag: string, text: unknown): number => {
+        const value = Number(text)
+        if (Number.isInteger(value) && value >= 0) return value
+        throw new Error(`${flag} must be a whole number, not '${text}'`)
+      }
+      const closed = bound('--closed', command.opts().closed)
+      const read = await readTaskShapeDescriptions(await listTasks({ project: options.project }), {
+        calls: bound('--read-calls', command.opts().readCalls),
+        seconds: bound('--read-seconds', command.opts().readSeconds),
+        readClosed: readsClosedDescriptions(command.opts().list, closed),
+      })
+      const report = measureTaskShape(read.tasks, closed)
+      if (!options.json) {
+        console.log(
+          formatTaskShapeReport(report, {
+            list: command.opts().list,
+            unreadReasons: read.unreadReasons,
+          }),
+        )
+        return
+      }
+      const { unfinishedBreaking, closedLongest, ...counts } = report
+      console.log(
+        JSON.stringify({
+          ...counts,
+          unreadReasons: read.unreadReasons,
+          ...(command.opts().list ? { unfinishedBreaking, closedLongest } : {}),
+        }),
+      )
     })
 }
 

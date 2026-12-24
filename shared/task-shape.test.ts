@@ -36,6 +36,14 @@ test('a description takes the two required sections and the optional two in orde
   expect(taskDescriptionRule(`${body}\n\n\`\`\`\n## Not a section\n\`\`\``)).toBeNull()
 })
 
+test('section names match in any letter case and Requirements is optional', () => {
+  const starship =
+    '## OBJECTIVE\n\nA.\n\n## Requirements\n\nB.\n\n## Acceptance Criteria\n\n- [ ] C.\n\n## Out of Scope\n\nD.'
+  expect(taskDescriptionRule(starship)).toBeNull()
+  expect(taskDescriptionRule(`${body}\n\n## Requirements\n\nLate.`)).toContain('in this order')
+  expect(taskDescriptionRule(`${body}\n\n## objective\n\nAgain.`)).toContain('once each')
+})
+
 test('only a touched field is judged', () => {
   expect(taskShapeViolations({})).toEqual([])
   expect(taskShapeViolations({ title: 'ok' })).toEqual([])

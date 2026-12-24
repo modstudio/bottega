@@ -179,6 +179,15 @@ export function contentionTableExists(d: Database): boolean {
   return !!d.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contention'").get()
 }
 
+/** The contention row that counts one refused write under its code. */
+export function writeRefusalRow(code: string): ContentionWrite {
+  return {
+    resourceKind: 'store',
+    resourceKey: `${WRITE_REFUSAL_KEY_PREFIX}${code}`,
+    eventKind: 'refusal',
+  }
+}
+
 export function insertContention(d: Database, row: ContentionWrite): void {
   const at = row.at ?? new Date().toISOString()
   const inserted = d

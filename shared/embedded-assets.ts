@@ -241,6 +241,7 @@ const runtimeHookFiles = [
   'hook_override.py',
   'hook_paths.py',
   'hub-import-guard.py',
+  'task-shape-guard.py',
   'inbox_question_decision.py',
   'no-attribution.py',
   'notice_transport.py',
