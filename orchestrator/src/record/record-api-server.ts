@@ -685,7 +685,7 @@ function recordApiAccessDependencies(
 ) {
   return {
     syncRecord: syncHostedRecord,
-    listMachineNames: (input) =>
+    listMachineNames: (input: Parameters<typeof listHostedMachineNames>[0]) =>
       listHostedMachineNames({ ...input, limit: Math.min(input.limit, MACHINE_NAMES_PAGE_SIZE) }),
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
