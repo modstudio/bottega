@@ -174,6 +174,7 @@ export function cliCompositionRule(
         '^cli/routes\\.test\\.ts$',
         '^cli/task-read-adapter(?:\\.test)?\\.ts$',
         '^cli/refusal-pass-adapter\\.test\\.ts$',
+        '^cli/write-gate-adapter\\.test\\.ts$',
       ],
     },
     to: {
