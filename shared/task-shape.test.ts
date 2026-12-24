@@ -55,3 +55,9 @@ test('generated text conforms whatever it quotes', () => {
   expect(generated).toContain('more on the note)')
   expect(taskTitleRule(conformingTaskTitle(`a\n${'b'.repeat(200)}`))).toBeNull()
 })
+
+test('a generated description states that a blank required section had no text', () => {
+  const generated = conformingTaskDescription({ objective: '  \n ', criteria: ' ' })
+  expect(taskDescriptionRule(generated)).toBeNull()
+  expect(generated).toContain('(none stated)')
+})

@@ -3,7 +3,7 @@
  * report in an attached document the description marks. Readers take the document for a marked
  * task and the description for an issue filed before the mark.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
@@ -39,7 +39,7 @@ export function filedReportTaskDescription(input: {
 }
 
 export function hasFiledReportDocument(body: string | null | undefined): boolean {
-  return body?.includes(`${MARKER} "${FILED_ISSUE_REPORT_TITLE}".`) ?? false
+  return body?.includes(MARKER_LINE) ?? false
 }
 
 function filedReportAttachCommand(key: string, project: string, path: string): string[] {
@@ -55,6 +55,12 @@ function filedReportAttachCommand(key: string, project: string, path: string): s
     '--body-file',
     path,
   ]
+}
+
+/** The one spelling of the attach command as a person runs it. */
+export function filedReportAttachRemedy(key: string, project: string, path = '<path>'): string {
+  const args = filedReportAttachCommand(key, project, path)
+  return [PLATFORM_SLUG, ...args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg))].join(' ')
 }
 
 export type FiledReportReader = {
@@ -76,9 +82,9 @@ async function readFiledReport(
 }
 
 /**
- * The second step of filing. The report is on disk before the write, so a failed attach loses
- * nothing: the refusal names the file and the command that attaches it, and the marked task is not
- * dispatched until the document exists.
+ * The second step of filing. A failed save or attach refuses with the command that attaches the
+ * report, naming the file when it reached disk; the marked task is not dispatched until the
+ * document exists.
  */
 export async function attachFiledReport(
   key: string,
@@ -87,17 +93,23 @@ export async function attachFiledReport(
   run: (args: string[]) => Promise<string>,
   directory = concernStateDirectory('orchestrator', process.env),
 ): Promise<void> {
-  const folder = mkdtempSync(join(directory, 'filed-issue-report-'))
-  const path = join(folder, 'report.md')
-  writeFileSync(path, report)
-  const args = filedReportAttachCommand(key, project, path)
+  let folder: string
+  let saved: string | undefined
   try {
-    await run(args)
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    folder = mkdtempSync(join(directory, 'filed-issue-report-'))
+    const path = join(folder, 'report.md')
+    writeFileSync(path, report)
+    saved = path
+    await run(filedReportAttachCommand(key, project, path))
   } catch (error) {
+    const kept = saved
+      ? `The full report is kept at ${saved}`
+      : 'The report could not be saved to disk; write it to a file'
     throw new Error(
       `${key} was filed, but its report was not attached: ${error instanceof Error ? error.message : String(error)}. ` +
-        `The full report is kept at ${path}; ${key} is not dispatched until it is attached. ` +
-        `Do not file it again; run: ${PLATFORM_SLUG} task doc new ${key} --project ${project} --title "${FILED_ISSUE_REPORT_TITLE}" --body-file ${path}`,
+        `${kept}; ${key} is not dispatched until it is attached. ` +
+        `Do not file it again; run: ${filedReportAttachRemedy(key, project, saved)}`,
     )
   }
   rmSync(folder, { recursive: true, force: true })
@@ -117,24 +129,17 @@ export async function withFiledReport<T extends { task: { key: string; body?: st
   return { ...shown, report: await readFiledReport(shown.task, project, reader) }
 }
 
-/** The linked fix task an issue files in another project's tracker. */
-export function linkedFixTaskArgs(
+/** The title and description of the linked fix task an issue files in another project's tracker. */
+export function linkedFixTaskText(
   issue: { key: string; title: string },
-  project: string,
   cause: string | null | undefined,
-): string[] {
-  return [
-    'task',
-    'tracker-new',
-    '--project',
-    project,
-    '--title',
-    conformingTaskTitle(`[${issue.key}] ${issue.title}`),
-    '--body',
-    conformingTaskDescription({
+): { title: string; body: string } {
+  return {
+    title: conformingTaskTitle(`[${issue.key}] ${issue.title}`),
+    body: conformingTaskDescription({
       objective: `Fix the defect filed as ${issue.key}: ${cause || issue.title}`,
       criteria: `The defect filed as ${issue.key} no longer reproduces.`,
       context: { lead: `Filed from ${issue.key}.` },
     }),
-  ]
+  }
 }

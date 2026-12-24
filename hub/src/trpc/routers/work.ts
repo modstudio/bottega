@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import { TASK_TITLE_MAX } from '../../../../shared/task-shape.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../../../shared/trackers.ts'
 import { strip, view } from '../../orch-view.ts'
 import {
@@ -216,7 +217,7 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
       .input(
         z.object({
           ...taskIdentityInput,
-          title: z.string().trim().min(1).max(500),
+          title: z.string().trim().min(1).max(TASK_TITLE_MAX),
           expectedRevision: z.number().int().positive().optional(),
         }),
       )
@@ -236,7 +237,7 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
       .input(
         z.object({
           id: z.uuid(),
-          title: z.string().trim().min(1).max(500),
+          title: z.string().trim().min(1).max(TASK_TITLE_MAX),
           body: z.string(),
           version: z.string().min(1),
         }),

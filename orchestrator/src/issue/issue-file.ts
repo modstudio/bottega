@@ -1,6 +1,6 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
-import { FILED_ISSUE_REPORT_TITLE, hasFiledReportDocument } from './issue-report-document.ts'
+import { filedReportAttachRemedy, hasFiledReportDocument } from './issue-report-document.ts'
 
 export type FiledIssue = {
   key: string
@@ -49,7 +49,7 @@ function filedReportText(shown: unknown, key: string, body: string): string {
   const report = (shown as { report?: unknown }).report
   if (typeof report === 'string') return report
   throw new Error(
-    `${key} has no filed issue report document; attach it with: ${PLATFORM_SLUG} task doc new ${key} --title "${FILED_ISSUE_REPORT_TITLE}" --body-file <path>`,
+    `${key} has no filed issue report document; attach it with: ${filedReportAttachRemedy(key, PLATFORM_SLUG)}`,
   )
 }
 

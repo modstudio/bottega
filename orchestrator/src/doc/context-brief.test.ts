@@ -103,6 +103,7 @@ test('renders the compact context layout line by line and keeps only item first 
       boardRequests: 2,
       questions: { worker: 0, user: 0, foreign: 0, unowned: 0 },
       filedIssues: 3,
+      unattachedIssues: [{ key: 'DEV-9', remedy: 'attach-command' }],
       resumeBriefs: 1,
     },
     autonomy: 'plan review · implement, review, docs, canon auto · ship trunk',
@@ -125,6 +126,7 @@ test('renders the compact context layout line by line and keeps only item first 
     '  unbound claim task:DEV-1844/2',
     `DEV-1844 review: lens correctness owed → ${PLATFORM_SLUG} review tier DEV-1844-work`,
     `Waiting: 2 board requests (${PLATFORM_SLUG} board read) · 0 questions · 3 filed issues (${PLATFORM_SLUG} workflow fix-defect --waiting) · 1 resume brief (${PLATFORM_SLUG} doc resumes)`,
+    'Filed issue DEV-9 has no report; run: attach-command',
     'Autonomy: plan review · implement, review, docs, canon auto · ship trunk',
   ])
 })

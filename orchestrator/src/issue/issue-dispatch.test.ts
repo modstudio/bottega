@@ -9,6 +9,7 @@ import {
   filedIssueStateForProject,
   unscoredFiledIssueLoopRuns,
 } from './issue-dispatch.ts'
+import { filedReportTaskDescription } from './issue-report-document.ts'
 
 const WAITING_RECORD_TASK_CALL_LIMIT = 3
 
@@ -50,6 +51,44 @@ test('filed-issue queue reads only the three live status categories', async () =
   installTaskReader(undefined as never)
 })
 
+test('a marked issue without its report is listed with the attach command and never queued', async () => {
+  const body = filedReportTaskDescription({ kind: 'defect', what_happened: 'w', expected: 'e' })
+  const rows = ['open', 'review'].map((status, index) => ({
+    key: `DEV-${index + 1}`,
+    record_id: `task-${index}`,
+    project: PLATFORM_SLUG,
+    title: 'marked',
+    parent_key: null,
+    source: 'fixture',
+    status,
+    body,
+    status_category: status,
+    last_seen: null,
+    opened_at: null,
+  }))
+  installTaskReader({
+    listLocal: async () => [],
+    list: async (filters = {}) => rows.filter((row) => row.status_category === filters.status),
+    lookup: async () => [],
+    show: async () => {
+      throw new Error('not used')
+    },
+    duplicates: async () => [],
+    documents: async () => [],
+    document: async () => {
+      throw new Error('not used')
+    },
+  })
+  const state = await filedIssueQueueState()
+  installTaskReader(undefined as never)
+  expect(state.waiting).toEqual([])
+  expect(state.unworked).toEqual([])
+  expect(state.unattached.map(({ key }) => key).sort()).toEqual(['DEV-1', 'DEV-2'])
+  expect(state.unattached.find(({ key }) => key === 'DEV-1')?.remedy).toBe(
+    `${PLATFORM_SLUG} task doc new DEV-1 --project ${PLATFORM_SLUG} --title "Filed issue report" --body-file <path>`,
+  )
+})
+
 test('project-scoped filed issue state belongs wholly to the platform project', () => {
   const state = {
     waiting: [
@@ -57,6 +96,7 @@ test('project-scoped filed issue state belongs wholly to the platform project', 
       { key: 'DEV-2', title: 'also waiting' },
     ],
     unworked: [{ key: 'DEV-3', title: null }],
+    unattached: [{ key: 'DEV-5', title: null, remedy: 'attach' }],
     blocked: {
       held: [{ runId: '1', path: '/tree', why: 'held' }],
       limit: 1,
@@ -70,12 +110,14 @@ test('project-scoped filed issue state belongs wholly to the platform project', 
   expect(filedIssueStateForProject(state, 'other-project')).toEqual({
     waiting: [],
     unworked: [],
+    unattached: [],
     blocked: null,
     unscored: [],
   })
   expect(filedIssueStateForProject(state, null)).toEqual({
     waiting: [],
     unworked: [],
+    unattached: [],
     blocked: null,
     unscored: [],
   })

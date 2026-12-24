@@ -97,6 +97,11 @@ function quotedMarkdown(text: string): string {
     .trim()
 }
 
+/** A required section is never generated empty. */
+function stated(text: string): string {
+  return text || '(none stated)'
+}
+
 /**
  * A generated description that conforms: the objective and criteria are quoted and cut to their
  * room, and context lines are kept whole for as long as they fit.
@@ -106,7 +111,7 @@ export function conformingTaskDescription(input: {
   criteria: string
   context?: { lead: string; lines?: readonly string[]; omitted?: (count: number) => string }
 }): string {
-  const criteria = clipText(quotedMarkdown(input.criteria.replace(/\s+/g, ' ')), 500)
+  const criteria = stated(clipText(quotedMarkdown(input.criteria.replace(/\s+/g, ' ')), 500))
   const lead = input.context ? clipText(quotedMarkdown(input.context.lead), 300) : ''
   const lines = (input.context?.lines ?? []).map((line) => quotedMarkdown(line))
   const render = (objective: string, context: readonly string[]) =>
@@ -117,7 +122,7 @@ export function conformingTaskDescription(input: {
     ].join('\n\n')
   const reserve = 200
   const fixed = render('', lead ? [lead] : []).length + (lines.length ? reserve : 0)
-  const objective = clipText(quotedMarkdown(input.objective), TASK_DESCRIPTION_MAX - fixed)
+  const objective = stated(clipText(quotedMarkdown(input.objective), TASK_DESCRIPTION_MAX - fixed))
   const context = lead ? [lead] : []
   const omitted = input.context?.omitted
   for (const [index, line] of lines.entries()) {

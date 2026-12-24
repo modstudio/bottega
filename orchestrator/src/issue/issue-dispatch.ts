@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { LIVE_TASK_STATUS_CATEGORIES } from '../../../shared/tracker-status-category.ts'
 import { db } from '../database/db.ts'
 import { UNSCORED_WHERE } from '../evidence/pending-score-sql.ts'
 import { type KernelLease, projectGitCommonDir, tryKernelLease } from '../project/project-lock.ts'
@@ -30,7 +31,11 @@ import {
   MAX_ISSUES_PER_PASS,
 } from './issue-queue.ts'
 import { filedIssueQueueFailureAction } from './issue-queue-failure.ts'
-import { withFiledReport } from './issue-report-document.ts'
+import {
+  filedReportAttachRemedy,
+  hasFiledReportDocument,
+  withFiledReport,
+} from './issue-report-document.ts'
 
 type HeldIssueTree = { runId: string; path: string; why: string }
 
@@ -99,7 +104,7 @@ async function task(
 async function withRowReports(rows: FiledIssueTaskRow[]): Promise<FiledIssueTaskRow[]> {
   return Promise.all(
     rows.map(async (row) =>
-      ['open', 'active', 'review'].includes(row.status_category ?? '')
+      (LIVE_TASK_STATUS_CATEGORIES as readonly string[]).includes(row.status_category ?? '')
         ? { ...row, report: (await withFiledReport({ task: row }, PLATFORM_SLUG)).report }
         : row,
     ),
@@ -273,6 +278,8 @@ type ListedIssue = { key: string; title: string | null }
 export type FiledIssueQueueState = {
   waiting: ListedIssue[]
   unworked: ListedIssue[]
+  /** Marked filed issues with no report document: never dispatched until it is attached. */
+  unattached: Array<ListedIssue & { remedy: string }>
   blocked: null | { held: HeldIssueTree[]; limit: number }
   unscored: FiledIssueLoopRun[]
 }
@@ -283,7 +290,7 @@ export function filedIssueStateForProject(
 ): FiledIssueQueueState {
   return project === PLATFORM_SLUG
     ? state
-    : { waiting: [], unworked: [], blocked: null, unscored: [] }
+    : { waiting: [], unworked: [], unattached: [], blocked: null, unscored: [] }
 }
 
 export function unscoredFiledIssueLoopRuns(): FiledIssueLoopRun[] {
@@ -332,10 +339,14 @@ export async function filedIssueQueueState(
     key,
     title,
   }))
+  const unattached = filedRows
+    .filter((task) => hasFiledReportDocument(task.body) && typeof task.report !== 'string')
+    .map(({ key, title }) => ({ key, title, remedy: filedReportAttachRemedy(key, PLATFORM_SLUG) }))
   const held = heldIssueTrees()
   const state = {
     waiting,
     unworked,
+    unattached,
     blocked: held.length >= MAX_HELD_ISSUE_TREES ? { held, limit: MAX_HELD_ISSUE_TREES } : null,
     unscored: unscoredFiledIssueLoopRuns(),
   }

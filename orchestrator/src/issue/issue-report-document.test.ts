@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { taskDescriptionRule, taskTitleRule } from '../../../shared/task-shape.ts'
@@ -9,7 +9,7 @@ import {
   FILED_ISSUE_REPORT_TITLE,
   filedReportTaskDescription,
   filedReportTaskTitle,
-  linkedFixTaskArgs,
+  linkedFixTaskText,
   withFiledReport,
 } from './issue-report-document.ts'
 
@@ -69,8 +69,21 @@ test('a failed attach keeps the report and names the command', async () => {
   }
 })
 
+test('a report that cannot be saved is refused with the same command', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'filed-report-test-'))
+  try {
+    const occupied = join(directory, 'file')
+    writeFileSync(occupied, '')
+    await expect(attachFiledReport('DEV-1', 'p', report, async () => '', occupied)).rejects.toThrow(
+      /DEV-1 was filed, but its report was not attached[\s\S]*could not be saved[\s\S]*task doc new DEV-1 --project p/,
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('the linked fix task conforms', () => {
-  const args = linkedFixTaskArgs({ key: 'DEV-1', title: 't'.repeat(100) }, 'p', 'c'.repeat(4000))
-  expect(taskTitleRule(args[args.indexOf('--title') + 1]!)).toBeNull()
-  expect(taskDescriptionRule(args[args.indexOf('--body') + 1])).toBeNull()
+  const linked = linkedFixTaskText({ key: 'DEV-1', title: 't'.repeat(100) }, 'c'.repeat(4000))
+  expect(taskTitleRule(linked.title)).toBeNull()
+  expect(taskDescriptionRule(linked.body)).toBeNull()
 })
