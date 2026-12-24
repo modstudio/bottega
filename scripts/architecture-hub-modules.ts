@@ -57,6 +57,7 @@ export const hubModuleSpecs = [
       '../../shared/refusal.ts',
       '../../shared/secret-shaped.ts',
       '../../shared/write-shape.ts',
+      '../../shared/write-refusal-key.ts',
       './refusal-pass-port.ts',
       './write-gate-port.ts',
     ],

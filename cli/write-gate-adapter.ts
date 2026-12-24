@@ -2,7 +2,6 @@
 /** Gives hub text writes the machine's prose setting and counts their refusals through hub's port. Knows how to reach the two concerns' modules; must not decide policy itself. */
 
 import type { WriteGatePort } from '../hub/src/write-gate-port.ts'
-import { readMachineValue } from '../shared/machine-config.ts'
 import { WRITE_REFUSAL_KEY_PREFIX } from '../shared/write-refusal-key.ts'
 
 /** The orchestrator modules load on the first question. */
@@ -10,8 +9,10 @@ const cliWriteGatePort: WriteGatePort = {
   prose() {
     const session =
       require('../orchestrator/src/record/record-session.ts') as typeof import('../orchestrator/src/record/record-session.ts')
+    const prose =
+      require('../orchestrator/src/prose-service.ts') as typeof import('../orchestrator/src/prose-service.ts')
     return {
-      enabled: readMachineValue('prose.check') !== 'off',
+      enabled: prose.proseCheckEnabled(),
       displayName: session.cachedSignedInRecordUser()?.name ?? null,
     }
   },

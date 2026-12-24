@@ -10,6 +10,7 @@ import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
 
 registerStandardRuntime()
 
+import { namesNoteRefusal } from '../../../shared/write-refusal-key.ts'
 import { strictlyAuthenticatedWorkerRun } from '../ask/worker-auth.ts'
 import { collectCanonLintInput } from '../canon/canon-files.ts'
 import { readDocs as authoritativeDocs } from '../doc/doc-authoritative-read.ts'
@@ -1031,11 +1032,7 @@ function registerNoteTool(server: McpServer): void {
         return text(await fileNote(input))
       } catch (error) {
         // The note service's own refusal names the rule and the remedy.
-        const refused =
-          error instanceof Error &&
-          /refusing the note write|the note contains secret-shaped|Correct the text and resubmit/.test(
-            error.message,
-          )
+        const refused = error instanceof Error && namesNoteRefusal(error.message)
         return text(
           refused ? `The note was not filed. ${error.message}` : 'The note was not filed.',
           true,

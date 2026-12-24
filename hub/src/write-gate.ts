@@ -3,7 +3,8 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { proseGate } from '../../shared/prose/prose-gate.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
-import { secretShapedRule } from '../../shared/secret-shaped.ts'
+import { secretShapedRefusal } from '../../shared/secret-shaped.ts'
+import { refusalCodeLine } from '../../shared/write-refusal-key.ts'
 import {
   NOTE_SHAPE,
   noteShapeRule,
@@ -15,17 +16,13 @@ import { writeGatePort } from './write-gate-port.ts'
 
 function refuse(code: string, message: string): never {
   writeGatePort().recordRefusal(code)
-  throw new Error(message)
+  const line = refusalCodeLine(code)
+  throw new Error(message.includes(line) ? message : `${message}\n${line}`)
 }
 
 function assertNoSecret(surface: string, leading: string, text: string): void {
-  const rule = secretShapedRule(text)
-  if (rule === null) return
-  const remedy =
-    rule === 'hex-run'
-      ? 'a 32+ hex run looks like a credential; if it is a commit hash, abbreviate it to 12 characters'
-      : 'remove the credential and retry'
-  refuse(`${surface}.secret-text`, `${leading} contains secret-shaped text (${rule}); ${remedy}`)
+  const message = secretShapedRefusal(leading, text)
+  if (message) refuse(`${surface}.secret-text`, message)
 }
 
 /** A gate that itself fails never blocks the write. */
@@ -50,6 +47,7 @@ async function assertProse(
 }
 
 export async function assertNoteText(text: string): Promise<void> {
+  assertNoSecret('note', 'the note', text)
   const rule = noteShapeRule(text)
   if (rule && !refusalPass().pass('note.text-shape', { kind: 'note', id: text.slice(0, 80) }))
     refuse(
@@ -64,7 +62,6 @@ export async function assertNoteText(text: string): Promise<void> {
         ]),
       ),
     )
-  assertNoSecret('note', 'the note', text)
   await assertProse('note', 'note', text, null)
 }
 
@@ -74,6 +71,7 @@ export async function assertCommentText(
   body: string,
   prior: string | null = null,
 ): Promise<void> {
+  assertNoSecret('task.comment', 'the comment', body)
   const rule = taskCommentRule(body)
   if (rule && !refusalPass().pass('task.comment-shape', { kind: 'task', id: key }))
     refuse(
@@ -88,7 +86,6 @@ export async function assertCommentText(
         ]),
       ),
     )
-  assertNoSecret('task.comment', 'the comment', body)
   await assertProse('task.comment', 'comment', body, prior)
 }
 

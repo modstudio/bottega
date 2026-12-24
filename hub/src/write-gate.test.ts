@@ -1,9 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { createNote, type NoteAnchor } from './note.ts'
-import { commentTask, createTask, editTaskComment, showTask } from './task.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
+import {
+  commentTask,
+  createTask,
+  editTaskComment,
+  prepareDoneTransition,
+  showTask,
+} from './task.ts'
 import { UNATTRIBUTED } from './task-attribution.ts'
 import { createTaskDocument, updateTaskDocument } from './task-document.ts'
+import { assertCommentText } from './write-gate.ts'
 import { installWriteGatePort } from './write-gate-port.ts'
 
 const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
@@ -33,6 +41,37 @@ const anchor: NoteAnchor = {
 }
 
 describe('text write gate', () => {
+  test('secret-shaped, over-limit text is refused without asking the override pass', async () => {
+    const asked: string[] = []
+    installRefusalPass({
+      pass: (code) => asked.push(code) > 0,
+      remedy: () => ({ kind: 'edit', text: 'unused' }),
+    })
+    try {
+      const text = `token ${SECRET} ${'x'.repeat(1001)}`
+      await expect(createNote({ text, anchor })).rejects.toThrow('refusal: note.secret-text')
+      await expect(assertCommentText('WOR-1', text)).rejects.toThrow('secret-shaped')
+      expect(asked).toEqual([])
+    } finally {
+      installRefusalPass(null)
+    }
+  })
+
+  test('a misspelled abandon reason still becomes the close comment', async () => {
+    const task = await createTask({ project: 'workshop', title: 'abandon reason', body: SHAPED })
+    const scope = { project: 'workshop' }
+    const current = (await showTask(task.key, scope)).task
+    await prepareDoneTransition(current, UNATTRIBUTED, {
+      abandonReason: 'we did not recieve the branch',
+      classify: async () => ({
+        operator: [{ branch: 'b', state: 'unmerged', commitsNotOnTrunk: 1 }],
+        errors: [],
+      }),
+    } as unknown as Parameters<typeof prepareDoneTransition>[2])
+    const comments = (await showTask(task.key, scope)).comments
+    expect(comments.map((row) => row.body).join()).toContain('did not recieve')
+  })
+
   test.each([
     ['x'.repeat(201), 'note.text-shape'],
     [`token ${SECRET}`, 'note.secret-text'],

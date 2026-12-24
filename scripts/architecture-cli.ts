@@ -9,6 +9,7 @@ export const cliConcernEntries = [
   'hub/src/task-hosted-record.ts',
   'hub/src/task-print.ts',
   'hub/src/write-gate-port.ts',
+  'orchestrator/src/prose-service.ts',
   'orchestrator/src/record/record-session.ts',
   'orchestrator/src/ask/ask-proxy.ts',
   'orchestrator/src/ask/worker-record-broker.ts',
@@ -116,8 +117,8 @@ export const cliModules = [
     allowed: [
       'hub/src/write-gate-port.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/prose-service.ts',
       'orchestrator/src/record/record-session.ts',
-      'shared/machine-config.ts',
       'shared/write-refusal-key.ts',
     ],
   },

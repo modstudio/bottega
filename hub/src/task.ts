@@ -716,8 +716,8 @@ export async function prepareDoneTransition(
     await (options.comment ?? commentTask)(
       current.key,
       { recordId: current.record_id },
-      // Generated from the abandon reason, so it is cut to the shape rather than refused.
-      conformingTaskComment(decision.comment),
+      // Generated from the abandon reason, so it is quoted and cut rather than refused.
+      conformingTaskComment('Abandoned unlanded work:', decision.comment),
       attribution,
       { hosted: options.hosted },
     )

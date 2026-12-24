@@ -1,5 +1,7 @@
 // concern: write shape
 /** The one policy for note and task comment text: what breaks the shape, and how generated text is made to conform. Pure; knows no store, verb or override. */
+import { clipText } from './clip-text.ts'
+import { noteLines } from './note-point.ts'
 import { redactSecretShaped } from './secret-shaped.ts'
 
 export const NOTE_POINT_MAX = 200
@@ -10,7 +12,7 @@ export const NOTE_SHAPE = `a point on the first line, at most ${NOTE_POINT_MAX} 
 
 /** The rule a note's text breaks, or null when it conforms. */
 export function noteShapeRule(text: string): string | null {
-  const [point = '', ...rest] = text.trim().split(/\r\n?|\n|\u2028|\u2029/)
+  const [point = '', ...rest] = noteLines(text)
   if (!point.trim()) return 'a note must not be empty'
   if (point.trimEnd().length > NOTE_POINT_MAX)
     return `a note's point (its first line) is at most ${NOTE_POINT_MAX} characters (this one has ${point.trimEnd().length})`
@@ -30,11 +32,6 @@ export function taskCommentRule(body: string): string | null {
     : null
 }
 
-function clip(text: string, max: number): string {
-  if (text.length <= max) return text
-  return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`
-}
-
 /** Generated text never carries a credential shape: commit hashes are abbreviated and the rest withheld. */
 function withoutSecrets(text: string): string {
   const abbreviated = text.replace(/\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b/gi, (hash) =>
@@ -48,7 +45,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 /** Someone's words inside generated text, on one line and as code, which the prose check does not judge. */
 export function quotedInline(words: string, max: number): string {
   const line = oneLine(withoutSecrets(words)).replaceAll('`', "'")
-  return `\`${clip(line, max - 2)}\``
+  return `\`${clipText(line, max - 2)}\``
 }
 
 const FENCE = '```'
@@ -57,14 +54,14 @@ const FENCE = '```'
 function fenced(quoted: string, room: number): string {
   const body = withoutSecrets(quoted).trim().replaceAll(FENCE, "'''")
   const overhead = FENCE.length * 2 + 2
-  return `${FENCE}\n${clip(body, room - overhead)}\n${FENCE}`
+  return `${FENCE}\n${clipText(body, room - overhead)}\n${FENCE}`
 }
 
 /** A generated comment made to conform: its own words, then any quoted text, cut to the limit. */
 export function conformingTaskComment(text: string, quoted?: string): string {
   const lead = withoutSecrets(text)
-  if (quoted === undefined) return clip(lead, TASK_COMMENT_MAX)
-  const head = clip(lead, TASK_COMMENT_MAX - 100)
+  if (quoted === undefined) return clipText(lead, TASK_COMMENT_MAX)
+  const head = clipText(lead, TASK_COMMENT_MAX - 100)
   return `${head}\n${fenced(quoted, TASK_COMMENT_MAX - head.length - 1)}`
 }
 
@@ -84,7 +81,10 @@ export function conformingNoteText(input: {
     overflow = whole.slice(cut).trim()
   }
   const lead = [overflow, withoutSecrets(input.evidence ?? '').trim()].filter(Boolean).join('\n')
-  const head = clip(lead, input.quoted === undefined ? NOTE_EVIDENCE_MAX : NOTE_EVIDENCE_MAX / 2)
+  const head = clipText(
+    lead,
+    input.quoted === undefined ? NOTE_EVIDENCE_MAX : NOTE_EVIDENCE_MAX / 2,
+  )
   const room = NOTE_EVIDENCE_MAX - (head ? head.length + 1 : 0)
   const evidence = [head, input.quoted === undefined ? '' : fenced(input.quoted, room)]
     .filter(Boolean)

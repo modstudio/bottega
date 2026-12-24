@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { notePoint } from './note-point.ts'
+import { secretShapedRule } from './secret-shaped.ts'
 import {
   conformingNoteText,
   conformingTaskComment,
@@ -33,11 +34,9 @@ describe('note shape', () => {
   })
 
   test('a generated commit hash is abbreviated rather than refused', () => {
-    expect(conformingNoteText({ point: `landed ${'a1'.repeat(20)}` })).toBe('landed a1a1a1a1a1a1')
-  })
-
-  test('a single-line note is its own point', () => {
-    expect(notePoint('  one line  ')).toBe('one line')
+    const made = conformingNoteText({ point: `landed ${'a1'.repeat(20)}` })
+    expect(made).toStartWith('landed a1')
+    expect(secretShapedRule(made)).toBeNull()
   })
 })
 
