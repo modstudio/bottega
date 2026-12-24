@@ -1,7 +1,9 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { repeatable } from '../../shared/cli-repeat-guard.ts'
+import { notePoint } from '../../shared/note-point.ts'
 import { TYPESAFE_CREDENTIAL_SET_COMMAND } from '../../shared/typed-question/client.ts'
+import { NOTE_SHAPE } from '../../shared/write-shape.ts'
 import { projectOf } from './attribute.ts'
 import { requireDatabase } from './db.ts'
 import {
@@ -479,7 +481,9 @@ export function registerNoteCommands(program: Command): void {
   })
   note
     .command('new <text>')
-    .description('file a new observation or another sighting')
+    .description(
+      `file a new observation or another sighting; the text is ${NOTE_SHAPE}. Over-shape, secret-shaped or misspelled text is refused, and the refusal names the fix, as in ${PLATFORM_SLUG} note new $'The gate times out\\n\\nSeen in run 12.'`,
+    )
     .option('--project <name>', 'file the note for this project')
     .option('--same-as <reference>', 'record a sighting of this existing note')
     .option('--new', 'file a distinct note despite possible duplicates')
@@ -546,7 +550,7 @@ export const noteListLine = (note: {
   stale_at?: string | null
   stale_reason?: string | null
 }) =>
-  `${note.label.padEnd(20)} x${note.sightings}  ${note.text}${
+  `${note.label.padEnd(20)} x${note.sightings}  ${notePoint(note.text)}${
     !note.stale_at && note.stale_reason ? `  anchor gone: ${note.stale_reason}` : ''
   }`
 export const noteKeepLine = (note: { label: string }, already: boolean) =>
@@ -564,8 +568,8 @@ export const noteCandidateLine = (note: {
   probability?: number
 }) =>
   note.probability === undefined
-    ? `${note.label} score ${note.score.toFixed(3)}  ${note.text}`
-    : `${note.label} probability ${note.probability.toFixed(2)}  ${note.text}`
+    ? `${note.label} score ${note.score.toFixed(3)}  ${notePoint(note.text)}`
+    : `${note.label} probability ${note.probability.toFixed(2)}  ${notePoint(note.text)}`
 
 export function noteFiledJson(
   note: {

@@ -41,6 +41,7 @@ export const noteEvaluationModuleSpecs = [
   {
     file: 'hub/src/note-classification.ts',
     allowed: [
+      '../../shared/note-point.ts',
       '../../shared/brand.ts',
       './note-class-registry.ts',
       './note-curation-decisions.ts',
@@ -56,6 +57,7 @@ export const noteEvaluationModuleSpecs = [
   {
     file: 'hub/src/note-classification-service.ts',
     allowed: [
+      '../../shared/note-point.ts',
       'bun:sqlite',
       '../../shared/brand.ts',
       '../../shared/typed-question/registry.ts',

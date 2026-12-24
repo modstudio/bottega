@@ -8,6 +8,8 @@ export const cliConcernEntries = [
   'hub/src/refusal-pass-port.ts',
   'hub/src/task-hosted-record.ts',
   'hub/src/task-print.ts',
+  'hub/src/write-gate-port.ts',
+  'orchestrator/src/record/record-session.ts',
   'orchestrator/src/ask/ask-proxy.ts',
   'orchestrator/src/ask/worker-record-broker.ts',
   'orchestrator/src/ask/worker-record-read-client.ts',
@@ -37,6 +39,7 @@ export const cliModules = [
       'cli/refusal-pass-adapter.ts',
       'cli/task-read-adapter.ts',
       'cli/worker-record-read.ts',
+      'cli/write-gate-adapter.ts',
     ],
   },
   {
@@ -106,6 +109,16 @@ export const cliModules = [
       'orchestrator/src/refusal-override/refusal-override-pass.ts',
       'orchestrator/src/refusal-override/refusal-override-policy.ts',
       'shared/brand.ts',
+    ],
+  },
+  {
+    file: 'cli/write-gate-adapter.ts',
+    allowed: [
+      'hub/src/write-gate-port.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/record/record-session.ts',
+      'shared/machine-config.ts',
+      'shared/write-refusal-key.ts',
     ],
   },
   {

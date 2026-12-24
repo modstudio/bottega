@@ -301,7 +301,7 @@ describe('file ruling', () => {
     expect(result.filed_label).toBe(`${PLATFORM_SLUG}#44`)
     expect(notes).toEqual([
       {
-        input: { text: expect.stringMatching(/^Canon proposal: /), new: true },
+        input: { text: expect.stringMatching(/^Canon proposal from ruling /), new: true },
         options: undefined,
       },
     ])

@@ -6,6 +6,7 @@ import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import type { NoteAnchorWire } from '../../shared/note-anchor.ts'
 import { parseNoteAnchorWire } from '../../shared/note-anchor.ts'
 import { formatNoteLabel } from '../../shared/note-label.ts'
+import { notePoint } from '../../shared/note-point.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { hasRecordIdShape } from '../../shared/record-id.ts'
 import { projectOf } from './attribute.ts'
@@ -75,6 +76,7 @@ import {
 import { applyHostedTask, applyHostedTaskComment } from './task-cache.ts'
 import { assertTaskShape } from './task-shape-check.ts'
 import { taskCreationDestination } from './tracker-new.ts'
+import { assertNoteText } from './write-gate.ts'
 
 export type NoteAnchor = NoteAnchorWire
 
@@ -289,8 +291,8 @@ type CandidateNote = Pick<NoteRow, 'record_id' | 'number' | 'label' | 'project' 
 export function noteCandidates(notes: CandidateNote[], text: string): NoteCandidate[] {
   const byId = new Map(notes.map((note) => [note.record_id, note]))
   return duplicateCandidates(
-    notes.map((note) => ({ key: note.record_id, title: note.text, status: null })),
-    text,
+    notes.map((note) => ({ key: note.record_id, title: notePoint(note.text), status: null })),
+    notePoint(text),
   ).map((candidate) => {
     const note = byId.get(candidate.key)!
     return {
@@ -456,6 +458,8 @@ export async function createNote(
   options: { hosted?: NoteClientOptions } = {},
 ): Promise<CreateNoteResult> {
   const { text, anchor, targetProject } = noteCreationContext(input)
+  // A sighting stores no text of its own.
+  if (!input.sameAs) await assertNoteText(text)
   if (!isRegisteredNoteProject(targetProject))
     return outsideNoteCreation(input, text, anchor, targetProject, options.hosted)
   const registered = registeredProject(targetProject)
@@ -586,7 +590,7 @@ export async function promoteNote(
           conn,
           options.existingTaskKey!,
           row.project,
-          notePromotionBody(row.text, row.sightings, row.anchors),
+          notePromotionBody(row.label, row.text, row.sightings, row.anchors),
           at,
         )
         conn

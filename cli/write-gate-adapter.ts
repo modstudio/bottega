@@ -1,0 +1,37 @@
+// concern: binary write gate adapter
+/** Gives hub text writes the machine's prose setting and counts their refusals through hub's port. Knows how to reach the two concerns' modules; must not decide policy itself. */
+
+import type { WriteGatePort } from '../hub/src/write-gate-port.ts'
+import { readMachineValue } from '../shared/machine-config.ts'
+import { WRITE_REFUSAL_KEY_PREFIX } from '../shared/write-refusal-key.ts'
+
+/** The orchestrator modules load on the first question. */
+const cliWriteGatePort: WriteGatePort = {
+  prose() {
+    const session =
+      require('../orchestrator/src/record/record-session.ts') as typeof import('../orchestrator/src/record/record-session.ts')
+    return {
+      enabled: readMachineValue('prose.check') !== 'off',
+      displayName: session.cachedSignedInRecordUser()?.name ?? null,
+    }
+  },
+  recordRefusal(code) {
+    try {
+      const database =
+        require('../orchestrator/src/database/db.ts') as typeof import('../orchestrator/src/database/db.ts')
+      database.tryWriteContention({
+        resourceKind: 'store',
+        resourceKey: `${WRITE_REFUSAL_KEY_PREFIX}${code}`,
+        eventKind: 'refusal',
+      })
+    } catch {
+      // Counting must never replace the refusal it counts.
+    }
+  },
+}
+
+/** Installs the adapter into hub's port; the binary's hub entry calls it before hub runs. */
+export async function installCliWriteGate(): Promise<void> {
+  const { installWriteGatePort } = await import('../hub/src/write-gate-port.ts')
+  installWriteGatePort(cliWriteGatePort)
+}

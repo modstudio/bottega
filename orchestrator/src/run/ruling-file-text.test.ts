@@ -68,9 +68,11 @@ describe('filed ruling text', () => {
     ).toContain('ruling: |\n  Keep it.\nbasis: |\n  specification line 4')
   })
 
-  test('prefixes a canon proposal and collapses it to one line', () => {
-    expect(renderCanonProposalNote('Question: Which?\nRuling: This.')).toBe(
-      'Canon proposal: Question: Which? / Ruling: This.',
+  test('states a canon proposal as a point and points at the recorded ruling', () => {
+    expect(
+      renderCanonProposalNote({ questionId: 7, question: 'Which shape?\nMore.', ruling: 'This.' }),
+    ).toBe(
+      `Canon proposal from ruling 7: \`Which shape?\`\n\nFull question and ruling: ${PLATFORM_SLUG} question ruling list, question 7.\n\`\`\`\nThis.\n\`\`\``,
     )
   })
 

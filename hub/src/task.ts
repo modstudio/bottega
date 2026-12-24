@@ -8,6 +8,7 @@ import {
   type StatusCategory,
   TASK_STATUSES,
 } from '../../shared/tracker-status-category.ts'
+import { conformingTaskComment } from '../../shared/write-shape.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { duplicateScore } from './duplicate-score.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
@@ -60,6 +61,7 @@ import {
 } from './task-write-destination.ts'
 import { trackerCapabilities } from './tracker-capabilities.ts'
 import { taskCreationDestination } from './tracker-new.ts'
+import { assertCommentText } from './write-gate.ts'
 
 export { listLocalTasks } from './task-local-read.ts'
 export type { TaskChanges, TaskComment } from './task-types.ts'
@@ -390,10 +392,22 @@ function prepareNoteRelinkComments(conn: Database, input: NoteRelinkCommentInput
   return {
     targetTaskRecordId: target.record_id,
     comments: [
-      row(target, `note ${input.noteLabel} relinked from ${input.previousTask}: ${input.reason}`),
+      row(
+        target,
+        conformingTaskComment(
+          `note ${input.noteLabel} relinked from ${input.previousTask}: ${input.reason}`,
+        ),
+      ),
       ...(previous.record_id === target.record_id
         ? []
-        : [row(previous, `note ${input.noteLabel} relinked to ${target.key}: ${input.reason}`)]),
+        : [
+            row(
+              previous,
+              conformingTaskComment(
+                `note ${input.noteLabel} relinked to ${target.key}: ${input.reason}`,
+              ),
+            ),
+          ]),
     ],
   }
 }
@@ -702,7 +716,8 @@ export async function prepareDoneTransition(
     await (options.comment ?? commentTask)(
       current.key,
       { recordId: current.record_id },
-      decision.comment,
+      // Generated from the abandon reason, so it is cut to the shape rather than refused.
+      conformingTaskComment(decision.comment),
       attribution,
       { hosted: options.hosted },
     )
@@ -832,6 +847,7 @@ export async function commentTask(
   const upper = key.toUpperCase()
   const current = (await readCurrentTask(upper, scope, options.hosted)).task
   if (current.source !== 'local') throw new Error(`task ${upper} is not local`)
+  await assertCommentText(current.key, body)
   const mode = writeMode(current.project, options.hosted)
   const hosted = mode === 'hosted-configured'
   const at = nowIso()
@@ -888,6 +904,8 @@ export async function editTaskComment(
   if (!body.trim()) throw new Error('comment body is required; pass non-empty text')
   const detail = await readCurrentTask(key, scope, options.hosted)
   const current = detail.task
+  const prior = detail.comments.find((row) => row.id === commentId)?.body ?? null
+  await assertCommentText(current.key, body, prior)
   const hosted = writeMode(current.project, options.hosted) === 'hosted-configured'
   const at = nowIso()
   if (hosted) {

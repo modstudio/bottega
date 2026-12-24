@@ -10,6 +10,7 @@ import { inspectCheckout } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
+import { conformingNoteText } from '../../../shared/write-shape.ts'
 import {
   assertBranchRefMayBeCreated,
   assertBranchRefMayBeDeleted,
@@ -959,7 +960,10 @@ function missingMirrorKey(project: Project): MirrorResult {
 }
 
 async function fileFailure(result: MirrorResult, project: Project): Promise<void> {
-  const text = `canon mirror: ${project.name} ${result.text}`
+  const text = conformingNoteText({
+    point: `canon mirror: ${project.name} failed`,
+    quoted: result.text,
+  })
   const notes = await listHubNotes(project.name, { cwd: project.path })
   const same = notes.find((note) => note.text === text)
   await fileNote(same ? { text, same_as: same.record_id } : { text, new: true }, {

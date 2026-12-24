@@ -438,7 +438,10 @@ export const boardModules: BoardModule[] = [
     './board-policy.ts',
     './board-render.ts',
   ]),
-  module('orchestrator/src/board/board-answer-note.ts', ['../mcp/hub-notes.ts']),
+  module('orchestrator/src/board/board-answer-note.ts', [
+    '../../../shared/write-shape.ts',
+    '../mcp/hub-notes.ts',
+  ]),
   module('orchestrator/src/board/board-store.ts', [
     '../../../shared/brand.ts',
     'node:os',

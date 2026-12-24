@@ -112,7 +112,10 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './run-answer-authority.ts',
     './run-mutation-owner.ts',
   ]),
-  module('orchestrator/src/run/ruling-file-text.ts', ['../../../shared/brand.ts']),
+  module('orchestrator/src/run/ruling-file-text.ts', [
+    '../../../shared/write-shape.ts',
+    '../../../shared/brand.ts',
+  ]),
   module('orchestrator/src/run/ruling-list.ts', [
     '../../../shared/orch-contract.ts',
     '../database/db.ts',

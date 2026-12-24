@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { notePoint } from '../../shared/note-point.ts'
 import type { ChoiceQuestion } from '../../shared/typed-question/registry.ts'
 import { typedQuestionStateIdentity } from '../../shared/typed-question/state-identity.ts'
 import { db } from './db.ts'
@@ -53,7 +54,7 @@ export async function classifyProjectNotes(
       question,
       subjectKind: NOTE_CLASS_SUBJECT_KIND,
       subjectRef: note.record_id,
-      state: note.text,
+      state: notePoint(note.text),
     }),
   )
   return results.reduce(
@@ -100,7 +101,7 @@ export async function readProjectNoteClassAnswers(
       if (
         !note ||
         seen.has(note.record_id) ||
-        row.state_sha !== typedQuestionStateIdentity(note.text)
+        row.state_sha !== typedQuestionStateIdentity(notePoint(note.text))
       )
         continue
       const answer = JSON.parse(row.answer_json) as Record<string, unknown>

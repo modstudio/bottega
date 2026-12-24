@@ -4,6 +4,8 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 
 export const TASK_TITLE_MAX = 80
 export const TASK_DESCRIPTION_MAX = 2000
+/** The task document that holds a filed issue's full report. */
+export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 
 const SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', 'Context'] as const
 const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']

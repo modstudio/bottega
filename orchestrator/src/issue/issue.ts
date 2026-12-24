@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { startBounded, startBoundedSync } from '../../../shared/bounded-process.ts'
 import { FROZEN_STATE_NAMES, PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { conformingTaskComment, quotedInline } from '../../../shared/write-shape.ts'
 import { releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { ISSUE_WORKER_SCHEMA, type IssueWorkerReply } from '../contract/contract.ts'
 import type { JsonSchema } from '../contract/contract-reply.ts'
@@ -204,8 +205,15 @@ async function hub(args: string[]): Promise<string> {
   return stdout.trim()
 }
 
-async function comment(key: string, body: string) {
-  await hub(['task', 'comment', key, body, '--project', PLATFORM_SLUG])
+/** Every coordinator comment is generated, so it is cut to the comment shape rather than refused. */
+async function comment(key: string, body: string, quoted?: string) {
+  const fitted = conformingTaskComment(body, quoted)
+  await hub(['task', 'comment', key, fitted, '--project', PLATFORM_SLUG])
+}
+
+async function commentDiagnosis(key: string, runId: string, diagnosis: Diagnosis) {
+  const lead = `Issue diagnosis run ${runId}. Evidence has been captured before release.`
+  await comment(key, lead, diagnosis.established_cause ?? diagnosis.outcome ?? diagnosis.status)
 }
 
 async function handoff(key: string, title: string, body: string) {
@@ -267,17 +275,17 @@ export function requestText(
   return [
     'ISSUE REQUEST',
     `Issue: ${issue.key}`,
-    `Decision: ${question}`,
+    `Decision: ${quotedInline(question, 150)}`,
     `Options: ${options.join(' | ')}`,
-    `Recommendation: ${recommendation}`,
-    `What it blocks: ${why}`,
+    `Recommendation: ${quotedInline(recommendation, 80)}`,
+    `What it blocks: ${quotedInline(why, 120)}`,
     'What was established: the filed report was read; reproduction has not started.',
     ...(rejectedSeed
       ? [`Rejected seed: ${rejectedSeed}; registered options: ${options.join(' | ')}`]
       : []),
     `Answer with: ${PLATFORM_SLUG} task comment ${issue.key} "Seed: <one of the options>"`,
     issueResumeLine(issue.key),
-    `What is not established: ${issue.notEstablished}`,
+    `What is not established: ${quotedInline(issue.notEstablished, 150)}`,
   ].join('\n')
 }
 
@@ -502,7 +510,8 @@ async function reportCauseCorrection(issue: FiledIssue, fix: IssueWorkerReply): 
   if (fix.cause_matched_report !== false) return
   await comment(
     issue.key,
-    `Reporter correction: the established cause differed from the report. ${fix.established_cause ?? 'See the outcome document for the measured cause.'}`,
+    'Reporter correction: the established cause differed from the report. See the outcome document for the measured cause.',
+    fix.established_cause ?? undefined,
   )
 }
 
@@ -832,10 +841,7 @@ export async function workIssue(key: string): Promise<void> {
       ),
     })
     const diagnosis = parseIssueReply<Diagnosis>(diagnosisRun.output, ISSUE_DIAGNOSIS_SCHEMA)
-    await comment(
-      issue.key,
-      `Issue diagnosis run ${diagnosisRun.record_id}: ${diagnosis.established_cause ?? diagnosis.outcome ?? diagnosis.status}. Evidence has been captured before release.`,
-    )
+    await commentDiagnosis(issue.key, diagnosisRun.record_id, diagnosis)
 
     if (issueRunAsked(diagnosisRun, diagnosis)) {
       await handbackAskingIssue(issue, diagnosis, diagnosisRun, 'diagnosis')
@@ -1009,7 +1015,7 @@ export async function workIssue(key: string): Promise<void> {
       : []
     rmSync(scratch, { recursive: true, force: true })
     if (failures.length)
-      await comment(issue.key, `Could not release issue resources:\n${failures.join('\n')}`)
+      await comment(issue.key, 'Could not release issue resources:', failures.join('\n'))
     console.error(`issue ${key} completed coordinator pass in ${Date.now() - started}ms`)
   }
 }

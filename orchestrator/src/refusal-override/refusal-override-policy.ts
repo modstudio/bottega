@@ -25,6 +25,8 @@ const NON_HOOK_PASSABLE_CODES = [
   'task.possible-duplicate',
   'task.title-shape',
   'task.description-shape',
+  'task.comment-shape',
+  'note.text-shape',
   'agent.capacity-loss',
   'doc.word-limit',
   'doc.form-missing',

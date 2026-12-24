@@ -233,7 +233,7 @@ list notes from the local record
 
 **Synopsis:** `bottega note new <text> [--project <name>] [--same-as <reference>] [--new] [--area <area>] [--anchor-json <json>] [--json]`
 
-file a new observation or another sighting
+file a new observation or another sighting; the text is a point on the first line, at most 200 characters, then optional evidence after one blank line, at most 1000 characters. Over-shape, secret-shaped or misspelled text is refused, and the refusal names the fix, as in bottega note new $'The gate times out\n\nSeen in run 12.'
 
 ### Options
 

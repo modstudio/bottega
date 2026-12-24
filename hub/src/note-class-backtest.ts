@@ -2,6 +2,7 @@
 /** Reads newest hand labels and replays candidate and incumbent note_class versions. */
 
 import type { Database } from 'bun:sqlite'
+import { notePoint } from '../../shared/note-point.ts'
 import { db } from './db.ts'
 import {
   fitAndGateNoteClass,
@@ -102,13 +103,13 @@ export async function noteClassBacktest(
         question: candidate,
         subjectKind: NOTE_CLASS_SUBJECT_KIND,
         subjectRef: note.record_id,
-        state: note.text,
+        state: notePoint(note.text),
       }),
       deps.ask({
         question: incumbent,
         subjectKind: NOTE_CLASS_SUBJECT_KIND,
         subjectRef: note.record_id,
-        state: note.text,
+        state: notePoint(note.text),
       }),
     ])
     resolvedRows.push({

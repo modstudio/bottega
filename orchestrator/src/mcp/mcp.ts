@@ -1013,7 +1013,7 @@ function registerNoteTool(server: McpServer): void {
     'note',
     {
       description:
-        'File one cwd-bound suggestion-box note. If duplicate candidates are returned, retry with same_as or new.',
+        'File one cwd-bound suggestion-box note: a one-sentence point on the first line, at most 200 characters, then optional evidence after one blank line, at most 1,000 characters. If duplicate candidates are returned, retry with same_as or new.',
       inputSchema: z.object({
         text: z.string().trim().min(1),
         project: z.string().trim().min(1).optional(),
@@ -1029,8 +1029,17 @@ function registerNoteTool(server: McpServer): void {
       }
       try {
         return text(await fileNote(input))
-      } catch {
-        return text('The note was not filed.', true)
+      } catch (error) {
+        // The note service's own refusal names the rule and the remedy.
+        const refused =
+          error instanceof Error &&
+          /refusing the note write|the note contains secret-shaped|Correct the text and resubmit/.test(
+            error.message,
+          )
+        return text(
+          refused ? `The note was not filed. ${error.message}` : 'The note was not filed.',
+          true,
+        )
       }
     },
   )

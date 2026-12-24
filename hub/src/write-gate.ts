@@ -1,0 +1,101 @@
+// concern: hub write gate
+/** The refusals a note, task comment or filed issue report earns where it is written: shape, secret-shaped text and prose. Each refusal is counted. Must not know a store or a surface. */
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { proseGate } from '../../shared/prose/prose-gate.ts'
+import { refusal, renderRefusal } from '../../shared/refusal.ts'
+import { secretShapedRule } from '../../shared/secret-shaped.ts'
+import {
+  NOTE_SHAPE,
+  noteShapeRule,
+  TASK_COMMENT_MAX,
+  taskCommentRule,
+} from '../../shared/write-shape.ts'
+import { refusalPass } from './refusal-pass-port.ts'
+import { writeGatePort } from './write-gate-port.ts'
+
+function refuse(code: string, message: string): never {
+  writeGatePort().recordRefusal(code)
+  throw new Error(message)
+}
+
+function assertNoSecret(surface: string, leading: string, text: string): void {
+  const rule = secretShapedRule(text)
+  if (rule === null) return
+  const remedy =
+    rule === 'hex-run'
+      ? 'a 32+ hex run looks like a credential; if it is a commit hash, abbreviate it to 12 characters'
+      : 'remove the credential and retry'
+  refuse(`${surface}.secret-text`, `${leading} contains secret-shaped text (${rule}); ${remedy}`)
+}
+
+/** A gate that itself fails never blocks the write. */
+async function assertProse(
+  surface: string,
+  field: string,
+  text: string,
+  prior: string | null,
+): Promise<void> {
+  let result: Awaited<ReturnType<typeof proseGate>>
+  try {
+    const { enabled, displayName } = writeGatePort().prose()
+    result = await proseGate([{ field, text, prior }], { enabled, displayName })
+  } catch (error) {
+    console.error(
+      `Spelling and grammar check did not run: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return
+  }
+  if (result.refusal) refuse(`${surface}.prose`, result.refusal)
+  for (const notice of result.notices) console.error(notice)
+}
+
+export async function assertNoteText(text: string): Promise<void> {
+  const rule = noteShapeRule(text)
+  if (rule && !refusalPass().pass('note.text-shape', { kind: 'note', id: text.slice(0, 80) }))
+    refuse(
+      'note.text-shape',
+      renderRefusal(
+        refusal('note.text-shape', `refusing the note write: ${rule}`, [
+          {
+            kind: 'edit',
+            text: `${PLATFORM_SLUG} note new "<text>", where the text is ${NOTE_SHAPE}`,
+          },
+          refusalPass().remedy('note.text-shape'),
+        ]),
+      ),
+    )
+  assertNoSecret('note', 'the note', text)
+  await assertProse('note', 'note', text, null)
+}
+
+/** `prior` is the text an edit replaces, so that only what the edit introduces is judged for prose. */
+export async function assertCommentText(
+  key: string,
+  body: string,
+  prior: string | null = null,
+): Promise<void> {
+  const rule = taskCommentRule(body)
+  if (rule && !refusalPass().pass('task.comment-shape', { kind: 'task', id: key }))
+    refuse(
+      'task.comment-shape',
+      renderRefusal(
+        refusal('task.comment-shape', `refusing the comment write: ${rule}`, [
+          {
+            kind: 'edit',
+            text: `${PLATFORM_SLUG} task comment ${key} "<one event with pointers, at most ${TASK_COMMENT_MAX} characters>"`,
+          },
+          refusalPass().remedy('task.comment-shape'),
+        ]),
+      ),
+    )
+  assertNoSecret('task.comment', 'the comment', body)
+  await assertProse('task.comment', 'comment', body, prior)
+}
+
+export async function assertFiledReportText(
+  body: string,
+  prior: string | null = null,
+): Promise<void> {
+  assertNoSecret('task.report', 'the filed issue report', body)
+  await assertProse('task.report', 'report', body, prior)
+}

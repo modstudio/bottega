@@ -1,6 +1,8 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { NoteAnchorWire } from '../../shared/note-anchor.ts'
+import { notePoint } from '../../shared/note-point.ts'
 import { conformingTaskDescription } from '../../shared/task-shape.ts'
+import { conformingTaskComment } from '../../shared/write-shape.ts'
 
 export type NotePromotionAnchor = Pick<
   NoteAnchorWire,
@@ -31,13 +33,16 @@ function sightingLines(anchors: readonly NotePromotionAnchor[]): string[] {
   )
 }
 
-/** The evidence comment a promotion adds to a task that already exists. */
+/** The evidence comment a promotion adds to a task that already exists, cut to the comment shape. */
 export function notePromotionBody(
+  label: string,
   text: string,
   sightings: number,
   anchors: readonly NotePromotionAnchor[],
 ): string {
-  return `${text}\n\nSIGHTINGS (${sightings})\n${sightingLines(anchors).join('\n')}`
+  const full = `Note ${label} keeps the full text.`
+  const lines = [`SIGHTINGS (${sightings})`, ...sightingLines(anchors)].join('\n')
+  return conformingTaskComment(`${full}\n${notePoint(text)}\n\n${lines}`)
 }
 
 /** The description of the task a promotion creates, cut to the task shape; the note keeps the full text. */

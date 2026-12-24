@@ -1,14 +1,39 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
+import { WRITE_REFUSAL_KEY_PREFIX } from '../../../shared/write-refusal-key.ts'
 import {
   insertContention,
   insertSlowStatementContention,
   loadContentionWaits,
+  summarizeContention,
 } from './contention.ts'
 import { db } from './db.ts'
 import { migratedTestDatabase } from './test-database.fixture.ts'
 
 describe('contention ledger', () => {
+  test('write refusals are counted by code, apart from store contention', () => {
+    const database = migratedTestDatabase()
+    try {
+      for (const code of ['note.prose', 'note.text-shape', 'note.text-shape'])
+        insertContention(database, {
+          resourceKind: 'store',
+          resourceKey: `${WRITE_REFUSAL_KEY_PREFIX}${code}`,
+          eventKind: 'refusal',
+        })
+      const summary = summarizeContention(database, '2000-01-01')
+      expect(summary.resources.find((row) => row.kind === 'store')?.count).toBe(0)
+      expect(summary.resources.find((row) => row.kind === 'write-gate-refusal')).toMatchObject({
+        count: 3,
+        topKeys: [
+          { key: 'note.text-shape', count: 2 },
+          { key: 'note.prose', count: 1 },
+        ],
+      })
+    } finally {
+      database.close()
+    }
+  })
+
   test('contention writes enqueue their record', () => {
     insertContention(db(), {
       resourceKind: 'cpu',

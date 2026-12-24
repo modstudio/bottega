@@ -10,11 +10,13 @@ import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
   conformingTaskDescription,
   conformingTaskTitle,
+  FILED_ISSUE_REPORT_TITLE,
   TASK_TITLE_MAX,
 } from '../../../shared/task-shape.ts'
 import { taskReader } from '../workflow/task-read-port.ts'
 
-export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
+export { FILED_ISSUE_REPORT_TITLE }
+
 const MARKER = 'The full report is the attached task document'
 const MARKER_LINE = `${MARKER} "${FILED_ISSUE_REPORT_TITLE}".`
 

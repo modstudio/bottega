@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import type { StoreLockRefusalEntry } from '../../../shared/store-lock-refusal-log.ts'
 import type { StoreWriteHoldEntry } from '../../../shared/store-write-hold-log.ts'
+import { WRITE_REFUSAL_KEY_PREFIX } from '../../../shared/write-refusal-key.ts'
 import type { RecordedHostLoad } from '../gate-load.ts'
 import {
   enqueueClosedSlowStatementContentions,
@@ -27,6 +28,7 @@ const RESOURCE_KINDS = [
 ] as const
 export const STORE_LOCK_REFUSAL_KIND = 'store-lock-refusal'
 export const STORE_WRITE_HOLD_KIND = 'store-write-hold'
+const WRITE_GATE_REFUSAL_KIND = 'write-gate-refusal'
 const EVENT_KINDS = ['wait', 'refusal', 'invalidation', 'retry', 'timeout'] as const
 
 type ResourceKind = (typeof RESOURCE_KINDS)[number]
@@ -46,7 +48,11 @@ export type ContentionWrite = {
 }
 
 type ContentionResourceSummary = {
-  kind: ResourceKind | typeof STORE_LOCK_REFUSAL_KIND | typeof STORE_WRITE_HOLD_KIND
+  kind:
+    | ResourceKind
+    | typeof STORE_LOCK_REFUSAL_KIND
+    | typeof STORE_WRITE_HOLD_KIND
+    | typeof WRITE_GATE_REFUSAL_KIND
   count: number
   totalDurationMs: number
   meanDurationMs: number
@@ -146,6 +152,29 @@ export function summarizeStoreWriteHolds(
   }
 }
 
+/** Write refusals are reported apart from store contention, with every code counted. */
+function writeGateSummary(
+  rows: readonly { resource_key: string; event_count: number }[],
+): ContentionResourceSummary[] {
+  if (!rows.length) return []
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const code = row.resource_key.slice(WRITE_REFUSAL_KEY_PREFIX.length)
+    counts.set(code, (counts.get(code) ?? 0) + row.event_count)
+  }
+  return [
+    {
+      kind: WRITE_GATE_REFUSAL_KIND,
+      count: rows.reduce((sum, row) => sum + row.event_count, 0),
+      totalDurationMs: 0,
+      meanDurationMs: 0,
+      topKeys: [...counts]
+        .map(([key, count]) => ({ key, count }))
+        .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
+    },
+  ]
+}
+
 export function contentionTableExists(d: Database): boolean {
   return !!d.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contention'").get()
 }
@@ -223,7 +252,9 @@ export function summarizeContention(d: Database, from: string): ContentionSummar
        GROUP BY session_id,resource_kind,resource_key,event_kind`,
     )
     .all(from, rolledThrough, rolledThrough) as SummaryRow[]
-  const rows = [...rolled, ...raw]
+  const all = [...rolled, ...raw]
+  const isWriteRefusal = (row: SummaryRow) => row.resource_key.startsWith(WRITE_REFUSAL_KEY_PREFIX)
+  const rows = all.filter((row) => !isWriteRefusal(row))
   const resources = RESOURCE_KINDS.map((kind): ContentionResourceSummary => {
     const matching = rows.filter((row) => row.resource_kind === kind)
     const count = matching.reduce((sum, row) => sum + row.event_count, 0)
@@ -255,7 +286,7 @@ export function summarizeContention(d: Database, from: string): ContentionSummar
       session(row.session_id).invalidationsCaused += row.event_count
   }
   return {
-    resources,
+    resources: [...resources, ...writeGateSummary(all.filter(isWriteRefusal))],
     sessions: [...sessions.values()].sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
   }
 }
