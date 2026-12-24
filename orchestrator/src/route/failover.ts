@@ -45,6 +45,7 @@ export type ResolvedTaskBranch = {
 
 export type DetachSpec = {
   binding?: { cursorRecordId: string; stepSlug: string }
+  specFromWorkflowStep?: boolean
   continuedWithFindings?: boolean
   agent?: string
   agentExplicit?: boolean
@@ -152,6 +153,7 @@ const detachRouting = (spec: DetachSpec) => ({
 function completeDetachSpec(spec: DetachSpec) {
   const complete: Required<Record<Exclude<keyof DetachSpec, 'transportPinSource'>, unknown>> = {
     binding: spec.binding,
+    specFromWorkflowStep: spec.specFromWorkflowStep,
     continuedWithFindings: spec.continuedWithFindings,
     agent: spec.agent,
     ...detachRouting(spec),
@@ -195,6 +197,7 @@ export function detachedRunOptions(
 ) {
   const {
     binding,
+    specFromWorkflowStep,
     continuedWithFindings,
     agent,
     mcp,
@@ -231,6 +234,7 @@ export function detachedRunOptions(
     prompt,
     reserveId,
     binding,
+    specFromWorkflowStep,
     continuedWithFindings,
     agent,
     ...detachRouting(consumed as DetachSpec),

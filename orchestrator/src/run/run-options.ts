@@ -14,6 +14,7 @@ import type { RunResumeOptions } from './run-resume-options.ts'
 
 export type RunOptions = {
   binding?: { cursorRecordId: string; stepSlug: string }
+  specFromWorkflowStep?: boolean
   job: string
   prompt: string
   agent?: string

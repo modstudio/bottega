@@ -281,7 +281,11 @@ async function cursorForDispatch(
   writesRepo: boolean,
 ) {
   const admission = await cursorWarningFor(flags, presentation, binding, project, writesRepo)
-  return { warning: admission.warning, binding: binding ?? admission.binding }
+  return {
+    warning: admission.warning,
+    binding: binding ?? admission.binding,
+    specFromWorkflowStep: binding !== undefined,
+  }
 }
 
 const cursorForJob = (
@@ -291,6 +295,15 @@ const cursorForJob = (
   project: string | null,
   requested: ReturnType<typeof job>,
 ) => cursorForDispatch(flags, presentation, binding, project, Boolean(requested.needs.writesRepo))
+
+const cursorRunOptions = <T extends object>(
+  cursor: Awaited<ReturnType<typeof cursorForJob>>,
+  options: T,
+) => ({
+  ...options,
+  binding: cursor.binding,
+  specFromWorkflowStep: cursor.specFromWorkflowStep,
+})
 
 type SpecWarningInput = {
   jobName: string
@@ -891,7 +904,7 @@ export async function dispatchCommand(
   const detachByDefault = !has('follow')
   if (has('detach') || detachByDefault) {
     const id = await detach(jobName, prompt, false, {
-      ...{ agent, agentExplicit, binding: cursor.binding },
+      ...cursorRunOptions(cursor, { agent, agentExplicit }),
       schema,
       label: flag('label'),
       lens,
@@ -954,7 +967,7 @@ export async function dispatchCommand(
    * genuinely stuck run still returns control rather than hanging for ever.
    */
   const id = await detach(jobName, prompt, true, {
-    ...{ agent, agentExplicit, schema, lens, binding: cursor.binding },
+    ...cursorRunOptions(cursor, { agent, agentExplicit, schema, lens }),
     reviewRole,
     label: flag('label'),
     mcp: resolved.mcp,

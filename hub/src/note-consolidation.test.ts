@@ -90,6 +90,25 @@ test('the prompt includes the first non-empty definition for every proposed name
   expect(prompt).toContain('- Other — def Other (1 notes)')
 })
 
+test('the prompt states the number of distinct new groups remaining', async () => {
+  let prompt = ''
+  await consolidateProposedClasses(
+    '/tmp/alpha',
+    [proposal('alpha#1', 'New class')],
+    seed,
+    async (_cwd, sent) => {
+      prompt = sent
+      return {
+        runId: 'r1',
+        reply: {
+          mappings: [{ name: 'New class', kind: 'none', value: '', definition: '' }],
+        },
+      }
+    },
+  )
+  expect(prompt).toContain('capped at 15, leaving room for 13 distinct new groups')
+})
+
 test('a name mapped to none leaves the ranking and stays in the record mapping', async () => {
   const result = await consolidateProposedClasses('/tmp/alpha', proposals300, seed, async () => ({
     runId: 'r1',
@@ -100,7 +119,34 @@ test('a name mapped to none leaves the ranking and stays in the record mapping',
   expect(result.mappings).toHaveLength(300)
 })
 
-test('a refused reply ranks seed proposals only and names the reason', async () => {
+test('a refused first reply retries once with the refusal reason and applies a valid second reply', async () => {
+  const prompts: string[] = []
+  const result = await consolidateProposedClasses(
+    '/tmp/alpha',
+    [proposal('alpha#1', 'New class')],
+    seed,
+    async (_cwd, prompt) => {
+      prompts.push(prompt)
+      return prompts.length === 1
+        ? { runId: 'r1', reply: { mappings: [] } }
+        : {
+            runId: 'r2',
+            reply: {
+              mappings: [
+                { name: 'New class', kind: 'group', value: 'Shared', definition: 'shared fix' },
+              ],
+            },
+          }
+    },
+  )
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts[1]).toContain('the reply leaves 1 proposed names unmapped')
+  expect(result.stopped).toBeNull()
+  expect(result.mappings[0]?.value).toBe('Shared')
+})
+
+test('two refused replies stop after exactly two dispatches with the second reason', async () => {
   const overCap = {
     mappings: names300.map((name, index) => ({
       name,
@@ -109,26 +155,36 @@ test('a refused reply ranks seed proposals only and names the reason', async () 
       definition: 'd',
     })),
   }
+  let calls = 0
   const result = await consolidateProposedClasses(
     '/tmp/alpha',
     [seeded('alpha#s'), ...proposals300],
     seed,
-    async () => ({ runId: 'r1', reply: overCap }),
+    async () => {
+      calls++
+      return calls === 1
+        ? { runId: 'r1', reply: { mappings: [] } }
+        : { runId: 'r2', reply: overCap }
+    },
   )
+  expect(calls).toBe(2)
   expect(result.stopped).toContain('over the cap of 15')
   expect(result.mappings).toEqual([])
   expect(result.proposals.map(({ label }) => label)).toEqual(['alpha#s'])
 })
 
 test('a failed call ranks seed proposals only', async () => {
+  let calls = 0
   const result = await consolidateProposedClasses(
     '/tmp/alpha',
     [seeded('alpha#s'), proposal('alpha#1', 'x')],
     seed,
     async () => {
+      calls++
       throw new Error('r9: run failed')
     },
   )
+  expect(calls).toBe(1)
   expect(result.stopped).toBe('r9: run failed')
   expect(result.proposals.map(({ label }) => label)).toEqual(['alpha#s'])
 })

@@ -183,9 +183,9 @@ test('an unbound keyed harness dispatch refuses before detach', async () => {
   expect(detached).toBe(false)
 })
 
-describe('an unkeyed dispatch refuses writing work and binds non-writing work to its keyless cursor', () => {
+describe('an unkeyed dispatch carries cursor binding separately from spec provenance', () => {
   const harness = harnessSessionHooks('keyless-cursor-session')
-  test('an unkeyed dispatch refuses writing work and binds non-writing work to its keyless cursor', async () => {
+  test('an unkeyed dispatch carries cursor binding separately from spec provenance', async () => {
     const project = `keyless-cursor-admission-${newRecordId()}`
     const projectId = newRecordId()
     const harnessSession = harness.session
@@ -203,7 +203,11 @@ describe('an unkeyed dispatch refuses writing work and binds non-writing work to
       )
       .run(cursorRecordId, project, projectId, harnessSession, newRecordId(), newRecordId())
     db().exec('PRAGMA foreign_keys=ON')
-    const detached: Array<{ jobName: string; binding: unknown }> = []
+    const detached: Array<{
+      jobName: string
+      binding: unknown
+      specFromWorkflowStep: boolean | undefined
+    }> = []
     const flags = {
       has: (name: string) => name === 'porcelain',
       flag: (name: string) => (name === 'repo' ? project : undefined),
@@ -253,9 +257,13 @@ describe('an unkeyed dispatch refuses writing work and binds non-writing work to
         jobName: string,
         _prompt: string,
         _wait: boolean,
-        spec: { binding?: unknown },
+        spec: { binding?: unknown; specFromWorkflowStep?: boolean },
       ) => {
-        detached.push({ jobName, binding: spec.binding })
+        detached.push({
+          jobName,
+          binding: spec.binding,
+          specFromWorkflowStep: spec.specFromWorkflowStep,
+        })
         return newRecordId()
       },
       follow: async () => {},
@@ -273,8 +281,17 @@ describe('an unkeyed dispatch refuses writing work and binds non-writing work to
       {
         jobName: 'understand',
         binding: { cursorRecordId, stepSlug: 'explore' },
+        specFromWorkflowStep: false,
       },
     ])
+
+    const callerBinding = { cursorRecordId: newRecordId(), stepSlug: 'compose-spec' }
+    await dispatchCommand(['do', 'understand'], flags, presentation as never, callerBinding)
+    expect(detached.at(-1)).toEqual({
+      jobName: 'understand',
+      binding: callerBinding,
+      specFromWorkflowStep: true,
+    })
   })
 })
 

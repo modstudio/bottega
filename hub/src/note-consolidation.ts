@@ -133,12 +133,13 @@ function consolidationPrompt(
   const names = [...counts].map(
     ([name, { count, definition }]) => `- ${name} — ${definition} (${count} notes)`,
   )
-  return `Group the proposed defect class names below by shared repair strategy: names whose notes are fixed by the same root change belong together. Prefer a seed class over a new group when it fits. Map every proposed name exactly once: kind seed with value the seed code, kind group with value a new group name and definition one line (reuse the same group name and definition for every member), or kind none for a name that is not a defect class. Seed classes plus distinct new groups must not exceed ${cap}. Return only the schema-bound reply.\n\nSeed classes:\n${vocabulary.join('\n')}\n\nProposed names:\n${names.join('\n')}`
+  const room = cap - seed.length
+  return `Group the proposed defect class names below by shared repair strategy: names whose notes are fixed by the same root change belong together. Prefer a seed class over a new group when it fits. Map every proposed name exactly once: kind seed with value the seed code, kind group with value a new group name and definition one line (reuse the same group name and definition for every member), or kind none for a name that is not a defect class. Seed classes plus distinct new groups are capped at ${cap}, leaving room for ${room} distinct new groups. Return only the schema-bound reply.\n\nSeed classes:\n${vocabulary.join('\n')}\n\nProposed names:\n${names.join('\n')}`
 }
 
 type Dispatch = (cwd: string, prompt: string) => Promise<CuratorRunReply>
 
-/** One agent call that maps every proposed class name; a failed or refused call keeps no mapping. */
+/** Maps every proposed class name, retrying one refused reply; failure keeps no mapping. */
 export async function consolidateProposedClasses(
   cwd: string,
   proposals: readonly NoteProposal[],
@@ -156,9 +157,22 @@ export async function consolidateProposedClasses(
       proposals: seedOnly,
     }
   try {
-    const { reply } = await dispatch(cwd, consolidationPrompt(counts, seed, cap))
-    const verdict = validateConsolidation({ names: [...counts.keys()], seed, cap, reply })
-    if (!verdict.ok) return { stopped: verdict.reason, mappings: [], proposals: seedOnly }
+    const prompt = consolidationPrompt(counts, seed, cap)
+    const { reply } = await dispatch(cwd, prompt)
+    let verdict = validateConsolidation({ names: [...counts.keys()], seed, cap, reply })
+    if (!verdict.ok) {
+      const retried = await dispatch(
+        cwd,
+        `${prompt}\n\nCorrection: the previous reply was refused because ${verdict.reason}. Return a corrected schema-bound reply.`,
+      )
+      verdict = validateConsolidation({
+        names: [...counts.keys()],
+        seed,
+        cap,
+        reply: retried.reply,
+      })
+      if (!verdict.ok) return { stopped: verdict.reason, mappings: [], proposals: seedOnly }
+    }
     return {
       stopped: null,
       mappings: verdict.mappings,

@@ -176,13 +176,14 @@ esac
                 return_value=str(hooks / "orch-heartbeat.sh"),
             ):
                 printed = hook_paths.heartbeat_arm_command(
-                    "fixture-session 0.01 1",
+                    "fixture-session",
                     checkout=False,
                     executable=str(binary),
                 )
             self.assertIsNotNone(printed)
             words = shlex.split(printed)
             name, value = words.pop(0).split("=", 1)
+            words.extend(["0.01", "3"])
             armed = self.run_shell(
                 "the printed installed-runtime heartbeat arm command",
                 words,
@@ -791,7 +792,7 @@ esac
                 check=True,
             )
             self.assertEqual(keepalive.stdout.count("WAITING"), 2)
-    def test_empty_live_listing_reaches_clear_without_degrading(self):
+    def run_clear_sequence_fixture(self, max_ticks, waiting_tick=0, unknown_tick=0):
         with tempfile.TemporaryDirectory() as root:
             checkout = Path(root)
             hooks = checkout / "orchestrator" / "hooks"
@@ -804,8 +805,20 @@ esac
                 """#!/bin/sh
 case "$*" in
   "board presence") exit 0 ;;
-  "question inbox --all --active --json") printf '[]\\n' ;;
-  "run list --live --json") exit 0 ;;
+  "question inbox --all --active --json")
+    tick=$(cat "$FAKE_TICK_COUNT" 2>/dev/null || printf '0')
+    if [ "$((tick + 1))" -eq "$FAKE_WAITING_TICK" ]; then
+      printf '[{"question_id":1,"group":"user"}]\\n'
+    else
+      printf '[]\\n'
+    fi ;;
+  "run list --live --json")
+    tick=$(cat "$FAKE_TICK_COUNT" 2>/dev/null || printf '0')
+    tick=$((tick + 1))
+    printf '%s\\n' "$tick" >"$FAKE_TICK_COUNT"
+    if [ "$tick" -eq "$FAKE_UNKNOWN_TICK" ]; then
+      exit 1
+    fi ;;
   "machine monitor --notices --json"|"machine monitor --notices --json --skip-board-refresh") printf '[]\\n' ;;
   *) exit 0 ;;
 esac
@@ -813,23 +826,53 @@ esac
                 encoding="utf-8",
             )
             fake.chmod(0o755)
+            tick_count = checkout / "tick-count"
 
-            completed = self.run_shell(
-                "the single tick run",
-                ["bash", str(hooks / "orch-heartbeat.sh"), "fixture-session", "0.01", "1"],
+            completed = self.run_shell_four_ticks(
+                "the consecutive clear tick run",
+                [
+                    "bash",
+                    str(hooks / "orch-heartbeat.sh"),
+                    "fixture-session",
+                    "0.01",
+                    str(max_ticks),
+                ],
                 cwd=checkout,
                 env={
                     **os.environ,
                     "BOTTEGA_MAIN_CHECKOUT": str(checkout),
                     "BOTTEGA_ORCHESTRATOR_DB": str(checkout / "absent.db"),
+                    "FAKE_TICK_COUNT": str(tick_count),
+                    "FAKE_WAITING_TICK": str(waiting_tick),
+                    "FAKE_UNKNOWN_TICK": str(unknown_tick),
                 },
                 capture_output=True,
                 text=True,
                 check=True,
             )
+            return completed, int(tick_count.read_text(encoding="utf-8"))
 
-            self.assertNotIn("DEGRADED", completed.stdout)
-            self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+    def test_nonempty_tick_resets_clear_streak(self):
+        completed, ticks = self.run_clear_sequence_fixture(5, waiting_tick=2)
+
+        self.assertEqual(ticks, 5)
+        self.assertEqual(completed.stdout.count("WAITING"), 1)
+        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+
+    def test_unknown_tick_resets_clear_streak(self):
+        completed, ticks = self.run_clear_sequence_fixture(5, unknown_tick=2)
+
+        self.assertEqual(ticks, 5)
+        self.assertIn("DEGRADED", completed.stdout)
+        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+
+    def test_empty_live_listing_reaches_clear_after_three_ticks_without_degrading(self):
+        completed, ticks = self.run_clear_sequence_fixture(3)
+
+        self.assertEqual(ticks, 3)
+        self.assertNotIn("DEGRADED", completed.stdout)
+        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+
     def test_heartbeat_restarts_after_runtime_update_without_reannouncing_state(self):
         for relative_target in (
             Path("orchestrator/hooks/heartbeat-decision.py"),

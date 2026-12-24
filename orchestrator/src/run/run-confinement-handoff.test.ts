@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -219,7 +219,7 @@ beforeAll(async () => {
   runUnderTest = await loadRunUnderTest()
 })
 
-afterEach(() => {
+afterAll(() => {
   mock.restore()
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
@@ -249,4 +249,50 @@ test('run carries its before-snapshots into terminal confinement classification'
     classification: 'non_overlapping',
     checkout: realpathSync(caller),
   })
+})
+
+test('run refuses a missing workflow attachment but warns and launches for a plain prompt', async () => {
+  writeFileSync(join(caller, 'tracked.txt'), 'before\n')
+  const project = 'run-attachment-handoff-fixture'
+  upsertProject({
+    recordId: newRecordId(),
+    name: project,
+    path: caller,
+    settings: { trunk: 'main' },
+  })
+  const token = `attached-text:${newRecordId()}`
+  const writtenPrompt = `The quoted note is "${token}".`
+  const baseOptions = {
+    job: 'understand',
+    prompt: writtenPrompt,
+    agent: 'codex',
+    agentExplicit: true,
+    cwd: caller,
+    launchCwd: caller,
+    repo: project,
+    noFailover: true,
+  }
+  let launchedPrompt = null as string | null
+  const confinementFixture = runLiveFixture!
+  runLiveFixture = async (input) => {
+    launchedPrompt = input.prompt
+    return confinementFixture(input)
+  }
+  const warnings: string[] = []
+  const warningSpy = spyOn(console, 'error').mockImplementation((message) => {
+    warnings.push(String(message))
+  })
+
+  await expect(runUnderTest({ ...baseOptions, specFromWorkflowStep: true })).rejects.toThrow(
+    `${token} (from spec)`,
+  )
+  expect(launchedPrompt).toBeNull()
+
+  await expect(runUnderTest(baseOptions)).rejects.toMatchObject({
+    message: 'fixture terminal outcome',
+  })
+  warningSpy.mockRestore()
+
+  expect(launchedPrompt).toContain(writtenPrompt)
+  expect(warnings.some((warning) => warning.includes(`${token} (from spec)`))).toBe(true)
 })

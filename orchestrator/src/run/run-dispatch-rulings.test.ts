@@ -36,6 +36,7 @@ test('retry-root carries rulings and claim links from the retained parent task',
     repoJob: true,
     callerCwd: '/work/retry-rulings',
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'retry spec',
   })
 
@@ -69,6 +70,7 @@ test('a retained non-first turn keeps parent links without carrying rulings', as
     repoJob: true,
     callerCwd: '/work/retained-rulings',
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'retained spec',
   })
 
@@ -104,6 +106,7 @@ test('task text is carried only on the first turn of a keyed writing job', async
     repoJob: true,
     callerCwd: `/work/${projectName}`,
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'task text spec',
   }
 
@@ -141,6 +144,7 @@ test('resolves an attachment token carried only by task text', async () => {
       callerCwd: '/work/task-text-attachment',
       probe: false,
       writesJob: true,
+      specFromWorkflowStep: false,
       spec: 'spec without an attachment token',
     },
     {
@@ -165,9 +169,39 @@ test('resolves an attachment token carried only by task text', async () => {
   expect(prepared.carriedAttachments).toContain('Design body from the task text attachment.')
 })
 
-test('a dead attachment token carried only by the spec refuses dispatch', async () => {
+test('an unbound spec with a dead attachment token warns and preserves the written prompt', async () => {
   const token = `attached-text:${newRecordId()}`
-  const projectRecordId = addProject('spec-attachment-refusal', '/work/spec-attachment-refusal')
+  const projectRecordId = addProject('spec-attachment-warning', '/work/spec-attachment-warning')
+  const warnings: string[] = []
+
+  const prepared = await prepareRunDispatchRulings(
+    {
+      firstTurn: true,
+      workspaceSource: 'new',
+      parentRunRecordId: null,
+      projectName: 'spec-attachment-warning',
+      projectRecordId,
+      key: 'DEV-2476',
+      repoJob: true,
+      callerCwd: '/work/spec-attachment-warning',
+      probe: false,
+      specFromWorkflowStep: false,
+      spec: `Read ${token}`,
+    },
+    {
+      attachmentReader: missingAttachmentReader(token),
+      warningWriter: (warning) => warnings.push(warning),
+    },
+  )
+
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain(`${token} (from spec)`)
+  expect(prepared.carriedAttachments).toContain(`${token} — unresolved (from spec)`)
+})
+
+test('a workflow-bound spec with a dead attachment token still refuses', async () => {
+  const token = `attached-text:${newRecordId()}`
+  const projectRecordId = addProject('bound-spec-refusal', '/work/bound-spec-refusal')
 
   await expect(
     prepareRunDispatchRulings(
@@ -175,12 +209,13 @@ test('a dead attachment token carried only by the spec refuses dispatch', async 
         firstTurn: true,
         workspaceSource: 'new',
         parentRunRecordId: null,
-        projectName: 'spec-attachment-refusal',
+        projectName: 'bound-spec-refusal',
         projectRecordId,
         key: 'DEV-2476',
         repoJob: true,
-        callerCwd: '/work/spec-attachment-refusal',
+        callerCwd: '/work/bound-spec-refusal',
         probe: false,
+        specFromWorkflowStep: true,
         spec: `Read ${token}`,
       },
       { attachmentReader: missingAttachmentReader(token) },
@@ -220,6 +255,7 @@ test('a dead attachment token carried only by a ruling refuses dispatch', async 
         repoJob: true,
         callerCwd: '/work/ruling-refusal',
         probe: false,
+        specFromWorkflowStep: false,
         spec: 'spec without an attachment token',
       },
       { attachmentReader: missingAttachmentReader(token) },
@@ -244,6 +280,7 @@ test('writes a task-text attachment warning while resolving before a run is clai
       callerCwd: '/work/task-text-warning',
       probe: false,
       writesJob: true,
+      specFromWorkflowStep: false,
       spec: 'spec without an attachment token',
     },
     {
