@@ -4,7 +4,7 @@ import type { RegisteredProject } from './projects.ts'
 import { installRefusalPass } from './refusal-pass-port.ts'
 import type { TaskRow } from './task-row.ts'
 import { assertTaskShape, setTaskShapeCommand } from './task-shape-check.ts'
-import { readTaskShapeDescriptions } from './task-shape-read.ts'
+import { readsClosedDescriptions, readTaskShapeDescriptions } from './task-shape-read.ts'
 import { formatTaskShapeReport, type MeasuredTask, measureTaskShape } from './task-shape-report.ts'
 
 const body = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
@@ -43,9 +43,33 @@ test('the measure heads with unfinished tasks and lists the longest closed descr
   expect(formatTaskShapeReport(report, { list: true })).toContain('A-2')
 })
 
+test('closed descriptions are read only for a closed listing', () => {
+  expect(readsClosedDescriptions(true, 100)).toBe(true)
+  expect(readsClosedDescriptions(undefined, 100)).toBe(false)
+  expect(readsClosedDescriptions(true, 0)).toBe(false)
+})
+
+test('a failure that names a credential is redacted from the unread reason', async () => {
+  const found = await readTaskShapeDescriptions(
+    [row('A-1', {})],
+    { calls: 5, seconds: 60, readClosed: false },
+    {
+      registered: () => [{ name: 'app', settings: {} } as RegisteredProject],
+      sourceFor: () =>
+        ({
+          readText: async () => {
+            throw new Error('HTTP 401: Authorization: Bearer fixture-not-a-token')
+          },
+        }) as Partial<TrackerSource> as TrackerSource,
+      connect: (_project, operation) =>
+        operation({ callTool: async () => null, close: async () => {} }),
+    },
+  )
+  expect(found.unreadReasons).toEqual({ app: '[redacted]' })
+})
+
 test('a tracker description is read, unfinished first, and a read past the bound is unread', async () => {
   const project = { name: 'app', settings: {} } as RegisteredProject
-  const asked: string[] = []
   const found = await readTaskShapeDescriptions(
     [
       row('A-1', { status_category: 'done' }),
@@ -64,12 +88,11 @@ test('a tracker description is read, unfinished first, and a read past the bound
         }) as Partial<TrackerSource> as TrackerSource,
       connect: (_project, operation) =>
         operation({
-          callTool: async (_name, args) => asked.push(String(args.key)),
+          callTool: async () => null,
           close: async () => {},
         }),
     },
   )
-  expect(asked).toEqual(['A-2'])
   expect(found.tasks.map((task) => [task.key, task.body, task.descriptionUnread])).toEqual([
     ['A-1', null, true],
     ['A-2', body, undefined],

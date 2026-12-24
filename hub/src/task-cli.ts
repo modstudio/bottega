@@ -41,6 +41,7 @@ import { importTasks } from './task-import.ts'
 import { machineAttribution } from './task-machine-attribution.ts'
 import { printShownTask, printShownTaskDocument, printTaskRow } from './task-print.ts'
 import {
+  readsClosedDescriptions,
   readTaskShapeDescriptions,
   TASK_SHAPE_READ_CALLS,
   TASK_SHAPE_READ_SECONDS,
@@ -333,16 +334,16 @@ function registerTaskShapeCommand(task: Command): void {
     .action(async (_options, command) => {
       open()
       const options = taskOptions(command)
-      const bound = (name: string): number => {
-        const value = Number(command.opts()[name])
+      const bound = (flag: string, text: unknown): number => {
+        const value = Number(text)
         if (Number.isInteger(value) && value >= 0) return value
-        throw new Error(`${name} must be a whole number, not '${command.opts()[name]}'`)
+        throw new Error(`${flag} must be a whole number, not '${text}'`)
       }
-      const closed = bound('closed')
+      const closed = bound('--closed', command.opts().closed)
       const read = await readTaskShapeDescriptions(await listTasks({ project: options.project }), {
-        calls: bound('readCalls'),
-        seconds: bound('readSeconds'),
-        readClosed: command.opts().list === true && closed > 0,
+        calls: bound('--read-calls', command.opts().readCalls),
+        seconds: bound('--read-seconds', command.opts().readSeconds),
+        readClosed: readsClosedDescriptions(command.opts().list, closed),
       })
       const report = measureTaskShape(read.tasks, closed)
       if (!options.json) {

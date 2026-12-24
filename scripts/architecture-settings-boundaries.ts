@@ -406,6 +406,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'node:path',
       'orchestrator/src/board/board-delivery.ts',
       'orchestrator/src/session/context-review-decision.ts',
+      'orchestrator/src/task-shape-judge.ts',
       `${source}settings.ts`,
     ],
     typeOnlyAllowed: [],

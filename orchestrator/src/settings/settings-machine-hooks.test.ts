@@ -228,7 +228,7 @@ test('test substance guard covers every editor tool from the rendered install', 
   ])
 })
 
-test('the task shape guard covers the task write tools of the other apps only', () => {
+test('the task shape guard covers the task write tools on any MCP server', () => {
   const hooks = render({}).settings.hooks as Record<
     string,
     Array<{ matcher?: string; hooks: Array<{ command: string }> }>
@@ -242,6 +242,7 @@ test('the task shape guard covers the task write tools of the other apps only', 
     'mcp__stopal__task_update',
     'mcp__alephbeis__create-task-tool',
     'mcp__starship-dev__update-task-tool',
+    'mcp__another-server__task_create',
   ])
     expect(matcher.test(tool)).toBe(true)
   for (const tool of ['mcp__adanim__task_list', 'mcp__starship__create-task-comment-tool', 'Write'])

@@ -39,6 +39,11 @@ test('an update is judged only on the fields it sends', () => {
 })
 
 test('what cannot be judged is allowed and says so', () => {
+  for (const description of [5, false, { type: 'doc' }])
+    expect(judge('mcp__adanim__task_update', { id: 'a', description })).toMatchObject({
+      status: 'unchecked',
+      counted: [],
+    })
   const patch = judge('mcp__alephbeis__update-task-tool', { id: 'a', find: 'x', replace: 'y' })
   expect(patch).toMatchObject({ status: 'unchecked', findings: [] })
   expect(patch.reason).toContain('find/replace patch')

@@ -856,6 +856,7 @@ export const hubModuleSpecs = [
       '../../shared/task-shape.ts',
       '../../shared/tracker-status-category.ts',
       '../../shared/trackers.ts',
+      './mcp.ts',
       './projects.ts',
       './task-row.ts',
       './task-shape-report.ts',

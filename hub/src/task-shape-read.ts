@@ -3,6 +3,7 @@
 import { isProseMirrorDocument } from '../../shared/task-shape.ts'
 import { isFinishedTaskStatus } from '../../shared/tracker-status-category.ts'
 import { type TrackerSource, trackerSourceFor } from '../../shared/trackers.ts'
+import { failureDetail } from './mcp.ts'
 import { projects, type RegisteredProject } from './projects.ts'
 import type { TaskRow } from './task-row.ts'
 import type { MeasuredTask } from './task-shape-report.ts'
@@ -31,8 +32,11 @@ type Read = {
   reasons: Record<string, string>
 }
 
-const reasonOf = (cause: unknown): string =>
-  (cause instanceof Error ? cause.message : String(cause)).split('\n', 1)[0]!.slice(0, 200)
+const messageOf = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause)
+
+/** A reason is printed, so a failure naming a credential is redacted. */
+const reasonOf = (cause: unknown): string => failureDetail(cause, '').slice(0, 200)
 
 const exhausted = (bound: ReadBound): boolean => bound.calls <= 0 || Date.now() >= bound.deadline
 
@@ -63,7 +67,7 @@ async function boundedCall(
     try {
       return await beforeDeadline(call(), bound.deadline)
     } catch (cause) {
-      if (!RATE_LIMITED.test(reasonOf(cause)) || Date.now() + wait >= bound.deadline) throw cause
+      if (!RATE_LIMITED.test(messageOf(cause)) || Date.now() + wait >= bound.deadline) throw cause
       await Bun.sleep(wait)
     }
   }
@@ -132,6 +136,10 @@ async function readPass(
     }),
   )
 }
+
+/** Closed descriptions are read only when a closed listing is asked for. */
+export const readsClosedDescriptions = (list: boolean | undefined, closed: number): boolean =>
+  list === true && closed > 0
 
 /**
  * Unfinished tasks are read first, so a bound that is reached leaves closed tasks unread. Closed

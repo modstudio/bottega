@@ -1,5 +1,5 @@
 // concern: task shape
-/** The one policy for a task's title and description: what breaks the shape, and how generated text is made to conform. Pure; knows no store, verb or override. */
+/** The one policy for a task's title and description: what breaks the shape, which breaks an override pass leaves standing, how each is refused, and how generated text is made to conform. Pure; knows no store or verb, and reaches the override only through the port a caller passes. */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { clipText } from './clip-text.ts'
 import { refusal, renderRefusal } from './refusal.ts'
@@ -100,6 +100,22 @@ export function taskShapeViolations(write: {
     ...(title ? [{ code: 'task.title-shape' as const, rule: title }] : []),
     ...(body ? [{ code: 'task.description-shape' as const, rule: body }] : []),
   ]
+}
+
+type TaskShapeSubject = { kind: string; id: string }
+
+/**
+ * Each broken rule no override passes, with the subject a pass is recorded for. Lazy, so a caller
+ * that refuses at the first one spends no pass on the rest.
+ */
+export function* refusedTaskShape(
+  write: { title?: string; body?: string | null },
+  pass: (code: TaskShapeCode, subject: TaskShapeSubject) => boolean,
+): Generator<{ violation: TaskShapeViolation; subject: TaskShapeSubject }> {
+  for (const violation of taskShapeViolations(write)) {
+    const subject = { kind: 'title', id: write.title ?? violation.rule }
+    if (!pass(violation.code, subject)) yield { violation, subject }
+  }
 }
 
 /** A pass port's remedy is always an edit; restating it inline lets the remedy checks read it. */

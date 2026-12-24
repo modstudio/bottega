@@ -16,6 +16,7 @@ import {
   CONTEXT_REVIEW_HOOK_TIMEOUT_SECONDS,
   CONTEXT_REVIEW_MIN_MS,
 } from '../session/context-review-decision.ts'
+import { TASK_WRITE_MATCHER } from '../task-shape-judge.ts'
 import {
   isPlainObject,
   type OwnedSettings,
@@ -82,10 +83,6 @@ export type MachineProductHooksResult = {
   superseded: SupersededProfileHook[]
 }
 
-/** The task create and update tools of the other apps' MCP servers, their development servers included. */
-const TASK_WRITE_TOOLS =
-  '^mcp__((adanim|stopal)(-dev)?__task_(create|update)|(alephbeis|starship)(-dev)?__(create|update)-task-tool)$'
-
 export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
   {
     event: 'PreToolUse',
@@ -119,7 +116,7 @@ export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
   },
   {
     event: 'PreToolUse',
-    matcher: TASK_WRITE_TOOLS,
+    matcher: TASK_WRITE_MATCHER,
     script: 'task-shape-guard.py',
   },
   {

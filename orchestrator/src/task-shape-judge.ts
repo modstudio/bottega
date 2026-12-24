@@ -3,19 +3,22 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   isProseMirrorDocument,
+  refusedTaskShape,
   TASK_TITLE_MAX,
   type TaskShapeViolation,
   taskShapeRefusal,
-  taskShapeViolations,
 } from '../../shared/task-shape.ts'
 
-/** The argument names each family of task tools writes a title and description under. */
+/** The task tools judged, on any MCP server, and the argument each writes its title under. */
 const TASK_TOOLS: Readonly<Record<string, { title: string; create: boolean }>> = {
   task_create: { title: 'title', create: true },
   task_update: { title: 'title', create: false },
   'create-task-tool': { title: 'summary', create: true },
   'update-task-tool': { title: 'summary', create: false },
 }
+
+/** The hook matcher for those tools, so the table above is the only list of them. */
+export const TASK_WRITE_MATCHER = `^mcp__.+__(${Object.keys(TASK_TOOLS).join('|')})$`
 
 type TaskWrite = {
   write: { title?: string; body?: string | null }
@@ -38,7 +41,7 @@ function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite 
   if (typeof description === 'string') {
     if (isProseMirrorDocument(description)) unjudged.push('description (a ProseMirror document)')
     else write.body = description
-  } else if (description && typeof description === 'object') {
+  } else if (description !== undefined && description !== null) {
     unjudged.push('description (not markdown text)')
   } else if (tool.create || description === null) write.body = null
 
@@ -77,15 +80,12 @@ export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): Ta
   if (!parsed)
     return { status: 'unchecked', findings: [], reason: 'not a task create or update call' }
 
-  const findings = taskShapeViolations(parsed.write).flatMap((violation) => {
-    const subject = { kind: 'title', id: parsed.write.title ?? violation.rule }
-    if (ports.pass(violation.code, subject)) return []
+  const refused = refusedTaskShape(parsed.write, (code, subject) => ports.pass(code, subject))
+  const findings = Array.from(refused, ({ violation, subject }) => {
     ports.count(violation.code)
-    return [
-      taskShapeRefusal(violation, fix(violation, parsed.titleField), {
-        remedy: (code) => ports.remedy(code, subject),
-      }),
-    ]
+    return taskShapeRefusal(violation, fix(violation, parsed.titleField), {
+      remedy: (code) => ports.remedy(code, subject),
+    })
   })
   if (findings.length) return { status: 'refused', findings }
   if (parsed.unjudged.length)

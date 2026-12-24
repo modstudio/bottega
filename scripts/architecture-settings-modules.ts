@@ -548,6 +548,7 @@ export const settingsModules: SettingsModule[] = [
     'node:path',
     '../board/board-delivery.ts',
     '../session/context-review-decision.ts',
+    '../task-shape-judge.ts',
     './settings.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-runtime.ts', [

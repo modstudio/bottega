@@ -2,10 +2,10 @@
 /** The refusal a task write earns when a title or description it touches breaks the shape. Knows the shape policy and the override pass; must not know a store or a surface. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
+  refusedTaskShape,
   TASK_TITLE_MAX,
   type TaskShapeViolation,
   taskShapeRefusal,
-  taskShapeViolations,
 } from '../../shared/task-shape.ts'
 import { refusalPass } from './refusal-pass-port.ts'
 
@@ -32,9 +32,7 @@ export function assertTaskShape(
   write: { title?: string; body?: string | null },
   command: TaskShapeCommand,
 ): void {
-  for (const violation of taskShapeViolations(write)) {
-    const subject = { kind: 'title', id: write.title ?? violation.rule }
-    if (refusalPass().pass(violation.code, subject)) continue
+  const refused = refusedTaskShape(write, (code, subject) => refusalPass().pass(code, subject))
+  for (const { violation } of refused)
     throw new Error(taskShapeRefusal(violation, command(violation), refusalPass()))
-  }
 }
