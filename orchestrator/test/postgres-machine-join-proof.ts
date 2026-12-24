@@ -568,8 +568,10 @@ export function registerMachineJoinProof(input: ProofInput): void {
       const joinerClient: ConfigClient = {
         ...realJoinerClient,
         readMachineJoinMessages: async (...args) => {
+          // Only a read sent after the approval ended can prove that `done` never arrived.
+          const rejectedBeforeRead = approvalRejected
           const mailbox = await realJoinerClient.readMachineJoinMessages(...args)
-          if (approvalRejected && !mailbox.messages.some((message) => message.phase === 'done'))
+          if (rejectedBeforeRead && !mailbox.messages.some((message) => message.phase === 'done'))
             expireJoin = true
           return mailbox
         },
