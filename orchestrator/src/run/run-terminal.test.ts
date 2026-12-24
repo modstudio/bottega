@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
@@ -15,7 +16,11 @@ import { identity } from '../record/record-api-identity.fixture.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
 import { answerResumeUnavailable } from './run-answer-resume.ts'
-import { runArtifactsComplete, runScratchDir } from './run-artifacts.ts'
+import {
+  runArtifactsComplete,
+  runScratchDir,
+  writeRunArtifactsPublishing,
+} from './run-artifacts.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import {
   artifactPersistenceOutcome,
@@ -81,6 +86,22 @@ test('recorded completion marks failed artifact publication complete', () => {
     expect(runArtifactsComplete(runId)).toBe(true)
   } finally {
     rmSync(scratch, { force: true })
+  }
+})
+
+test('publication marker write failure is diagnostic and does not throw', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bottega-marker-failure-'))
+  const blockedRunsDirectory = join(root, 'runs-file')
+  writeFileSync(blockedRunsDirectory, '')
+  const diagnostic = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(() => writeRunArtifactsPublishing('blocked-run', blockedRunsDirectory)).not.toThrow()
+    expect(diagnostic).toHaveBeenCalledWith(
+      expect.stringContaining('run blocked-run could not write artifacts-publishing'),
+    )
+  } finally {
+    diagnostic.mockRestore()
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

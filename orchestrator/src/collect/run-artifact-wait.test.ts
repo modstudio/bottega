@@ -6,14 +6,26 @@ import {
 
 describe('run artifact publication wait', () => {
   const nowMs = 100_000
-  const recentFinish = nowMs - RUN_ARTIFACT_PUBLICATION_GRACE_MS + 1
+  const recentPublication = nowMs - RUN_ARTIFACT_PUBLICATION_GRACE_MS + 1
 
-  test('holds a terminal row without a marker inside the grace window', () => {
+  test('does not hold a terminal row that never began publishing', () => {
     expect(
       shouldWaitForRunArtifacts({
         terminal: true,
-        markerPresent: false,
-        finishedAtMs: recentFinish,
+        publishingStartedAtMs: null,
+        completionPresent: false,
+        nowMs,
+        graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
+      }),
+    ).toBe(false)
+  })
+
+  test('holds a terminal row publishing inside the grace window', () => {
+    expect(
+      shouldWaitForRunArtifacts({
+        terminal: true,
+        publishingStartedAtMs: recentPublication,
+        completionPresent: false,
         nowMs,
         graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
       }),
@@ -24,8 +36,8 @@ describe('run artifact publication wait', () => {
     expect(
       shouldWaitForRunArtifacts({
         terminal: true,
-        markerPresent: true,
-        finishedAtMs: recentFinish,
+        publishingStartedAtMs: recentPublication,
+        completionPresent: true,
         nowMs,
         graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
       }),
@@ -36,8 +48,8 @@ describe('run artifact publication wait', () => {
     expect(
       shouldWaitForRunArtifacts({
         terminal: true,
-        markerPresent: false,
-        finishedAtMs: nowMs - RUN_ARTIFACT_PUBLICATION_GRACE_MS,
+        publishingStartedAtMs: nowMs - RUN_ARTIFACT_PUBLICATION_GRACE_MS,
+        completionPresent: false,
         nowMs,
         graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
       }),
@@ -48,8 +60,8 @@ describe('run artifact publication wait', () => {
     expect(
       shouldWaitForRunArtifacts({
         terminal: false,
-        markerPresent: false,
-        finishedAtMs: recentFinish,
+        publishingStartedAtMs: recentPublication,
+        completionPresent: false,
         nowMs,
         graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
       }),

@@ -19,6 +19,7 @@ import {
   runArtifactsComplete,
   runArtifactsDir,
   writeRunArtifactsComplete,
+  writeRunArtifactsPublishing,
 } from '../run/run-artifacts.ts'
 import {
   branchNote,
@@ -277,6 +278,26 @@ describe('collection records', () => {
     })
   })
 
+  test('structured wait immediately releases a startup failure without publication markers', async () => {
+    const id = addRun({
+      agent: 'codex',
+      job: 'review-lens',
+      status: 'failed',
+      latency: 0,
+    })
+    db()
+      .query("UPDATE run SET error='startup failed',failure_kind='harness' WHERE record_id=?")
+      .run(id)
+
+    const result = await collectWaitForRuns(db(), [id], {
+      timeoutMs: 1,
+      beforePoll: () => {},
+      now: () => 100,
+    })
+
+    expect(result).toMatchObject({ kind: 'finished', runs: [{ finalId: id, status: 'failed' }] })
+  })
+
   test('structured wait returns a distinct timeout using an injected clock', async () => {
     const id = addRun({ agent: 'codex', job: 'review-lens', status: 'running' })
     let now = 100
@@ -320,7 +341,7 @@ describe('collection records', () => {
   })
 
   test('structured wait releases only after a terminal run publishes its reply manifest', async () => {
-    const nowMs = 100_000
+    const nowMs = Date.now()
     const id = addRun({
       agent: 'codex',
       job: 'review-lens',
@@ -329,6 +350,7 @@ describe('collection records', () => {
     })
     const artifacts = runArtifactsDir(id)
     let sleeps = 0
+    writeRunArtifactsPublishing(id)
 
     const result = await collectWaitForRuns(db(), [id], {
       beforePoll: () => {},

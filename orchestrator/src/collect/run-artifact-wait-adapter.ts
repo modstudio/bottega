@@ -1,7 +1,7 @@
 // concern: run-artifact-wait-adapter
 /** Reads run artifact publication facts and applies the wait decision. */
 
-import { RUN_ARTIFACTS_COMPLETE_FILE, runArtifactsComplete } from '../run/run-artifacts.ts'
+import { runArtifactsComplete, runArtifactsPublishingStartedAt } from '../run/run-artifacts.ts'
 import {
   RUN_ARTIFACT_PUBLICATION_GRACE_MS,
   shouldWaitForRunArtifacts,
@@ -9,8 +9,6 @@ import {
 
 export type RunArtifactWaitRow = {
   record_id: string
-  started_at: string
-  latency_ms: number | null
 }
 
 export function runArtifactsPublishing(
@@ -18,13 +16,10 @@ export function runArtifactsPublishing(
   terminal: boolean,
   nowMs: number,
 ): boolean {
-  const startedAtMs = Date.parse(row.started_at)
-  const finishedAtMs =
-    row.latency_ms === null || !Number.isFinite(startedAtMs) ? null : startedAtMs + row.latency_ms
   return shouldWaitForRunArtifacts({
     terminal,
-    markerPresent: runArtifactsComplete(row.record_id, RUN_ARTIFACTS_COMPLETE_FILE),
-    finishedAtMs,
+    publishingStartedAtMs: runArtifactsPublishingStartedAt(row.record_id),
+    completionPresent: runArtifactsComplete(row.record_id),
     nowMs,
     graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
   })

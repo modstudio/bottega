@@ -1,20 +1,23 @@
 // concern: run-artifact-wait
 /** Decides whether a terminal run is still publishing its artifacts. */
 
-/** Allows loaded publication and extraction to settle beyond the measured gap. */
+/**
+ * Bounds a wait when a finalizer dies before completing publication. Compare
+ * result.json and artifacts/reply.json modification times to observe the real gap.
+ */
 export const RUN_ARTIFACT_PUBLICATION_GRACE_MS = 30_000
 
 export function shouldWaitForRunArtifacts(input: {
   terminal: boolean
-  markerPresent: boolean
-  finishedAtMs: number | null
+  publishingStartedAtMs: number | null
+  completionPresent: boolean
   nowMs: number
   graceMs: number
 }): boolean {
   return (
     input.terminal &&
-    !input.markerPresent &&
-    input.finishedAtMs !== null &&
-    input.nowMs - input.finishedAtMs < input.graceMs
+    input.publishingStartedAtMs !== null &&
+    !input.completionPresent &&
+    input.nowMs - input.publishingStartedAtMs < input.graceMs
   )
 }

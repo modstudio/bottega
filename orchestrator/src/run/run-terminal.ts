@@ -55,6 +55,7 @@ import {
   type TerminalSnapshot,
   terminalRunArtifactPaths,
   writeRunArtifactsComplete,
+  writeRunArtifactsPublishing,
 } from './run-artifacts.ts'
 import type { RunCallUsage } from './run-call-usage.ts'
 import { type GooseContextProfile, writeRunContextProfile } from './run-context-profile.ts'
@@ -1041,6 +1042,7 @@ export async function finishRun(input: TerminalInput): Promise<TerminalResult> {
       })
       enqueueRunRecord(db(), claim.id, localMachineId, finishedAt)
     })
+  writeRunArtifactsPublishing(claim.id)
   try {
     writeTerminalRow()
   } catch (terminalError) {

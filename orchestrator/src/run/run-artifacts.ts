@@ -158,28 +158,44 @@ export function terminalRunArtifactPaths(
  * BOTTEGA_RUNS remains the deliberate override used by the suite.
  */
 export const RUNS_DIR = resolveRunsDirectory(process.env)
+export const RUN_ARTIFACTS_PUBLISHING_FILE = 'artifacts-publishing'
 export const RUN_ARTIFACTS_COMPLETE_FILE = 'artifacts-complete'
 
-function runArtifactsCompletePath(
-  id: string,
-  markerFile = RUN_ARTIFACTS_COMPLETE_FILE,
-  runsDir = RUNS_DIR,
-): string {
+function runArtifactMarkerPath(id: string, markerFile: string, runsDir = RUNS_DIR): string {
   return join(runsDir, id, markerFile)
 }
 
-export function runArtifactsComplete(
-  id: string,
-  markerFile = RUN_ARTIFACTS_COMPLETE_FILE,
-  runsDir = RUNS_DIR,
-): boolean {
-  return existsSync(runArtifactsCompletePath(id, markerFile, runsDir))
+export function runArtifactsPublishingStartedAt(id: string, runsDir = RUNS_DIR): number | null {
+  try {
+    return statSync(runArtifactMarkerPath(id, RUN_ARTIFACTS_PUBLISHING_FILE, runsDir)).mtimeMs
+  } catch {
+    return null
+  }
 }
 
+export function runArtifactsComplete(id: string, runsDir = RUNS_DIR): boolean {
+  return existsSync(runArtifactMarkerPath(id, RUN_ARTIFACTS_COMPLETE_FILE, runsDir))
+}
+
+function writeRunArtifactMarker(id: string, markerFile: string, runsDir = RUNS_DIR): void {
+  const path = runArtifactMarkerPath(id, markerFile, runsDir)
+  try {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, '')
+  } catch (error) {
+    console.error(
+      `orch: run ${id} could not write ${markerFile}: ${String((error as Error)?.message ?? error)}`,
+    )
+  }
+}
+
+export function writeRunArtifactsPublishing(id: string, runsDir = RUNS_DIR): void {
+  writeRunArtifactMarker(id, RUN_ARTIFACTS_PUBLISHING_FILE, runsDir)
+}
+
+/** Marks that no further artifact publication will happen, whether it succeeded or failed. */
 export function writeRunArtifactsComplete(id: string, runsDir = RUNS_DIR): void {
-  const path = runArtifactsCompletePath(id, RUN_ARTIFACTS_COMPLETE_FILE, runsDir)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, '')
+  writeRunArtifactMarker(id, RUN_ARTIFACTS_COMPLETE_FILE, runsDir)
 }
 
 function legacyRunDirectory(name: string): { number: string; sandbox: boolean } | null {
