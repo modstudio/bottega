@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { RecordIdentity } from './record-auth.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
-export const MACHINE_NAMES_PAGE_SIZE = 100
+const MACHINE_NAMES_PAGE_SIZE = 100
 export type RecordMachineRouteDeps = {
   recordUrl: string
   listMachineNames?(input: {

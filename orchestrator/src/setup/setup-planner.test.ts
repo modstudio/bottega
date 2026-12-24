@@ -59,6 +59,14 @@ test('declared SSH tunnels plan reconciliation only for declarations or owned re
     tunnels: [],
     names,
   })
+
+  const unreadable = { kind: 'unreadable' as const, message: 'offline' }
+  expect(
+    planSetupActions(
+      { ...base, sshTunnels: { tunnels: [tunnel], residue: false, names: unreadable } },
+      {},
+    ),
+  ).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [tunnel], names: unreadable })
 })
 
 test('accepted declared-agent actions register before probing', () => {

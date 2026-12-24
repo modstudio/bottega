@@ -48,9 +48,12 @@ export function reusedRenamePortRefusal(
   for (const artifact of installed) {
     if (artifact.alias === null || artifact.socksPort === null) continue
     const replacement = desired.find(
-      (candidate) => candidate.alias === artifact.alias && candidate.name !== artifact.name,
+      (candidate) =>
+        candidate.alias === artifact.alias &&
+        candidate.name !== artifact.name &&
+        candidate.socksPort === artifact.socksPort,
     )
-    if (replacement?.socksPort === artifact.socksPort)
+    if (replacement)
       return `machine.tunnels rename for ${replacement.alias} reuses SOCKS port ${replacement.socksPort} from ${artifact.name}; give ${replacement.name} a free SOCKS port in machine.tunnels, then retry \`${PLATFORM_SLUG} machine setup apply\``
   }
   return null

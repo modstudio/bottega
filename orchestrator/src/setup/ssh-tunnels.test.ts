@@ -382,3 +382,14 @@ test('an unregistered tunnel name refuses before creating artifacts', async () =
     await rm(f.root, { recursive: true, force: true })
   }
 })
+
+test('this machine short name enters validation through the dependency seam', async () => {
+  const f = await fixture('linux')
+  try {
+    f.deps.registeredMachineNames = async () => ({ kind: 'read', names: [] })
+    f.deps.ownShortName = () => 'gx10'
+    await expect(applySshTunnels([gx10], f.deps)).resolves.toMatchObject({ changed: true })
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
