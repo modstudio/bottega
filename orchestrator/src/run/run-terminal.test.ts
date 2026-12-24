@@ -19,6 +19,7 @@ import { answerResumeUnavailable } from './run-answer-resume.ts'
 import {
   RUN_ARTIFACTS_PUBLISHING_FILE,
   runArtifactsComplete,
+  runArtifactsPublishingStartedAt,
   runScratchDir,
   writeRunArtifactsPublishing,
 } from './run-artifacts.ts'
@@ -31,6 +32,7 @@ import {
   recordArtifactPersistenceFailure,
   recordTerminalReviewEvidence,
   shouldCheckpointAtTerminal,
+  type TerminalInput,
   writeObservedTestOutcome,
   writeTerminalOperationalState,
 } from './run-terminal.ts'
@@ -63,6 +65,79 @@ function recordedFinishInput(runId: string): Parameters<typeof completeRecordedR
     confinementEvent: null,
     preConfinement: null,
     artifactsPersisted: true,
+  }
+}
+
+function normalFinishInput(runId: string): TerminalInput {
+  return {
+    processless: true,
+    timer: null,
+    checkpointTimer: null,
+    resourceObserver: null,
+    proc: null,
+    askLoopback: null,
+    claim: { id: runId, number: 1 },
+    machineId: 'machine-artifact-publishing-order',
+    writesJob: true,
+    worktree: null,
+    launchKey: null,
+    failureKind: null,
+    endpointKey: { secretName: null, source: 'agent', projectName: null },
+    scratchDir: dir,
+    gitConfigEnvironment: undefined,
+    writingAcp: false,
+    checkpointContainment: { disableHooks: false, gitDir: null, hooksDir: null },
+    opts: { job: 'implement' },
+    watchedCheckouts: [],
+    confinementFailures: [],
+    frozenBefore: [],
+    callerRemoval: { attribution: 'unattributed', removalSession: null, removalRun: null },
+    removeIsolatedCwd: null,
+    changes: null,
+    provisionedMcpConfig: null,
+    started: Date.now(),
+    retargetDiagnostic: null,
+    error: null,
+    contract: {
+      status: 'done',
+      summary: 'Finished normally.',
+      files_changed: [],
+      change_guide: [],
+      questions: null,
+      deviations: null,
+      blockers: null,
+      tests: null,
+    },
+    status: 'ok',
+    contractObjects: 1,
+    vendorTerminatedStream: null,
+    acceptedQuestions: [],
+    requestedJob: job('implement'),
+    checkReviewedCommit: false,
+    output: 'Finished normally.',
+    confinementEvent: null,
+    parsedReply: null,
+    runProjectName: null,
+    mcpConnection: null,
+    mcpMode: null,
+    declaredDeliverables: [],
+    mcpSetupHeader: null,
+    outPath: join(dir, 'artifact-publishing-order.out'),
+    preConfinement: null,
+    callerCwd: dir,
+    promptPath: join(dir, 'artifact-publishing-order.prompt'),
+    exitCode: 0,
+    vendorTokens: null,
+    callUsage: null,
+    costUsd: null,
+    vendorUsage: EMPTY_VENDOR_USAGE,
+    quotaReadings: EMPTY_QUOTA_READINGS,
+    effectiveModel: null,
+    resolvedSession: 'session-artifact-publishing-order',
+    name: 'codex',
+    artifactsPersisted: false,
+    mcpRuling: null,
+    workerEvents: [],
   }
 }
 
@@ -104,6 +179,32 @@ test('publication marker write failure is diagnostic and does not throw', () => 
     diagnostic.mockRestore()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('finish writes the publishing marker before making the terminal row visible', async () => {
+  const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+  const observedPublishingStarts: Array<number | null> = []
+  const database = db() as ReturnType<typeof db> & {
+    function: (name: string, callback: () => number) => void
+  }
+  database.function('observe_artifact_publishing', () => {
+    observedPublishingStarts.push(runArtifactsPublishingStartedAt(runId))
+    return 1
+  })
+  database.exec(`
+    CREATE TEMP TRIGGER observe_artifact_publishing_at_terminal_write
+    BEFORE UPDATE OF status ON run
+    WHEN OLD.record_id = '${runId}' AND NEW.status = 'ok'
+    BEGIN
+      SELECT observe_artifact_publishing();
+    END
+  `)
+
+  await finishRun(normalFinishInput(runId))
+
+  expect(runArtifactsPublishingStartedAt(runId)).not.toBeNull()
+  expect(observedPublishingStarts.length).toBeGreaterThan(0)
+  expect(observedPublishingStarts.every((startedAt) => startedAt !== null)).toBe(true)
 })
 
 test('a record refusal drops reply questions with a notice and does not throw', async () => {
