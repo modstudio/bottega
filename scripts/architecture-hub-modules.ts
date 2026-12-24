@@ -836,6 +836,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-cli.ts',
     allowed: [
+      '../../shared/task-shape.ts',
       './task-shape-report.ts',
       '../../shared/brand.ts',
       '../../shared/override-vocabulary.ts',

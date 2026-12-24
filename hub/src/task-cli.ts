@@ -8,6 +8,7 @@ import {
 } from '../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
+import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
@@ -245,7 +246,7 @@ function registerTaskCreationCommands(task: Command): void {
     task
       .command('new')
       .description(
-        `create a task in its configured destination; a possible duplicate passes only through ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'task.possible-duplicate', followedBy: 'task new ...' })}`,
+        `create a task in its configured destination; a possible duplicate passes only through ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'task.possible-duplicate', followedBy: 'task new ...' })}; a title over ${TASK_TITLE_MAX} characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, so pass --body-file`,
       )
       .option('--project <X>', 'name the task project')
       .option('--title <text>', 'set the task title')
@@ -356,7 +357,9 @@ function registerTaskQueryCommands(task: Command): void {
   commonBody(
     task
       .command('set <key>')
-      .description('change task fields; external trackers support status when adapted')
+      .description(
+        `change task fields; external trackers support status when adapted; a replaced title over ${TASK_TITLE_MAX} characters or a description without '## Objective' and '## Acceptance criteria' sections is refused`,
+      )
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'replace the task title')
       .option('--status <Y>', 'replace the task status')

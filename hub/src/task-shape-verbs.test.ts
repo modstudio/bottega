@@ -41,6 +41,9 @@ test('create refuses a long title', async () => {
   await expect(createTask({ project: 'workshop', title: LONG, body: SHAPED })).rejects.toThrow(
     TITLE_REFUSAL,
   )
+  await expect(createTask({ project: 'workshop', title: 'ok' })).rejects.toThrow(
+    /task\.description-shape/,
+  )
 })
 
 test('set body and set refuse a wrong shape', async () => {

@@ -17,12 +17,15 @@ export const newTaskShapeCommand =
   () =>
     `${PLATFORM_SLUG} task new --project ${project} --title "<one line, at most ${TASK_TITLE_MAX} characters>" --body-file <path to markdown with '## Objective' and '## Acceptance criteria'>`
 
+/** A hosted install also refuses a text replacement that names no revision. */
+const EXPECT_HINT = '[--expect <revision, on a hosted install>]'
+
 export const setTaskShapeCommand =
   (key: string): TaskShapeCommand =>
   (violation) =>
     violation.code === 'task.title-shape'
-      ? `${PLATFORM_SLUG} task set ${key} --title "<one line, at most ${TASK_TITLE_MAX} characters>"`
-      : `${PLATFORM_SLUG} task set ${key} --body-file <path to markdown with '## Objective' and '## Acceptance criteria'> --force`
+      ? `${PLATFORM_SLUG} task set ${key} --title "<one line, at most ${TASK_TITLE_MAX} characters>" ${EXPECT_HINT}`
+      : `${PLATFORM_SLUG} task set ${key} --body-file <path to markdown with '## Objective' and '## Acceptance criteria'> --force ${EXPECT_HINT}`
 
 /** Refuses each broken rule in the touched fields, unless the override entry passes its code. */
 export function assertTaskShape(

@@ -280,7 +280,7 @@ list tasks from the local record
 
 **Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--body <text>] [--body-file <path>]`
 
-create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...
+create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...; a title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, so pass --body-file
 
 ### Options
 
@@ -347,7 +347,7 @@ what has been worked on, newest window first
 
 **Synopsis:** `bottega task set <key> [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--no-parent] [--assignee <name>] [--expect <revision>] [--force] [--abandon <reason>] [--body <text>] [--body-file <path>]`
 
-change task fields; external trackers support status when adapted
+change task fields; external trackers support status when adapted; a replaced title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused
 
 ### Options
 

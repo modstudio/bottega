@@ -116,7 +116,10 @@ shared by every contributor.
 Work is tracked in hub, and every task carries a `DEV-` key:
 
     ./bin/bottega task list --project bottega
-    ./bin/bottega task new --project bottega --title "..."
+    ./bin/bottega task new --project bottega --title "..." --body-file <path>
+
+The title is at most 80 characters, and the file holds `## Objective` and
+`## Acceptance criteria` sections.
 
 Branches and commit subjects cite the key. A writing run requires `bottega run start
 --key` when its project's branch template contains the key; this repository's
