@@ -4,12 +4,20 @@
 import type { RefusalPass } from '../hub/src/refusal-pass-port.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 
+/** A hub command registers no store hooks, and the orchestrator store opens for writing only with them. */
+function registerStoreHooks(): void {
+  const hooks =
+    require('../orchestrator/src/runtime/store-hooks.ts') as typeof import('../orchestrator/src/runtime/store-hooks.ts')
+  hooks.registerStandardHooks()
+}
+
 /** The pass hub asks through; the orchestrator modules load on the first question. */
 export const cliRefusalPass: RefusalPass = {
   pass(code, subject) {
     const policy =
       require('../orchestrator/src/refusal-override/refusal-override-policy.ts') as typeof import('../orchestrator/src/refusal-override/refusal-override-policy.ts')
     if (!policy.isPassableRefusalCode(code)) return false
+    registerStoreHooks()
     const pass =
       require('../orchestrator/src/refusal-override/refusal-override-pass.ts') as typeof import('../orchestrator/src/refusal-override/refusal-override-pass.ts')
     return pass.passRefusal(code, subject)

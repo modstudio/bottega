@@ -29,3 +29,8 @@ test('a refusal is counted as a contention row', () => {
     database.close()
   }
 })
+
+// A hub command registers no store hooks, so this file must not register them either.
+test('the prose setting is answered in a process that has not opened the store', () => {
+  expect(cliWriteGatePort.prose().enabled).toBeTrue()
+})
