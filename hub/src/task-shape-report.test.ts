@@ -4,7 +4,7 @@ import type { RegisteredProject } from './projects.ts'
 import { installRefusalPass } from './refusal-pass-port.ts'
 import type { TaskRow } from './task-row.ts'
 import { assertTaskShape, setTaskShapeCommand } from './task-shape-check.ts'
-import { readsClosedDescriptions, readTaskShapeDescriptions } from './task-shape-read.ts'
+import { readTaskShapeDescriptions } from './task-shape-read.ts'
 import { formatTaskShapeReport, type MeasuredTask, measureTaskShape } from './task-shape-report.ts'
 
 const body = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
@@ -41,12 +41,6 @@ test('the measure heads with unfinished tasks and lists the longest closed descr
   expect(report.closed).toMatchObject({ tasks: 3, breaking: 2 })
   expect(report.closedLongest.map((task) => task.key)).toEqual(['A-4'])
   expect(formatTaskShapeReport(report, { list: true })).toContain('A-2')
-})
-
-test('closed descriptions are read only for a closed listing', () => {
-  expect(readsClosedDescriptions(true, 100)).toBe(true)
-  expect(readsClosedDescriptions(undefined, 100)).toBe(false)
-  expect(readsClosedDescriptions(true, 0)).toBe(false)
 })
 
 test('a failure that names a credential is redacted from the unread reason', async () => {

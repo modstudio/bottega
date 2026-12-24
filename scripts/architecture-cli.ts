@@ -122,7 +122,6 @@ export const cliModules = [
       'orchestrator/src/prose-service.ts',
       'orchestrator/src/record/record-session.ts',
       'orchestrator/src/runtime/store-hooks.ts',
-      'shared/write-refusal-key.ts',
     ],
   },
   {

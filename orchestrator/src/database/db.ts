@@ -30,6 +30,7 @@ import {
   contentionTableExists,
   insertContention,
   insertSlowStatementContention,
+  writeRefusalRow,
 } from './contention.ts'
 import { DATABASE_SIDECAR_SUFFIXES } from './database-file-family.ts'
 import {
@@ -857,6 +858,11 @@ export function tryWriteContention(
   } catch {
     /* CONSTRAINTS: recording must not change lock, landing or detector behavior */
   }
+}
+
+/** Counts one refused write without waiting for the store; it never replaces the refusal. */
+export function countWriteRefusal(code: string): void {
+  tryWriteContention(writeRefusalRow(code), { busyTimeoutMs: 0 })
 }
 
 /** Best-effort hourly slow-statement bucket update with the same one-shot lock discipline. */

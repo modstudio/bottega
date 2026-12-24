@@ -8,14 +8,25 @@ import {
   type TaskShapeViolation,
   taskShapeRefusal,
 } from '../../shared/task-shape.ts'
+import { resolveTrackerAgentActions } from '../../shared/tracker-actions.ts'
 
-/** The task tools judged, on any MCP server, and the argument each writes its title under. */
-const TASK_TOOLS: Readonly<Record<string, { title: string; create: boolean }>> = {
-  task_create: { title: 'title', create: true },
-  task_update: { title: 'title', create: false },
-  'create-task-tool': { title: 'summary', create: true },
-  'update-task-tool': { title: 'summary', create: false },
-}
+/** The argument each tracker protocol's task tools write a title under. */
+const TITLE_ARGUMENTS = {
+  'workspace-mcp': 'summary',
+  'cursor-mcp': 'title',
+  'array-mcp': 'title',
+} as const
+
+/** The task tools judged, on any MCP server: each tracker protocol's create and update. */
+const TASK_TOOLS: Readonly<Record<string, { title: string; create: boolean }>> = Object.fromEntries(
+  Object.entries(TITLE_ARGUMENTS).flatMap(([protocol, title]) => {
+    const actions = resolveTrackerAgentActions(protocol as keyof typeof TITLE_ARGUMENTS)
+    return [
+      [actions.create!, { title, create: true }],
+      [actions.update!, { title, create: false }],
+    ]
+  }),
+)
 
 /** The hook matcher for those tools, so the table above is the only list of them. */
 export const TASK_WRITE_MATCHER = `^mcp__.+__(${Object.keys(TASK_TOOLS).join('|')})$`
@@ -26,14 +37,24 @@ type TaskWrite = {
   unjudged: string[]
 }
 
-/** The fields one tool call writes: a create writes both, an update only those it sends. */
+/** The title a call writes: a null one is empty, and a create that sends none writes an empty one. */
+function writtenTitle(sent: unknown, create: boolean): unknown {
+  if (sent === null) return ''
+  return sent === undefined && create ? '' : sent
+}
+
+/**
+ * The fields one tool call writes: a create writes both, an update only those it sends. An
+ * unrelated server's tool may share a name, so a call carrying neither argument writes no field.
+ */
 function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite | null {
   const tool = TASK_TOOLS[toolName.split('__').at(-1) ?? '']
   if (!tool) return null
   const write: TaskWrite['write'] = {}
   const unjudged: string[] = []
 
-  const title = input[tool.title] ?? (tool.create ? '' : undefined)
+  const create = tool.create && (tool.title in input || 'description' in input)
+  const title = writtenTitle(input[tool.title], create)
   if (typeof title === 'string') write.title = title
   else if (title !== undefined) unjudged.push(`${tool.title} (not text)`)
 
@@ -43,7 +64,7 @@ function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite 
     else write.body = description
   } else if (description !== undefined && description !== null) {
     unjudged.push('description (not markdown text)')
-  } else if (tool.create || description === null) write.body = null
+  } else if (create || description === null) write.body = null
 
   if (!tool.create && input.find !== undefined) unjudged.push('description (a find/replace patch)')
   return { write, titleField: tool.title, unjudged }

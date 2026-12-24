@@ -22,12 +22,15 @@ export const hubImportModules = [
   },
   {
     file: 'orchestrator/src/task-shape-judge.ts',
-    allowed: ['../../shared/brand.ts', '../../shared/task-shape.ts'],
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-shape.ts',
+      '../../shared/tracker-actions.ts',
+    ],
   },
   {
     file: 'orchestrator/src/task-shape-judge-commands.ts',
     allowed: [
-      '../../shared/write-refusal-key.ts',
       './database/db.ts',
       './refusal-override/refusal-override-pass.ts',
       './refusal-override/refusal-override-policy.ts',

@@ -2,7 +2,6 @@
 /** Gives hub text writes the machine's prose setting and counts their refusals through hub's port. Knows how to reach the two concerns' modules; must not decide policy itself. */
 
 import type { WriteGatePort } from '../hub/src/write-gate-port.ts'
-import { writeRefusalRow } from '../shared/write-refusal-key.ts'
 
 /** A hub command registers no store hooks, and the orchestrator store opens for writing only with them. */
 function registerStoreHooks(): void {
@@ -30,7 +29,7 @@ export const cliWriteGatePort: WriteGatePort = {
       const database =
         require('../orchestrator/src/database/db.ts') as typeof import('../orchestrator/src/database/db.ts')
       // A hub command has not opened the store, so the count takes its own connection.
-      database.tryWriteContention(writeRefusalRow(code), { busyTimeoutMs: 0 })
+      database.countWriteRefusal(code)
     } catch {
       // Counting must never replace the refusal it counts.
     }

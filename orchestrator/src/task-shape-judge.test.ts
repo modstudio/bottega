@@ -38,6 +38,17 @@ test('an update is judged only on the fields it sends', () => {
   ])
 })
 
+test('a null title is judged as empty, and a call carrying neither argument is allowed', () => {
+  for (const [tool, title] of [
+    ['mcp__adanim__task_update', 'title'],
+    ['mcp__alephbeis__update-task-tool', 'summary'],
+  ] as const)
+    expect(judge(tool, { id: 'a', [title]: null }).counted).toEqual(['task.title-shape'])
+  for (const tool of ['mcp__other__task_create', 'mcp__other__create-task-tool'])
+    for (const input of [{ name: 'x' }, {}])
+      expect(judge(tool, input)).toMatchObject({ status: 'ok', counted: [] })
+})
+
 test('what cannot be judged is allowed and says so', () => {
   for (const description of [5, false, { type: 'doc' }])
     expect(judge('mcp__adanim__task_update', { id: 'a', description })).toMatchObject({
