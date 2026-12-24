@@ -792,7 +792,7 @@ esac
                 check=True,
             )
             self.assertEqual(keepalive.stdout.count("WAITING"), 2)
-    def run_clear_sequence_fixture(self, max_ticks, waiting_tick=0):
+    def run_clear_sequence_fixture(self, max_ticks, waiting_tick=0, unknown_tick=0):
         with tempfile.TemporaryDirectory() as root:
             checkout = Path(root)
             hooks = checkout / "orchestrator" / "hooks"
@@ -815,7 +815,10 @@ case "$*" in
   "run list --live --json")
     tick=$(cat "$FAKE_TICK_COUNT" 2>/dev/null || printf '0')
     tick=$((tick + 1))
-    printf '%s\\n' "$tick" >"$FAKE_TICK_COUNT" ;;
+    printf '%s\\n' "$tick" >"$FAKE_TICK_COUNT"
+    if [ "$tick" -eq "$FAKE_UNKNOWN_TICK" ]; then
+      exit 1
+    fi ;;
   "machine monitor --notices --json"|"machine monitor --notices --json --skip-board-refresh") printf '[]\\n' ;;
   *) exit 0 ;;
 esac
@@ -841,6 +844,7 @@ esac
                     "BOTTEGA_ORCHESTRATOR_DB": str(checkout / "absent.db"),
                     "FAKE_TICK_COUNT": str(tick_count),
                     "FAKE_WAITING_TICK": str(waiting_tick),
+                    "FAKE_UNKNOWN_TICK": str(unknown_tick),
                 },
                 capture_output=True,
                 text=True,
@@ -859,6 +863,13 @@ esac
 
         self.assertEqual(ticks, 5)
         self.assertEqual(completed.stdout.count("WAITING"), 1)
+        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+
+    def test_unknown_tick_resets_clear_streak(self):
+        completed, ticks = self.run_clear_sequence_fixture(5, unknown_tick=2)
+
+        self.assertEqual(ticks, 5)
+        self.assertIn("DEGRADED", completed.stdout)
         self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
 
     def test_empty_live_listing_reaches_clear_without_degrading(self):

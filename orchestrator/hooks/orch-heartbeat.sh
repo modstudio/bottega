@@ -481,6 +481,7 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
       report_store_write_lock
     fi
     rm -f "$inbox_err" "$runs_err" "$completion_err"
+    clear_ticks=0
     sleep "$INTERVAL"; continue
   fi
   rm -f "$inbox_err" "$runs_err" "$completion_err"
