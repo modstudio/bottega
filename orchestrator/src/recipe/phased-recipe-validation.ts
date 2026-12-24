@@ -5,7 +5,6 @@ export const VERSION_1_COMMAND_KEYS = [
   'pre',
   'create',
   'refresh',
-  'seeds',
   'serve',
   'destroy',
   'verifyDown',
