@@ -54,7 +54,7 @@ export async function prepareRunDispatchRulings(
     launchCwd?: string
     probe: boolean
     writesJob?: boolean
-    workflowDispatched?: boolean
+    specFromWorkflowStep: boolean
     spec: string
   },
   dependencies: {
@@ -104,7 +104,7 @@ export async function prepareRunDispatchRulings(
   const specSource: CarriedAttachmentSource = {
     label: 'spec',
     text: input.spec,
-    missing: input.workflowDispatched ? undefined : 'warn',
+    missing: input.specFromWorkflowStep ? undefined : 'warn',
   }
   const carriedAttachments = await resolveCarriedAttachments(
     [

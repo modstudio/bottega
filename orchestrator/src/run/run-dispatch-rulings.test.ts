@@ -36,6 +36,7 @@ test('retry-root carries rulings and claim links from the retained parent task',
     repoJob: true,
     callerCwd: '/work/retry-rulings',
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'retry spec',
   })
 
@@ -69,6 +70,7 @@ test('a retained non-first turn keeps parent links without carrying rulings', as
     repoJob: true,
     callerCwd: '/work/retained-rulings',
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'retained spec',
   })
 
@@ -104,6 +106,7 @@ test('task text is carried only on the first turn of a keyed writing job', async
     repoJob: true,
     callerCwd: `/work/${projectName}`,
     probe: false,
+    specFromWorkflowStep: false,
     spec: 'task text spec',
   }
 
@@ -141,6 +144,7 @@ test('resolves an attachment token carried only by task text', async () => {
       callerCwd: '/work/task-text-attachment',
       probe: false,
       writesJob: true,
+      specFromWorkflowStep: false,
       spec: 'spec without an attachment token',
     },
     {
@@ -181,6 +185,7 @@ test('an unbound spec with a dead attachment token warns and preserves the writt
       repoJob: true,
       callerCwd: '/work/spec-attachment-warning',
       probe: false,
+      specFromWorkflowStep: false,
       spec: `Read ${token}`,
     },
     {
@@ -210,7 +215,7 @@ test('a workflow-bound spec with a dead attachment token still refuses', async (
         repoJob: true,
         callerCwd: '/work/bound-spec-refusal',
         probe: false,
-        workflowDispatched: true,
+        specFromWorkflowStep: true,
         spec: `Read ${token}`,
       },
       { attachmentReader: missingAttachmentReader(token) },
@@ -250,6 +255,7 @@ test('a dead attachment token carried only by a ruling refuses dispatch', async 
         repoJob: true,
         callerCwd: '/work/ruling-refusal',
         probe: false,
+        specFromWorkflowStep: false,
         spec: 'spec without an attachment token',
       },
       { attachmentReader: missingAttachmentReader(token) },
@@ -274,6 +280,7 @@ test('writes a task-text attachment warning while resolving before a run is clai
       callerCwd: '/work/task-text-warning',
       probe: false,
       writesJob: true,
+      specFromWorkflowStep: false,
       spec: 'spec without an attachment token',
     },
     {

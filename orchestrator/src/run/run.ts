@@ -313,7 +313,7 @@ export async function run(
     launchCwd: opts.launchCwd,
     probe: Boolean(opts.probe),
     writesJob,
-    workflowDispatched: opts.specFromWorkflowStep === true,
+    specFromWorkflowStep: opts.specFromWorkflowStep === true,
     spec: originalPrompt,
   })
   let prompt = runDispatchPrompt({
