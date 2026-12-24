@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { VERSION_1_COMMAND_KEYS } from './phased-recipe-validation.ts'
+import { VERSION_2_REFUSED_KEYS } from './phased-recipe-validation.ts'
 import {
   allocationEnvironmentVariable,
   configDocumentSchema,
@@ -18,8 +18,8 @@ function messages(value: unknown): string[] {
 }
 
 describe('tracked recipe refusal rules', () => {
-  test('pins the version-1 command keys that version 2 drops', () => {
-    expect(VERSION_1_COMMAND_KEYS).toEqual([
+  test('pins the keys version 2 refuses', () => {
+    expect(VERSION_2_REFUSED_KEYS).toEqual([
       'pre',
       'create',
       'refresh',

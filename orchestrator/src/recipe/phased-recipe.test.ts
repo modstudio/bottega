@@ -183,6 +183,11 @@ describe('phased recipe resolution', () => {
     }
 
     const resolved = resolvePhasedRecipe(recipe, facts)
+    expect(resolved.seeds).toEqual({
+      choices: ['small', 'full'],
+      default: 'small',
+      reseed: { name: 'reseed', run: { command: 'reseed', args: ['{seed}'] } },
+    })
     expect(
       seedPreflight({
         requested: undefined,

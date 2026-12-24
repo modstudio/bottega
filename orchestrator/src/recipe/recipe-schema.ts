@@ -13,11 +13,11 @@ import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
 } from './database-provision-schema.ts'
-import { phasedRecipeValidationIssues, VERSION_1_COMMAND_KEYS } from './phased-recipe-validation.ts'
+import { phasedRecipeValidationIssues, VERSION_2_REFUSED_KEYS } from './phased-recipe-validation.ts'
 import { validateProvisionGroups } from './provision-group-validation.ts'
 import { execContextSchema } from './recipe-exec-schema.ts'
 
-export { VERSION_1_COMMAND_KEYS } from './phased-recipe-validation.ts'
+export { VERSION_2_REFUSED_KEYS } from './phased-recipe-validation.ts'
 
 const strictObject = <Shape extends z.core.$ZodLooseShape>(shape: Shape) =>
   z.strictObject(shape, { error: 'unknown-key rule: objects may not contain unknown keys' })
@@ -825,36 +825,36 @@ const phasesSchema = strictObject({
   teardown: phaseTeardownSchema.optional(),
 })
 
-const VERSION_1_COMMAND_KEY_OMIT = Object.fromEntries(
-  VERSION_1_COMMAND_KEYS.map((key) => [key, true]),
-) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: true }
+type Version2RefusedKey = (typeof VERSION_2_REFUSED_KEYS)[number]
 
-const version2RecipeBaseShape = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
+const VERSION_2_REFUSED_KEY_OMIT = Object.fromEntries(
+  VERSION_2_REFUSED_KEYS.map((key) => [key, true]),
+) as { [Key in Version2RefusedKey]: true }
+
+const version2RecipeBaseShape = recipeShape.omit(VERSION_2_REFUSED_KEY_OMIT).extend({
   stack: z.enum(['bun', 'php-docker']).optional(),
   phases: phasesSchema.optional(),
 })
 
-const VERSION_1_COMMAND_KEY_INPUTS = Object.fromEntries(
-  VERSION_1_COMMAND_KEYS.map((key) => [key, z.unknown().optional()]),
-) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: z.ZodOptional<z.ZodUnknown> }
+const VERSION_2_REFUSED_KEY_INPUTS = Object.fromEntries(
+  VERSION_2_REFUSED_KEYS.map((key) => [key, z.unknown().optional()]),
+) as { [Key in Version2RefusedKey]: z.ZodOptional<z.ZodUnknown> }
 
-const version2RecipeShape = version2RecipeBaseShape.extend(VERSION_1_COMMAND_KEY_INPUTS)
+const version2RecipeShape = version2RecipeBaseShape.extend(VERSION_2_REFUSED_KEY_INPUTS)
 
 type PhasedRecipeDeclaration = z.infer<typeof version2RecipeShape>
 
+function stripVersion2RefusedKeys<T extends object>(recipe: T): Omit<T, Version2RefusedKey> {
+  const refused = new Set<string>(VERSION_2_REFUSED_KEYS)
+  return Object.fromEntries(Object.entries(recipe).filter(([key]) => !refused.has(key))) as Omit<
+    T,
+    Version2RefusedKey
+  >
+}
+
 function resolvedVersion2ValidationRecipe(recipe: PhasedRecipeDeclaration): RecipeInput {
-  const {
-    stack: _stack,
-    phases,
-    pre: _pre,
-    create: _create,
-    refresh: _refresh,
-    serve: _serve,
-    destroy: _destroy,
-    verifyDown: _verifyDown,
-    provision: _provision,
-    ...common
-  } = recipe
+  const { stack: _stack, phases, ...declaration } = recipe
+  const common = stripVersion2RefusedKeys(declaration)
   return {
     ...common,
     provision: phases?.prepare?.install?.map((entry) => ({
@@ -923,18 +923,7 @@ const validatedVersion2RecipeSchema = version2RecipeShape
     }
     validateResolvedVersion2Recipe(recipe, context)
   })
-  .transform(
-    ({
-      pre: _pre,
-      create: _create,
-      refresh: _refresh,
-      serve: _serve,
-      destroy: _destroy,
-      verifyDown: _verifyDown,
-      provision: _provision,
-      ...recipe
-    }) => recipe,
-  )
+  .transform(stripVersion2RefusedKeys)
 
 export type PhasedRecipeInput = z.infer<typeof validatedVersion2RecipeSchema>
 

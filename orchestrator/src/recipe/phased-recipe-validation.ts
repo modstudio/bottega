@@ -1,7 +1,7 @@
 // concern: phased recipe validation issues
 /** Builds version-2 recipe issues without knowing the schema or resolved recipe validation. */
 
-export const VERSION_1_COMMAND_KEYS = [
+export const VERSION_2_REFUSED_KEYS = [
   'pre',
   'create',
   'refresh',
@@ -12,7 +12,7 @@ export const VERSION_1_COMMAND_KEYS = [
 ] as const
 
 type PhasedRecipeValidationDeclaration = Partial<
-  Record<(typeof VERSION_1_COMMAND_KEYS)[number], unknown>
+  Record<(typeof VERSION_2_REFUSED_KEYS)[number], unknown>
 > & {
   allocate?: { ports?: string[]; databases?: Record<string, unknown> }
   phases?: {
@@ -34,7 +34,7 @@ type PhasedRecipeValidationIssue = { path: PropertyKey[]; message: string }
 function commandKeyIssues(
   recipe: PhasedRecipeValidationDeclaration,
 ): PhasedRecipeValidationIssue[] {
-  return VERSION_1_COMMAND_KEYS.filter((key) => recipe[key] !== undefined).map((key) => ({
+  return VERSION_2_REFUSED_KEYS.filter((key) => recipe[key] !== undefined).map((key) => ({
     path: [key],
     message: `version-2 recipe: ${key} is not allowed beside phases; declare it in a phase`,
   }))
