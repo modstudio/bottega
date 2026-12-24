@@ -120,7 +120,7 @@ describe('recipe stack adapters', () => {
     })
     const composerInvocations = [
       ...adapter.provision
-        .map((entry) => entry.install)
+        .flatMap((entry) => (entry.install ? [entry.install] : []))
         .filter((install) => install.includes(' composer ')),
       ...(adapter.create ?? [])
         .filter((entry) => entry.run.args.includes('composer'))
