@@ -32,7 +32,6 @@ no supporting files in this directory any more.
 | the ledger | `bottega doc port ref list`, `bottega doc port ref show <TASK-KEY> --project <target>` |
 | scan progress for a pair | `bottega doc port baseline show <source> <target>` |
 | features deliberately skipped | `bottega doc port skip list <source> <target>` |
-| what could not be represented at migration | `bottega doc show port-import-exclusions --scope global` |
 
 ## Workflow
 
