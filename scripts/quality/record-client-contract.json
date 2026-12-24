@@ -1333,6 +1333,15 @@
     "status": 500
   },
   {
+    "sample": "record.listMachineNames",
+    "method": "GET",
+    "path": "/v1/machine/names",
+    "query": [],
+    "body": null,
+    "recordSpace": false,
+    "status": 501
+  },
+  {
     "sample": "record.listOutsideBlocks",
     "method": "GET",
     "path": "/v1/outside-blocks",
