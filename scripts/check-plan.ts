@@ -262,6 +262,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-record-project-space-ownership.test.ts',
   'scripts/architecture-record-change-feed.test.ts',
   'scripts/check-machine-state.test.ts',
+  'scripts/check-machine-name-declarations.test.ts',
   'scripts/check-legacy-names.test.ts',
   'scripts/check-docker-workspaces.test.ts',
   'scripts/check-docker-inventory-spawns.test.ts',

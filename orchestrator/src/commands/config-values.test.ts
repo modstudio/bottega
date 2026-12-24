@@ -288,11 +288,11 @@ test('machine-home setting set and get round-trip without opening a record sessi
     }
     state.ports.setSetting = setConfigEntry
     state.ports.getSetting = getConfigEntry
-    await invoke(['config', 'set', 'machine.browser_host', 'fixture-host'], state)
-    await invoke(['config', 'get', 'machine.browser_host'], state)
+    await invoke(['config', 'set', 'machine.browser_tools', 'on'], state)
+    await invoke(['config', 'get', 'machine.browser_tools'], state)
     expect(JSON.parse(state.output.at(-1)!)).toMatchObject({
-      key: 'machine.browser_host',
-      value: 'fixture-host',
+      key: 'machine.browser_tools',
+      value: 'on',
       home: 'machine',
     })
   } finally {
@@ -326,8 +326,8 @@ test('machine get and list show an environment source and the shadowed stored va
     expect(rows[0]).toMatchObject({ key: 'hub.url', ...expected })
     expect(rows).toContainEqual({ key: 'hub.url', scope: 'machine', ...expected })
     expect(rows).toContainEqual({
-      key: 'machine.browser_host',
-      value: 'localhost',
+      key: 'machine.browser_tools',
+      value: 'off',
       scope: 'machine',
       source: 'default',
     })
@@ -466,8 +466,8 @@ test('config list without a record session shows machine values and the sign-in 
   state.ports.hasRecordSession = () => false
   state.ports.listMachineSettings = () => [
     {
-      key: 'machine.browser_host',
-      value: 'fixture-host',
+      key: 'machine.browser_tools',
+      value: 'on',
       scope: 'machine',
       source: 'machine.toml',
     },
@@ -475,8 +475,8 @@ test('config list without a record session shows machine values and the sign-in 
   await invoke(['config', 'list'], state)
   expect(state.output).toEqual([
     JSON.stringify({
-      key: 'machine.browser_host',
-      value: 'fixture-host',
+      key: 'machine.browser_tools',
+      value: 'on',
       scope: 'machine',
       source: 'machine.toml',
     }),
@@ -603,9 +603,9 @@ test('machine setting delete refuses --expect with the hosted-only code and reme
     state.ports.deleteSetting = async (...args: unknown[]) =>
       deleteConfigEntry(...(args as Parameters<typeof deleteConfigEntry>))
     await expect(
-      invoke(['config', 'delete', 'machine.browser_host', '--machine', '--expect', '1'], state),
+      invoke(['config', 'delete', 'machine.browser_tools', '--machine', '--expect', '1'], state),
     ).rejects.toThrow(
-      `refusing config key machine.browser_host: --expect applies only to hosted values\nrefusal: settings.config-expect-hosted-only\ncleared by: drop --expect and delete its machine home with \`${PLATFORM_SLUG} config delete machine.browser_host --machine\``,
+      `refusing config key machine.browser_tools: --expect applies only to hosted values\nrefusal: settings.config-expect-hosted-only\ncleared by: drop --expect and delete its machine home with \`${PLATFORM_SLUG} config delete machine.browser_tools --machine\``,
     )
   } finally {
     rmSync(root, { recursive: true, force: true })

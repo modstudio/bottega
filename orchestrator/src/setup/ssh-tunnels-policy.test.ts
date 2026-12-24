@@ -4,6 +4,7 @@ import { launchdServicePath, systemdServicePath } from '../../../shared/service-
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
   automaticProxyActions,
+  decideTunnelArtifactReconciliation,
   parseTunnels,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
@@ -19,6 +20,29 @@ import {
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
 } from './ssh-tunnels-policy.ts'
+
+test('tunnel artifact decision retains only an alias predecessor until its replacement is observed', () => {
+  expect(
+    decideTunnelArtifactReconciliation({
+      desired: [{ alias: 'target', name: 'b', socksPort: 1082 }],
+      installed: [
+        { alias: 'target', name: 'a', socksPort: 1081 },
+        { alias: 'dropped', name: 'unrelated', socksPort: 1083 },
+      ],
+      observedNames: [],
+    }),
+  ).toEqual({ remove: ['unrelated'] })
+  expect(
+    decideTunnelArtifactReconciliation({
+      desired: [{ alias: 'target', name: 'b', socksPort: 1082 }],
+      installed: [
+        { alias: 'target', name: 'a', socksPort: 1081 },
+        { alias: 'target', name: 'b', socksPort: 1082 },
+      ],
+      observedNames: ['b'],
+    }),
+  ).toEqual({ remove: ['a'] })
+})
 
 const resolved: ResolvedSshTunnel = {
   alias: 'gx10-stopal',
@@ -57,7 +81,7 @@ test('derives unit identities and renders both supervisor definitions', () => {
   expect(tunnelSystemdUnitName('gx10')).toBe(`${PLATFORM_SLUG}-tunnel-gx10.service`)
   expect(tunnelLaunchdLabel('gx10')).toBe('com.user.tunnel.gx10')
   expect(renderTunnelSystemdUnit(resolved)).toBe(
-    `[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to gx10\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart="/usr/bin/ssh" "-N" "-D" "127.0.0.1:1081" "-F" "none" "-i" "/state/ssh-tunnels/gx10" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none" "-o" "ExitOnForwardFailure=yes" "-o" "ServerAliveInterval=30" "-o" "BatchMode=yes" "-p" "2222" "dev@10.0.0.2"\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`,
+    `# machine.tunnels alias=gx10-stopal\n[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to gx10\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart="/usr/bin/ssh" "-N" "-D" "127.0.0.1:1081" "-F" "none" "-i" "/state/ssh-tunnels/gx10" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none" "-o" "ExitOnForwardFailure=yes" "-o" "ServerAliveInterval=30" "-o" "BatchMode=yes" "-p" "2222" "dev@10.0.0.2"\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`,
   )
   const plist = renderTunnelLaunchdPlist(resolved)
   expect(plist).toContain('<string>com.user.tunnel.gx10</string>')

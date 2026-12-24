@@ -111,8 +111,6 @@ export const MACHINE_CONFIG = {
     default: 'off',
     values: ['on', 'off'],
   },
-  // Host name project worktree recipes bind for browser-reachable development services.
-  'machine.browser_host': { type: 'string', default: 'localhost' },
   'board.relay': {
     type: 'string',
     default: 'off',

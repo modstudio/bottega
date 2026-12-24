@@ -20,6 +20,7 @@ import {
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { type Project, projectAmong, projectByName, projects } from '../project/projects.ts'
 import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
+import { readRegisteredMachineNames } from '../record/machine-name-command.ts'
 import {
   readActiveSpaceAgentDeclarations,
   requireRecordSpaceMembership,
@@ -216,8 +217,17 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   })
   plan.notices.push(...browserToolsNotices(plan.browserTools))
   plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
-  plan.sshWake = await gatherSshWakePlanFact()
-  plan.sshTunnels = gatherSshTunnelPlanFact()
+  const sshTunnels = gatherSshTunnelPlanFact()
+  try {
+    sshTunnels.names = { kind: 'read', names: await readRegisteredMachineNames() }
+  } catch (error) {
+    sshTunnels.names = {
+      kind: 'unreadable',
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+  plan.sshWake = await gatherSshWakePlanFact(undefined, sshTunnels.tunnels)
+  plan.sshTunnels = sshTunnels
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
     plan,

@@ -82,12 +82,12 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
     expect(set.isError).not.toBe(true)
     const settingSet = await client.callTool({
       name: 'set_config',
-      arguments: { path: 'machine.browser_host', value: 'fixture-host', machine: true },
+      arguments: { path: 'machine.browser_tools', value: 'on', machine: true },
     })
     expect(settingSet.isError).not.toBe(true)
     const settingGet = await client.callTool({
       name: 'get_config',
-      arguments: { path: 'machine.browser_host' },
+      arguments: { path: 'machine.browser_tools' },
     })
     expect(JSON.stringify(settingGet.content)).toContain('fixture-host')
     const spaceSettingGet = await client.callTool({

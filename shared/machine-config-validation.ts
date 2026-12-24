@@ -17,7 +17,10 @@ export type MachineConfigEntry = {
 
 export const warnedMachineConfigMessages = new Set<string>()
 
-export const RETIRED_MACHINE_CONFIG_KEYS = ['refusal.bypass-default'] as const
+export const RETIRED_MACHINE_CONFIG_KEYS = [
+  'refusal.bypass-default',
+  'machine.browser_host',
+] as const
 
 export function writeWarning(message: string): void {
   process.stderr.write(`${message}\n`)

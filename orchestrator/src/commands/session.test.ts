@@ -156,7 +156,7 @@ async function shortNameFromConfig(machineToml: string | null): Promise<string |
 }
 
 test('the Stop line reads the stored machine short name', async () => {
-  expect(await shortNameFromConfig('[machine]\nshort_name = "gx10-e5d9"\n')).toBe('gx10-e5d9')
+  expect(await shortNameFromConfig('[machine]\nshort_name = "gx10"\n')).toBe('gx10')
 })
 
 test('no machine config gives no short name', async () => {

@@ -16,6 +16,7 @@ import { type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts
 
 const gx10: SshTunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
 const hetzner: SshTunnel = { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }
+const renamedGx10: SshTunnel = { alias: gx10.alias, name: 'hetzner', socksPort: 1082 }
 
 async function fixture(platform: 'linux' | 'darwin') {
   const root = mkdtempSync(join(tmpdir(), `ssh-tunnels-${platform}-`))
@@ -34,6 +35,10 @@ async function fixture(platform: 'linux' | 'darwin') {
     uid: 501,
     which: (name) => `/bin/${name}`,
     loaded: (_kind, identity) => loaded.has(identity),
+    running: (_kind, identity) => loaded.has(identity),
+    forwarding: async () => true,
+    registeredMachineNames: async () => ({ kind: 'read', names: ['gx10', 'hetzner'] }),
+    ownShortName: () => null,
     run: (argv) => {
       commands.push(argv)
       if (argv[0] === '/bin/ssh-keygen') {
@@ -206,7 +211,11 @@ test('gathers declared tunnels and only exact managed residue', async () => {
     [STATE_HOME_ENV]: stateRoot,
   }
   try {
-    expect(gatherSshTunnelPlanFact(environment, 'linux')).toEqual({ tunnels: [], residue: false })
+    expect(gatherSshTunnelPlanFact(environment, 'linux')).toEqual({
+      tunnels: [],
+      residue: false,
+      names: { kind: 'unreadable', message: 'machine rows were not supplied by setup planning' },
+    })
 
     await mkdir(configRoot, { recursive: true })
     writeFileSync(
@@ -216,6 +225,7 @@ test('gathers declared tunnels and only exact managed residue', async () => {
     expect(gatherSshTunnelPlanFact(environment, 'linux')).toEqual({
       tunnels: [gx10],
       residue: false,
+      names: { kind: 'unreadable', message: 'machine rows were not supplied by setup planning' },
     })
 
     await mkdir(stateRoot, { recursive: true })
@@ -286,6 +296,99 @@ test('a changed declaration rewrites the unit and restarts the loaded tunnel', a
       'restart',
       `${PLATFORM_SLUG}-tunnel-gx10.service`,
     ])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a rename keeps the old key and supervisor until the replacement forwards', async () => {
+  const f = await fixture('linux')
+  try {
+    await applySshTunnels([gx10], f.deps)
+    let replacementRunning = false
+    f.deps.running = (_kind, identity) =>
+      identity === `${PLATFORM_SLUG}-tunnel-gx10.service` || replacementRunning
+    f.deps.forwarding = async (port) => port === gx10.socksPort || port === renamedGx10.socksPort
+
+    await applySshTunnels([renamedGx10], f.deps)
+    const oldKey = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-gx10')
+    const oldUnit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`)
+    expect(existsSync(oldKey)).toBeTrue()
+    expect(existsSync(oldUnit)).toBeTrue()
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-hetzner'))).toBeTrue()
+
+    await applySshTunnels([renamedGx10], f.deps)
+    expect(existsSync(oldKey)).toBeTrue()
+    expect(existsSync(oldUnit)).toBeTrue()
+
+    replacementRunning = true
+    await applySshTunnels([renamedGx10], f.deps)
+    expect(existsSync(oldKey)).toBeFalse()
+    expect(existsSync(oldUnit)).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a rename that reuses the installed SOCKS port refuses without changing artifacts', async () => {
+  const f = await fixture('linux')
+  try {
+    await applySshTunnels([gx10], f.deps)
+    const key = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-gx10')
+    const unit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`)
+    const pac = join(f.stateRoot, 'proxy.pac')
+    const before = [readFileSync(key), readFileSync(unit), readFileSync(pac)]
+    f.commands.length = 0
+
+    await expect(
+      applySshTunnels([{ ...renamedGx10, socksPort: gx10.socksPort }], f.deps),
+    ).rejects.toThrow('give hetzner a free SOCKS port in machine.tunnels')
+    expect([readFileSync(key), readFileSync(unit), readFileSync(pac)]).toEqual(before)
+    expect(f.commands).toEqual([])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('an unreadable machine-name record preserves all existing tunnel artifacts', async () => {
+  const f = await fixture('linux')
+  try {
+    await applySshTunnels([gx10], f.deps)
+    const key = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-gx10')
+    const unit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`)
+    const pac = join(f.stateRoot, 'proxy.pac')
+    const before = [readFileSync(key), readFileSync(unit), readFileSync(pac)]
+    f.commands.length = 0
+    f.deps.registeredMachineNames = async () => {
+      throw new Error('offline')
+    }
+
+    await expect(applySshTunnels([gx10], f.deps)).rejects.toThrow('record doctor')
+    expect([readFileSync(key), readFileSync(unit), readFileSync(pac)]).toEqual(before)
+    expect(f.commands).toEqual([])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('an unregistered tunnel name refuses before creating artifacts', async () => {
+  const f = await fixture('linux')
+  try {
+    await expect(
+      applySshTunnels([{ alias: 'missing', name: 'missing', socksPort: 1083 }], f.deps),
+    ).rejects.toThrow('machine.tunnels names unregistered machine missing')
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels'))).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('this machine short name enters validation through the dependency seam', async () => {
+  const f = await fixture('linux')
+  try {
+    f.deps.registeredMachineNames = async () => ({ kind: 'read', names: [] })
+    f.deps.ownShortName = () => 'gx10'
+    await expect(applySshTunnels([gx10], f.deps)).resolves.toMatchObject({ changed: true })
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }

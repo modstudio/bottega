@@ -22,15 +22,20 @@ function readIfPresent(path: string): Promise<string | null> {
   })
 }
 
-export function parseSshWakeHosts(value: string): SshWakeHost[] {
+export function parseSshWakeHosts(
+  value: string,
+  tunnels: readonly { alias: string; name: string }[] = [],
+): SshWakeHost[] {
   if (!value.trim()) return []
   return value.split(',').map((entry) => {
     const [alias, machineName, ...rest] = entry.split('=').map((part) => part.trim())
-    const invalidMachineName = machineName ? shortNameRefusal(machineName) : null
+    const tunnelName = tunnels.find((tunnel) => tunnel.alias === alias)?.name
+    const resolvedName = tunnelName ?? machineName
+    const invalidMachineName = resolvedName ? shortNameRefusal(resolvedName) : null
     if (
       rest.length ||
       !alias ||
-      !machineName ||
+      !resolvedName ||
       !/^[A-Za-z0-9._-]+$/.test(alias) ||
       invalidMachineName
     ) {
@@ -38,7 +43,7 @@ export function parseSshWakeHosts(value: string): SshWakeHost[] {
         `machine.wake.ssh_hosts entry ${JSON.stringify(entry)} must be <ssh-alias>=<short-name>${invalidMachineName ? ` where the ${invalidMachineName}` : ''}; edit the key, then retry ${PLATFORM_SLUG} machine setup`,
       )
     }
-    return { alias, machineName }
+    return { alias, machineName: resolvedName }
   })
 }
 
@@ -78,8 +83,9 @@ function sshConfigPath(environment: Record<string, string | undefined> = process
 
 export async function gatherSshWakePlanFact(
   environment: Record<string, string | undefined> = process.env,
+  tunnels: readonly { alias: string; name: string }[] = [],
 ): Promise<SshWakePlanFact> {
-  const hosts = parseSshWakeHosts(readMachineValue('machine.wake.ssh_hosts', environment))
+  const hosts = parseSshWakeHosts(readMachineValue('machine.wake.ssh_hosts', environment), tunnels)
   const current = await readIfPresent(sshConfigPath(environment))
   return { hosts, residue: current?.includes(SSH_WAKE_START) ?? false }
 }

@@ -5,8 +5,23 @@ import { writeMachineNames } from '../../../shared/machine-config.ts'
 import { resolveMachineDisplayName } from '../../../shared/machine-label.ts'
 import { machineId, machineNames } from './machine-identity.ts'
 import { displayNameRefusal, type MachineNamePair, shortNameRefusal } from './machine-name.ts'
-import { recordApiClient } from './record-api-client.ts'
+import { type RecordApiClient, recordApiClient } from './record-api-client.ts'
 import { syncRecord } from './record-sync.ts'
+
+export async function readRegisteredMachineNames(
+  client: Pick<RecordApiClient, 'listMachineNames'> = recordApiClient(),
+): Promise<string[]> {
+  if (!client.listMachineNames)
+    throw new Error('hosted record does not support machine name listing')
+  const names: string[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listMachineNames(cursor)
+    names.push(...page.names)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return names
+}
 
 export async function claimCurrentMachineNames(names: MachineNamePair): Promise<void> {
   const result = await syncRecord({ identity: { id: machineId(), ...names } })

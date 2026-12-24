@@ -272,6 +272,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-credential.ts',
       './record-member-permission.ts',
       './record-api.ts',
+      './record-api-machine.ts',
       './record-pool.ts',
       './machine-name-record.ts',
       './record-lens-catalogue.ts',

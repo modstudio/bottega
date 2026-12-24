@@ -183,6 +183,28 @@ export async function renameHostedMachine(input: {
   })
 }
 
+/** Reads the non-retired machine names owned by the signed-in user. */
+export async function listHostedMachineNames(input: {
+  url: string
+  identity: RecordIdentity
+  cursor?: string
+  limit: number
+}): Promise<{ names: string[]; nextCursor: string | null }> {
+  const pageSize = input.limit
+  const rows = await recordPool(input.url)`
+    SELECT short_name FROM machine
+    WHERE user_id=${input.identity.user.id}::uuid
+      AND retired_at IS NULL AND short_name IS NOT NULL
+      AND (${input.cursor ?? null}::text IS NULL OR short_name > ${input.cursor ?? null})
+    ORDER BY short_name
+    LIMIT ${pageSize + 1}
+  `
+  const names = rows
+    .slice(0, pageSize)
+    .map((row: Record<string, unknown>) => String(row.short_name))
+  return { names, nextCursor: rows.length > pageSize ? names.at(-1)! : null }
+}
+
 export async function retireHostedMachine(input: {
   url: string
   identity: RecordIdentity
