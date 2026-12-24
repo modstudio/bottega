@@ -17,6 +17,7 @@ import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
 import { answerResumeUnavailable } from './run-answer-resume.ts'
 import {
+  RUN_ARTIFACTS_PUBLISHING_FILE,
   runArtifactsComplete,
   runScratchDir,
   writeRunArtifactsPublishing,
@@ -90,14 +91,14 @@ test('recorded completion marks failed artifact publication complete', () => {
 })
 
 test('publication marker write failure is diagnostic and does not throw', () => {
-  const root = mkdtempSync(join(tmpdir(), 'bottega-marker-failure-'))
+  const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-marker-failure-`))
   const blockedRunsDirectory = join(root, 'runs-file')
   writeFileSync(blockedRunsDirectory, '')
   const diagnostic = spyOn(console, 'error').mockImplementation(() => {})
   try {
     expect(() => writeRunArtifactsPublishing('blocked-run', blockedRunsDirectory)).not.toThrow()
     expect(diagnostic).toHaveBeenCalledWith(
-      expect.stringContaining('run blocked-run could not write artifacts-publishing'),
+      expect.stringContaining(`run blocked-run could not write ${RUN_ARTIFACTS_PUBLISHING_FILE}`),
     )
   } finally {
     diagnostic.mockRestore()

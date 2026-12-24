@@ -681,6 +681,11 @@ export function completeRecordedRun(input: RecordedFinishInput): TerminalResult 
   }
 }
 
+function writePublishingTerminalRow(runId: string, write: () => void): void {
+  writeRunArtifactsPublishing(runId)
+  write()
+}
+
 function forgetTerminalProcess(proc: TerminalInput['proc']): void {
   if (!proc) return
   live.delete(proc)
@@ -1042,9 +1047,8 @@ export async function finishRun(input: TerminalInput): Promise<TerminalResult> {
       })
       enqueueRunRecord(db(), claim.id, localMachineId, finishedAt)
     })
-  writeRunArtifactsPublishing(claim.id)
   try {
-    writeTerminalRow()
+    writePublishingTerminalRow(claim.id, writeTerminalRow)
   } catch (terminalError) {
     const detail = terminalError instanceof Error ? terminalError.message : String(terminalError)
     try {

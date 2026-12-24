@@ -367,7 +367,7 @@ Options are documented by `--help`.
 
 **Synopsis:** `bottega run wait <ids...>`
 
-wait for terminal runs to publish artifacts, or for the grace window if a finalizer died
+wait for artifacts or finalizer grace expiry
 
 ### Options
 

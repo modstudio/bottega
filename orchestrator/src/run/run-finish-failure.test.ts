@@ -4,7 +4,11 @@ import { dirname } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
-import { runArtifactsComplete, runArtifactsDir } from './run-artifacts.ts'
+import {
+  RUN_ARTIFACTS_COMPLETE_FILE,
+  runArtifactsComplete,
+  runArtifactsDir,
+} from './run-artifacts.ts'
 import { markTerminalRecorded } from './run-finish-error.ts'
 import { recordRunFinishFailure, shouldWriteFinishFailure } from './run-finish-failure.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
@@ -103,7 +107,7 @@ test('a finish failure closes a child question and rolls failure up to the root'
       terminalRecorded: false,
     })
     expect(diagnostic).toHaveBeenCalledWith(
-      expect.stringContaining(`run ${turn} could not write artifacts-complete`),
+      expect.stringContaining(`run ${turn} could not write ${RUN_ARTIFACTS_COMPLETE_FILE}`),
     )
   } finally {
     diagnostic.mockRestore()
