@@ -73,5 +73,15 @@ describe('document owner repair decision', () => {
       action: 'refuse',
       reason: 'already exists in the personal space with different content',
     })
+    expect(decide({ destination: { ...source, id: 'destination', title: 'Different' } })).toEqual({
+      action: 'refuse',
+      reason: 'already exists in the personal space with different content',
+    })
+    expect(
+      decide({ destination: { ...source, id: 'destination', audiences: ['operations'] } }),
+    ).toEqual({
+      action: 'refuse',
+      reason: 'already exists in the personal space with different content',
+    })
   })
 })

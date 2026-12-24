@@ -10,6 +10,7 @@ const personal = 'personal'
 const legacy = 'legacy'
 const firstAddress = { scope: 'settings', subject: null, owner: null, slug: 'first' }
 const secondAddress = { scope: 'canon', subject: null, owner: null, slug: 'second' }
+const personalAddress = { scope: 'settings', subject: null, owner: null, slug: 'personal' }
 
 function hostedRow(address: DocOwnerAddress, overrides: Record<string, unknown> = {}) {
   return {
@@ -39,10 +40,13 @@ function hostedRow(address: DocOwnerAddress, overrides: Record<string, unknown> 
 
 type Fixture = ReturnType<typeof repairFixture>
 
-function repairFixture(sourceRows = [hostedRow(firstAddress), hostedRow(secondAddress)]) {
+function repairFixture(
+  sourceRows = [hostedRow(firstAddress), hostedRow(secondAddress)],
+  personalRows: Array<Record<string, unknown>> = [],
+) {
   const spaces = new Map<string, Array<Record<string, unknown>>>([
     [legacy, sourceRows],
-    [personal, []],
+    [personal, personalRows],
   ])
   const calls = { put: 0, delete: 0 }
   let failDelete = false
@@ -113,7 +117,14 @@ function repairFixture(sourceRows = [hostedRow(firstAddress), hostedRow(secondAd
         spaceId: personal,
         slug: 'me',
         personal: true,
-        projectLess: [],
+        projectLess: (spaces.get(personal) ?? [])
+          .filter((row) => row.deletedAt == null)
+          .map((row) => ({
+            scope: String(row.scope),
+            subject: row.subject == null ? null : String(row.subject),
+            owner: row.owner == null ? null : String(row.owner),
+            slug: String(row.slug),
+          })),
       },
       {
         spaceId: legacy,
@@ -197,6 +208,22 @@ test('write moves every reported row and a repeat moves none', async () => {
   const repeat = await run(fixture, { write: true })
   expect(repeat).toEqual({ code: 0, output: `run: ${PLATFORM_SLUG} record sync` })
   expect(fixture.calls).toEqual({ put: 2, delete: 2 })
+})
+
+test('a project-less personal-space row is never repaired', async () => {
+  const personalRow = hostedRow(personalAddress, { id: 'personal-existing' })
+  const fixture = repairFixture([hostedRow(firstAddress)], [personalRow])
+
+  const dry = await run(fixture, { write: false })
+  expect(dry).toEqual({ code: 0, output: 'settings/_/first\told\twould move' })
+  expect(dry.output).not.toContain('settings/_/personal')
+  expect(fixture.calls).toEqual({ put: 0, delete: 0 })
+
+  const write = await run(fixture, { write: true })
+  expect(write.code).toBe(0)
+  expect(write.output).not.toContain('settings/_/personal')
+  expect(personalRow.deletedAt).toBeNull()
+  expect(fixture.calls).toEqual({ put: 1, delete: 1 })
 })
 
 test('different personal content is refused while an identical copy completes the delete', async () => {

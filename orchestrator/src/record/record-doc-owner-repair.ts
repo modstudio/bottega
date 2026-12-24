@@ -5,7 +5,8 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DocAudiences, DocForm, DocKind, DocStatus } from '../../../shared/docs.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { hostedDocClient } from '../doc/doc-hosted-client.ts'
+import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
+import { hostedDocClient, listAllHostedDocs } from '../doc/doc-hosted-client.ts'
 import type { DocDelivery } from '../doc/doc-write-allowed.ts'
 import { type RecordApiClient, recordApiClient } from './record-api-client.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -18,7 +19,6 @@ import {
 import type { DocOwnerAddress, DocOwnerReport } from './record-doc-owner-report.ts'
 import { gatherDocOwnerReport } from './record-doc-owner-report-gather.ts'
 
-const PAGE_LIMIT = 100
 const REPAIR_REASON = 'DEV-2969 repair of a legacy project-less document owner'
 
 type HostedClient = Awaited<ReturnType<typeof hostedDocClient>>
@@ -130,18 +130,11 @@ async function sourceWithChildren(
 ): Promise<{ source: RepairDoc | null; liveChildren: number }> {
   const source = await liveAddress(client, address)
   if (!source) return { source: null, liveChildren: 0 }
-  let cursor: string | null = null
-  let liveChildren = 0
-  do {
-    const page = await client.listDocs({
-      scope: address.scope,
-      subject: address.subject,
-      limit: PAGE_LIMIT,
-      cursor,
-    })
-    liveChildren += page.items.filter((row) => row.parentId === source.id).length
-    cursor = page.nextCursor
-  } while (cursor)
+  const page = await listAllHostedDocs(client.listDocs, {
+    scope: address.scope,
+    subject: address.subject,
+  })
+  const liveChildren = page.items.filter((row) => row.parentId === source.id).length
   return { source, liveChildren }
 }
 
@@ -172,14 +165,6 @@ function selectedRows(
   return { rows: selected, missing: [...requested].filter((address) => !found.has(address)) }
 }
 
-function writePermission(identity: RecordIdentity, spaceId: string): boolean {
-  return (
-    parseRecordSpaceMemberships(identity.memberships).find(
-      (membership) => membership.spaceId === spaceId,
-    )?.permission === 'write'
-  )
-}
-
 async function prepareRow(
   row: ReturnType<typeof reportRows>[number],
   identity: RecordIdentity,
@@ -195,15 +180,17 @@ async function prepareRow(
       sourceWithChildren(sourceClient, row.address),
       liveAddress(destinationClient, row.address),
     ])
+    const memberships = parseRecordSpaceMemberships(identity.memberships)
     const decision = source
       ? decideDocOwnerRepair({
           source,
           liveChildren,
           destination,
-          canWriteSource: writePermission(identity, row.sourceSpaceId),
+          canWriteSource: recordSpaceAccessDecision('write', row.sourceSpaceId, memberships)
+            .allowed,
           canWriteDestination:
             identity.personalSpaceId !== null &&
-            writePermission(identity, identity.personalSpaceId),
+            recordSpaceAccessDecision('write', identity.personalSpaceId, memberships).allowed,
         })
       : { action: 'refuse' as const, reason: 'source is no longer live' }
     return {

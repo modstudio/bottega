@@ -87,6 +87,7 @@ export const recordCacheModules = [
     '../../../shared/brand.ts',
     '../../../shared/docs.ts',
     '../../../shared/record-space-membership.ts',
+    '../../../shared/record-space-request.ts',
     '../doc/doc-hosted-client.ts',
     '../doc/doc-write-allowed.ts',
     './record-api-client.ts',
