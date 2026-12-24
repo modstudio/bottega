@@ -34,25 +34,30 @@ test('declared SSH tunnels plan reconciliation only for declarations or owned re
     folderSelection: { options: [], defaults: [] },
   } as unknown as SetupPlan
   const tunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
-  const clean = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: false } }, {})
-  const install = planSetupActions(
-    { ...base, sshTunnels: { tunnels: [tunnel], residue: false } },
+  const names = { kind: 'read' as const, names: [] }
+  const clean = planSetupActions(
+    { ...base, sshTunnels: { tunnels: [], residue: false, names } },
     {},
   )
-  const remove = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: true } }, {})
+  const install = planSetupActions(
+    { ...base, sshTunnels: { tunnels: [tunnel], residue: false, names } },
+    {},
+  )
+  const remove = planSetupActions(
+    { ...base, sshTunnels: { tunnels: [], residue: true, names } },
+    {},
+  )
 
   expect(clean.some(({ kind }) => kind === 'reconcile-ssh-tunnels')).toBe(false)
   expect(install).toContainEqual({
     kind: 'reconcile-ssh-tunnels',
     tunnels: [tunnel],
-    registeredNames: [],
-    recordReadError: undefined,
+    names,
   })
   expect(remove).toContainEqual({
     kind: 'reconcile-ssh-tunnels',
     tunnels: [],
-    registeredNames: [],
-    recordReadError: undefined,
+    names,
   })
 })
 

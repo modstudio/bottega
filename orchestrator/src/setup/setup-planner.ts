@@ -34,7 +34,7 @@ import type {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
-import type { SshTunnel } from './ssh-tunnels-policy.ts'
+import type { RegisteredMachineNames, SshTunnel } from './ssh-tunnels-policy.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
 
 export type SetupAnswers = Record<string, string>
@@ -117,8 +117,7 @@ export type SetupAction =
   | {
       kind: 'reconcile-ssh-tunnels'
       tunnels: SshTunnel[]
-      registeredNames: string[]
-      recordReadError?: string
+      names: RegisteredMachineNames
     }
   | { kind: 'install-browser-tools'; claudeBin: string; sandboxRestricted: boolean }
   | { kind: 'remove-browser-tools'; claudeBin: string }
@@ -524,8 +523,7 @@ function plannedSshTunnelAction(plan: SetupPlan): SetupAction | null {
     ? {
         kind: 'reconcile-ssh-tunnels',
         tunnels: plan.sshTunnels.tunnels,
-        registeredNames: plan.sshTunnels.registeredNames ?? [],
-        recordReadError: plan.sshTunnels.recordReadError,
+        names: plan.sshTunnels.names,
       }
     : null
 }

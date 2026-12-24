@@ -146,6 +146,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../project/projects.ts',
       '../recipe/recipe-relative-paths.ts',
       '../record/record-space.ts',
+      '../record/machine-name-command.ts',
       '../agent/agent-probe.ts',
       '../agent/agent-registry.ts',
       '../worktree/worktree-lifecycle.ts',

@@ -454,10 +454,7 @@ async function applyDirectSetupAction(
     return applySetupInstallVerify(environment.recordSessionPresent())
   if (action.kind === 'reconcile-ssh-tunnels') {
     const result = await applySshTunnels(action.tunnels, {
-      registeredMachineNames: async () => {
-        if (action.recordReadError) throw new Error(action.recordReadError)
-        return action.registeredNames
-      },
+      registeredMachineNames: async () => action.names,
     })
     return { status: result.changed ? 'applied' : 'unchanged', message: result.message }
   }

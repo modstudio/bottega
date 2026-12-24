@@ -20,9 +20,9 @@ import {
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { type Project, projectAmong, projectByName, projects } from '../project/projects.ts'
 import { relativePathsSet } from '../recipe/recipe-relative-paths.ts'
+import { readRegisteredMachineNames } from '../record/machine-name-command.ts'
 import {
   readActiveSpaceAgentDeclarations,
-  readRegisteredMachineNames,
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -219,9 +219,12 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
   const sshTunnels = gatherSshTunnelPlanFact()
   try {
-    sshTunnels.registeredNames = await readRegisteredMachineNames()
+    sshTunnels.names = { kind: 'read', names: await readRegisteredMachineNames() }
   } catch (error) {
-    sshTunnels.recordReadError = error instanceof Error ? error.message : String(error)
+    sshTunnels.names = {
+      kind: 'unreadable',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
   plan.sshWake = await gatherSshWakePlanFact(undefined, sshTunnels.tunnels)
   plan.sshTunnels = sshTunnels

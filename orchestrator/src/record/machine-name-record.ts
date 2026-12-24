@@ -190,7 +190,7 @@ export async function listHostedMachineNames(input: {
   cursor?: string
   limit: number
 }): Promise<{ names: string[]; nextCursor: string | null }> {
-  const pageSize = Math.min(input.limit, 100)
+  const pageSize = input.limit
   const rows = await recordPool(input.url)`
     SELECT short_name FROM machine
     WHERE user_id=${input.identity.user.id}::uuid

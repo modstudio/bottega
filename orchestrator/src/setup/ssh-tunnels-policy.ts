@@ -11,28 +11,49 @@ export const TUNNEL_PAC_URL = `http://127.0.0.1:${TUNNEL_PAC_PORT}/proxy.pac`
 export const TUNNEL_PAC_NAME = 'proxy.pac'
 
 export type SshTunnel = { alias: string; name: string; socksPort: number }
+export type RegisteredMachineNames =
+  | { kind: 'read'; names: string[] }
+  | { kind: 'unreadable'; message: string }
 
-export type TunnelArtifactDecision = {
-  keep: string[]
-  start: string[]
-  remove: string[]
+export type InstalledTunnelArtifact = Pick<SshTunnel, 'name'> & {
+  alias: string | null
+  socksPort: number | null
 }
+export type TunnelArtifactDecision = { remove: string[] }
 
-/** Decide rename sequencing from plain desired, installed, and observed names. */
+/** Decide cleanup per installed artifact and its alias lineage. */
 export function decideTunnelArtifactReconciliation(input: {
-  desiredNames: readonly string[]
-  installedNames: readonly string[]
+  desired: readonly SshTunnel[]
+  installed: readonly InstalledTunnelArtifact[]
   observedNames: readonly string[]
 }): TunnelArtifactDecision {
-  const desired = new Set(input.desiredNames)
+  const desiredNames = new Set(input.desired.map(({ name }) => name))
   const observed = new Set(input.observedNames)
-  const replacementReady =
-    input.desiredNames.length === 0 || input.desiredNames.every((name) => observed.has(name))
   return {
-    keep: input.installedNames.filter((name) => desired.has(name) || !replacementReady),
-    start: input.desiredNames.filter((name) => !input.installedNames.includes(name)),
-    remove: input.installedNames.filter((name) => !desired.has(name) && replacementReady),
+    remove: input.installed.flatMap((artifact) => {
+      if (desiredNames.has(artifact.name)) return []
+      if (artifact.alias === null) return [artifact.name]
+      const replacements = input.desired.filter(({ alias }) => alias === artifact.alias)
+      if (!replacements.length || replacements.every(({ name }) => observed.has(name)))
+        return [artifact.name]
+      return []
+    }),
   }
+}
+
+export function reusedRenamePortRefusal(
+  desired: readonly SshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+): string | null {
+  for (const artifact of installed) {
+    if (artifact.alias === null || artifact.socksPort === null) continue
+    const replacement = desired.find(
+      (candidate) => candidate.alias === artifact.alias && candidate.name !== artifact.name,
+    )
+    if (replacement?.socksPort === artifact.socksPort)
+      return `machine.tunnels rename for ${replacement.alias} reuses SOCKS port ${replacement.socksPort} from ${artifact.name}; give ${replacement.name} a free SOCKS port in machine.tunnels, then retry \`${PLATFORM_SLUG} machine setup apply\``
+  }
+  return null
 }
 
 export function validateTunnelMachineNames(
@@ -137,7 +158,7 @@ export function renderTunnelPacSystemdUnit(
 }
 
 export function renderTunnelSystemdUnit(tunnel: ResolvedSshTunnel): string {
-  return `[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to ${tunnel.name}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${tunnelSshArgv(tunnel).map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
+  return `# machine.tunnels alias=${tunnel.alias}\n[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to ${tunnel.name}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${tunnelSshArgv(tunnel).map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
 }
 
 function xml(value: string): string {
@@ -182,7 +203,7 @@ export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {
   const args = tunnelSshArgv(tunnel)
     .map((arg) => `    <string>${xml(arg)}</string>`)
     .join('\n')
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<!-- machine.tunnels alias=${xml(tunnel.alias)} -->\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
 }
 
 function tunnelSubdomainHosts(tunnel: SshTunnel, subdomains: readonly string[]): string[] {
