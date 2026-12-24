@@ -2,7 +2,8 @@
 """Pure heartbeat presentation decisions used by the shell adapter.
 
 Tick exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while watching must continue and
-HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR, when the shell should stop watching.
+HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR. The shell stops watching after three
+consecutive CLEAR ticks.
 """
 from __future__ import annotations
 

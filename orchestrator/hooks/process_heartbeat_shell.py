@@ -852,12 +852,6 @@ esac
             )
             return completed, int(tick_count.read_text(encoding="utf-8"))
 
-    def test_clear_requires_several_consecutive_empty_ticks(self):
-        completed, ticks = self.run_clear_sequence_fixture(3)
-
-        self.assertEqual(ticks, 3)
-        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
-
     def test_nonempty_tick_resets_clear_streak(self):
         completed, ticks = self.run_clear_sequence_fixture(5, waiting_tick=2)
 
@@ -872,12 +866,13 @@ esac
         self.assertIn("DEGRADED", completed.stdout)
         self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
 
-    def test_empty_live_listing_reaches_clear_without_degrading(self):
+    def test_empty_live_listing_reaches_clear_after_three_ticks_without_degrading(self):
         completed, ticks = self.run_clear_sequence_fixture(3)
 
         self.assertEqual(ticks, 3)
         self.assertNotIn("DEGRADED", completed.stdout)
         self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+
     def test_heartbeat_restarts_after_runtime_update_without_reannouncing_state(self):
         for relative_target in (
             Path("orchestrator/hooks/heartbeat-decision.py"),

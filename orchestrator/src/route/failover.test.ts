@@ -135,6 +135,7 @@ test('the detached spec mapping forwards every field to run', () => {
       key: 'DEV-63',
       repo: 'project',
       base: 'main',
+      specFromWorkflowStep: true,
       avoid: ['grok'],
       distinctModels: ['other-model'],
       retryOf: 'run-record-id-7',
@@ -180,6 +181,7 @@ test('the detached spec mapping forwards every field to run', () => {
     key: 'DEV-63',
     repo: 'project',
     base: 'main',
+    specFromWorkflowStep: true,
     avoid: ['grok'],
     distinctModels: ['other-model'],
     retryOf: 'run-record-id-7',
@@ -203,11 +205,17 @@ test('the detached spec mapping forwards every field to run', () => {
 
 test('detached run options preserve an optional workflow binding', () => {
   const binding = { cursorRecordId: 'cursor-record-id-1', stepSlug: 'implement' }
+  const workflowOptions = detachedRunOptions('implement', 'prompt', 'run-record-id-42', {
+    binding,
+    specFromWorkflowStep: true,
+  })
 
-  expect(
-    detachedRunOptions('implement', 'prompt', 'run-record-id-42', { binding }).binding,
-  ).toEqual(binding)
-  expect(detachedRunOptions('implement', 'prompt', 'run-record-id-43', {}).binding).toBeUndefined()
+  expect(workflowOptions.binding).toEqual(binding)
+  expect(workflowOptions.specFromWorkflowStep).toBe(true)
+
+  const unboundOptions = detachedRunOptions('implement', 'prompt', 'run-record-id-43', {})
+  expect(unboundOptions.binding).toBeUndefined()
+  expect(unboundOptions.specFromWorkflowStep).toBeUndefined()
 })
 
 test('a changed retry agent uses its pin unless an explicit model overrides it', () => {
