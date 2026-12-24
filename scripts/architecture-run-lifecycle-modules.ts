@@ -292,6 +292,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
   module('orchestrator/src/run/run-finish-error.ts', []),
   module('orchestrator/src/run/run-finish-failure.ts', [
     '../database/db.ts',
+    './run-artifacts.ts',
     './run-outbox.ts',
     './run-status.ts',
     './run-terminal-chain.ts',

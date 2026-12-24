@@ -158,7 +158,7 @@ export function terminalRunArtifactPaths(
  * BOTTEGA_RUNS remains the deliberate override used by the suite.
  */
 export const RUNS_DIR = resolveRunsDirectory(process.env)
-export const RUN_ARTIFACTS_COMPLETE_FILE = 'artifacts-complete'
+const RUN_ARTIFACTS_COMPLETE_FILE = 'artifacts-complete'
 
 function runArtifactsCompletePath(id: string, runsDir = RUNS_DIR): string {
   return join(runsDir, id, RUN_ARTIFACTS_COMPLETE_FILE)

@@ -14,6 +14,11 @@ const module = (file: string, allowed: string[]): GateModule => ({
 })
 
 export const gateModules: GateModule[] = [
+  module('orchestrator/src/collect/run-artifact-wait-adapter.ts', [
+    '../run/run-artifacts.ts',
+    './run-artifact-wait.ts',
+  ]),
+  module('orchestrator/src/collect/run-artifact-wait.ts', []),
   module('orchestrator/src/collect/worker-check-presentation.ts', [
     'bun:sqlite',
     '../gate/worker-check-omissions.ts',

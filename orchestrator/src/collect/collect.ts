@@ -19,7 +19,6 @@ import { CURRENT_RUN_MEMBER_JOIN_SQL } from '../run/run-chain.ts'
 import { HARNESS_EXECUTOR } from '../run/run-executor.ts'
 import { classifyRunIdentifier, resolveRunIdentifier } from '../run/run-identifier.ts'
 import type { ObservedDeadRun } from '../run/run-liveness.ts'
-import { runArtifactsComplete } from '../run/run-artifacts.ts'
 import type { FocusedTestExecutionObservation } from '../run/run-test-outcome.ts'
 import { refusalScoreGuidance } from '../score/refusal-guidance.ts'
 import {
@@ -28,11 +27,8 @@ import {
   TRUNCATED_TRANSCRIPT_BYTES,
   visibleTranscriptText,
 } from './result-output.ts'
+import { type RunArtifactWaitRow, runArtifactsPublishing } from './run-artifact-wait-adapter.ts'
 import { presentWorkerCheckResult } from './worker-check-presentation.ts'
-import {
-  RUN_ARTIFACT_PUBLICATION_GRACE_MS,
-  shouldWaitForRunArtifacts,
-} from './run-artifact-wait.ts'
 export const COLLECTION_COMMANDS = new Set(['result', 'wait'])
 
 const THIN_OUTPUT_BYTES = 1024
@@ -878,6 +874,31 @@ type CollectWaitServiceOptions = {
 
 const COLLECT_WAIT_DEFAULT_MS = 1800_000
 
+type WaitRow = RunArtifactWaitRow & {
+  status: string
+  output_path: string | null
+  error: string | null
+  failure_kind: string | null
+  exit_code: number | null
+}
+
+function waitRows(database: Database, ids: readonly string[]) {
+  return ids.map((requestedId) => {
+    const chain = resolveFailover(database, requestedId)
+    const row = database
+      .query(
+        currentMemberQuery(
+          `SELECT root.record_id, root.status, root.output_path, root.started_at, root.latency_ms,
+                  current_run.error, current_run.failure_kind, current_run.exit_code
+             FROM run root`,
+          'WHERE root.record_id=?',
+        ),
+      )
+      .get(chain.finalId) as WaitRow
+    return { requestedId, row, chain }
+  })
+}
+
 /** Wait for failover chains and return their terminal records without presenting or exiting. */
 export async function collectWaitForRuns(
   database: Database,
@@ -897,30 +918,7 @@ export async function collectWaitForRuns(
   const observedTerminal = new Set<string>()
   for (;;) {
     const observation = await beforePoll()
-    const rows = ids.map((requestedId) => {
-      const chain = resolveFailover(database, requestedId)
-      const row = database
-        .query(
-          currentMemberQuery(
-            `SELECT root.record_id, root.status, root.output_path, root.started_at, root.latency_ms,
-                  current_run.error,
-                  current_run.failure_kind, current_run.exit_code
-             FROM run root`,
-            'WHERE root.record_id=?',
-          ),
-        )
-        .get(chain.finalId) as {
-        record_id: string
-        status: string
-        output_path: string | null
-        started_at: string
-        latency_ms: number | null
-        error: string | null
-        failure_kind: string | null
-        exit_code: number | null
-      }
-      return { requestedId, row, chain }
-    })
+    const rows = waitRows(database, ids)
     const askingByRun = await resolveAskings(
       database,
       rows.filter(({ row }) => row.status === 'asking').map(({ row }) => row.record_id),
@@ -955,20 +953,8 @@ export async function collectWaitForRuns(
     }
     const nowMs = now()
     const running = outcomes.filter(({ row, outcome, chain }) => {
-      const startedAtMs = Date.parse(row.started_at)
-      const finishedAtMs =
-        row.latency_ms === null || !Number.isFinite(startedAtMs)
-          ? null
-          : startedAtMs + row.latency_ms
-      const artifactsPublishing = shouldWaitForRunArtifacts({
-        terminal: outcome.terminal,
-        markerPresent: runArtifactsComplete(row.record_id),
-        finishedAtMs,
-        nowMs,
-        graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
-      })
       return (
-        artifactsPublishing ||
+        runArtifactsPublishing(row, outcome.terminal, nowMs) ||
         (!observedTerminal.has(row.record_id) && (!outcome.terminal || chain.settling))
       )
     })

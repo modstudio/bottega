@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { runArtifactsComplete } from './run-artifacts.ts'
 import { markTerminalRecorded } from './run-finish-error.ts'
 import { recordRunFinishFailure, shouldWriteFinishFailure } from './run-finish-failure.ts'
-import { runArtifactsComplete } from './run-artifacts.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
 
 test('a finish failure replaces only a non-terminal run status', () => {
