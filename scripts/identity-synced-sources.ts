@@ -86,6 +86,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listDocs',
     'listInvitations',
     'listLensCatalogue',
+    'listMachineNames',
     'listLifecycleAttempts',
     'listLifecycleChanges',
     'listLifecycleClaims',

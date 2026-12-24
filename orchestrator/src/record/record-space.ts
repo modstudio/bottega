@@ -34,6 +34,21 @@ export type HostedActiveSpace = {
 
 export type CreatedRecordSpace = { id: string; slug: string }
 
+export async function readRegisteredMachineNames(
+  client: Pick<RecordApiClient, 'listMachineNames'> = recordApiClient(),
+): Promise<string[]> {
+  if (!client.listMachineNames)
+    throw new Error('hosted record does not support machine name listing')
+  const names: string[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listMachineNames(cursor)
+    names.push(...page.names)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return names
+}
+
 export type ActiveSpaceAgentDeclarations =
   | { kind: 'local-only' }
   | { kind: 'read'; space: { id: string; slug: string }; agents: RecordSpaceAgent[] }

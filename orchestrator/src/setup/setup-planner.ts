@@ -114,7 +114,12 @@ export type SetupAction =
   | { kind: 'remove-claude-signin' }
   | { kind: 'install-ssh-wake'; hosts: SshWakeHost[] }
   | { kind: 'remove-ssh-wake' }
-  | { kind: 'reconcile-ssh-tunnels'; tunnels: SshTunnel[] }
+  | {
+      kind: 'reconcile-ssh-tunnels'
+      tunnels: SshTunnel[]
+      registeredNames: string[]
+      recordReadError?: string
+    }
   | { kind: 'install-browser-tools'; claudeBin: string; sandboxRestricted: boolean }
   | { kind: 'remove-browser-tools'; claudeBin: string }
   | {
@@ -516,7 +521,12 @@ function plannedSshWakeAction(plan: SetupPlan): SetupAction | null {
 function plannedSshTunnelAction(plan: SetupPlan): SetupAction | null {
   if (!plan.sshTunnels) return null
   return plan.sshTunnels.tunnels.length || plan.sshTunnels.residue
-    ? { kind: 'reconcile-ssh-tunnels', tunnels: plan.sshTunnels.tunnels }
+    ? {
+        kind: 'reconcile-ssh-tunnels',
+        tunnels: plan.sshTunnels.tunnels,
+        registeredNames: plan.sshTunnels.registeredNames ?? [],
+        recordReadError: plan.sshTunnels.recordReadError,
+      }
     : null
 }
 

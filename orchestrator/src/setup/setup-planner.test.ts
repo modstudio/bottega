@@ -42,8 +42,18 @@ test('declared SSH tunnels plan reconciliation only for declarations or owned re
   const remove = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: true } }, {})
 
   expect(clean.some(({ kind }) => kind === 'reconcile-ssh-tunnels')).toBe(false)
-  expect(install).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [tunnel] })
-  expect(remove).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [] })
+  expect(install).toContainEqual({
+    kind: 'reconcile-ssh-tunnels',
+    tunnels: [tunnel],
+    registeredNames: [],
+    recordReadError: undefined,
+  })
+  expect(remove).toContainEqual({
+    kind: 'reconcile-ssh-tunnels',
+    tunnels: [],
+    registeredNames: [],
+    recordReadError: undefined,
+  })
 })
 
 test('accepted declared-agent actions register before probing', () => {

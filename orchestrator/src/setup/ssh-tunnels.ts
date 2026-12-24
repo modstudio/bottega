@@ -35,11 +35,15 @@ import {
   tunnelSystemdUnitName,
   validateTunnelMachineNames,
 } from './ssh-tunnels-policy.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
 
 const KEY_PREFIX = 'id_ed25519-'
 
-export type SshTunnelPlanFact = { tunnels: SshTunnel[]; residue: boolean }
+export type SshTunnelPlanFact = {
+  tunnels: SshTunnel[]
+  residue: boolean
+  registeredNames?: string[]
+  recordReadError?: string
+}
 export type SshTunnelApplyResult = { changed: boolean; message: string | null }
 type CommandResult = { exitCode: number; stdout: string; stderr: string }
 
@@ -173,16 +177,7 @@ function defaultDependencies(): SshTunnelApplyDependencies {
       }
     },
     registeredMachineNames: async () => {
-      const list = recordApiClient().listMachineNames
-      if (!list) throw new Error('hosted record does not support machine name listing')
-      const names: string[] = []
-      let cursor: string | undefined
-      do {
-        const page = await list(cursor)
-        names.push(...page.names)
-        cursor = page.nextCursor ?? undefined
-      } while (cursor)
-      return names
+      throw new Error('machine rows were not supplied by setup planning')
     },
   }
 }
@@ -388,6 +383,7 @@ async function reconcileLaunchd(
   observedNames: readonly string[],
 ): Promise<boolean> {
   if (deps.platform !== 'darwin') throw new Error('launchd reconciliation requires macOS')
+  const controller = requiredTool('launchctl', deps)
   const installed = await managedNames(deps.launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist')
   const installedNames = installed.map((file) =>
     file.slice(SSH_TUNNEL_LAUNCHD_PREFIX.length, -'.plist'.length),
@@ -399,7 +395,6 @@ async function reconcileLaunchd(
   })
   const remove = new Set(decision.remove.map((name) => `${tunnelLaunchdLabel(name)}.plist`))
   if (!tunnels.length && !installed.length) return false
-  const controller = requiredTool('launchctl', deps)
   if (deps.uid === undefined)
     throw new Error(
       `launchd user identity is unavailable; run \`${PLATFORM_SLUG} machine setup apply\` from a logged-in user session`,
@@ -426,6 +421,33 @@ async function reconcileLaunchd(
     changed = true
   }
   return changed
+}
+
+async function registeredTunnelNames(deps: SshTunnelApplyDependencies): Promise<string[]> {
+  try {
+    return await deps.registeredMachineNames()
+  } catch (error) {
+    throw new Error(
+      `could not read machine rows from the hosted record: ${error instanceof Error ? error.message : String(error)}; run \`${PLATFORM_SLUG} record doctor\`, then retry \`${PLATFORM_SLUG} machine setup apply\``,
+    )
+  }
+}
+
+async function observedTunnelNames(
+  tunnels: readonly SshTunnel[],
+  deps: SshTunnelApplyDependencies,
+): Promise<string[]> {
+  const observed: string[] = []
+  for (const tunnel of tunnels) {
+    const identity =
+      deps.platform === 'linux'
+        ? tunnelSystemdUnitName(tunnel.name)
+        : tunnelLaunchdLabel(tunnel.name)
+    const kind = deps.platform === 'linux' ? 'systemd' : 'launchd'
+    if (deps.loaded(kind, identity) && (await deps.forwarding(tunnel.socksPort)))
+      observed.push(tunnel.name)
+  }
+  return observed
 }
 
 async function removeDroppedKeys(
@@ -458,14 +480,7 @@ export async function applySshTunnels(
   dependencies: Partial<SshTunnelApplyDependencies> = {},
 ): Promise<SshTunnelApplyResult> {
   const deps = { ...defaultDependencies(), ...dependencies }
-  let registeredNames: string[]
-  try {
-    registeredNames = await deps.registeredMachineNames()
-  } catch (error) {
-    throw new Error(
-      `could not read machine rows from the hosted record: ${error instanceof Error ? error.message : String(error)}; run \`${PLATFORM_SLUG} record doctor\`, then retry \`${PLATFORM_SLUG} machine setup apply\``,
-    )
-  }
+  const registeredNames = await registeredTunnelNames(deps)
   validateTunnelMachineNames(tunnels, registeredNames, storedMachineNames()?.shortName ?? null)
   if (deps.platform !== 'linux' && deps.platform !== 'darwin') {
     if (!tunnels.length) return { changed: false, message: null }
@@ -476,16 +491,7 @@ export async function applySshTunnels(
   const directory = tunnelStateDirectory(deps.stateRoot)
   const declared = deps.declaredSubdomains()
   const resolved = await resolveTunnels(tunnels, directory, deps)
-  const observedNames: string[] = []
-  for (const tunnel of tunnels) {
-    const identity =
-      deps.platform === 'linux'
-        ? tunnelSystemdUnitName(tunnel.name)
-        : tunnelLaunchdLabel(tunnel.name)
-    const kind = deps.platform === 'linux' ? 'systemd' : 'launchd'
-    if (deps.loaded(kind, identity) && (await deps.forwarding(tunnel.socksPort)))
-      observedNames.push(tunnel.name)
-  }
+  const observedNames = await observedTunnelNames(tunnels, deps)
   const unitsChanged =
     deps.platform === 'linux'
       ? await reconcileSystemd(resolved.tunnels, deps, observedNames)

@@ -8,7 +8,6 @@ import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
-import { parseTunnels, type SshTunnel } from './ssh-tunnels-policy.ts'
 
 export const SSH_WAKE_START = `# >>> ${PLATFORM_SLUG} machine wake >>>`
 export const SSH_WAKE_END = `# <<< ${PLATFORM_SLUG} machine wake <<<`
@@ -25,7 +24,7 @@ function readIfPresent(path: string): Promise<string | null> {
 
 export function parseSshWakeHosts(
   value: string,
-  tunnels: readonly SshTunnel[] = [],
+  tunnels: readonly { alias: string; name: string }[] = [],
 ): SshWakeHost[] {
   if (!value.trim()) return []
   return value.split(',').map((entry) => {
@@ -84,8 +83,8 @@ function sshConfigPath(environment: Record<string, string | undefined> = process
 
 export async function gatherSshWakePlanFact(
   environment: Record<string, string | undefined> = process.env,
+  tunnels: readonly { alias: string; name: string }[] = [],
 ): Promise<SshWakePlanFact> {
-  const tunnels = parseTunnels(readMachineValue('machine.tunnels', environment))
   const hosts = parseSshWakeHosts(readMachineValue('machine.wake.ssh_hosts', environment), tunnels)
   const current = await readIfPresent(sshConfigPath(environment))
   return { hosts, residue: current?.includes(SSH_WAKE_START) ?? false }

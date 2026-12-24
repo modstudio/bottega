@@ -3,8 +3,8 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { launchdServicePath, systemdServicePath } from '../../../shared/service-path.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
-  decideTunnelArtifactReconciliation,
   automaticProxyActions,
+  decideTunnelArtifactReconciliation,
   parseTunnels,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,

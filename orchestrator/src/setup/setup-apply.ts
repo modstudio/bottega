@@ -453,7 +453,12 @@ async function applyDirectSetupAction(
   if (action.kind === 'install-verify')
     return applySetupInstallVerify(environment.recordSessionPresent())
   if (action.kind === 'reconcile-ssh-tunnels') {
-    const result = await applySshTunnels(action.tunnels)
+    const result = await applySshTunnels(action.tunnels, {
+      registeredMachineNames: async () => {
+        if (action.recordReadError) throw new Error(action.recordReadError)
+        return action.registeredNames
+      },
+    })
     return { status: result.changed ? 'applied' : 'unchanged', message: result.message }
   }
   if (
