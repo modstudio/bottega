@@ -237,7 +237,7 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
       .input(
         z.object({
           id: z.uuid(),
-          title: z.string().trim().min(1).max(TASK_TITLE_MAX),
+          title: z.string().trim().min(1).max(500),
           body: z.string(),
           version: z.string().min(1),
         }),
