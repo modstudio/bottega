@@ -272,7 +272,7 @@ test('run refuses a missing workflow attachment but warns and launches for a pla
     repo: project,
     noFailover: true,
   }
-  let launchedPrompt: string | null = null
+  let launchedPrompt = null as string | null
   const confinementFixture = runLiveFixture!
   runLiveFixture = async (input) => {
     launchedPrompt = input.prompt
