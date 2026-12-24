@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gitAt } from '../../shared/git.ts'
 import { assetPath } from '../../shared/install-root.ts'
+import { conformingTaskDescription, conformingTaskTitle } from '../../shared/task-shape.ts'
 import { projectOf, writeCommitKey } from './attribute.ts'
 import { writeTransaction } from './db.ts'
 import { projects } from './projects.ts'
@@ -38,7 +39,12 @@ export async function importTasks(file: string): Promise<number> {
     const row = await createTask(
       {
         project,
-        title: item.title,
+        title: conformingTaskTitle(item.title),
+        body: conformingTaskDescription({
+          objective: item.title,
+          criteria: 'The imported work is recorded with its commits.',
+          context: { lead: `Backfilled from commit history (${item.shas.length} commits).` },
+        }),
         status: item.closed ? 'done' : 'open',
         openedAt: item.opened,
         closedAt: item.closed,

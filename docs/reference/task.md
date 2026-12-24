@@ -25,6 +25,7 @@ tasks and task documents
 - [bottega task push](#bottega-task-push)
 - [bottega task recent](#bottega-task-recent)
 - [bottega task set](#bottega-task-set)
+- [bottega task shape](#bottega-task-shape)
 - [bottega task show](#bottega-task-show)
 - [bottega task tracker-new](#bottega-task-tracker-new)
 
@@ -50,6 +51,7 @@ tasks and task documents
 - [bottega task push](./task.md#bottega-task-push)
 - [bottega task recent](./task.md#bottega-task-recent)
 - [bottega task set](./task.md#bottega-task-set)
+- [bottega task shape](./task.md#bottega-task-shape)
 - [bottega task show](./task.md#bottega-task-show)
 - [bottega task tracker-new](./task.md#bottega-task-tracker-new)
 
@@ -278,7 +280,7 @@ list tasks from the local record
 
 **Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--body <text>] [--body-file <path>]`
 
-create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...
+create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...; a title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, so pass --body-file
 
 ### Options
 
@@ -345,7 +347,7 @@ what has been worked on, newest window first
 
 **Synopsis:** `bottega task set <key> [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--no-parent] [--assignee <name>] [--expect <revision>] [--force] [--abandon <reason>] [--body <text>] [--body-file <path>]`
 
-change task fields; external trackers support status when adapted
+change task fields; external trackers support status when adapted; a replaced title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused
 
 ### Options
 
@@ -360,6 +362,21 @@ change task fields; external trackers support status when adapted
 - `--abandon <reason>`: record why unlanded work may be abandoned
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+
+### Related
+
+- [bottega task](./task.md#bottega-task)
+
+## bottega task shape
+
+**Synopsis:** `bottega task shape [--project <X>] [--json]`
+
+count the tasks whose title or description breaks the task shape, by status
+
+### Options
+
+- `--project <X>`: limit the count to this project
+- `--json`: write the counts as JSON
 
 ### Related
 

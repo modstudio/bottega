@@ -30,6 +30,8 @@ import { getNote, listActionableNotes, listNotes, listProjectSlimNotes } from '.
 import { projectRecordIdFor } from './project-record-id.ts'
 import { createLocalTaskInTransaction, showTask } from './task.ts'
 
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 const scratch = mkdtempSync(join(tmpdir(), 'hub-note-'))
 beforeAll(resetFixtureStore)
 beforeEach(resetNoteHostedChanges)
@@ -438,7 +440,7 @@ describe('suggestion notes', () => {
       const promotedDetail = await showTask(promoted.promoted_task!, { project: 'workshop' })
       expect(promotedDetail.task.title).toBe('Merged sightings worth one task')
       expect(promotedDetail.task.body).toContain(same.note.text)
-      expect(promotedDetail.task.body).toContain('SIGHTINGS (2)')
+      expect(promotedDetail.task.body).toContain('Sightings: 2.')
     })
 
     test('a creating promotion refuses a missing or blank title and writes nothing', async () => {
@@ -476,7 +478,7 @@ describe('suggestion notes', () => {
       const minted = await showTask(promoted.promoted_task!, { project: 'workshop' })
       expect(minted.task.title).toBe('Hub-owned promotion states its point')
       expect(minted.task.body).toContain(created.text)
-      expect(minted.task.body).toContain('SIGHTINGS (1)')
+      expect(minted.task.body).toContain('Sightings: 1.')
 
       const another = (
         await createNote({
@@ -487,6 +489,7 @@ describe('suggestion notes', () => {
       ).note
       const existing = writeTransaction((conn) =>
         createLocalTaskInTransaction(conn, {
+          body: SHAPED,
           project: 'workshop',
           title: 'Existing task',
           status: 'done',
@@ -530,12 +533,12 @@ describe('suggestion notes', () => {
       const [previous, target] = writeTransaction((conn) => [
         createLocalTaskInTransaction(
           conn,
-          { project: 'workshop', title: 'Previous task', status: 'done' },
+          { body: SHAPED, project: 'workshop', title: 'Previous task', status: 'done' },
           { skipDuplicateCheck: true },
         ),
         createLocalTaskInTransaction(
           conn,
-          { project: 'workshop', title: 'Target task' },
+          { body: SHAPED, project: 'workshop', title: 'Target task' },
           { skipDuplicateCheck: true },
         ),
       ])

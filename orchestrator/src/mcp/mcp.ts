@@ -23,6 +23,11 @@ import type { HarnessProcessIdentity } from '../harness-session/harness-session-
 import { validatedTrackerTaskKey } from '../issue/issue.ts'
 import { filedIssueDataLine } from '../issue/issue-file.ts'
 import {
+  attachFiledReport,
+  filedReportTaskDescription,
+  filedReportTaskTitle,
+} from '../issue/issue-report-document.ts'
+import {
   CONDITIONAL_ISSUE_REPORT_FIELD_REASONS,
   missingIssueReportFields,
 } from '../issue/issue-report-fields.ts'
@@ -169,21 +174,6 @@ export type DuplicateCandidate = {
   status: string | null
   title: string
   score: number
-}
-
-const FILED_ISSUE_TITLE_MAX = 200
-
-function filedIssueTitle(input: FileIssueInput) {
-  const submitted = input.title
-  const normalized = (submitted?.trim() ? submitted : input.what_happened)
-    .replace(/\s+/g, ' ')
-    .trim()
-  const prefixed = `[${input.kind.toUpperCase()}] ${normalized}`
-  const shortened = prefixed.length > FILED_ISSUE_TITLE_MAX
-  return {
-    title: shortened ? `${prefixed.slice(0, FILED_ISSUE_TITLE_MAX - 1).trimEnd()}…` : prefixed,
-    shortened,
-  }
 }
 
 async function searchDuplicateIssues(
@@ -365,7 +355,10 @@ export async function fileIssue(
   const context = resolveIssueReporter(reporter, reportingProject)
   const { project, reporterId, session, worker } = context
   const platformProject = registeredProject(PLATFORM_SLUG)
-  const { title, shortened: titleShortened } = filedIssueTitle(input)
+  const { title, shortened: titleShortened } = filedReportTaskTitle(
+    input.kind,
+    input.title?.trim() ? input.title : input.what_happened,
+  )
   const duplicateSearch = await searchDuplicateIssues(title)
   const duplicateRecord = duplicateSearch.duplicates?.length
     ? [
@@ -391,15 +384,17 @@ export async function fileIssue(
       '--title',
       title,
       '--body',
-      body,
+      filedReportTaskDescription(input),
     ])
   } catch (error) {
     throw new Error(
       `could not file issue through hub: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
+  const key = fileIssueTaskKey(stdout, platformProject)
+  await attachFiledReport(key, PLATFORM_SLUG, body, hubOutput)
   return {
-    key: fileIssueTaskKey(stdout, platformProject),
+    key,
     kind: input.kind,
     session,
     project: project.name,

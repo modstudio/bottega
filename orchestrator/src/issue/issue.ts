@@ -33,6 +33,7 @@ import {
   seedFromReport,
 } from './issue-file.ts'
 import { runIssueGate } from './issue-gate.ts'
+import { linkedFixTaskText, withFiledReport } from './issue-report-document.ts'
 import {
   fixVerificationResumeLine,
   issueFailureResumeLine,
@@ -751,10 +752,23 @@ async function recordIssueFailure(
 
 const run = (input: Parameters<typeof dispatchRun>[0]) => dispatchRun(input, { renewTaskClaim })
 
+/** Files the fix task in the target project's tracker; the argv stays literal here so the task write is counted. */
+function fileLinkedFixTask(
+  issue: { key: string; title: string },
+  project: string,
+  cause: string | null | undefined,
+): Promise<string> {
+  const { title, body } = linkedFixTaskText(issue, cause)
+  return hub(['task', 'tracker-new', '--project', project, '--title', title, '--body', body])
+}
+
 /** Work exactly one named issue; every durable fact is written before its tree is released. */
 export async function workIssue(key: string): Promise<void> {
   const started = Date.now()
-  const shown = await taskReader().show(key, { project: PLATFORM_SLUG })
+  const shown = await withFiledReport(
+    await taskReader().show(key, { project: PLATFORM_SLUG }),
+    PLATFORM_SLUG,
+  )
   const issue = parseFiledIssue(shown)
   const priorRecord = await priorIssueRecord(shown)
   if (issue.kind !== 'defect') {
@@ -933,16 +947,7 @@ export async function workIssue(key: string): Promise<void> {
     let branchKey = issue.key
     if (target.name !== PLATFORM_SLUG) {
       branchKey = validatedTrackerTaskKey(
-        await hub([
-          'task',
-          'tracker-new',
-          '--project',
-          target.name,
-          '--title',
-          `[${issue.key}] ${issue.title}`,
-          '--body',
-          `Filed from ${issue.key}. ${diagnosis.established_cause ?? ''}`,
-        ]),
+        await fileLinkedFixTask(issue, target.name, diagnosis.established_cause),
         target,
       )
       await comment(

@@ -11,6 +11,8 @@ export type FiledIssueTaskRow = {
   key: string
   title: string | null
   body: string | null
+  /** The report document's text, for an issue whose description is marked. */
+  report?: string | null
   status_category: string | null
   opened_at: string | null
 }
@@ -22,7 +24,7 @@ export function eligibleFiledIssueTasks(
   return rows
     .filter((task) => {
       try {
-        if (parseFiledIssue({ task }).kind !== 'defect') return false
+        if (parseFiledIssue({ task, report: task.report }).kind !== 'defect') return false
       } catch {
         return false
       }

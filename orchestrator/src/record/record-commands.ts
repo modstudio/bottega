@@ -37,9 +37,14 @@ export async function fixDefectCommand(
   if (options.waiting) {
     const result = await fixDefectWaitingResult(options.cwd)
     if (options.json) presentation.log(result.json)
-    else
+    else {
       for (const issue of result.state.waiting)
         presentation.log(`${issue.key}  ${issue.title ?? ''}`.trimEnd())
+      for (const issue of result.state.unattached)
+        presentation.log(
+          `${issue.key}  ${issue.title ?? ''}  report not attached; run: ${issue.remedy}`,
+        )
+    }
     return
   }
   if (options.json) throw new Error('--json requires --waiting')

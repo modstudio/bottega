@@ -355,4 +355,12 @@ export const mcpModules: McpModule[] = [
     '../workflow/workflow-read-space.ts',
     '../workflow/workflows.ts',
   ]),
+  module('orchestrator/src/issue/issue-report-document.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/brand.ts',
+    '../../../shared/state-directory.ts',
+    '../../../shared/task-shape.ts',
+    '../workflow/task-read-port.ts',
+  ]),
 ]

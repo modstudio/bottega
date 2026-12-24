@@ -9,7 +9,7 @@ needs:
   - tracker
   - docs
 ---
-File one issue in the composing project's {{tracker.kind}} tracker through {{tracker.protocol}}, using the recorded restatement unchanged as the issue body. When the target project is bottega, use the orch MCP `file_issue` tool; for every other project, use `{{tracker.actions.create}}`. Preserve the key returned by the tracker rather than guessing it, and record the near-duplicate keys found earlier on the issue or in its links.
+File one issue in the composing project's {{tracker.kind}} tracker through {{tracker.protocol}}, using the recorded restatement unchanged as the issue body. When the target project is bottega, use the orch MCP `file_issue` tool; for every other project, use `{{tracker.actions.create}}`. When the target tracker is hub, arrange the restatement under `## Objective` and `## Acceptance criteria` headings, its wording unchanged, because `task new` refuses a description without them. Preserve the key returned by the tracker rather than guessing it, and record the near-duplicate keys found earlier on the issue or in its links.
 
 Write a Findings document only when the investigation produced evidence beyond the raw report text. Choose the findings-document write action from `facts.docs.write`, keep the issue body's evidence summary intact, and put the additional investigation evidence in that document. Write a separate task document with `{{tracker.actions.document}}` only when the tracker description cannot carry the restatement.
 

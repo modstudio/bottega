@@ -1,0 +1,63 @@
+import { expect, test } from 'bun:test'
+import {
+  conformingTaskDescription,
+  conformingTaskTitle,
+  TASK_DESCRIPTION_MAX,
+  taskDescriptionRule,
+  taskShapeViolations,
+  taskTitleRule,
+} from './task-shape.ts'
+
+const body = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
+test('a title is one line of at most 80 characters', () => {
+  expect(taskTitleRule('x'.repeat(80))).toBeNull()
+  expect(taskTitleRule('x'.repeat(81))).toContain('at most 80')
+  expect(taskTitleRule('a\nb')).toContain('one line')
+  expect(taskTitleRule('  ')).toContain('empty')
+})
+
+test('a description takes the two required sections and the optional two in order', () => {
+  expect(taskDescriptionRule(body)).toBeNull()
+  expect(taskDescriptionRule(`${body}\n\n## Out of scope\n\nA.\n\n## Context\n\nB.`)).toBeNull()
+  expect(taskDescriptionRule(undefined)).toContain("requires a '## Objective'")
+  expect(taskDescriptionRule('## Objective\n\nWhat.')).toContain("'## Acceptance criteria'")
+  expect(taskDescriptionRule(`${body}\n\n## Notes\n\nA.`)).toContain("found '## Notes'")
+  expect(taskDescriptionRule(`${body}\n\n## Context\n\nB.\n\n## Out of scope\n\nA.`)).toContain(
+    'in this order',
+  )
+  expect(taskDescriptionRule(`${body}\n\n## Objective\n\nAgain.`)).toContain('once each')
+  expect(taskDescriptionRule('## Objective\n\n## Acceptance criteria\n\n- a')).toContain(
+    'must not be empty',
+  )
+  expect(taskDescriptionRule(`${body}\n\n${'x'.repeat(TASK_DESCRIPTION_MAX)}`)).toContain(
+    'at most 2000',
+  )
+  expect(taskDescriptionRule(`${body}\n\n\`\`\`\n## Not a section\n\`\`\``)).toBeNull()
+})
+
+test('only a touched field is judged', () => {
+  expect(taskShapeViolations({})).toEqual([])
+  expect(taskShapeViolations({ title: 'ok' })).toEqual([])
+  expect(taskShapeViolations({ body: null }).map((found) => found.code)).toEqual([
+    'task.description-shape',
+  ])
+})
+
+test('generated text conforms whatever it quotes', () => {
+  const lines = Array.from({ length: 60 }, (_, index) => `Sighting ${index}: ${'y'.repeat(80)}`)
+  const generated = conformingTaskDescription({
+    objective: `## Heading\n\`\`\`\n<!--\nsetext\n---\n${'z'.repeat(4000)}`,
+    criteria: 'It works.',
+    context: { lead: 'From a note.', lines, omitted: (count) => `(${count} more on the note)` },
+  })
+  expect(taskDescriptionRule(generated)).toBeNull()
+  expect(generated).toContain('more on the note)')
+  expect(taskTitleRule(conformingTaskTitle(`a\n${'b'.repeat(200)}`))).toBeNull()
+})
+
+test('a generated description states that a blank required section had no text', () => {
+  const generated = conformingTaskDescription({ objective: '  \n ', criteria: ' ' })
+  expect(taskDescriptionRule(generated)).toBeNull()
+  expect(generated).toContain('(none stated)')
+})

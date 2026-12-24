@@ -27,6 +27,8 @@ import {
 } from './task-client.ts'
 import { closeThenPrune } from './task-close.ts'
 
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 const applyHostedTaskChanges = (changes: Parameters<typeof applyHostedTaskRows>[1]) =>
   writeTransaction((conn) => applyHostedTaskRows(conn, changes))
 
@@ -403,7 +405,7 @@ describe('hosted-only task safety', () => {
     const before = db().query<{ count: number }, []>(`SELECT count(*) count FROM task`).get()!.count
     await expect(
       createTask(
-        { project: 'workshop', title: 'Must not enter the cache' },
+        { body: SHAPED, project: 'workshop', title: 'Must not enter the cache' },
         {
           hosted: {
             baseUrl: 'https://hub.example.test',

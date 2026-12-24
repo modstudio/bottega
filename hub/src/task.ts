@@ -49,6 +49,7 @@ import { listLocalTasks, lookupLocalTasks, showLocalTask } from './task-local-re
 import { enrichedMissingTaskError } from './task-missing-context.ts'
 import { taskRecordFromRows } from './task-record.ts'
 import type { TaskRow } from './task-row.ts'
+import { assertTaskShape, newTaskShapeCommand, setTaskShapeCommand } from './task-shape-check.ts'
 import type { TaskChanges, TaskComment } from './task-types.ts'
 import {
   type HostedTaskWriteOptions,
@@ -242,7 +243,7 @@ export function createLocalTaskInTransaction(
   const project = registeredProject(input.project)
   if (taskCreationDestination(project) === 'tracker')
     throw new Error(
-      `project '${input.project}' owns task creation in its tracker; use ${PLATFORM_SLUG} task new --project ${input.project} --title "..."`,
+      `project '${input.project}' owns task creation in its tracker; use ${PLATFORM_SLUG} task new --project ${input.project} --title "..." --body-file <path>`,
     )
   const prefix = project.settings.keyPrefixes?.[0]
   if (!prefix) {
@@ -442,8 +443,12 @@ export async function createTask(
   const project = registeredProject(input.project)
   if (taskCreationDestination(project) === 'tracker')
     throw new Error(
-      `project '${input.project}' owns task creation in its tracker; use ${PLATFORM_SLUG} task new --project ${input.project} --title "..."`,
+      `project '${input.project}' owns task creation in its tracker; use ${PLATFORM_SLUG} task new --project ${input.project} --title "..." --body-file <path>`,
     )
+  assertTaskShape(
+    { title: input.title, body: input.body ?? '' },
+    newTaskShapeCommand(input.project),
+  )
   const mode = writeMode(input.project, options.hosted)
   if (mode === 'local-authoritative') {
     return writeTransaction((conn) => createLocalTaskInTransaction(conn, input, options))
@@ -558,6 +563,7 @@ export async function setTaskBody(
     const project = projects().find((candidate) => candidate.name === current.project) ?? null
     const capability = trackerCapabilities({ source: current.source, project }).setBody
     if (!capability.allowed) throw new Error(capability.reason)
+    assertTaskShape({ body }, setTaskShapeCommand(upper))
     const at = nowIso()
     await sendHostedChanges(
       'the record',
@@ -587,6 +593,7 @@ export async function setTaskBody(
     project: initialProject,
   }).setBody
   if (!initialCapability.allowed) throw new Error(initialCapability.reason)
+  assertTaskShape({ body }, setTaskShapeCommand(upper))
   writeMode(initial.project, options.hosted)
   const at = nowIso()
   const result = writeTransaction((conn) => {
@@ -717,6 +724,7 @@ export async function setTask(
   const current = (await readCurrentTask(upper, scope, options.hosted)).task
   if (current.source !== 'local') throw new Error(`task ${upper} is not local`)
   assertLocalTaskBodyOverwrite(current, changes.body, options.force)
+  assertTaskShape(changes, setTaskShapeCommand(upper))
   const category = changes.status === undefined ? current.status_category : status(changes.status)
   const parent =
     changes.parent === undefined ? current.parent_key : (changes.parent?.toUpperCase() ?? null)

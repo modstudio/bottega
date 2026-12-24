@@ -21,7 +21,7 @@ function decideTaskKeyAdmission(input: {
   if (input.lookup.state === 'not-found') {
     const create =
       input.protocol === 'hub'
-        ? `create it with ${PLATFORM_SLUG} task new --project ${input.project}`
+        ? `create it with ${PLATFORM_SLUG} task new --project ${input.project} --title "<point>" --body-file <path>`
         : `create it in ${input.project}'s tracker`
     return {
       action: 'refuse',

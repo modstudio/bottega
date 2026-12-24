@@ -817,12 +817,27 @@ export const hubModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/task-shape-check.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/refusal.ts',
+      '../../shared/task-shape.ts',
+      './refusal-pass-port.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-shape-report.ts',
+    allowed: ['../../shared/task-shape.ts', './task-row.ts'],
+  },
+  {
     file: 'hub/src/task-duplicate-refusal.ts',
     allowed: ['../../shared/refusal.ts', './refusal-pass-port.ts', './task.ts'],
   },
   {
     file: 'hub/src/task-cli.ts',
     allowed: [
+      '../../shared/task-shape.ts',
+      './task-shape-report.ts',
       '../../shared/brand.ts',
       '../../shared/override-vocabulary.ts',
       '../../shared/refusal.ts',
@@ -853,6 +868,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-import.ts',
     allowed: [
+      '../../shared/task-shape.ts',
       'node:fs',
       '../../shared/install-root.ts',
       './attribute.ts',

@@ -65,7 +65,9 @@ const trackerProtocolActions: Record<
   hub: {
     search: { agent: `${PLATFORM_SLUG} task list --project {project}` },
     get: { agent: `${PLATFORM_SLUG} task show {key}` },
-    create: { agent: `${PLATFORM_SLUG} task new --project {project}` },
+    create: {
+      agent: `${PLATFORM_SLUG} task new --project {project} --title "<point>" --body-file <path>`,
+    },
     update: { agent: `${PLATFORM_SLUG} task set {key}` },
     status: { agent: `${PLATFORM_SLUG} task set {key} --status` },
     comment: { agent: `${PLATFORM_SLUG} task comment {key}` },

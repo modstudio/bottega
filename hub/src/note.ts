@@ -42,6 +42,7 @@ import { createOutsideProjectNote } from './note-outside.ts'
 import { noteDestinationOptions } from './note-project-space.ts'
 import {
   notePromotionBody,
+  notePromotionDescription,
   promotionTitleRefusal,
   requiredPromotionTitle,
 } from './note-promotion-body.ts'
@@ -72,6 +73,7 @@ import {
   recordNoteRelinkCommentsInTransaction,
 } from './task.ts'
 import { applyHostedTask, applyHostedTaskComment } from './task-cache.ts'
+import { assertTaskShape } from './task-shape-check.ts'
 import { taskCreationDestination } from './tracker-new.ts'
 
 export type NoteAnchor = NoteAnchorWire
@@ -525,6 +527,13 @@ export async function createNote(
   return completedNoteCreation(noteRowFromHosted(hosted), candidates, input, targetProject)
 }
 
+function shapedPromotionTitle(note: NoteRow, supplied: string | undefined): string {
+  const title = requiredPromotionTitle(supplied, promotionTitleRefusal(note.label))
+  const body = notePromotionDescription(note.label, note.text, note.sightings, note.anchors)
+  assertTaskShape({ title, body }, () => promotionTitleRefusal(note.label))
+  return title
+}
+
 export async function promoteNote(
   recordId: string,
   options: {
@@ -537,8 +546,7 @@ export async function promoteNote(
   if (note.promoted_task)
     throw new Error(`note ${note.label} is already promoted to ${note.promoted_task}`)
   const creating = options.existingTaskKey === undefined
-  const titleRefusal = promotionTitleRefusal(note.label)
-  const title = creating ? requiredPromotionTitle(options.title, titleRefusal) : ''
+  const title = creating ? shapedPromotionTitle(note, options.title) : ''
   const project = projects().find((candidate) => candidate.name === note.project)!
   const destination = taskCreationDestination(project)
   if (destination === 'tracker' && !options.existingTaskKey)
@@ -598,7 +606,7 @@ export async function promoteNote(
         {
           project: row.project,
           title,
-          body: notePromotionBody(row.text, row.sightings, row.anchors),
+          body: notePromotionDescription(row.label, row.text, row.sightings, row.anchors),
         },
         { skipDuplicateCheck: true },
       )
@@ -627,7 +635,10 @@ export async function promoteNote(
 }
 
 export function promotionTaskInput(note: NoteRow, title: string) {
-  return { title, body: notePromotionBody(note.text, note.sightings, note.anchors) }
+  return {
+    title,
+    body: notePromotionDescription(note.label, note.text, note.sightings, note.anchors),
+  }
 }
 
 export async function dropNote(

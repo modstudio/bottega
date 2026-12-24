@@ -474,6 +474,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'task push',
   'task recent',
   'task set',
+  'task shape',
   'task show',
   'task tracker-new',
   'tree',

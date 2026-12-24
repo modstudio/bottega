@@ -10,6 +10,8 @@ import { showTask } from './task.ts'
 import { hostedTaskRow } from './task-hosted-record.ts'
 import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
 
+const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 const project = {
   name: 'fixture',
   path: '/fixture',
@@ -81,7 +83,7 @@ describe('fresh tracker task read', () => {
     try {
       expect(trackerProject.settings.tracker.envPrefix).toBeUndefined()
       const created = await createTrackerOwnedTask(
-        { project: 'alpha', title: 'Created without an environment prefix' },
+        { body: SHAPED, project: 'alpha', title: 'Created without an environment prefix' },
         {
           readCredentials: async (name) => {
             credentialReads.push(name)

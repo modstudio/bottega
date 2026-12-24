@@ -85,6 +85,7 @@ export type ContextBrief = {
     boardRequests: BoardRequestCount
     questions: QuestionInboxCounts | null
     filedIssues: number
+    unattachedIssues?: Array<{ key: string; remedy: string }>
     resumeBriefs: number
   }
   autonomy: string
@@ -166,6 +167,8 @@ export function renderContextBrief(brief: ContextBrief): string {
       `${count(brief.waiting.filedIssues, 'filed issue')} (${PLATFORM_SLUG} workflow fix-defect --waiting) · ` +
       `${count(brief.waiting.resumeBriefs, 'resume brief')} (${PLATFORM_SLUG} doc resumes)`,
   )
+  for (const issue of brief.waiting.unattachedIssues ?? [])
+    lines.push(`Filed issue ${issue.key} has no report; run: ${issue.remedy}`)
   lines.push(`Autonomy: ${brief.autonomy}`)
   return lines.join('\n')
 }
@@ -493,6 +496,7 @@ export async function contextBriefWithCursors(
       boardRequests,
       questions: questionCounts,
       filedIssues: filedIssues.waiting.length,
+      unattachedIssues: filedIssues.unattached,
       resumeBriefs: (await readOpenResumes(cwd)).open.length,
     },
     autonomy: autonomyLine(autonomy),
