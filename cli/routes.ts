@@ -194,6 +194,7 @@ export const ROUTES = (
     route('gate board-head', 'orch', 'board-head'),
     route('gate test-substance', 'orch', 'test-substance'),
     route('gate hub-import', 'orch', 'hub-import'),
+    route('gate task-shape', 'orch', 'task-shape'),
     route('gate', 'orch', 'gate'),
     route('release run', 'orch', 'release'),
     {

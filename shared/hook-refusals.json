@@ -55,6 +55,13 @@
       "reason": "workers never push or move shared refs"
     },
     {
+      "code": "hook.task-shape-judged",
+      "hook": "orchestrator/hooks/task-shape-guard.py",
+      "subjectKind": null,
+      "condition": "a tracker task write the shape judge refuses",
+      "reason": "the judge spends the task.title-shape and task.description-shape overrides itself"
+    },
+    {
       "code": "hook.hub-import-judged",
       "hook": "orchestrator/hooks/hub-import-guard.py",
       "subjectKind": null,

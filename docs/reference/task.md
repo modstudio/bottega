@@ -369,13 +369,17 @@ change task fields; external trackers support status when adapted; a replaced ti
 
 ## bottega task shape
 
-**Synopsis:** `bottega task shape [--project <X>] [--json]`
+**Synopsis:** `bottega task shape [--project <X>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json]`
 
-count the tasks whose title or description breaks the task shape, by status
+count the tasks whose title or description breaks the task shape: unfinished tasks first, then closed
 
 ### Options
 
 - `--project <X>`: limit the count to this project
+- `--list`: also list the breaking task keys
+- `--closed <n>`: list this many closed tasks, longest descriptions first (default: 100)
+- `--read-calls <n>`: bound the tracker calls (default: 8000)
+- `--read-seconds <n>`: bound the tracker read time (default: 300)
 - `--json`: write the counts as JSON
 
 ### Related

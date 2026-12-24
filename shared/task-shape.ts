@@ -2,13 +2,20 @@
 /** The one policy for a task's title and description: what breaks the shape, and how generated text is made to conform. Pure; knows no store, verb or override. */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { clipText } from './clip-text.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 export const TASK_TITLE_MAX = 80
 export const TASK_DESCRIPTION_MAX = 2000
 /** The task document that holds a filed issue's full report. */
 export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 
-const SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', 'Context'] as const
+const SECTIONS = [
+  'Objective',
+  'Requirements',
+  'Acceptance criteria',
+  'Out of scope',
+  'Context',
+] as const
 const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']
 
 type TaskShapeCode = 'task.title-shape' | 'task.description-shape'
@@ -40,9 +47,14 @@ function levelTwoSections(body: string): { headings: Heading[]; filled: boolean[
   return { headings, filled }
 }
 
+/** A heading matches a section whatever its letter case. */
+const sectionKey = (name: string): string => name.toLowerCase()
+
+const SECTION_KEYS: readonly string[] = SECTIONS.map(sectionKey)
+
 function orderRule(names: readonly string[]): string | null {
   const allowed = SECTIONS.map((name) => `'## ${name}'`).join(', ')
-  const positions = names.map((name) => SECTIONS.indexOf(name as (typeof SECTIONS)[number]))
+  const positions = names.map((name) => SECTION_KEYS.indexOf(sectionKey(name)))
   const unknown = names[positions.indexOf(-1)]
   if (unknown !== undefined)
     return `a description has no level-2 section but ${allowed} (found '## ${unknown}')`
@@ -58,12 +70,23 @@ export function taskDescriptionRule(body: string | null | undefined): string | n
     return `a description is at most ${TASK_DESCRIPTION_MAX} characters (this one has ${text.length})`
   const { headings, filled } = levelTwoSections(text)
   const names = headings.map((heading) => heading.name)
-  const missing = REQUIRED_SECTIONS.find((name) => !names.includes(name))
+  const keys = names.map(sectionKey)
+  const missing = REQUIRED_SECTIONS.find((name) => !keys.includes(sectionKey(name)))
   if (missing) return `a description requires a '## ${missing}' section`
   const order = orderRule(names)
   if (order) return order
-  const empty = names.find((name, index) => REQUIRED_SECTIONS.includes(name) && !filled[index])
+  const empty = REQUIRED_SECTIONS.find((name) => !filled[keys.indexOf(sectionKey(name))])
   return empty ? `the '## ${empty}' section must not be empty` : null
+}
+
+/** A rich-text document serialized as JSON: its sections are not markdown, so it cannot be judged. */
+export function isProseMirrorDocument(text: string): boolean {
+  if (!text.trimStart().startsWith('{')) return false
+  try {
+    return (JSON.parse(text) as { type?: unknown } | null)?.type === 'doc'
+  } catch {
+    return false
+  }
 }
 
 /** Every shape rule broken by the fields a write touches; a field left undefined is not judged. */
@@ -77,6 +100,29 @@ export function taskShapeViolations(write: {
     ...(title ? [{ code: 'task.title-shape' as const, rule: title }] : []),
     ...(body ? [{ code: 'task.description-shape' as const, rule: body }] : []),
   ]
+}
+
+/** A pass port's remedy is always an edit; restating it inline lets the remedy checks read it. */
+const overrideRemedy = (text: string) => ({ kind: 'edit' as const, text })
+
+/** The refusal a broken rule earns at every place a task is written: how to fix the text, then how to pass it. */
+export function taskShapeRefusal(
+  violation: TaskShapeViolation,
+  fix: string,
+  pass: { remedy(code: TaskShapeCode): { kind: 'edit'; text: string } },
+): string {
+  const condition = `refusing the task write: ${violation.rule}`
+  return renderRefusal(
+    violation.code === 'task.title-shape'
+      ? refusal('task.title-shape', condition, [
+          { kind: 'edit', text: fix },
+          overrideRemedy(pass.remedy('task.title-shape').text),
+        ])
+      : refusal('task.description-shape', condition, [
+          { kind: 'edit', text: fix },
+          overrideRemedy(pass.remedy('task.description-shape').text),
+        ]),
+  )
 }
 
 /** A generated title made to conform: one line, cut to the limit. */

@@ -59,6 +59,7 @@ import { register as registerSpare } from '../commands/spare.ts'
 import { register as registerSubjects } from '../commands/subjects.ts'
 import { drainStdout, setRawArgv, write } from '../commands/support.ts'
 import { register as registerSync } from '../commands/sync.ts'
+import { register as registerTaskShape } from '../commands/task-shape.ts'
 import { register as registerTestSubstance } from '../commands/test-substance.ts'
 import { register as registerTunnels } from '../commands/tunnels.ts'
 import { DB_PATH, dbSourcePath, withReadOnlyDatabaseAccess } from '../database/db.ts'
@@ -120,6 +121,7 @@ registerRunTaskLinking(program)
 registerHealth(program)
 registerBoardHead(program)
 registerHubImport(program)
+registerTaskShape(program)
 registerInbox(program)
 registerCleanup(program)
 registerChangeCommands(program)

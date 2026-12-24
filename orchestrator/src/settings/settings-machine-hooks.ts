@@ -43,6 +43,7 @@ export const SCRIPT_FILES = [
   'board-head-guard.py',
   'test-substance-guard.py',
   'hub-import-guard.py',
+  'task-shape-guard.py',
 ] as const
 const LEGACY_SCRIPT_FILES = ['score-reminder.py'] as const
 
@@ -81,6 +82,10 @@ export type MachineProductHooksResult = {
   superseded: SupersededProfileHook[]
 }
 
+/** The task create and update tools of the other apps' MCP servers, their development servers included. */
+const TASK_WRITE_TOOLS =
+  '^mcp__((adanim|stopal)(-dev)?__task_(create|update)|(alephbeis|starship)(-dev)?__(create|update)-task-tool)$'
+
 export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
   {
     event: 'PreToolUse',
@@ -111,6 +116,11 @@ export const PRODUCT_HOOKS: readonly ProductHookDeclaration[] = [
     event: 'PreToolUse',
     matcher: 'Write|Edit|MultiEdit',
     script: 'hub-import-guard.py',
+  },
+  {
+    event: 'PreToolUse',
+    matcher: TASK_WRITE_TOOLS,
+    script: 'task-shape-guard.py',
   },
   {
     event: 'SubagentStart',

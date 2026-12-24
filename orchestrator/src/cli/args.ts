@@ -489,6 +489,7 @@ export const CLI_COMMANDS = new Set([
   'guide',
   'health',
   'hub-import',
+  'task-shape',
   'inbox',
   'init-db',
   'fix-defect',

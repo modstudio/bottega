@@ -76,6 +76,7 @@ export function isStoreFreeInvocation(
     (argv[0] === 'test-substance' && argv[1] === 'judge') ||
     (argv[0] === 'board-head' && argv[1] === 'judge') ||
     (argv[0] === 'hub-import' && argv[1] === 'judge') ||
+    (argv[0] === 'task-shape' && argv[1] === 'judge') ||
     (argv[0] === 'release' && argv[1] === 'check') ||
     argv[0] === 'mcp-relay' ||
     (argv[0] === 'mcp' && argv[1] === 'relay') ||

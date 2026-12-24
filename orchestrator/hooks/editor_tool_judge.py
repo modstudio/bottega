@@ -50,14 +50,14 @@ def deny(payload, reason):
 
 
 def run_editor_tool_judge(*, guard_name, subject, subcommand, timeout_seconds, precheck,
-                          denial_reason, backstop, deadline=False):
+                          denial_reason, backstop, deadline=False, target=target_path):
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, OSError) as error:
         return unchecked(guard_name, f"<unknown {subject} file>", f"invalid hook input ({error})", backstop)
     if not should_hook_act(payload):
         return 0
-    path = target_path(payload)
+    path = target(payload)
     try:
         if not precheck(payload, path):
             return 0

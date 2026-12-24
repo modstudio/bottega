@@ -17,6 +17,9 @@ gates and mechanical checks
 - [bottega gate passed](#bottega-gate-passed)
 - [bottega gate ratchet](#bottega-gate-ratchet)
 - [bottega gate run](#bottega-gate-run)
+- [bottega gate task-shape](#bottega-gate-task-shape)
+- [bottega gate task-shape help](#bottega-gate-task-shape-help)
+- [bottega gate task-shape judge](#bottega-gate-task-shape-judge)
 - [bottega gate test-substance](#bottega-gate-test-substance)
 - [bottega gate test-substance help](#bottega-gate-test-substance-help)
 - [bottega gate test-substance judge](#bottega-gate-test-substance-judge)
@@ -37,6 +40,7 @@ gates and mechanical checks
 - [bottega gate passed](./gate.md#bottega-gate-passed)
 - [bottega gate ratchet](./gate.md#bottega-gate-ratchet)
 - [bottega gate run](./gate.md#bottega-gate-run)
+- [bottega gate task-shape](./gate.md#bottega-gate-task-shape)
 - [bottega gate test-substance](./gate.md#bottega-gate-test-substance)
 
 ## bottega gate board-head
@@ -191,6 +195,42 @@ run the registered project gate in this checkout and record a gate_execution row
 ### Related
 
 - [bottega gate](./gate.md#bottega-gate)
+
+## bottega gate task-shape
+
+**Synopsis:** `bottega gate task-shape`
+
+judge whether a tracker task write keeps the task shape
+
+### Related
+
+- [bottega gate](./gate.md#bottega-gate)
+- [bottega gate task-shape help](./gate.md#bottega-gate-task-shape-help)
+- [bottega gate task-shape judge](./gate.md#bottega-gate-task-shape-judge)
+
+## bottega gate task-shape help
+
+**Synopsis:** `bottega gate task-shape help [command]`
+
+display help for command
+
+### Related
+
+- [bottega gate task-shape](./gate.md#bottega-gate-task-shape)
+
+## bottega gate task-shape judge
+
+**Synopsis:** `bottega gate task-shape judge [--tool-input]`
+
+read and judge one task create or update payload from standard input
+
+### Options
+
+- `--tool-input`: read a tool payload
+
+### Related
+
+- [bottega gate task-shape](./gate.md#bottega-gate-task-shape)
 
 ## bottega gate test-substance
 

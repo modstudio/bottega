@@ -1,19 +1,109 @@
 import { expect, test } from 'bun:test'
+import type { TrackerSource } from '../../shared/trackers.ts'
+import type { RegisteredProject } from './projects.ts'
 import { installRefusalPass } from './refusal-pass-port.ts'
+import type { TaskRow } from './task-row.ts'
 import { assertTaskShape, setTaskShapeCommand } from './task-shape-check.ts'
-import { formatTaskShapeReport, measureTaskShape } from './task-shape-report.ts'
+import { readTaskShapeDescriptions } from './task-shape-read.ts'
+import { formatTaskShapeReport, type MeasuredTask, measureTaskShape } from './task-shape-report.ts'
 
 const body = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
 
-test('the measure counts by status and leaves tracker descriptions unjudged', () => {
-  const report = measureTaskShape([
-    { title: 'ok', body, source: 'local', status_category: 'open' },
-    { title: 'x'.repeat(81), body: null, source: 'local', status_category: 'open' },
-    { title: 'ok', body: null, source: 'mcp', status_category: 'done' },
+const row = (key: string, fields: Partial<TaskRow & MeasuredTask>): TaskRow =>
+  ({
+    key,
+    project: 'app',
+    title: 'ok',
+    body: null,
+    source: 'mcp',
+    status_category: 'open',
+    ...fields,
+  }) as TaskRow
+
+test('the measure heads with unfinished tasks and lists the longest closed descriptions', () => {
+  const report = measureTaskShape(
+    [
+      row('A-1', { body }),
+      row('A-2', { title: 'x'.repeat(81), descriptionUnread: true }),
+      row('A-3', { status_category: 'done', body: 'short' }),
+      row('A-4', { status_category: 'dropped', body: 'much longer text' }),
+      row('A-5', { status_category: 'done', body }),
+    ],
+    1,
+  )
+  expect(report.unfinished).toEqual({
+    tasks: 2,
+    breaking: 1,
+    title: 1,
+    description: 0,
+    unread: 1,
+  })
+  expect(report.closed).toMatchObject({ tasks: 3, breaking: 2 })
+  expect(report.closedLongest.map((task) => task.key)).toEqual(['A-4'])
+  expect(formatTaskShapeReport(report, { list: true })).toContain('A-2')
+})
+
+test('a tracker description is read, unfinished first, and a read past the bound is unread', async () => {
+  const project = { name: 'app', settings: {} } as RegisteredProject
+  const asked: string[] = []
+  const found = await readTaskShapeDescriptions(
+    [
+      row('A-1', { status_category: 'done' }),
+      row('A-2', {}),
+      row('A-3', { source: 'local', body: 'kept' }),
+    ],
+    { calls: 1, seconds: 60 },
+    {
+      registered: () => [project],
+      sourceFor: () =>
+        ({
+          readText: async (client, key) => {
+            await client.callTool('get', { key })
+            return { externalId: null, key, title: 'ok', body, comments: [] }
+          },
+        }) as Partial<TrackerSource> as TrackerSource,
+      connect: (_project, operation) =>
+        operation({
+          callTool: async (_name, args) => asked.push(String(args.key)),
+          close: async () => {},
+        }),
+    },
+  )
+  expect(asked).toEqual(['A-2'])
+  expect(found.tasks.map((task) => [task.key, task.body, task.descriptionUnread])).toEqual([
+    ['A-1', null, true],
+    ['A-2', body, undefined],
+    ['A-3', 'kept', undefined],
   ])
-  expect(report.byStatus.open).toEqual({ tasks: 2, breaking: 1, title: 1, description: 1 })
-  expect(report.byStatus.done).toEqual({ tasks: 1, breaking: 0, title: 0, description: 0 })
-  expect(formatTaskShapeReport(report)).toContain('descriptions not judged: 1 tracker tasks')
+  expect(found.unreadReasons.app).toContain('bound')
+})
+
+test('a rate-limited tracker read is asked again', async () => {
+  let calls = 0
+  const found = await readTaskShapeDescriptions(
+    [row('A-1', {})],
+    { calls: 5, seconds: 60 },
+    {
+      rateLimitWaitMs: 1,
+      registered: () => [{ name: 'app', settings: {} } as RegisteredProject],
+      sourceFor: () =>
+        ({
+          readText: async (client, key) => {
+            await client.callTool('get', { key })
+            return { externalId: null, key, title: 'ok', body, comments: [] }
+          },
+        }) as Partial<TrackerSource> as TrackerSource,
+      connect: (_project, operation) =>
+        operation({
+          callTool: async () => {
+            if (++calls === 1) throw new Error('HTTP 429: Too many requests')
+          },
+          close: async () => {},
+        }),
+    },
+  )
+  expect(found.tasks[0]).toMatchObject({ body })
+  expect(found.unreadReasons).toEqual({})
 })
 
 test('a refused write names the rule and the command, and an override passes its code', () => {
