@@ -55,7 +55,7 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
         cacheDir: input.composerCacheDir,
         args,
       })
-    const [command, ...args] = container(['dump-autoload'])
+    const [command, ...args] = container(['dump-autoload', '--no-scripts'])
     return {
       provision: [
         {

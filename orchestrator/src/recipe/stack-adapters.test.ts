@@ -100,6 +100,7 @@ describe('recipe stack adapters', () => {
               composerImageTag('8.5'),
               'composer',
               'dump-autoload',
+              '--no-scripts',
               '--ignore-platform-req=ext-*',
             ],
           },
@@ -108,5 +109,25 @@ describe('recipe stack adapters', () => {
       ],
       compose: { files: ['compose.yml'] },
     })
+  })
+
+  test('keeps project scripts out of every php-docker Composer invocation', () => {
+    const adapter = STACK_ADAPTERS['php-docker']({
+      ...facts,
+      platform: 'linux',
+      composeFile: 'compose.yml',
+      phpLine: '8.5',
+    })
+    const composerInvocations = [
+      ...adapter.provision
+        .map((entry) => entry.install)
+        .filter((install) => install.includes(' composer ')),
+      ...(adapter.create ?? [])
+        .filter((entry) => entry.run.args.includes('composer'))
+        .map((entry) => entry.run.args.join(' ')),
+    ]
+
+    expect(composerInvocations).not.toHaveLength(0)
+    for (const invocation of composerInvocations) expect(invocation).toContain('--no-scripts')
   })
 })
