@@ -319,10 +319,13 @@ function registerTaskShapeCommand(task: Command): void {
   task
     .command('shape')
     .description(
-      'count the tasks whose title or description breaks the task shape: unfinished tasks first, then closed',
+      'count the tasks whose title or description breaks the task shape; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
     )
     .option('--project <X>', 'limit the count to this project')
-    .option('--list', 'also list the breaking task keys')
+    .option(
+      '--list',
+      'also list the breaking task keys; reads closed tracker descriptions (many tracker calls) unless --closed 0',
+    )
     .option('--closed <n>', 'list this many closed tasks, longest descriptions first', '100')
     .option('--read-calls <n>', 'bound the tracker calls', String(TASK_SHAPE_READ_CALLS))
     .option('--read-seconds <n>', 'bound the tracker read time', String(TASK_SHAPE_READ_SECONDS))
@@ -339,6 +342,7 @@ function registerTaskShapeCommand(task: Command): void {
       const read = await readTaskShapeDescriptions(await listTasks({ project: options.project }), {
         calls: bound('readCalls'),
         seconds: bound('readSeconds'),
+        readClosed: command.opts().list === true && closed > 0,
       })
       const report = measureTaskShape(read.tasks, closed)
       if (!options.json) {

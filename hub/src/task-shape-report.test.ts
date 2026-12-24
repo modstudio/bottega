@@ -52,7 +52,7 @@ test('a tracker description is read, unfinished first, and a read past the bound
       row('A-2', {}),
       row('A-3', { source: 'local', body: 'kept' }),
     ],
-    { calls: 1, seconds: 60 },
+    { calls: 1, seconds: 60, readClosed: true },
     {
       registered: () => [project],
       sourceFor: () =>
@@ -78,11 +78,11 @@ test('a tracker description is read, unfinished first, and a read past the bound
   expect(found.unreadReasons.app).toContain('bound')
 })
 
-test('a rate-limited tracker read is asked again', async () => {
+test('a rate-limited read is asked again, and a closed task is not read unless asked', async () => {
   let calls = 0
   const found = await readTaskShapeDescriptions(
-    [row('A-1', {})],
-    { calls: 5, seconds: 60 },
+    [row('A-1', {}), row('A-2', { status_category: 'done' })],
+    { calls: 5, seconds: 60, readClosed: false },
     {
       rateLimitWaitMs: 1,
       registered: () => [{ name: 'app', settings: {} } as RegisteredProject],
@@ -103,6 +103,8 @@ test('a rate-limited tracker read is asked again', async () => {
     },
   )
   expect(found.tasks[0]).toMatchObject({ body })
+  expect(found.tasks[1]).toMatchObject({ descriptionUnread: true })
+  expect(calls).toBe(2)
   expect(found.unreadReasons).toEqual({})
 })
 

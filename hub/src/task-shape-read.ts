@@ -133,10 +133,13 @@ async function readPass(
   )
 }
 
-/** Unfinished tasks are read first, so a bound that is reached leaves closed tasks unread. */
+/**
+ * Unfinished tasks are read first, so a bound that is reached leaves closed tasks unread. Closed
+ * tasks are read only when `readClosed` asks: there are thousands, on the apps' production servers.
+ */
 export async function readTaskShapeDescriptions(
   tasks: readonly TaskRow[],
-  limits: { calls: number; seconds: number },
+  limits: { calls: number; seconds: number; readClosed: boolean },
   dependencies: TaskShapeReadDependencies = {},
 ): Promise<{ tasks: MeasuredTask[]; unreadReasons: Record<string, string> }> {
   const read: Read = {
@@ -145,7 +148,7 @@ export async function readTaskShapeDescriptions(
     reasons: {},
   }
   const tracked = tasks.filter((task) => task.source !== 'local')
-  for (const closed of [false, true])
+  for (const closed of limits.readClosed ? [false, true] : [false])
     await readPass(
       tracked.filter((task) => isFinishedTaskStatus(task.status_category) === closed),
       read,
