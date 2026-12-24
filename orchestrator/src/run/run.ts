@@ -194,7 +194,6 @@ export async function run(
   // is off, causing jobs and failures to be misrouted; this cheap probe replaces a doomed run.
   //
   // Awaited before pick() and cached so a fan-out probes once rather than per run.
-  const health = await ensureLocalHealth()
   // Down, so ask it to come back — and then carry on without it.
   //
   // A cold start is 5m42s measured (power-on to `Application startup complete`),
@@ -205,7 +204,7 @@ export async function run(
   //
   // Opt-in via BOTTEGA_MODEL_HOST_WOL_MAC, because the box is shared and powering on
   // somebody else's machine is not a default worth assuming.
-  if (!health.ok) {
+  if (!(await ensureLocalHealth()).ok) {
     const woken = tryWake()
     if (woken.sent) {
       notify('waking the local box', `${woken.detail}. Serving again in ~6 minutes.`)
