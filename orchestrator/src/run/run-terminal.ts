@@ -54,6 +54,7 @@ import {
   runTerminalReplyPath,
   type TerminalSnapshot,
   terminalRunArtifactPaths,
+  writeRunArtifactsComplete,
 } from './run-artifacts.ts'
 import type { RunCallUsage } from './run-call-usage.ts'
 import { type GooseContextProfile, writeRunContextProfile } from './run-context-profile.ts'
@@ -632,7 +633,7 @@ function persistRecordedArtifacts(input: RecordedFinishInput) {
   }
 }
 
-function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
+export function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
   try {
     teardownTerminalRunResources(db(), input.runId)
     if (input.recordedFailureKind === 'quota' || input.recordedFailureKind === 'timeout') {
@@ -657,7 +658,12 @@ function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
         runId: input.runId,
       })
     }
-    const finished = persistRecordedArtifacts(input)
+    let finished: ReturnType<typeof persistRecordedArtifacts>
+    try {
+      finished = persistRecordedArtifacts(input)
+    } finally {
+      writeRunArtifactsComplete(input.runId)
+    }
     return {
       status: finished.status,
       error: finished.error,

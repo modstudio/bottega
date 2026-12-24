@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   createMemoryRecordApiClient,
@@ -15,10 +15,12 @@ import { identity } from '../record/record-api-identity.fixture.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
 import { answerResumeUnavailable } from './run-answer-resume.ts'
+import { runArtifactsComplete, runScratchDir } from './run-artifacts.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import {
   artifactPersistenceOutcome,
   checkpointTerminalWork,
+  completeRecordedRun,
   finishRun,
   recordArtifactPersistenceFailure,
   recordTerminalReviewEvidence,
@@ -32,6 +34,54 @@ import { questionsToInsert, recordTerminalQuestions } from './run-terminal-quest
 afterEach(() => {
   installRecordApiClient(null)
   delete process.env.BOTTEGA_RECORD_API_URL
+})
+
+function recordedFinishInput(runId: string): Parameters<typeof completeRecordedRun>[0] {
+  return {
+    runId,
+    recordedFailureKind: null,
+    name: 'codex',
+    started: Date.now(),
+    confinementFailures: [],
+    callerCwd: dir,
+    readerReply: null,
+    worktree: null,
+    opts: { job: 'implement' },
+    machineId: 'machine-artifact-completion',
+    status: 'ok',
+    error: null,
+    failureKind: null,
+    changes: null,
+    output: 'done',
+    acceptedQuestions: [],
+    confinementEvent: null,
+    preConfinement: null,
+    artifactsPersisted: true,
+  }
+}
+
+test('recorded completion marks successful artifact publication complete', () => {
+  const runId = addRun({ agent: 'codex', job: 'implement' })
+
+  const result = completeRecordedRun(recordedFinishInput(runId))
+
+  expect(result.artifactsPersisted).toBe(true)
+  expect(runArtifactsComplete(runId)).toBe(true)
+})
+
+test('recorded completion marks failed artifact publication complete', () => {
+  const runId = addRun({ agent: 'codex', job: 'implement' })
+  const scratch = runScratchDir(runId)
+  mkdirSync(dirname(scratch), { recursive: true })
+  symlinkSync(dir, scratch, 'dir')
+  try {
+    const result = completeRecordedRun(recordedFinishInput(runId))
+
+    expect(result.artifactsPersisted).toBe(false)
+    expect(runArtifactsComplete(runId)).toBe(true)
+  } finally {
+    rmSync(scratch, { force: true })
+  }
 })
 
 test('a record refusal drops reply questions with a notice and does not throw', async () => {

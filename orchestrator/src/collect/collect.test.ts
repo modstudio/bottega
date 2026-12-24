@@ -1,5 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -7,6 +15,11 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { appendRunEvent, runEventsPath } from '../events.ts'
+import {
+  runArtifactsComplete,
+  runArtifactsDir,
+  writeRunArtifactsComplete,
+} from '../run/run-artifacts.ts'
 import {
   branchNote,
   collectResult,
@@ -42,6 +55,10 @@ const recordedResult = async (recordId: string, writingJob: () => boolean = () =
 
 const base = '3646a62f6abd4486aeb2c27744d2f69ba7210828'
 const changed = JSON.stringify(['.githooks/pre-commit'])
+
+function markArtifactsComplete(...runIds: string[]): void {
+  for (const runId of runIds) writeRunArtifactsComplete(runId)
+}
 
 test('a running failover successor preserves the original failure in result output', () => {
   expect(
@@ -216,6 +233,7 @@ describe('collection records', () => {
     const output = join(dir, `structured-wait-${finalId}.txt`)
     writeFileSync(output, 'review result')
     db().query('UPDATE run SET output_path=? WHERE record_id=?').run(output, finalId)
+    markArtifactsComplete(finalId)
     try {
       const result = await collectWaitForRuns(db(), [requestedId], { beforePoll: () => {} })
       expect(result).toMatchObject({
@@ -243,6 +261,7 @@ describe('collection records', () => {
         "UPDATE run SET error='harness refused',failure_kind='harness',exit_code=17 WHERE record_id=?",
       )
       .run(id)
+    markArtifactsComplete(id)
     const result = await collectWaitForRuns(db(), [id], { beforePoll: () => {} })
     expect(result).toMatchObject({
       kind: 'finished',
@@ -298,6 +317,34 @@ describe('collection records', () => {
     } finally {
       rmSync(output, { force: true })
     }
+  })
+
+  test('structured wait releases only after a terminal run publishes its reply manifest', async () => {
+    const nowMs = 100_000
+    const id = addRun({
+      agent: 'codex',
+      job: 'review-lens',
+      startedAt: new Date(nowMs).toISOString(),
+      latency: 0,
+    })
+    const artifacts = runArtifactsDir(id)
+    let sleeps = 0
+
+    const result = await collectWaitForRuns(db(), [id], {
+      beforePoll: () => {},
+      now: () => nowMs,
+      sleep: async () => {
+        expect(runArtifactsComplete(id)).toBe(false)
+        mkdirSync(artifacts, { recursive: true })
+        writeFileSync(join(artifacts, 'reply.json'), '{}')
+        writeRunArtifactsComplete(id)
+        sleeps++
+      },
+    })
+
+    expect(result.kind).toBe('finished')
+    expect(sleeps).toBe(1)
+    expect(readdirSync(artifacts)).toContain('reply.json')
   })
 
   test('dead-run callback fires once on first observation before a timeout', async () => {
@@ -471,6 +518,7 @@ describe('collection records', () => {
         `INSERT INTO question (number,record_id,run_record_id,asked_at,question) VALUES ((SELECT COALESCE(MAX(number),0)+1 FROM question),'${newRecordId()}',?,?,?)`,
       )
       .run(asking, new Date().toISOString(), 'which?')
+    markArtifactsComplete(ok, asking)
     const logs: string[] = []
     const spy = spyOn(console, 'log').mockImplementation((...parts) => {
       logs.push(parts.join(' '))
@@ -485,6 +533,7 @@ describe('collection records', () => {
 
   test('a flag value is not mistaken for a run id', async () => {
     const id = addRun({ agent: 'codex', job: 'file-question' })
+    markArtifactsComplete(id)
     const logs: string[] = []
     const spy = spyOn(console, 'log').mockImplementation((...parts) => {
       logs.push(parts.join(' '))
@@ -512,6 +561,7 @@ describe('collection records', () => {
         `INSERT INTO question (number,record_id,run_record_id,asked_at,question) VALUES ((SELECT COALESCE(MAX(number),0)+1 FROM question),'${newRecordId()}',?,?,?)`,
       )
       .run(child, new Date().toISOString(), 'which?')
+    markArtifactsComplete(child)
     const logs: string[] = []
     const spy = spyOn(console, 'log').mockImplementation((...parts) => {
       logs.push(parts.join(' '))
@@ -526,6 +576,7 @@ describe('collection records', () => {
 
   test('wait exposes an asking chain with no open question or running turn as recoverable', async () => {
     const root = addRun({ agent: 'codex', job: 'file-question', status: 'asking' })
+    markArtifactsComplete(root)
     const logs: string[] = []
     const spy = spyOn(console, 'log').mockImplementation((...parts) => {
       logs.push(parts.join(' '))
@@ -620,6 +671,7 @@ describe('collection records', () => {
         "UPDATE run SET error='worktree creation failed',failure_kind='harness',exit_code=17 WHERE record_id=?",
       )
       .run(id)
+    markArtifactsComplete(id)
     const logs: string[] = []
     const log = spyOn(console, 'log').mockImplementation((...parts) => {
       logs.push(parts.join(' '))

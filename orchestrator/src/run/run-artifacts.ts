@@ -158,6 +158,21 @@ export function terminalRunArtifactPaths(
  * BOTTEGA_RUNS remains the deliberate override used by the suite.
  */
 export const RUNS_DIR = resolveRunsDirectory(process.env)
+export const RUN_ARTIFACTS_COMPLETE_FILE = 'artifacts-complete'
+
+function runArtifactsCompletePath(id: string, runsDir = RUNS_DIR): string {
+  return join(runsDir, id, RUN_ARTIFACTS_COMPLETE_FILE)
+}
+
+export function runArtifactsComplete(id: string, runsDir = RUNS_DIR): boolean {
+  return existsSync(runArtifactsCompletePath(id, runsDir))
+}
+
+export function writeRunArtifactsComplete(id: string, runsDir = RUNS_DIR): void {
+  const path = runArtifactsCompletePath(id, runsDir)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, '')
+}
 
 function legacyRunDirectory(name: string): { number: string; sandbox: boolean } | null {
   const sandbox = /^sandbox-([1-9]\d*)$/.exec(name)?.[1]

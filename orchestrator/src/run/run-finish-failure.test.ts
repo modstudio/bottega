@@ -4,6 +4,7 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { markTerminalRecorded } from './run-finish-error.ts'
 import { recordRunFinishFailure, shouldWriteFinishFailure } from './run-finish-failure.ts'
+import { runArtifactsComplete } from './run-artifacts.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
 
 test('a finish failure replaces only a non-terminal run status', () => {
@@ -40,6 +41,7 @@ test('a finish failure terminalises and publishes a non-terminal run', async () 
   expect(db().query("SELECT kind FROM outbox WHERE row_id=? AND kind='run'").get(id)).toEqual({
     kind: 'run',
   })
+  expect(runArtifactsComplete(id)).toBe(true)
 })
 
 test('a finish input builder failure terminalises and publishes the run', async () => {

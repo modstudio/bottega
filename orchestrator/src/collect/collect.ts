@@ -19,6 +19,7 @@ import { CURRENT_RUN_MEMBER_JOIN_SQL } from '../run/run-chain.ts'
 import { HARNESS_EXECUTOR } from '../run/run-executor.ts'
 import { classifyRunIdentifier, resolveRunIdentifier } from '../run/run-identifier.ts'
 import type { ObservedDeadRun } from '../run/run-liveness.ts'
+import { runArtifactsComplete } from '../run/run-artifacts.ts'
 import type { FocusedTestExecutionObservation } from '../run/run-test-outcome.ts'
 import { refusalScoreGuidance } from '../score/refusal-guidance.ts'
 import {
@@ -28,6 +29,10 @@ import {
   visibleTranscriptText,
 } from './result-output.ts'
 import { presentWorkerCheckResult } from './worker-check-presentation.ts'
+import {
+  RUN_ARTIFACT_PUBLICATION_GRACE_MS,
+  shouldWaitForRunArtifacts,
+} from './run-artifact-wait.ts'
 export const COLLECTION_COMMANDS = new Set(['result', 'wait'])
 
 const THIN_OUTPUT_BYTES = 1024
@@ -897,7 +902,8 @@ export async function collectWaitForRuns(
       const row = database
         .query(
           currentMemberQuery(
-            `SELECT root.record_id, root.status, root.output_path, current_run.error,
+            `SELECT root.record_id, root.status, root.output_path, root.started_at, root.latency_ms,
+                  current_run.error,
                   current_run.failure_kind, current_run.exit_code
              FROM run root`,
             'WHERE root.record_id=?',
@@ -907,6 +913,8 @@ export async function collectWaitForRuns(
         record_id: string
         status: string
         output_path: string | null
+        started_at: string
+        latency_ms: number | null
         error: string | null
         failure_kind: string | null
         exit_code: number | null
@@ -945,11 +953,26 @@ export async function collectWaitForRuns(
         onObservedDead(dead)
       }
     }
-    const running = outcomes.filter(
-      ({ row, outcome, chain }) =>
-        !observedTerminal.has(row.record_id) && (!outcome.terminal || chain.settling),
-    )
-    const timedOut = now() >= deadline
+    const nowMs = now()
+    const running = outcomes.filter(({ row, outcome, chain }) => {
+      const startedAtMs = Date.parse(row.started_at)
+      const finishedAtMs =
+        row.latency_ms === null || !Number.isFinite(startedAtMs)
+          ? null
+          : startedAtMs + row.latency_ms
+      const artifactsPublishing = shouldWaitForRunArtifacts({
+        terminal: outcome.terminal,
+        markerPresent: runArtifactsComplete(row.record_id),
+        finishedAtMs,
+        nowMs,
+        graceMs: RUN_ARTIFACT_PUBLICATION_GRACE_MS,
+      })
+      return (
+        artifactsPublishing ||
+        (!observedTerminal.has(row.record_id) && (!outcome.terminal || chain.settling))
+      )
+    })
+    const timedOut = nowMs >= deadline
     if (!running.length || timedOut) {
       const runs = outcomes.map(
         ({ requestedId, row, chain, outcome }): CollectedWaitRun => ({
