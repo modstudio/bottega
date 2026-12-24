@@ -18,6 +18,7 @@ import {
   retireHostedMachine,
 } from './machine-name-record.ts'
 import { recordApi } from './record-api.ts'
+import { MACHINE_NAMES_PAGE_SIZE } from './record-api-machine.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
   recordAllowedOrigins,
@@ -684,7 +685,8 @@ function recordApiAccessDependencies(
 ) {
   return {
     syncRecord: syncHostedRecord,
-    listMachineNames: listHostedMachineNames,
+    listMachineNames: (input) =>
+      listHostedMachineNames({ ...input, limit: Math.min(input.limit, MACHINE_NAMES_PAGE_SIZE) }),
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
     auth,
