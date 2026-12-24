@@ -62,6 +62,30 @@ test('a failure that names a credential is redacted from the unread reason', asy
   expect(found.unreadReasons).toEqual({ app: '[redacted]' })
 })
 
+test('a ProseMirror description from the tracker is unread and says why', async () => {
+  const found = await readTaskShapeDescriptions(
+    [row('A-1', {})],
+    { calls: 5, seconds: 60, readClosed: false },
+    {
+      registered: () => [{ name: 'app', settings: {} } as RegisteredProject],
+      sourceFor: () =>
+        ({
+          readText: async (_client, key) => ({
+            externalId: null,
+            key,
+            title: 'ok',
+            body: '{"type":"doc","content":[]}',
+            comments: [],
+          }),
+        }) as Partial<TrackerSource> as TrackerSource,
+      connect: (_project, operation) =>
+        operation({ callTool: async () => null, close: async () => {} }),
+    },
+  )
+  expect(found.tasks[0]).toMatchObject({ descriptionUnread: true })
+  expect(found.unreadReasons.app).toContain('ProseMirror')
+})
+
 test('a tracker description is read, unfinished first, and a read past the bound is unread', async () => {
   const project = { name: 'app', settings: {} } as RegisteredProject
   const found = await readTaskShapeDescriptions(
