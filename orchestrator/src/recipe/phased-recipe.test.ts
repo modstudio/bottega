@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { seedPreflight } from '../worktree/worktree-seed.ts'
 import { composerImageTag } from './composer-container.ts'
 import { schemaHash } from './database-template-plan.ts'
 import { resolvePhasedRecipe } from './phased-recipe.ts'
 import type { PhasedRecipeInput } from './recipe-schema.ts'
 import { stepCommandPlan } from './recipe-step.ts'
 import { reseedSeed, reseedStep } from './tree-reseed.ts'
-import { seedPreflight } from '../worktree/worktree-seed.ts'
 
 const facts = {
   platform: 'linux' as const,
