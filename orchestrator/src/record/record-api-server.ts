@@ -12,7 +12,11 @@ import { CALLER_HEADER_NAME, loggedCallerToken } from '../../../shared/record-ca
 import { createNoDestinationWriteCounter } from '../../../shared/record-no-destination-write-counter.ts'
 import { RECORD_API_KEY_HEADER_NAME } from '../../../shared/record-request-headers.ts'
 import { probeRecord, recordMigrationCount } from '../postgres/postgres-migrate.ts'
-import { renameHostedMachine, retireHostedMachine } from './machine-name-record.ts'
+import {
+  listHostedMachineNames,
+  renameHostedMachine,
+  retireHostedMachine,
+} from './machine-name-record.ts'
 import { recordApi } from './record-api.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
@@ -680,6 +684,7 @@ function recordApiAccessDependencies(
 ) {
   return {
     syncRecord: syncHostedRecord,
+    listMachineNames: listHostedMachineNames,
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
     auth,

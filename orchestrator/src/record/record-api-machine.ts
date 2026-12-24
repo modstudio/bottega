@@ -7,6 +7,11 @@ import type { RecordIdentity } from './record-auth.ts'
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 export type RecordMachineRouteDeps = {
   recordUrl: string
+  listMachineNames?(input: {
+    url: string
+    identity: RecordIdentity
+    cursor?: string
+  }): Promise<{ names: string[]; nextCursor: string | null }>
   renameMachine?(input: {
     url: string
     identity: RecordIdentity
@@ -25,6 +30,19 @@ export function registerRecordMachineRoutes(
   app: Hono<Environment>,
   deps: RecordMachineRouteDeps,
 ): void {
+  app.get('/v1/machine/names', async (context) => {
+    if (!deps.listMachineNames)
+      return context.json({ error: 'machine name listing is not available' }, 501)
+    const query = z.object({ cursor: z.string().min(1).optional() }).safeParse(context.req.query())
+    if (!query.success) return context.json({ error: 'invalid machine name cursor' }, 400)
+    return context.json(
+      await deps.listMachineNames({
+        url: deps.recordUrl,
+        identity: context.get('identity'),
+        cursor: query.data.cursor,
+      }),
+    )
+  })
   app.put('/v1/machine/name', async (context) => {
     if (!deps.renameMachine) return context.json({ error: 'machine rename is not available' }, 501)
     const body = z

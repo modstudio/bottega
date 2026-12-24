@@ -4,6 +4,7 @@
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 
 export type RecordMachineClient = {
+  listMachineNames?(cursor?: string): Promise<{ names: string[]; nextCursor: string | null }>
   renameMachine?(input: {
     machineId: string
     shortName?: string
@@ -14,6 +15,8 @@ export type RecordMachineClient = {
 
 export function recordMachineClient(request: RecordClientRequest): RecordMachineClient {
   return {
+    listMachineNames: (cursor) =>
+      request(`/v1/machine/names${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     renameMachine: (input) =>
       request('/v1/machine/name', { method: 'PUT', body: JSON.stringify(input) }),
     retireMachine: (shortName) =>

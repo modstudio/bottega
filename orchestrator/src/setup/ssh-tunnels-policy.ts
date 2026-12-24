@@ -12,6 +12,42 @@ export const TUNNEL_PAC_NAME = 'proxy.pac'
 
 export type SshTunnel = { alias: string; name: string; socksPort: number }
 
+export type TunnelArtifactDecision = {
+  keep: string[]
+  start: string[]
+  remove: string[]
+}
+
+/** Decide rename sequencing from plain desired, installed, and observed names. */
+export function decideTunnelArtifactReconciliation(input: {
+  desiredNames: readonly string[]
+  installedNames: readonly string[]
+  observedNames: readonly string[]
+}): TunnelArtifactDecision {
+  const desired = new Set(input.desiredNames)
+  const observed = new Set(input.observedNames)
+  const replacementReady =
+    input.desiredNames.length === 0 || input.desiredNames.every((name) => observed.has(name))
+  return {
+    keep: input.installedNames.filter((name) => desired.has(name) || !replacementReady),
+    start: input.desiredNames.filter((name) => !input.installedNames.includes(name)),
+    remove: input.installedNames.filter((name) => !desired.has(name) && replacementReady),
+  }
+}
+
+export function validateTunnelMachineNames(
+  tunnels: readonly SshTunnel[],
+  registeredNames: readonly string[],
+  ownName: string | null,
+): void {
+  const known = new Set([...registeredNames, ...(ownName ? [ownName] : [])])
+  const unknown = tunnels.find(({ name }) => !known.has(name))?.name
+  if (!unknown) return
+  throw new Error(
+    `machine.tunnels names unregistered machine ${unknown}; on a joined machine run \`${PLATFORM_SLUG} machine rename --short-name ${unknown}\`, or on an unjoined machine run \`${PLATFORM_SLUG} machine join\`, then retry \`${PLATFORM_SLUG} machine setup apply\``,
+  )
+}
+
 function tunnelRefusal(entry: string, detail: string): Error {
   return new Error(
     `machine.tunnels entry ${JSON.stringify(entry)} ${detail}; set the key with \`${PLATFORM_SLUG} config set machine.tunnels <ssh-alias>=<name>:<socks-port>\``,

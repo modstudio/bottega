@@ -42,7 +42,7 @@ export type WorktreeTool = {
    */
   /**
    * Command templates may use `{path}`, `{base}`, `{branch}`, and `{browser_host}`.
-   * The browser host comes from machine.browser_host and defaults to localhost.
+   * The browser host is this machine's stored short name.
    */
   create?: WorktreeCreate
   /**

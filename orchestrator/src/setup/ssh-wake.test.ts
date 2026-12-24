@@ -50,6 +50,17 @@ test('uses the machine short-name rule for configured wake targets', () => {
   expect(() => parseSshWakeHosts('build=a')).toThrow('short name must be')
 })
 
+test('derives a shared wake alias name from its tunnel', () => {
+  const tunnels = [{ alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }]
+  expect(parseSshWakeHosts('gx10-stopal=obsolete,build=linux-2', tunnels)).toEqual([
+    { alias: 'gx10-stopal', machineName: 'gx10' },
+    { alias: 'build', machineName: 'linux-2' },
+  ])
+  expect(parseSshWakeHosts('gx10-stopal', tunnels)).toEqual([
+    { alias: 'gx10-stopal', machineName: 'gx10' },
+  ])
+})
+
 test('writes once, rewrites in place, removes when empty, and preserves following text', async () => {
   const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-ssh-wake-`))
   roots.push(root)

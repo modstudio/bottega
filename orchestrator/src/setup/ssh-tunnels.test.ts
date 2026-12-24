@@ -34,6 +34,8 @@ async function fixture(platform: 'linux' | 'darwin') {
     uid: 501,
     which: (name) => `/bin/${name}`,
     loaded: (_kind, identity) => loaded.has(identity),
+    forwarding: async () => true,
+    registeredMachineNames: async () => ['gx10', 'hetzner'],
     run: (argv) => {
       commands.push(argv)
       if (argv[0] === '/bin/ssh-keygen') {
@@ -286,6 +288,41 @@ test('a changed declaration rewrites the unit and restarts the loaded tunnel', a
       'restart',
       `${PLATFORM_SLUG}-tunnel-gx10.service`,
     ])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a rename keeps the old key and supervisor until the replacement forwards', async () => {
+  const f = await fixture('linux')
+  try {
+    await applySshTunnels([gx10], f.deps)
+    let forwarding = false
+    f.deps.forwarding = async (port) => port === hetzner.socksPort && forwarding
+
+    await applySshTunnels([hetzner], f.deps)
+    const oldKey = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-gx10')
+    const oldUnit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`)
+    expect(existsSync(oldKey)).toBeTrue()
+    expect(existsSync(oldUnit)).toBeTrue()
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-hetzner'))).toBeTrue()
+
+    forwarding = true
+    await applySshTunnels([hetzner], f.deps)
+    expect(existsSync(oldKey)).toBeFalse()
+    expect(existsSync(oldUnit)).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('an unregistered tunnel name refuses before creating artifacts', async () => {
+  const f = await fixture('linux')
+  try {
+    await expect(
+      applySshTunnels([{ alias: 'missing', name: 'missing', socksPort: 1083 }], f.deps),
+    ).rejects.toThrow('machine.tunnels names unregistered machine missing')
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels'))).toBeFalse()
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }

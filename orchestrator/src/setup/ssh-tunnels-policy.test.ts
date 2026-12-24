@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { launchdServicePath, systemdServicePath } from '../../../shared/service-path.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
+  decideTunnelArtifactReconciliation,
   automaticProxyActions,
   parseTunnels,
   type ResolvedSshTunnel,
@@ -19,6 +20,23 @@ import {
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
 } from './ssh-tunnels-policy.ts'
+
+test('tunnel artifact decision retains old names until every replacement is observed', () => {
+  expect(
+    decideTunnelArtifactReconciliation({
+      desiredNames: ['b'],
+      installedNames: ['a'],
+      observedNames: [],
+    }),
+  ).toEqual({ keep: ['a'], start: ['b'], remove: [] })
+  expect(
+    decideTunnelArtifactReconciliation({
+      desiredNames: ['b'],
+      installedNames: ['a', 'b'],
+      observedNames: ['b'],
+    }),
+  ).toEqual({ keep: ['b'], start: [], remove: ['a'] })
+})
 
 const resolved: ResolvedSshTunnel = {
   alias: 'gx10-stopal',

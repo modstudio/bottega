@@ -59,12 +59,19 @@ test('a retired key warns as retired and the next write removes it', () => {
   const warnings: string[] = []
   try {
     mkdirSync(config)
-    writeFileSync(file, '[refusal]\nbypass-default = true\n[hub]\nport = 8000\n')
+    writeFileSync(
+      file,
+      '[refusal]\nbypass-default = true\n[machine]\nbrowser_host = "old-host"\n[hub]\nport = 8000\n',
+    )
     expect(
       resolveMachineValue(
         MACHINE_CONFIG,
         env,
-        { refusal: { 'bypass-default': true }, hub: { port: 8000 } },
+        {
+          refusal: { 'bypass-default': true },
+          machine: { browser_host: 'old-host' },
+          hub: { port: 8000 },
+        },
         'hub.port',
         file,
         (warning) => warnings.push(warning),
@@ -72,9 +79,11 @@ test('a retired key warns as retired and the next write removes it', () => {
       ).value,
     ).toBe(8000)
     expect(warnings.join('')).toContain('ignoring retired key refusal.bypass-default')
+    expect(warnings.join('')).toContain('ignoring retired key machine.browser_host')
 
     setMachineValue('hub.port', '9000', env)
     expect(readFileSync(file, 'utf8')).not.toContain('bypass-default')
+    expect(readFileSync(file, 'utf8')).not.toContain('browser_host')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

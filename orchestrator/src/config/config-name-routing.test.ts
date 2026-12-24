@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 import { routeConfigName } from './config-name-routing.ts'
 
 test('config names route registered settings by home and typed paths unchanged', () => {
-  expect(routeConfigName('machine.browser_host')).toEqual({
+  expect(routeConfigName('machine.browser_tools')).toEqual({
     kind: 'setting',
-    key: 'machine.browser_host',
+    key: 'machine.browser_tools',
     home: 'machine',
   })
   expect(routeConfigName('autonomy.preset', { space: true })).toEqual({
