@@ -9,7 +9,6 @@ import {
   stableWorkerNoteFileAnchor,
   validateWorkerNoteInput,
   WORKER_NOTE_MAX_FILE_BYTES,
-  WORKER_NOTE_MAX_LENGTH,
   workerNoteFileRefusal,
 } from './worker-note.ts'
 import { workerNoteRefusalMessage, workerNoteTransition } from './worker-note-request.ts'
@@ -22,17 +21,14 @@ describe('worker note edge validation', () => {
         file: 'src/file.ts:12',
       },
     )
-    expect(validateWorkerNoteInput({ text: 'x'.repeat(WORKER_NOTE_MAX_LENGTH) }).text).toHaveLength(
-      WORKER_NOTE_MAX_LENGTH,
-    )
+    const full = `${'x'.repeat(200)}\n\n${'e'.repeat(1_000)}`
+    expect(validateWorkerNoteInput({ text: full }).text).toBe(full)
   })
 
   test('names empty, multiline, oversized, and unsafe anchor refusals', () => {
     expect(() => validateWorkerNoteInput({ text: '   ' })).toThrow('cannot be empty')
-    expect(() => validateWorkerNoteInput({ text: 'first\nsecond' })).toThrow('single line')
-    expect(() => validateWorkerNoteInput({ text: 'x'.repeat(WORKER_NOTE_MAX_LENGTH + 1) })).toThrow(
-      '1,000 Unicode code units',
-    )
+    expect(() => validateWorkerNoteInput({ text: 'first\nsecond' })).toThrow('one blank line')
+    expect(() => validateWorkerNoteInput({ text: 'x'.repeat(201) })).toThrow('at most 200')
     expect(() => validateWorkerNoteInput({ text: 'defect', file: 'src/file.ts' })).toThrow(
       'relative path:line form',
     )

@@ -10,6 +10,7 @@ import { gitAt } from '../../../shared/git.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { parseReference, REFERENCE_PREFIXES } from '../../../shared/reference.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { conformingNoteText } from '../../../shared/write-shape.ts'
 import { agentRows } from '../agent/agent-registry.ts'
 import { db } from '../database/db.ts'
 import { readDocMetadata } from '../doc/doc-authoritative-read.ts'
@@ -145,11 +146,12 @@ function docsDriftPrompt(item: { slug: string; scope: string; project: string })
  * finding points at the run instead of restating claims it cannot hold.
  */
 function driftNoteText(item: { slug: string; project: string }, runNumber: number): string {
-  return (
-    `${driftNoteOpening(item.slug, item.project)} contradicts the current tree ` +
-    `per verify-claim run ${runNumber}\n` +
-    `read the agent's reasoning: ${PLATFORM_SLUG} run peek ${runNumber}`
-  )
+  return conformingNoteText({
+    point:
+      `${driftNoteOpening(item.slug, item.project)} contradicts the current tree ` +
+      `per verify-claim run ${runNumber}`,
+    evidence: `read the agent's reasoning: ${PLATFORM_SLUG} run peek ${runNumber}`,
+  })
 }
 
 /** The note already filed for this document through the hub, or null. */

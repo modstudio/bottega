@@ -4,6 +4,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { HOSTED_DOCUMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { hasRecordIdShape } from '../../shared/record-id.ts'
+import { FILED_ISSUE_REPORT_TITLE } from '../../shared/task-shape.ts'
 import type { TaskSource } from '../../shared/task-source.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
@@ -21,7 +22,6 @@ import {
   type TaskDocumentRole,
 } from './task-document-role.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
-
 import {
   missingTaskRecordLine,
   resolveTask,
@@ -35,6 +35,7 @@ import {
   hostedTaskWriteOptions,
   taskWriteMode,
 } from './task-write-destination.ts'
+import { assertFiledReportText } from './write-gate.ts'
 
 type DocumentTask = {
   record_id: string
@@ -280,6 +281,7 @@ export async function createTaskDocument(
   const task = taskByRecordId<DocumentTask>(taskRecordId(upper, scope))
   if (task.source !== 'local') throw new Error(`task ${upper} is not local`)
   const mode = taskWriteMode(task.project, options.hosted)
+  if (input.title.trim() === FILED_ISSUE_REPORT_TITLE) await assertFiledReportText(input.body ?? '')
   return mode === 'local-authoritative'
     ? createLocalTaskDocument(task, input)
     : createHostedTaskDocument(task, input, options.hosted)
@@ -393,6 +395,11 @@ export async function updateTaskDocument(
 ): Promise<TaskDocument> {
   const expectedVersion = changes.expectedVersion
   const hostedContext = await resolveHostedTaskDocument(value, options.scope, options.hosted)
+  if (changes.body !== undefined) {
+    const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
+    if ((changes.title ?? before.title).trim() === FILED_ISSUE_REPORT_TITLE)
+      await assertFiledReportText(changes.body, before.body)
+  }
   if (hostedContext)
     return updateHostedTaskDocument(
       hostedContext.document,

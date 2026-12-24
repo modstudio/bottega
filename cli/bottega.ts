@@ -5,6 +5,7 @@ import type { LeadingOverrideFlags } from './override-flags.ts'
 import { installCliRefusalPass } from './refusal-pass-adapter.ts'
 import { installCliProjectRegisterReader, installCliTaskReader } from './task-read-adapter.ts'
 import { dispatchWorkerRecordRead } from './worker-record-read.ts'
+import { installCliWriteGate } from './write-gate-adapter.ts'
 
 // Each entry loads its owner only when called, so a call to one program never pays for another.
 const entries = {
@@ -15,6 +16,7 @@ const entries = {
   hub: async (argv: string[], invocation?: PublicCommandInvocation) => {
     await installCliProjectRegisterReader()
     await installCliRefusalPass()
+    await installCliWriteGate()
     return (await import('../hub/src/cli.ts')).main(argv, invocation)
   },
   orchOutbox: async (input: { limit: number; after: number }) =>

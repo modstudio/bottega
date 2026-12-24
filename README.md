@@ -121,6 +121,12 @@ Work is tracked in hub, and every task carries a `DEV-` key:
 The title is at most 80 characters, and the file holds `## Objective` and
 `## Acceptance criteria` sections.
 
+A note is a one-sentence point on the first line, at most 200 characters, then
+optional evidence after one blank line, at most 1,000 characters. A task comment
+is at most 1,000 characters; tables and reports are task documents. Notes,
+comments and filed issue reports are also refused when they hold secret-shaped
+text or a known misspelling.
+
 Branches and commit subjects cite the key. A writing run requires `bottega run start
 --key` when its project's branch template contains the key; this repository's
 branch template does.

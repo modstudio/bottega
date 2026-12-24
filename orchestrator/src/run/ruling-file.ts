@@ -236,7 +236,7 @@ async function writeDocFiling(
 
 async function writeCanonProposal(
   row: QuestionRow,
-  body: string,
+  ruling: string,
   stores: RulingFileStores,
 ): Promise<{ filed_ref: null; filed_record_id: string; filed_label: string }> {
   if (row.run_record_id === null && !row.project_path) {
@@ -245,7 +245,10 @@ async function writeCanonProposal(
     )
   }
   const filed = await stores.fileNote(
-    { text: renderCanonProposalNote(body), new: true },
+    {
+      text: renderCanonProposalNote({ questionId: row.number, question: row.question, ruling }),
+      new: true,
+    },
     row.cwd ? { cwd: row.cwd } : undefined,
   )
   if (!filed.noteRecordId || !filed.noteLabel)
@@ -383,7 +386,7 @@ export async function fileRuling(input: FileRulingInput, stores: RulingFileStore
   })
   const reference =
     requested === 'canon-proposal'
-      ? await writeCanonProposal(row, body, stores)
+      ? await writeCanonProposal(row, ruling, stores)
       : await writeDocFiling(input, row, body, stores)
   writeTransaction(() => {
     if (row.run_record_id !== null) authority = adoptRunMutation(authority!, 'file')

@@ -75,7 +75,7 @@ close a task, release its claims, prune its branches, and clear its stored conte
 
 **Synopsis:** `bottega task comment <key> <text> [--project <X>]`
 
-add a comment to a task
+add a comment to a task: one event with pointers, at most 1000 characters; tables and reports are task documents. Over-limit, secret-shaped or misspelled text is refused, and the refusal names the fix
 
 ### Options
 
@@ -104,7 +104,7 @@ delete one of your task comments
 
 **Synopsis:** `bottega task comment-edit <key> <comment-id> <text> [--project <X>] [--expect <revision>]`
 
-edit one of your task comments
+edit one of your task comments; the new text is at most 1000 characters and passes the same secret and spelling checks
 
 ### Options
 

@@ -264,6 +264,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'shared/bounded-process.ts',
       `${source}canon-apply.ts`,
       'shared/secret-shaped.ts',
+      'shared/write-shape.ts',
       `${source}canon-refusals.ts`,
       `${source}canon-files.ts`,
       `${source}canon-hydrate.ts`,
@@ -310,7 +311,7 @@ const canonAuditBoundarySpecs: ImportBoundary[] = [
   {
     name: 'canon-audit-decision-boundary',
     file: `${source}canon-audit-decision.ts`,
-    allowed: [],
+    allowed: ['shared/write-shape.ts'],
     typeOnlyAllowed: ['shared/ratchet.ts'],
     reason:
       'Keep canon audit note identity and filing decisions pure and independent of filesystems, stores, commands, and processes.',

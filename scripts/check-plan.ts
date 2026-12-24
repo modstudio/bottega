@@ -359,6 +359,7 @@ export const ROOT_TEST_FILES = [
   'cli/override-flags.test.ts',
   'cli/override-e2e.test.ts',
   'cli/refusal-pass-adapter.test.ts',
+  'cli/write-gate-adapter.test.ts',
   'cli/legacy-calls.test.ts',
   'cli/task-read-adapter.test.ts',
   'cli/worker-record-read.test.ts',

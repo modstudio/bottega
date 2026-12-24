@@ -1,4 +1,5 @@
 import type { Finding } from '../../../shared/ratchet.ts'
+import { conformingNoteText } from '../../../shared/write-shape.ts'
 
 export type CanonAuditFinding = Pick<Finding, 'file' | 'line' | 'rule' | 'message'> & {
   project: string
@@ -31,16 +32,21 @@ export type CanonAuditProjectPlan = {
 }
 
 function canonAuditNoteText(finding: CanonAuditFinding): string {
-  return `canon audit: ${finding.project} ${finding.rule} ${finding.file}:${finding.line} ${finding.message}`
+  return conformingNoteText({
+    point: `canon audit: ${finding.project} ${finding.rule} ${finding.file}:${finding.line}`,
+    quoted: finding.message,
+  })
 }
 
-function canonAuditIdentityKey(finding: Omit<CanonAuditFinding, 'line'>): string {
-  return JSON.stringify([finding.project, finding.rule, finding.file, finding.message])
+function canonAuditIdentityKey(finding: CanonAuditFinding): string {
+  return existingNoteIdentityKey(canonAuditNoteText(finding))!
 }
 
 function existingNoteIdentityKey(text: string): string | null {
   // Use the first line marker after the rule because messages may themselves contain :<digits>.
-  const match = /^canon audit: (\S+) (\S+) (.*?):\d+ (.*)$/.exec(text)
+  // A note filed before the message was quoted carries it on the same line.
+  const flat = text.replace(/\n\n```\n/, ' ').replace(/\n```$/, '')
+  const match = /^canon audit: (\S+) (\S+) (.*?):\d+ ([\s\S]*)$/.exec(flat)
   if (!match) return null
   return JSON.stringify([match[1], match[2], match[3], match[4]])
 }

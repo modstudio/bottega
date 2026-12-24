@@ -1,16 +1,10 @@
 // concern: board-text-secret
 /** Strict secret-shaped refusal for operator-authored board text. */
 
-import { secretShapedRule } from '../../../shared/secret-shaped.ts'
+import { secretShapedRefusal } from '../../../shared/secret-shaped.ts'
 
 export function boardTextSecretRefusal(leadingWords: string, text: string): string | null {
-  const rule = secretShapedRule(text)
-  if (rule === null) return null
-  const remedy =
-    rule === 'hex-run'
-      ? 'a 32+ hex run looks like a credential; if it is a commit hash, abbreviate it to 12 characters'
-      : 'remove the credential and retry'
-  return `${leadingWords} contains secret-shaped text (${rule}); ${remedy}`
+  return secretShapedRefusal(leadingWords, text)
 }
 
 export function boardTextsSecretRefusal(

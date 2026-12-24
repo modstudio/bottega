@@ -105,6 +105,7 @@ export const typedQuestionModules = [
     './db.ts',
   ]),
   module('hub/src/note-duplicate-question.ts', [
+    '../../shared/note-point.ts',
     'bun:sqlite',
     'node:crypto',
     '../../shared/record-id.ts',
@@ -115,7 +116,10 @@ export const typedQuestionModules = [
     './typed-question-outcome.ts',
     './typed-question-service.ts',
   ]),
-  module('hub/src/note-duplicate-candidates.ts', ['./duplicate-score.ts']),
+  module('hub/src/note-duplicate-candidates.ts', [
+    '../../shared/note-point.ts',
+    './duplicate-score.ts',
+  ]),
   module('hub/src/duplicate-score.ts', []),
   module('hub/src/note-duplicate-backtest.ts', [
     'bun:sqlite',
@@ -130,6 +134,7 @@ export const typedQuestionModules = [
   ]),
   module('hub/src/note-class-backtest-fit.ts', ['node:crypto', '../../shared/brand.ts']),
   module('hub/src/note-class-backtest.ts', [
+    '../../shared/note-point.ts',
     'bun:sqlite',
     './db.ts',
     './note-class-backtest-fit.ts',

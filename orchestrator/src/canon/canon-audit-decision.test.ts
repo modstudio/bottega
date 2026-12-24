@@ -36,11 +36,17 @@ const finding = (
   ...overrides,
 })
 
+/** A filing as written now: the finding's place as the point, its message quoted. */
+const filedText = (place: string, message: string) => `${place}\n\n\`\`\`\n${message}\n\`\`\``
+
 describe('canon audit filing decision', () => {
   test('files a new finding', () => {
     expect(decideCanonAuditNotes([finding()], [])).toEqual([
       {
-        text: 'canon audit: workshop canon/reference .agents/rules/canon.md:12 named path does not resolve',
+        text: filedText(
+          'canon audit: workshop canon/reference .agents/rules/canon.md:12',
+          'named path does not resolve',
+        ),
       },
     ])
   })
@@ -81,11 +87,22 @@ describe('canon audit filing decision', () => {
       ),
     ).toEqual([
       {
-        text: 'canon audit: workshop canon/reference .agents/rules/canon.md:12 named path does not resolve',
+        text: filedText(
+          'canon audit: workshop canon/reference .agents/rules/canon.md:12',
+          'named path does not resolve',
+        ),
       },
-      { text: 'canon audit: workshop canon/reference AGENTS.md:12 named path does not resolve' },
       {
-        text: 'canon audit: workshop canon/prose .agents/rules/canon.md:12 named path does not resolve',
+        text: filedText(
+          'canon audit: workshop canon/reference AGENTS.md:12',
+          'named path does not resolve',
+        ),
+      },
+      {
+        text: filedText(
+          'canon audit: workshop canon/prose .agents/rules/canon.md:12',
+          'named path does not resolve',
+        ),
       },
     ])
   })
@@ -146,7 +163,10 @@ describe('canon audit filing decision', () => {
       ),
     ).toEqual([
       {
-        text: 'canon audit: workshop canon/reference .agents/rules/canon.md:12 named path does not resolve',
+        text: filedText(
+          'canon audit: workshop canon/reference .agents/rules/canon.md:12',
+          'named path does not resolve',
+        ),
         sameAs: '01990000-0000-7000-8000-000000000029',
       },
     ])
@@ -185,7 +205,10 @@ describe('canon audit filing decision', () => {
           findings: 1,
           notes: [
             {
-              text: 'canon audit: readable canon/reference .agents/rules/canon.md:12 named path does not resolve',
+              text: filedText(
+                'canon audit: readable canon/reference .agents/rules/canon.md:12',
+                'named path does not resolve',
+              ),
             },
           ],
         },

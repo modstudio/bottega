@@ -8,6 +8,9 @@ export const cliConcernEntries = [
   'hub/src/refusal-pass-port.ts',
   'hub/src/task-hosted-record.ts',
   'hub/src/task-print.ts',
+  'hub/src/write-gate-port.ts',
+  'orchestrator/src/prose-service.ts',
+  'orchestrator/src/record/record-session.ts',
   'orchestrator/src/ask/ask-proxy.ts',
   'orchestrator/src/ask/worker-record-broker.ts',
   'orchestrator/src/ask/worker-record-read-client.ts',
@@ -37,6 +40,7 @@ export const cliModules = [
       'cli/refusal-pass-adapter.ts',
       'cli/task-read-adapter.ts',
       'cli/worker-record-read.ts',
+      'cli/write-gate-adapter.ts',
     ],
   },
   {
@@ -109,6 +113,16 @@ export const cliModules = [
     ],
   },
   {
+    file: 'cli/write-gate-adapter.ts',
+    allowed: [
+      'hub/src/write-gate-port.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/prose-service.ts',
+      'orchestrator/src/record/record-session.ts',
+      'shared/write-refusal-key.ts',
+    ],
+  },
+  {
     file: 'cli/legacy-calls.ts',
     allowed: ['node:fs', 'node:path', 'shared/brand.ts', 'shared/state-directory.ts'],
   },
@@ -160,6 +174,7 @@ export function cliCompositionRule(
         '^cli/routes\\.test\\.ts$',
         '^cli/task-read-adapter(?:\\.test)?\\.ts$',
         '^cli/refusal-pass-adapter\\.test\\.ts$',
+        '^cli/write-gate-adapter\\.test\\.ts$',
       ],
     },
     to: {

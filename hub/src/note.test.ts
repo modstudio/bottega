@@ -802,7 +802,7 @@ describe('suggestion notes', () => {
   })
 
   test('text search matches a case-insensitive substring and combines with project', async () => {
-    const token = `Needle${crypto.randomUUID().replace(/-/g, '')}`
+    const token = `Needle${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
     const workshop = (
       await fileNote({
         text: `shop ${token} record`,

@@ -911,7 +911,7 @@ describe('the live ask channel always answers', () => {
         arguments: { text: 'first\nsecond' },
       })
       expect(refused.isError).toBe(true)
-      expect(resultText(refused)).toContain('must be a single line')
+      expect(resultText(refused)).toContain('exactly one blank line')
       expect(seen).toEqual([])
 
       const result = await connection.client.callTool({

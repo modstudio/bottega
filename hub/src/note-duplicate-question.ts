@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
+import { notePoint } from '../../shared/note-point.ts'
 import { newRecordId } from '../../shared/record-id.ts'
 import { startTypedQuestionCredentialResolution } from '../../shared/typed-question/client.ts'
 import type { NoulQuestion } from '../../shared/typed-question/registry.ts'
@@ -34,7 +35,7 @@ const SUBJECT_REF_HASH_HEX = 16
 export const NOTE_DUPLICATE_CONCURRENCY = 8
 
 export function noteTextHash(text: string): string {
-  return createHash('sha256').update(text.trim()).digest('hex').slice(0, SUBJECT_REF_HASH_HEX)
+  return createHash('sha256').update(notePoint(text)).digest('hex').slice(0, SUBJECT_REF_HASH_HEX)
 }
 
 export function notePairSubjectRef(existingRecordId: string, text: string): string {
@@ -94,7 +95,7 @@ export async function askNoteDuplicateQuestions<T extends DuplicateQuestionNote>
         question: NOTE_DUPLICATE_QUESTION,
         subjectKind: NOTE_PAIR_SUBJECT_KIND,
         subjectRef: notePairSubjectRef(note.record_id, text),
-        state: { existing: note.text, new: text },
+        state: { existing: notePoint(note.text), new: notePoint(text) },
       })
       const probability = answer && 'noul' in answer ? answer.noul : null
       results[index] = probability === null ? null : { note, probability }
@@ -187,7 +188,7 @@ async function ensurePairWasAsked(
       question: NOTE_DUPLICATE_QUESTION,
       subjectKind: NOTE_PAIR_SUBJECT_KIND,
       subjectRef,
-      state: { existing: existing.text, new: newText },
+      state: { existing: notePoint(existing.text), new: notePoint(newText) },
     }),
   )
 }

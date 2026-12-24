@@ -14,6 +14,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { PLATFORM_SLUG } from '../../../../shared/brand.ts'
+import { notePoint } from '../../../../shared/note-point.ts'
 export const Route = createFileRoute('/notes')({ component: NotesPage })
 const NOTE_LIST_REFETCH_INTERVAL_MS = 10_000
 
@@ -131,8 +132,8 @@ function LocalNotesPage() {
       id: 'note',
       label: 'Note',
       phone: 'title',
-      render: (note) => <div className="max-w-xl whitespace-pre-wrap">{note.text}</div>,
-      phoneRender: (note) => <span className="whitespace-pre-wrap">{note.text}</span>,
+      render: (note) => <div className="max-w-xl whitespace-pre-wrap">{notePoint(note.text)}</div>,
+      phoneRender: (note) => <span className="whitespace-pre-wrap">{notePoint(note.text)}</span>,
     },
     {
       id: 'seen',
@@ -219,7 +220,7 @@ export function HostedNotesPage() {
       phone: 'title',
       render: (note) => (
         <div className="max-w-xl whitespace-pre-wrap">
-          <div>{note.text}</div>
+          <div>{notePoint(note.text)}</div>
           {note.anchors.length ? (
             <div className="mt-1 text-xs text-text-muted">
               {note.anchors
@@ -236,7 +237,7 @@ export function HostedNotesPage() {
           ) : null}
         </div>
       ),
-      phoneRender: (note) => <span className="whitespace-pre-wrap">{note.text}</span>,
+      phoneRender: (note) => <span className="whitespace-pre-wrap">{notePoint(note.text)}</span>,
     },
     {
       id: 'seen',

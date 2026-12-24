@@ -2,6 +2,7 @@
 /** Generates and evaluates bounded note pairs, then clusters their answers. */
 
 import type { Database } from 'bun:sqlite'
+import { notePoint } from '../../shared/note-point.ts'
 import { db } from './db.ts'
 import { duplicateTokenSet } from './duplicate-score.ts'
 import { rankDuplicateCandidates } from './note-duplicate-candidates.ts'
@@ -71,7 +72,9 @@ type Dependencies = {
 
 export function generateEvaluationPairs(notes: readonly EvaluationNote[]): EvaluationPair[] {
   const pairs = new Map<string, EvaluationPair>()
-  const tokens = new Map(notes.map((note) => [note.record_id, duplicateTokenSet(note.text)]))
+  const tokens = new Map(
+    notes.map((note) => [note.record_id, duplicateTokenSet(notePoint(note.text))]),
+  )
   for (const note of notes) {
     const candidates = rankDuplicateCandidates(
       notes
@@ -361,7 +364,7 @@ export function blockingRecall(
   const actionableEntries = actionableNotes.map((note) => ({
     record_id: note.record_id,
     hash: noteTextHash(note.text),
-    tokens: duplicateTokenSet(note.text),
+    tokens: duplicateTokenSet(notePoint(note.text)),
   }))
   let produced = 0
   for (const subject of positives) {

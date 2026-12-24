@@ -46,6 +46,23 @@ export const hubModuleSpecs = [
     allowed: ['../../shared/orch-contract.ts'],
   },
   {
+    file: 'hub/src/write-gate-port.ts',
+    allowed: [],
+  },
+  {
+    file: 'hub/src/write-gate.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/prose/prose-gate.ts',
+      '../../shared/refusal.ts',
+      '../../shared/secret-shaped.ts',
+      '../../shared/write-shape.ts',
+      '../../shared/write-refusal-key.ts',
+      './refusal-pass-port.ts',
+      './write-gate-port.ts',
+    ],
+  },
+  {
     file: 'hub/src/refusal-pass-port.ts',
     allowed: ['../../shared/brand.ts', '../../shared/override-vocabulary.ts'],
   },
@@ -468,6 +485,8 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-document.ts',
     allowed: [
+      '../../shared/task-shape.ts',
+      './write-gate.ts',
       '../../shared/hosted-hub-tables.ts',
       '../../shared/brand.ts',
       '../../shared/record-id.ts',
@@ -595,6 +614,8 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-cli.ts',
     allowed: [
+      '../../shared/write-shape.ts',
+      '../../shared/note-point.ts',
       '../../shared/brand.ts',
       '../../shared/cli-repeat-guard.ts',
       '../../shared/typed-question/client.ts',
@@ -620,6 +641,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-evaluation.ts',
     allowed: [
+      '../../shared/note-point.ts',
       'bun:sqlite',
       '../../shared/typed-question/state-identity.ts',
       './db.ts',
@@ -836,6 +858,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-cli.ts',
     allowed: [
+      '../../shared/write-shape.ts',
       '../../shared/task-shape.ts',
       './task-shape-report.ts',
       '../../shared/brand.ts',

@@ -230,7 +230,12 @@ export async function promoteHostedNote(
       validateHostedPromotionTaskKey(input.task, note.project, promotionProject)
     }
     const anchors = JSON.parse(note.anchors) as NotePromotionAnchor[]
-    const body = notePromotionBody(note.text, note.sightings, anchors)
+    const body = notePromotionBody(
+      formatNoteLabel(note.project, note.number),
+      note.text,
+      note.sightings,
+      anchors,
+    )
     const selected = await selectPromotionTask(
       input.task,
       async (key) =>

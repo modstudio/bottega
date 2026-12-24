@@ -35,6 +35,7 @@ import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/s
 import { z } from 'zod'
 import { WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { WORKER_READ_TOOLS, type WorkerReadToolName } from '../../../shared/worker-read-tools.ts'
+import { NOTE_SHAPE } from '../../../shared/write-shape.ts'
 import {
   BOARD_ASK_REFRESH_BUDGET_MS,
   claimRunBoardNotices,
@@ -891,7 +892,7 @@ export function createAskMcpServer(
         'your own task in your final reply. The orchestrator derives the project and run anchors; ' +
         'you may optionally anchor the observation to a relative path and line.',
       inputSchema: z.object({
-        text: requiredHandlerText.describe('One non-empty line describing the defect.'),
+        text: requiredHandlerText.describe(`The defect: ${NOTE_SHAPE}.`),
         project: z
           .string()
           .trim()

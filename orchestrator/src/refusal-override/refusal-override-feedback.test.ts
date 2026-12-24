@@ -35,7 +35,7 @@ test('the first wrong bypass files one note and the second adds a sighting to it
   expect(filed).toHaveLength(1)
   expect(filed[0]).toMatchObject({ new: true })
   expect(filed[0]!.text).toBe(
-    'Refusal pull-request.triage-incomplete is bypassed as false-positive by agents: the tier asks for more lenses than the change needs (subject branch:fixture:DEV-1@tip, session session-1). Not established: whether the check is wrong or the change is the exception.',
+    'Refusal pull-request.triage-incomplete is bypassed as false-positive by agents\n\nSession session-1. Not established: whether the check is wrong or the change is the exception.\n```\nthe tier asks for more lenses than the change needs\nsubject branch:fixture:DEV-1@tip\n```',
   )
   await fileRefusalOverrideFeedback(
     facts({ disposition: 'disproportionate', subject: { kind: 'branch', id: 'other' } }),

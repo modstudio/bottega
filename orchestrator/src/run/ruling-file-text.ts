@@ -2,6 +2,7 @@
 /** Renders filed ruling text, titles, slugs, and the operator file-offer hint. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { conformingNoteText, NOTE_POINT_MAX, quotedInline } from '../../../shared/write-shape.ts'
 
 function yamlLiteral(value: string): string {
   return `|\n${value
@@ -48,8 +49,18 @@ export function renderRulingFileText(input: {
   ].join('\n')
 }
 
-export function renderCanonProposalNote(text: string): string {
-  return `Canon proposal: ${text.replaceAll('\n', ' / ')}`
+/** The note points at the recorded ruling, which keeps the full question and answer. */
+export function renderCanonProposalNote(input: {
+  questionId: number
+  question: string
+  ruling: string
+}): string {
+  const lead = `Canon proposal from ruling ${input.questionId}: `
+  return conformingNoteText({
+    point: `${lead}${quotedInline(shortRulingTitle(input.question), NOTE_POINT_MAX - lead.length)}`,
+    evidence: `Full question and ruling: ${PLATFORM_SLUG} question ruling list, question ${input.questionId}.`,
+    quoted: input.ruling,
+  })
 }
 
 export function shortRulingTitle(question: string): string {

@@ -90,6 +90,7 @@ export const pullRequestModuleSpecs = [
   {
     file: 'orchestrator/src/refusal-override/refusal-override-feedback.ts',
     allowed: [
+      '../../../shared/write-shape.ts',
       '../../../shared/brand.ts',
       '../mcp/hub-notes.ts',
       '../project/projects.ts',

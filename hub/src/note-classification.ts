@@ -2,6 +2,7 @@
 /** Reads the live class seed and performs the fail-open Jev class pass. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { notePoint } from '../../shared/note-point.ts'
 import { noteClassQuestionForSeed } from './note-class-registry.ts'
 import type { CuratorNote, NoteProposal, SeedClass } from './note-curation-decisions.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
@@ -137,7 +138,7 @@ export async function runNoteClassPass(
       question,
       subjectKind: NOTE_CLASS_SUBJECT_KIND,
       subjectRef: note.record_id,
-      state: note.text,
+      state: notePoint(note.text),
     }),
   )
   const proposals: NoteProposal[] = []

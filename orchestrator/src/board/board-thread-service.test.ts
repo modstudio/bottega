@@ -423,7 +423,8 @@ test('acceptance closes a question, persists through filing failure, and retry f
     architect('question-asker'),
     cwd,
     async ({ text }) => {
-      expect(text).toContain('Choose: The accepted answer')
+      expect(text).toContain('Board answer: `Choose`')
+      expect(text).toContain('The accepted answer')
       return filed(99)
     },
   )

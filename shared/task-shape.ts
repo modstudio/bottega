@@ -1,9 +1,12 @@
 // concern: task shape
 /** The one policy for a task's title and description: what breaks the shape, and how generated text is made to conform. Pure; knows no store, verb or override. */
 import { fromMarkdown } from 'mdast-util-from-markdown'
+import { clipText } from './clip-text.ts'
 
 export const TASK_TITLE_MAX = 80
 export const TASK_DESCRIPTION_MAX = 2000
+/** The task document that holds a filed issue's full report. */
+export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 
 const SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', 'Context'] as const
 const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']
@@ -74,12 +77,6 @@ export function taskShapeViolations(write: {
     ...(title ? [{ code: 'task.title-shape' as const, rule: title }] : []),
     ...(body ? [{ code: 'task.description-shape' as const, rule: body }] : []),
   ]
-}
-
-/** Cut text to `max` characters, marking the cut. */
-function clipText(text: string, max: number): string {
-  if (text.length <= max) return text
-  return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`
 }
 
 /** A generated title made to conform: one line, cut to the limit. */

@@ -10,6 +10,7 @@ import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
+import { TASK_COMMENT_MAX } from '../../shared/write-shape.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
 import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
@@ -411,6 +412,9 @@ function registerTaskQueryCommands(task: Command): void {
   })
 }
 
+const COMMENT_HELP = `add a comment to a task: one event with pointers, at most ${TASK_COMMENT_MAX} characters; tables and reports are task documents. Over-limit, secret-shaped or misspelled text is refused, and the refusal names the fix`
+const COMMENT_EDIT_HELP = `edit one of your task comments; the new text is at most ${TASK_COMMENT_MAX} characters and passes the same secret and spelling checks`
+
 function registerTaskLifecycleCommands(task: Command): void {
   task
     .command('close <key>')
@@ -426,7 +430,7 @@ function registerTaskLifecycleCommands(task: Command): void {
     })
   task
     .command('comment <key> <text>')
-    .description('add a comment to a task')
+    .description(COMMENT_HELP)
     .option('--project <X>', 'resolve the task in this project')
     .action(async (key, text, _options, command) => {
       open()
@@ -440,7 +444,7 @@ function registerTaskLifecycleCommands(task: Command): void {
     })
   task
     .command('comment-edit <key> <comment-id> <text>')
-    .description('edit one of your task comments')
+    .description(COMMENT_EDIT_HELP)
     .option('--project <X>', 'resolve the task in this project')
     .option('--expect <revision>', 'require this current comment revision')
     .action(async (key, commentId, text, _options, command) => {

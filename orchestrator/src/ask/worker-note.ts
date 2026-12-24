@@ -1,10 +1,11 @@
 import { closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { NOTE_SHAPE, noteShapeRule } from '../../../shared/write-shape.ts'
 import { nowIso } from '../database/db.ts'
 import { appendRunEvent } from '../events.ts'
 import { type FiledNoteAnchor, fileNote } from '../mcp/hub-notes.ts'
 
-export const WORKER_NOTE_MAX_LENGTH = 1_000
+const WORKER_NOTE_MAX_LENGTH = 1_000
 export const WORKER_NOTE_MAX_FILE_BYTES = 1_000_000
 
 export type WorkerNoteInput = { text: string; project?: string; file?: string; sameAs?: string }
@@ -56,12 +57,8 @@ export function stableWorkerNoteFileAnchor(
 export function validateWorkerNoteInput(input: WorkerNoteInput): WorkerNoteInput {
   const text = input.text.trim()
   if (!text) throw new Error('Note text is required and cannot be empty.')
-  if (/[\r\n]/.test(input.text)) throw new Error('Note text must be a single line.')
-  if (text.length > WORKER_NOTE_MAX_LENGTH) {
-    throw new Error(
-      `Note text must be at most ${WORKER_NOTE_MAX_LENGTH.toLocaleString('en-US')} Unicode code units.`,
-    )
-  }
+  const rule = noteShapeRule(text)
+  if (rule) throw new Error(`Note text is ${NOTE_SHAPE}: ${rule}.`)
   const sameAs = input.sameAs?.trim()
   if (input.sameAs !== undefined && !sameAs) throw new Error('same_as must be a note reference.')
   const project = normalizedWorkerNoteProject(input.project)

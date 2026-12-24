@@ -1,6 +1,7 @@
 // concern: refusal-override feedback
 /** Files the note a judged-wrong agent bypass owes, one note per code and a sighting after the first. Knows the note text, its marker and that filing is best-effort; must not know how a pass is decided or recorded. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { conformingNoteText } from '../../../shared/write-shape.ts'
 import { fileNote, listHubNotes } from '../mcp/hub-notes.ts'
 import { projectAt } from '../project/projects.ts'
 import {
@@ -36,8 +37,11 @@ export const hubNotePort: FeedbackNotePort = {
 const markerFor = (code: string) => `Refusal ${code} is bypassed as`
 
 function noteText(facts: FeedbackFacts): string {
-  const reason = facts.reason.replace(/\s+/g, ' ').trim()
-  return `${markerFor(facts.code)} ${facts.disposition} by agents: ${reason} (subject ${facts.subject.kind}:${facts.subject.id}, session ${facts.session ?? 'unknown'}). Not established: whether the check is wrong or the change is the exception.`
+  return conformingNoteText({
+    point: `${markerFor(facts.code)} ${facts.disposition} by agents`,
+    evidence: `Session ${facts.session ?? 'unknown'}. Not established: whether the check is wrong or the change is the exception.`,
+    quoted: `${facts.reason.replace(/\s+/g, ' ').trim()}\nsubject ${facts.subject.kind}:${facts.subject.id}`,
+  })
 }
 
 /**

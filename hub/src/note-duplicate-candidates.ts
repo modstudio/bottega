@@ -1,6 +1,7 @@
 // concern: note-duplicate-candidates
 /** Selects the bounded lexical set considered by note duplicate questions. */
 
+import { notePoint } from '../../shared/note-point.ts'
 import { duplicateTokenSet, duplicateTokenSetScore } from './duplicate-score.ts'
 
 export const NOTE_DUPLICATE_CANDIDATES = 20
@@ -40,7 +41,11 @@ export function noteDuplicateQuestionCandidates<T extends DuplicateQuestionNote>
   return rankDuplicateCandidates(
     notes
       .filter((note) => note.project === project && note.stale_at === null)
-      .map((note) => ({ record_id: note.record_id, note, tokens: duplicateTokenSet(note.text) })),
-    duplicateTokenSet(text),
+      .map((note) => ({
+        record_id: note.record_id,
+        note,
+        tokens: duplicateTokenSet(notePoint(note.text)),
+      })),
+    duplicateTokenSet(notePoint(text)),
   ).map(({ note, score }) => ({ ...note, score }))
 }

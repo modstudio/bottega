@@ -19,6 +19,7 @@ export const spareModules: SpareModule[] = [
     '../failure/failure.ts',
   ]),
   module('orchestrator/src/spare/spare-runner.ts', [
+    '../../../shared/write-shape.ts',
     'node:fs',
     '../../../shared/brand.ts',
     '../../../shared/git.ts',

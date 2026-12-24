@@ -1,4 +1,5 @@
 import { startBounded } from '../../../shared/bounded-process.ts'
+import { conformingTaskComment } from '../../../shared/write-shape.ts'
 // concern: filed-issue dispatch
 /** Claims and bounds filed-issue coordinator passes. Does not diagnose or fix issues. */
 
@@ -160,7 +161,10 @@ async function claimAndWork(key: string, queueMode: boolean): Promise<ClaimResul
           'task',
           'comment',
           key,
-          `Coordinator pass ended with error: ${String((cause as Error)?.message ?? cause)}`,
+          conformingTaskComment(
+            'Coordinator pass ended with error:',
+            String((cause as Error)?.message ?? cause),
+          ),
           '--project',
           PLATFORM_SLUG,
         ])
