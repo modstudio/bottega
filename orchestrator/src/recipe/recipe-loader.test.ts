@@ -148,7 +148,7 @@ describe('tracked recipe loading', () => {
       'vendor',
       'node_modules',
     ])
-    if (php.ok) expect(php.recipe?.compose).toEqual({ files: ['compose.yml'], wait: true })
+    if (php.ok) expect(php.recipe?.compose).toBeUndefined()
 
     writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"stack":"bun"}}')
     const overridden = loadTrackedRecipe(project, 'recipe.jsonc')

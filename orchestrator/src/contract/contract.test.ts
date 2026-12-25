@@ -86,7 +86,6 @@ test('a declared-service instruction sits beside the sandbox networking instruct
       bunLockb: false,
       composerLock: false,
       packageLock: false,
-      composeFile: null,
       phpLine: null,
       uid: 501,
       gid: 20,

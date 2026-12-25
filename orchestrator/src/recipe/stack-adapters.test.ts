@@ -8,7 +8,6 @@ const facts = {
   bunLockb: false,
   composerLock: false,
   packageLock: false,
-  composeFile: null,
   phpLine: null,
   uid: 501,
   gid: 20,
@@ -17,12 +16,12 @@ const facts = {
 
 describe('recipe stack adapters', () => {
   test('infers only Bun and PHP with Docker', () => {
-    expect(inferRecipeStack({ ...facts, bunLock: true })).toBe('bun')
+    expect(inferRecipeStack({ ...facts, bunLock: true, composeFile: null })).toBe('bun')
     expect(inferRecipeStack({ ...facts, composerLock: true, composeFile: 'compose.yaml' })).toBe(
       'php-docker',
     )
-    expect(inferRecipeStack({ ...facts, composerLock: true })).toBeNull()
-    expect(inferRecipeStack(facts)).toBeNull()
+    expect(inferRecipeStack({ ...facts, composerLock: true, composeFile: null })).toBeNull()
+    expect(inferRecipeStack({ ...facts, composeFile: null })).toBeNull()
   })
 
   test('selects and records Bun non-hardlink backends by platform', () => {
@@ -47,13 +46,12 @@ describe('recipe stack adapters', () => {
     ).toBe('bun.lockb')
   })
 
-  test('fills PHP installs and the first detected compose file', () => {
+  test('fills PHP installs without turning a detected compose file into a service declaration', () => {
     expect(
       STACK_ADAPTERS['php-docker']({
         ...facts,
         platform: 'linux',
         packageLock: true,
-        composeFile: 'compose.yml',
         phpLine: '8.5',
       }),
     ).toEqual({
@@ -107,7 +105,6 @@ describe('recipe stack adapters', () => {
           recipePhase: 'provision',
         },
       ],
-      compose: { files: ['compose.yml'] },
     })
   })
 
@@ -115,7 +112,6 @@ describe('recipe stack adapters', () => {
     const adapter = STACK_ADAPTERS['php-docker']({
       ...facts,
       platform: 'linux',
-      composeFile: 'compose.yml',
       phpLine: '8.5',
     })
     const composerInvocations = [

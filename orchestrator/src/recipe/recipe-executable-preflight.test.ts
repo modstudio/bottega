@@ -32,7 +32,6 @@ describe('recipe executable prerequisites', () => {
       bunLockb: false,
       composerLock: true,
       packageLock: false,
-      composeFile: 'compose.yaml',
       phpLine: '8.5',
       uid: 501,
       gid: 20,

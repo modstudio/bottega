@@ -14,7 +14,6 @@ const facts = {
   bunLockb: false,
   composerLock: false,
   packageLock: false,
-  composeFile: null,
   phpLine: null,
   uid: 501,
   gid: 20,
@@ -107,10 +106,8 @@ describe('phased recipe resolution', () => {
 
   test('adds PHP autoload after cached dependencies are cloned', () => {
     expect(
-      resolvePhasedRecipe(
-        { stack: 'php-docker' },
-        { ...facts, composerLock: true, composeFile: 'compose.yaml', phpLine: '8.5' },
-      ).create,
+      resolvePhasedRecipe({ stack: 'php-docker' }, { ...facts, composerLock: true, phpLine: '8.5' })
+        .create,
     ).toEqual([
       {
         name: 'composer autoload',
@@ -121,6 +118,27 @@ describe('phased recipe resolution', () => {
         recipePhase: 'provision',
       },
     ])
+  })
+
+  test('starts no inferred PHP services while preserving an explicit compose declaration', () => {
+    const detectedPhpDockerFacts = {
+      ...facts,
+      composerLock: true,
+      composeFile: 'docker-compose.yml',
+      phpLine: '8.5',
+    }
+    expect(
+      resolvePhasedRecipe({ stack: 'php-docker' }, detectedPhpDockerFacts).compose,
+    ).toBeUndefined()
+
+    const compose = {
+      files: ['docker-compose.worktree.yml'],
+      envFile: '.env.compose',
+      wait: false,
+    }
+    expect(
+      resolvePhasedRecipe({ stack: 'php-docker', compose }, detectedPhpDockerFacts).compose,
+    ).toEqual(compose)
   })
 
   test('keeps provision undos when an empty teardown phase is declared', () => {
@@ -151,7 +169,6 @@ describe('phased recipe resolution', () => {
           ...facts,
           inferredStack: 'php-docker',
           composerLock: true,
-          composeFile: 'compose.yaml',
           phpLine: '8.5',
         },
       ).provision?.[0]?.path,
