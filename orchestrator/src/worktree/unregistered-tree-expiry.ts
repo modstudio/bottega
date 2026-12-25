@@ -13,7 +13,11 @@ export function unregisteredTreeExpiry(
   lastActivityMs: number,
   nowMs: number,
 ): UnregisteredTreeExpiry {
-  const expiresMs = lastActivityMs + UNREGISTERED_TREE_EXPIRY_MS
+  return expiryAfter(lastActivityMs, nowMs, UNREGISTERED_TREE_EXPIRY_MS)
+}
+
+function expiryAfter(lastActivityMs: number, nowMs: number, windowMs: number) {
+  const expiresMs = lastActivityMs + windowMs
   return { expired: nowMs >= expiresMs, expiresAt: new Date(expiresMs).toISOString() }
 }
 
@@ -27,6 +31,5 @@ export function unregisteredTreeFolderExpiry(input: {
 }): UnregisteredTreeExpiry {
   const runLike = input.hasGit || input.hasMarker || input.runLikeName
   const windowMs = runLike ? UNREGISTERED_TREE_EXPIRY_MS : PLAIN_STRAY_TREE_EXPIRY_MS
-  const expiresMs = input.lastActivityMs + windowMs
-  return { expired: input.nowMs >= expiresMs, expiresAt: new Date(expiresMs).toISOString() }
+  return expiryAfter(input.lastActivityMs, input.nowMs, windowMs)
 }

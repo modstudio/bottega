@@ -8,6 +8,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { restoreBranch } from '../branch/branch-ref-guard.ts'
+import type { SweepHoldEnd } from '../cleanup/sweep-hold-end.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { gitContext } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
@@ -39,7 +40,6 @@ import { RUNS_DIR } from '../run/run-artifacts.ts'
 import { removeFreeRunCloseOutLease, removeFreeRunLease } from '../run/run-lease.ts'
 import { processTable, terminateRunProcesses } from '../run/run-process.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { inspectTreeOwnership } from '../worktree/worktree-attribution.ts'
 import { branchTip, removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { releaseAbsentCloseOutResidue } from './absent-close-out-residue.ts'
@@ -49,7 +49,7 @@ import {
   pointerMustClear,
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
-import { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
+import type { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
 import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
 import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
@@ -101,6 +101,7 @@ import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
+import { prepareUnknownOwnershipCloseOut } from './unknown-ownership-tree.ts'
 
 export type { CloseOutResult } from './close-out-report.ts'
 
@@ -358,7 +359,7 @@ function ownershipCloseOutResult(input: {
   treePath: string
   decision: ReturnType<typeof adoptedTreeCloseOutDecision>
   dryRun?: boolean
-}): (CloseOutResult & { retention?: { owner: string } }) | null {
+}): (CloseOutResult & { retention?: SweepHoldEnd }) | null {
   if (input.decision === 'ordinary') return null
   if (input.decision === 'held') {
     return {
@@ -433,30 +434,6 @@ function turnHeadForCloseOut(
   if (!branch || !existsSync(treePath)) return null
   const tip = gitContext(treePath, 'rev-parse', '--verify', 'HEAD^{commit}')
   return tip ? { branch, tip } : null
-}
-
-function presentTreeOwnershipResult(input: {
-  treeAbsent: boolean
-  treePath: string
-  repoRoot: string
-  conversationIds: string[]
-  repo: string | null
-  runId: string
-  dryRun?: boolean
-}): CloseOutResult | null {
-  if (input.treeAbsent) return null
-  const ownership = inspectTreeOwnership(
-    input.treePath,
-    input.repoRoot,
-    input.conversationIds,
-    recordedWorktreeSharerRunIds(db(), input.treePath),
-  )
-  return ownershipCloseOutResult({
-    runId: input.runId,
-    treePath: input.treePath,
-    decision: adoptedTreeCloseOutDecision(ownership),
-    dryRun: input.dryRun,
-  })
 }
 
 function sharedReaderArchiveIdentity(treePath: string): SharedReaderArchiveIdentity | null {
@@ -622,16 +599,16 @@ function attemptCloseOutRun(
   }
   const gone = prepareGonePointerCloseOut(goneTree, Boolean(options.dryRun), treeAbsent)
   if (gone.kind === 'result') return gone.result
-  const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent: gone.treeMissing,
-    treePath,
-    repoRoot,
+  const ownership = prepareUnknownOwnershipCloseOut({
+    tree: goneTree,
+    treeMissing: gone.treeMissing,
     conversationIds,
-    repo: effective.repo,
-    runId: row.root_record_id,
-    dryRun: options.dryRun,
+    sharerRunIds: goneTree.sharerRunIds,
+    dryRun: Boolean(options.dryRun),
   })
-  if (ownershipResult) return ownershipResult
+  if (ownership.kind === 'result') return ownership.result
+  const ownershipArchiver = ownership.kind === 'archive' ? ownership.archiver : null
+  const plannedTreeMissing = gone.treeMissing || ownershipArchiver?.treeMissing === true
   const liveRows = () => {
     const sharers = liveWorktreeSharers(db(), {
       record_id: row.root_record_id,
@@ -737,7 +714,7 @@ function attemptCloseOutRun(
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
               // A gone-pointer tree cannot be proved reconstructible; it is archived below.
-              treeAbsent: gone.treeMissing,
+              treeAbsent: plannedTreeMissing,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -753,9 +730,11 @@ function attemptCloseOutRun(
               orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
-              gone.archiver.archive,
+              () => gone.archiver.archive() ?? ownershipArchiver?.archive() ?? null,
             )
             if (hold) return hold
+            const dryArchive = ownershipArchiver?.dryRunResult()
+            if (dryArchive) return dryArchive
             const release = prepareReaderScratchRelease({
               runId: extractionRunId(row),
               treePath,
@@ -793,7 +772,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              gone.treeMissing || readerArchiveMovedTree(scratch.archive),
+              plannedTreeMissing || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {
@@ -843,6 +822,7 @@ function attemptCloseOutRun(
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
             released.detail = goneTreeReleaseDetail(released.detail, gone.archiver, release)
+            released.detail = ownershipArchiver?.releaseDetail(released.detail) ?? released.detail
             return released
           },
           options.lockTimeoutMs,

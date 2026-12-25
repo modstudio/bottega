@@ -79,20 +79,14 @@ import { reclaimSweptDockerResources, reportDockerInventoryFinish } from './clea
 import { sweepHarnessSessionPublications } from './cleanup-sweep-harness-session.ts'
 import { sweepHubTasks } from './cleanup-sweep-hub-tasks.ts'
 import { holdNamedFilesystemOrphans } from './cleanup-sweep-named-tree.ts'
+import { observeNamedRunForSweep } from './cleanup-sweep-orphan-candidate.ts'
+import { rememberedWorktrees } from './cleanup-sweep-orphan-claims.ts'
 import {
   filesystemOrphanWorktree,
   heldKeeper,
-  keepTreeProcessCwdHold,
   prepareFilesystemOrphanCandidate,
-  worktreeSharerList,
-} from './cleanup-sweep-orphan-archive.ts'
-import { observeNamedRunForSweep } from './cleanup-sweep-orphan-candidate.ts'
-import { orphanClaimRuling, rememberedWorktrees } from './cleanup-sweep-orphan-claims.ts'
-import {
-  finishRemovedOrphan,
-  reportClaimedOrphanKeep,
-  reportOrphanAfterRemovalKeep,
-} from './cleanup-sweep-orphan-report.ts'
+} from './cleanup-sweep-orphan-flow.ts'
+import { finishRemovedOrphan, reportOrphanAfterRemovalKeep } from './cleanup-sweep-orphan-report.ts'
 import {
   DEFAULT_OUTBOX_MAINTENANCE,
   maintainOutboxForSweep,
@@ -106,6 +100,7 @@ import { sweepGooseLedgers } from './goose-ledger-sweep.ts'
 import { heldProjectTrees, sweepProject } from './project-sweep.ts'
 import { sweepRunLeftovers } from './run-leftover-sweep.ts'
 import { sweepStrayWorktreeDirectories } from './stray-worktree-sweep.ts'
+import { treeArchiveHold } from './tree-archive-hold.ts'
 
 function reapExpiredBoardMessages(dryRun: boolean): void {
   if (!dryRun) {
@@ -908,23 +903,25 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
         withCleanupLock(p.path, `sweep ${label}`, path, () => {
           const ownerRow = { record_id: runId, repo: p.name, branch: safe.branch }
           const worktreeRow = { record_id: runId, worktree: path }
-          const sharersBefore = liveWorktreeSharers(db(), worktreeRow)
           const locked = observeLockedRun(path, p, runId, label, options.presentation)
           cleanupFailed ||= locked.failed
-          const lockedRuling = orphanClaimRuling(path, sharersBefore.length, locked.alive)
-          if (reportClaimedOrphanKeep(lockedRuling, label, keepHeld)) return
-          if (lockedRuling.action === 'shared-before') {
-            const owners = worktreeSharerList(sharersBefore)
-            cleanupFailed ||= lockedRuling.cleanupFailed
-            keepHeld(`${label}  ${lockedRuling.keepLine}: ${owners}`, lockedRuling.keepReason!)
-            options.presentation.error(`could not reclaim ${label}: acquired by run(s) ${owners}`)
+          const holder = treeArchiveHold({
+            database: db(),
+            projectName: p.name,
+            path,
+            runId,
+            label,
+            cursorWorktrees: [],
+            lockedAlive: locked.alive,
+            knownRunReclaim: true,
+          })
+          if (holder) {
+            cleanupFailed ||= holder.failed
+            keepHeld(holder.line, holder.reason)
+            if (holder.kind === 'shared')
+              options.presentation.error(`could not reclaim ${label}: ${holder.line}`)
             return
           }
-          if (lockedRuling.action === 'live') {
-            keepHeld(`${label}  ${lockedRuling.keepLine}`, lockedRuling.keepReason!)
-            return
-          }
-          if (keepTreeProcessCwdHold(runId, path, keepHeld)) return
           const ownersBefore = evidenceOwningBranchOwners(ownerRow, p.path)
           const snapshot = safe.branch ? branchTip(p.path, safe.branch) : null
           const res = removeFor(w, p.path, false, ownersBefore.length > 0, runId)

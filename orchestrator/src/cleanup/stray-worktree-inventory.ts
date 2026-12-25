@@ -23,7 +23,7 @@ import { formatReaderCloneArchiveStamp } from '../close/reader-scratch-release.t
 import { gitResult } from '../git/git-environment.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
-import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
+import { listGitWorktreePaths, unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
 import {
   readerCloneArchiveDirectory,
@@ -88,17 +88,10 @@ function recordedWorktreePointers(
 }
 
 function listedGitWorktrees(projectPath: string): { paths: Set<string>; error: string | null } {
-  const result = gitResult(['worktree', 'list', '--porcelain'], projectPath)
-  if (!result.ok)
-    return {
-      paths: new Set(),
-      error: `could not list git worktrees for ${projectPath}: ${result.stderr.trim() || 'git failed'}`,
-    }
-  const paths = result.stdout
-    .split('\n')
-    .filter((line) => line.startsWith('worktree '))
-    .map((line) => resolve(line.slice('worktree '.length)))
-  return { paths: new Set(paths), error: null }
+  const result = listGitWorktreePaths(projectPath)
+  return result.ok
+    ? { paths: new Set(result.paths), error: null }
+    : { paths: new Set(), error: result.reason }
 }
 
 function unestablishedDirectory(input: {
@@ -167,7 +160,7 @@ function observeEntry(input: {
     treePath: path,
     listedPaths: [...listedPaths],
   })
-  if (!registration.unregistered) return null
+  if (registration.kind !== 'unregistered') return null
   const inspected = inspectDirectoryTree(path)
   const withinRoot = isWithin(resolvedPath, resolvedRoot)
   const established = !metadata.isSymbolicLink() && withinRoot && inspected.reason === null
@@ -352,6 +345,8 @@ export function archiveDirectoryByPath(input: {
     if (!isWithin(destination, archiveRoot))
       return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
     const registration = unregisteredWorktree({ projectPath: input.projectPath, treePath: source })
+    if (registration.kind === 'foreign')
+      return failed(`${input.path} belongs to repository ${registration.repositoryPath}`)
     if (lstatSync(input.path).isSymbolicLink() || registration.kind !== input.expectedKind)
       return failed(
         `${input.path} is no longer an expected ${input.expectedKind} directory (observed ${registration.kind})`,

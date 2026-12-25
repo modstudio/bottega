@@ -1,10 +1,6 @@
 // concern: stray worktree directory sweep
 /** Applies the shared archive decision under the project's cleanup lock. */
 import type { Database } from 'bun:sqlite'
-import { realpathSync } from 'node:fs'
-import { namedProjectTreePaths } from '../close/tree-keep.ts'
-import { treeProcessCwdHold } from '../close/tree-process-cwd-hold.ts'
-import { liveWorktreeSharers } from '../resources/resource-ownership.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { type CleanupPresentation, withCleanupLock } from './cleanup.ts'
 import {
@@ -13,6 +9,7 @@ import {
   type StrayWorktreeDirectory,
   type StrayWorktreeProject,
 } from './stray-worktree-inventory.ts'
+import { treeArchiveHold } from './tree-archive-hold.ts'
 
 type SweepInput = {
   projects: StrayWorktreeProject[]
@@ -43,28 +40,16 @@ async function archiveDirectory(
         input.presentation.log(`kept ${description}; refreshed decision ${reason}`)
         return
       }
-      const sharers = liveWorktreeSharers(input.database, {
-        record_id: '',
-        worktree: directory.path,
-      })
-      if (sharers.length > 0) {
-        input.presentation.log(
-          `kept ${description}; live run(s) ${sharers.map(({ record_id }) => record_id).join(', ')} share it`,
-        )
-        return
-      }
-      const namedPaths = namedProjectTreePaths(project.name, cursorWorktrees, input.database)
-      if (namedPaths.has(realpathSync(directory.path))) {
-        input.presentation.log(`kept ${description}; named by an open cursor or live run`)
-        return
-      }
-      const processHold = treeProcessCwdHold({
+      const hold = treeArchiveHold({
+        database: input.database,
+        projectName: project.name,
+        path: directory.path,
         runId: directory.name,
-        worktree: directory.path,
-        treeAbsent: false,
+        label: description,
+        cursorWorktrees,
       })
-      if (processHold) {
-        input.presentation.log(`kept ${description}; ${processHold.detail}`)
+      if (hold) {
+        input.presentation.log(`kept ${description}; ${hold.line}`)
         return
       }
       const result = archiveStrayWorktreeDirectory({ directory: candidate })

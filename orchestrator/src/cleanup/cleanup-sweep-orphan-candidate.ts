@@ -222,7 +222,7 @@ function registryOwnershipDecision(
   dry: boolean,
   registration: UnregisteredWorktreeResult,
 ): OrphanCandidateDecision | null {
-  if (registration.unregistered) {
+  if (registration.kind === 'unregistered') {
     const inspected = inspectDirectoryTree(path)
     const now = Date.now()
     const expiry = unregisteredTreeFolderExpiry({
@@ -254,7 +254,7 @@ function registryOwnershipDecision(
       retention: { owner: `project ${project.name}` },
     }
   }
-  if (registration.kind === 'live-pointer') return null
+  if (registration.kind === 'live-pointer' || registration.kind === 'foreign') return null
   return {
     action: 'keep',
     line: `kept: ${registration.reason}`,
@@ -289,6 +289,21 @@ function presentFilesystemOrphanRuling(input: {
   safe: ReturnType<typeof orphanSafety>
 }): OrphanCandidateDecision {
   const { ruling } = input
+  if (
+    input.registration.kind === 'foreign' &&
+    ((ruling.action === 'keep' && ruling.expiresAt !== undefined) ||
+      ruling.action === 'archive' ||
+      ruling.action === 'dry-would-archive')
+  ) {
+    return {
+      action: 'keep',
+      line: `kept: repository ${input.registration.repositoryPath} owns this worktree`,
+      reason: input.registration.reason,
+      failed: input.namedUnknown,
+      held: false,
+      retention: { owner: `repository ${input.registration.repositoryPath}` },
+    }
+  }
   if (ruling.action === 'keep') {
     return {
       action: 'keep',

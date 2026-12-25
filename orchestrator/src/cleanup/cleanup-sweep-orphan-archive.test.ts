@@ -6,11 +6,9 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import {
-  archiveExpiringFilesystemOrphan,
-  filesystemOrphanWorktree,
-} from './cleanup-sweep-orphan-archive.ts'
+import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
 import { orphanCandidateDecision } from './cleanup-sweep-orphan-candidate.ts'
+import { filesystemOrphanWorktree } from './cleanup-sweep-orphan-flow.ts'
 
 function fixture(label: string) {
   const projectRecordId = newRecordId()

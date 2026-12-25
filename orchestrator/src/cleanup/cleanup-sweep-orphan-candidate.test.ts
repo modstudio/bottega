@@ -295,8 +295,7 @@ test('a registered run-named worktree expires, archives whole, and stays registe
       expectedKind: 'registered',
       runsDirectory: join(fixture.projectPath, 'state', 'runs'),
     })
-    expect(archived.ok).toBe(true)
-    if (!archived.ok) return
+    if (!archived.ok) throw new Error(archived.error)
     expect(archived.destination).toContain(`${fixture.project.name}-registered-name`)
     expect(existsSync(join(archived.destination, 'uncommitted.txt'))).toBe(true)
     const listed = git(['worktree', 'list', '--porcelain'], fixture.projectPath)
