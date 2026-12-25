@@ -2,12 +2,9 @@
 /** Gathers recorded rows that a floor decision may consume. Must not decide satisfaction. */
 
 import type { Database } from 'bun:sqlite'
-import { realpathSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { docScopeHasProjectSubject, docScopeIsProjectless } from '../../../shared/docs.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 import { branchForTaskKey, pullRequestNumberForBranch } from '../branch/task-key-pull-request.ts'
 import { db } from '../database/db.ts'
 import { readDocReference } from '../doc/doc-authoritative-read.ts'
@@ -30,11 +27,7 @@ import { rulingStatus } from '../run/question-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
-import type {
-  ArtifactEvidence,
-  BottegaCommandIdentity,
-  ValidatedArtifactEvidence,
-} from './workflow-artifact-evidence.ts'
+import type { ArtifactEvidence, ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import {
   type CheckoutResolution,
   checkoutOutsideChangeRefusal,
@@ -77,6 +70,12 @@ import {
   gatherPullRequestArtifactEvidence,
   viewPullRequestInProject,
 } from './workflow-floor-pull-request-evidence.ts'
+import {
+  bottegaCommandIdentity,
+  type CommandCheckoutRow,
+  commandCheckoutCommit,
+  recordedArgv,
+} from './workflow-floor-recorded-command.ts'
 import { resolveTaskArtifact } from './workflow-floor-task-artifact-evidence.ts'
 import { readHubTask, readHubTaskDocument } from './workflow-floor-task-read.ts'
 import { floorFromObligationRow } from './workflow-obligation-floor.ts'
@@ -354,11 +353,17 @@ function requireCheckout(
 function requireCommandArtifactCheckout(
   required: boolean,
   flag: string,
-  row: { cwd: string; head_commit: string | null },
+  kind: 'probe' | 'exec',
+  row: CommandCheckoutRow,
   identity: CursorIdentity,
   resolveCheckout: FloorEvidencePorts['resolveCheckout'],
+  d: Database,
 ): void {
-  if (required) requireCheckout(flag, row.cwd, row.head_commit, identity, resolveCheckout)
+  if (!required) return
+  const commit = resolveCheckout
+    ? commandCheckoutCommit(kind, row, identity.branch, resolveCheckout, d)
+    : row.head_commit
+  requireCheckout(flag, row.cwd, commit, identity, resolveCheckout)
 }
 
 async function gatherGate(
@@ -577,9 +582,7 @@ async function resolveArtifact(
   if (ref.kind === 'probe' || ref.kind === 'exec') {
     const row = d
       .query<
-        {
-          cwd: string
-          head_commit: string | null
+        CommandCheckoutRow & {
           exit_code: number
           kind: string
           number: number
@@ -588,14 +591,22 @@ async function resolveArtifact(
         },
         [string]
       >(
-        'SELECT cwd,head_commit,exit_code,kind,number,session_id,created_at FROM probe WHERE record_id=?',
+        'SELECT command,cwd,head_commit,pre_command_head_commit,exit_code,kind,number,session_id,created_at FROM probe WHERE record_id=?',
       )
       .get(ref.recordId)
     const unresolvedFlag = `--artifact ${ref.kind}:${ref.recordId}`
     if (!row) throw new Error(`${unresolvedFlag} does not exist`)
     const flag = `--artifact ${ref.kind}:${row.number}`
     if (row.kind !== ref.kind) throw new Error(`${flag} is recorded as ${row.kind}:${row.number}`)
-    requireCommandArtifactCheckout(requireCommandCheckout, flag, row, identity, resolveCheckout)
+    requireCommandArtifactCheckout(
+      requireCommandCheckout,
+      flag,
+      ref.kind,
+      row,
+      identity,
+      resolveCheckout,
+      d,
+    )
     return { ref: raw, exists: true }
   }
   if (ref.kind === 'run') {
@@ -768,42 +779,6 @@ async function gatheredCommandEvidence(
   }
 }
 
-function realpathIfPresent(path: string): string | null {
-  try {
-    return realpathSync(path)
-  } catch {
-    return null
-  }
-}
-
-export function bottegaCommandIdentity(
-  executable: string | undefined,
-  cwd: string,
-  d: Database,
-): BottegaCommandIdentity | undefined {
-  if (!executable) return undefined
-  const resolvedCandidate = realpathIfPresent(
-    isAbsolute(executable) ? executable : resolve(cwd, executable),
-  )
-  const mainCheckout = projectByName(PLATFORM_SLUG, d)?.path
-  const mainCheckoutExecutable = mainCheckout
-    ? realpathIfPresent(join(mainCheckout, 'bin', PLATFORM_SLUG))
-    : null
-  const installed = installedBottegaExecutable()
-  const installedExecutable = installed ? realpathIfPresent(installed) : null
-  return { resolvedCandidate, mainCheckoutExecutable, installedExecutable }
-}
-
-function recordedArgv(raw: string): string[] | null {
-  try {
-    const value: unknown = JSON.parse(raw)
-    if (Array.isArray(value) && value.every((part) => typeof part === 'string')) return value
-  } catch {
-    // Older and withheld records are not structured argv.
-  }
-  return null
-}
-
 function recordedCommand(value: string): string {
   return recordedArgv(value)?.join(' ') ?? value
 }
@@ -879,11 +854,8 @@ async function gatherCommandArtifactEntry(
 ): Promise<void> {
   const row = d
     .query<
-      {
+      CommandCheckoutRow & {
         number: number
-        command: string
-        cwd: string
-        head_commit: string | null
         exit_code: number
         session_id: string | null
         created_at: string
@@ -893,10 +865,11 @@ async function gatherCommandArtifactEntry(
       },
       [string]
     >(
-      'SELECT number,command,cwd,head_commit,exit_code,session_id,created_at,output_tail,withheld,command_withheld FROM probe WHERE record_id=?',
+      'SELECT number,command,cwd,head_commit,pre_command_head_commit,exit_code,session_id,created_at,output_tail,withheld,command_withheld FROM probe WHERE record_id=?',
     )
     .get(parsed.recordId)!
-  const checkout = resolveCheckout(row.cwd, row.head_commit, input.identity.branch)
+  const commit = commandCheckoutCommit(parsed.kind, row, input.identity.branch, resolveCheckout, d)
+  const checkout = resolveCheckout(row.cwd, commit, input.identity.branch)
   Object.assign(
     entry,
     await gatheredCommandEvidence(
