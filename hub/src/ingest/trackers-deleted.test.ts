@@ -126,7 +126,11 @@ test('a refusal that is not not-found leaves the record unchanged', async () => 
     code: 'FORBIDDEN',
   })
   try {
-    await collect(listing([], (_client, key) => cursorLookup(tracker.client, key)))
+    await collect({
+      ...cursor,
+      fetch: listing([], undefined).fetch,
+      lookup: (_client, key) => cursorLookup(tracker.client, key),
+    })
   } finally {
     await tracker.close()
   }
