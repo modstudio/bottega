@@ -14,8 +14,9 @@ import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
 import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
-import { TaskState } from '@bottega/hub-views/task-state'
+import { TaskState, taskStateSections } from '@bottega/hub-views/task-state'
 import { CalendarDays, UserRound, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { taskHistoryEntries } from '@/routes/-task-history'
 import type { TaskScreenDetail, TaskScreenResult } from '@/routes/-task-screen-data'
 
@@ -173,9 +174,11 @@ function LoadedTask({
   openDoc,
   onOpenDoc,
   onClose,
+  list,
 }: {
   detail: TaskScreenDetail
   result: TaskScreenResult
+  list?: ReactNode
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
@@ -218,10 +221,13 @@ function LoadedTask({
       }
       docs={taskDocs(detail)}
       state={<TaskState items={stateItems} />}
+      sections={[...taskStateSections(stateItems), { id: 'task-history', label: 'History' }]}
+      list={list}
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
       history={
         <TaskHistory
+          id="task-history"
           entries={taskHistoryEntries(detail)}
           comment={historyAction(result.actions.comment)}
           editComment={historyAction(result.actions.editComment)}
@@ -241,9 +247,11 @@ export function TaskScreen({
   openDoc,
   onOpenDoc,
   onClose,
+  list,
 }: {
   taskKey: string
   result: TaskScreenResult
+  list?: ReactNode
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
@@ -256,7 +264,7 @@ export function TaskScreen({
         if (!open) onClose()
       }}
       title={detail ? `${detail.task.key} ${detail.task.title ?? ''}`.trim() : taskKey}
-      size="full"
+      size="stage"
       variant="chromeless"
     >
       {detail ? (
@@ -266,6 +274,7 @@ export function TaskScreen({
           openDoc={openDoc}
           onOpenDoc={onOpenDoc}
           onClose={onClose}
+          list={list}
         />
       ) : (
         <DocumentSurface

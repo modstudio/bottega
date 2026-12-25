@@ -33,6 +33,15 @@ function Items({ items }: { items: readonly TaskStateItem[] }) {
   )
 }
 
+/** The sections the items fill, for the page's contents list. */
+export function taskStateSections(items: readonly TaskStateItem[]) {
+  const has = (...kinds: TaskStateItem['kind'][]) => items.some((item) => kinds.includes(item.kind))
+  return [
+    ...(has('ruling', 'position') ? [{ id: 'task-decisions', label: 'Decisions' }] : []),
+    ...(has('fact', 'pointer') ? [{ id: 'task-working-state', label: 'Working state' }] : []),
+  ]
+}
+
 /** A task's lasting decisions, then what is only true while it is being worked on. */
 export function TaskState({ items }: { items: readonly TaskStateItem[] }) {
   const styles = taskStateStyles()
@@ -43,13 +52,13 @@ export function TaskState({ items }: { items: readonly TaskStateItem[] }) {
   return (
     <div className={styles.root()}>
       {decisions.length ? (
-        <section aria-label="Decisions">
+        <section id="task-decisions" aria-label="Decisions" className={styles.section()}>
           <h2 className={styles.heading()}>Decisions</h2>
           <Items items={decisions} />
         </section>
       ) : null}
       {working.length ? (
-        <section aria-label="Working state" className={styles.working()}>
+        <section id="task-working-state" aria-label="Working state" className={styles.working()}>
           <h2 className={styles.heading()}>Working state</h2>
           <p className={styles.note()}>Temporary. Cleared when the task closes.</p>
           <Items items={working} />

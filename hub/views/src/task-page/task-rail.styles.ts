@@ -12,6 +12,9 @@ export const taskRailStyles = variant({
     doc: 'flex min-w-0 items-center gap-1.5',
     docIcon: 'shrink-0',
     docTitle: 'truncate',
+    neighbour: 'flex min-w-0 flex-col',
+    neighbourKey: 'font-mono text-text-muted text-xs',
+    neighbourTitle: 'line-clamp-2',
     nothing: 'text-sm text-text-muted',
   },
 })

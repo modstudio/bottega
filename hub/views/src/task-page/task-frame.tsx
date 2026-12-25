@@ -1,0 +1,68 @@
+import { IconButton } from '@bottega/hub-ui/button'
+import { useMediaQuery } from '@bottega/hub-ui/dom/use-media-query'
+import { PanelLeft, PanelRight, X } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { taskFrameStyles } from './task-frame.styles.ts'
+
+/** The neighbour list fits beside the document and the details from this width. */
+const LIST_QUERY = '(min-width: 80rem)'
+
+/**
+ * The task as a card over the page it was opened from: neighbouring tasks, the document and its
+ * details, each scrolling on its own, with the window controls beside the card.
+ */
+export function TaskFrame({
+  list,
+  document,
+  detail,
+  onClose,
+}: {
+  list?: ReactNode
+  document: ReactNode
+  detail: ReactNode
+  onClose: () => void
+}) {
+  const roomForList = useMediaQuery(LIST_QUERY)
+  const [listOpen, setListOpen] = useState(true)
+  const [detailOpen, setDetailOpen] = useState(true)
+  const showList = Boolean(list) && roomForList && listOpen
+  const styles = taskFrameStyles({ list: showList, detail: detailOpen })
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the backdrop closes; Escape is the dialog's
+    <div
+      className={styles.stage()}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className={styles.card()}>
+        {showList ? <nav className={styles.list()}>{list}</nav> : null}
+        <div className={styles.document()}>{document}</div>
+        {detailOpen ? <div className={styles.detail()}>{detail}</div> : null}
+        <div className={styles.controls()}>
+          <IconButton className={styles.control()} size="sm" label="Close task" onClick={onClose}>
+            <X />
+          </IconButton>
+          {list && roomForList ? (
+            <IconButton
+              className={styles.control()}
+              size="sm"
+              label={listOpen ? 'Hide task list' : 'Show task list'}
+              onClick={() => setListOpen((open) => !open)}
+            >
+              <PanelLeft />
+            </IconButton>
+          ) : null}
+          <IconButton
+            className={styles.control()}
+            size="sm"
+            label={detailOpen ? 'Hide details' : 'Show details'}
+            onClick={() => setDetailOpen((open) => !open)}
+          >
+            <PanelRight />
+          </IconButton>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -354,7 +354,10 @@ export function TaskHistory({
               <div className={taskHistoryStyles().day()}>{day.label}</div>
               {day.clusters.map((cluster) => (
                 <div key={cluster.id} className={taskHistoryStyles().entry()}>
-                  <Avatar name={cluster.actor} />
+                  <Avatar
+                    name={cluster.actor}
+                    icon={cluster.actor ? undefined : <Bot size={14} />}
+                  />
                   <ClusterBlock cluster={cluster} renderRun={renderRun} controls={controls} />
                 </div>
               ))}

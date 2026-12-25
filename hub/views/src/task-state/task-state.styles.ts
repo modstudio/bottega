@@ -8,7 +8,8 @@ export const taskStateStyles = variant({
     item: 'grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 py-3 text-md text-text-secondary',
     meta: 'flex flex-col gap-0.5 font-mono text-text-muted text-xs',
     who: 'text-text-primary',
-    working: 'border border-border-strong border-dashed bg-surface-sunken px-4 py-4',
+    section: 'scroll-mt-14',
+    working: 'scroll-mt-14 border border-border-strong border-dashed bg-surface-sunken px-4 py-4',
     note: 'mt-1 text-sm text-text-muted',
   },
 })

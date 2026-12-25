@@ -17,6 +17,9 @@ export const dialogStyles = variant({
       md: { root: 'w-[min(32rem,calc(100vw-2rem))]' },
       lg: { root: 'w-[min(40rem,calc(100vw-2rem))]' },
       full: { root: 'h-dvh w-screen max-w-none' },
+      stage: {
+        root: 'h-dvh max-h-none w-screen max-w-none border-0 bg-transparent shadow-none backdrop:backdrop-blur-xs',
+      },
     },
     chromeless: {
       true: { root: 'fixed inset-x-0 mx-auto' },

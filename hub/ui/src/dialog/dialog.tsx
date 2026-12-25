@@ -27,7 +27,7 @@ export function Dialog({
   description?: ReactNode
   /** Actions, right-aligned; the primary action last. */
   footer?: ReactNode
-  size?: 'sm' | 'md' | 'lg' | 'full'
+  size?: 'sm' | 'md' | 'lg' | 'full' | 'stage'
   variant?: 'default' | 'chromeless'
   /** Layout only: margin, size and placement. */
   className?: string
