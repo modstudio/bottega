@@ -82,6 +82,7 @@ test('archiving a directory that is a git checkout is a refusal, not a write fai
   try {
     const result = archiveDirectoryByPath({
       project: 'archive-reason',
+      projectPath: join(dir, 'archive-reason'),
       root,
       path: candidate,
       name: 'checkout',

@@ -245,7 +245,8 @@ function removeOwnedImages(projectName: string, cwd: string, spawn: ComposeSpawn
   const lines = new TextDecoder().decode(listed.stdout).trim().split('\n').filter(Boolean)
   for (const line of lines) {
     const [tag, id] = line.split('\t')
-    const image = tag === '<none>:<none>' ? id : tag
+    const [repository, imageTag] = tag?.split(':') ?? []
+    const image = repository === '<none>' || imageTag === '<none>' ? id : tag
     if (!image) continue
     const removed = run(
       [DOCKER_EXECUTABLE, 'image', 'rm', image],

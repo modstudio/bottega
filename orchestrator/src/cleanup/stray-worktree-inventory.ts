@@ -22,8 +22,9 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { formatReaderCloneArchiveStamp } from '../close/reader-scratch-release.ts'
 import { gitResult } from '../git/git-environment.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
-import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
+import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
 import {
   readerCloneArchiveDirectory,
   STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER,
@@ -176,16 +177,13 @@ function observeEntry(input: {
     : !withinRoot
       ? 'directory resolves outside the worktrees root'
       : inspected.reason
-  const runLike =
-    existsSync(join(path, '.git')) ||
-    existsSync(join(path, '.orch-run')) ||
-    /^orch-[0-9a-f-]+$/i.test(entry.name)
-  const expiry = runLike
-    ? unregisteredTreeExpiry(modifiedMs, nowMs)
-    : {
-        expired: nowMs > modifiedMs + 60 * 60_000,
-        expiresAt: new Date(modifiedMs + 60 * 60_000).toISOString(),
-      }
+  const expiry = unregisteredTreeFolderExpiry({
+    hasGit: existsSync(join(path, '.git')),
+    hasMarker: existsSync(join(path, '.orch-run')),
+    runLikeName: readerCloneCreator(entry.name) !== null,
+    lastActivityMs: modifiedMs,
+    nowMs,
+  })
   return {
     project: project.name,
     root,
@@ -303,6 +301,7 @@ export function archiveStrayWorktreeDirectory(input: {
     return { ok: false, error: `decision is ${input.directory.decision.action}, not archive` }
   return archiveDirectoryByPath({
     project: input.directory.project,
+    projectPath: resolve(input.directory.root, '..', '..'),
     root: input.directory.root,
     path: input.directory.path,
     name: input.directory.name,
@@ -318,6 +317,7 @@ export function archiveStrayWorktreeDirectory(input: {
  */
 export function archiveDirectoryByPath(input: {
   project: string
+  projectPath: string
   root: string
   path: string
   name: string
@@ -346,8 +346,7 @@ export function archiveDirectoryByPath(input: {
     )
     if (!isWithin(destination, archiveRoot))
       return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
-    const projectPath = resolve(root, '..', '..')
-    const registration = unregisteredWorktree({ projectPath, treePath: source })
+    const registration = unregisteredWorktree({ projectPath: input.projectPath, treePath: source })
     if (lstatSync(input.path).isSymbolicLink() || !registration.unregistered)
       return failed(`${input.path} is no longer an ordinary non-git directory`)
     mkdirSync(join(destination, '..'), { recursive: true })

@@ -312,6 +312,7 @@ describe('a gone-pointer verdict reads the worktree listing', () => {
           runId,
           treePath: tree,
           repoRoot: root,
+          projectName: 'not-a-repo',
           branch: null,
           baseCommit: null,
           conversationIds: [runId],

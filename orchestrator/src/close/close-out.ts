@@ -19,6 +19,7 @@ import {
   withWorktreeLease,
   worktreeLeaseName,
 } from '../project/project-lock.ts'
+import { projectByRecordId } from '../project/projects.ts'
 import {
   claimSettlement,
   isSharedReaderWorktreeClaim,
@@ -81,7 +82,11 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
-import { archiveGoneTree, gonePointerPlan } from './gone-pointer-tree.ts'
+import {
+  archiveGoneTree,
+  goneArchiveReleaseDetail,
+  gonePointerPlan,
+} from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -365,7 +370,7 @@ function ownershipCloseOutResult(input: {
       worktree: input.treePath,
       outcome: 'held',
       detail: `ownership of ${input.treePath} could not be established; pointer and tree retained`,
-      retention: { owner: 'named failed observation: tree ownership' },
+      retention: { owner: 'failed observation: tree ownership' },
     }
   }
   return {
@@ -596,6 +601,8 @@ function attemptCloseOutRun(
     runId: row.root_record_id,
     treePath,
     repoRoot,
+    projectName:
+      projectByRecordId(root?.project_record_id ?? row.project_record_id)?.name ?? effective.repo!,
     branch: effective.branch,
     baseCommit: effective.base_commit,
     conversationIds,
@@ -706,6 +713,7 @@ function attemptCloseOutRun(
     }
 
   try {
+    let goneArchiveDestination: string | null = null
     return withWorktreeLease(
       repoRoot,
       treePath,
@@ -738,7 +746,8 @@ function attemptCloseOutRun(
               orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
-              () => archiveGoneTree(goneTree, archiveGone),
+              () =>
+                archiveGoneTree(goneTree, archiveGone, (path) => (goneArchiveDestination = path)),
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -827,6 +836,11 @@ function attemptCloseOutRun(
             const acquired = liveRows()
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
+            released.detail = goneArchiveReleaseDetail(
+              released.detail,
+              treePath,
+              goneArchiveDestination,
+            )
             released.detail = readerScratchReleaseDetail(released.detail, release)
             return released
           },

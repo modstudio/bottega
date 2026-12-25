@@ -12,7 +12,7 @@ import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
-import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import {
   isOrchWorktree,
@@ -21,7 +21,6 @@ import {
   readWorktreeMarker,
   type WorktreeMarkerRead,
   worktreeDirty,
-  worktreeNameRunId,
 } from '../worktree/worktree-attribution.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import {
@@ -41,7 +40,8 @@ function namedRun(
   project: Project,
   fallbackRunId: string | null = null,
 ): NamedRunLookup {
-  const runRecordId = worktreeNameRunId(name) ?? fallbackRunId
+  const creator = readerCloneCreator(basename(name))
+  const runRecordId = (creator?.kind === 'run' ? creator.runId : null) ?? fallbackRunId
   if (runRecordId === null) return { outcome: 'absent' }
   const member = db()
     .query(
@@ -211,34 +211,47 @@ function registryOwnershipDecision(
   const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
   if (registration.unregistered) {
     const inspected = inspectDirectoryTree(path)
-    const runLike =
-      existsSync(join(path, '.git')) ||
-      marker.state !== 'absent' ||
-      worktreeNameRunId(basename(path)) !== null
     const now = Date.now()
-    const expiry = runLike
-      ? unregisteredTreeExpiry(inspected.modifiedMs, now)
-      : {
-          expired: now > inspected.modifiedMs + 60 * 60_000,
-          expiresAt: new Date(inspected.modifiedMs + 60 * 60_000).toISOString(),
-        }
+    const expiry = unregisteredTreeFolderExpiry({
+      hasGit: existsSync(join(path, '.git')),
+      hasMarker: marker.state !== 'absent',
+      runLikeName: readerCloneCreator(basename(path)) !== null,
+      lastActivityMs: inspected.modifiedMs,
+      nowMs: now,
+    })
     return {
       action: 'keep',
-      line: `kept until ${expiry.expiresAt}; stray directory sweep owns archival`,
+      line: expiry.expired
+        ? `${dry ? 'would be archived' : 'archives'} on this stray directory sweep pass`
+        : `kept until ${expiry.expiresAt}; stray directory sweep owns archival`,
       reason: `expires ${expiry.expiresAt}`,
       failed: inspected.reason !== null,
       held: false,
       retention: { expiresAt: expiry.expiresAt },
     }
   }
-  if (marker.state !== 'absent' || worktreeNameRunId(basename(path)) !== null) return null
+  if (registration.kind === 'registered') {
+    if (marker.state !== 'absent' || readerCloneCreator(basename(path)) !== null) return null
+    return {
+      action: 'keep',
+      line: `kept: project ${project.name} owns this registered worktree`,
+      reason: `owned by project ${project.name}`,
+      failed: false,
+      held: false,
+      retention: { owner: `project ${project.name}` },
+    }
+  }
+  const owner =
+    registration.kind === 'live-pointer'
+      ? ('unique work' as const)
+      : (`failed observation: ${registration.reason}` as const)
   return {
     action: 'keep',
-    line: `kept: project ${project.name} owns this registered worktree`,
-    reason: `owned by project ${project.name}`,
-    failed: false,
+    line: `kept: ${registration.reason}`,
+    reason: registration.reason,
+    failed: registration.kind === 'unobservable',
     held: false,
-    retention: { owner: `project ${project.name}` },
+    retention: { owner },
   }
 }
 
@@ -274,6 +287,7 @@ export function orphanCandidateDecision(
   const namedUnknown = named.outcome === 'unknown'
   if (namedUnknown) presentation.error(`could not reclaim ${label}: ${named.reason}`)
   const ruling = decideFilesystemOrphanCandidate({
+    projectName: project.name,
     marker: marker.state,
     markerRunId: marker.state === 'present' ? marker.runRecordId : null,
     nameRunId,
@@ -303,7 +317,7 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention: { owner: ruling.keepReason },
+      retention: 'owner' in ruling ? { owner: ruling.owner } : { expiresAt: ruling.expiresAt },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {

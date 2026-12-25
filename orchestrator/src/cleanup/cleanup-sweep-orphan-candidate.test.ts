@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
+import { git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
 import { ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
 import {
@@ -46,6 +47,8 @@ test('unknown named-run ownership fails and reports the marked orphan decision',
   const projectRecordId = newRecordId()
   const name = `orphan-candidate-decision-${projectRecordId}`
   const projectPath = join(dir, name)
+  mkdirSync(projectPath, { recursive: true })
+  git(['init', '--initial-branch=main'], projectPath)
   upsertProject({ recordId: projectRecordId, name, path: projectPath, settings: {} })
   const otherProjectRecordId = newRecordId()
   upsertProject({

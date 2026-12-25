@@ -4,17 +4,24 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
+import { runTreeHolderDecision } from '../lifecycle/may-release.ts'
+import type { RunTreeHolderFact } from '../lifecycle/run-tree-holder.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { type GoneTreeWork, observeGoneTreeWork } from '../worktree/gone-tree-work.ts'
-import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import {
+  unregisteredTreeExpiry,
+  type WorktreeRetentionEnd,
+} from '../worktree/unregistered-tree-expiry.ts'
 import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import { markerTreeOwnership, readWorktreeMarker } from '../worktree/worktree-attribution.ts'
 import type { CloseOutResult } from './close-out-report.ts'
+import { heldDecisionText } from './tree-keep-decision.ts'
 
 export type GonePointerTree = {
   runId: string
   treePath: string
   repoRoot: string
+  projectName: string
   branch: string | null
   baseCommit: string | null
   conversationIds: readonly string[]
@@ -23,38 +30,44 @@ export type GonePointerTree = {
   nowMs?: number
 }
 
-type GoneVerdict = 'not-gone' | { kind: 'gone'; markerOwned: boolean } | { unreadable: string }
+type GoneVerdict =
+  | { kind: 'not-gone' }
+  | { kind: 'gone'; markerOwned: boolean; markerState: 'present' | 'absent' | 'unreadable' }
+  | { kind: 'unobservable'; reason: string }
 
 /** The tree's marker names this conversation, yet git neither lists it nor reads it as a checkout. */
 function goneVerdict(tree: GonePointerTree): GoneVerdict {
-  if (!existsSync(tree.treePath)) return 'not-gone'
+  if (!existsSync(tree.treePath)) return { kind: 'not-gone' }
   const registration = unregisteredWorktree({ projectPath: tree.repoRoot, treePath: tree.treePath })
-  if (!registration.unregistered)
-    return registration.reason.startsWith('the worktree listing')
-      ? { unreadable: registration.reason }
-      : 'not-gone'
+  if (registration.kind === 'unobservable')
+    return { kind: 'unobservable', reason: registration.reason }
+  if (registration.kind !== 'unregistered') return { kind: 'not-gone' }
   const marker = readWorktreeMarker(tree.treePath)
-  if (marker.state !== 'present') return { kind: 'gone', markerOwned: false }
+  if (marker.state !== 'present')
+    return { kind: 'gone', markerOwned: false, markerState: marker.state }
   const ownership = markerTreeOwnership({
     conversationRunIds: tree.conversationIds,
     treeSharerRunIds: tree.sharerRunIds,
     repoRoot: tree.repoRoot,
     marker: { state: 'present', runRecordId: marker.runRecordId, repoRoot: marker.repoRoot },
   })
-  if (ownership !== 'owned') return 'not-gone'
-  return { kind: 'gone', markerOwned: true }
+  if (ownership !== 'owned') return { kind: 'not-gone' }
+  return { kind: 'gone', markerOwned: true, markerState: 'present' }
 }
 
-type HoldEnd = { owner: string; expiresAt?: never } | { expiresAt: string; owner?: never }
 type HeldTree = {
   runId: string
   worktree: string
   outcome: 'held'
   detail: string
-  retention: HoldEnd
+  retention: WorktreeRetentionEnd
 }
 
-function heldResult(tree: GonePointerTree, detail: string, retention: HoldEnd): HeldTree {
+function heldResult(
+  tree: GonePointerTree,
+  detail: string,
+  retention: WorktreeRetentionEnd,
+): HeldTree {
   return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, retention }
 }
 
@@ -63,44 +76,30 @@ export type GonePointerPlan =
   | { kind: 'archive' }
   | { kind: 'result'; result: CloseOutResult }
 
-function expiringGoneTreePlan(
+function pointerGoneFact(
   tree: GonePointerTree,
-  work: GoneTreeWork | null,
-  dryRun: boolean,
-): GonePointerPlan {
+  verdict: Extract<GoneVerdict, { kind: 'gone' }>,
+  work: GoneTreeWork,
+): Extract<RunTreeHolderFact, { kind: 'pointer-gone' }> {
   const inspected = inspectDirectoryTree(tree.treePath)
   const expiry = unregisteredTreeExpiry(
     Math.max(tree.lastActivityMs, inspected.modifiedMs),
     tree.nowMs ?? Date.now(),
   )
-  if (!expiry.expired) {
-    const markerState = readWorktreeMarker(tree.treePath).state
-    const reason =
-      work?.kind === 'uncommitted'
-        ? `${work.files} uncommitted ${work.files === 1 ? 'file' : 'files'}; commit or archive the files the tree still holds`
-        : work?.kind === 'unreadable'
-          ? work.what
-          : `ownership marker is ${markerState}`
-    return {
-      kind: 'result',
-      result: heldResult(
-        tree,
-        `${tree.treePath} retained because ${reason}; expires ${expiry.expiresAt}`,
-        {
-          expiresAt: expiry.expiresAt,
-        },
-      ),
-    }
-  }
-  if (!dryRun) return { kind: 'archive' }
+  const reason =
+    work.kind === 'uncommitted'
+      ? `the tree pointer is gone and the tree holds ${work.files} uncommitted ${work.files === 1 ? 'file' : 'files'}`
+      : work.kind === 'unreadable'
+        ? `the tree pointer is gone and ${work.what} cannot be observed`
+        : `the tree pointer is gone and its ownership marker is ${verdict.markerState}`
   return {
-    kind: 'result',
-    result: {
-      runId: tree.runId,
-      worktree: tree.treePath,
-      outcome: 'released',
-      detail: `would archive ${tree.treePath}, whose git pointer is gone, then reclaim it`,
-    },
+    kind: 'pointer-gone',
+    work: work.kind,
+    ...(work.kind === 'uncommitted' ? { files: work.files } : {}),
+    reason,
+    expired: expiry.expired,
+    expiresAt: expiry.expiresAt,
+    archiveNow: verdict.markerOwned && work.kind === 'none',
   }
 }
 
@@ -110,16 +109,17 @@ function expiringGoneTreePlan(
  */
 export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePointerPlan {
   const verdict = goneVerdict(tree)
-  if (verdict === 'not-gone') return { kind: 'not-gone' }
-  const work = 'kind' in verdict ? observeGoneTreeWork(tree) : null
-  if ('unreadable' in verdict)
+  if (verdict.kind === 'not-gone') return { kind: 'not-gone' }
+  if (verdict.kind === 'unobservable')
     return {
       kind: 'result',
-      result: heldResult(tree, `${tree.treePath} retained because ${verdict.unreadable}`, {
-        owner: `failed observation: ${verdict.unreadable}`,
+      result: heldResult(tree, `${tree.treePath} retained because ${verdict.reason}`, {
+        owner: `failed observation: ${verdict.reason}`,
       }),
     }
-  if (verdict.markerOwned && work?.kind === 'none') {
+  const fact = pointerGoneFact(tree, verdict, observeGoneTreeWork(tree))
+  const decision = runTreeHolderDecision([fact])
+  if (decision?.kind === 'archive-then-release') {
     if (!dryRun) return { kind: 'archive' }
     return {
       kind: 'result',
@@ -131,20 +131,42 @@ export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePoi
       },
     }
   }
-  return expiringGoneTreePlan(tree, work, dryRun)
+  if (decision?.kind !== 'keep') throw new Error('gone pointer lacked a release decision')
+  return {
+    kind: 'result',
+    result: heldResult(tree, heldDecisionText(tree.treePath, decision), {
+      expiresAt: fact.expiresAt,
+    }),
+  }
 }
 
 /** The destructive step, run where a present tree is removed: archive it or hold with the path. */
-export function archiveGoneTree(tree: GonePointerTree, planned: boolean): HeldTree | null {
+export function archiveGoneTree(
+  tree: GonePointerTree,
+  planned: boolean,
+  archivedAt: (destination: string) => void,
+): HeldTree | null {
   if (!planned) return null
   const archived = archiveDirectoryByPath({
-    project: basename(tree.repoRoot) || 'unregistered',
+    project: tree.projectName,
+    projectPath: tree.repoRoot,
     root: dirname(tree.treePath),
     path: tree.treePath,
     name: basename(tree.treePath),
   })
-  if (archived.ok) return null
+  if (archived.ok) {
+    archivedAt(archived.destination)
+    return null
+  }
   return heldResult(tree, `could not archive ${tree.treePath}: ${archived.error}`, {
-    owner: `failed archive: ${archived.error}`,
+      owner: `failed observation: archive failed: ${archived.error}`,
   })
+}
+
+export function goneArchiveReleaseDetail(
+  detail: string,
+  treePath: string,
+  destination: string | null,
+): string {
+  return destination ? `archived ${treePath} at ${destination}` : detail
 }

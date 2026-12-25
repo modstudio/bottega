@@ -1,9 +1,8 @@
 // concern: stray worktree directory decision
 /** Pure cleanup policy for non-git directories found below a project's worktrees root. */
 
-// A provisioner gets a full hour to finish creating and registering a tree before
-// cleanup may consider it abandoned. Directory creation and Git setup normally
-// complete together, so this also protects a tree whose creation is in progress.
+import type { SweepHoldEnd } from './cleanup-sweep-decisions.ts'
+
 export type StrayWorktreeFacts = {
   established: boolean
   claimed: boolean
@@ -13,14 +12,14 @@ export type StrayWorktreeFacts = {
 }
 
 export type StrayWorktreeDecision =
-  | { action: 'report-only'; owner: string }
-  | { action: 'keep-claimed'; owner: string }
-  | { action: 'keep-recent'; expiresAt: string }
+  | ({ action: 'report-only' } & SweepHoldEnd)
+  | ({ action: 'keep-claimed' } & SweepHoldEnd)
+  | ({ action: 'keep-recent' } & SweepHoldEnd)
   | { action: 'archive' }
 
 export function strayWorktreeDecision(facts: StrayWorktreeFacts): StrayWorktreeDecision {
   if (!facts.established)
-    return { action: 'report-only', owner: facts.owner ?? 'named failed observation' }
+    return { action: 'report-only', owner: facts.owner ?? 'failed observation: directory' }
   if (facts.claimed) return { action: 'keep-claimed', owner: 'recorded worktree claim' }
   if (!facts.expired) return { action: 'keep-recent', expiresAt: facts.expiresAt }
   return { action: 'archive' }

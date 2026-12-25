@@ -35,6 +35,6 @@ describe('stray worktree decision', () => {
   test('only reports an unestablished directory', () => {
     expect(
       strayWorktreeDecision({ established: false, claimed: false, expired: true, expiresAt }),
-    ).toEqual({ action: 'report-only', owner: 'named failed observation' })
+    ).toEqual({ action: 'report-only', owner: 'failed observation: directory' })
   })
 })

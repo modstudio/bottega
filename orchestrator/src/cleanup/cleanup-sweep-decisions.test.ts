@@ -561,9 +561,10 @@ describe('recorded run post-inventory ruling', () => {
 
 describe('unmarked filesystem orphan candidate ruling', () => {
   type ExpectedRuling =
-    | { action: 'keep'; keepLine: string; keepReason: string }
+    | { action: 'keep'; keepLine: string; keepReason: string; owner: string }
     | Exclude<ReturnType<typeof decideFilesystemOrphanCandidate>, { action: 'keep' }>
   const base: FilesystemOrphanCandidateFacts = {
+    projectName: 'example',
     marker: 'absent',
     markerRunId: null,
     nameRunId: '01990000-0000-7000-8000-000000001974',
@@ -592,6 +593,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: 'kept: no UUID ownership marker',
         keepReason: 'ownership cannot be attributed',
+        owner: 'failed observation: ownership marker is unreadable',
       },
     },
     {
@@ -601,6 +603,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: 'kept: no UUID ownership marker',
         keepReason: 'ownership cannot be attributed',
+        owner: 'failed observation: ownership marker has no run UUID',
       },
     },
     {
@@ -616,6 +619,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: 'kept: marker UUID has no run record',
         keepReason: 'ownership cannot be attributed',
+        owner: `failed observation: run ${base.nameRunId} has no record`,
       },
     },
     {
@@ -640,7 +644,12 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         ownership: 'unknown',
         orchOwned: true,
       },
-      expected: { action: 'keep', keepLine: 'live — kept', keepReason: 'live — kept' },
+      expected: {
+        action: 'keep',
+        keepLine: 'live — kept',
+        keepReason: 'live — kept',
+        owner: `failed observation: ownership of run ${base.nameRunId} is unknown`,
+      },
     },
     {
       name: 'a present owned non-removable marker tree keeps its safety ruling',
@@ -657,6 +666,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: 'has local changes',
         keepReason: 'has local changes',
+        owner: 'unique work',
       },
     },
     {
@@ -674,6 +684,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
           `kept: unmarked reader clone names run ${base.nameRunId}, which has no run record; ` +
           'inspect the tree and remove it by hand, or escalate',
         keepReason: 'ownership cannot be attributed',
+        owner: `failed observation: run ${base.nameRunId} has no record`,
       },
     },
     {
@@ -685,6 +696,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
           `kept: unmarked reader clone names run ${base.nameRunId}, which cannot be ` +
           'attributed to this project; inspect the tree and remove it by hand, or escalate',
         keepReason: 'run project cannot be attributed',
+        owner: `failed observation: project ownership of run ${base.nameRunId} is unknown`,
       },
     },
     {
@@ -694,6 +706,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: `live — kept; wait for run ${base.nameRunId} to become terminal, then run ${PLATFORM_SLUG} machine sweep`,
         keepReason: 'live — kept',
+        owner: base.nameRunId!,
       },
     },
     {
@@ -705,6 +718,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
           `kept: unmarked tree named for run ${base.nameRunId} is not a reader clone of ` +
           'this project; inspect the tree and remove it by hand, or escalate',
         keepReason: 'not a reader clone of this project',
+        owner: `failed observation: ${base.nameRunId} is not a reader clone of project example`,
       },
     },
     {
@@ -715,6 +729,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         keepLine:
           'could not count commits not on main; inspect the tree and remove it by hand, or escalate',
         keepReason: 'unique work could not be inspected',
+        owner: 'failed observation: unique work could not be inspected',
       },
     },
     {
@@ -724,6 +739,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: `kept: 2 commits exist only in this clone; retain them in main or archive them, then run ${PLATFORM_SLUG} machine sweep`,
         keepReason: 'holds commits that exist only in this clone',
+        owner: 'unique work',
       },
     },
     {
@@ -739,6 +755,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
           `has uncommitted or untracked changes; preserve or discard those changes, then run ` +
           `${PLATFORM_SLUG} machine sweep`,
         keepReason: 'has uncommitted or untracked changes',
+        owner: 'unique work',
       },
     },
     {
@@ -748,23 +765,21 @@ describe('unmarked filesystem orphan candidate ruling', () => {
         action: 'keep',
         keepLine: 'kept: no UUID ownership marker',
         keepReason: 'ownership cannot be attributed',
+        owner: 'failed observation: folder name and marker have no run UUID',
       },
     },
   ]
 
   for (const row of cases) {
     test(row.name, () => {
-      const expected =
-        row.expected.action === 'keep'
-          ? { ...row.expected, owner: row.expected.keepReason }
-          : row.expected
-      expect(decideFilesystemOrphanCandidate(row.facts)).toEqual(expected)
+      const actual = decideFilesystemOrphanCandidate(row.facts)
+      expect(actual).toEqual(row.expected)
+      if (actual.action === 'keep' && 'owner' in actual)
+        expect(actual.owner).not.toBe('ownership cannot be attributed')
       if (row.dryExpected) {
-        const dryExpected =
-          row.dryExpected.action === 'keep'
-            ? { ...row.dryExpected, owner: row.dryExpected.keepReason }
-            : row.dryExpected
-        expect(decideFilesystemOrphanCandidate({ ...row.facts, dry: true })).toEqual(dryExpected)
+        expect(decideFilesystemOrphanCandidate({ ...row.facts, dry: true })).toEqual(
+          row.dryExpected,
+        )
       }
     })
   }
