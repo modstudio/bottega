@@ -6,7 +6,7 @@ export const drawerStyles = variant({
     frame: 'flex h-full flex-col',
     header:
       'flex h-(--topbar-h) shrink-0 items-center justify-between gap-3 border-border-default border-b px-4',
-    title: 'font-semibold text-md',
+    title: 'font-semibold text-body',
     body: 'min-h-0 flex-1 overflow-y-auto',
   },
 })

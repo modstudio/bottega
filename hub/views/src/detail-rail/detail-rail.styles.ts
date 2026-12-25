@@ -8,4 +8,7 @@ export const detailRailStyles = variant({
     tabs: 'sticky top-0 z-10 bg-surface-page pt-4',
     panel: 'pt-5',
   },
+  variants: {
+    band: { true: { tabs: '-mx-5 pt-3 *:px-5' } },
+  },
 })

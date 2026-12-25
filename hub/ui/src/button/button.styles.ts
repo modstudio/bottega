@@ -15,9 +15,9 @@ export const buttonStyles = variant({
   variants: {
     variant: looks,
     size: {
-      sm: 'h-control-sm gap-1.5 px-2.5 text-sm [&_svg]:size-3.5',
-      md: 'h-control-md gap-2 px-3.5 text-base [&_svg]:size-4',
-      lg: 'h-control-lg gap-2 px-5 text-md [&_svg]:size-4',
+      sm: 'h-control-sm gap-1.5 px-2.5 text-ui [&_svg]:size-3.5',
+      md: 'h-control-md gap-2 px-3.5 text-ui [&_svg]:size-4',
+      lg: 'h-control-lg gap-2 px-5 text-ui [&_svg]:size-4',
     },
   },
   defaultVariants: { variant: 'secondary', size: 'md' },

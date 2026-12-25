@@ -15,6 +15,7 @@ import {
 import { TaskClosedWithResidueError } from '../../task-closed-residue.ts'
 import { getTaskDocument, updateTaskDocument } from '../../task-document.ts'
 import { machineAttribution } from '../../task-machine-attribution.ts'
+import { readTaskRelations } from '../../task-relations.ts'
 import { setTaskThroughTracker } from '../../tracker-task-write.ts'
 import type { Context } from '../context.ts'
 
@@ -197,6 +198,9 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
       data: (await deps.view(name, value.hours, value.filters)) as TaskData,
     }))
   return t.router({
+    taskRelations: t.procedure
+      .input(z.object({ key: z.string(), recordId: z.string() }))
+      .query(({ input: value }) => readTaskRelations(value.key, value.recordId)),
     task: t.procedure.input(z.object(taskIdentityInput)).query(async ({ input: value }) => {
       let readerUserId: string | null = null
       try {

@@ -4,7 +4,7 @@ export const appShellStyles = variant({
   slots: {
     liveIndicator: 'absolute top-1.5 left-9 size-1.5 shrink-0 rounded-full bg-status-fill',
     switcherPanel: '-m-3 flex min-w-48 flex-col gap-px p-1',
-    groupHeading: 'px-3 pt-2 pb-1 font-medium text-sm text-text-muted',
+    groupHeading: 'px-3 pt-2 pb-1 font-medium text-label text-text-muted',
     nav: 'flex flex-col py-3',
     group: 'flex flex-col gap-px',
     groupItems: 'ml-[1.625rem] flex flex-col gap-px border-border-default border-l pl-1',
@@ -16,8 +16,8 @@ export const appShellStyles = variant({
     mobileNav: 'min-h-0 flex-1 overflow-y-auto',
     mobileFooter: 'border-border-default border-t p-4',
     collapsedBrandName: 'sr-only',
-    mobileBrand: 'flex items-center gap-3 whitespace-nowrap font-serif text-xl lowercase',
-    pageTitle: 'flex min-w-0 items-center gap-2.5 truncate font-serif text-xl',
+    mobileBrand: 'flex items-center gap-3 whitespace-nowrap font-serif text-heading lowercase',
+    pageTitle: 'flex min-w-0 items-center gap-2.5 truncate font-serif text-heading',
     pageIcon: 'size-5 shrink-0 text-text-secondary',
     shell: 'flex min-h-dvh bg-surface-page text-text-primary',
     railNav: 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden',
@@ -49,7 +49,7 @@ export const navLabelStyles = variant({
 })
 
 export const navMarkStyles = variant({
-  base: 'ml-auto text-sm text-text-muted tabular-nums',
+  base: 'ml-auto text-ui text-text-muted tabular-nums',
   variants: { hidden: { true: 'sr-only', false: 'truncate' } },
 })
 
@@ -69,7 +69,7 @@ export const brandCellStyles = variant({
 })
 
 export const brandNameStyles = variant({
-  base: 'flex items-center gap-3 whitespace-nowrap font-serif text-xl lowercase transition-opacity',
+  base: 'flex items-center gap-3 whitespace-nowrap font-serif text-heading lowercase transition-opacity',
   variants: {
     hidden: {
       true: 'group-has-focus-visible/brand:opacity-0 group-hover/brand:opacity-0 [@media(hover:none)]:opacity-0',

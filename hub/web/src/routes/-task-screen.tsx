@@ -1,3 +1,5 @@
+import { useTaskRelations } from '@bottega/hub-data/use-task-relations'
+import { useTaskState } from '@bottega/hub-data/use-task-state'
 import { Badge } from '@bottega/hub-ui/badge'
 import { IconButton } from '@bottega/hub-ui/button'
 import { Dialog } from '@bottega/hub-ui/dialog'
@@ -13,7 +15,14 @@ import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
 import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
+import {
+  hasRelations,
+  TaskRelationsOutline,
+  TaskRelationsTable,
+} from '@bottega/hub-views/task-page/task-relations'
+import { TaskState, taskStateSections } from '@bottega/hub-views/task-state'
 import { CalendarDays, UserRound, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { taskHistoryEntries } from '@/routes/-task-history'
 import type { TaskScreenDetail, TaskScreenResult } from '@/routes/-task-screen-data'
 
@@ -171,14 +180,20 @@ function LoadedTask({
   openDoc,
   onOpenDoc,
   onClose,
+  list,
+  onOpenTask,
 }: {
   detail: TaskScreenDetail
   result: TaskScreenResult
+  list?: ReactNode
+  onOpenTask: (key: string, recordId: string) => void
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
 }) {
   const { task } = detail
+  const state = useTaskState(task.key)
+  const { relations, failed: relationsFailed } = useTaskRelations(task.key, task.recordId)
   return (
     <TaskPage
       crumbs={[
@@ -214,10 +229,29 @@ function LoadedTask({
         ) : undefined
       }
       docs={taskDocs(detail)}
+      state={
+        <>
+          <TaskRelationsTable relations={relations} failed={relationsFailed} onOpen={onOpenTask} />
+          <TaskState items={state.items} failed={state.failed} />
+        </>
+      }
+      sections={[
+        ...(relations && hasRelations(relations)
+          ? [{ id: 'task-relations', label: 'Related tasks' }]
+          : []),
+        ...taskStateSections(state.items),
+        { id: 'task-history', label: 'History' },
+      ]}
+      list={list}
+      taskId={task.recordId}
+      relations={
+        relations ? <TaskRelationsOutline relations={relations} onOpen={onOpenTask} /> : null
+      }
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
       history={
         <TaskHistory
+          id="task-history"
           entries={taskHistoryEntries(detail)}
           comment={historyAction(result.actions.comment)}
           editComment={historyAction(result.actions.editComment)}
@@ -237,9 +271,13 @@ export function TaskScreen({
   openDoc,
   onOpenDoc,
   onClose,
+  list,
+  onOpenTask,
 }: {
   taskKey: string
   result: TaskScreenResult
+  list?: ReactNode
+  onOpenTask: (key: string, recordId: string) => void
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
@@ -252,7 +290,7 @@ export function TaskScreen({
         if (!open) onClose()
       }}
       title={detail ? `${detail.task.key} ${detail.task.title ?? ''}`.trim() : taskKey}
-      size="full"
+      size="stage"
       variant="chromeless"
     >
       {detail ? (
@@ -262,6 +300,8 @@ export function TaskScreen({
           openDoc={openDoc}
           onOpenDoc={onOpenDoc}
           onClose={onClose}
+          list={list}
+          onOpenTask={onOpenTask}
         />
       ) : (
         <DocumentSurface

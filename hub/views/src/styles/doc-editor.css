@@ -47,7 +47,7 @@ textarea.doc-editor-title:focus-visible {
   caret-color: var(--text-primary);
   color: var(--text-primary);
   font-family: var(--family-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-ui);
   line-height: 1.7;
 }
 
@@ -136,7 +136,7 @@ textarea.doc-editor-title:focus-visible {
 .doc-editor-loading {
   color: var(--text-primary);
   font-family: var(--family-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-ui);
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

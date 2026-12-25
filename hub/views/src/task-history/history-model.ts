@@ -91,6 +91,16 @@ function addToCluster(cluster: ActorCluster, entry: HistoryEntry) {
   else cluster.items.push(entry)
 }
 
+/** The entries a filter shows, newest first. */
+export function matchingHistory(
+  entries: readonly HistoryEntry[],
+  filter: HistoryFilter,
+): HistoryEntry[] {
+  return entries
+    .filter((entry) => filter === 'all' || entry.kind === filter)
+    .sort((left, right) => time(right.at) - time(left.at) || right.id.localeCompare(left.id))
+}
+
 /**
  * Newest first, bucketed by local day. Within a day, one person's consecutive events gather into a
  * cluster whichever agents did them, so the person is named again only when the person or the day
@@ -101,9 +111,7 @@ export function groupHistory(
   filter: HistoryFilter,
   now: Date,
 ): HistoryDay[] {
-  const shown = entries
-    .filter((entry) => filter === 'all' || entry.kind === filter)
-    .sort((left, right) => time(right.at) - time(left.at) || right.id.localeCompare(left.id))
+  const shown = matchingHistory(entries, filter)
   const days: HistoryDay[] = []
   for (const entry of shown) {
     const key = dayKey(new Date(entry.at))

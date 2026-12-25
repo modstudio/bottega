@@ -541,6 +541,36 @@ function componentInventory(
   return { classNameComponents, violations }
 }
 
+/**
+ * Text has one size for each job, named in theme.css. A retired size name compiles to nothing
+ * and a literal size steps outside the scale, so both are refused. Diagrams keep their own
+ * sizes because their layout is measured from them.
+ */
+export function analyzeTextSizes(path: string, sourceText: string) {
+  const css = path.endsWith('.css')
+  const refused = css
+    ? /font-size:(?!\s*var\(--text-(?:label|ui|body|heading|title|figure)\))[^;]+|var\(--text-(?:xs|sm|base|md|lg|xl|[2-9]xl)\b[^)]*\)/
+    : /(?<=[\s'"`:])text-(?:xs|sm|base|md|lg|xl|[2-9]xl|\[[0-9][^\]]*\])(?![\w-])/
+  let selector = ''
+  return sourceText.split('\n').flatMap((line, index) => {
+    if (css && line.trimEnd().endsWith('{')) selector = line
+    const found = selector.includes('.doc-mermaid .') ? null : line.match(refused)
+    return found
+      ? [`${path}:${index + 1}: ${found[0].trim()} is not one of the named text sizes in theme.css`]
+      : []
+  })
+}
+
+function textSizeInventory() {
+  return ['hub/ui/src', 'hub/views/src', 'hub/web/src'].flatMap((folder) =>
+    [...new Glob('**/*.{ts,tsx,css}').scanSync({ cwd: join(ROOT, folder) })]
+      .filter((file) => !file.endsWith('.test.ts') && !file.endsWith('.test.tsx'))
+      .flatMap((file) =>
+        analyzeTextSizes(`${folder}/${file}`, readFileSync(join(ROOT, folder, file), 'utf8')),
+      ),
+  )
+}
+
 function checkHubUiStyles() {
   const theme = themeInventory()
   const styles = styleInventory()
@@ -548,6 +578,7 @@ function checkHubUiStyles() {
   const viewStyles = styleInventory(VIEWS_SOURCE)
   const viewComponents = componentInventory(viewStyles.styleAnalyses, VIEWS_SOURCE)
   const violations = [
+    ...textSizeInventory(),
     ...theme.violations,
     ...styles.violations,
     ...components.violations,

@@ -3,7 +3,7 @@ import { variant } from '../text/variant.ts'
 export const collectionStyles = variant({
   slots: {
     column: '',
-    heading: 'font-semibold text-md',
+    heading: 'font-semibold text-body',
     count: 'text-text-muted tabular-nums',
     actionsLabel: 'sr-only',
   },

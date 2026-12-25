@@ -7,7 +7,7 @@ export const textareaStyles = variant({
     control: [controlClasses, 'field-sizing-content min-h-20 w-full resize-none px-3 py-2'],
   },
   variants: {
-    code: { true: { control: 'font-mono text-sm' } },
+    code: { true: { control: 'font-mono text-ui' } },
     bare: {
       true: {
         control: 'border-transparent hover:border-transparent focus-visible:border-transparent',

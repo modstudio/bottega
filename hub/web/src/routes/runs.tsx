@@ -92,7 +92,7 @@ function Verdict({ row }: { row: RunRow }) {
       </Badge>
     )
   const exclusion = row.display.exclusion ? (
-    <p className="text-sm text-text-muted">{row.display.exclusion}</p>
+    <p className="text-ui text-text-muted">{row.display.exclusion}</p>
   ) : null
   const tone = row.delivery
     ? verdictTone(row.delivery, row.quality)

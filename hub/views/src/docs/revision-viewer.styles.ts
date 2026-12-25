@@ -4,10 +4,10 @@ export const revisionViewerStyles = variant({
   slots: {
     selector: 'mt-6',
     selectorHeader: 'mt-2 flex flex-wrap items-center justify-between gap-2',
-    loading: 'mt-6 text-md text-text-muted',
+    loading: 'mt-6 text-ui text-text-muted',
     error: 'mt-6',
-    empty: 'mt-6 text-md text-text-muted',
-    diff: 'mt-6 overflow-x-auto border border-border-default font-mono text-sm',
+    empty: 'mt-6 text-ui text-text-muted',
+    diff: 'mt-6 overflow-x-auto border border-border-default font-mono text-ui',
     hunk: 'border-border-default border-t first:border-t-0',
     line: 'grid grid-cols-[3.5rem_1.5rem_minmax(max-content,1fr)] bg-status-surface',
     lineNumber:

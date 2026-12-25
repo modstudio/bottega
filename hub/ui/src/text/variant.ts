@@ -51,7 +51,7 @@ const themeKeys = {
   ],
   shadow: ['raised', 'overlay'],
   font: ['sans', 'serif', 'mono'],
-  text: ['xs', 'sm', 'base', 'md', 'lg', 'xl', '2xl', '3xl'],
+  text: ['label', 'ui', 'body', 'heading', 'title', 'figure'],
   radius: [],
   ease: ['standard', 'exit'],
   spacing: ['control-sm', 'control-md', 'control-lg', 'row', 'topbar', 'rail', 'rail-open'],

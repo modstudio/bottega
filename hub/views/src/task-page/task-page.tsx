@@ -3,7 +3,7 @@ import { useMediaQuery } from '@bottega/hub-ui/dom/use-media-query'
 import { Tabs } from '@bottega/hub-ui/tabs'
 import type { Editor } from '@tiptap/core'
 import { ArrowLeft, Pencil, X } from 'lucide-react'
-import { type ReactNode, type Ref, useEffect, useId, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react'
 import {
   type DocumentEditorMode,
   EditableTitle,
@@ -16,12 +16,15 @@ import {
 import { DocumentSurface, DocumentTitle } from '../document-surface/document-surface.tsx'
 import { KeyLine } from '../key-line/key-line.tsx'
 import { Markdown } from '../markdown/markdown.tsx'
+import { LeaveGuard } from './leave-guard.ts'
+import { TaskFrame } from './task-frame.tsx'
 import { taskPageStyles } from './task-page.styles.ts'
 import {
   TaskContents,
   TaskFacts,
   type TaskPageDoc,
   type TaskPageFact,
+  type TaskPageSection,
   TaskRail,
 } from './task-rail.tsx'
 
@@ -126,7 +129,8 @@ function HeaderActions({
   editing: boolean
   canEdit: boolean
   save: TaskPageSave
-  onClose: () => void
+  /** Absent where the frame draws its own close control. */
+  onClose?: () => void
 }) {
   return (
     <>
@@ -147,9 +151,11 @@ function HeaderActions({
           Edit
         </Button>
       ) : null}
-      <IconButton size="sm" label="Close task" onClick={() => edit.leave(onClose)}>
-        <X />
-      </IconButton>
+      {onClose ? (
+        <IconButton size="sm" label="Close task" onClick={() => edit.leave(onClose)}>
+          <X />
+        </IconButton>
+      ) : null}
     </>
   )
 }
@@ -184,6 +190,8 @@ const RAIL_QUERY = '(min-width: 64rem)'
 type PhoneTab = 'task' | 'contents' | 'details'
 
 type TaskPageProps = {
+  /** Which task is shown; a change starts its page at the top with no draft. */
+  taskId?: string
   crumbs: { key: string; label: ReactNode }[]
   title: string
   body: string
@@ -196,12 +204,20 @@ type TaskPageProps = {
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   history: ReactNode
+  /** Decisions and working state, shown between the description and the history. */
+  state?: ReactNode
+  /** The page's parts after the body, listed under "On this page". */
+  sections?: TaskPageSection[]
+  /** The task's hierarchy and the tasks it names, in the rail. */
+  relations?: ReactNode
+  /** Neighbouring tasks, shown beside the page where it has room. */
+  list?: ReactNode
   save: TaskPageSave
   onClose: () => void
 }
 
 /** The parts of the page every layout shares, built once for the current task or document. */
-function usePageParts(props: TaskPageProps) {
+function usePageParts(props: TaskPageProps, framed: boolean) {
   const { docs, openDoc, title, body, keyLine, save, onOpenDoc, onClose } = props
   const doc = docs.find((candidate) => candidate.id === openDoc) ?? null
   const edit = useDraft(title, body)
@@ -240,11 +256,16 @@ function usePageParts(props: TaskPageProps) {
         editing={editing}
         canEdit={!doc && !save.refused}
         save={save}
-        onClose={onClose}
+        onClose={framed ? undefined : onClose}
       />
     ),
     main: editing ? <EditingBody edit={edit} /> : <ReadingBody body={doc ? doc.body : body} />,
-    history: doc ? null : <section className={taskPageStyles().history()}>{props.history}</section>,
+    history: doc ? null : (
+      <>
+        {editing ? null : props.state}
+        <section className={taskPageStyles().history()}>{props.history}</section>
+      </>
+    ),
     openOther: (id: string | null) => edit.leave(() => onOpenDoc(id)),
   }
 }
@@ -294,6 +315,8 @@ function usePhoneTabs({
     contents: (
       <TaskContents
         body={doc ? doc.body : props.body}
+        sections={doc ? [] : props.sections}
+        relations={props.relations}
         docs={props.docs}
         current={doc?.id}
         onOpenDoc={(next) => {
@@ -348,45 +371,63 @@ function PhonePage({ parts, props }: { parts: PageParts; props: TaskPageProps })
 }
 
 export function TaskPage(props: TaskPageProps) {
-  const parts = usePageParts(props)
   const wide = useMediaQuery(RAIL_QUERY)
-  const rail = {
-    doc: parts.doc,
-    docs: props.docs,
-    details: props.details,
-    onOpenDoc: parts.openOther,
-  }
+  const parts = usePageParts(props, wide)
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   useEscapeLeaves(root, parts.editing, parts.edit.leave)
+  const stop = parts.edit.stop
+  const shown = useRef(props.taskId)
+  useEffect(() => {
+    if (shown.current !== props.taskId) stop()
+    shown.current = props.taskId
+  }, [props.taskId, stop])
   return (
-    <div ref={setRoot} className={taskPageStyles().root()}>
-      <div className={taskPageStyles().grid()}>
+    <LeaveGuard.Provider value={parts.edit.leave}>
+      <div ref={setRoot} className={taskPageStyles().root()}>
         {wide ? (
-          <DocumentSurface
-            crumbs={
-              parts.doc
-                ? [...props.crumbs, { key: `doc:${parts.doc.id}`, label: parts.doc.label }]
-                : props.crumbs
+          <TaskFrame
+            documentKey={props.taskId}
+            list={props.list}
+            onClose={() => parts.edit.leave(props.onClose)}
+            document={
+              <DocumentSurface
+                band
+                crumbs={
+                  parts.doc
+                    ? [...props.crumbs, { key: `doc:${parts.doc.id}`, label: parts.doc.label }]
+                    : props.crumbs
+                }
+                title={parts.shownTitle}
+                heading={parts.heading}
+                keyLine={parts.keyLine}
+                banner={parts.editorBanner}
+                headerActions={parts.headerActions}
+                body={parts.main}
+                footer={parts.history}
+              />
             }
-            title={parts.shownTitle}
-            heading={parts.heading}
-            keyLine={parts.keyLine}
-            banner={parts.editorBanner}
-            headerActions={parts.headerActions}
-            body={parts.main}
-            footer={parts.history}
+            detail={
+              <TaskRail
+                doc={parts.doc}
+                docs={props.docs}
+                details={props.details}
+                onOpenDoc={parts.openOther}
+                body={props.body}
+                sections={props.sections}
+                relations={props.relations}
+              />
+            }
           />
         ) : (
           <PhonePage parts={parts} props={props} />
         )}
-        {wide ? <TaskRail {...rail} body={props.body} /> : null}
+        <LeaveConfirmationDialog
+          open={parts.edit.leaving !== null}
+          onKeep={parts.edit.keep}
+          onDiscard={parts.edit.discard}
+          subject="task"
+        />
       </div>
-      <LeaveConfirmationDialog
-        open={parts.edit.leaving !== null}
-        onKeep={parts.edit.keep}
-        onDiscard={parts.edit.discard}
-        subject="task"
-      />
-    </div>
+    </LeaveGuard.Provider>
   )
 }

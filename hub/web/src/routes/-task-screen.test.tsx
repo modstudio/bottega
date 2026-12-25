@@ -169,6 +169,7 @@ test('a hosted task renders its history and its rail tabs without edit controls'
         result={result}
         openDoc={null}
         onOpenDoc={() => undefined}
+        onOpenTask={() => undefined}
         onClose={() => undefined}
       />
     </QueryClientProvider>,

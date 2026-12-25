@@ -56,7 +56,7 @@ function WorkflowRuling({ item }: { item: { question: string; session_id: string
   return (
     <section className="max-w-3xl">
       <PageHeader title="Workflow ruling" subtitle="Waiting on you" />
-      <h2 className="mb-4 font-mono text-xl">{item.question}</h2>
+      <h2 className="mb-4 font-mono text-heading">{item.question}</h2>
       <p className="text-text-muted">
         Answer this ruling in the waiting session <strong>{item.session_id ?? '(unknown)'}</strong>.
         Workflow rulings cannot be answered from the hub yet.
@@ -121,7 +121,7 @@ function QuestionRuling({
               key={question.id}
               className="space-y-4 border-b border-border-default pb-6 last:border-0 last:pb-0"
             >
-              <h2 className="font-mono text-xl">
+              <h2 className="font-mono text-heading">
                 {questions.length > 1 ? `${index + 1}. ` : ''}
                 {question.question}
               </h2>
@@ -141,7 +141,7 @@ function QuestionRuling({
               <div>
                 <label
                   htmlFor={`custom-ruling-${question.id}`}
-                  className="mb-2 block font-medium text-sm"
+                  className="mb-2 block font-medium text-ui"
                 >
                   Free-text ruling
                 </label>
@@ -193,8 +193,8 @@ function FileRulingControl({ question }: { question: OperatorWaitingItem }) {
   const file = useMutation(trpc.operator.file.mutationOptions())
   return (
     <div className="space-y-3 border border-border-default bg-surface-sunken p-4">
-      <h3 className="font-medium text-sm">File this ruling</h3>
-      <p className="text-text-muted text-sm">{question.question}</p>
+      <h3 className="font-medium text-ui">File this ruling</h3>
+      <p className="text-text-muted text-ui">{question.question}</p>
       <RadioRows
         label="File as"
         value={kind}

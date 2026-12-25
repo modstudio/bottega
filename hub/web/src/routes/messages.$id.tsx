@@ -91,7 +91,7 @@ function MessageReplies({
         <ol className="grid gap-4">
           {replies.map((item) => (
             <li key={item.id} className="border-border-subtle border-b pb-4 last:border-b-0">
-              <p className="text-sm text-text-muted">
+              <p className="text-ui text-text-muted">
                 {originText(item.origin)} · {sendTimestamp(item.createdAt)}
               </p>
               <blockquote className="mt-2 border-border-strong border-l-2 pl-3">

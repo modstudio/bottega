@@ -17,6 +17,8 @@ export type TaskPageDoc = {
   keyLine: { key: string; icon?: ReactNode; content: ReactNode }[]
 }
 
+export type TaskPageSection = { id: string; label: string }
+
 export function TaskFacts({ facts }: { facts: TaskPageFact[] }) {
   return (
     <dl className={taskRailStyles().facts()}>
@@ -38,6 +40,19 @@ function headingItems(body: string, onHeading?: (id: string) => void) {
   }))
 }
 
+const TYPE_ORDER = ['requirements', 'plan', 'research']
+
+/** The task's own documents, typed ones first. Copies a workflow step attached are not listed. */
+function shownDocuments(docs: TaskPageDoc[], current?: string) {
+  const rank = (doc: TaskPageDoc) => {
+    const at = TYPE_ORDER.indexOf(doc.role ?? doc.title.toLowerCase())
+    return at < 0 ? TYPE_ORDER.length : at
+  }
+  return docs
+    .filter((doc) => doc.id === current || !doc.title.startsWith('attached-text:'))
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 function DocumentList({
   docs,
   current,
@@ -50,7 +65,7 @@ function DocumentList({
   return (
     <ContentsList
       label="Documents"
-      items={docs.map((doc) => ({
+      items={shownDocuments(docs, current).map((doc) => ({
         id: doc.id,
         current: doc.id === current,
         onSelect: () => onOpenDoc(doc.id),
@@ -71,21 +86,34 @@ function DocumentList({
  */
 export function TaskContents({
   body,
+  sections = [],
+  relations,
   docs,
   current,
   onOpenDoc,
   onHeading,
 }: {
   body: string
+  /** Parts of the page after the body, listed with its headings. */
+  sections?: readonly TaskPageSection[]
+  relations?: ReactNode
   docs: TaskPageDoc[]
   current?: string
   onOpenDoc: (id: string) => void
   onHeading?: (id: string) => void
 }) {
-  const headings = headingItems(body, onHeading)
+  const headings = [
+    ...headingItems(body, onHeading),
+    ...sections.map((section) => ({
+      id: section.id,
+      ...(onHeading ? { onSelect: () => onHeading(section.id) } : { href: `#${section.id}` }),
+      label: section.label,
+    })),
+  ]
   return (
     <div className={taskRailStyles().contents()}>
       <ContentsList items={headings} />
+      {relations}
       <DocumentList docs={docs} current={current} onOpenDoc={onOpenDoc} />
       {!docs.length && !headings.length ? (
         <p className={taskRailStyles().nothing()}>Nothing to list yet.</p>
@@ -98,12 +126,16 @@ export function TaskContents({
 export function TaskRail({
   doc,
   body,
+  sections,
+  relations,
   docs,
   details,
   onOpenDoc,
 }: {
   doc: TaskPageDoc | null
   body: string
+  sections?: readonly TaskPageSection[]
+  relations?: ReactNode
   docs: TaskPageDoc[]
   details: TaskPageFact[]
   onOpenDoc: (id: string | null) => void
@@ -111,6 +143,7 @@ export function TaskRail({
   return (
     <div className={taskRailStyles().rail()}>
       <DetailRail
+        band
         key={doc ? `doc:${doc.id}` : 'task'}
         label={doc ? 'Document' : 'Task'}
         defaultTab="contents"
@@ -133,6 +166,8 @@ export function TaskRail({
             content: (
               <TaskContents
                 body={doc ? doc.body : body}
+                sections={doc ? [] : sections}
+                relations={relations}
                 docs={docs}
                 current={doc?.id}
                 onOpenDoc={onOpenDoc}

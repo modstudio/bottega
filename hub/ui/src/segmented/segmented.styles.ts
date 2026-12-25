@@ -11,6 +11,6 @@ export const segmentedStyles = variant({
 
 export const segmentedOptionStyles = variant({
   base: 'inline-flex h-full items-center gap-1.5 touch:flex-1 touch:justify-center border-border-default border-l bg-surface-sunken px-3 text-text-muted tabular-nums first-of-type:border-l-0 hover:text-text-primary [&_svg]:size-3.5 [&_svg]:text-border-strong [&_svg]:opacity-80 aria-pressed:bg-surface-page aria-pressed:font-medium aria-pressed:text-text-primary aria-pressed:[&_svg]:text-text-secondary',
-  variants: { size: { sm: 'text-sm', md: '' } },
+  variants: { size: { sm: 'text-ui', md: '' } },
   defaultVariants: { size: 'sm' },
 })

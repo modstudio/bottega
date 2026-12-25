@@ -3,7 +3,7 @@ import { variant } from '../text/variant.ts'
 export const tabsStyles = variant({
   slots: {
     list: 'flex min-w-0 gap-4 overflow-x-auto border-border-default border-b',
-    count: 'text-sm text-text-muted tabular-nums',
+    count: 'text-ui text-text-muted tabular-nums',
   },
 })
 

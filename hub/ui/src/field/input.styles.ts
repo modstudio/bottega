@@ -8,9 +8,9 @@ export const inputStyles = variant({
   },
   variants: {
     size: {
-      sm: { control: 'h-control-sm px-2 text-sm' },
+      sm: { control: 'h-control-sm px-2 text-ui' },
       md: { control: 'h-control-md px-3' },
-      title: { control: 'h-control-lg px-2 font-semibold text-xl' },
+      title: { control: 'h-control-lg px-2 font-semibold text-heading' },
     },
   },
   defaultVariants: { size: 'md' },

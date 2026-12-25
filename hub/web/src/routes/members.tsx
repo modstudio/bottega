@@ -182,7 +182,7 @@ function MemberRowActions({
         </Button>
       ) : null}
       {error ? (
-        <p data-tone="error" className="text-sm text-status-text">
+        <p data-tone="error" className="text-ui text-status-text">
           {error}
         </p>
       ) : null}
@@ -517,7 +517,7 @@ function InvitationTable({
               Cancel
             </Button>
             {errors[invitation.id] ? (
-              <p data-tone="error" className="text-sm text-status-text">
+              <p data-tone="error" className="text-ui text-status-text">
                 {errors[invitation.id]}
               </p>
             ) : null}

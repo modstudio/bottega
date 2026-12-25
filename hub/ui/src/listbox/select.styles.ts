@@ -12,11 +12,11 @@ export const selectStyles = variant({
     triggerLabel: 'truncate',
     triggerIcon: 'size-4 shrink-0 text-icon-muted',
     optionLabel: 'min-w-0 flex-1 truncate',
-    optionNote: 'text-sm text-text-muted',
+    optionNote: 'text-ui text-text-muted',
   },
   variants: {
     size: {
-      sm: { trigger: 'h-control-sm px-2 text-sm' },
+      sm: { trigger: 'h-control-sm px-2 text-ui' },
       md: { trigger: 'h-control-md px-3' },
     },
     active: { true: { option: 'bg-control-hover' } },
