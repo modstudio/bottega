@@ -510,11 +510,11 @@ describe('importWorkflowTree', () => {
       d,
       selection,
     )
-    expect(acceptance.body).toContain(`with \`${PLATFORM_SLUG} workflow attach\``)
+    expect(acceptance.body).toContain(`run \`${PLATFORM_SLUG} workflow attach `)
     expect(waiting.body).toContain(`with \`${PLATFORM_SLUG} task set ADN-1659 --status\``)
     expect(promote.body).toContain(`with \`${PLATFORM_SLUG} workflow attach\``)
-    expect(workspaceAcceptance.body).toContain('with `create-task-comment-tool`')
-    expect(workspaceAcceptance.body).not.toContain(`with \`${PLATFORM_SLUG} workflow attach\`.`)
+    expect(workspaceAcceptance.body).toContain(`run \`${PLATFORM_SLUG} workflow attach `)
+    expect(workspaceAcceptance.body).not.toContain('create-task-comment-tool')
   })
 
   test('intake carries declared signals and leaves workflows without that need unaffected', async () => {
