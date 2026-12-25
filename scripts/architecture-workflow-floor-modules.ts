@@ -156,6 +156,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/record-task-flow-write-contract.ts',
     '../run/question-mutation.ts',
     './task-flow.ts',
+    './task-flow-decision.ts',
     './task-flow-store.ts',
     './workflow-cursor-arguments.ts',
     './workflow-cursor-format.ts',

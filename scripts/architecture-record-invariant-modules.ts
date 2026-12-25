@@ -52,6 +52,7 @@ export const recordInvariantModules = [
     './record-config-error.ts',
     './record-pool.ts',
     './record-sequence.ts',
+    './record-task-flow-contract.ts',
     './record-task-flow-write-contract.ts',
     './record-task-flow-write-decision.ts',
   ]),

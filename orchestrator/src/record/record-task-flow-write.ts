@@ -13,7 +13,9 @@ import { handoffSourceRefusal, handoffTargetRefusal } from '../workflow/workflow
 import { isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence } from './record-sequence.ts'
+import { isClosedStageState } from './record-task-flow-contract.ts'
 import {
+  TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
   type TaskFlowComposeResult,
   type TaskFlowImportResult,
   type TaskFlowIntent,
@@ -678,15 +680,29 @@ async function adoptTargetFlow(
   return rows[0]
 }
 
+/** A closed stage joins a flow without changing whether that flow is open. */
+function adoptedOpenness(body: AdoptBody, closed: boolean) {
+  if (closed) return {}
+  return {
+    ...(body.state === undefined ? {} : { state: body.state }),
+    openStageRecordId: body.stage.id,
+  }
+}
+
 async function moveAdoptedStage(
   tx: SQL,
   body: AdoptBody,
   source: AdoptFlowRow,
   target: AdoptFlowRow,
+  closed: boolean,
 ) {
-  if (target.open_stage_record_id !== null && target.open_stage_record_id !== body.stage.id)
+  if (
+    !closed &&
+    target.open_stage_record_id !== null &&
+    target.open_stage_record_id !== body.stage.id
+  )
     refusal(
-      'the task flow already has another open stage; close or abandon it before adopting this stage',
+      TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
       `task_flow.id=${target.id}`,
       'already-exists',
       String(target.revision),
@@ -713,8 +729,7 @@ async function moveAdoptedStage(
       id: target.id,
       expectedRevision: Number(target.revision),
       values: {
-        ...(body.state === undefined ? {} : { state: body.state }),
-        openStageRecordId: body.stage.id,
+        ...adoptedOpenness(body, closed),
         updatedMachineId: body.updatedMachineId,
         updatedAt: body.updatedAt,
       },
@@ -745,7 +760,7 @@ async function moveAdoptedStage(
   }
 }
 
-async function adoptStageInPlace(tx: SQL, body: AdoptBody, source: AdoptFlowRow) {
+async function adoptStageInPlace(tx: SQL, body: AdoptBody, source: AdoptFlowRow, closed: boolean) {
   const sourceRevision = await updateRevisionRow(
     tx,
     'task_flow',
@@ -754,8 +769,7 @@ async function adoptStageInPlace(tx: SQL, body: AdoptBody, source: AdoptFlowRow)
       expectedRevision: Number(source.revision),
       values: {
         taskId: body.taskId,
-        ...(body.state === undefined ? {} : { state: body.state }),
-        openStageRecordId: body.stage.id,
+        ...adoptedOpenness(body, closed),
         updatedMachineId: body.updatedMachineId,
         updatedAt: body.updatedAt,
       },
@@ -806,9 +820,13 @@ async function applyAdopt(tx: SQL, spaceId: string, body: AdoptBody) {
       flowRecordId: flow.id,
     }
   }
+  const [locked] = (await tx.unsafe('SELECT state FROM task_flow_stage WHERE id=$1::uuid', [
+    body.stage.id,
+  ])) as Array<{ state: string }>
+  const closed = isClosedStageState(locked!.state)
   return target && target.id !== source.id
-    ? moveAdoptedStage(tx, body, source, target)
-    : adoptStageInPlace(tx, body, source)
+    ? moveAdoptedStage(tx, body, source, target, closed)
+    : adoptStageInPlace(tx, body, source, closed)
 }
 
 type Applier<K extends TaskFlowIntent> = (

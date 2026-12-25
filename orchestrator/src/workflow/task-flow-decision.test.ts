@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   decideAppliedMirrorMutation,
+  decideLinkableStages,
   decideTaskFlowReadStatus,
   decideTaskStageSelection,
   decideWorkflowTakeover,
@@ -104,4 +105,19 @@ test('task-flow route compatibility recognizes only its named not-found', () => 
       status: 'unreachable',
       remedy: 'record API predates task-flow read; release hosted-api, then retry',
     })
+})
+
+test('linking leaves out only a would-be second open stage', () => {
+  const stages = [
+    { record_id: 'a', state: 'running' },
+    { record_id: 'b', state: 'done' },
+    { record_id: 'c', state: 'awaiting-ruling' },
+    { record_id: 'd', state: 'abandoned' },
+  ]
+  const ids = (holder: string | null) =>
+    decideLinkableStages(stages, holder).map((stage) => stage.record_id)
+
+  expect(ids(null)).toEqual(['a', 'b', 'd'])
+  expect(ids('c')).toEqual(['b', 'c', 'd'])
+  expect(ids('other')).toEqual(['b', 'd'])
 })

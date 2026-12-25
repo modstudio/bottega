@@ -12,6 +12,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import {
   openWorkflowQuestionForCursor,
   taskFlowLocalStore,
@@ -303,6 +304,26 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   }
 }
 
+/** Keying a keyless cursor makes it an open stage, so a held slot refuses before any write. */
+async function refuseHeldTargetSlot(
+  input: HandoffInput,
+  target: Awaited<ReturnType<typeof validateHandoffTarget>>,
+  d: Database,
+): Promise<void> {
+  if (!input.context.taskRecordId) return
+  await refuseTaskFlowStageConflict(
+    {
+      taskRecordId: input.context.taskRecordId,
+      taskKey: target.targetKey,
+      cursor: input.row.id,
+      workflow: target.composition.workflow.slug,
+      mode: target.composition.mode!.slug,
+    },
+    d,
+    input.context.taskFlowClient,
+  )
+}
+
 export async function handoffWorkflow(input: HandoffInput) {
   const d = input.database ?? db()
   await validateHandoffSourceForWrite(input, d)
@@ -310,6 +331,7 @@ export async function handoffWorkflow(input: HandoffInput) {
 
   const validated = await validateHandoffTarget(input, d)
   const key = validated.targetKey
+  await refuseHeldTargetSlot(input, validated, d)
   let claim: HandoffClaim | undefined
   let adoptedCursor = false
   try {

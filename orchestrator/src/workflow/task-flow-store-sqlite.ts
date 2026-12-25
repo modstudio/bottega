@@ -584,8 +584,11 @@ class SqliteTaskFlowStore {
 
   stagesNeedingTaskLink(project: string, workflowKey: string) {
     return this.database
-      .query<{ record_id: string; revision: number; updated_at: string }, [string, string]>(
-        `SELECT record_id,revision,updated_at FROM workflow_cursor
+      .query<
+        { record_id: string; revision: number; updated_at: string; state: string },
+        [string, string]
+      >(
+        `SELECT record_id,revision,updated_at,state FROM workflow_cursor
          WHERE project_record_id=(SELECT record_id FROM project WHERE name=?)
            AND workflow_key=? AND task_record_id IS NULL ORDER BY record_id`,
       )

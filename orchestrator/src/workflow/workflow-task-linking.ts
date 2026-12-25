@@ -15,6 +15,7 @@ import type {
 } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { linkWorkflowQuestionsTaskReference } from '../run/question-mutation.ts'
+import { decideLinkableStages } from './task-flow-decision.ts'
 import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
@@ -31,10 +32,11 @@ export async function linkWorkflowTaskLabel(
   input: { project: string; workflowKey: string; taskRecordId: string },
   client?: RecordTaskFlowClient,
 ): Promise<{ workflow_cursor: number; question: number }> {
-  const rows = await taskFlowReadStore(database, client).stagesNeedingTaskLink(
-    input.project,
-    input.workflowKey,
-  )
+  const reads = taskFlowReadStore(database, client)
+  const unlinked = await reads.stagesNeedingTaskLink(input.project, input.workflowKey)
+  // Attribution never fails the command: a would-be second open stage stays unlinked.
+  const flow = unlinked.length ? await reads.flowProjectionForTask(input.taskRecordId) : null
+  const rows = decideLinkableStages(unlinked, flow?.open_stage_cursor_record_id ?? null)
   const hosted = [] as Array<{
     row: (typeof rows)[number]
     payload: TaskFlowIntentInput<'adopt'>

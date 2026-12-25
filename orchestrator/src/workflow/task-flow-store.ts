@@ -178,6 +178,7 @@ interface TaskFlowQueries {
     record_id: string
     revision: number
     updated_at: string
+    state: string
   }>
   unlinkedLabelHolder(input: {
     project: string

@@ -786,3 +786,49 @@ test('handoff commits and reports a warning when its claim cannot be renewed', a
       .get(fixture.row.record_id),
   ).toEqual({ state: 'done' })
 })
+
+test('a refused keyless handoff names the open cursor and leaves the cursor keyless', async () => {
+  const fixture = await keylessFixture()
+  const args = { key: 'DEV-KEYLESS', branch: 'DEV-KEYLESS-work', worktree: '/tmp/keyless-work' }
+  const context = {
+    ...fixture.context,
+    taskRecordId: 'task-DEV-KEYLESS',
+    taskStatusCategory: 'active',
+  }
+  install(fixture.d, 'handoff-source', ['lens'])
+  const holder = await composeWorkflowWithCursor(
+    'handoff-source',
+    'fixture',
+    'default',
+    args,
+    { ...context, session: 'other-session' },
+    fixture.d,
+    {},
+    {},
+  )
+  const before = cursorSnapshot(fixture.d, fixture.row.record_id)
+
+  const refused = await handoffWorkflow({
+    row: fixture.row,
+    workflow: 'handoff-target',
+    mode: 'default',
+    args,
+    reason: 'task identified',
+    context,
+    live: {},
+    database: fixture.d,
+    evidence: { artifacts: [await attachWorkflowFloorArtifact(fixture.row, context, fixture.d)] },
+  }).catch((error: Error) => error.message)
+
+  // Exact, so nothing ran past the check: no adopt attempt and its retry trailer.
+  const reference = `--cursor ${holder.cursor!.id} --project fixture`
+  expect(refused).toBe(
+    `task DEV-KEYLESS already has open stage cursor ${holder.cursor!.id} handoff-source default; finish it with ${PLATFORM_SLUG} workflow next handoff-source ${reference}, or drop it with ${PLATFORM_SLUG} workflow abandon handoff-source ${reference}`,
+  )
+  expect(cursorSnapshot(fixture.d, fixture.row.record_id)).toEqual(before)
+  expect(
+    fixture.d
+      .query('SELECT workflow_key,task_record_id FROM workflow_cursor WHERE record_id=?')
+      .get(fixture.row.record_id),
+  ).toEqual({ workflow_key: '', task_record_id: null })
+})

@@ -312,6 +312,9 @@ export const taskFlowIntentSchemas = {
 } as const
 
 export type TaskFlowIntent = keyof typeof taskFlowIntentSchemas
+/** Both appliers refuse an open stage adopted into a flow whose open slot another stage holds. */
+export const TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL =
+  'the task flow already has another open stage; close or abandon it before adopting this stage'
 export type TaskFlowLiveIntent = Exclude<TaskFlowIntent, 'import'>
 export type TaskFlowIntentInput<K extends TaskFlowIntent> = z.input<
   (typeof taskFlowIntentSchemas)[K]
