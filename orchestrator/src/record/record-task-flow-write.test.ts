@@ -10,7 +10,11 @@ import {
 } from './record-question-contract.ts'
 import { writeRecordQuestionTransaction } from './record-question-write.ts'
 import type { TaskFlowStageState } from './record-task-flow-contract.ts'
-import { TASK_FLOW_CLOSED_STAGE_STATES } from './record-task-flow-contract.ts'
+import {
+  isOpenStageState,
+  TASK_FLOW_CLOSED_STAGE_STATES,
+  TASK_FLOW_OPEN_STAGE_STATES,
+} from './record-task-flow-contract.ts'
 import { writeRecordTaskFlowTransaction } from './record-task-flow-write.ts'
 import {
   TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
@@ -436,7 +440,7 @@ test('hosted ask distinguishes a terminal owner from an owner absent in the decl
 })
 
 /** A task flow with a running stage, and a taskless flow holding one stage in the given state. */
-async function importAdoptPair(state: TaskFlowStageState) {
+async function importAdoptPair(state: TaskFlowStageState, holder: TaskFlowStageState = 'running') {
   const sql = pgliteSql(postgres)
   const imported = async (
     requestId: string,
@@ -446,7 +450,8 @@ async function importAdoptPair(state: TaskFlowStageState) {
     stageState: TaskFlowStageState,
   ) => {
     const base = flowImport()
-    const open = stageState === 'running'
+    // A task's flow keeps its pointer whatever the holder's state, as older writes left it.
+    const open = taskId !== null || isOpenStageState(stageState)
     await writeRecordTaskFlowTransaction(
       'import',
       {
@@ -475,7 +480,7 @@ async function importAdoptPair(state: TaskFlowStageState) {
     VALUES ('${TASK}','${SPACE}','imports','${PROJECT}','DEV-3006','imports','mcp',now(),now(),now(),now());
     SET ROLE record_actor;
   `)
-  await imported(REQUEST, FLOW, TASK, STAGE_ONE, 'running')
+  await imported(REQUEST, FLOW, TASK, STAGE_ONE, holder)
   await imported(REQUEST_TWO, SECOND_FLOW, null, STAGE_TWO, state)
   const adopt = () =>
     writeRecordTaskFlowTransaction(
@@ -510,8 +515,19 @@ for (const state of TASK_FLOW_CLOSED_STAGE_STATES)
     ).toEqual([{ flow_record_id: FLOW }])
   })
 
-test('the hosted applier refuses an open stage for a held open slot', async () => {
-  const pair = await importAdoptPair('running')
+for (const state of TASK_FLOW_OPEN_STAGE_STATES) {
+  test(`the hosted applier refuses a ${state} stage for a held open slot`, async () => {
+    const pair = await importAdoptPair(state)
 
-  await expect(pair.adopt()).rejects.toThrow(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
-})
+    await expect(pair.adopt()).rejects.toThrow(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
+  })
+
+  for (const holder of TASK_FLOW_CLOSED_STAGE_STATES)
+    test(`a ${state} stage takes a slot left on a ${holder} holder`, async () => {
+      const pair = await importAdoptPair(state, holder)
+
+      await pair.adopt()
+
+      expect(await pair.target()).toEqual([{ state: 'open', open_stage_record_id: STAGE_TWO }])
+    })
+}

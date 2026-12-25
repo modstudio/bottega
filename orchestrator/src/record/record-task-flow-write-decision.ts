@@ -1,6 +1,17 @@
 // concern: hosted task-flow write decisions
 /** Pure optimistic-write and idempotent-insert decisions for hosted task-flow intents. */
 
+import { isClosedStageState } from './record-task-flow-contract.ts'
+
+/** The stage a flow's open slot points at; an unreadable holder has no state and stays held. */
+export type OpenSlotHolder = { recordId: string; state: string | null }
+
+/** Whether a stage may take the slot: it is empty, its own, or left on a closed stage. */
+export function openSlotAdmits(holder: OpenSlotHolder | null, stageRecordId: string): boolean {
+  if (!holder || holder.recordId === stageRecordId) return true
+  return holder.state !== null && isClosedStageState(holder.state)
+}
+
 export type RepinWriteFacts = {
   sessionId: string | null
   state: string

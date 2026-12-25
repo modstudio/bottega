@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { decideTaskStageSelection, type OpenTaskStage } from './task-flow-decision.ts'
 import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
@@ -29,7 +30,8 @@ function openTaskFlowStageCursor(taskRecordId: string, d: Database): TaskFlowSta
 function openStageFromCursor(
   cursor: TaskFlowStageCursorRow | null,
 ): (OpenTaskStage & { recordId: string }) | null {
-  return cursor
+  // A slot left on a closed stage is free, so no refusal names it.
+  return cursor && !isClosedStageState(cursor.state)
     ? {
         cursor: cursor.id,
         project: cursor.project,

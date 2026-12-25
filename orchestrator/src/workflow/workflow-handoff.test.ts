@@ -10,6 +10,7 @@ import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
+import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { workflowCursorHandoffLinks } from './workflow-cursor-list.ts'
 import { resolveWorkflowCursorContext } from './workflow-cursor-selection.ts'
 import {
@@ -831,4 +832,27 @@ test('a refused keyless handoff names the open cursor and leaves the cursor keyl
       .query('SELECT workflow_key,task_record_id FROM workflow_cursor WHERE record_id=?')
       .get(fixture.row.record_id),
   ).toEqual({ workflow_key: '', task_record_id: null })
+})
+
+test('a keyless handoff to a hub key that names no task refuses before writing', async () => {
+  const fixture = await keylessFixture()
+  const args = { key: 'DEV-KEYLESS', branch: 'DEV-KEYLESS-work', worktree: '/tmp/keyless-work' }
+  const context = { ...fixture.context, taskRecordId: null }
+  const before = cursorSnapshot(fixture.d, fixture.row.record_id)
+
+  await expect(
+    handoffWorkflow({
+      row: fixture.row,
+      workflow: 'handoff-target',
+      mode: 'default',
+      args,
+      reason: 'task identified',
+      context,
+      live: {},
+      database: fixture.d,
+      evidence: { artifacts: [await attachWorkflowFloorArtifact(fixture.row, context, fixture.d)] },
+    }),
+  ).rejects.toThrow(unresolvedHubTaskKeyRefusal('DEV-KEYLESS'))
+
+  expect(cursorSnapshot(fixture.d, fixture.row.record_id)).toEqual(before)
 })

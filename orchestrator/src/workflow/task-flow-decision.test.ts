@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { TASK_FLOW_CLOSED_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import {
   decideAppliedMirrorMutation,
   decideLinkableStages,
@@ -114,10 +115,14 @@ test('linking leaves out only a would-be second open stage', () => {
     { record_id: 'c', state: 'awaiting-ruling' },
     { record_id: 'd', state: 'abandoned' },
   ]
-  const ids = (holder: string | null) =>
-    decideLinkableStages(stages, holder).map((stage) => stage.record_id)
+  const ids = (recordId: string | null, state = 'running') =>
+    decideLinkableStages(stages, recordId === null ? null : { recordId, state }).map(
+      (stage) => stage.record_id,
+    )
 
   expect(ids(null)).toEqual(['a', 'b', 'd'])
   expect(ids('c')).toEqual(['b', 'c', 'd'])
   expect(ids('other')).toEqual(['b', 'd'])
+  for (const state of TASK_FLOW_CLOSED_STAGE_STATES)
+    expect(ids('other', state)).toEqual(['a', 'b', 'd'])
 })

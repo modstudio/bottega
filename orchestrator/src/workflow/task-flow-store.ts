@@ -44,6 +44,7 @@ import type {
   TaskFlowStageCursorRow,
   TaskFlowStageListInput,
   TaskFlowStageSummaryRow,
+  TaskFlowTaskLinkStageRow,
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
   TaskFlowTextRow,
@@ -171,15 +172,7 @@ interface TaskFlowQueries {
   }): number
   flowForTask(taskRecordId: string): { record_id: string; revision: number } | null
   hasStage(recordId: string): boolean
-  stagesNeedingTaskLink(
-    project: string,
-    workflowKey: string,
-  ): Array<{
-    record_id: string
-    revision: number
-    updated_at: string
-    state: string
-  }>
+  stagesNeedingTaskLink(project: string, workflowKey: string): TaskFlowTaskLinkStageRow[]
   unlinkedLabelHolder(input: {
     project: string
     workflow: string

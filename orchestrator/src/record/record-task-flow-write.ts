@@ -26,6 +26,8 @@ import {
 import {
   decideRevisionPreflight,
   decideRevisionWrite,
+  type OpenSlotHolder,
+  openSlotAdmits,
   recordColumnName,
   repinWriteRefusal,
   sameRecordValue,
@@ -680,6 +682,15 @@ async function adoptTargetFlow(
   return rows[0]
 }
 
+async function openSlotHolder(tx: SQL, flow: AdoptFlowRow): Promise<OpenSlotHolder | null> {
+  const recordId = flow.open_stage_record_id
+  if (recordId === null) return null
+  const [row] = (await tx.unsafe('SELECT state FROM task_flow_stage WHERE id=$1::uuid', [
+    recordId,
+  ])) as Array<{ state: string }>
+  return { recordId, state: row?.state ?? null }
+}
+
 /** A closed stage joins a flow without changing whether that flow is open. */
 function adoptedOpenness(body: AdoptBody, closed: boolean) {
   if (closed) return {}
@@ -696,11 +707,7 @@ async function moveAdoptedStage(
   target: AdoptFlowRow,
   closed: boolean,
 ) {
-  if (
-    !closed &&
-    target.open_stage_record_id !== null &&
-    target.open_stage_record_id !== body.stage.id
-  )
+  if (!closed && !openSlotAdmits(await openSlotHolder(tx, target), body.stage.id))
     refusal(
       TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
       `task_flow.id=${target.id}`,

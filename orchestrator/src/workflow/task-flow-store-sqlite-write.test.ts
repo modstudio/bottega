@@ -3,7 +3,10 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
-import { TASK_FLOW_CLOSED_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import {
+  TASK_FLOW_CLOSED_STAGE_STATES,
+  TASK_FLOW_OPEN_STAGE_STATES,
+} from '../record/record-task-flow-contract.ts'
 import { TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL } from '../record/record-task-flow-write-contract.ts'
 import {
   productionStepCatalogue,
@@ -431,6 +434,7 @@ test('stale adopt rows avoid partial mutation', async () => {
 /** A flow holding an open stage for one task, and a second, flow-bearing stage with no task. */
 async function adoptFixture(state: string) {
   const d = database()
+  d.exec('DELETE FROM workflow_cursor; DELETE FROM task_flow')
   const holder = await stage(d)
   const composed = await composeWorkflowWithCursor(
     'flow',
@@ -479,9 +483,25 @@ test('a closed stage joins a flow without touching its open stage', async () => 
 })
 
 test('an open stage cannot take a held open slot', async () => {
-  const fixture = await adoptFixture('running')
+  for (const state of TASK_FLOW_OPEN_STAGE_STATES) {
+    const fixture = await adoptFixture(state)
 
-  expect(fixture.adopt).toThrow(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
+    expect(fixture.adopt).toThrow(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
 
-  expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.holder.record_id)
+    expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.holder.record_id)
+  }
+})
+
+test('an open stage takes a slot left on a closed holder', async () => {
+  for (const closed of TASK_FLOW_CLOSED_STAGE_STATES)
+    for (const state of TASK_FLOW_OPEN_STAGE_STATES) {
+      const fixture = await adoptFixture(state)
+      fixture.d
+        .query('UPDATE workflow_cursor SET state=? WHERE record_id=?')
+        .run(closed, fixture.holder.record_id)
+
+      fixture.adopt()
+
+      expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.stray.record_id)
+    }
 })

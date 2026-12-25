@@ -2,6 +2,7 @@
 /** Pure policy for projecting task state and selecting its single open workflow stage. */
 
 import { isOpenStageState } from '../record/record-task-flow-contract.ts'
+import { type OpenSlotHolder, openSlotAdmits } from '../record/record-task-flow-write-decision.ts'
 
 export type TaskFlowState = 'open' | 'done' | 'dropped'
 
@@ -46,13 +47,14 @@ export function decideTaskStageSelection(
 /** Stages that may join a task flow: every closed one, and an open one only for a free slot. */
 export function decideLinkableStages<T extends { record_id: string; state: string }>(
   stages: readonly T[],
-  openStageRecordId: string | null,
+  current: OpenSlotHolder | null,
 ): T[] {
-  let holder = openStageRecordId
+  let holder = current
   return stages.filter((stage) => {
     if (!isOpenStageState(stage.state)) return true
-    holder ??= stage.record_id
-    return holder === stage.record_id
+    if (!openSlotAdmits(holder, stage.record_id)) return false
+    holder = { recordId: stage.record_id, state: stage.state }
+    return true
   })
 }
 

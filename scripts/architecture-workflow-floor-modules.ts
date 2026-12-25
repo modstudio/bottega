@@ -148,6 +148,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-task-linking.ts', [
+    './task-flow-store-types.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/machine-identity.ts',

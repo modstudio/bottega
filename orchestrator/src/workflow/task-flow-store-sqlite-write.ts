@@ -13,7 +13,7 @@ import {
   type TaskFlowLiveIntent,
   workflowHandoffTrail,
 } from '../record/record-task-flow-write-contract.ts'
-import { repinWriteRefusal } from '../record/record-task-flow-write-decision.ts'
+import { openSlotAdmits, repinWriteRefusal } from '../record/record-task-flow-write-decision.ts'
 import { decideAppliedMirrorMutation } from './task-flow-decision.ts'
 
 type Mutation = { id: string; expectedRevision: number; values: Record<string, unknown> }
@@ -470,13 +470,26 @@ function createFlowForStage(
 
 /** Refuses as the hosted applier does; a mirrored write was already admitted there. */
 function refuseHeldOpenSlot(
+  database: Database,
   target: { record_id: string; open_stage_cursor_record_id: string | null } | null,
   source: AdoptedFlow | null,
   stageId: string,
 ): void {
   if (!target || target.record_id === source?.record_id) return
-  const holder = target.open_stage_cursor_record_id
-  if (holder !== null && holder !== stageId) throw new Error(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
+  const recordId = target.open_stage_cursor_record_id
+  const holder =
+    recordId === null
+      ? null
+      : {
+          recordId,
+          state:
+            database
+              .query<{ state: string }, [string]>(
+                'SELECT state FROM workflow_cursor WHERE record_id=?',
+              )
+              .get(recordId)?.state ?? null,
+        }
+  if (!openSlotAdmits(holder, stageId)) throw new Error(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
 }
 
 function applyAdopt(
@@ -507,7 +520,7 @@ function applyAdopt(
       [string]
     >('SELECT record_id,revision,open_stage_cursor_record_id FROM task_flow WHERE task_record_id=?')
     .get(String(body.taskId))
-  if (!applied && openStageRecordId) refuseHeldOpenSlot(target, source, openStageRecordId)
+  if (!applied && openStageRecordId) refuseHeldOpenSlot(database, target, source, openStageRecordId)
   const flow =
     target ?? source ?? createFlowForStage(database, stage.id, openStageRecordId, body, applied)
   const flowRecordId = applied?.flowRecordId ?? flow.record_id
