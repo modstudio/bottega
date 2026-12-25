@@ -82,10 +82,11 @@ async function hubClientAnswering(payload: Record<string, unknown>) {
   }
 }
 
-const cursorLookup = trackerSourceFor({
+const cursor = trackerSourceFor({
   name: project,
   settings: { tracker: { protocol: 'cursor-mcp', projectId: crypto.randomUUID() } },
-})!.lookup!
+})!
+const cursorLookup = cursor.lookup!
 
 test('a definite not-found retires the record, stops the lookup, and a restore revives it', async () => {
   writeTrackerCache([task], new Date().toISOString(), [])
@@ -95,10 +96,14 @@ test('a definite not-found retires the record, stops the lookup, and a restore r
     code: 'NOT_FOUND',
   })
   let lookups = 0
-  const source = listing([], (_client, key) => {
-    lookups++
-    return cursorLookup(tracker.client, key)
-  })
+  const source: TrackerSource = {
+    ...cursor,
+    fetch: listing([], undefined).fetch,
+    lookup: (_client, key) => {
+      lookups++
+      return cursorLookup(tracker.client, key)
+    },
+  }
 
   try {
     await collect(source)
@@ -126,6 +131,28 @@ test('a refusal that is not not-found leaves the record unchanged', async () => 
     await tracker.close()
   }
 
+  expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
+})
+
+test.each([
+  ['workspace-mcp', { tasks: [] }],
+  ['array-mcp', []],
+])('a null lookup from %s retires nothing', async (protocol, reply) => {
+  writeTrackerCache([task], new Date().toISOString(), [])
+  const other = trackerSourceFor({ name: project, settings: { tracker: { protocol } } })!
+  const answers: unknown[] = []
+
+  await collect({
+    ...other,
+    fetch: listing([], undefined).fetch,
+    lookup: async (_client, key) => {
+      const answer = await other.lookup!({ callTool: async () => reply }, key)
+      answers.push(answer)
+      return answer
+    },
+  })
+
+  expect(answers).toEqual([null])
   expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
 })
 
