@@ -1,0 +1,58 @@
+import { expect, test } from 'bun:test'
+import {
+  refusedTaskDocument,
+  TASK_DOCUMENT_MAX,
+  taskDocumentRefusal,
+  taskDocumentViolations,
+} from './task-document-shape.ts'
+import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.ts'
+
+const codes = (write: Parameters<typeof taskDocumentViolations>[0]) =>
+  taskDocumentViolations(write).map((found) => found.code)
+
+test('a document has one of three types, judged only when the write sets one', () => {
+  for (const type of ['requirements', 'Plan', 'RESEARCH']) expect(codes({ type })).toEqual([])
+  for (const type of [null, '', 'DEV-1 Plan', 'decisions'])
+    expect(codes({ type })).toEqual(['task.document-type'])
+  expect(codes({})).toEqual([])
+  expect(codes({ type: 'Plan', declaredType: 'requirements' })).toEqual(['task.document-type'])
+  expect(codes({ type: 'Plan', declaredType: 'plan' })).toEqual([])
+  expect(codes({ type: 'Research', declaredType: 'general' })).toEqual([])
+})
+
+test('a body is bounded and holds no section another surface owns', () => {
+  expect(codes({ body: 'x'.repeat(TASK_DOCUMENT_MAX) })).toEqual([])
+  expect(codes({ body: 'x'.repeat(TASK_DOCUMENT_MAX + 1) })).toEqual(['task.document-shape'])
+  for (const name of [
+    'objective',
+    'Acceptance Criteria',
+    'Out of scope',
+    'Status',
+    'Current state',
+    'Progress',
+    'Next steps',
+    'Decisions',
+    'HANDOFF',
+  ]) {
+    expect(codes({ body: `## ${name}\n\ntext` })).toEqual(['task.document-shape'])
+    expect(codes({ body: `### ${name}\n\n\`\`\`\n## ${name}\n\`\`\`` })).toEqual([])
+  }
+})
+
+test('the handoff document and the filed issue report are not judged', () => {
+  const body = `## Status\n\n${'x'.repeat(TASK_DOCUMENT_MAX)}`
+  expect(codes({ role: 'handoff', type: 'handoff', body })).toEqual([])
+  expect(codes({ title: FILED_ISSUE_REPORT_TITLE, type: null, body })).toEqual([])
+})
+
+test('a refusal names where long material goes, and a passed code is not refused', () => {
+  const [refused] = refusedTaskDocument({ type: null, body: '## Status' }, (code) =>
+    code.endsWith('shape'),
+  )
+  expect(refused!.violation.code).toBe('task.document-type')
+  const text = taskDocumentRefusal(refused!.violation, 'fix it', {
+    remedy: (code) => ({ kind: 'edit', text: `override ${code}` }),
+  })
+  expect(text).toContain(LONG_MATERIAL_GUIDANCE)
+  expect(text).toContain('override task.document-type')
+})

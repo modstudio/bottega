@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { declareFixtureProjectSpace } from '../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
 import { createTask } from './task.ts'
 import {
   createTaskDocument,
@@ -128,7 +129,7 @@ describe('task documents', () => {
       title: 'Document service lifecycle',
     })
     const document = await createTaskDocument(
-      { task: task.key, title: 'Notes', body: 'first body' },
+      { task: task.key, title: 'Notes', body: 'first body', role: 'plan' },
       {},
     )
     expect(document.body).toBe('first body')
@@ -156,11 +157,13 @@ describe('task documents', () => {
       project: 'beta',
       title: 'Stable document numbers',
     })
-    const first = await createTaskDocument({ task: task.key, title: 'One' }, {})
-    const second = await createTaskDocument({ task: task.key, title: 'Two' }, {})
-    const third = await createTaskDocument({ task: task.key, title: 'Three' }, {})
+    const create = (title: string, role: string) =>
+      createTaskDocument({ task: task.key, title, role }, {})
+    const first = await create('One', 'requirements')
+    const second = await create('Two', 'plan')
+    const third = await create('Three', 'research')
     await deleteTaskDocument(second.id)
-    const fourth = await createTaskDocument({ task: task.key, title: 'Four' }, {})
+    const fourth = await create('Four', 'plan')
 
     expect([first.number, third.number, fourth.number]).toEqual([1, 3, 4])
     expect([first.label, third.label, fourth.label]).toEqual([
@@ -177,7 +180,7 @@ describe('task documents', () => {
     )
 
     const document = await createTaskDocument(
-      { task: 'BET-1214', title: 'After deleted history' },
+      { task: 'BET-1214', title: 'After deleted history', role: 'plan' },
       { recordId: taskRecordId },
     )
     expect(document.number).toBe(9)
@@ -189,7 +192,7 @@ describe('task documents', () => {
       { task: task.key, title: 'Current handoff', role: 'handoff' },
       {},
     )
-    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or free the role with \`${PLATFORM_SLUG} task doc set ${holder.label} --no-role --version ${holder.version}\` and retry`
+    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
 
     const createError = await createTaskDocument(
       { task: task.key, title: 'Duplicate handoff', role: 'handoff' },
@@ -197,7 +200,7 @@ describe('task documents', () => {
     ).catch((error: unknown) => error)
     expect((createError as Error).message).toBe(refusal)
 
-    const other = await createTaskDocument({ task: task.key, title: 'Other' }, {})
+    const other = await createTaskDocument({ task: task.key, title: 'Other', role: 'plan' }, {})
     expect(other.number).toBe(2)
     const updateError = await updateTaskDocument(other.id, { role: 'handoff' }).catch(
       (error: unknown) => error,
@@ -206,7 +209,42 @@ describe('task documents', () => {
     expect(await getTaskDocument(other.id)).toEqual(other)
 
     expect((await updateTaskDocument(holder.id, { role: 'handoff' })).role).toBe('handoff')
-    expect((await updateTaskDocument(holder.id, { role: null })).role).toBeNull()
+    await expect(updateTaskDocument(holder.id, { role: null })).rejects.toThrow(
+      'task.document-type',
+    )
+    expect((await getTaskDocument(holder.id)).role).toBe('handoff')
+  })
+
+  test('a write is judged on what it changes, and a create needs a type', async () => {
+    const task = await createTask({ body: SHAPED, project: 'beta', title: 'Judged documents' })
+    await expect(createTaskDocument({ task: task.key, title: 'Untyped' }, {})).rejects.toThrow(
+      'task.document-type',
+    )
+    await expect(
+      createTaskDocument({ task: task.key, title: 'P', role: 'plan', body: '## Status' }, {}),
+    ).rejects.toThrow('task.document-shape')
+    expect(await listTaskDocuments(task.key)).toEqual([])
+
+    const plan = await createTaskDocument({ task: task.key, title: 'P', role: 'plan' }, {})
+    const legacyBody = '## Status\n\nold'
+    writeTransaction((conn) =>
+      conn
+        .query(`UPDATE task_document SET role=NULL, body=? WHERE record_id=?`)
+        .run(legacyBody, plan.id),
+    )
+    const expectedVersion = plan.version
+    const renamed = await updateTaskDocument(plan.id, {
+      title: 'Renamed',
+      body: legacyBody,
+      expectedVersion,
+    })
+    expect(renamed.title).toBe('Renamed')
+    await expect(
+      updateTaskDocument(plan.id, {
+        body: `${legacyBody} and new`,
+        expectedVersion: renamed.version,
+      }),
+    ).rejects.toThrow('task.document-shape')
   })
 
   test('hosted set resolves a record-only label and returns the changed document', async () => {
@@ -229,11 +267,18 @@ describe('task documents', () => {
 
   test('hosted --no-role clears a record-only document role', async () => {
     const stub = recordOnlyDocumentStub()
-    const updated = await updateTaskDocument(
-      'LOC-2527/1',
-      { role: null, expectedVersion: hostedDocument.version },
-      { hosted: stub.hosted },
-    )
+    const clear = () =>
+      updateTaskDocument(
+        'LOC-2527/1',
+        { role: null, expectedVersion: hostedDocument.version },
+        { hosted: stub.hosted },
+      )
+    await expect(clear()).rejects.toThrow('task.document-type')
+    installRefusalPass({
+      pass: (code) => code === 'task.document-type',
+      remedy: () => ({ kind: 'edit', text: 'pass it' }),
+    })
+    const updated = await clear().finally(() => installRefusalPass(null))
 
     expect(updated.role).toBeNull()
     expect(stub.requests.at(-1)?.body).toEqual([
@@ -452,7 +497,7 @@ describe('task documents', () => {
     const id = seed('GAM-71', 'gamma')
     await expect(
       createTaskDocument(
-        { task: 'GAM-71', title: 'Cannot create offline' },
+        { task: 'GAM-71', title: 'Cannot create offline', role: 'plan' },
         { recordId: id },
         {
           hosted: {

@@ -8,6 +8,9 @@ export const TASK_TITLE_MAX = 80
 export const TASK_DESCRIPTION_MAX = 2000
 /** The task document that holds a filed issue's full report. */
 export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
+/** Where long material belongs, said by every refusal that turns it away. */
+export const LONG_MATERIAL_GUIDANCE =
+  "move detail into the task's Requirements (rules, specs, exact text, tables the work must satisfy), Plan (approach, steps, design, rejected options) or Research (findings, evidence, measurements, reproduction) document. Decisions, status and progress never go in a document: rulings and context hold the first two, comments the third"
 
 const SECTIONS = [
   'Objective',
@@ -50,6 +53,11 @@ function levelTwoSections(body: string): { headings: Heading[]; filled: boolean[
 /** A heading matches a section whatever its letter case. */
 const sectionKey = (name: string): string => name.toLowerCase()
 
+/** The level-2 headings of a markdown body, each as the key a section name is matched by. */
+export function levelTwoHeadingKeys(body: string): string[] {
+  return levelTwoSections(body).headings.map((heading) => sectionKey(heading.name))
+}
+
 const SECTION_KEYS: readonly string[] = SECTIONS.map(sectionKey)
 
 function orderRule(names: readonly string[]): string | null {
@@ -67,7 +75,7 @@ function orderRule(names: readonly string[]): string | null {
 export function taskDescriptionRule(body: string | null | undefined): string | null {
   const text = body ?? ''
   if (text.length > TASK_DESCRIPTION_MAX)
-    return `a description is at most ${TASK_DESCRIPTION_MAX} characters (this one has ${text.length})`
+    return `a description is at most ${TASK_DESCRIPTION_MAX} characters (this one has ${text.length}); ${LONG_MATERIAL_GUIDANCE}`
   const { headings, filled } = levelTwoSections(text)
   const names = headings.map((heading) => heading.name)
   const keys = names.map(sectionKey)

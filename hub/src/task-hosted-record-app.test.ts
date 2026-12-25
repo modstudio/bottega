@@ -14,6 +14,7 @@ import { applyHostedPushChanges } from './hosted-push-changes.ts'
 import { listHostedTasks } from './hosted-task-list.ts'
 import { createHostedDocument, createHostedTask, getHostedTask } from './hosted-tasks.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
 import {
   commentTask,
   createTask,
@@ -322,7 +323,7 @@ test('hosted document updates use the declared space and refuse a stale version'
     { ...options, skipDuplicateCheck: true },
   )
   const document = await createTaskDocument(
-    { task: task.key, title: 'Plan', body: 'Before' },
+    { task: task.key, title: 'Plan', role: 'plan', body: 'Before' },
     { project: 'gamma' },
     options,
   )
@@ -370,7 +371,7 @@ test('hosted role writes refuse another holder before posting a document or chan
     { project: 'gamma' },
     options,
   )
-  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or free the role with \`${PLATFORM_SLUG} task doc set ${holder.label} --no-role --version ${holder.version}\` and retry`
+  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
 
   const createError = await createTaskDocument(
     { task: task.key, title: 'Duplicate handoff', role: 'handoff' },
@@ -386,7 +387,7 @@ test('hosted role writes refuse another holder before posting a document or chan
   ).toHaveLength(1)
 
   const other = await createTaskDocument(
-    { task: task.key, title: 'Other' },
+    { task: task.key, title: 'Other', role: 'plan' },
     { project: 'gamma' },
     options,
   )
@@ -399,11 +400,15 @@ test('hosted role writes refuse another holder before posting a document or chan
   expect(changePosts).toBe(changesBeforeRefusal)
   expect((updateError as Error).message).toBe(refusal)
 
+  installRefusalPass({
+    pass: (code) => code === 'task.document-type',
+    remedy: () => ({ kind: 'edit', text: 'pass it' }),
+  })
   const cleared = await updateTaskDocument(
     holder.id,
     { role: null, expectedVersion: holder.version },
     { ...options, scope: { project: 'gamma' } },
-  )
+  ).finally(() => installRefusalPass(null))
   expect(cleared.role).toBeNull()
 })
 
@@ -420,11 +425,15 @@ test('hosted document create demotes a role holder left stale by a hosted clear'
     { project: 'gamma' },
     options,
   )
+  installRefusalPass({
+    pass: (code) => code === 'task.document-type',
+    remedy: () => ({ kind: 'edit', text: 'pass it' }),
+  })
   await updateTaskDocument(
     first.id,
     { role: null, expectedVersion: first.version },
     { ...options, scope: { project: 'gamma' } },
-  )
+  ).finally(() => installRefusalPass(null))
 
   const second = await createTaskDocument(
     { task: task.key, title: 'Second handoff', role: 'handoff' },

@@ -21,6 +21,7 @@ import {
   documentRoleRefusal,
   type TaskDocumentRole,
 } from './task-document-role.ts'
+import { assertChangedDocumentShape, assertNewDocumentShape } from './task-document-shape-check.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
 import {
   missingTaskRecordLine,
@@ -281,6 +282,7 @@ export async function createTaskDocument(
   const task = taskByRecordId<DocumentTask>(taskRecordId(upper, scope))
   if (task.source !== 'local') throw new Error(`task ${upper} is not local`)
   const mode = taskWriteMode(task.project, options.hosted)
+  assertNewDocumentShape(task.key, input, documentRole(input.role))
   if (input.title.trim() === FILED_ISSUE_REPORT_TITLE) await assertFiledReportText(input.body ?? '')
   return mode === 'local-authoritative'
     ? createLocalTaskDocument(task, input)
@@ -395,11 +397,13 @@ export async function updateTaskDocument(
 ): Promise<TaskDocument> {
   const expectedVersion = changes.expectedVersion
   const hostedContext = await resolveHostedTaskDocument(value, options.scope, options.hosted)
-  if (changes.body !== undefined) {
-    const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
-    if ((changes.title ?? before.title).trim() === FILED_ISSUE_REPORT_TITLE)
-      await assertFiledReportText(changes.body, before.body)
-  }
+  const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
+  assertChangedDocumentShape(before, changes)
+  if (
+    changes.body !== undefined &&
+    (changes.title ?? before.title).trim() === FILED_ISSUE_REPORT_TITLE
+  )
+    await assertFiledReportText(changes.body, before.body)
   if (hostedContext)
     return updateHostedTaskDocument(
       hostedContext.document,

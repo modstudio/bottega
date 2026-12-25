@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { CALLER_ENVIRONMENT_KEY, recordCallerToken } from '../../shared/record-caller.ts'
+import { FILED_ISSUE_REPORT_TITLE } from '../../shared/task-shape.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { createHubProgram, run, usesReadOnlyStoreHandle } from './cli-program.ts'
 import { createNote } from './note.ts'
@@ -117,7 +118,7 @@ test('Commander binds scalar, repeatable, and presence options without losing ta
     expect(await run(createHubProgram(), ['task', 'set', child.key, '--no-parent'])).toBe(0)
     expect((await showTask(child.key)).task.parent_key).toBeNull()
     const document = await createTaskDocument(
-      { task: child.key, title: 'Handoff', role: 'handoff' },
+      { task: child.key, title: FILED_ISSUE_REPORT_TITLE, role: 'plan' },
       {},
     )
     expect(await run(createHubProgram(), ['task', 'doc', 'set', document.label, '--no-role'])).toBe(

@@ -108,7 +108,7 @@ describe('text write gate', () => {
     await expect(
       createTaskDocument({ ...input, title: 'Filed issue report' }, scope),
     ).rejects.toThrow('secret-shaped')
-    await createTaskDocument({ ...input, title: 'Plan' }, scope)
+    await createTaskDocument({ ...input, title: 'Plan', role: 'plan' }, scope)
     const report = await createTaskDocument(
       { task: task.key, title: 'Filed issue report', body: 'clean' },
       scope,

@@ -31,5 +31,5 @@ export function documentRoleRefusal(
   )
   if (!holder) return null
   const label = formatTaskDocumentLabel(taskKey, holder.number)
-  return `role '${requestedRole}' on task ${taskKey} is held by ${label} "${holder.title}"; edit that document with \`${PLATFORM_SLUG} task doc set ${label} --body-file <path> --version ${holder.version}\`, or free the role with \`${PLATFORM_SLUG} task doc set ${label} --no-role --version ${holder.version}\` and retry`
+  return `role '${requestedRole}' on task ${taskKey} is held by ${label} "${holder.title}"; edit that document with \`${PLATFORM_SLUG} task doc set ${label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
 }

@@ -166,7 +166,7 @@ create a document attached to a task
 
 - `--project <X>`: resolve the task in this project
 - `--title <text>`: set the document title
-- `--role <role>`: assign this document role: requirements, plan, research, handoff
+- `--role <role>`: the document's type, required: requirements, plan, research, handoff (handoff is the system's)
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 

@@ -59,7 +59,7 @@
       "hook": "orchestrator/hooks/task-shape-guard.py",
       "subjectKind": null,
       "condition": "a tracker task write the shape judge refuses",
-      "reason": "the judge spends the task.title-shape and task.description-shape overrides itself"
+      "reason": "the judge spends the task shape and task document overrides itself"
     },
     {
       "code": "hook.hub-import-judged",
