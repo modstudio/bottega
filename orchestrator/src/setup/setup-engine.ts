@@ -636,11 +636,7 @@ function setupLifecycle(
   worktree: ProjectSettings['worktree'] | null | undefined,
   repository: RepositoryFacts,
 ) {
-  return resolveLifecycle(
-    worktree,
-    repository.defaultConfigExists,
-    repository.recipeStack !== null,
-  )
+  return resolveLifecycle(worktree, repository.defaultConfigExists, repository.recipeStack !== null)
 }
 
 function proposeProjectToolchain(
