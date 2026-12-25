@@ -7,12 +7,13 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { writeTransaction } from '../database/db.ts'
 import { isClosedStageState, isOpenStageState } from '../record/record-task-flow-contract.ts'
 import {
+  TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
   type TaskFlowIntentInput,
   type TaskFlowIntentResult,
   type TaskFlowLiveIntent,
   workflowHandoffTrail,
 } from '../record/record-task-flow-write-contract.ts'
-import { repinWriteRefusal } from '../record/record-task-flow-write-decision.ts'
+import { openSlotAdmits, repinWriteRefusal } from '../record/record-task-flow-write-decision.ts'
 import { decideAppliedMirrorMutation } from './task-flow-decision.ts'
 
 type Mutation = { id: string; expectedRevision: number; values: Record<string, unknown> }
@@ -423,25 +424,31 @@ function applyStageMutation(
   return { revisions: result }
 }
 
-function sourceFlowForAdopt(
-  database: Database,
-  stageId: string,
-  body: SqlRow,
-  applied: { revisions: Record<string, number>; flowRecordId: string } | undefined,
-): { record_id: string; revision: number; task_record_id: string | null } {
-  const source = database
-    .query<{ record_id: string; revision: number; task_record_id: string | null }, [string]>(
-      `SELECT f.record_id,f.revision,f.task_record_id FROM task_flow f JOIN workflow_cursor c
+type AdoptedFlow = { record_id: string; revision: number }
+
+function flowOfStage(database: Database, stageId: string): AdoptedFlow | null {
+  return database
+    .query<AdoptedFlow, [string]>(
+      `SELECT f.record_id,f.revision FROM task_flow f JOIN workflow_cursor c
      ON c.task_flow_record_id=f.record_id WHERE c.record_id=?`,
     )
     .get(stageId)
-  if (source) return source
+}
+
+function createFlowForStage(
+  database: Database,
+  stageId: string,
+  openStageRecordId: string | null,
+  body: SqlRow,
+  applied: { revisions: Record<string, number>; flowRecordId: string } | undefined,
+): AdoptedFlow {
   const project = database
     .query<{ project_record_id: string }, [string]>(
       'SELECT project_record_id FROM workflow_cursor WHERE record_id=?',
     )
     .get(stageId)!
   const flowRecordId = applied?.flowRecordId ?? newRecordId()
+  const flowRevision = applied?.revisions[flowRecordId] ?? 1
   insertFlow(
     database,
     {
@@ -450,19 +457,39 @@ function sourceFlowForAdopt(
       parentFlowRecordId: null,
       projectId: project.project_record_id,
       state: body.state ?? 'open',
-      openStageRecordId: stageId,
+      openStageRecordId,
       createdAt: body.updatedAt ?? null,
       updatedAt: body.updatedAt ?? null,
       openingMachineId: body.updatedMachineId ?? null,
       updatedMachineId: body.updatedMachineId ?? null,
     },
-    applied?.revisions[flowRecordId] ?? 1,
+    flowRevision,
   )
-  return {
-    record_id: flowRecordId,
-    revision: applied?.revisions[flowRecordId] ?? 1,
-    task_record_id: String(body.taskId),
-  }
+  return { record_id: flowRecordId, revision: flowRevision }
+}
+
+/** Refuses as the hosted applier does; a mirrored write was already admitted there. */
+function refuseHeldOpenSlot(
+  database: Database,
+  target: { record_id: string; open_stage_cursor_record_id: string | null } | null,
+  source: AdoptedFlow | null,
+  stageId: string,
+): void {
+  if (!target || target.record_id === source?.record_id) return
+  const recordId = target.open_stage_cursor_record_id
+  const holder =
+    recordId === null
+      ? null
+      : {
+          recordId,
+          state:
+            database
+              .query<{ state: string }, [string]>(
+                'SELECT state FROM workflow_cursor WHERE record_id=?',
+              )
+              .get(recordId)?.state ?? null,
+        }
+  if (!openSlotAdmits(holder, stageId)) throw new Error(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
 }
 
 function applyAdopt(
@@ -482,15 +509,23 @@ function applyAdopt(
       revisions: applied!.revisions,
       flowRecordId: applied!.flowRecordId,
     }
-  const source = sourceFlowForAdopt(database, stage.id, body, applied)
+  const { state } = database
+    .query<{ state: string }, [string]>('SELECT state FROM workflow_cursor WHERE record_id=?')
+    .get(stage.id)!
+  const openStageRecordId = isClosedStageState(state) ? null : stage.id
+  const source = flowOfStage(database, stage.id)
   const target = database
-    .query<{ record_id: string; revision: number }, [string]>(
-      'SELECT record_id,revision FROM task_flow WHERE task_record_id=?',
-    )
+    .query<
+      { record_id: string; revision: number; open_stage_cursor_record_id: string | null },
+      [string]
+    >('SELECT record_id,revision,open_stage_cursor_record_id FROM task_flow WHERE task_record_id=?')
     .get(String(body.taskId))
-  const flowRecordId = applied?.flowRecordId ?? target?.record_id ?? source.record_id
+  if (!applied && openStageRecordId) refuseHeldOpenSlot(database, target, source, openStageRecordId)
+  const flow =
+    target ?? source ?? createFlowForStage(database, stage.id, openStageRecordId, body, applied)
+  const flowRecordId = applied?.flowRecordId ?? flow.record_id
   const revisions = applied?.revisions ?? {}
-  if (target && target.record_id !== source.record_id) {
+  if (source && source.record_id !== flow.record_id)
     database
       .query(
         "UPDATE task_flow SET state='dropped',open_stage_cursor_record_id=NULL,updated_machine_id=?,updated_at=?,revision=? WHERE record_id=?",
@@ -502,33 +537,20 @@ function applyAdopt(
         revisions[source.record_id] ?? source.revision + 1,
         source.record_id,
       )
-    database
-      .query(
-        'UPDATE task_flow SET open_stage_cursor_record_id=?,updated_machine_id=?,updated_at=?,revision=? WHERE record_id=?',
-      )
-      .run(
-        // @ts-expect-error The validated intent guarantees every required SQLite binding.
-        stage.id,
-        body.updatedMachineId,
-        body.updatedAt,
-        revisions[target.record_id] ?? target.revision + 1,
-        target.record_id,
-      )
-  } else {
-    database
-      .query(
-        'UPDATE task_flow SET task_record_id=?,open_stage_cursor_record_id=?,updated_machine_id=?,updated_at=?,revision=? WHERE record_id=?',
-      )
-      .run(
-        // @ts-expect-error The validated intent guarantees every required SQLite binding.
-        body.taskId,
-        stage.id,
-        body.updatedMachineId,
-        body.updatedAt,
-        revisions[source.record_id] ?? source.revision + 1,
-        source.record_id,
-      )
-  }
+  // A null open stage leaves the slot as it stands: a closed stage never claims it.
+  database
+    .query(
+      'UPDATE task_flow SET task_record_id=?,open_stage_cursor_record_id=COALESCE(?,open_stage_cursor_record_id),updated_machine_id=?,updated_at=?,revision=? WHERE record_id=?',
+    )
+    .run(
+      // @ts-expect-error The validated intent guarantees every required SQLite binding.
+      body.taskId,
+      openStageRecordId,
+      body.updatedMachineId,
+      body.updatedAt,
+      revisions[flow.record_id] ?? flow.revision + 1,
+      flow.record_id,
+    )
   const stageRevision = revisions[stage.id] ?? stage.expectedRevision + 1
   const stageValues = (body.stageValues as SqlRow | undefined) ?? {}
   database
@@ -551,7 +573,7 @@ function applyAdopt(
     revisions: {
       ...revisions,
       [stage.id]: stageRevision,
-      [flowRecordId]: revisions[flowRecordId] ?? (target?.revision ?? source.revision) + 1,
+      [flowRecordId]: revisions[flowRecordId] ?? flow.revision + 1,
     },
     flowRecordId,
   }

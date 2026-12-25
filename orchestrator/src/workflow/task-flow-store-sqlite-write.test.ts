@@ -4,6 +4,11 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import {
+  TASK_FLOW_CLOSED_STAGE_STATES,
+  TASK_FLOW_OPEN_STAGE_STATES,
+} from '../record/record-task-flow-contract.ts'
+import { TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL } from '../record/record-task-flow-write-contract.ts'
+import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
   setStepCatalogueLocal,
@@ -424,4 +429,79 @@ test('stale adopt rows avoid partial mutation', async () => {
       )
       .get(row.record_id),
   ).toEqual(before)
+})
+
+/** A flow holding an open stage for one task, and a second, flow-bearing stage with no task. */
+async function adoptFixture(state: string) {
+  const d = database()
+  d.exec('DELETE FROM workflow_cursor; DELETE FROM task_flow')
+  const holder = await stage(d)
+  const composed = await composeWorkflowWithCursor(
+    'flow',
+    'fixture',
+    'default',
+    { key: 'DEV-3006', branch: 'DEV-3006-work', worktree: '/tmp/DEV-3006' },
+    { session: 'session-two' },
+    d,
+    {},
+    {},
+  )
+  const stray = (await taskFlowReadStore(d).stageByHandle('fixture', composed.cursor!.id))!
+  d.query('UPDATE workflow_cursor SET state=? WHERE record_id=?').run(state, stray.record_id)
+  const target = () =>
+    d
+      .query<{ state: string; open_stage_cursor_record_id: string }, [string]>(
+        'SELECT state,open_stage_cursor_record_id FROM task_flow WHERE record_id=?',
+      )
+      .get(holder.task_flow_record_id!)!
+  const adopt = () =>
+    taskFlowLocalStore(d).write('adopt', {
+      requestId: newRecordId(),
+      stage: { id: stray.record_id, expectedRevision: stray.revision },
+      taskId: 'task-DEV-2234',
+      updatedMachineId: stray.opened_machine_id!,
+      updatedAt: stray.updated_at,
+    })
+  return { d, holder, stray, target, adopt }
+}
+
+test('a closed stage joins a flow without touching its open stage', async () => {
+  for (const state of TASK_FLOW_CLOSED_STAGE_STATES) {
+    const fixture = await adoptFixture(state)
+    const before = fixture.target()
+
+    expect(fixture.adopt().flowRecordId).toBe(fixture.holder.task_flow_record_id!)
+
+    expect(fixture.target()).toEqual(before)
+    expect(before.open_stage_cursor_record_id).toBe(fixture.holder.record_id)
+    expect(
+      fixture.d
+        .query('SELECT task_flow_record_id FROM workflow_cursor WHERE record_id=?')
+        .get(fixture.stray.record_id),
+    ).toEqual({ task_flow_record_id: fixture.holder.task_flow_record_id })
+  }
+})
+
+test('an open stage cannot take a held open slot', async () => {
+  for (const state of TASK_FLOW_OPEN_STAGE_STATES) {
+    const fixture = await adoptFixture(state)
+
+    expect(fixture.adopt).toThrow(TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL)
+
+    expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.holder.record_id)
+  }
+})
+
+test('an open stage takes a slot left on a closed holder', async () => {
+  for (const closed of TASK_FLOW_CLOSED_STAGE_STATES)
+    for (const state of TASK_FLOW_OPEN_STAGE_STATES) {
+      const fixture = await adoptFixture(state)
+      fixture.d
+        .query('UPDATE workflow_cursor SET state=? WHERE record_id=?')
+        .run(closed, fixture.holder.record_id)
+
+      fixture.adopt()
+
+      expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.stray.record_id)
+    }
 })

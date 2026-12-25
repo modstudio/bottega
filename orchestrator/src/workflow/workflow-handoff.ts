@@ -12,6 +12,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import {
   openWorkflowQuestionForCursor,
   taskFlowLocalStore,
@@ -30,7 +31,12 @@ import {
   graduatingExploreCursor,
   type ListWorkflowNotesPort,
 } from './workflow-cursor-compose.ts'
-import { shellWord, workflowCursorReference } from './workflow-cursor-format.ts'
+import {
+  shellWord,
+  unresolvedHubTaskKeyRefusal,
+  workflowCursorReference,
+} from './workflow-cursor-format.ts'
+import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
@@ -303,6 +309,28 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   }
 }
 
+/** Keying a keyless cursor makes it an open stage, so an unusable target refuses before any write. */
+async function refuseUnadoptableTarget(
+  input: HandoffInput,
+  target: Awaited<ReturnType<typeof validateHandoffTarget>>,
+  d: Database,
+): Promise<void> {
+  if (hubTrackerKeyNamesNoTask(input.row.project, input.context.taskRecordId, d))
+    throw new Error(unresolvedHubTaskKeyRefusal(target.targetKey))
+  if (!input.context.taskRecordId) return
+  await refuseTaskFlowStageConflict(
+    {
+      taskRecordId: input.context.taskRecordId,
+      taskKey: target.targetKey,
+      cursor: input.row.id,
+      workflow: target.composition.workflow.slug,
+      mode: target.composition.mode!.slug,
+    },
+    d,
+    input.context.taskFlowClient,
+  )
+}
+
 export async function handoffWorkflow(input: HandoffInput) {
   const d = input.database ?? db()
   await validateHandoffSourceForWrite(input, d)
@@ -310,6 +338,7 @@ export async function handoffWorkflow(input: HandoffInput) {
 
   const validated = await validateHandoffTarget(input, d)
   const key = validated.targetKey
+  await refuseUnadoptableTarget(input, validated, d)
   let claim: HandoffClaim | undefined
   let adoptedCursor = false
   try {

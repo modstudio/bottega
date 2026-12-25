@@ -82,6 +82,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-reference.ts',
   ]),
   module('orchestrator/src/workflow/workflow-handoff.ts', [
+    './workflow-cursor-project.ts',
     './workflow-step-plan.ts',
     'bun:sqlite',
     '../../../shared/record-id.ts',
@@ -91,6 +92,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-write-client.ts',
     '../record/record-task-flow-write-contract.ts',
     './autonomy.ts',
+    './task-flow.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
     './workflow-compose-branch.ts',
@@ -293,8 +295,12 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../cli/args.ts',
     '../record/record-space.ts',
   ]),
-  module('orchestrator/src/workflow/task-flow-decision.ts', []),
+  module('orchestrator/src/workflow/task-flow-decision.ts', [
+    '../record/record-task-flow-write-decision.ts',
+    '../record/record-task-flow-contract.ts',
+  ]),
   module('orchestrator/src/workflow/task-flow.ts', [
+    '../record/record-task-flow-contract.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',

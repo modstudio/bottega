@@ -1,6 +1,9 @@
 // concern: task flow decisions
 /** Pure policy for projecting task state and selecting its single open workflow stage. */
 
+import { isOpenStageState } from '../record/record-task-flow-contract.ts'
+import { type OpenSlotHolder, openSlotAdmits } from '../record/record-task-flow-write-decision.ts'
+
 export type TaskFlowState = 'open' | 'done' | 'dropped'
 
 export type AppliedMirrorMutationDecision = 'apply' | 'keep' | 'refresh' | 'refuse'
@@ -39,6 +42,20 @@ export function decideTaskStageSelection(
     ? requested.cursor === openStage.cursor
     : requested.workflow === openStage.workflow && requested.mode === openStage.mode
   return same ? { action: 'reuse', stage: openStage } : { action: 'refuse', stage: openStage }
+}
+
+/** Stages that may join a task flow: every closed one, and an open one only for a free slot. */
+export function decideLinkableStages<T extends { record_id: string; state: string }>(
+  stages: readonly T[],
+  current: OpenSlotHolder | null,
+): T[] {
+  let holder = current
+  return stages.filter((stage) => {
+    if (!isOpenStageState(stage.state)) return true
+    if (!openSlotAdmits(holder, stage.record_id)) return false
+    holder = { recordId: stage.record_id, state: stage.state }
+    return true
+  })
 }
 
 export type TakeoverDecision =

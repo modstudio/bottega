@@ -1,6 +1,7 @@
 // concern: task flow persistence types
 /** Shared row and insert shapes for task-flow persistence. */
 
+import type { TaskFlowStageState } from '../record/record-task-flow-contract.ts'
 import type {
   TaskFlowIntentInput as RecordTaskFlowIntentInput,
   TaskFlowIntent,
@@ -344,4 +345,11 @@ export function workflowStageInsert(input: {
     lastAdvancedMachineId: input.openedMachineId,
     updatedAt: input.createdAt,
   }
+}
+
+export type TaskFlowTaskLinkStageRow = {
+  record_id: string
+  revision: number
+  updated_at: string
+  state: TaskFlowStageState
 }

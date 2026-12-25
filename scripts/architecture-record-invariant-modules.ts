@@ -39,7 +39,9 @@ export const recordInvariantModules = [
     './record-task-flow-write-contract.ts',
     './record-write-authority.ts',
   ]),
-  module('orchestrator/src/record/record-task-flow-write-decision.ts', []),
+  module('orchestrator/src/record/record-task-flow-write-decision.ts', [
+    './record-task-flow-contract.ts',
+  ]),
   module('orchestrator/src/record/record-sequence.ts', ['bun', '../../../shared/record-id.ts']),
   module('orchestrator/src/record/record-task-flow-write.ts', [
     '../../../shared/hosted-secret-mask.ts',
@@ -52,6 +54,7 @@ export const recordInvariantModules = [
     './record-config-error.ts',
     './record-pool.ts',
     './record-sequence.ts',
+    './record-task-flow-contract.ts',
     './record-task-flow-write-contract.ts',
     './record-task-flow-write-decision.ts',
   ]),

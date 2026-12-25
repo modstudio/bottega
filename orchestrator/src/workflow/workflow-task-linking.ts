@@ -15,7 +15,9 @@ import type {
 } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { linkWorkflowQuestionsTaskReference } from '../run/question-mutation.ts'
+import { decideLinkableStages } from './task-flow-decision.ts'
 import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import type { TaskFlowTaskLinkStageRow } from './task-flow-store-types.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
   findWorkflowCursor,
@@ -26,15 +28,37 @@ import {
 } from './workflow-cursor-selection.ts'
 import { decideCursorStart } from './workflow-cursor-transition.ts'
 
+/**
+ * Splits a key's unlinked stages by whether linking may adopt them. Attribution never fails the
+ * command that ran it: a would-be second open stage stays unlinked.
+ */
+export async function taskLinkStages(
+  database: Database,
+  input: { project: string; workflowKey: string; taskRecordId: string },
+  client?: RecordTaskFlowClient,
+): Promise<{ linkable: TaskFlowTaskLinkStageRow[]; unlinkableIds: Set<string> }> {
+  const reads = taskFlowReadStore(database, client)
+  const unlinked = await reads.stagesNeedingTaskLink(input.project, input.workflowKey)
+  const open = unlinked.length ? await reads.openStageForTask(input.taskRecordId) : null
+  const linkable = decideLinkableStages(
+    unlinked,
+    open ? { recordId: open.record_id, state: open.state } : null,
+  )
+  const linkableIds = new Set(linkable.map((row) => row.record_id))
+  return {
+    linkable,
+    unlinkableIds: new Set(
+      unlinked.map((row) => row.record_id).filter((id) => !linkableIds.has(id)),
+    ),
+  }
+}
+
 export async function linkWorkflowTaskLabel(
   database: Database,
   input: { project: string; workflowKey: string; taskRecordId: string },
   client?: RecordTaskFlowClient,
 ): Promise<{ workflow_cursor: number; question: number }> {
-  const rows = await taskFlowReadStore(database, client).stagesNeedingTaskLink(
-    input.project,
-    input.workflowKey,
-  )
+  const { linkable: rows } = await taskLinkStages(database, input, client)
   const hosted = [] as Array<{
     row: (typeof rows)[number]
     payload: TaskFlowIntentInput<'adopt'>

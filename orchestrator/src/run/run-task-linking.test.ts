@@ -15,7 +15,12 @@ import type { Project } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { type HubTaskReference, taskKeyMap } from '../workflow/workflow-task-reference.ts'
-import { deriveRunLinks, linkRunTasks, type RunLinkFacts } from './run-task-linking.ts'
+import {
+  deriveRunLinks,
+  formatRunTaskLinkReport,
+  linkRunTasks,
+  type RunLinkFacts,
+} from './run-task-linking.ts'
 
 const project = (name: string, path: string, recordId = `${name}-id`, keyPrefixes: string[] = []) =>
   ({
@@ -278,7 +283,11 @@ describe('hosted run task linking', () => {
       },
     )
 
-    expect(report.local_task_links.question).toEqual({ linked: 1, unmatched_keys: {} })
+    expect(report.local_task_links.question).toEqual({
+      linked: 1,
+      unlinkable: 0,
+      unmatched_keys: {},
+    })
     expect(
       (await memory.readQuestions!({ read: 'by-id', ids: [questionId] })).items,
     ).toContainEqual(
@@ -521,7 +530,11 @@ describe('run task linking service', () => {
     ).toBeNull()
     expect(report.task_links_by_source).toMatchObject({ launch_key: 2, review_ref: 2, branch: 2 })
     expect(report.keys_naming_task_in_other_project['SAME-1']).toBe(2)
-    expect(report.local_task_links.port_ref).toEqual({ linked: 2, unmatched_keys: {} })
+    expect(report.local_task_links.port_ref).toEqual({
+      linked: 2,
+      unlinkable: 0,
+      unmatched_keys: {},
+    })
   })
 
   test('enqueues a newly linked terminal run but not a running or already-linked run', async () => {
@@ -740,10 +753,10 @@ describe('run task linking service', () => {
 
     const first = await linkRunTasks({ dryRun: false }, { hubReader })
     expect(first.local_task_links).toEqual({
-      workflow_cursor: { linked: 1, unmatched_keys: {} },
-      question: { linked: 1, unmatched_keys: {} },
-      port_ref: { linked: 0, unmatched_keys: { 'MISSING-1': 1 } },
-      presence: { linked: 1, unmatched_keys: {} },
+      workflow_cursor: { linked: 1, unlinkable: 0, unmatched_keys: {} },
+      question: { linked: 1, unlinkable: 0, unmatched_keys: {} },
+      port_ref: { linked: 0, unlinkable: 0, unmatched_keys: { 'MISSING-1': 1 } },
+      presence: { linked: 1, unlinkable: 0, unmatched_keys: {} },
     })
     expect(
       db()
@@ -763,6 +776,32 @@ describe('run task linking service', () => {
       question_outbox: 0,
       presence_task: 'related-task-id',
     })
+
+    // A second open stage of the same task stays unlinked, and is reported as such.
+    db().exec('PRAGMA foreign_keys=OFF')
+    db()
+      .query(
+        `INSERT INTO workflow_cursor
+         (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,instance_id,
+          workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,closed,total_steps,created_at,updated_at)
+         SELECT 'cursor-second',992,project,project_record_id,workflow_slug,mode_slug,workflow_key,'second',
+          workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,closed,total_steps,created_at,updated_at
+         FROM workflow_cursor WHERE record_id='cursor-related'`,
+      )
+      .run()
+    db().exec('PRAGMA foreign_keys=ON')
+    for (const dryRun of [true, false]) {
+      const skipped = await linkRunTasks({ dryRun }, { hubReader })
+      expect(skipped.local_task_links.workflow_cursor).toEqual({
+        linked: 0,
+        unlinkable: 1,
+        unmatched_keys: {},
+      })
+      expect(formatRunTaskLinkReport(skipped)).toContain(
+        'workflow_cursor task links: 0, unlinkable 1',
+      )
+    }
+    db().query("DELETE FROM workflow_cursor WHERE record_id='cursor-second'").run()
 
     const second = await linkRunTasks({ dryRun: false }, { hubReader })
     expect(second.local_task_links.workflow_cursor.linked).toBe(0)
@@ -791,7 +830,11 @@ describe('run task linking service', () => {
       },
     )
 
-    expect(report.local_task_links.port_ref).toEqual({ linked: 2, unmatched_keys: {} })
+    expect(report.local_task_links.port_ref).toEqual({
+      linked: 2,
+      unlinkable: 0,
+      unmatched_keys: {},
+    })
     expect(
       db()
         .query('SELECT task_record_id FROM port_ref WHERE task_key=? ORDER BY record_id')

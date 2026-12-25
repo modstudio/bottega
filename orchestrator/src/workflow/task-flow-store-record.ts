@@ -589,6 +589,7 @@ class RecordTaskFlowReadStore {
         record_id: stage.id,
         revision: stage.revision,
         updated_at: stage.updatedAt,
+        state: stage.state,
       }))
       .sort((a, b) => a.record_id.localeCompare(b.record_id))
   }

@@ -12,7 +12,7 @@ import {
   type TaskFlowPendingTaskLinkRow as LocalTaskLinkRow,
   taskFlowReadStore,
 } from '../workflow/task-flow-store.ts'
-import { linkWorkflowTaskLabel } from '../workflow/workflow-task-linking.ts'
+import { linkWorkflowTaskLabel, taskLinkStages } from '../workflow/workflow-task-linking.ts'
 import {
   type HubTaskKeyMap,
   type HubTaskReference,
@@ -72,7 +72,11 @@ export type RunTaskLinkReport = {
 }
 
 type LocalTaskLinkTable = 'workflow_cursor' | 'question' | 'port_ref' | 'presence'
-type LocalTaskLinkResult = { linked: number; unmatched_keys: Record<string, number> }
+type LocalTaskLinkResult = {
+  linked: number
+  unlinkable: number
+  unmatched_keys: Record<string, number>
+}
 type PendingLocalTaskLink = {
   table: LocalTaskLinkTable
   id: string
@@ -433,7 +437,10 @@ function emptyReport(dryRun: boolean): RunTaskLinkReport {
     keys_naming_task_in_other_project: {},
     without_task_or_project_by_job: {},
     local_task_links: Object.fromEntries(
-      localTaskLinkTables().map((table) => [table, { linked: 0, unmatched_keys: {} }]),
+      localTaskLinkTables().map((table) => [
+        table,
+        { linked: 0, unlinkable: 0, unmatched_keys: {} },
+      ]),
     ) as Record<LocalTaskLinkTable, LocalTaskLinkResult>,
   }
 }
@@ -565,6 +572,7 @@ async function deriveLocalTaskLinks(
   taskFlowClient?: RecordTaskFlowClient,
 ): Promise<PendingLocalTaskLink[]> {
   const pending: PendingLocalTaskLink[] = []
+  const skippedStages = skippedStageReader(database, taskFlowClient)
   for (const table of localTaskLinkTables()) {
     for (const row of await localTaskLinkRows(database, table, taskFlowClient)) {
       const task = taskReferenceForProjectKey(tasks.byProjectKey, row.project, row.task_key)
@@ -572,17 +580,36 @@ async function deriveLocalTaskLinks(
         increment(report.local_task_links[table].unmatched_keys, row.task_key)
         continue
       }
-      report.local_task_links[table].linked++
-      pending.push({
+      const update = {
         table,
         id: row.id,
         taskId: task.record_id,
         project: row.project,
         taskKey: row.task_key,
-      })
+      }
+      const skipped = table === 'workflow_cursor' && (await skippedStages(update)).has(row.id)
+      report.local_task_links[table][skipped ? 'unlinkable' : 'linked']++
+      pending.push(update)
     }
   }
   return pending
+}
+
+/** Asks linking itself which stages it will skip, once for each project and key. */
+function skippedStageReader(database: Database, taskFlowClient?: RecordTaskFlowClient) {
+  const read = new Map<string, Set<string>>()
+  return async (update: PendingLocalTaskLink): Promise<Set<string>> => {
+    const scope = projectTaskRecordKey(update.project, update.taskKey)
+    const known = read.get(scope)
+    if (known) return known
+    const { unlinkableIds } = await taskLinkStages(
+      database,
+      { project: update.project, workflowKey: update.taskKey, taskRecordId: update.taskId },
+      taskFlowClient,
+    )
+    read.set(scope, unlinkableIds)
+    return unlinkableIds
+  }
 }
 
 async function localTaskLinkRows(
@@ -628,7 +655,7 @@ export function formatRunTaskLinkReport(report: RunTaskLinkReport): string[] {
       .map(([name, count]) => `${name} ${count}`)
       .join(', ') || 'none'
   const local = Object.entries(report.local_task_links).flatMap(([table, result]) => [
-    `${table} task links: ${result.linked}`,
+    `${table} task links: ${result.linked}, unlinkable ${result.unlinkable}`,
     `${table} keys naming no task: ${format(result.unmatched_keys)}`,
   ])
   return [
@@ -664,7 +691,7 @@ export async function sweepRunTaskLinks(
       const unmatched = Object.entries(result.unmatched_keys)
         .map(([key, count]) => `${key} ${count}`)
         .join(', ')
-      return `${table} linked ${result.linked}, unmatched ${unmatched || 'none'}`
+      return `${table} linked ${result.linked}, unlinkable ${result.unlinkable}, unmatched ${unmatched || 'none'}`
     })
     return {
       kind: 'log',
