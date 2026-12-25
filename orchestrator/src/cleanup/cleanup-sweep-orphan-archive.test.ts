@@ -132,12 +132,7 @@ test('a finished reader clone on a detached head is reclaimable without a branch
   git(['clone', '--shared', projectPath, path], dir)
   git(['checkout', '--detach'], path)
   try {
-    const decision = orphanCandidateDecision(path, projectByName(name)!, 'orphan', false, {
-      log: () => {},
-      error: () => {},
-      setExitCode: () => {},
-      keptBranchLine: String,
-    })
+    const decision = orphanCandidateDecision(path, projectByName(name)!, false)
     expect(decision).toMatchObject({ action: 'reclaim', runId, safe: { branch: '' } })
     expect(filesystemOrphanWorktree(path, projectPath, '', true)).toMatchObject({
       branch: '',

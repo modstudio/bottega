@@ -641,7 +641,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       dryExpected: { action: 'dry-would-reclaim' },
     },
     {
-      name: 'a marked tree with unknown run ownership keeps its existing live ruling',
+      name: 'a marked tree with unknown run ownership expires',
       facts: {
         ...base,
         marker: 'present',
@@ -652,9 +652,28 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       },
       expected: {
         action: 'keep',
+        keepLine: `kept: run ${base.nameRunId} cannot be attributed to this project; kept until 2027-01-01T00:00:00.000Z`,
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      },
+    },
+    {
+      name: 'a marked tree with unknown run ownership is kept while its run is alive',
+      facts: {
+        ...base,
+        marker: 'present',
+        markerRunId: base.nameRunId,
+        nameRunId: null,
+        ownership: 'unknown',
+        orchOwned: true,
+        alive: true,
+        expired: true,
+      },
+      expected: {
+        action: 'keep',
         keepLine: 'live — kept',
         keepReason: 'live — kept',
-        owner: `failed observation: ownership of run ${base.nameRunId} is unknown`,
+        owner: base.nameRunId!,
       },
     },
     {
@@ -692,15 +711,29 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       },
     },
     {
-      name: 'an unmarked tree whose run project is unknown is kept with a manual remedy',
+      name: 'an unmarked tree whose run project is unknown expires',
       facts: { ...base, ownership: 'unknown' },
       expected: {
         action: 'keep',
-        keepLine:
-          `kept: unmarked reader clone names run ${base.nameRunId}, which cannot be ` +
-          'attributed to this project; inspect the tree and remove it by hand, or escalate',
-        keepReason: 'run project cannot be attributed',
-        owner: `failed observation: project ownership of run ${base.nameRunId} is unknown`,
+        keepLine: `kept: unmarked tree names run ${base.nameRunId}, which cannot be attributed to this project; kept until 2027-01-01T00:00:00.000Z`,
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      },
+    },
+    {
+      name: 'an expired unmarked tree whose run project is unknown is archived',
+      facts: { ...base, ownership: 'unknown', expired: true },
+      expected: { action: 'archive' },
+      dryExpected: { action: 'dry-would-archive' },
+    },
+    {
+      name: 'an expired unmarked tree whose run project is unknown is kept while the run is alive',
+      facts: { ...base, ownership: 'unknown', expired: true, alive: true },
+      expected: {
+        action: 'keep',
+        keepLine: `live — kept; wait for run ${base.nameRunId} to become terminal, then run bottega machine sweep`,
+        keepReason: 'live — kept',
+        owner: base.nameRunId!,
       },
     },
     {

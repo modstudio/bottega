@@ -22,13 +22,6 @@ import {
 } from './cleanup-sweep-orphan-candidate.ts'
 import { archiveDirectoryByPath } from './stray-worktree-inventory.ts'
 
-const presentation = {
-  log: () => {},
-  error: () => {},
-  setExitCode: () => {},
-  keptBranchLine: String,
-}
-
 function readerCloneFixture(label: string, status = 'ok') {
   const projectRecordId = newRecordId()
   const name = `${label}-${projectRecordId}`
@@ -119,7 +112,7 @@ test.each([
   const project = projectByName(name)!
 
   try {
-    const decision = orphanCandidateDecision(path, project, `orphan ${path}`, false, presentation)
+    const decision = orphanCandidateDecision(path, project, false)
     expect(decision).toMatchObject({ action: 'keep' })
     if (decision.action !== 'keep') return
     expect(decision.line).not.toContain('registered worktree')
@@ -153,16 +146,10 @@ test('an unregistered marked folder is delegated to the expiring stray sweep', (
   const path = join(projectPath, '.claude', 'worktrees', `orch-${runId}`)
   mkdirSync(path, { recursive: true })
   writeFileSync(join(path, ORCH_RUN_MARKER), `${runId}\n${projectPath}\n`)
-  const errors: string[] = []
   const project = projectByName(name)
   expect(project).not.toBeNull()
 
-  const decision = orphanCandidateDecision(path, project!, `orphan  ${path}`, false, {
-    log: () => {},
-    error: (...values) => errors.push(values.join(' ')),
-    setExitCode: () => {},
-    keptBranchLine: String,
-  })
+  const decision = orphanCandidateDecision(path, project!, false)
   rmSync(projectPath, { recursive: true, force: true })
 
   expect(decision).toMatchObject({
@@ -171,16 +158,16 @@ test('an unregistered marked folder is delegated to the expiring stray sweep', (
     failed: false,
     held: false,
   })
-  expect(errors).toEqual([])
 })
 
 test('a finished clean shared reader clone is reclaimable', () => {
   const fixture = readerCloneFixture('orphan-clean-reader')
   const path = cloneReader(fixture.projectPath, `orch-${fixture.runId}`)
   try {
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({ action: 'reclaim', runId: fixture.runId })
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
+      action: 'reclaim',
+      runId: fixture.runId,
+    })
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }
@@ -204,13 +191,7 @@ test('a shared reader clone with its own commit is kept as unique work', () => {
     path,
   )
   try {
-    const decision = orphanCandidateDecision(
-      path,
-      fixture.project,
-      `orphan ${path}`,
-      false,
-      presentation,
-    )
+    const decision = orphanCandidateDecision(path, fixture.project, false)
     expect(decision).toMatchObject({
       action: 'keep',
       line: expect.stringContaining('1 commit exist only in this clone'),
@@ -226,16 +207,15 @@ test('a recent standalone clone that is not a reader clone is kept until its exp
   const path = cloneReader(fixture.projectPath, 'standalone')
   writeFileSync(join(path, 'uncommitted.txt'), 'preserved\n')
   try {
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
       action: 'keep',
       retention: { expiresAt: expect.any(String) },
     })
     backdateTree(path, 8 * 24 * 60 * 60 * 1000)
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toEqual({ action: 'archive', kind: 'live-pointer', failed: false })
+    expect(orphanCandidateDecision(path, fixture.project, false)).toEqual({
+      action: 'archive',
+      kind: 'live-pointer',
+    })
     const archived = archiveDirectoryByPath({
       project: fixture.project.name,
       projectPath: fixture.projectPath,
@@ -269,9 +249,7 @@ test('a worktree owned by another repository is named and never archived', () =>
   backdateTree(path, 30 * 24 * 60 * 60 * 1000)
   const listedBefore = git(['worktree', 'list', '--porcelain'], foreign)
   try {
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
       action: 'keep',
       retention: { owner: `repository ${realpathSync(foreign)}` },
     })
@@ -297,9 +275,7 @@ test('a marked plain-named reader clone is kept while its run is live', () => {
   const path = cloneReader(fixture.projectPath, 'AB-1')
   writeFileSync(join(path, ORCH_RUN_MARKER), `${fixture.runId}\n${fixture.projectPath}\n`)
   try {
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
       action: 'keep',
       line: 'live — kept',
       retention: { owner: fixture.runId },
@@ -318,14 +294,16 @@ test('a registered run-named worktree expires, archives whole, and stays registe
   writeFileSync(join(path, 'uncommitted.txt'), 'preserved\n')
   try {
     backdateTree(path, 6 * 24 * 60 * 60 * 1000)
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({ action: 'keep', retention: { expiresAt: expect.any(String) } })
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
+      action: 'keep',
+      retention: { expiresAt: expect.any(String) },
+    })
 
     backdateTree(path, 8 * 24 * 60 * 60 * 1000)
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toEqual({ action: 'archive', kind: 'registered', failed: false })
+    expect(orphanCandidateDecision(path, fixture.project, false)).toEqual({
+      action: 'archive',
+      kind: 'registered',
+    })
     const archived = archiveDirectoryByPath({
       project: `${fixture.project.name}-registered-name`,
       projectPath: fixture.projectPath,
@@ -352,9 +330,7 @@ test('an ordinary unmarked registered worktree remains project-owned at any age'
   git(['worktree', 'add', '-b', `ordinary-${newRecordId()}`, path], fixture.projectPath)
   backdateTree(path, 30 * 24 * 60 * 60 * 1000)
   try {
-    expect(
-      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
-    ).toMatchObject({
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
       action: 'keep',
       retention: { owner: `project ${fixture.project.name}` },
     })
@@ -382,6 +358,51 @@ test('a locked registered worktree is kept when git refuses the archive move', (
     })
     expect(archived).toMatchObject({ ok: false, reason: 'write-failed' })
     expect(existsSync(path)).toBe(true)
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a tree whose run belongs to another project expires unless a later turn is alive', () => {
+  const fixture = readerCloneFixture('orphan-other-project')
+  const otherProjectRecordId = newRecordId()
+  const otherName = `orphan-other-owner-${otherProjectRecordId}`
+  upsertProject({
+    recordId: otherProjectRecordId,
+    name: otherName,
+    path: join(dir, otherName),
+    settings: {},
+  })
+  const runId = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    projectRecordId: otherProjectRecordId,
+  })
+  const path = cloneReader(fixture.projectPath, `orch-${runId}`)
+  try {
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
+      action: 'keep',
+      failed: false,
+      retention: { expiresAt: expect.any(String) },
+    })
+    backdateTree(path, 8 * 24 * 60 * 60 * 1000)
+    expect(orphanCandidateDecision(path, fixture.project, false)).toEqual({
+      action: 'archive',
+      kind: 'live-pointer',
+    })
+    addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'asking',
+      parent: runId,
+      turn: 2,
+      projectRecordId: otherProjectRecordId,
+    })
+    expect(orphanCandidateDecision(path, fixture.project, false)).toMatchObject({
+      action: 'keep',
+      retention: { owner: runId },
+    })
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }

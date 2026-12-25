@@ -29,7 +29,6 @@ import {
   worktreeDirty,
   worktreeNameRunId,
 } from '../worktree/worktree-attribution.ts'
-import type { CleanupPresentation } from './cleanup.ts'
 import {
   decideConversationProjectOwnership,
   decideFilesystemOrphanCandidate,
@@ -40,7 +39,7 @@ type NamedRun = { record_id: string; status: string; alive: boolean }
 export type NamedRunLookup =
   | { outcome: 'absent' }
   | { outcome: 'owned'; run: NamedRun }
-  | { outcome: 'unknown'; runId: string; reason: string }
+  | { outcome: 'unknown'; runId: string; reason: string; alive: boolean }
 
 function namedRun(
   path: string,
@@ -82,9 +81,6 @@ function namedRun(
     })),
     expectedProjectRecordId: project.recordId,
   })
-  if (ownership.outcome === 'unknown') {
-    return { outcome: 'unknown', runId: member.record_id, reason: ownership.reason }
-  }
   const latest = db()
     .query(
       `SELECT record_id,status,pid,executor,session_id,started_at,job,harness_wall_bound_ms,
@@ -103,24 +99,20 @@ function namedRun(
     session_last_seen: string | null
     harness_wall_bound_ms: number | null
   }
-  return {
-    outcome: 'owned',
-    run: {
-      record_id: member.record_id,
-      status: latest.status,
-      alive: runAlive({
-        status: latest.status,
-        lease: runLeaseState(latest.record_id),
-        pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
-        ...recordedRunLivenessFacts(
-          latest,
-          Date.now(),
-          SESSION_LIVE_MS,
-          recordedOwnerProcess(db(), latest.session_id),
-        ),
-      }),
-    },
-  }
+  const alive = runAlive({
+    status: latest.status,
+    lease: runLeaseState(latest.record_id),
+    pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
+    ...recordedRunLivenessFacts(
+      latest,
+      Date.now(),
+      SESSION_LIVE_MS,
+      recordedOwnerProcess(db(), latest.session_id),
+    ),
+  })
+  if (ownership.outcome === 'unknown')
+    return { outcome: 'unknown', runId: member.record_id, reason: ownership.reason, alive }
+  return { outcome: 'owned', run: { record_id: member.record_id, status: latest.status, alive } }
 }
 
 export function observeNamedRunForSweep(
@@ -141,18 +133,16 @@ export type OrphanCandidateDecision =
       held: boolean
       retention: SweepHoldEnd
     }
-  | { action: 'dry'; detail: string; failed: boolean }
-  | { action: 'dry-archive'; detail: string; failed: boolean }
+  | { action: 'dry'; detail: string }
+  | { action: 'dry-archive'; detail: string }
   | {
       action: 'archive'
       kind: 'registered' | 'live-pointer'
-      failed: boolean
     }
   | {
       action: 'reclaim'
       runId: string
       safe: ReturnType<typeof orphanSafety>
-      failed: boolean
     }
 
 type OrphanOwner = { record_id: string; status: string }
@@ -280,7 +270,6 @@ function presentFilesystemOrphanRuling(input: {
   ruling: ReturnType<typeof decideFilesystemOrphanCandidate>
   registration: UnregisteredWorktreeResult
   expiry: ReturnType<typeof unregisteredTreeExpiry>
-  namedUnknown: boolean
   namedAlive: boolean
   marker: WorktreeMarkerRead
   nameRunId: string | null
@@ -299,7 +288,7 @@ function presentFilesystemOrphanRuling(input: {
       action: 'keep',
       line: `kept: repository ${input.registration.repositoryPath} owns this worktree`,
       reason: input.registration.reason,
-      failed: input.namedUnknown,
+      failed: false,
       held: false,
       retention: { owner: `repository ${input.registration.repositoryPath}` },
     }
@@ -309,9 +298,9 @@ function presentFilesystemOrphanRuling(input: {
       action: 'keep',
       line: ruling.keepLine,
       reason: ruling.keepReason,
-      failed: input.namedUnknown,
+      failed: false,
       held: orphanCandidateHeld({
-        namedAlive: input.namedAlive || input.namedUnknown,
+        namedAlive: input.namedAlive,
         marker: input.marker,
         nameRunId: input.nameRunId,
         path: input.path,
@@ -322,35 +311,30 @@ function presentFilesystemOrphanRuling(input: {
         ruling.expiresAt !== undefined ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
     }
   }
-  if (ruling.action === 'dry-would-reclaim')
-    return { action: 'dry', detail: input.safe.detail, failed: input.namedUnknown }
+  if (ruling.action === 'dry-would-reclaim') return { action: 'dry', detail: input.safe.detail }
   if (ruling.action === 'dry-would-archive') {
     return {
       action: 'dry-archive',
       detail: `would archive on this pass; expired ${input.expiry.expiresAt}`,
-      failed: input.namedUnknown,
     }
   }
   if (ruling.action === 'archive') {
     if (input.registration.kind !== 'registered' && input.registration.kind !== 'live-pointer')
       throw new Error(`orphan archive ruling lacked an archivable registration for ${input.path}`)
-    return { action: 'archive', kind: input.registration.kind, failed: input.namedUnknown }
+    return { action: 'archive', kind: input.registration.kind }
   }
   if (!input.owner) throw new Error(`orphan reclaim ruling lacked owner for ${input.path}`)
   return {
     action: 'reclaim',
     runId: input.owner.record_id,
     safe: input.safe,
-    failed: input.namedUnknown,
   }
 }
 
 export function orphanCandidateDecision(
   path: string,
   project: Project,
-  label: string,
   dry: boolean,
-  presentation: CleanupPresentation,
 ): OrphanCandidateDecision {
   const marker = readWorktreeMarker(path)
   const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
@@ -377,9 +361,8 @@ export function orphanCandidateDecision(
     owner,
     safe.unmarkedBorrowedReader,
   )
-  const namedAlive = named.outcome === 'owned' && named.run.alive
-  const namedUnknown = named.outcome === 'unknown'
-  if (namedUnknown) presentation.error(`could not reclaim ${label}: ${named.reason}`)
+  const namedAlive =
+    named.outcome === 'owned' ? named.run.alive : named.outcome === 'unknown' && named.alive
   const ruling = decideFilesystemOrphanCandidate({
     projectName: project.name,
     marker: marker.state,
@@ -403,7 +386,6 @@ export function orphanCandidateDecision(
     ruling,
     registration,
     expiry,
-    namedUnknown,
     namedAlive,
     marker,
     nameRunId,

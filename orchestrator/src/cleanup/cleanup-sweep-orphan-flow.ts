@@ -84,13 +84,7 @@ export async function prepareFilesystemOrphanCandidate(input: {
       decision: Extract<OrphanCandidateDecision, { action: 'reclaim' }>
     }
 > {
-  const decision = orphanCandidateDecision(
-    input.path,
-    input.project,
-    input.label,
-    input.dry,
-    input.presentation,
-  )
+  const decision = orphanCandidateDecision(input.path, input.project, input.dry)
   if (decision.action === 'keep') {
     input.keep(`${input.label}  ${decision.line}`, decision.reason)
     if (decision.held) input.addHeld()
@@ -98,9 +92,9 @@ export async function prepareFilesystemOrphanCandidate(input: {
   }
   if (decision.action === 'dry') {
     input.presentation.log(`would reclaim ${input.label}; ${decision.detail}`)
-    return { action: 'continue', failed: decision.failed, released: true }
+    return { action: 'continue', failed: false, released: true }
   }
-  if (decision.action === 'reclaim') return { action: 'reclaim', failed: decision.failed, decision }
+  if (decision.action === 'reclaim') return { action: 'reclaim', failed: false, decision }
   const archive = await applyFilesystemOrphanArchiveDecision({
     decision,
     database: input.database,
@@ -116,7 +110,7 @@ export async function prepareFilesystemOrphanCandidate(input: {
   if (!archive.handled) throw new Error(`orphan archive action ${decision.action} was not handled`)
   return {
     action: 'continue',
-    failed: decision.failed || archive.failed,
+    failed: archive.failed,
     released: archive.released,
   }
 }

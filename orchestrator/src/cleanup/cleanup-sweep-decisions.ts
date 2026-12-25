@@ -344,14 +344,6 @@ function decideMarkedFilesystemOrphan(
       owner: `project ${facts.projectName}`,
     }
   }
-  if (facts.ownership === 'unknown') {
-    return {
-      action: 'keep',
-      keepLine: 'live — kept',
-      keepReason: 'live — kept',
-      owner: `failed observation: ownership of run ${facts.markerRunId} is unknown`,
-    }
-  }
   if (facts.alive) {
     return {
       action: 'keep',
@@ -359,6 +351,12 @@ function decideMarkedFilesystemOrphan(
       keepReason: 'live — kept',
       owner: facts.markerRunId!,
     }
+  }
+  if (facts.ownership === 'unknown') {
+    return expiringUnknownOwnership(
+      facts,
+      `kept: run ${facts.markerRunId} cannot be attributed to this project`,
+    )
   }
   if (!facts.removable) {
     return {
@@ -383,14 +381,6 @@ function decideUnmarkedFilesystemOrphan(
       `kept: unmarked tree names run ${facts.nameRunId}, which has no run record`,
     )
   }
-  if (facts.ownership === 'unknown') {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked reader clone names run ${facts.nameRunId}, which cannot be attributed to this project; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'run project cannot be attributed',
-      owner: `failed observation: project ownership of run ${facts.nameRunId} is unknown`,
-    }
-  }
   if (facts.run === 'live' || facts.alive) {
     return {
       action: 'keep',
@@ -398,6 +388,12 @@ function decideUnmarkedFilesystemOrphan(
       keepReason: 'live — kept',
       owner: facts.nameRunId,
     }
+  }
+  if (facts.ownership === 'unknown') {
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree names run ${facts.nameRunId}, which cannot be attributed to this project`,
+    )
   }
   if (!facts.readerClone) {
     return expiringUnknownOwnership(
