@@ -12,7 +12,7 @@ expectedStatus:
   - "{{tracker.states.done}}"
 jobs: [implement]
 dispatch: required
-dispatchWaivedBy: [no-ship]
+dispatchWaivedBy: [no-ship, change-built]
 autonomy: auto
 needs:
   - tracker
@@ -25,8 +25,8 @@ When the task has children, it is an epic. Dispatch nothing for the epic itself.
 
 The rest of this step applies only when the task has no children.
 
-When the leaf task will not be built because no change ships (the work is already done, or its record is evidence only), dispatch nothing. Move it to the tracker's done state with `{{tracker.actions.status}}`, read it back with `{{tracker.actions.get}}`, and close this step with `bottega workflow next --cursor <cursor> --task {{key}} --outcome no-ship`; the evidence is the task read back in the done state, and the close is refused while it reads back in any other state without an implementation run. Skip the rest of this step on this path.
+When the leaf task will not be built because no change ships (the work is already done, or its record is evidence only), dispatch nothing. Move it to the tracker's done state with `{{tracker.actions.status}}`, read it back with `{{tracker.actions.get}}`, and close this step with `bottega workflow next --cursor <cursor> --task {{key}} --outcome no-ship`; the evidence is the task read back in the done state, and the close is refused while it reads back in any other state with no change committed on the task branch. Skip the rest of this step on this path.
 
-After the tracker read-back proves the task reached the active state, dispatch the implementation with `bottega workflow dispatch implement --cursor <cursor> "Implement <key> as the task and its <key> Plan document record it."`; the implementation run builds the change and provisions its own worktree. Keep this step open while that run builds. Collect its result, read and judge the delivered change, and record its score.
+After the tracker read-back proves the task reached the active state, dispatch the implementation with `bottega workflow dispatch implement --cursor <cursor> "Implement <key> as the task and its <key> Plan document record it."`; the implementation run builds the change and provisions its own worktree. Keep this step open while that run builds. Collect its result, read and judge the delivered change, and record its score. You may instead build the change directly on the task branch.
 
-This step is done only when the implementation run is terminal and its result has been judged and scored. Choose ship-task's mode by its entry question: use `full` when the change goes on past the merge through the project's release rungs, or `merge` when it stops at the merge. Run `bottega tree open <implementation run>` first, then hand the still-claimed task to shipping with `bottega workflow handoff ship-task --mode <full|merge> --cursor <cursor> --task {{key}} --arg key={{key}} --arg branch=<the implementation run's branch> --arg worktree=<path tree open prints> --reason "build done"`; do not close it with `bottega workflow next`.
+This step is done when the change is committed on the task branch, built by a run or directly. A run you did dispatch must still finish and be scored. Choose ship-task's mode by its entry question: use `full` when the change goes on past the merge through the project's release rungs, or `merge` when it stops at the merge. For a run, run `bottega tree open <implementation run>` first; then hand the still-claimed task to shipping with `bottega workflow handoff ship-task --mode <full|merge> --cursor <cursor> --task {{key}} --arg key={{key}} --arg branch=<the change's branch> --arg worktree=<its worktree path, which tree open prints for a run> --reason "build done"`; do not close it with `bottega workflow next`.

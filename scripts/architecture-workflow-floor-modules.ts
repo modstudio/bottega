@@ -285,6 +285,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../project/projects.ts',
     '../review/review-continuation-findings.ts',
     '../review/review-group.ts',
+    '../../../shared/brand.ts',
+    './workflow-compose-branch.ts',
     './workflow-floor-evidence-checkout.ts',
     './workflow-review-owed-checkout.ts',
     './workflow-run-obligation.ts',
@@ -482,6 +484,14 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../database/db.ts',
     './workflow-floor-evidence.ts',
     './workflow-step-question-evidence.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-change-built.fixture.ts', [
+    'node:fs',
+    'node:os',
+    'node:path',
+    '../../test/fixtures/spawn.ts',
+    '../database/test-database.fixture.ts',
+    './workflow-store.fixture.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.fixture.ts', [
     'bun:sqlite',

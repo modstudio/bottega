@@ -2,8 +2,10 @@
 /** Gathers declarative dispatch-waiver facts from their canonical review decisions. */
 
 import type { Database } from 'bun:sqlite'
+import { missingProjectLandingBranchProblem } from '../project/projects.ts'
 import { lineageHasUnresolvedFindings } from '../review/review-continuation-findings.ts'
 import { measureChangeGroup } from '../review/review-group.ts'
+import { readCommitsPastLanding } from './workflow-compose-branch.ts'
 import {
   resolveBranchUnderReview,
   reviewOwedArgumentRemedy,
@@ -40,4 +42,33 @@ export function gatherNoAcceptedFindingsFact(
     action: 'allow',
     facts: lineageHasUnresolvedFindings(database, measured.group) ? [] : ['no-accepted-findings'],
   }
+}
+
+/** `condition` says why the fact does not hold; absent when no branch was named at all. */
+export type ChangeBuiltEvidence = { facts: DispatchWaiverFact[]; condition?: string }
+
+export function gatherChangeBuiltFact(
+  projectName: string,
+  args: Record<string, string>,
+  database: Database,
+  runBranch: string | null,
+): ChangeBuiltEvidence {
+  if (!(args.branch?.trim() || args.worktree?.trim() || runBranch)) return { facts: [] }
+  const unmet = (condition: string): ChangeBuiltEvidence => ({ facts: [], condition })
+  const resolved = resolveBranchUnderReview(projectName, args, database, runBranch)
+  if (resolved.action === 'refuse')
+    return unmet(`change-built cannot be established: ${resolved.condition}`)
+  const landingBranch = resolved.project.settings.trunk?.trim()
+  if (!landingBranch)
+    return unmet(
+      `change-built cannot be established: ${missingProjectLandingBranchProblem(resolved.project) ?? `${projectName} has no landing branch`}`,
+    )
+  const commits = readCommitsPastLanding(resolved.cwd, resolved.tip, landingBranch)
+  if (commits === null)
+    return unmet(
+      `change-built cannot be established: could not count the commits of branch ` +
+        `${resolved.branch} past ${landingBranch}`,
+    )
+  if (commits === 0) return unmet(`branch ${resolved.branch} holds no commit past ${landingBranch}`)
+  return { facts: ['change-built'] }
 }
