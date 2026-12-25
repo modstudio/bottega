@@ -50,7 +50,8 @@ const stored = () =>
     .get()
 
 /** The hub's own MCP client against a tracker that answers every call with one tool error. */
-async function hubClientAnswering(payload: Record<string, unknown>) {
+/** A tracker refusing with a structured payload, or with a plain sentence as the workspace apps do. */
+async function hubClientAnswering(payload: Record<string, unknown> | string) {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -66,8 +67,13 @@ async function hubClientAnswering(payload: Record<string, unknown>) {
           }
         : {
             isError: true,
-            structuredContent: payload,
-            content: [{ type: 'text', text: JSON.stringify(payload) }],
+            structuredContent: typeof payload === 'string' ? undefined : payload,
+            content: [
+              {
+                type: 'text',
+                text: typeof payload === 'string' ? payload : JSON.stringify(payload),
+              },
+            ],
           }
     return Response.json({ jsonrpc: '2.0', id: message.id, result })
   }) as typeof fetch
@@ -138,25 +144,83 @@ test('a refusal that is not not-found leaves the record unchanged', async () => 
   expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
 })
 
-test.each([
-  ['workspace-mcp', { tasks: [] }],
-  ['array-mcp', []],
-])('a null lookup from %s retires nothing', async (protocol, reply) => {
+test('a null lookup from array-mcp retires nothing', async () => {
   writeTrackerCache([task], new Date().toISOString(), [])
-  const other = trackerSourceFor({ name: project, settings: { tracker: { protocol } } })!
+  const other = trackerSourceFor({
+    name: project,
+    settings: { tracker: { protocol: 'array-mcp' } },
+  })!
   const answers: unknown[] = []
 
   await collect({
     ...other,
     fetch: listing([], undefined).fetch,
     lookup: async (_client, key) => {
-      const answer = await other.lookup!({ callTool: async () => reply }, key)
+      const answer = await other.lookup!({ callTool: async () => [] }, key)
       answers.push(answer)
       return answer
     },
   })
 
   expect(answers).toEqual([null])
+  expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
+})
+
+const workspace = trackerSourceFor({
+  name: project,
+  settings: { tracker: { protocol: 'workspace-mcp' } },
+})!
+
+/** Collects with the workspace lookup over one caller, and reports each lookup that threw. */
+async function collectWorkspace(caller: Parameters<typeof cursorLookup>[0]) {
+  const failures: unknown[] = []
+  await collect({
+    ...workspace,
+    fetch: listing([], undefined).fetch,
+    lookup: (_client, key) =>
+      workspace.lookup!(caller, key).catch((cause) => {
+        failures.push(cause)
+        throw cause
+      }),
+  })
+  return failures
+}
+
+test.each([
+  'Task "alp-1" was not found.',
+  'Task with ID "ALP-1" not found.',
+  'Task "ALP-1" was not found. Check the id with list-tasks. Nothing was changed.',
+])('a workspace refusal saying %s retires the record', async (error) => {
+  writeTrackerCache([task], new Date().toISOString(), [])
+  const tracker = await hubClientAnswering(error)
+  try {
+    await collectWorkspace(tracker.client)
+  } finally {
+    await tracker.close()
+  }
+
+  expect(stored()).toEqual({ status: 'deleted', status_category: 'dropped' })
+})
+
+const refusal = (message: string) => Object.assign(new Error(message), { name: 'McpToolCallError' })
+
+test.each([
+  ['a transport error', new Error('Task "ALP-1" was not found.')],
+  ["another key's not-found", refusal('Task "ALP-10" was not found.')],
+  ['the words inside another sentence', refusal('Parent of Task "ALP-1" was not found.')],
+  ['a mismatched get reply', { short_id: 'ALP-10', status: 'todo' }],
+])('%s with an empty search leaves a workspace record open', async (_name, answer) => {
+  writeTrackerCache([task], new Date().toISOString(), [])
+
+  const failures = await collectWorkspace({
+    callTool: async (name) => {
+      if (name !== 'get-task-tool') return { tasks: [], last_page: 1 }
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+  })
+
+  expect(failures).toEqual([expect.any(TrackerLookupUnverifiable)])
   expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
 })
 

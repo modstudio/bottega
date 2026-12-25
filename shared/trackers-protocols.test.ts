@@ -660,7 +660,20 @@ describe('tracker source construction', () => {
     ])
   })
 
-  test('workspace lookup returns null after reading the last search page', async () => {
+  test('workspace lookup answers null when the refusal sentence is the whole message', async () => {
+    const source = trackerSourceFor(project('starship', 'workspace-mcp'))!
+    const caller: ToolCaller = {
+      async callTool() {
+        throw Object.assign(new Error('Task "STAR-12" was not found.'), {
+          name: 'McpToolCallError',
+        })
+      },
+    }
+
+    expect(await source.lookup!(caller, 'STAR-12')).toBeNull()
+  })
+
+  test('workspace lookup cannot verify absence after reading the last search page', async () => {
     const source = trackerSourceFor(project('starship', 'workspace-mcp'))!
     const pages: unknown[] = []
     const caller: ToolCaller = {
@@ -671,7 +684,9 @@ describe('tracker source construction', () => {
       },
     }
 
-    expect(await source.lookup!(caller, 'STAR-12')).toBeNull()
+    await expect(source.lookup!(caller, 'STAR-12')).rejects.toBeInstanceOf(
+      TrackerLookupUnverifiable,
+    )
     expect(pages).toEqual([1, 2, 3])
   })
 

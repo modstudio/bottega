@@ -524,6 +524,7 @@ describe('Mcp tool discovery', () => {
     await client.initialize()
 
     await expect(client.callTool('task_list', {})).rejects.toBeInstanceOf(ToolCallRefused)
+    await expect(client.callTool('task_list', {})).rejects.toMatchObject({ toolText: 'too large' })
     refuseTool = false
     try {
       await client.callTool('task_list', {})
