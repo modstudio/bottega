@@ -8,8 +8,6 @@ import { applyWorkflowWriteResponse } from '../record/record-cache-workflow.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { workerStoreWriteRefusal } from '../worker-store-write.ts'
 import {
-  type AutonomyPreset,
-  autonomyPresets,
   builtInAutonomyScope,
   catalogueStepsForAutonomy,
   resolveAutonomy,
@@ -28,6 +26,7 @@ import { assertAutonomyCoverage } from './workflow-autonomy-coverage.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
 import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
+import { admitsDeclaredValue, type TolerateUnknownValue } from './workflow-declared-values.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import { owedStepArguments } from './workflow-owed-arguments.ts'
@@ -82,9 +81,8 @@ const workflowPromptArgumentNameErrors = (name: unknown): string[] =>
     ? [`argument name "${name}" is reserved for the workflow prompt`]
     : []
 
-const workflowDefaultPresetErrors = (preset: unknown): string[] =>
-  preset === undefined ||
-  (typeof preset === 'string' && autonomyPresets.includes(preset as AutonomyPreset))
+const workflowDefaultPresetErrors = (preset: unknown, tolerate?: TolerateUnknownValue): string[] =>
+  preset === undefined || admitsDeclaredValue('defaultPreset', preset, tolerate)
     ? []
     : ['defaultPreset must be manual, guided, or autonomous']
 
@@ -182,13 +180,14 @@ export function validateWorkflowDefinition(
   value: unknown,
   d?: Database,
   knownCatalogue?: StepCatalogueDefinition,
+  tolerate?: TolerateUnknownValue,
 ): string[] {
   const errors: string[] = []
   if (!object(value)) return ['definition must be an object']
   if (typeof value.title !== 'string') errors.push('title must be a string')
   else if (!value.title.trim()) errors.push('title must be non-empty')
   if (typeof value.description !== 'string') errors.push('description must be a string')
-  errors.push(...workflowDefaultPresetErrors(value.defaultPreset))
+  errors.push(...workflowDefaultPresetErrors(value.defaultPreset, tolerate))
   const args = Array.isArray(value.arguments) ? value.arguments : []
   const modes = Array.isArray(value.modes) ? value.modes : []
   if (!Array.isArray(value.arguments)) errors.push('arguments must be an array')
@@ -265,8 +264,9 @@ function requireValid(
   value: unknown,
   d?: Database,
   knownCatalogue?: StepCatalogueDefinition,
+  tolerate?: TolerateUnknownValue,
 ): asserts value is WorkflowDefinition {
-  const errors = validateWorkflowDefinition(value, d, knownCatalogue)
+  const errors = validateWorkflowDefinition(value, d, knownCatalogue, tolerate)
   if (errors.length)
     throw new Error(`invalid workflow definition:\n${errors.map((e) => `- ${e}`).join('\n')}`)
 }
@@ -447,6 +447,8 @@ const workflowLifecycleFor = (knownCatalogue?: StepCatalogueDefinition) =>
     },
   })
 const workflowLifecycle = workflowLifecycleFor()
+/** An import keeps a value this binary does not declare; its warnings come from the planner. */
+const keepUnknownValue: TolerateUnknownValue = () => {}
 type LocalWorkflowRow = ReturnType<typeof workflowLifecycle.write>
 function hostedWorkflowRow(
   slug: string,
@@ -475,6 +477,9 @@ function writeDraftLocal(
     authorValue,
     kind,
     d,
+    kind === 'import'
+      ? (value, database) => requireValid(value, database, knownCatalogue, keepUnknownValue)
+      : undefined,
   )
 }
 export const setWorkflowLocal = (
@@ -536,7 +541,12 @@ function hostedDraft(
     hosted: async () => {
       if (!reason?.trim()) throw new Error('reason is required')
       const spaceId = workflowHostedSpace(d, project, destinationSpaceId, effectiveProjectSpace)
-      requireValid(definition, undefined, knownCatalogue ?? hostedProductionCatalogue(d, spaceId))
+      requireValid(
+        definition,
+        undefined,
+        knownCatalogue ?? hostedProductionCatalogue(d, spaceId),
+        kind === 'import' ? keepUnknownValue : undefined,
+      )
       const result = await recordApiClient().draftWorkflow!(
         {
           kind: 'workflow',

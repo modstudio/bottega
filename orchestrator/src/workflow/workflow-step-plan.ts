@@ -106,9 +106,14 @@ export function composedStepPlan(composition: {
 export const storedStepPlan = (stored: string | null | undefined): StepPlan | null =>
   stored ? (JSON.parse(stored) as StepPlan) : null
 
-export function projectDefaultErrors(item: Record<string, unknown>): string[] {
+/** The catalogue validator supplies `admits`, so this module stays free of its value registry. */
+export function projectDefaultErrors(
+  item: Record<string, unknown>,
+  admits: (value: unknown) => boolean = (value) =>
+    (STEP_TOGGLES as readonly unknown[]).includes(value),
+): string[] {
   if (item.projectDefault === undefined) return []
-  return (STEP_TOGGLES as readonly unknown[]).includes(item.projectDefault)
+  return admits(item.projectDefault)
     ? []
     : [`step "${String(item.slug ?? '')}" projectDefault must be on or off`]
 }

@@ -89,6 +89,7 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
     '../record/record-write-authority.ts',
     '../refusal-error.ts',
     './step-catalogue.ts',
+    './workflow-declared-values.ts',
     './workflow-read-space.ts',
     './workflow-step-sequences.ts',
     './workflow-tree.ts',

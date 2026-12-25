@@ -13,7 +13,6 @@ import {
   type CatalogueSequence,
   type CatalogueStep,
   catalogueProductionReferenceRefusal,
-  compatibleCatalogueStep,
   importableStepCatalogueErrors,
   importStepCatalogue,
   promoteStepCatalogue,
@@ -21,7 +20,9 @@ import {
   type StepCatalogueDefinition,
   selectedStepCatalogue,
   stepCatalogueLocalLifecycle,
+  storedCatalogueStep,
 } from './step-catalogue.ts'
+import type { DeclaredField, UnknownDeclaredValue } from './workflow-declared-values.ts'
 import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import {
   sameWorkflowTreeValue as same,
@@ -70,9 +71,9 @@ const TREE_FOLDER_BY_KIND: Record<WorkflowTreeReversion['kind'], WorkflowTreeFol
 const pathFor = (kind: WorkflowTreeReversion['kind'], slug: string) =>
   treePath(TREE_FOLDER_BY_KIND[kind], slug)
 
-function storedStepCatalogue(definition: string): StepCatalogueDefinition {
+function storedStepCatalogue(definition: string, status: string): StepCatalogueDefinition {
   const parsed = JSON.parse(definition) as StepCatalogueDefinition
-  return { ...parsed, steps: parsed.steps.map(compatibleCatalogueStep) }
+  return { ...parsed, steps: parsed.steps.map(storedCatalogueStep(status)) }
 }
 
 function matchingReversions(
@@ -151,7 +152,7 @@ export function newestDraftWorkflowTree(
   const production = productionWorkflowTree({ database, project: input.project ?? null })
   const { catalogueRow: catalogueDraft, workflowRows: drafts } = newestDraftRows(database, spaceId)
   const catalogue = catalogueDraft
-    ? storedStepCatalogue(catalogueDraft.definition)
+    ? storedStepCatalogue(catalogueDraft.definition, 'draft')
     : { steps: production.steps, sequences: production.sequences }
   const workflows = new Map(production.workflows.map((item) => [item.slug, item.definition]))
   for (const row of drafts)
@@ -244,7 +245,7 @@ export async function promoteMatchingWorkflowTreeDrafts(
       ? {
           newestCatalogueDraft: {
             n: catalogueRow.n,
-            definition: storedStepCatalogue(catalogueRow.definition),
+            definition: storedStepCatalogue(catalogueRow.definition, 'draft'),
           },
         }
       : {}),
@@ -311,7 +312,15 @@ function orderedSequences(
 export type WorkflowTreeImportResult = {
   catalogue: DraftOutcome
   workflowOutcomes: (DraftOutcome & { slug: string })[]
-  warnings?: { step: string; source: string }[]
+  warnings?: WorkflowImportWarning[]
+}
+
+/** One value an import kept although this binary does not declare it. */
+type WorkflowImportWarning = {
+  owner: 'step' | 'workflow'
+  slug: string
+  field: DeclaredField
+  value: string
 }
 
 type DraftOutcome = { status: 'created'; n: number } | { status: 'no change' }
@@ -365,7 +374,7 @@ function newestDefinitions(
           (row.status === 'draft' &&
             catalogueRows.findIndex((candidate) => candidate.status === 'draft') === index),
       )
-      .map(({ definition }) => storedStepCatalogue(definition)),
+      .map(({ definition, status }) => storedStepCatalogue(definition, status)),
     workflows,
   }
 }
@@ -410,7 +419,7 @@ export function productionHistory(
     workflows: new Map(),
   }
   for (const row of catalogues.filter(({ n }) => n !== currentCatalogue.n)) {
-    const definition = storedStepCatalogue(row.definition)
+    const definition = storedStepCatalogue(row.definition, row.status)
     for (const value of definition.steps)
       appendVersion(history.steps, value.slug, { n: row.n, value })
     for (const value of definition.sequences ?? [])
@@ -521,7 +530,7 @@ type ImportPlan = {
   catalogueChanged: boolean
   workflowsToWrite: WorkflowTreeStore['workflows']
   noChangeWorkflows: (DraftOutcome & { slug: string })[]
-  warnings: { step: string; source: string }[]
+  warnings: WorkflowImportWarning[]
 }
 
 function changedSlugs<T extends { slug: string }>(production: T[], imported: T[]): string[] {
@@ -540,11 +549,23 @@ function planWorkflowTreeImport(
   const steps = orderedSteps(tree.steps, production.steps)
   const sequences = orderedSequences(tree.sequences, production.sequences)
   const catalogue = { steps, sequences }
-  const { errors: catalogueErrors, unknownNeeds } = importableStepCatalogueErrors(catalogue)
+  const { errors: catalogueErrors, unknownValues } = importableStepCatalogueErrors(catalogue)
+  const unknown: WorkflowImportWarning[] = unknownValues.map(({ step, field, value }) => ({
+    owner: 'step',
+    slug: step,
+    field,
+    value,
+  }))
   const workflowErrors = new Map(
     tree.workflows.map(({ slug, definition }) => [
       slug,
-      validateWorkflowDefinition(definition, undefined, catalogue),
+      validateWorkflowDefinition(
+        definition,
+        undefined,
+        catalogue,
+        ({ field, value }: UnknownDeclaredValue) =>
+          unknown.push({ owner: 'workflow', slug, field, value }),
+      ),
     ]),
   )
   const missingFlows = missingProductionFlows(tree, production)
@@ -577,7 +598,7 @@ function planWorkflowTreeImport(
     noChangeWorkflows: tree.workflows
       .filter(({ slug }) => !toWrite.has(slug))
       .map(({ slug }) => ({ slug, status: 'no change' })),
-    warnings: unknownNeeds.map(({ step, source }) => ({ step, source })),
+    warnings: [...new Map(unknown.map((item) => [JSON.stringify(item), item])).values()],
   }
 }
 

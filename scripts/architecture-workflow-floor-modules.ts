@@ -261,7 +261,16 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-class-measurement-trail.ts',
   ]),
   module('orchestrator/src/workflow/workflow-task-open-with-notes-floor.ts', []),
-  module('orchestrator/src/workflow/step-catalogue-outcome-floors.ts', ['./workflow-floor.ts']),
+  module('orchestrator/src/workflow/step-catalogue-outcome-floors.ts', [
+    './workflow-declared-values.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-declared-values.ts', [
+    '../jobs/jobs.ts',
+    '../project/project-injection.ts',
+    './autonomy.ts',
+    './workflow-floor-kinds.ts',
+    './workflow-run-obligation.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-run-obligation.ts', [
     '../../../shared/brand.ts',
     './workflow-cursor-format.ts',

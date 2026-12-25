@@ -150,6 +150,13 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-version-selection.ts',
   ]),
   module('orchestrator/src/workflow/step-catalogue-citations.ts', []),
+  module('orchestrator/src/workflow/step-catalogue-dispatch.ts', [
+    '../../../shared/brand.ts',
+    '../commands/do-options.ts',
+    '../jobs/jobs.ts',
+    '../mcp/mcp-mode.ts',
+    './workflow-declared-values.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-repin-decision.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-repin.ts', [
     './workflow-step-plan.ts',

@@ -110,6 +110,31 @@ test('hosted import validates a workflow against a same-import catalogue', async
   ).rejects.toThrow('reached hosted draft')
 })
 
+test('hosted import keeps an undeclared value that hosted set refuses', async () => {
+  installHostedCatalogue()
+  const local = db()
+  const definition = {
+    ...productionWorkflows(local, null)[0]!.definition,
+    defaultPreset: 'next-preset',
+  }
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    whoami,
+    async draftWorkflow() {
+      throw new Error('reached hosted draft')
+    },
+  })
+  const rest = [undefined, undefined, undefined, SPACE] as const
+
+  await expect(
+    importWorkflow('next', definition, 'branch value', 'test', local, ...rest),
+  ).rejects.toThrow('reached hosted draft')
+  await expect(
+    setWorkflowService('next', definition, 'branch value', 'test', local, SPACE),
+  ).rejects.toThrow('defaultPreset must be')
+})
+
 test('hosted set failure is inert and success adopts identity, version, and event ids', async () => {
   installHostedCatalogue()
   const definition = { ...productionWorkflows(db(), null)[0]!.definition, title: 'Hosted set' }
