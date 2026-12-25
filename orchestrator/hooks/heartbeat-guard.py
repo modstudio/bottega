@@ -13,7 +13,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import shlex
 import sqlite3
 import subprocess
 import sys
@@ -28,11 +27,11 @@ from hook_paths import (
     bottega_bin,
     configured_bottega_bin,
     heartbeat_arm_command,
+    heartbeat_armed,
 )
 
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-PROCESS_LIST_PS_TIMEOUT_SECONDS = 2
 DB = os.environ.get("BOTTEGA_ORCHESTRATOR_DB") or subprocess.check_output(
     [bottega_bin(), "machine", "store-path"],
     text=True,
@@ -56,32 +55,6 @@ def uuid_string(value) -> bool:
         return str(uuid.UUID(value)) == value.lower()
     except ValueError:
         return False
-
-
-def heartbeat_armed(session_id: str) -> bool | None:
-    process_list = os.environ.get("BOTTEGA_HEARTBEAT_PROCESS_LIST")
-    if process_list is None:
-        try:
-            observed = subprocess.run(
-                ["ps", "-ww", "-axo", "pid=,args="],
-                capture_output=True,
-                text=True,
-                timeout=PROCESS_LIST_PS_TIMEOUT_SECONDS,
-                check=True,
-            )
-            process_list = observed.stdout
-        except Exception:
-            return None
-    for line in process_list.splitlines():
-        try:
-            _, command = line.strip().split(None, 1)
-            words = shlex.split(command)
-        except (ValueError, IndexError):
-            continue
-        for index, word in enumerate(words[:-1]):
-            if os.path.basename(word) == "orch-heartbeat.sh" and words[index + 1] == session_id:
-                return True
-    return False
 
 
 def landing_db_path() -> str:

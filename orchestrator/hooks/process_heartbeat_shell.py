@@ -829,7 +829,7 @@ esac
             tick_count = checkout / "tick-count"
 
             completed = self.run_shell_four_ticks(
-                "the consecutive clear tick run",
+                "the clear tick sequence run",
                 [
                     "bash",
                     str(hooks / "orch-heartbeat.sh"),
@@ -852,26 +852,29 @@ esac
             )
             return completed, int(tick_count.read_text(encoding="utf-8"))
 
-    def test_nonempty_tick_resets_clear_streak(self):
+    def test_watcher_outlives_clear_ticks_and_ends_silently_at_its_bound(self):
+        completed, ticks = self.run_clear_sequence_fixture(5)
+
+        self.assertEqual(ticks, 5)
+        self.assertEqual(completed.stdout, "")
+
+    def test_clear_last_tick_ends_silently_after_waiting(self):
         completed, ticks = self.run_clear_sequence_fixture(5, waiting_tick=2)
 
         self.assertEqual(ticks, 5)
         self.assertEqual(completed.stdout.count("WAITING"), 1)
         self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
 
-    def test_unknown_tick_resets_clear_streak(self):
-        completed, ticks = self.run_clear_sequence_fixture(5, unknown_tick=2)
+    def test_waiting_last_tick_says_the_watch_ended(self):
+        completed, _ = self.run_clear_sequence_fixture(4, waiting_tick=4)
 
-        self.assertEqual(ticks, 5)
+        self.assertIn("HEARTBEAT ENDED", completed.stdout)
+
+    def test_unknown_last_tick_says_the_watch_ended(self):
+        completed, _ = self.run_clear_sequence_fixture(4, unknown_tick=4)
+
         self.assertIn("DEGRADED", completed.stdout)
-        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
-
-    def test_empty_live_listing_reaches_clear_after_three_ticks_without_degrading(self):
-        completed, ticks = self.run_clear_sequence_fixture(3)
-
-        self.assertEqual(ticks, 3)
-        self.assertNotIn("DEGRADED", completed.stdout)
-        self.assertNotIn("HEARTBEAT ENDED", completed.stdout)
+        self.assertIn("HEARTBEAT ENDED", completed.stdout)
 
     def test_heartbeat_restarts_after_runtime_update_without_reannouncing_state(self):
         for relative_target in (

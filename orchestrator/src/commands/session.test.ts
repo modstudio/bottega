@@ -7,7 +7,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
-import { readHeartbeatStartMarkerAgeMs } from '../session/heartbeat-start-marker.ts'
 import { readMachineShortName, register } from './session.ts'
 import { drainStdout } from './support.ts'
 
@@ -103,46 +102,6 @@ test('session brief requires exactly one of a session or --all', async () => {
   expect(both.output).toContain(
     `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
   )
-})
-
-test('session heartbeat-start writes the session marker', async () => {
-  const prior = process.env.BOTTEGA_STATE_HOME
-  const stateHome = mkdtempSync(join(tmpdir(), 'session-heartbeat-start-'))
-  process.env.BOTTEGA_STATE_HOME = stateHome
-  try {
-    const result = await runRegisteredCommand(['session', 'heartbeat-start', 'session-a'])
-    expect(result).toMatchObject({ code: 0 })
-    expect(result.output).toContain('heartbeat start recorded for session session-a')
-    expect(readHeartbeatStartMarkerAgeMs('session-a')).not.toBeNull()
-  } finally {
-    if (prior === undefined) delete process.env.BOTTEGA_STATE_HOME
-    else process.env.BOTTEGA_STATE_HOME = prior
-    rmSync(stateHome, { recursive: true, force: true })
-  }
-})
-
-test('session heartbeat-start refuses with a remedy when the state root is not a directory', async () => {
-  const prior = process.env.BOTTEGA_STATE_HOME
-  const root = mkdtempSync(join(tmpdir(), 'session-heartbeat-start-refusal-'))
-  const stateHome = join(root, 'state')
-  writeFileSync(stateHome, 'not a directory')
-  process.env.BOTTEGA_STATE_HOME = stateHome
-  try {
-    const result = await runRegisteredCommand(['session', 'heartbeat-start', 'session-a'])
-    expect(result).toMatchObject({ code: 1 })
-    expect(result.output).toContain('heartbeat start marker could not be written:')
-    expect(result.output).toContain(
-      `cleared by: make the state directory writable: ${join(
-        stateHome,
-        'orchestrator',
-        'heartbeat-start-markers',
-      )}`,
-    )
-  } finally {
-    if (prior === undefined) delete process.env.BOTTEGA_STATE_HOME
-    else process.env.BOTTEGA_STATE_HOME = prior
-    rmSync(root, { recursive: true, force: true })
-  }
 })
 
 async function shortNameFromConfig(machineToml: string | null): Promise<string | null> {
