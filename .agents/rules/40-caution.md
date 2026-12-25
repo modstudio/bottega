@@ -72,6 +72,9 @@ guard, name the defect it stops, how often that defect occurs, what an escape
 costs, and the time the guard adds at the point where it runs. Measure that
 time; do not estimate it.
 
+A step asks for a citation and what was done, not a new record written to prove
+it, because a check that cannot be met honestly invites workarounds.
+
 Run a guard at the cheapest point that still catches its defect. A check that
 must read the whole project never runs where one file is written, and a check
 too slow for the gate runs on a schedule and reports instead of blocking.

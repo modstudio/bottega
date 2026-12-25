@@ -12,6 +12,7 @@ export const floorKinds = [
   'task-open-with-notes',
   'descendants-closed',
   'review-owed',
+  'noted',
 ] as const
 
 export const COMMAND_EVIDENCE = ['gate', 'pull-request'] as const
@@ -55,6 +56,7 @@ export const floorGuidance = {
   'descendants-closed':
     'finish or drop every descendant, move the epic to done, and pass `--task <KEY>`',
   'review-owed': `run \`${PLATFORM_SLUG} review tier <branch>\` and follow its remedy until no lens is owed`,
+  noted: 'cite the documents and say what was done in `--note`',
 } satisfies Record<FloorKind, string>
 
 export function trackerTransitionTaskRemedy(key: string): string {

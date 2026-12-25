@@ -61,7 +61,7 @@ function namedFlags(message: string): string[] {
   return [...new Set(message.match(/--(?:artifact|gate|review|ruling|run|task)\b/g) ?? [])]
 }
 
-for (const kind of floorKinds) {
+for (const kind of floorKinds.filter((kind) => kind !== 'noted')) {
   test(`an unmet ${kind} floor refusal names a closing remedy`, async () => {
     const floor = { ...base, kind }
     let decision: FloorDecision
@@ -116,6 +116,13 @@ for (const kind of floorKinds) {
     expect(closingFlags.some((flag) => decision.message.includes(flag))).toBe(true)
   })
 }
+
+test('a noted floor is met by the close alone and takes no ruling in its place', () => {
+  expect(decide([{ ...base, kind: 'noted' }]).action).toBe('allow')
+  expect(selfRulingRefusal('auto', [{ ...base, kind: 'noted' }], 'basis', 1, 'docs')).toContain(
+    'has no ruling floor; close it with --note',
+  )
+})
 
 test('a gate refusal names an existing passing gate without telling the caller to run one', () => {
   const floor = { ...base, kind: 'command-exit' as const, commandEvidence: 'gate' as const }
