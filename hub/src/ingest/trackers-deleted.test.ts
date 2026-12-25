@@ -3,6 +3,7 @@ import { TrackerLookupUnverifiable } from '../../../shared/tracker-task-text.ts'
 import { type TrackerSource, trackerSourceFor } from '../../../shared/trackers.ts'
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
 import { db, writeTransaction } from '../db.ts'
+import { Mcp } from '../mcp.ts'
 import { projectRecordIdFor } from '../project-record-id.ts'
 import { collectTrackerSource, ingestTrackers, writeTrackerCache } from './trackers.ts'
 
@@ -48,36 +49,83 @@ const stored = () =>
     )
     .get()
 
+/** The hub's own MCP client against a tracker that answers every call with one tool error. */
+async function hubClientAnswering(payload: Record<string, unknown>) {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (_input, init) => {
+    if (init?.method === 'DELETE') return new Response(null)
+    const message = JSON.parse(String(init?.body)) as { id?: number; method: string }
+    if (message.method === 'server/discover') return new Response('not found', { status: 404 })
+    if (message.method === 'notifications/initialized') return new Response(null)
+    const result =
+      message.method === 'initialize'
+        ? {
+            protocolVersion: '2025-11-25',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fixture', version: '1' },
+          }
+        : {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: 'text', text: JSON.stringify(payload) }],
+          }
+    return Response.json({ jsonrpc: '2.0', id: message.id, result })
+  }) as typeof fetch
+  const client = new Mcp('https://tracker.invalid/mcp', 'fixture')
+  await client.initialize()
+  return {
+    client,
+    close: async () => {
+      await client.close()
+      globalThis.fetch = originalFetch
+    },
+  }
+}
+
+const cursorLookup = trackerSourceFor({
+  name: project,
+  settings: { tracker: { protocol: 'cursor-mcp', projectId: crypto.randomUUID() } },
+})!.lookup!
+
 test('a definite not-found retires the record, stops the lookup, and a restore revives it', async () => {
   writeTrackerCache([task], new Date().toISOString(), [])
-  // The adapter itself turns the tracker's structured NOT_FOUND into null.
-  const cursor = trackerSourceFor({
-    name: project,
-    settings: { tracker: { protocol: 'cursor-mcp', projectId: crypto.randomUUID() } },
-  })!
-  const notFound = Object.assign(new Error('Task not found'), {
-    name: 'McpToolCallError',
-    structuredContent: { success: false, code: 'NOT_FOUND' },
+  const tracker = await hubClientAnswering({
+    success: false,
+    error: 'Task not found: ALP-1',
+    code: 'NOT_FOUND',
   })
   let lookups = 0
   const source = listing([], (_client, key) => {
     lookups++
-    return cursor.lookup!(
-      {
-        callTool: async () => {
-          throw notFound
-        },
-      },
-      key,
-    )
+    return cursorLookup(tracker.client, key)
   })
 
-  await collect(source)
-  expect(stored()).toEqual({ status: 'deleted', status_category: 'dropped' })
-  await collect(source)
-  expect(lookups).toBe(1)
+  try {
+    await collect(source)
+    expect(stored()).toEqual({ status: 'deleted', status_category: 'dropped' })
+    await collect(source)
+    expect(lookups).toBe(1)
 
-  await collect(listing([task], source.lookup))
+    await collect(listing([task], source.lookup))
+    expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
+  } finally {
+    await tracker.close()
+  }
+})
+
+test('a refusal that is not not-found leaves the record unchanged', async () => {
+  writeTrackerCache([task], new Date().toISOString(), [])
+  const tracker = await hubClientAnswering({
+    success: false,
+    error: 'Forbidden',
+    code: 'FORBIDDEN',
+  })
+  try {
+    await collect(listing([], (_client, key) => cursorLookup(tracker.client, key)))
+  } finally {
+    await tracker.close()
+  }
+
   expect(stored()).toEqual({ status: 'todo', status_category: 'open' })
 })
 

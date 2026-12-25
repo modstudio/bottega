@@ -141,6 +141,7 @@ export class Mcp {
       if (result.isError)
         throw new ToolCallRefused(
           `${name} returned an error: ${JSON.stringify(result).slice(0, 200)}`,
+          result.structuredContent,
         )
       if (result.structuredContent) return result.structuredContent
       for (const item of result.content) {

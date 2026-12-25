@@ -21,7 +21,9 @@ export class TrackerLookupUnverifiable extends Error {
 
 export const cursorTaskNotFound = (cause: unknown): boolean => {
   const structuredContent =
-    cause instanceof Error && cause.name === 'McpToolCallError' && 'structuredContent' in cause
+    cause instanceof Error &&
+    (cause.name === 'McpToolCallError' || cause.name === 'ToolCallRefused') &&
+    'structuredContent' in cause
       ? cause.structuredContent
       : undefined
   return Boolean(
