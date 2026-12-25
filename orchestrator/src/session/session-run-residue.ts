@@ -26,6 +26,6 @@ export function sessionRunResidueCounts(
 
 export function formatSessionRunResidueCounts(counts: readonly SessionRunResidueCount[]): string[] {
   return counts.map(
-    (residue) => `left outside its tree: ${residue.sandbox}: ${residue.runs} run(s)`,
+    (residue) => `runs with files left outside their tree: ${residue.sandbox} ${residue.runs}`,
   )
 }

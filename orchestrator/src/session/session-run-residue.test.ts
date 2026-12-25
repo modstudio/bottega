@@ -26,5 +26,8 @@ test('session residue counts only selected runs with non-empty arrays by sandbox
       { sandbox: 'host', runs: 1 },
       { sandbox: 'srt', runs: 2 },
     ]),
-  ).toEqual(['left outside its tree: host: 1 run(s)', 'left outside its tree: srt: 2 run(s)'])
+  ).toEqual([
+    'runs with files left outside their tree: host 1',
+    'runs with files left outside their tree: srt 2',
+  ])
 })

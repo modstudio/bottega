@@ -20,15 +20,14 @@ test('teardown adapter records but does not remove a reported outside file', () 
   mkdirSync(paths.runtimeDir, { recursive: true })
   mkdirSync(tree, { recursive: true })
   writeFileSync(outside, 'fixture')
-  writeFileSync(
-    reply,
-    JSON.stringify({ deliverables: [], narrative: null, files_written: [outside] }),
-  )
+  writeFileSync(reply, JSON.stringify({ files_written: [outside, 1] }))
   db()
     .query('UPDATE run SET output_path=?,worktree=?,sandbox=? WHERE record_id=?')
     .run(reply, tree, 'host', runId)
 
   try {
+    expect(prepareRunResidue(db(), runId)).toEqual([])
+    writeFileSync(reply, JSON.stringify({ files_written: [outside] }))
     const candidates = prepareRunResidue(db(), runId)
     rmSync(tree, { recursive: true })
     rmSync(paths.runtimeDir, { recursive: true })

@@ -5,9 +5,8 @@ import type { Database } from 'bun:sqlite'
 import { readFileSync, statSync } from 'node:fs'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { runScratchReplyPath } from '../artifact-paths.ts'
-import { type ReaderReply, resolveReplyDialect } from '../contract/contract.ts'
 import { resolveRunsDirectory } from '../database/database-location.ts'
-import { isReaderJob, job } from '../jobs/jobs.ts'
+import { isReaderJob } from '../jobs/jobs.ts'
 import { runOwnedPaths } from '../run-owned-paths.ts'
 import { type RunResidue, residueOutsideRoots } from './run-residue.ts'
 
@@ -24,6 +23,18 @@ function replyText(
   const path = row.output_path ?? runScratchReplyPath(row.record_id, runsDir)
   try {
     return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+function filesWritten(text: string): string[] | null {
+  try {
+    const reply = JSON.parse(text) as { files_written?: unknown }
+    return Array.isArray(reply.files_written) &&
+      reply.files_written.every((path): path is string => typeof path === 'string')
+      ? reply.files_written
+      : null
   } catch {
     return null
   }
@@ -53,12 +64,12 @@ export function prepareRunResidue(
     if (!isReaderJob(row.job)) return []
     const text = replyText(row, runsDir)
     if (!text) return []
-    const reply = resolveReplyDialect(job(row.job)).parse(text).reply as ReaderReply | null
-    if (!reply) return []
+    const paths = filesWritten(text)
+    if (!paths) return []
     return [
       {
         runId: row.record_id,
-        paths: reply.files_written ?? [],
+        paths,
         roots: {
           tree: row.worktree,
           scratch: runOwnedPaths(row.record_id, rootId, runsDir).scratchDir,

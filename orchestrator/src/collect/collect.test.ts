@@ -665,6 +665,20 @@ describe('collection records', () => {
     )
   })
 
+  test('root result reports deduplicated residue recorded only on a turn', async () => {
+    const root = addRun({ agent: 'codex', job: 'understand' })
+    const turn = addRun({ agent: 'codex', job: 'understand', parent: root, turn: 2 })
+    db()
+      .query('UPDATE run SET outside_worktree_writes=? WHERE record_id=?')
+      .run(
+        '[{"path":"/tmp/turn.db","reason":"present after teardown"},{"path":"/tmp/turn.db","reason":"present after teardown"}]',
+        turn,
+      )
+    expect(
+      (await recordedResult(root)).errors.filter((line) => line.includes('left outside its tree:')),
+    ).toEqual(['left outside its tree: /tmp/turn.db (present after teardown)'])
+  })
+
   test('a failed run wraps partial JSON so it cannot parse as a completed review', async () => {
     const id = addRun({ agent: 'codex', job: 'review-lens', status: 'failed' })
     const output = join(dir, `failed-partial-${id}.txt`)

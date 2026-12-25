@@ -15,7 +15,6 @@ export const residueModules: ArchitectureModule[] = [
     'node:fs',
     '../../../shared/state-directory.ts',
     '../artifact-paths.ts',
-    '../contract/contract.ts',
     '../database/database-location.ts',
     '../jobs/jobs.ts',
     '../run-owned-paths.ts',

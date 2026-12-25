@@ -25,6 +25,21 @@ function recordedResidue(value: string | null): RecordedResidue[] {
   }
 }
 
+function recordedChainResidue(database: Database, rootId: string): RecordedResidue[] {
+  const rows = database
+    .query(
+      `SELECT outside_worktree_writes FROM run
+       WHERE record_id=? OR parent_run_record_id=? ORDER BY number`,
+    )
+    .all(rootId, rootId) as { outside_worktree_writes: string | null }[]
+  const residue = rows.flatMap((row) => recordedResidue(row.outside_worktree_writes))
+  return residue.filter(
+    (item, index) =>
+      residue.findIndex((other) => other.path === item.path && other.reason === item.reason) ===
+      index,
+  )
+}
+
 export function presentAnnotatedRunResult(
   database: Database,
   row: {
@@ -53,9 +68,6 @@ export function presentAnnotatedRunResult(
   }
   presentWorkerCheckResult(database, row, present)
   presentOutput()
-  const stored = database
-    .query('SELECT outside_worktree_writes FROM run WHERE record_id=?')
-    .get(row.record_id) as { outside_worktree_writes: string | null }
-  for (const item of recordedResidue(stored.outside_worktree_writes))
+  for (const item of recordedChainResidue(database, row.record_id))
     present(`left outside its tree: ${item.path} (${item.reason})`)
 }
