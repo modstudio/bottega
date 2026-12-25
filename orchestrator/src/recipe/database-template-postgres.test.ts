@@ -16,6 +16,13 @@ const templatePlan = databaseTemplatePlan({
   dumpPath: '/unused',
 })
 const template = templatePlan.name
+const dropTemplatePlan = databaseTemplatePlan({
+  engine: 'postgres',
+  project: 'drop-harness',
+  databaseKey: 'app',
+  hash: suffix.padEnd(64, '1'),
+  dumpPath: '/unused',
+})
 const clonePlan = databaseCommandPlan({
   engine: 'postgres',
   name: clone,
@@ -29,13 +36,23 @@ function statement(command: DatabaseCommand): string {
   return command.argv.at(-1)!
 }
 
+function statements(command: DatabaseCommand): string[] {
+  return command.argv.flatMap((argument, index) =>
+    command.argv[index - 1] === '--command' ? [argument] : [],
+  )
+}
+
+async function execute(admin: SQL, command: DatabaseCommand): Promise<void> {
+  for (const sql of statements(command)) await admin.unsafe(sql)
+}
+
 postgres('Postgres schema templates', () => {
   const admin = new SQL(adminUrl!)
 
   afterAll(async () => {
     await admin.unsafe(statement(clonePlan.drop))
-    await admin.unsafe(`ALTER DATABASE "${template}" WITH IS_TEMPLATE false ALLOW_CONNECTIONS true`)
-    await admin.unsafe(statement(templatePlan.drop))
+    await execute(admin, templatePlan.drop)
+    await execute(admin, dropTemplatePlan.drop)
     await admin.close()
   })
 
@@ -59,5 +76,17 @@ postgres('Postgres schema templates', () => {
     const migrated = await cloneSql`SELECT invocations FROM migration_counter`
     expect([...migrated]).toEqual([{ invocations: 1 }])
     await cloneSql.close()
+  })
+
+  test('drops a sealed template and succeeds again when it is absent', async () => {
+    await admin.unsafe(statement(dropTemplatePlan.create))
+    await admin.unsafe(statement(dropTemplatePlan.seal!))
+
+    await execute(admin, dropTemplatePlan.drop)
+    const rows = await admin`
+      SELECT datname FROM pg_database WHERE datname=${dropTemplatePlan.name}
+    `
+    expect([...rows]).toEqual([])
+    await execute(admin, dropTemplatePlan.drop)
   })
 })

@@ -16,8 +16,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function output(stdout = '', exitCode = 0) {
-  return { exitCode, stdout: new TextEncoder().encode(stdout), stderr: '' }
+function output(stdout = '', exitCode = 0, stderr = '') {
+  return { exitCode, stdout: new TextEncoder().encode(stdout), stderr }
 }
 
 function fixture(name: string) {
@@ -120,7 +120,7 @@ describe('database template reclamation', () => {
     expect(commands[0]).toContain('SELECT datname FROM pg_database')
   })
 
-  test('keeps the manifest and reports unknown when dropping fails', () => {
+  test('reports a redacted client error, keeps files, and tries a failed template once', () => {
     const { project, stateRoot } = fixture('failed-drop')
     const stale = 'c'.repeat(64)
     const paths = writeManifest({
@@ -129,22 +129,36 @@ describe('database template reclamation', () => {
       hash: stale,
       builtAt: '2026-12-16T00:00:00.000Z',
     })
+    writeFileSync(paths.dump, 'recoverable dump')
     writeManifest({
       project,
       stateRoot,
       hash: 'e'.repeat(64),
       builtAt: '2026-12-17T00:00:00.000Z',
     })
+    let dropAttempts = 0
     const reports = registeredTemplateReclamationReports([project], {
       stateRoot,
       liveHashes: () => ({}),
-      runClient: ({ command }) =>
-        command.argv.some((part) => part.includes('DROP DATABASE')) ? output('', 1) : output(),
+      runClient: ({ command }) => {
+        if (command.argv.some((part) => part.includes('DROP DATABASE'))) {
+          dropAttempts++
+          return output('', 1, `client secret error\n${'x'.repeat(600)}`)
+        }
+        return output(databaseTemplateName(project.name, 'app', stale))
+      },
     })
 
     expect(existsSync(paths.manifest)).toBeTrue()
-    expect(reports).toContainEqual(
-      expect.objectContaining({ project: project.name, kind: 'template-unknown' }),
+    expect(existsSync(paths.dump)).toBeTrue()
+    expect(dropAttempts).toBe(1)
+    const failure = reports.find((report) => report.kind === 'template-unknown')
+    expect(failure?.reason).toContain('client [redacted] error ')
+    expect(failure?.reason).not.toContain('secret')
+    expect(failure?.reason).not.toContain('\n')
+    expect(failure?.reason.length).toBeLessThan(600)
+    expect(failure?.remedy).toBe(
+      `resolve the reported error and rerun \`${PLATFORM_SLUG} machine sweep\``,
     )
   })
 

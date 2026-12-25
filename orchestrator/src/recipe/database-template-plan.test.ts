@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { databaseTemplateName } from '../lifecycle/change-tree-child-name.ts'
 import {
+  databaseTemplateDropCommand,
   databaseTemplateInventoryCommand,
   databaseTemplatePlan,
   retainedTemplateHashes,
   schemaHash,
 } from './database-template-plan.ts'
+
+function commandStatements(argv: readonly string[]): string[] {
+  return argv.flatMap((argument, index) => (argv[index - 1] === '--command' ? [argument] : []))
+}
 
 describe('schemaHash', () => {
   test('hashes sorted repo-relative paths and contents', () => {
@@ -36,6 +41,25 @@ test('template names and clone plans use the twelve-character hash', () => {
   expect(plan.seal?.argv.at(-1)).toBe(
     'ALTER DATABASE "tpl_my_project_app_aaaaaaaaaaaa" WITH IS_TEMPLATE true ALLOW_CONNECTIONS false',
   )
+})
+
+test('every Postgres template drop unseals before dropping in separate commands', () => {
+  const plan = databaseTemplatePlan({
+    engine: 'postgres',
+    project: 'my-project',
+    databaseKey: 'app',
+    hash: 'a'.repeat(64),
+    dumpPath: '/unused',
+  })
+  const direct = databaseTemplateDropCommand('postgres', plan.name)
+  const expected = [
+    `DO $unseal$ BEGIN IF EXISTS (SELECT FROM pg_database WHERE datname = '${plan.name}' AND datistemplate) THEN ALTER DATABASE "${plan.name}" WITH IS_TEMPLATE false; END IF; END $unseal$`,
+    `DROP DATABASE IF EXISTS "${plan.name}" WITH (FORCE)`,
+  ]
+
+  expect(commandStatements(plan.drop.argv)).toEqual(expected)
+  expect(commandStatements(direct.argv)).toEqual(expected)
+  expect(plan.drop.argv.filter((argument) => argument === '--no-psqlrc')).toHaveLength(1)
 })
 
 test('retention keeps current, newest other build, and every live hash', () => {

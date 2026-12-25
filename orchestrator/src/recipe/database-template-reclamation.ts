@@ -41,6 +41,37 @@ type TemplateReclamationDependencies = {
   stateRoot?: string
 }
 const SWEEP_COMMAND = `${PLATFORM_SLUG} machine sweep`
+const DATABASE_CLIENT_ERROR_LIMIT = 500
+
+function databaseClientError(stderr: string, connectionValue: string): string {
+  let detail = stderr.replace(/\s+/g, ' ').trim()
+  try {
+    const encoded = new URL(connectionValue).password
+    const passwords = new Set([encoded])
+    try {
+      passwords.add(decodeURIComponent(encoded))
+    } catch {}
+    for (const password of passwords) {
+      if (password) detail = detail.replaceAll(password, '[redacted]')
+    }
+  } catch {}
+  if (!detail) return 'the database client gave no error'
+  return detail.length > DATABASE_CLIENT_ERROR_LIMIT
+    ? `${detail.slice(0, DATABASE_CLIENT_ERROR_LIMIT - 1)}…`
+    : detail
+}
+
+function failedTemplateDropReport(
+  name: string,
+  stderr: string,
+  connectionValue: string,
+): TemplateReclamationReport {
+  return {
+    kind: 'template-unknown',
+    reason: `template ${name} could not be dropped: ${databaseClientError(stderr, connectionValue)}`,
+    remedy: `resolve the reported error and rerun \`${SWEEP_COMMAND}\``,
+  }
+}
 
 export function registeredTemplateReclamationReports(
   projects: readonly Project[],
@@ -118,6 +149,7 @@ function reclaimManifest(input: {
   connectionValue: string
   runClient: typeof runDatabaseClient
   stateRoot: string
+  attemptedNames: Set<string>
 }): TemplateReclamationReport {
   const { project, key, manifest, allocation } = input
   const started = performance.now()
@@ -130,6 +162,7 @@ function reclaimManifest(input: {
     hash: manifest.hash,
     dumpPath: paths.dump,
   })
+  input.attemptedNames.add(plan.name)
   const dropped = input.runClient({
     command: plan.drop,
     engine,
@@ -138,11 +171,7 @@ function reclaimManifest(input: {
     cwd: project.path,
   })
   if (dropped.exitCode !== 0)
-    return {
-      kind: 'template-unknown',
-      reason: `template ${plan.name} could not be dropped and its files were not removed`,
-      remedy: `check ${allocation.provision.connection.file ?? '.env'} and rerun \`${SWEEP_COMMAND}\`, or drop database ${plan.name} by hand`,
-    }
+    return failedTemplateDropReport(plan.name, dropped.stderr, input.connectionValue)
   rmSync(paths.manifest, { force: true })
   rmSync(paths.dump, { force: true })
   return {
@@ -158,6 +187,7 @@ function reclaimUnrecordedDatabases(input: {
   connectionValue: string
   keep: ReadonlySet<string>
   runClient: typeof runDatabaseClient
+  attemptedNames: Set<string>
 }): TemplateReclamationReport[] {
   const { project, key, allocation } = input
   const engine = allocation.engine as 'postgres' | 'mariadb'
@@ -181,7 +211,13 @@ function reclaimUnrecordedDatabases(input: {
     ]
   const reports: TemplateReclamationReport[] = []
   for (const name of new TextDecoder().decode(inventory.stdout).split(/\r?\n/).filter(Boolean)) {
-    if (retained.has(name) || !databaseTemplateHashToken(name, project.name, key)) continue
+    if (
+      retained.has(name) ||
+      input.attemptedNames.has(name) ||
+      !databaseTemplateHashToken(name, project.name, key)
+    )
+      continue
+    input.attemptedNames.add(name)
     const started = performance.now()
     const dropped = input.runClient({
       command: databaseTemplateDropCommand(engine, name),
@@ -196,11 +232,7 @@ function reclaimUnrecordedDatabases(input: {
             kind: 'template-reclaimed',
             reason: `removed ${name} in ${(performance.now() - started).toFixed(1)}ms`,
           }
-        : {
-            kind: 'template-unknown',
-            reason: `template ${name} could not be dropped`,
-            remedy: `check ${allocation.provision.connection.file ?? '.env'} and rerun \`${SWEEP_COMMAND}\`, or drop database ${name} by hand`,
-          },
+        : failedTemplateDropReport(name, dropped.stderr, input.connectionValue),
     )
   }
   return reports
@@ -264,19 +296,27 @@ function reclaimPreparedDatabase(input: {
         remedy: `check ${allocation.provision.connection.file ?? '.env'} and rerun \`${SWEEP_COMMAND}\``,
       },
     ]
+  const attemptedNames = new Set<string>()
   for (const manifest of listed.manifests) {
-    if (manifest.databaseKey === key && !keep.has(manifest.hash))
-      reports.push(
-        reclaimManifest({
-          project,
-          key,
-          manifest,
-          allocation: { ...allocation, provision: allocation.provision },
-          connectionValue: connection.value,
-          runClient: dependencies.runClient ?? runDatabaseClient,
-          stateRoot: dependencies.stateRoot ?? resolveStateRoot(process.env),
-        }),
-      )
+    const name = databaseTemplateName(project.name, key, manifest.hash)
+    if (
+      manifest.databaseKey !== key ||
+      keep.has(manifest.hash) ||
+      attemptedNames.has(name)
+    )
+      continue
+    const report = reclaimManifest({
+      project,
+      key,
+      manifest,
+      allocation: { ...allocation, provision: allocation.provision },
+      connectionValue: connection.value,
+      runClient: dependencies.runClient ?? runDatabaseClient,
+      stateRoot: dependencies.stateRoot ?? resolveStateRoot(process.env),
+      attemptedNames,
+    })
+    reports.push(report)
+    if (report.kind === 'template-unknown') keep.add(manifest.hash)
   }
   const preparedAllocation = { ...allocation, provision: allocation.provision }
   reports.push(
@@ -287,6 +327,7 @@ function reclaimPreparedDatabase(input: {
       connectionValue: connection.value,
       keep,
       runClient: dependencies.runClient ?? runDatabaseClient,
+      attemptedNames,
     }),
   )
   reports.push(...reclaimDumpFiles(state.directory, keep))
