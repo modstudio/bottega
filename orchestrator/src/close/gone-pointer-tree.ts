@@ -4,14 +4,12 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
+import type { SweepHoldEnd } from '../cleanup/sweep-hold-end.ts'
 import { runTreeHolderDecision } from '../lifecycle/may-release.ts'
 import type { RunTreeHolderFact } from '../lifecycle/run-tree-holder.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { type GoneTreeWork, observeGoneTreeWork } from '../worktree/gone-tree-work.ts'
-import {
-  unregisteredTreeExpiry,
-  type WorktreeRetentionEnd,
-} from '../worktree/unregistered-tree-expiry.ts'
+import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import { markerTreeOwnership, readWorktreeMarker } from '../worktree/worktree-attribution.ts'
 import type { CloseOutResult } from './close-out-report.ts'
@@ -60,14 +58,10 @@ type HeldTree = {
   worktree: string
   outcome: 'held'
   detail: string
-  retention: WorktreeRetentionEnd
+  retention: SweepHoldEnd
 }
 
-function heldResult(
-  tree: GonePointerTree,
-  detail: string,
-  retention: WorktreeRetentionEnd,
-): HeldTree {
+function heldResult(tree: GonePointerTree, detail: string, retention: SweepHoldEnd): HeldTree {
   return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, retention }
 }
 
@@ -141,7 +135,7 @@ export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePoi
 }
 
 /** The destructive step, run where a present tree is removed: archive it or hold with the path. */
-export function archiveGoneTree(
+function archiveGoneTree(
   tree: GonePointerTree,
   planned: boolean,
   archivedAt: (destination: string) => void,
@@ -163,7 +157,7 @@ export function archiveGoneTree(
   })
 }
 
-export function goneArchiveReleaseDetail(
+function goneArchiveReleaseDetail(
   detail: string,
   treePath: string,
   destination: string | null,
@@ -183,5 +177,26 @@ export function goneTreeArchiver(
   return {
     archive: () => archiveGoneTree(tree, planned, (path) => (destination = path)),
     releaseDetail: (detail) => goneArchiveReleaseDetail(detail, tree.treePath, destination),
+  }
+}
+
+/** Prepare the close-out adapter's archive step and absent-tree observation from one plan. */
+export function prepareGonePointerCloseOut(
+  tree: GonePointerTree,
+  dryRun: boolean,
+  treeAbsent: boolean,
+):
+  | { kind: 'result'; result: CloseOutResult }
+  | {
+      kind: 'proceed'
+      archiver: ReturnType<typeof goneTreeArchiver>
+      treeMissing: boolean
+    } {
+  const plan = gonePointerPlan(tree, dryRun)
+  if (plan.kind === 'result') return plan
+  return {
+    kind: 'proceed',
+    archiver: goneTreeArchiver(tree, plan.kind === 'archive'),
+    treeMissing: treeAbsent || plan.kind === 'archive',
   }
 }

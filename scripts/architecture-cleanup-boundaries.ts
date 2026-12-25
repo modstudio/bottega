@@ -964,7 +964,7 @@ export const cleanupBoundarySpecs = [
       '../../../shared/caller-classification.ts',
       '../run/run-status.ts',
     ],
-    typeOnlyAllowed: [],
+    typeOnlyAllowed: ['./sweep-hold-end.ts'],
     reason:
       'Keep cleanup sweep decisions pure and independent of filesystems, stores, commands, and processes.',
   },

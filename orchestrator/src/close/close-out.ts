@@ -82,7 +82,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
-import { gonePointerPlan, goneTreeArchiver } from './gone-pointer-tree.ts'
+import { prepareGonePointerCloseOut } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -478,6 +478,22 @@ function releasedCloseOut(
   return successfulReleaseResult(rootRecordId, treePath, treeAbsent, result)
 }
 
+function projectName(projectRecordId: string | null, fallback: string | null): string {
+  return (
+    (projectRecordId ? projectByRecordId(projectRecordId)?.name : null) ??
+    fallback ??
+    'unregistered'
+  )
+}
+
+function goneTreeReleaseDetail(
+  detail: string,
+  archiver: Extract<ReturnType<typeof prepareGonePointerCloseOut>, { kind: 'proceed' }>['archiver'],
+  release: Parameters<typeof readerScratchReleaseDetail>[1],
+): string {
+  return readerScratchReleaseDetail(archiver.releaseDetail(detail), release)
+}
+
 type CloseOutRunRow = {
   record_id: string
   root_record_id: string
@@ -597,21 +613,17 @@ function attemptCloseOutRun(
     runId: row.root_record_id,
     treePath,
     repoRoot,
-    projectName:
-      projectByRecordId(root?.project_record_id ?? row.project_record_id)?.name ?? effective.repo!,
+    projectName: projectName(root?.project_record_id ?? row.project_record_id, effective.repo),
     branch: effective.branch,
     baseCommit: effective.base_commit,
     conversationIds,
     sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
     lastActivityMs: conversationLastActivityMs(row.root_record_id),
   }
-  const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
+  const gone = prepareGonePointerCloseOut(goneTree, Boolean(options.dryRun), treeAbsent)
   if (gone.kind === 'result') return gone.result
-  const archiveGone = gone.kind === 'archive'
-  const goneArchiver = goneTreeArchiver(goneTree, archiveGone)
-  const treeMissing = treeAbsent || archiveGone
   const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent: treeMissing,
+    treeAbsent: gone.treeMissing,
     treePath,
     repoRoot,
     conversationIds,
@@ -708,7 +720,6 @@ function attemptCloseOutRun(
       outcome: 'live',
       detail: `live worktree lease held by pid ${holder.pid}`,
     }
-
   try {
     return withWorktreeLease(
       repoRoot,
@@ -726,7 +737,7 @@ function attemptCloseOutRun(
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
               // A gone-pointer tree cannot be proved reconstructible; it is archived below.
-              treeAbsent: treeMissing,
+              treeAbsent: gone.treeMissing,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -742,7 +753,7 @@ function attemptCloseOutRun(
               orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
-              goneArchiver.archive,
+              gone.archiver.archive,
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -782,7 +793,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              treeMissing || readerArchiveMovedTree(scratch.archive),
+              gone.treeMissing || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {
@@ -831,8 +842,7 @@ function attemptCloseOutRun(
             const acquired = liveRows()
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
-            released.detail = goneArchiver.releaseDetail(released.detail)
-            released.detail = readerScratchReleaseDetail(released.detail, release)
+            released.detail = goneTreeReleaseDetail(released.detail, gone.archiver, release)
             return released
           },
           options.lockTimeoutMs,

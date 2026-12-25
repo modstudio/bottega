@@ -3,11 +3,11 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import type { WorktreeRetentionEnd } from '../worktree/unregistered-tree-expiry.ts'
+import type { SweepHoldEnd } from './sweep-hold-end.ts'
 export const UNJUDGED_OWNER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
 
 /** Every cleanup hold names either who owns it or the time at which it ends. */
-export type SweepHoldEnd = WorktreeRetentionEnd
+export type { SweepHoldEnd } from './sweep-hold-end.ts'
 
 export type ConversationProjectMember = {
   record_id: string

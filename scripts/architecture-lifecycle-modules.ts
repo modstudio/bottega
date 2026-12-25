@@ -80,6 +80,10 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [],
   },
   {
+    file: 'orchestrator/src/cleanup/sweep-hold-end.ts',
+    allowed: [],
+  },
+  {
     file: 'orchestrator/src/worktree/unregistered-worktree.ts',
     allowed: ['node:fs', 'node:path', 'orchestrator/src/git/git-environment.ts'],
   },
@@ -101,6 +105,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'node:fs',
       'node:path',
       'orchestrator/src/cleanup/stray-worktree-inventory.ts',
+      'orchestrator/src/cleanup/sweep-hold-end.ts',
       'orchestrator/src/close/absent-tree-close-out.ts',
       'orchestrator/src/close/close-out-report.ts',
       'orchestrator/src/close/tree-keep-decision.ts',

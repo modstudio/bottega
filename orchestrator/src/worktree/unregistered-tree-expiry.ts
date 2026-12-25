@@ -6,11 +6,6 @@ export const UNREGISTERED_TREE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000
 // cleanup may consider it abandoned. Directory creation and Git setup normally complete together.
 const PLAIN_STRAY_TREE_EXPIRY_MS = 60 * 60 * 1000
 
-/** Every retention ruling names either who owns the folder or the time at which it ends. */
-export type WorktreeRetentionEnd =
-  | { owner: string; expiresAt?: never }
-  | { expiresAt: string; owner?: never }
-
 export type UnregisteredTreeExpiry = { expired: boolean; expiresAt: string }
 
 /** Until when a folder git no longer registers is held. */

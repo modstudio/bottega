@@ -207,6 +207,7 @@ function registryOwnershipDecision(
   path: string,
   project: Project,
   marker: WorktreeMarkerRead,
+  dry: boolean,
 ): OrphanCandidateDecision | null {
   const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
   if (registration.unregistered) {
@@ -263,7 +264,7 @@ export function orphanCandidateDecision(
   presentation: CleanupPresentation,
 ): OrphanCandidateDecision {
   const marker = readWorktreeMarker(path)
-  const registryDecision = registryOwnershipDecision(path, project, marker)
+  const registryDecision = registryOwnershipDecision(path, project, marker, dry)
   if (registryDecision) return registryDecision
   const { nameRunId, runRecordId } = orphanCandidateIds(path, marker)
   const owner = orphanOwner(runRecordId)
@@ -317,7 +318,10 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention: 'owner' in ruling ? { owner: ruling.owner } : { expiresAt: ruling.expiresAt },
+      retention:
+        ruling.owner !== undefined
+          ? { owner: ruling.owner }
+          : { expiresAt: ruling.expiresAt as string },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {
