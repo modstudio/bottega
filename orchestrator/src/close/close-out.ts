@@ -596,7 +596,6 @@ function attemptCloseOutRun(
     runId: row.root_record_id,
     treePath,
     repoRoot,
-    project: effective.repo,
     branch: effective.branch,
     baseCommit: effective.base_commit,
     conversationIds,

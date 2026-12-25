@@ -296,8 +296,13 @@ export type FilesystemOrphanCandidateFacts = {
   dry: boolean
 }
 
-export type FilesystemOrphanCandidateRuling =
+type InternalFilesystemOrphanCandidateRuling =
   | { action: 'keep'; keepLine: string; keepReason: string }
+  | { action: 'dry-would-reclaim' }
+  | { action: 'reclaim' }
+
+export type FilesystemOrphanCandidateRuling =
+  | ({ action: 'keep'; keepLine: string; keepReason: string } & SweepHoldEnd)
   | { action: 'dry-would-reclaim' }
   | { action: 'reclaim' }
 
@@ -309,7 +314,7 @@ function orphanKeepReason(detail: string): string {
 
 function decideMarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
-): FilesystemOrphanCandidateRuling {
+): InternalFilesystemOrphanCandidateRuling {
   if (facts.marker === 'unreadable') {
     return {
       action: 'keep',
@@ -356,7 +361,7 @@ function decideMarkedFilesystemOrphan(
 
 function decideUnmarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
-): FilesystemOrphanCandidateRuling {
+): InternalFilesystemOrphanCandidateRuling {
   if (!facts.nameRunId) {
     return {
       action: 'keep',
@@ -428,9 +433,11 @@ function decideUnmarkedFilesystemOrphan(
 export function decideFilesystemOrphanCandidate(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
-  return facts.marker === 'absent'
-    ? decideUnmarkedFilesystemOrphan(facts)
-    : decideMarkedFilesystemOrphan(facts)
+  const ruling =
+    facts.marker === 'absent'
+      ? decideUnmarkedFilesystemOrphan(facts)
+      : decideMarkedFilesystemOrphan(facts)
+  return ruling.action === 'keep' ? { ...ruling, owner: ruling.keepReason } : ruling
 }
 
 export type FilesystemOrphanUnderLockFacts = {

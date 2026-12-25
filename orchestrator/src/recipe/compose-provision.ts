@@ -238,7 +238,9 @@ function removeOwnedImages(projectName: string, cwd: string, spawn: ComposeSpawn
     spawn,
   )
   if (listed.exitCode !== 0 || listed.timedOut)
-    return [`could not list images for Compose project ${projectName}: ${listed.stderr || 'docker image ls failed'}`]
+    return [
+      `could not list images for Compose project ${projectName}: ${listed.stderr || 'docker image ls failed'}`,
+    ]
   const failures: string[] = []
   const lines = new TextDecoder().decode(listed.stdout).trim().split('\n').filter(Boolean)
   for (const line of lines) {
@@ -252,7 +254,9 @@ function removeOwnedImages(projectName: string, cwd: string, spawn: ComposeSpawn
       spawn,
     )
     if (removed.exitCode !== 0 || removed.timedOut)
-      failures.push(`could not remove image ${image}: ${removed.stderr || 'docker image rm failed'}`)
+      failures.push(
+        `could not remove image ${image}: ${removed.stderr || 'docker image rm failed'}`,
+      )
   }
   return failures
 }

@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  UNREGISTERED_TREE_EXPIRY_MS,
-  unregisteredTreeExpiry,
-} from './unregistered-tree-expiry.ts'
+import { UNREGISTERED_TREE_EXPIRY_MS, unregisteredTreeExpiry } from './unregistered-tree-expiry.ts'
 
 describe('unregistered tree expiry', () => {
   const lastActivityMs = Date.parse('2026-12-01T00:00:00.000Z')

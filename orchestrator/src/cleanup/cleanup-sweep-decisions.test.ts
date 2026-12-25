@@ -751,11 +751,17 @@ describe('unmarked filesystem orphan candidate ruling', () => {
 
   for (const row of cases) {
     test(row.name, () => {
-      expect(decideFilesystemOrphanCandidate(row.facts)).toEqual(row.expected)
+      const expected =
+        row.expected.action === 'keep'
+          ? { ...row.expected, owner: row.expected.keepReason }
+          : row.expected
+      expect(decideFilesystemOrphanCandidate(row.facts)).toEqual(expected)
       if (row.dryExpected) {
-        expect(decideFilesystemOrphanCandidate({ ...row.facts, dry: true })).toEqual(
-          row.dryExpected,
-        )
+        const dryExpected =
+          row.dryExpected.action === 'keep'
+            ? { ...row.dryExpected, owner: row.dryExpected.keepReason }
+            : row.dryExpected
+        expect(decideFilesystemOrphanCandidate({ ...row.facts, dry: true })).toEqual(dryExpected)
       }
     })
   }

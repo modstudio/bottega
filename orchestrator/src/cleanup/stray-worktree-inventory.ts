@@ -177,7 +177,9 @@ function observeEntry(input: {
       ? 'directory resolves outside the worktrees root'
       : inspected.reason
   const runLike =
-    existsSync(join(path, '.git')) || existsSync(join(path, '.orch-run')) || /^orch-[0-9a-f-]+$/i.test(entry.name)
+    existsSync(join(path, '.git')) ||
+    existsSync(join(path, '.orch-run')) ||
+    /^orch-[0-9a-f-]+$/i.test(entry.name)
   const expiry = runLike
     ? unregisteredTreeExpiry(modifiedMs, nowMs)
     : {

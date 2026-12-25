@@ -72,6 +72,18 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/worktree/directory-tree-inspection.ts',
+    allowed: ['node:fs', 'node:path'],
+  },
+  {
+    file: 'orchestrator/src/worktree/unregistered-tree-expiry.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/worktree/unregistered-worktree.ts',
+    allowed: ['node:fs', 'node:path', 'orchestrator/src/git/git-environment.ts'],
+  },
+  {
     file: 'orchestrator/src/worktree/gone-tree-work.ts',
     allowed: [
       'node:fs',
@@ -97,6 +109,9 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/run-tree-holder.ts',
       'orchestrator/src/worktree/gone-tree-work.ts',
       'orchestrator/src/worktree/worktree-attribution.ts',
+      'orchestrator/src/worktree/directory-tree-inspection.ts',
+      'orchestrator/src/worktree/unregistered-tree-expiry.ts',
+      'orchestrator/src/worktree/unregistered-worktree.ts',
     ],
   },
   {

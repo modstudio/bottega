@@ -6,19 +6,15 @@ import { basename, dirname } from 'node:path'
 import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { type GoneTreeWork, observeGoneTreeWork } from '../worktree/gone-tree-work.ts'
-import {
-  markerTreeOwnership,
-  readWorktreeMarker,
-} from '../worktree/worktree-attribution.ts'
 import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
+import { markerTreeOwnership, readWorktreeMarker } from '../worktree/worktree-attribution.ts'
 import type { CloseOutResult } from './close-out-report.ts'
 
 export type GonePointerTree = {
   runId: string
   treePath: string
   repoRoot: string
-  project: string | null
   branch: string | null
   baseCommit: string | null
   conversationIds: readonly string[]
@@ -27,10 +23,7 @@ export type GonePointerTree = {
   nowMs?: number
 }
 
-type GoneVerdict =
-  | 'not-gone'
-  | { kind: 'gone'; markerOwned: boolean }
-  | { unreadable: string }
+type GoneVerdict = 'not-gone' | { kind: 'gone'; markerOwned: boolean } | { unreadable: string }
 
 /** The tree's marker names this conversation, yet git neither lists it nor reads it as a checkout. */
 function goneVerdict(tree: GonePointerTree): GoneVerdict {
@@ -90,9 +83,13 @@ function expiringGoneTreePlan(
           : `ownership marker is ${markerState}`
     return {
       kind: 'result',
-      result: heldResult(tree, `${tree.treePath} retained because ${reason}; expires ${expiry.expiresAt}`, {
-        expiresAt: expiry.expiresAt,
-      }),
+      result: heldResult(
+        tree,
+        `${tree.treePath} retained because ${reason}; expires ${expiry.expiresAt}`,
+        {
+          expiresAt: expiry.expiresAt,
+        },
+      ),
     }
   }
   if (!dryRun) return { kind: 'archive' }
@@ -141,15 +138,13 @@ export function gonePointerPlan(tree: GonePointerTree, dryRun: boolean): GonePoi
 export function archiveGoneTree(tree: GonePointerTree, planned: boolean): HeldTree | null {
   if (!planned) return null
   const archived = archiveDirectoryByPath({
-    project: tree.project ?? 'unregistered',
+    project: basename(tree.repoRoot) || 'unregistered',
     root: dirname(tree.treePath),
     path: tree.treePath,
     name: basename(tree.treePath),
   })
   if (archived.ok) return null
-  return heldResult(
-    tree,
-    `could not archive ${tree.treePath}: ${archived.error}`,
-    { owner: `failed archive: ${archived.error}` },
-  )
+  return heldResult(tree, `could not archive ${tree.treePath}: ${archived.error}`, {
+    owner: `failed archive: ${archived.error}`,
+  })
 }

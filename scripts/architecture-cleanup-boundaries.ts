@@ -858,6 +858,7 @@ export const cleanupBoundarySpecs = [
     allowed: [
       '../../../shared/process-identity.ts',
       '../../../shared/session-liveness.ts',
+      'node:fs',
       'node:path',
       '../database/db.ts',
       '../project/projects.ts',
@@ -866,6 +867,9 @@ export const cleanupBoundarySpecs = [
       '../run/run-owner-session-liveness.ts',
       '../run/run-status.ts',
       '../worktree/reader-clone-commit-observer.ts',
+      '../worktree/directory-tree-inspection.ts',
+      '../worktree/unregistered-tree-expiry.ts',
+      '../worktree/unregistered-worktree.ts',
       '../worktree/worktree-attribution.ts',
       './cleanup.ts',
       './cleanup-sweep-decisions.ts',

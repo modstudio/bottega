@@ -10,8 +10,10 @@ import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
+import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
+import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import {
   isOrchWorktree,
   orphanSafety,
@@ -21,8 +23,6 @@ import {
   worktreeDirty,
   worktreeNameRunId,
 } from '../worktree/worktree-attribution.ts'
-import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
-import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import {
   decideConversationProjectOwnership,
@@ -303,7 +303,7 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention: { owner: ruling.keepReason },
+      retention: 'owner' in ruling ? { owner: ruling.owner } : { expiresAt: ruling.expiresAt },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {

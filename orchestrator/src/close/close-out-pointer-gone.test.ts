@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
@@ -60,6 +69,22 @@ function gonePointerFixture() {
 const close = (id: string) =>
   closeOutRun(id, { intent: 'terminal', releaseChangeTree: unmatchedChangeTreeRelease })
 
+function ageFixture(id: string, tree: string): void {
+  const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+  const age = (path: string) => {
+    if (lstatSync(path).isDirectory()) for (const name of readdirSync(path)) age(join(path, name))
+    utimesSync(path, old, old)
+  }
+  age(tree)
+  db()
+    .query('UPDATE run SET started_at=?,last_event_at=? WHERE record_id=?')
+    .run(old.toISOString(), old.toISOString(), id)
+}
+
+function deadGitPointer(tree: string): void {
+  writeFileSync(join(tree, '.git'), 'gitdir: /missing/orch-gitdir\n')
+}
+
 describe('close-out of a tree whose git pointer is gone', () => {
   test('archives a tree with no uncommitted files, then reclaims it', async () => {
     const fixture = gonePointerFixture()
@@ -88,6 +113,94 @@ describe('close-out of a tree whose git pointer is gone', () => {
       expect(result.detail).toContain('1 uncommitted file')
       expect(result.detail).toContain('commit or archive the files the tree still holds')
       expect(result.detail).not.toContain('could not be established')
+      expect(existsSync(fixture.tree)).toBe(true)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test.each([
+    ['absent', (tree: string) => rmSync(join(tree, '.orch-run'))],
+    [
+      'unreadable',
+      (tree: string) => {
+        rmSync(join(tree, '.orch-run'))
+        mkdirSync(join(tree, '.orch-run'))
+      },
+    ],
+  ])(
+    'holds a recent tree with an %s marker and dead git pointer until its date',
+    async (_state, alterMarker) => {
+      const fixture = gonePointerFixture()
+      alterMarker(fixture.tree)
+      deadGitPointer(fixture.tree)
+      try {
+        const result = await close(fixture.id)
+        expect(result).toMatchObject({ outcome: 'held' })
+        expect(result.detail).toContain('expires ')
+        expect(existsSync(fixture.tree)).toBe(true)
+      } finally {
+        fixture.cleanup()
+      }
+    },
+  )
+
+  test.each([
+    ['absent', (tree: string) => rmSync(join(tree, '.orch-run'))],
+    [
+      'unreadable',
+      (tree: string) => {
+        rmSync(join(tree, '.orch-run'))
+        mkdirSync(join(tree, '.orch-run'))
+      },
+    ],
+  ])(
+    'archives an expired tree with an %s marker and dead git pointer',
+    async (_state, alterMarker) => {
+      const fixture = gonePointerFixture()
+      alterMarker(fixture.tree)
+      deadGitPointer(fixture.tree)
+      ageFixture(fixture.id, fixture.tree)
+      try {
+        expect((await close(fixture.id)).outcome).toBe('released')
+        expect(existsSync(fixture.tree)).toBe(false)
+        const row = db().query('SELECT worktree FROM run WHERE record_id=?').get(fixture.id) as {
+          worktree: string | null
+        }
+        expect(row.worktree).toBeNull()
+      } finally {
+        fixture.cleanup()
+      }
+    },
+  )
+
+  test('archives expired uncommitted files with the whole tree', async () => {
+    const fixture = gonePointerFixture()
+    rmSync(join(fixture.tree, '.orch-run'))
+    deadGitPointer(fixture.tree)
+    writeFileSync(join(fixture.tree, 'scratch.txt'), 'kept in archive\n')
+    ageFixture(fixture.id, fixture.tree)
+    try {
+      expect((await close(fixture.id)).outcome).toBe('released')
+      const archiveRoot = join(readerCloneArchiveDirectory(), fixture.project)
+      const archived = readdirSync(archiveRoot).find((name) =>
+        name.startsWith(`orch-${fixture.id}-`),
+      )!
+      expect(await Bun.file(join(archiveRoot, archived, 'scratch.txt')).text()).toBe(
+        'kept in archive\n',
+      )
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('never archives an old folder with a live git directory', async () => {
+    const fixture = gonePointerFixture()
+    rmSync(join(fixture.tree, '.orch-run'))
+    mkdirSync(join(fixture.tree, '.git'))
+    ageFixture(fixture.id, fixture.tree)
+    try {
+      expect(['held', 'forgotten']).toContain((await close(fixture.id)).outcome)
       expect(existsSync(fixture.tree)).toBe(true)
     } finally {
       fixture.cleanup()
@@ -199,7 +312,6 @@ describe('a gone-pointer verdict reads the worktree listing', () => {
           runId,
           treePath: tree,
           repoRoot: root,
-          project: null,
           branch: null,
           baseCommit: null,
           conversationIds: [runId],

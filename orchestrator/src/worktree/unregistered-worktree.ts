@@ -24,7 +24,10 @@ function deadGitPointer(treePath: string): { dead: boolean; reason: string } {
     metadata = lstatSync(gitPath)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { dead: true, reason: 'absent' }
-    return { dead: false, reason: `.git cannot be inspected: ${String((error as Error).message ?? error)}` }
+    return {
+      dead: false,
+      reason: `.git cannot be inspected: ${String((error as Error).message ?? error)}`,
+    }
   }
   if (!metadata.isFile()) return { dead: false, reason: '.git is live or is not a regular file' }
   try {
@@ -36,7 +39,10 @@ function deadGitPointer(treePath: string): { dead: boolean; reason: string } {
       ? { dead: false, reason: `.git points to live gitdir ${gitdir}` }
       : { dead: true, reason: `.git points to missing gitdir ${gitdir}` }
   } catch (error) {
-    return { dead: false, reason: `.git cannot be read: ${String((error as Error).message ?? error)}` }
+    return {
+      dead: false,
+      reason: `.git cannot be read: ${String((error as Error).message ?? error)}`,
+    }
   }
 }
 

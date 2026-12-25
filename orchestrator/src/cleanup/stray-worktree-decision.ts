@@ -22,7 +22,6 @@ export function strayWorktreeDecision(facts: StrayWorktreeFacts): StrayWorktreeD
   if (!facts.established)
     return { action: 'report-only', owner: facts.owner ?? 'named failed observation' }
   if (facts.claimed) return { action: 'keep-claimed', owner: 'recorded worktree claim' }
-  if (!facts.expired)
-    return { action: 'keep-recent', expiresAt: facts.expiresAt }
+  if (!facts.expired) return { action: 'keep-recent', expiresAt: facts.expiresAt }
   return { action: 'archive' }
 }
