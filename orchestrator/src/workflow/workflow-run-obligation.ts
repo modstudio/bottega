@@ -87,7 +87,7 @@ function openRunRefusal(runs: readonly WorkflowRunChainEvidence[]): string | nul
 
 function standingFindingRefusal(input: WorkflowRunObligationInput): string {
   const cursor = workflowCursorNumberOption(input.cursorNumber ?? '<n>')
-  const run = input.earlierStepRuns?.[0]?.number ?? '<run>'
+  const run = input.dispatchRuns?.[0]?.number ?? input.earlierStepRuns?.[0]?.number ?? '<run>'
   return (
     'dispatch obligation is unmet: an accepted finding still stands against the change the branch holds; ' +
     'commit the fix to the branch (directly, or ' +
@@ -96,9 +96,7 @@ function standingFindingRefusal(input: WorkflowRunObligationInput): string {
   )
 }
 
-function noRunRefusal(input: WorkflowRunObligationInput, step: StepRunObligation): string | null {
-  if (isApplyFindingsStep(step))
-    return input.landedEarlierStepRuns?.length ? null : standingFindingRefusal(input)
+function noRunRefusal(input: WorkflowRunObligationInput, step: StepRunObligation): string {
   return (
     `dispatch obligation is unmet: no ${step.jobs.join(' or ') || 'declared-job'} run was dispatched ` +
     `from this cursor at step ${step.slug}; dispatch one with ` +
@@ -114,6 +112,9 @@ export function dispatchObligationRefusal(input: WorkflowRunObligationInput): st
   const open = openRunRefusal(runs)
   if (open) return open
   if ((step.dispatchWaivedBy ?? []).some((fact) => input.metWaiverFacts.includes(fact))) return null
+  // A finished run proves nothing about findings: the worker may have applied none of them.
+  if (isApplyFindingsStep(step))
+    return input.landedEarlierStepRuns?.length ? null : standingFindingRefusal(input)
   return runs.length ? null : noRunRefusal(input, step)
 }
 

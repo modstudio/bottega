@@ -154,7 +154,14 @@ row({ step: 'rebase-trunk', evidence: {} }, exec())
 row({ step: 'review-lenses', evidence: { dispatchRuns: [run('review-lens')] } }, text())
 row({ step: 'triage-findings', evidence: { ruling: ruling(), judgedRuns: [] } })
 row(
-  { step: 'apply-findings', outcome: 'applied', evidence: { dispatchRuns: [run('implement')] } },
+  {
+    step: 'apply-findings',
+    outcome: 'applied',
+    evidence: {
+      dispatchRuns: [run('implement')],
+      metDispatchWaiverFacts: ['no-accepted-findings'],
+    },
+  },
   exec(),
 )
 row(

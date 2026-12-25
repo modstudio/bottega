@@ -75,13 +75,27 @@ test('a terminal scored dispatch allows', () => {
   ).toBe('allow')
 })
 
+test('a finished scored run does not close apply-findings while a finding stands', () => {
+  const refusal = dispatchObligationRefusal({
+    workflowKey: 'DEV-1',
+    cursorNumber: 1214,
+    selectedFloors: [],
+    metWaiverFacts: [],
+    step: { ...dispatchStep, slug: 'apply-findings', dispatchWaivedBy: ['no-accepted-findings'] },
+    dispatchRuns: [terminalDispatch],
+  })
+
+  expect(refusal).toContain('an accepted finding still stands')
+  expect(refusal).toContain(`${PLATFORM_SLUG} run continue --findings --cursor 1214 41`)
+})
+
 test('a current-step chain is credited without mentioning an earlier chain', () => {
   expect(
     dispatchObligationRefusal({
       workflowKey: 'DEV-1',
       cursorNumber: 1214,
       selectedFloors: [],
-      metWaiverFacts: [],
+      metWaiverFacts: ['no-accepted-findings'],
       step: {
         ...dispatchStep,
         slug: 'apply-findings',
@@ -215,7 +229,7 @@ test('a plain continuation turn bound to this cursor after activation is credite
   expect(
     decide({
       floors: [tracker],
-      evidence: { ...closedTask, dispatchRuns },
+      evidence: { ...closedTask, dispatchRuns, metDispatchWaiverFacts: ['no-accepted-findings'] },
       workflowKey: 'DEV-1',
       step: {
         ...dispatchStep,
