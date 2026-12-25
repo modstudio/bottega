@@ -8,6 +8,7 @@ import type { CleanupPresentation } from './cleanup.ts'
 import {
   archiveExpiringFilesystemOrphan,
   type ProjectChangeLookup,
+  type ReleaseRecordedChangeTree,
 } from './cleanup-sweep-orphan-archive.ts'
 import {
   type OrphanCandidateDecision,
@@ -54,6 +55,7 @@ async function applyFilesystemOrphanArchiveDecision(input: {
   log: (line: string) => void
   error: (line: string) => void
   lookupProjectChange?: ProjectChangeLookup
+  releaseRecordedChangeTree?: ReleaseRecordedChangeTree
   runsDirectory?: string
 }): Promise<{ handled: true; released: boolean; failed: boolean } | { handled: false }> {
   if (input.decision.action !== 'archive' && input.decision.action !== 'dry-archive')
@@ -81,6 +83,7 @@ export async function prepareFilesystemOrphanCandidate(input: {
   keepHeld: (line: string, reason: string) => void
   addHeld: () => void
   lookupProjectChange?: ProjectChangeLookup
+  releaseRecordedChangeTree?: ReleaseRecordedChangeTree
   runsDirectory?: string
 }): Promise<
   | { action: 'continue'; failed: boolean; released: boolean }
@@ -113,6 +116,7 @@ export async function prepareFilesystemOrphanCandidate(input: {
     log: input.presentation.log,
     error: input.presentation.error,
     lookupProjectChange: input.lookupProjectChange,
+    releaseRecordedChangeTree: input.releaseRecordedChangeTree,
     runsDirectory: input.runsDirectory,
   })
   if (!archive.handled) throw new Error(`orphan archive action ${decision.action} was not handled`)

@@ -2,9 +2,10 @@
 /** Rechecks every tree user and change lock before moving an expiring orphan. */
 
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { projectLifecycleChangeRecorded } from '../lifecycle/project-lifecycle-change-reader.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
+import type { ReconcilePassResult } from '../lifecycle/reconciler.ts'
 import type { Project } from '../project/projects.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
@@ -18,6 +19,9 @@ import { treeArchiveHold } from './tree-archive-hold.ts'
 import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 export type ProjectChangeLookup = (project: Project, changeId: string) => Promise<boolean>
+export type ReleaseRecordedChangeTree = (input: {
+  path: string
+}) => Promise<{ matched: false } | { matched: true; result: ReconcilePassResult }>
 
 type ArchiveInput = {
   database: Database
@@ -32,6 +36,7 @@ type ArchiveInput = {
   runsDirectory?: string
   cursorWorktrees: OpenCursorWorktree[]
   lookupProjectChange?: ProjectChangeLookup
+  releaseRecordedChangeTree?: ReleaseRecordedChangeTree
   keep: (line: string, reason: string) => void
   log: (line: string) => void
   error: (line: string) => void
@@ -53,9 +58,7 @@ function keepLockRuling(
   ruling: Extract<OrphanChangeLockDecision, { action: 'keep' }>,
 ) {
   let line: string
-  if (ruling.owner === 'change') {
-    line = `${input.label}  kept: change ${ruling.changeId} owns this worktree; ${PLATFORM_SLUG} change reconcile ${ruling.changeId}`
-  } else if (ruling.owner === 'foreign lock') {
+  if (ruling.owner === 'foreign lock') {
     const lock =
       ruling.lockReason === null
         ? 'there is no lock reason'
@@ -66,6 +69,62 @@ function keepLockRuling(
   }
   input.keep(line, ruling.detail)
   if (ruling.failed) input.error(`could not archive ${input.label}: ${ruling.detail}`)
+}
+
+function releaseFailure(input: ArchiveInput, detail: string): { archived: false; failed: true } {
+  input.keep(`${input.label}  kept: ${detail}`, detail)
+  input.error(`could not release ${input.label}: ${detail}`)
+  return { archived: false, failed: true }
+}
+
+async function releaseRecordedTree(
+  input: ArchiveInput,
+  ruling: Extract<OrphanChangeLockDecision, { action: 'release' }>,
+): Promise<{ archived: boolean; failed: boolean }> {
+  if (input.dry) {
+    input.log(
+      `${input.label}  would hand change ${ruling.changeId}'s tree to its release path; ${input.dryDetail?.replace(/^would archive on this pass; /, '') ?? 'expired'}`,
+    )
+    return { archived: false, failed: false }
+  }
+
+  const finalHold = archiveHold(input)
+  if (finalHold) {
+    input.keep(finalHold.line, finalHold.reason)
+    return { archived: false, failed: finalHold.failed }
+  }
+
+  let released: Awaited<ReturnType<ReleaseRecordedChangeTree>>
+  try {
+    released = await (input.releaseRecordedChangeTree ?? releaseChangeTreeByPath)({
+      path: input.path,
+    })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return releaseFailure(input, `change ${ruling.changeId} release threw: ${detail}`)
+  }
+  if (!released.matched)
+    return releaseFailure(
+      input,
+      `change ${ruling.changeId} was recorded but its release path did not match the tree`,
+    )
+  const report = released.result.reports.find((candidate) => candidate.changeId === ruling.changeId)
+  if (!report)
+    return releaseFailure(input, `change ${ruling.changeId} release returned no change report`)
+  if (report.kind === 'released') {
+    input.log(`released ${input.label} through change ${ruling.changeId}`)
+    return { archived: true, failed: false }
+  }
+  const detail = report.reason ?? `change tree release is pending (${report.kind})`
+  const remedy = report.remedy ? `; ${report.remedy}` : ''
+  if (report.kind === 'keep' || report.kind === 'kept') {
+    input.keep(`${input.label}  kept: ${detail}${remedy}`, detail)
+    return { archived: false, failed: false }
+  }
+  return releaseFailure(
+    input,
+    `change ${ruling.changeId} release stopped (${report.kind}): ${detail}${remedy}`,
+  )
 }
 
 function archiveHold(input: ArchiveInput): ReturnType<typeof treeArchiveHold> {
@@ -115,6 +174,7 @@ export async function archiveExpiringFilesystemOrphan(
       input.error(`could not archive ${input.label}: ${detail}`)
       return { archived: false, failed: true }
     }
+    if (ruling.action === 'release') return releaseRecordedTree(input, ruling)
     if (input.dry) {
       input.log(`${input.label}  ${input.dryDetail}`)
       return { archived: true, failed: false }

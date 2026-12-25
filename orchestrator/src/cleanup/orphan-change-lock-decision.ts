@@ -12,9 +12,10 @@ export type RecordedChangeLookup =
 export type OrphanChangeLockDecision =
   | { action: 'archive'; permittedLockReason?: string }
   | { action: 'lookup'; changeId: string }
+  | { action: 'release'; changeId: string }
   | {
       action: 'keep'
-      owner: 'change' | 'failed observation' | 'foreign lock'
+      owner: 'failed observation' | 'foreign lock'
       changeId?: string
       lockReason: string | null
       detail: string
@@ -41,15 +42,7 @@ export function orphanChangeLockDecision(input: {
       failed: false,
     }
   if (input.lookup.outcome === 'not-read') return { action: 'lookup', changeId: parsed.changeId }
-  if (input.lookup.outcome === 'recorded')
-    return {
-      action: 'keep',
-      owner: 'change',
-      changeId: parsed.changeId,
-      lockReason: input.lockReason,
-      detail: `recorded change ${parsed.changeId} owns the worktree`,
-      failed: false,
-    }
+  if (input.lookup.outcome === 'recorded') return { action: 'release', changeId: parsed.changeId }
   if (input.lookup.outcome === 'failed')
     return {
       action: 'keep',
