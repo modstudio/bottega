@@ -9,6 +9,7 @@ import {
   RecordQuestionError,
 } from './record-question-contract.ts'
 import { writeRecordQuestionTransaction } from './record-question-write.ts'
+import type { TaskFlowStageState } from './record-task-flow-contract.ts'
 import { TASK_FLOW_CLOSED_STAGE_STATES } from './record-task-flow-contract.ts'
 import { writeRecordTaskFlowTransaction } from './record-task-flow-write.ts'
 import {
@@ -435,14 +436,14 @@ test('hosted ask distinguishes a terminal owner from an owner absent in the decl
 })
 
 /** A task flow with a running stage, and a taskless flow holding one stage in the given state. */
-async function importAdoptPair(state: 'running' | 'done' | 'abandoned') {
+async function importAdoptPair(state: TaskFlowStageState) {
   const sql = pgliteSql(postgres)
   const imported = async (
     requestId: string,
     flowId: string,
     taskId: string | null,
     stageId: string,
-    stageState: 'running' | 'done' | 'abandoned',
+    stageState: TaskFlowStageState,
   ) => {
     const base = flowImport()
     const open = stageState === 'running'
