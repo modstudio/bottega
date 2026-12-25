@@ -139,7 +139,7 @@ export function recordedChangeDryRunLine(
   return `${label}  would hand change ${changeId}'s tree to its release path; ${dryDetail?.replace(/^would archive on this pass; /, '') ?? 'expired'}`
 }
 
-export async function releaseRecordedTree(
+async function releaseRecordedTree(
   input: ArchiveInput,
   ruling: Extract<OrphanChangeLockDecision, { action: 'release' }>,
 ): Promise<{ archived: boolean; failed: boolean }> {

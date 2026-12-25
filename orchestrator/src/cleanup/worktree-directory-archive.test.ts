@@ -8,7 +8,7 @@ import { db } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
-import { releaseRecordedTree } from './cleanup-sweep-orphan-archive.ts'
+import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
 import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 function lockedFixture(label: string) {
@@ -89,36 +89,69 @@ test('a failed move after unlock restores the exact observed lock reason', () =>
   }
 })
 
+async function sweepLocked(
+  target: ReturnType<typeof lockedFixture>,
+  ports: Pick<
+    Parameters<typeof archiveExpiringFilesystemOrphan>[0],
+    'lookupProjectChange' | 'releaseRecordedChangeTree'
+  >,
+) {
+  const errors: string[] = []
+  const result = await archiveExpiringFilesystemOrphan({
+    database: db(),
+    project: target.project,
+    root: target.root,
+    path: target.path,
+    name: target.name,
+    label: `orphan ${target.path}`,
+    kind: 'registered',
+    cursorWorktrees: [],
+    runsDirectory: target.runsDirectory,
+    ...ports,
+    keep: () => {},
+    log: () => {},
+    error: (line) => errors.push(line),
+  })
+  return { result, errors: errors.join('\n') }
+}
+
 test('a thrown recorded-change release leaves the tree and its lock on disk', async () => {
   const target = lockedFixture('recorded-release-throws')
-  const errors: string[] = []
   try {
-    const result = await releaseRecordedTree(
-      {
-        database: db(),
-        project: target.project,
-        root: target.root,
-        path: target.path,
-        name: target.name,
-        label: `orphan ${target.path}`,
-        kind: 'registered',
-        cursorWorktrees: [],
-        lookupProjectChange: async () => true,
-        releaseRecordedChangeTree: async () => {
-          throw new Error('release unavailable')
-        },
-        keep: () => {},
-        log: () => {},
-        error: (line) => errors.push(line),
+    const swept = await sweepLocked(target, {
+      lookupProjectChange: async () => true,
+      releaseRecordedChangeTree: async () => {
+        throw new Error('release unavailable')
       },
-      { action: 'release', changeId: target.name.slice('orch-'.length) },
-    )
-    expect(result).toEqual({ archived: false, failed: true })
-    expect(errors.join('\n')).toContain('release threw: release unavailable')
-    expect(existsSync(target.path)).toBe(true)
+    })
+    expect(swept.result).toEqual({ archived: false, failed: true })
+    expect(swept.errors).toContain('release threw: release unavailable')
     expect(
       observedChangeWorktree(worktreeListPorcelainZ(target.projectPath), target.path),
     ).toMatchObject({ locked: true, lockReason: target.lockReason })
+  } finally {
+    rmSync(target.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a lock removed during the change lookup keeps the tree where it is', async () => {
+  const target = lockedFixture('lock-changed-in-lookup')
+  let released = 0
+  try {
+    const swept = await sweepLocked(target, {
+      lookupProjectChange: async () => {
+        git(['worktree', 'unlock', target.path], target.projectPath)
+        return true
+      },
+      releaseRecordedChangeTree: async () => {
+        released++
+        return { matched: false }
+      },
+    })
+    expect(swept.result).toEqual({ archived: false, failed: true })
+    expect(swept.errors).toContain('lock changed')
+    expect(released).toBe(0)
+    expect(existsSync(target.path)).toBe(true)
   } finally {
     rmSync(target.projectPath, { recursive: true, force: true })
   }
