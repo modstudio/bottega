@@ -19,7 +19,7 @@ export const documentSurfaceStyles = variant({
     long: { true: { title: '' } },
     band: {
       true: {
-        main: 'pt-0 md:pt-0',
+        main: 'pt-0 md:pt-0 [&_.doc-title]:!text-pretty',
         top: 'sticky top-0 h-12 border-border-default py-0',
       },
     },
