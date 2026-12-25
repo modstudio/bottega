@@ -34,17 +34,19 @@ export const cursorTaskNotFound = (cause: unknown): boolean => {
   )
 }
 
-// The two sentences the workspace apps answer for a task that does not exist. The reply
-// may arrive as JSON inside the error message, so its quotes may be backslash-escaped.
+// The two sentences the workspace apps answer for a task that does not exist.
 const WORKSPACE_TASK_NOT_FOUND =
-  /(?<=^|")Task (?:with ID \\*"([^"\\]+)\\*" not|\\*"([^"\\]+)\\*" was not) found\.(?=$|\\*"| Check the id )/g
+  /^Task (?:with ID "([^"]+)" not found\.$|"([^"]+)" was not found\.(?:$| Check the id ))/
 
-export const workspaceTaskNotFound = (cause: unknown, key: string): boolean =>
-  cause instanceof Error &&
-  (cause.name === 'McpToolCallError' || cause.name === 'ToolCallRefused') &&
-  [...cause.message.matchAll(WORKSPACE_TASK_NOT_FOUND)].some(
-    (match) => (match[1] ?? match[2])?.toUpperCase() === key.toUpperCase(),
-  )
+/** Reads the tool's own words: the hub client keeps them beside its message, the other one in it. */
+export const workspaceTaskNotFound = (cause: unknown, key: string): boolean => {
+  if (!(cause instanceof Error)) return false
+  if (cause.name !== 'McpToolCallError' && cause.name !== 'ToolCallRefused') return false
+  const text =
+    ('toolText' in cause && typeof cause.toolText === 'string' && cause.toolText) || cause.message
+  const match = WORKSPACE_TASK_NOT_FOUND.exec(text)
+  return (match?.[1] ?? match?.[2])?.toUpperCase() === key.toUpperCase()
+}
 
 export const arrayTaskForKey = <T extends { key?: unknown }>(
   rows: readonly T[],
@@ -65,7 +67,13 @@ export async function readWorkspaceTaskText(
   key: string,
   getAction: string,
 ): Promise<TrackerTaskText | null> {
-  const reply = await m.callTool(getAction, { id: key })
+  let reply: unknown
+  try {
+    reply = await m.callTool(getAction, { id: key })
+  } catch (cause) {
+    if (workspaceTaskNotFound(cause, key)) return null
+    throw cause
+  }
   if (reply === null) return null
   if (!reply || typeof reply !== 'object') {
     throw new TrackerLookupUnverifiable('workspace-mcp', key)

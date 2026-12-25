@@ -304,7 +304,7 @@ export type TrackerSource = {
   ) => Promise<TrackerStatusWriteResult>
   /** One closed task by key, for work the window touched but the sync skipped. */
   lookup?: (m: ToolCaller, key: string) => Promise<TrackerTask | null>
-  /** Set when a null lookup rests on the tracker's structured not-found, so it may retire a record. */
+  /** Set only when null rests on the tracker refusing that key by name, never on a search miss: it retires the record. */
   lookupProvesAbsence?: true
   /**
    * The comment ids one task's read reports, or null when that read answers

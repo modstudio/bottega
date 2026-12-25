@@ -13,9 +13,13 @@ export class ToolCallRefused extends Error {
   /** The refusing tool's own structured reply, when it sent one. */
   readonly structuredContent: unknown
 
-  constructor(message: string, structuredContent?: unknown) {
+  /** The refusing tool's own words, whole; the message may cut them. */
+  readonly toolText: string | undefined
+
+  constructor(message: string, structuredContent?: unknown, toolText?: string) {
     super(message)
     this.structuredContent = structuredContent
+    this.toolText = toolText
   }
 }
 

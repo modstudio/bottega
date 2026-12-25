@@ -50,7 +50,8 @@ const stored = () =>
     .get()
 
 /** The hub's own MCP client against a tracker that answers every call with one tool error. */
-async function hubClientAnswering(payload: Record<string, unknown>) {
+/** A tracker refusing with a structured payload, or with a plain sentence as the workspace apps do. */
+async function hubClientAnswering(payload: Record<string, unknown> | string) {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -66,8 +67,13 @@ async function hubClientAnswering(payload: Record<string, unknown>) {
           }
         : {
             isError: true,
-            structuredContent: payload,
-            content: [{ type: 'text', text: JSON.stringify(payload) }],
+            structuredContent: typeof payload === 'string' ? undefined : payload,
+            content: [
+              {
+                type: 'text',
+                text: typeof payload === 'string' ? payload : JSON.stringify(payload),
+              },
+            ],
           }
     return Response.json({ jsonrpc: '2.0', id: message.id, result })
   }) as typeof fetch
@@ -183,11 +189,10 @@ async function collectWorkspace(caller: Parameters<typeof cursorLookup>[0]) {
 test.each([
   'Task "alp-1" was not found.',
   'Task with ID "ALP-1" not found.',
-  // A workspace app's own reply, as the client cuts it: more follows the sentence.
-  'get-task-tool returned an error: {"text":"Task \\"ALP-1\\" was not found. Check the id with list-tasks. Nothing was chang',
+  'Task "ALP-1" was not found. Check the id with list-tasks. Nothing was changed.',
 ])('a workspace refusal saying %s retires the record', async (error) => {
   writeTrackerCache([task], new Date().toISOString(), [])
-  const tracker = await hubClientAnswering({ success: false, error })
+  const tracker = await hubClientAnswering(error)
   try {
     await collectWorkspace(tracker.client)
   } finally {

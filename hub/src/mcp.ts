@@ -142,6 +142,7 @@ export class Mcp {
         throw new ToolCallRefused(
           `${name} returned an error: ${JSON.stringify(result).slice(0, 200)}`,
           result.structuredContent,
+          result.content.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('; '),
         )
       if (result.structuredContent) return result.structuredContent
       for (const item of result.content) {
