@@ -361,9 +361,9 @@ test('a floor list cannot hold noted beside another kind', () => {
     expect(
       validateStepCatalogue({ steps: [{ ...step, stage: 'ship', ...override }] }).join(),
     ).toContain(refusal)
-  expect(
-    validateStepCatalogue({ steps: [{ ...step, stage: 'ship', floor: ['noted'] }] }),
-  ).toEqual([])
+  expect(validateStepCatalogue({ steps: [{ ...step, stage: 'ship', floor: ['noted'] }] })).toEqual(
+    [],
+  )
 })
 
 test('operatorRuling requires a ruling floor', () => {
