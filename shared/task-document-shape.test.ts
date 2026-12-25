@@ -11,7 +11,8 @@ const codes = (write: Parameters<typeof taskDocumentViolations>[0]) =>
   taskDocumentViolations(write).map((found) => found.code)
 
 test('a document has one of three types, judged only when the write sets one', () => {
-  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan']) expect(codes({ type })).toEqual([])
+  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan'])
+    expect(codes({ type })).toEqual([])
   for (const type of [null, '', 'Findings', 'decisions'])
     expect(codes({ type })).toEqual(['task.document-type'])
   expect(codes({})).toEqual([])
