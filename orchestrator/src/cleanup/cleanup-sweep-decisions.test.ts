@@ -731,7 +731,7 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       facts: { ...base, ownership: 'unknown', expired: true, alive: true },
       expected: {
         action: 'keep',
-        keepLine: `live — kept; wait for run ${base.nameRunId} to become terminal, then run bottega machine sweep`,
+        keepLine: `live — kept; wait for run ${base.nameRunId} to become terminal, then run ${PLATFORM_SLUG} machine sweep`,
         keepReason: 'live — kept',
         owner: base.nameRunId!,
       },
