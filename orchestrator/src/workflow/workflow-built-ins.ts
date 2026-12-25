@@ -1,6 +1,7 @@
 // concern: workflows
 /** Pure built-in workflow definitions shared by local and hosted seed adapters. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleStage, LifecycleSubStep } from '../../../shared/lifecycle-stages.ts'
 import type { AutonomyStage, AutonomyValue } from './autonomy.ts'
 import type { FloorKind } from './workflow-floor.ts'
 import { expandWorkflowSteps } from './workflow-step-sequences.ts'
@@ -103,6 +104,8 @@ export type SeedCatalogueStep = {
   dispatch?: 'required'
   actions: string[]
   stage: AutonomyStage
+  lifecycle: LifecycleStage
+  step?: LifecycleSubStep
   autonomy: AutonomyValue
   needs: string[]
 }
@@ -114,6 +117,23 @@ const stages: Record<string, Record<string, SeedCatalogueStep['stage']>> = {
     'blast-radius': 'review',
     triage: 'review',
     ship: 'ship',
+  },
+}
+const lifecycles: Record<string, Record<string, LifecycleStage>> = {
+  'fix-defect': {
+    diagnose: 'plan',
+    fix: 'implement',
+    verify: 'implement',
+    'blast-radius': 'review',
+    triage: 'review',
+    ship: 'land',
+  },
+}
+const lifecycleSteps: Record<string, Partial<Record<string, LifecycleSubStep>>> = {
+  'fix-defect': {
+    diagnose: 'research',
+    'blast-radius': 'lenses',
+    triage: 'triage',
   },
 }
 const catalogueBody = (workflow: string, step: string, body: string) =>
@@ -133,6 +153,10 @@ export function catalogueDefinition() {
         title: legacy.title,
         body: catalogueBody(seed.slug, legacy.slug, legacy.body),
         stage: stages[seed.slug]![legacy.slug]!,
+        lifecycle: lifecycles[seed.slug]![legacy.slug]!,
+        ...(lifecycleSteps[seed.slug]![legacy.slug]
+          ? { step: lifecycleSteps[seed.slug]![legacy.slug]! }
+          : {}),
         floor: floors[seed.slug]![legacy.slug]!,
         jobs: legacy.job === null ? [] : [legacy.job],
         ...(seed.slug === 'fix-defect' && legacy.slug === 'fix'

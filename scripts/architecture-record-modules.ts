@@ -137,6 +137,7 @@ export const recordModules = [
   ]),
   module('orchestrator/src/workflow/workflow-built-ins.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/lifecycle-stages.ts',
     './autonomy.ts',
     './workflow-floor.ts',
     './workflow-step-sequences.ts',

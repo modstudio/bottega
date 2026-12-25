@@ -52,6 +52,13 @@ export function latestAttemptByStage(attempts: readonly LifecycleAttemptRecord[]
   return latest
 }
 
+export function nextAttemptNumber(
+  attempts: readonly LifecycleAttemptRecord[],
+  stage: LifecycleStage,
+): number {
+  return (latestAttemptByStage(attempts).get(stage)?.attempt ?? 0) + 1
+}
+
 function compensationStages(latest: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>) {
   return LIFECYCLE_STAGES.filter(
     (stage) =>

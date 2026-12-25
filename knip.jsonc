@@ -60,6 +60,7 @@
         "scripts/measure-review-rebase-carries.ts!",
         "scripts/measure-proof-sites.ts!",
         "scripts/measure-release-predicates.ts!",
+        "scripts/measure-workflow-lifecycle-attempts.ts!",
         "scripts/test-focused.ts!",
         "scripts/test-preload.ts!",
         "scripts/**/*.test.ts",

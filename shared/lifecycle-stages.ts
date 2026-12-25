@@ -15,6 +15,13 @@ export const LIFECYCLE_STAGES = [
 
 export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number]
 
+export const LIFECYCLE_PLAN_STEPS = ['requirements', 'research', 'design', 'signoff'] as const
+export const LIFECYCLE_REVIEW_STEPS = ['lenses', 'triage', 'apply', 'record'] as const
+
+export type LifecycleSubStep =
+  | (typeof LIFECYCLE_PLAN_STEPS)[number]
+  | (typeof LIFECYCLE_REVIEW_STEPS)[number]
+
 export const LIFECYCLE_STAGE_STATUSES = [
   'pending',
   'running',

@@ -56,6 +56,7 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { parseWorkflowEvidencePayload, RECORD_EVIDENCE_FLAG } from './workflow-evidence-payload.ts'
 import { workflowExecCheckoutRefusal, workflowExecCommandCwd } from './workflow-exec-checkout.ts'
+import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import {
   type ProbeRecord,
@@ -733,6 +734,7 @@ export async function nextCommand(
     note,
     evidence,
     floorPorts: productionWorkflowFloorPorts(),
+    lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, db()),
     selfRuling:
       storedSelfRuling === undefined
         ? undefined

@@ -19,6 +19,8 @@ const store: WorkflowTreeStore = {
       slug: 'verify',
       title: 'Verify',
       stage: 'implement',
+      lifecycle: 'plan',
+      step: 'research',
       floor: ['command-exit'],
       outcomes: ['passed', 'failed'],
       rulingOutcomes: ['failed'],
@@ -88,6 +90,15 @@ describe('planWorkflowHydration', () => {
       deletes: [],
     })
     expect(parseWorkflowTree(first.writes)).toEqual(store)
+    const renderedStep = first.writes.find(
+      ({ path }) => path === '.agents/workflow-steps/verify.md',
+    )!.body
+    expect(renderedStep).toContain('lifecycle: plan')
+    expect(renderedStep).toContain('step: research')
+    expect(parseWorkflowTree(first.writes).steps[0]).toMatchObject({
+      lifecycle: 'plan',
+      step: 'research',
+    })
   })
 
   test('deletes a tree file whose slug is absent from production', () => {

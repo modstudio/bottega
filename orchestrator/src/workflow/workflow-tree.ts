@@ -71,6 +71,39 @@ const projectDefaultFrontMatter = (projectDefault: CatalogueStep['projectDefault
 const sectionsFrontMatter = (sections: readonly string[] | undefined) =>
   sections?.length ? { sections } : {}
 
+const stepIdentityFrontMatter = (step: CatalogueStep) => ({
+  title: step.title,
+  ...(step.stage === undefined ? {} : { stage: step.stage }),
+  ...(step.lifecycle === undefined ? {} : { lifecycle: step.lifecycle }),
+  ...(step.step === undefined ? {} : { step: step.step }),
+  floor: step.floor,
+  ...(step.outcomes?.length ? { outcomes: step.outcomes } : {}),
+  ...(step.rulingOutcomes?.length ? { rulingOutcomes: step.rulingOutcomes } : {}),
+  ...(step.outcomeFloors ? { outcomeFloors: step.outcomeFloors } : {}),
+  ...(step.reenter ? { reenter: step.reenter } : {}),
+})
+
+const stepEvidenceFrontMatter = (step: CatalogueStep) => ({
+  ...(step.deferrable?.length ? { deferrable: step.deferrable } : {}),
+  ...(step.expectedExitCodes ? { expectedExitCodes: step.expectedExitCodes } : {}),
+  ...(step.expectedStatus ? { expectedStatus: step.expectedStatus } : {}),
+  ...(step.requirePullRequest ? { requirePullRequest: true } : {}),
+  ...(step.operatorRuling ? { operatorRuling: true } : {}),
+  ...sectionsFrontMatter(step.sections),
+  ...(step.commandEvidence ? { commandEvidence: step.commandEvidence } : {}),
+})
+
+const stepDispatchFrontMatter = (step: CatalogueStep) => ({
+  jobs: step.jobs,
+  ...(step.dispatch ? { dispatch: step.dispatch } : {}),
+  ...(step.dispatchWaivedBy?.length ? { dispatchWaivedBy: step.dispatchWaivedBy } : {}),
+  ...(step.judges?.length ? { judges: step.judges } : {}),
+  ...(step.actions.length ? { actions: step.actions } : {}),
+  autonomy: step.autonomy,
+  needs: step.needs,
+  ...projectDefaultFrontMatter(step.projectDefault),
+})
+
 function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
   const sequences = store.sequences.map((sequence) => ({
     path: treePath('workflow-sequences', sequence.slug),
@@ -80,28 +113,9 @@ function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
     path: treePath('workflow-steps', step.slug),
     body: document(
       {
-        title: step.title,
-        ...(step.stage === undefined ? {} : { stage: step.stage }),
-        floor: step.floor,
-        ...(step.outcomes?.length ? { outcomes: step.outcomes } : {}),
-        ...(step.rulingOutcomes?.length ? { rulingOutcomes: step.rulingOutcomes } : {}),
-        ...(step.outcomeFloors ? { outcomeFloors: step.outcomeFloors } : {}),
-        ...(step.reenter ? { reenter: step.reenter } : {}),
-        ...(step.deferrable?.length ? { deferrable: step.deferrable } : {}),
-        ...(step.expectedExitCodes ? { expectedExitCodes: step.expectedExitCodes } : {}),
-        ...(step.expectedStatus ? { expectedStatus: step.expectedStatus } : {}),
-        ...(step.requirePullRequest ? { requirePullRequest: true } : {}),
-        ...(step.operatorRuling ? { operatorRuling: true } : {}),
-        ...sectionsFrontMatter(step.sections),
-        ...(step.commandEvidence ? { commandEvidence: step.commandEvidence } : {}),
-        jobs: step.jobs,
-        ...(step.dispatch ? { dispatch: step.dispatch } : {}),
-        ...(step.dispatchWaivedBy?.length ? { dispatchWaivedBy: step.dispatchWaivedBy } : {}),
-        ...(step.judges?.length ? { judges: step.judges } : {}),
-        ...(step.actions.length ? { actions: step.actions } : {}),
-        autonomy: step.autonomy,
-        needs: step.needs,
-        ...projectDefaultFrontMatter(step.projectDefault),
+        ...stepIdentityFrontMatter(step),
+        ...stepEvidenceFrontMatter(step),
+        ...stepDispatchFrontMatter(step),
       },
       step.body,
     ),
@@ -222,6 +236,8 @@ type StepFrontmatterKey = Exclude<keyof CatalogueStep, 'slug' | 'body'>
 const STEP_FRONTMATTER_KEY_SCHEMA = {
   title: true,
   stage: true,
+  lifecycle: true,
+  step: true,
   floor: true,
   outcomes: true,
   rulingOutcomes: true,
@@ -270,6 +286,10 @@ function parsedCatalogueStep(
     slug,
     title: frontMatter.title as string,
     stage: frontMatter.stage as CatalogueStep['stage'],
+    ...(frontMatter.lifecycle === undefined
+      ? {}
+      : { lifecycle: frontMatter.lifecycle as CatalogueStep['lifecycle'] }),
+    ...(frontMatter.step === undefined ? {} : { step: frontMatter.step as CatalogueStep['step'] }),
     floor: frontMatter.floor as CatalogueStep['floor'],
     ...outcomesFrom(frontMatter),
     ...rulingOutcomesFrom(frontMatter),

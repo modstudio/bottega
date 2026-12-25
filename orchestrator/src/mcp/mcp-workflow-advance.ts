@@ -15,6 +15,7 @@ import { workflowNextContextMoment } from '../workflow/workflow-context-moment.t
 import { workflowKeyOf } from '../workflow/workflow-cursor-arguments.ts'
 import { closeCursorResult } from '../workflow/workflow-cursor-close.ts'
 import { resolveCursorLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
+import { productionWorkflowLifecycleAttemptPorts } from '../workflow/workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from '../workflow/workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from '../workflow/workflow-production-floor-ports.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from '../workflow/workflow-task-reference.ts'
@@ -111,6 +112,7 @@ export async function advanceWorkflow(
       satisfies,
     },
     floorPorts: productionWorkflowFloorPorts(),
+    lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, db()),
     selfRuling:
       storedSelfRuling === undefined
         ? undefined

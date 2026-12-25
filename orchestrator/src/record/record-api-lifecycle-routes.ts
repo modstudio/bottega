@@ -105,6 +105,7 @@ const attempt = z.object({
   session: z.string().min(1),
   epoch: z.number().int().nonnegative(),
   stage: z.enum(LIFECYCLE_STAGES),
+  step: z.string().nullable().optional(),
   attempt: z.number().int().min(1),
   status: z.enum(LIFECYCLE_STAGE_STATUSES),
   outputs: z.unknown().optional(),

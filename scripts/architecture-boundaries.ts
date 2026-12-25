@@ -939,7 +939,12 @@ export const importBoundaries: ImportBoundary[] = [
   boundary(
     'workflow-built-ins-boundary',
     'orchestrator/src/workflow/workflow-built-ins.ts',
-    ['../../../shared/brand.ts', './workflow-floor.ts', './workflow-step-sequences.ts'],
+    [
+      '../../../shared/brand.ts',
+      '../../../shared/lifecycle-stages.ts',
+      './workflow-floor.ts',
+      './workflow-step-sequences.ts',
+    ],
     'Keep shared built-in workflow definitions independent of stores and hosted transports.',
     ['./autonomy.ts'],
   ),

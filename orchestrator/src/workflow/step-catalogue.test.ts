@@ -27,6 +27,8 @@ const step = {
   floor: ['ruling'],
   jobs: [],
   actions: [],
+  lifecycle: 'plan',
+  step: 'design',
   autonomy: 'ask',
   needs: [],
 }
@@ -68,6 +70,33 @@ test('new catalogue versions require a stage and reject legacy proof names', () 
   expect(
     validateStepCatalogue({ steps: [{ ...step, stage: 'plan', floor: ['human-ruling'] }] }),
   ).toContain('step "design" has invalid floor kind "human-ruling"')
+})
+
+test('catalogue lifecycle bindings are optional and validate their closed sub-step sets', () => {
+  const staged = { ...step, stage: 'plan' as const }
+  expect(
+    validateStepCatalogue({
+      steps: [{ ...staged, lifecycle: undefined, step: undefined }],
+    }),
+  ).toEqual([])
+  expect(validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'docs' }] })).toContain(
+    'step "design" has unknown lifecycle "docs"; set lifecycle to one of LIFECYCLE_STAGES or remove the field',
+  )
+  expect(
+    validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'plan', step: 'lenses' }] }),
+  ).toContain(
+    'step "design" has unknown plan step "lenses"; set step to one of requirements | research | design | signoff',
+  )
+  expect(
+    validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'implement', step: 'design' }] }),
+  ).toContain(
+    'step "design" declares step "design" without lifecycle plan or review; remove step or set lifecycle to plan or review',
+  )
+  expect(
+    validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'review', step: undefined }] }),
+  ).toContain(
+    'step "design" with lifecycle review requires step; set step to one of lenses | triage | apply | record',
+  )
 })
 
 test('close instructions name the cursor task with the key placeholder', () => {

@@ -15,6 +15,7 @@ import {
 } from '../record/record-task-flow-write-contract.ts'
 import { upsertWorkflowQuestion } from '../run/question-mutation.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { decideWorkflowTakeover, workflowTakeoverNotice } from './task-flow-decision.ts'
 import {
   taskFlowLocalStore,
@@ -844,6 +845,7 @@ async function nextWorkflowStepImpl(
     finished: close.advance.ordinal === null,
     stepSlug: activeStep?.slug,
     stepTitle: activeStep?.title,
+    closedStep: step,
   }
 }
 
@@ -856,6 +858,7 @@ export type WorkflowAdvanceResult = {
   finished: boolean
   stepSlug?: string
   stepTitle?: string
+  closedStep: CatalogueStep
 }
 
 export async function nextWorkflowStep(

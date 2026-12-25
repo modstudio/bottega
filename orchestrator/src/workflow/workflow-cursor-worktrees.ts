@@ -29,7 +29,7 @@ export type CursorWorktreeTaskFlowClient = RecordTaskFlowClient
 type OpenCursorWorktreeRow = TaskFlowOpenStageWorktreeRow & { worktree: string }
 
 /** Read the claim handles carried by one cursor without trusting stored argument JSON. */
-function workflowCursorStoredArgs(args: string): Record<string, unknown> | null {
+export function workflowCursorStoredArgs(args: string): Record<string, unknown> | null {
   try {
     return JSON.parse(args) as Record<string, unknown>
   } catch {
