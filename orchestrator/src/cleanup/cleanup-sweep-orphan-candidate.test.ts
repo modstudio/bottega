@@ -252,6 +252,46 @@ test('a recent standalone clone that is not a reader clone is kept until its exp
   }
 })
 
+test('a worktree owned by another repository is named and never archived', () => {
+  const fixture = readerCloneFixture('orphan-foreign-owner')
+  const foreign = join(dir, `foreign-${newRecordId()}`)
+  const path = join(fixture.projectPath, '.claude', 'worktrees', 'foreign')
+  mkdirSync(foreign, { recursive: true })
+  git(['init', '--initial-branch=main'], foreign)
+  writeFileSync(join(foreign, 'tracked.txt'), 'foreign\n')
+  git(['add', 'tracked.txt'], foreign)
+  git(
+    ['-c', 'user.name=Orch Test', '-c', 'user.email=orch@example.invalid', 'commit', '-m', 'base'],
+    foreign,
+  )
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['worktree', 'add', '-b', 'foreign-worktree', path], foreign)
+  backdateTree(path, 30 * 24 * 60 * 60 * 1000)
+  const listedBefore = git(['worktree', 'list', '--porcelain'], foreign)
+  try {
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({
+      action: 'keep',
+      retention: { owner: `repository ${realpathSync(foreign)}` },
+    })
+    const archived = archiveDirectoryByPath({
+      project: fixture.project.name,
+      projectPath: fixture.projectPath,
+      root: join(fixture.projectPath, '.claude', 'worktrees'),
+      path,
+      name: 'foreign',
+      expectedKind: 'live-pointer',
+    })
+    expect(archived.ok).toBe(false)
+    expect(git(['worktree', 'list', '--porcelain'], foreign)).toBe(listedBefore)
+    expect(existsSync(path)).toBe(true)
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+    rmSync(foreign, { recursive: true, force: true })
+  }
+})
+
 test('a marked plain-named reader clone is kept while its run is live', () => {
   const fixture = readerCloneFixture('orphan-marked-reader', 'asking')
   const path = cloneReader(fixture.projectPath, 'AB-1')

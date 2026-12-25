@@ -59,11 +59,23 @@ function gonePointerFixture(registeredName?: string) {
     project,
     repo,
     tree,
+    branch,
     cleanup: () => {
       rmSync(repo, { recursive: true, force: true })
       rmSync(dirname(readerCloneArchiveDirectory()), { recursive: true, force: true })
     },
   }
+}
+
+function registeredUnknownFixture(marker: 'unreadable' | 'garbled') {
+  const fixture = gonePointerFixture(`registered-unknown-${marker}-${newRecordId()}`)
+  rmSync(fixture.tree, { recursive: true })
+  git(['worktree', 'add', fixture.tree, fixture.branch], fixture.repo)
+  writeFileSync(join(fixture.tree, 'scratch.txt'), 'preserved unknown work\n')
+  const markerPath = join(fixture.tree, '.orch-run')
+  if (marker === 'unreadable') mkdirSync(markerPath)
+  else writeFileSync(markerPath, 'not a valid marker\n')
+  return fixture
 }
 
 const close = (id: string) =>
@@ -323,6 +335,63 @@ describe('close-out of a tree whose git pointer is gone', () => {
       expect(existsSync(readerCloneArchiveDirectory())).toBe(false)
     } finally {
       holder.kill()
+      fixture.cleanup()
+    }
+  })
+})
+
+describe('close-out of a registered tree with unknown ownership', () => {
+  test.each(['unreadable', 'garbled'] as const)(
+    'holds a recent tree with an %s marker until its date',
+    async (marker) => {
+      const fixture = registeredUnknownFixture(marker)
+      try {
+        const result = await close(fixture.id)
+        expect(result.outcome).toBe('held')
+        expect(result.detail).toContain('expires ')
+        expect(existsSync(fixture.tree)).toBe(true)
+      } finally {
+        fixture.cleanup()
+      }
+    },
+  )
+
+  test.each(['unreadable', 'garbled'] as const)(
+    'archives an expired tree with an %s marker and preserves its uncommitted file',
+    async (marker) => {
+      const fixture = registeredUnknownFixture(marker)
+      ageFixture(fixture.id, fixture.tree)
+      try {
+        const result = await close(fixture.id)
+        expect(result.outcome).toBe('released')
+        expect(result.detail).toContain('archived')
+        const archiveRoot = join(readerCloneArchiveDirectory(), fixture.project)
+        const archived = readdirSync(archiveRoot).find((name) =>
+          name.startsWith(`orch-${fixture.id}-`),
+        )!
+        expect(await Bun.file(join(archiveRoot, archived, 'scratch.txt')).text()).toBe(
+          'preserved unknown work\n',
+        )
+        const row = db().query('SELECT worktree FROM run WHERE record_id=?').get(fixture.id) as {
+          worktree: string | null
+        }
+        expect(row.worktree).toBeNull()
+      } finally {
+        fixture.cleanup()
+      }
+    },
+  )
+
+  test('a live sharer holds an expired unknown-ownership tree', async () => {
+    const fixture = registeredUnknownFixture('garbled')
+    const sharer = addRun({ agent: 'codex', job: 'implement', status: 'asking' })
+    db().query('UPDATE run SET worktree=? WHERE record_id=?').run(fixture.tree, sharer)
+    ageFixture(fixture.id, fixture.tree)
+    try {
+      expect(['held', 'live']).toContain((await close(fixture.id)).outcome)
+      expect(existsSync(fixture.tree)).toBe(true)
+    } finally {
+      db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(sharer)
       fixture.cleanup()
     }
   })

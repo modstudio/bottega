@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
@@ -52,6 +52,21 @@ test('a recorded pointer stops an expiring orphan archive', () => {
     const held = archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain(runId)
+  } finally {
+    db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(runId)
+    rmSync(target.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a live run lease on the folder stops an expiring orphan archive', () => {
+  const target = fixture('orphan-archive-live-run')
+  const runId = addRun({ agent: 'codex', job: 'implement', status: 'asking' })
+  db().query('UPDATE run SET worktree=? WHERE record_id=?').run(target.path, runId)
+  try {
+    const held = archiveHeldFixture(target)
+    expect(held.result).toEqual({ archived: false, failed: false })
+    expect(held.kept.join('\n')).toContain(runId)
+    expect(existsSync(target.path)).toBe(true)
   } finally {
     db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(runId)
     rmSync(target.projectPath, { recursive: true, force: true })

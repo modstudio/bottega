@@ -56,7 +56,7 @@ function held(tree: UnknownOwnershipTree, detail: string, retention: SweepHoldEn
   return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, retention }
 }
 
-export function unknownOwnershipPlan(
+function unknownOwnershipPlan(
   tree: UnknownOwnershipTree,
   ownership: 'owned' | 'attached' | 'unknown',
   dryRun: boolean,

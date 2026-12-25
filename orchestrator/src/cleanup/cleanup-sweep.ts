@@ -789,6 +789,21 @@ function reconcileSweepClaims(options: SweepOptions, trust: GrokTrustObservation
   })
 }
 
+function knownRunTreeHold(input: {
+  projectName: string
+  path: string
+  runId: string
+  label: string
+  lockedAlive: boolean
+}) {
+  return treeArchiveHold({
+    database: db(),
+    ...input,
+    cursorWorktrees: [],
+    knownRunReclaim: true,
+  })
+}
+
 export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): Promise<void> {
   const dry = options.dryRun
   const { selectedProject, sweepProjects } = await sweepScope(options)
@@ -905,15 +920,12 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
           const worktreeRow = { record_id: runId, worktree: path }
           const locked = observeLockedRun(path, p, runId, label, options.presentation)
           cleanupFailed ||= locked.failed
-          const holder = treeArchiveHold({
-            database: db(),
+          const holder = knownRunTreeHold({
             projectName: p.name,
             path,
             runId,
             label,
-            cursorWorktrees: [],
             lockedAlive: locked.alive,
-            knownRunReclaim: true,
           })
           if (holder) {
             cleanupFailed ||= holder.failed
