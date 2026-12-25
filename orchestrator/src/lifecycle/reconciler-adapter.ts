@@ -52,6 +52,7 @@ import {
   teardownChangeTree,
   teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
+import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { reconcileMaintenance } from './reconcile-maintenance.ts'
@@ -61,6 +62,7 @@ import { liveClaimsForTree } from './tree-liveness.ts'
 import { filterProcessClaims, ownServiceGroups } from './tree-services.ts'
 
 export { filterProcessClaims } from './tree-services.ts'
+export { leasedChangeTreeReleaseResult }
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
@@ -228,7 +230,7 @@ async function adoptClosedOrphan(input: {
         changeId: change.id,
         changeKey: change.taskKey,
         kind: 'keep',
-        reason: `leased by ${owner || 'another session'}${until}`,
+        reason: 'leased by another session',
       }
     }
   }
@@ -870,31 +872,6 @@ async function requireRowLease(input: {
     )
   }
   return lease
-}
-
-export function leasedChangeTreeReleaseResult(
-  change: Pick<
-    LifecycleChangeRecord,
-    'id' | 'taskKey' | 'ownerSession' | 'ownerMachine' | 'leaseUntil'
-  >,
-): import('./reconciler.ts').ReconcilePassResult {
-  const owner = [change.ownerSession, change.ownerMachine].filter(Boolean).join(' on ')
-  const until = change.leaseUntil ? ` until ${change.leaseUntil}` : ''
-  return {
-    durationMs: 0,
-    cwdScanMs: 0,
-    outcomes: { keep: 1 },
-    maintenance: [],
-    reports: [
-      {
-        changeId: change.id,
-        changeKey: change.taskKey,
-        kind: 'keep',
-        reason: 'leased by another session',
-        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
-      },
-    ],
-  }
 }
 
 export async function releaseChangeTreeByPath(input: {

@@ -3,8 +3,8 @@
 
 import { existsSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { archiveDirectoryByPath } from '../cleanup/worktree-directory-archive.ts'
 import type { SweepHoldEnd } from '../cleanup/sweep-hold-end.ts'
+import { archiveDirectoryByPath } from '../cleanup/worktree-directory-archive.ts'
 import { runTreeHolderDecision } from '../lifecycle/may-release.ts'
 import type { RunTreeHolderFact } from '../lifecycle/run-tree-holder.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
