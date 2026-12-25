@@ -95,6 +95,14 @@ export function projectByName(name: string, database: Database = db()): Project 
   return project?.retiredAt ? null : project
 }
 
+/** The one live project declaring this MCP server name; none when no project or several do. */
+export function projectByMcpServer(server: string, database: Database = db()): Project | null {
+  const declaring = projects({}, database).filter(
+    (project) => (project.settings.mcpServer ?? project.name) === server,
+  )
+  return declaring.length === 1 ? declaring[0]! : null
+}
+
 export function projectByRecordId(recordId: string, database: Database = db()): Project | null {
   const project = projectRowByRecordId(recordId, database)
   return project?.retiredAt ? null : project

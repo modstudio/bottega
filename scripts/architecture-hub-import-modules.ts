@@ -32,6 +32,7 @@ export const hubImportModules = [
     file: 'orchestrator/src/task-shape-judge-commands.ts',
     allowed: [
       './database/db.ts',
+      './project/project-read.ts',
       './refusal-override/refusal-override-pass.ts',
       './refusal-override/refusal-override-policy.ts',
       './task-shape-judge.ts',

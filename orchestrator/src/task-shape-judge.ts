@@ -1,5 +1,5 @@
 // concern: task-shape-judge
-/** Judges the title and description a tracker's task tool is about to write. Pure over the tool name and input; the override pass and the count arrive as ports. */
+/** Judges the title and description a tracker's task tool is about to write. Pure over the tool name and input; the exempt teams, the override pass and the count arrive as ports. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   isProseMirrorDocument,
@@ -71,6 +71,8 @@ function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite 
 }
 
 export type TaskShapeJudgePorts = {
+  /** The team keys whose tasks the named MCP server's project exempts from the shape. */
+  exemptTeams(server: string): readonly string[]
   /** True when a recorded override passes this code for this subject, spending it. */
   pass(code: TaskShapeViolation['code'], subject: { kind: string; id: string }): boolean
   remedy(
@@ -92,6 +94,21 @@ const fix = (violation: TaskShapeViolation, titleField: string): string =>
     ? `call the tool again with '${titleField}' as one line of at most ${TASK_TITLE_MAX} characters`
     : `call the tool again with 'description' as markdown holding '## Objective' and '## Acceptance criteria' (see ${PLATFORM_SLUG} task new --help)`
 
+/** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */
+function exemptTeam(
+  { team, team_id: teamId, id }: Record<string, unknown>,
+  exempt: readonly string[],
+): string | undefined {
+  return exempt.find(
+    (key) =>
+      team === key ||
+      teamId === key ||
+      (typeof id === 'string' &&
+        id.startsWith(`${key}-`) &&
+        /^\d+$/.test(id.slice(key.length + 1))),
+  )
+}
+
 export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): TaskShapeJudgment {
   const { tool_name: name, tool_input: input } = (payload ?? {}) as Record<string, unknown>
   const parsed =
@@ -100,6 +117,15 @@ export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): Ta
       : null
   if (!parsed)
     return { status: 'unchecked', findings: [], reason: 'not a task create or update call' }
+
+  const server = (name as string).split('__')[1] ?? ''
+  const team = exemptTeam(input as Record<string, unknown>, ports.exemptTeams(server))
+  if (team !== undefined)
+    return {
+      status: 'unchecked',
+      findings: [],
+      reason: `not judged: team ${team} is exempt (tracker.shapeExemptTeams)`,
+    }
 
   const refused = refusedTaskShape(parsed.write, (code, subject) => ports.pass(code, subject))
   const findings = Array.from(refused, ({ violation, subject }) => {

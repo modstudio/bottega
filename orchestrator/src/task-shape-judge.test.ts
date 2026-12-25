@@ -6,6 +6,7 @@ const description = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Do
 function judge(tool: string, input: Record<string, unknown>, passed: string[] = []) {
   const counted: string[] = []
   const ports: TaskShapeJudgePorts = {
+    exemptTeams: (server) => (server === 'starship' ? ['OPS'] : []),
     pass: (code) => passed.includes(code),
     remedy: (code) => ({ kind: 'edit', text: `override ${code}` }),
     count: (code) => counted.push(code),
@@ -71,4 +72,30 @@ test('a passed code is neither refused nor counted', () => {
     'task.title-shape',
   ])
   expect(passed).toMatchObject({ status: 'ok', counted: [] })
+})
+
+test('an exempt team is not judged, by team on a create or by task key on an update', () => {
+  for (const [tool, input] of [
+    ['mcp__starship__create-task-tool', { team: 'OPS', summary: '', description: '2 packages' }],
+    ['mcp__starship__create-task-tool', { team_id: 'OPS', summary: '', description: '2 packages' }],
+    ['mcp__starship__update-task-tool', { id: 'OPS-7027', description: '2 packages' }],
+  ] as const) {
+    const skipped = judge(tool, input)
+    expect(skipped).toMatchObject({ status: 'unchecked', findings: [], counted: [] })
+    expect(skipped.reason).toContain('team OPS')
+  }
+})
+
+test('another team, a UUID, another case and another project stay judged', () => {
+  for (const [tool, input] of [
+    ['mcp__starship__create-task-tool', { team: 'STAR', summary: 'ok' }],
+    ['mcp__starship__create-task-tool', { team: 'ops', summary: 'ok' }],
+    ['mcp__starship__update-task-tool', { id: 'OPSX-1', description: 'x' }],
+    [
+      'mcp__starship__update-task-tool',
+      { id: '01a2ab0d-4df8-7661-bd19-55d82bc3761a', description: 'x' },
+    ],
+    ['mcp__alephbeis__create-task-tool', { team: 'OPS', summary: 'ok' }],
+  ] as const)
+    expect(judge(tool, input).status).toBe('refused')
 })
