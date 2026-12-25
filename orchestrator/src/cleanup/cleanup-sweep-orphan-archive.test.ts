@@ -23,12 +23,12 @@ function fixture(label: string) {
   return { project: projectByName(name)!, projectPath, root, path }
 }
 
-function archiveHeldFixture(
+async function archiveHeldFixture(
   target: ReturnType<typeof fixture>,
   cursorWorktrees: { number: number; workflow: string; project: string; worktree: string }[] = [],
 ) {
   const kept: string[] = []
-  const result = archiveExpiringFilesystemOrphan({
+  const result = await archiveExpiringFilesystemOrphan({
     database: db(),
     project: target.project,
     root: target.root,
@@ -44,12 +44,12 @@ function archiveHeldFixture(
   return { result, kept }
 }
 
-test('a recorded pointer stops an expiring orphan archive', () => {
+test('a recorded pointer stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-pointer')
   const runId = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
   db().query('UPDATE run SET worktree=? WHERE record_id=?').run(target.path, runId)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain(runId)
   } finally {
@@ -58,12 +58,12 @@ test('a recorded pointer stops an expiring orphan archive', () => {
   }
 })
 
-test('a live run lease on the folder stops an expiring orphan archive', () => {
+test('a live run lease on the folder stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-live-run')
   const runId = addRun({ agent: 'codex', job: 'implement', status: 'asking' })
   db().query('UPDATE run SET worktree=? WHERE record_id=?').run(target.path, runId)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain(runId)
     expect(existsSync(target.path)).toBe(true)
@@ -73,10 +73,10 @@ test('a live run lease on the folder stops an expiring orphan archive', () => {
   }
 })
 
-test('an open cursor stops an expiring orphan archive', () => {
+test('an open cursor stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-cursor')
   try {
-    const held = archiveHeldFixture(target, [
+    const held = await archiveHeldFixture(target, [
       {
         number: 17,
         workflow: 'implement',
@@ -96,7 +96,7 @@ test('a process working inside stops an expiring orphan archive', async () => {
   const holder = Bun.spawn(['sleep', '20'], { cwd: target.path })
   await Bun.sleep(50)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain('working directories inside')
   } finally {

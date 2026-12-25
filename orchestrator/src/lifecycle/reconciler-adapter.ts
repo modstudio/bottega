@@ -194,6 +194,27 @@ async function projectLifecycleChanges(
   return changes
 }
 
+/** Read the same project change inventory used by orphan adoption and answer for one id. */
+export async function projectLifecycleChangeRecorded(
+  project: Project,
+  changeId: string,
+): Promise<boolean> {
+  const client = recordApiClient()
+  const destination = {
+    destinationSpaceId: await requireProjectRecordDestination(
+      project.name,
+      project.settings,
+      client,
+    ),
+  }
+  const changes = await projectLifecycleChanges(
+    lifecycleService(client),
+    project.recordId,
+    destination,
+  )
+  return changes.some((change) => change.id === changeId)
+}
+
 async function adoptClosedOrphan(input: {
   service: LifecycleService
   session: string

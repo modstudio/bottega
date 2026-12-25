@@ -5,7 +5,10 @@ import type { Project } from '../project/projects.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { markedWorktreeSource } from '../worktree/worktree-attribution.ts'
 import type { CleanupPresentation } from './cleanup.ts'
-import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
+import {
+  archiveExpiringFilesystemOrphan,
+  type ProjectChangeLookup,
+} from './cleanup-sweep-orphan-archive.ts'
 import {
   type OrphanCandidateDecision,
   orphanCandidateDecision,
@@ -50,15 +53,15 @@ async function applyFilesystemOrphanArchiveDecision(input: {
   keep: (line: string, reason: string) => void
   log: (line: string) => void
   error: (line: string) => void
+  lookupProjectChange?: ProjectChangeLookup
+  runsDirectory?: string
 }): Promise<{ handled: true; released: boolean; failed: boolean } | { handled: false }> {
-  if (input.decision.action === 'dry-archive') {
-    input.log(`${input.label}  ${input.decision.detail}`)
-    return { handled: true, released: true, failed: false }
-  }
-  if (input.decision.action !== 'archive') return { handled: false }
-  const result = archiveExpiringFilesystemOrphan({
+  if (input.decision.action !== 'archive' && input.decision.action !== 'dry-archive')
+    return { handled: false }
+  const result = await archiveExpiringFilesystemOrphan({
     ...input,
     kind: input.decision.kind,
+    dry: input.decision.action === 'dry-archive',
     cursorWorktrees: await openCursorWorktrees(),
   })
   return { handled: true, released: result.archived, failed: result.failed }
@@ -76,6 +79,8 @@ export async function prepareFilesystemOrphanCandidate(input: {
   keep: (line: string, reason: string) => void
   keepHeld: (line: string, reason: string) => void
   addHeld: () => void
+  lookupProjectChange?: ProjectChangeLookup
+  runsDirectory?: string
 }): Promise<
   | { action: 'continue'; failed: boolean; released: boolean }
   | {
@@ -106,6 +111,8 @@ export async function prepareFilesystemOrphanCandidate(input: {
     keep: input.keepHeld,
     log: input.presentation.log,
     error: input.presentation.error,
+    lookupProjectChange: input.lookupProjectChange,
+    runsDirectory: input.runsDirectory,
   })
   if (!archive.handled) throw new Error(`orphan archive action ${decision.action} was not handled`)
   return {

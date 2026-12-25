@@ -134,7 +134,7 @@ export type OrphanCandidateDecision =
       retention: SweepHoldEnd
     }
   | { action: 'dry'; detail: string }
-  | { action: 'dry-archive'; detail: string }
+  | { action: 'dry-archive'; detail: string; kind: 'registered' | 'live-pointer' }
   | {
       action: 'archive'
       kind: 'registered' | 'live-pointer'
@@ -316,6 +316,7 @@ function presentFilesystemOrphanRuling(input: {
     return {
       action: 'dry-archive',
       detail: `would archive on this pass; expired ${input.expiry.expiresAt}`,
+      kind: input.registration.kind,
     }
   }
   if (ruling.action === 'archive') {

@@ -6,30 +6,21 @@ import type { Dirent, Stats } from 'node:fs'
 import {
   accessSync,
   constants,
-  cpSync,
   existsSync,
   lstatSync,
-  mkdirSync,
   readdirSync,
   realpathSync,
-  renameSync,
-  rmSync,
   statSync,
-  utimesSync,
-  writeFileSync,
 } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
-import { formatReaderCloneArchiveStamp } from '../close/reader-scratch-release.ts'
-import { gitResult } from '../git/git-environment.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { listGitWorktreePaths, unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
-import {
-  readerCloneArchiveDirectory,
-  STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER,
-} from './reader-clone-archive-retention.ts'
 import { type StrayWorktreeDecision, strayWorktreeDecision } from './stray-worktree-decision.ts'
+import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
+
+export { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 export type StrayWorktreeProject = { name: string; path: string }
 
@@ -305,76 +296,4 @@ export function archiveStrayWorktreeDirectory(input: {
     now: input.now,
     expectedKind: 'unregistered',
   })
-}
-
-/**
- * Move one directory below a worktrees root into the archive, whatever decided it may go. A
- * failure names the archive directory and says whether the archive refused the directory or a
- * write failed.
- */
-export function archiveDirectoryByPath(input: {
-  project: string
-  projectPath: string
-  root: string
-  path: string
-  name: string
-  runsDirectory?: string
-  now?: Date
-  expectedKind: 'unregistered' | 'registered' | 'live-pointer'
-}):
-  | { ok: true; destination: string }
-  | { ok: false; error: string; archivePath: string; reason: 'refused' | 'write-failed' } {
-  const archiveRoot = resolve(readerCloneArchiveDirectory(input.runsDirectory))
-  const archivePath = join(archiveRoot, input.project)
-  const failed = (error: string, reason: 'refused' | 'write-failed' = 'refused') => ({
-    ok: false as const,
-    error,
-    archivePath,
-    reason,
-  })
-  try {
-    const root = realpathSync(input.root)
-    const source = realpathSync(input.path)
-    if (!isWithin(source, root) || lstatSync(input.root).isSymbolicLink())
-      return failed(`${input.path} is not below a non-symlinked worktrees root`)
-    const destination = resolve(
-      archiveRoot,
-      input.project,
-      `${input.name}-${formatReaderCloneArchiveStamp(input.now ?? new Date())}`,
-    )
-    if (!isWithin(destination, archiveRoot))
-      return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
-    const registration = unregisteredWorktree({ projectPath: input.projectPath, treePath: source })
-    if (registration.kind === 'foreign')
-      return failed(`${input.path} belongs to repository ${registration.repositoryPath}`)
-    if (lstatSync(input.path).isSymbolicLink() || registration.kind !== input.expectedKind)
-      return failed(
-        `${input.path} is no longer an expected ${input.expectedKind} directory (observed ${registration.kind})`,
-      )
-    mkdirSync(join(destination, '..'), { recursive: true })
-    writeFileSync(join(destination, '..', STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
-    if (input.expectedKind === 'registered') {
-      const moved = gitResult(['worktree', 'move', source, destination], input.projectPath)
-      if (!moved.ok)
-        return failed(
-          `git worktree move refused ${input.path}: ${moved.stderr.trim() || 'git failed'}`,
-          'write-failed',
-        )
-      const archivedAt = input.now ?? new Date()
-      utimesSync(destination, archivedAt, archivedAt)
-      return { ok: true, destination }
-    }
-    try {
-      renameSync(source, destination)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
-      cpSync(source, destination, { recursive: true, errorOnExist: true, preserveTimestamps: true })
-      rmSync(source, { recursive: true })
-    }
-    const archivedAt = input.now ?? new Date()
-    utimesSync(destination, archivedAt, archivedAt)
-    return { ok: true, destination }
-  } catch (error) {
-    return failed(String((error as Error).message ?? error), 'write-failed')
-  }
 }
