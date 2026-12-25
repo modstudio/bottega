@@ -62,6 +62,7 @@ async function applyFilesystemOrphanArchiveDecision(input: {
     ...input,
     kind: input.decision.kind,
     dry: input.decision.action === 'dry-archive',
+    dryDetail: input.decision.action === 'dry-archive' ? input.decision.detail : undefined,
     cursorWorktrees: await openCursorWorktrees(),
   })
   return { handled: true, released: result.archived, failed: result.failed }

@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -38,10 +39,11 @@ function backdateTree(path: string): void {
 function lockedFixture(label: string, lockReason: string | null, folderId = newRecordId()) {
   const projectRecordId = newRecordId()
   const name = `${label}-${projectRecordId}`
-  const projectPath = join(dir, name)
+  const spelledProjectPath = join(dir, name)
+  mkdirSync(spelledProjectPath, { recursive: true })
+  const projectPath = realpathSync(spelledProjectPath)
   const root = join(projectPath, '.claude', 'worktrees')
   const path = join(root, `orch-${folderId}`)
-  mkdirSync(projectPath, { recursive: true })
   git(['init', '--initial-branch=main'], projectPath)
   writeFileSync(join(projectPath, 'tracked.txt'), 'base\n')
   git(['add', 'tracked.txt'], projectPath)
@@ -194,6 +196,7 @@ test('dry-run agrees that an absent own lock would archive and changes nothing',
     const outcome = await prepare(target, async () => false, true)
     expect(outcome.result).toEqual({ action: 'continue', failed: false, released: true })
     expect(outcome.lines.join('\n')).toContain('would archive')
+    expect(outcome.lines.join('\n')).toMatch(/expired \d{4}-\d{2}-\d{2}/)
     expect(
       observedChangeWorktree(worktreeListPorcelainZ(target.projectPath), target.path),
     ).toMatchObject({

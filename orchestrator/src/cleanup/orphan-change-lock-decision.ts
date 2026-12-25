@@ -1,7 +1,6 @@
 // concern: deciding whether an expired orphan's Git worktree lock may be released
 /** Pure lock-ownership ruling for an expired registered worktree. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { parseChangeTreeLockReason } from '../lifecycle/tree-identity.ts'
 
 export type RecordedChangeLookup =
@@ -62,6 +61,6 @@ export function orphanChangeLockDecision(input: {
     }
   return {
     action: 'archive',
-    permittedLockReason: `${PLATFORM_SLUG} ${parsed.changeId} e${parsed.epoch}`,
+    permittedLockReason: input.lockReason!,
   }
 }

@@ -312,6 +312,8 @@ function presentFilesystemOrphanRuling(input: {
     }
   }
   if (ruling.action === 'dry-would-reclaim') return { action: 'dry', detail: input.safe.detail }
+  if (input.registration.kind !== 'registered' && input.registration.kind !== 'live-pointer')
+    throw new Error(`orphan archive ruling lacked an archivable registration for ${input.path}`)
   if (ruling.action === 'dry-would-archive') {
     return {
       action: 'dry-archive',
@@ -320,8 +322,6 @@ function presentFilesystemOrphanRuling(input: {
     }
   }
   if (ruling.action === 'archive') {
-    if (input.registration.kind !== 'registered' && input.registration.kind !== 'live-pointer')
-      throw new Error(`orphan archive ruling lacked an archivable registration for ${input.path}`)
     return { action: 'archive', kind: input.registration.kind }
   }
   if (!input.owner) throw new Error(`orphan reclaim ruling lacked owner for ${input.path}`)

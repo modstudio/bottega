@@ -26,7 +26,7 @@ type ArchiveResult =
   | { ok: true; destination: string }
   | { ok: false; error: string; archivePath: string; reason: ArchiveFailureReason }
 
-function isWithin(path: string, root: string): boolean {
+export function isWithin(path: string, root: string): boolean {
   const fromRoot = relative(root, path)
   return (
     fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith('../') && !isAbsolute(fromRoot)

@@ -28,6 +28,7 @@ type ArchiveInput = {
   label: string
   kind: 'registered' | 'live-pointer'
   dry?: boolean
+  dryDetail?: string
   runsDirectory?: string
   cursorWorktrees: OpenCursorWorktree[]
   lookupProjectChange?: ProjectChangeLookup
@@ -115,7 +116,7 @@ export async function archiveExpiringFilesystemOrphan(
       return { archived: false, failed: true }
     }
     if (input.dry) {
-      input.log(`would archive ${input.label}`)
+      input.log(`${input.label}  ${input.dryDetail}`)
       return { archived: true, failed: false }
     }
 

@@ -12,13 +12,13 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs'
-import { basename, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
 import { listGitWorktreePaths, unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
 import { type StrayWorktreeDecision, strayWorktreeDecision } from './stray-worktree-decision.ts'
-import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
+import { archiveDirectoryByPath, isWithin } from './worktree-directory-archive.ts'
 
 export { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
@@ -41,13 +41,6 @@ export type StrayWorktreeDirectory = {
 export type StrayWorktreeInventory = {
   directories: StrayWorktreeDirectory[]
   errors: string[]
-}
-
-function isWithin(path: string, root: string): boolean {
-  const fromRoot = relative(root, path)
-  return (
-    fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith('../') && !isAbsolute(fromRoot)
-  )
 }
 
 function recordedWorktreePointers(
