@@ -37,6 +37,26 @@ function unlockCommand(projectPath: string, path: string): string {
   return `git -C ${projectPath} worktree unlock ${path}`
 }
 
+function gitOperationError(args: string[], projectPath: string): string | null {
+  try {
+    const result = gitResult(args, projectPath)
+    return result.ok ? null : result.stderr.trim() || 'git failed'
+  } catch (error) {
+    return String((error as Error).message ?? error)
+  }
+}
+
+function restoreWorktreeLock(input: {
+  projectPath: string
+  source: string
+  permittedLockReason?: string
+}): string | null {
+  return gitOperationError(
+    ['worktree', 'lock', '--reason', input.permittedLockReason!, input.source],
+    input.projectPath,
+  )
+}
+
 function registeredMove(input: {
   projectPath: string
   path: string
@@ -70,29 +90,12 @@ function registeredMove(input: {
       }
     unlocked = true
   }
-  let moveError: string | null = null
-  try {
-    const moved = gitResult(
-      ['worktree', 'move', input.source, input.destination],
-      input.projectPath,
-    )
-    if (!moved.ok) moveError = moved.stderr.trim() || 'git failed'
-  } catch (error) {
-    moveError = String((error as Error).message ?? error)
-  }
+  const moveError = gitOperationError(
+    ['worktree', 'move', input.source, input.destination],
+    input.projectPath,
+  )
   if (moveError === null) return { ok: true }
-  let relockError: string | null = null
-  if (unlocked) {
-    try {
-      const relocked = gitResult(
-        ['worktree', 'lock', '--reason', input.permittedLockReason!, input.source],
-        input.projectPath,
-      )
-      if (!relocked.ok) relockError = relocked.stderr.trim() || 'git failed'
-    } catch (error) {
-      relockError = String((error as Error).message ?? error)
-    }
-  }
+  const relockError = unlocked ? restoreWorktreeLock(input) : null
   return {
     ok: false,
     error: `git worktree move refused ${input.path}: ${moveError}${relockError === null ? '' : `; restoring lock ${JSON.stringify(input.permittedLockReason)} failed: ${relockError}`}`,

@@ -195,6 +195,16 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/project-lifecycle-change-reader.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
       'node:fs',
@@ -218,6 +228,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/project-lifecycle-change-reader.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',

@@ -54,6 +54,7 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
+import { projectLifecycleChanges } from './project-lifecycle-change-reader.ts'
 import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
@@ -177,42 +178,6 @@ export function reconcileLeaseDisposition(
 ): 'reuse' | 'take' | 'held' {
   if (!leaseIsLive(change)) return 'take'
   return change.ownerSession === session ? 'reuse' : 'held'
-}
-
-async function projectLifecycleChanges(
-  service: LifecycleService,
-  projectId: string,
-  destination: Destination,
-): Promise<LifecycleChangeRecord[]> {
-  const changes: LifecycleChangeRecord[] = []
-  let after: string | undefined
-  do {
-    const page = await service.list({ projectId, after }, destination)
-    changes.push(...page.items)
-    after = page.nextCursor ?? undefined
-  } while (after)
-  return changes
-}
-
-/** Read the same project change inventory used by orphan adoption and answer for one id. */
-export async function projectLifecycleChangeRecorded(
-  project: Project,
-  changeId: string,
-): Promise<boolean> {
-  const client = recordApiClient()
-  const destination = {
-    destinationSpaceId: await requireProjectRecordDestination(
-      project.name,
-      project.settings,
-      client,
-    ),
-  }
-  const changes = await projectLifecycleChanges(
-    lifecycleService(client),
-    project.recordId,
-    destination,
-  )
-  return changes.some((change) => change.id === changeId)
 }
 
 async function adoptClosedOrphan(input: {

@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
-import { projectLifecycleChangeRecorded } from '../lifecycle/reconciler-adapter.ts'
+import { projectLifecycleChangeRecorded } from '../lifecycle/project-lifecycle-change-reader.ts'
 import type { Project } from '../project/projects.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
