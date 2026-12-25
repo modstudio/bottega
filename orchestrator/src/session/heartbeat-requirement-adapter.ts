@@ -6,7 +6,6 @@ import {
   type HeartbeatRequirementInput,
   heartbeatRequiredSessionId,
 } from './heartbeat-requirement-decision.ts'
-import { readHeartbeatStartMarkerAgeMs } from './heartbeat-start-marker.ts'
 
 export function gatherHeartbeatRequirementInput(
   sessionId: string | null,
@@ -17,7 +16,6 @@ export function gatherHeartbeatRequirementInput(
   return {
     sessionId: heartbeatSession,
     armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
-    markerAgeMs: heartbeatSession ? readHeartbeatStartMarkerAgeMs(heartbeatSession) : null,
     point,
     liveWork,
     armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',

@@ -26,29 +26,29 @@ class HeartbeatDecisionTest(unittest.TestCase):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", [], 1, 0, 0, "", "run 7 live"
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("WAITING - 1 run(s) and 0 landing(s)", decision.lines[0])
     def test_live_landings_only_keep_looping(self):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", [], 0, 1, 0, "", "landing live"
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("WAITING - 0 run(s) and 1 landing(s)", decision.lines[0])
     def test_asking_keeps_looping(self):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", [self.worker_question()], 0, 0, 0, "", ""
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("BLOCKED - 1 worker question(s) for this session", decision.lines[0])
     def test_stalled_keeps_looping(self):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", [], 0, 0, 1, "run 7 idle", ""
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("STALLED - 1 run(s)", decision.lines[0])
     def test_nothing_live_exits(self):
         decision = heartbeat_decision.heartbeat_decision("12:34:56", [], 0, 0, 0, "", "")
-        self.assertTrue(decision.should_exit)
+        self.assertTrue(decision.is_clear)
         self.assertEqual(decision.lines, [])
     def test_heartbeat_off_line_groups_pluralized_counts(self):
         self.assertEqual(
@@ -64,7 +64,7 @@ class HeartbeatDecisionTest(unittest.TestCase):
             "12:34:56", [], 0, 0, 0, "", "", open_hold_count=1,
             open_hold_detail="board:held Load gate: busy",
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("1 board hold(s)", decision.lines[0])
         self.assertIn("board:held Load gate: busy", decision.lines[0])
     def test_hold_resolution_releases_terminal_messages_and_superseded_prefix(self):
@@ -173,7 +173,7 @@ class HeartbeatDecisionTest(unittest.TestCase):
             open_request_count=2,
             open_hold_count=3,
         )
-        self.assertFalse(decision.should_exit)
+        self.assertFalse(decision.is_clear)
         self.assertIn("WAITING", decision.lines[0])
         self.assertIn("1 waiting on you", decision.lines[0])
         self.assertIn("2 open request(s)", decision.lines[0])
@@ -208,13 +208,13 @@ class HeartbeatDecisionTest(unittest.TestCase):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", inbox, 0, 0, 0, "", ""
         )
-        self.assertTrue(decision.should_exit)
+        self.assertTrue(decision.is_clear)
         self.assertEqual(decision.lines, [])
     def test_foreign_question_is_not_counted(self):
         decision = heartbeat_decision.heartbeat_decision(
             "12:34:56", [self.worker_question(group="foreign")], 0, 0, 0, "", ""
         )
-        self.assertTrue(decision.should_exit)
+        self.assertTrue(decision.is_clear)
         self.assertEqual(decision.lines, [])
     def test_foreign_workflow_does_not_add_to_an_own_run_question(self):
         decision = heartbeat_decision.heartbeat_decision(

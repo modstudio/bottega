@@ -449,7 +449,6 @@ export const PLATFORM_COMMAND_WORDS = [
   'session adopt',
   'session brief',
   'session close-out',
-  'session heartbeat-start',
   'session help',
   'session hold',
   'session losses',

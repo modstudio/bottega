@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Pure heartbeat presentation decisions used by the shell adapter.
 
-Tick exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while watching must continue and
-HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR. The shell stops watching after three
-consecutive CLEAR ticks.
+Tick exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while the tick is not CLEAR and
+HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR. The shell keeps watching on both.
 """
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ HEARTBEAT_CLEAR_EXIT_STATUS = 10
 
 class HeartbeatDecision(NamedTuple):
     lines: list[str]
-    should_exit: bool
+    is_clear: bool
 
 
 class HoldResolution(NamedTuple):
@@ -276,7 +275,7 @@ def heartbeat_decision(
                 f"[{timestamp}] WAITING - {run_count} run(s) and {landing_count} landing(s)"
                 f"{requests}{holds}, nothing needed from you{detail}"
             )
-    return HeartbeatDecision(lines=lines, should_exit=state == HeartbeatState.CLEAR)
+    return HeartbeatDecision(lines=lines, is_clear=state == HeartbeatState.CLEAR)
 
 
 def monitor_failure_reason(data: bytes) -> str:
@@ -314,7 +313,7 @@ if __name__ == "__main__":
             sys.stdout.write(rendered + "\n")
         raise SystemExit(
             HEARTBEAT_CLEAR_EXIT_STATUS
-            if decision.should_exit
+            if decision.is_clear
             else HEARTBEAT_KEEP_LOOP_EXIT_STATUS
         )
     elif sys.argv[1:] == ["inbox"]:

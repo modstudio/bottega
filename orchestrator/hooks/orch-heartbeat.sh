@@ -12,11 +12,11 @@
 #   STALLED  a worker is silent and using no CPU; stop and re-dispatch or wait
 #   WAITING  runs, landings, authored requests, or board holds still live, or user rows wait on you
 #   CLEAR    no runs, landings, open requests, board holds, worker or user rows,
-#            or stalls; unowned and foreign questions never hold the loop -> exits SILENTLY
-#            after 3 consecutive CLEAR ticks
+#            or stalls; unowned and foreign questions never hold the loop -> prints
+#            nothing and keeps watching
 #
-# heartbeat-decision.py exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while this
-# hook should keep watching and HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR.
+# heartbeat-decision.py exits with HEARTBEAT_KEEP_LOOP_EXIT_STATUS while the
+# tick is not CLEAR and HEARTBEAT_CLEAR_EXIT_STATUS only for CLEAR.
 #
 # EMITS ONLY ON STATE CHANGE, plus a keepalive every KEEPALIVE_TICKS.
 #
@@ -35,11 +35,12 @@
 #
 # CLEAR is silent so this stays cheap to run often: the answer to "should this
 # session still be waiting" is only worth a notification when it is yes, or when
-# it needs something. Exit 0 with no output is the "nothing to say" answer, and
-# the Monitor tool reports the exit itself. A CLEAR tick is held open while a
-# failure it already reported still awaits an automatic failover successor,
-# because CLEAR is not the end of that run's story and an exit here would drop
-# the successor the FAILED line is owed.
+# it needs something. The watcher does not leave because it is CLEAR: it stays
+# armed for the next dispatch until its tick bound. There it exits 0 with no
+# output when the last tick was CLEAR, and says HEARTBEAT ENDED otherwise. A tick
+# is not CLEAR for that purpose while a failure it already reported still awaits
+# an automatic failover successor, because CLEAR is not the end of that run's
+# story and the successor the FAILED line is owed may still start.
 #
 # Detection remains deliberately machine-wide in `bottega machine monitor`.
 # This hook also classifies stalled runs from the canonical run listing so the
@@ -115,7 +116,6 @@ screened_reason() {
 SID="${1:?session id required (Claude session_id; bottega records it on every run)}"
 INTERVAL="${2:-60}"
 MAX="${3:-60}"
-"$BOTTEGA" session heartbeat-start "$SID" >/dev/null 2>&1 || true
 KEEPALIVE_TICKS="${KEEPALIVE_TICKS:-15}"   # re-announce an unchanged state this often
 NOTICE_TIMEOUT_SECONDS="${NOTICE_TIMEOUT_SECONDS:-5}"
 BOARD_REFRESH_EVERY_TICKS="${BOARD_REFRESH_EVERY_TICKS:-5}"
@@ -123,11 +123,10 @@ BOARD_REFRESH_TIMEOUT_SECONDS="${BOARD_REFRESH_TIMEOUT_SECONDS:-10}"
 readonly TIMEOUT_MARKER_PREFIX='timed-out load='
 HEARTBEAT_KEEP_LOOP_EXIT_STATUS=0
 HEARTBEAT_CLEAR_EXIT_STATUS=10
-readonly CLEAR_TICKS_BEFORE_EXIT=3
 
 prev_key="${HEARTBEAT_PREVIOUS_STATE_KEY:-}"
 since_emit="${HEARTBEAT_SINCE_EMIT:-0}"
-clear_ticks=0
+last_tick_clear=0
 prev_monitor_failure_key=""
 monitor_failure_ticks=0
 prev_skipped_key=""
@@ -481,7 +480,7 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
       report_store_write_lock
     fi
     rm -f "$inbox_err" "$runs_err" "$completion_err"
-    clear_ticks=0
+    last_tick_clear=0
     sleep "$INTERVAL"; continue
   fi
   rm -f "$inbox_err" "$runs_err" "$completion_err"
@@ -575,26 +574,16 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
     HEARTBEAT_OPEN_HOLDS="$hold_n" HEARTBEAT_OPEN_HOLD_DETAIL="$hold_detail" \
       python3 "$ROOT/hooks/heartbeat-decision.py" tick 2>"$decision_err")
   decision_rc=$?
+  last_tick_clear=0
   if [ "$decision_rc" -eq "$HEARTBEAT_CLEAR_EXIT_STATUS" ]; then
-    clear_ticks=$((clear_ticks + 1))
-    if [ "$clear_ticks" -ge "$CLEAR_TICKS_BEFORE_EXIT" ]; then
-      should_exit=1
-    else
-      should_exit=0
-    fi
-  elif [ "$decision_rc" -eq "$HEARTBEAT_KEEP_LOOP_EXIT_STATUS" ]; then
-    clear_ticks=0
-    should_exit=0
-  else
-    clear_ticks=0
-    should_exit=0
+    last_tick_clear=1
+  elif [ "$decision_rc" -ne "$HEARTBEAT_KEEP_LOOP_EXIT_STATUS" ]; then
     decision_reason=$(screened_reason "$decision_err")
     echo "[$(heartbeat_timestamp)] DEGRADED - heartbeat decision step failed with status $decision_rc: $decision_reason; continuing to watch."
   fi
   rm -f "$decision_err"
   if [ "$hold_release_failed" -eq 1 ]; then
-    clear_ticks=0
-    should_exit=0
+    last_tick_clear=0
     echo "[$(heartbeat_timestamp)] DEGRADED - a resolved board hold could not be recorded; continuing to watch."
   fi
   if [ "$key" != "$prev_key" ] || [ "$since_emit" -ge "$KEEPALIVE_TICKS" ]; then
@@ -868,17 +857,14 @@ print(token)
     fi
   fi
 
-  # CLEAR with a failure still inside its late-failover window is not the end of
-  # the session's work: the successor the FAILED line must name can only start
-  # after the failure was durable. Stay quiet and keep the watch, so leaving
-  # here cannot be what loses the successor.
-  if [ "$should_exit" -eq 1 ] && [ -z "$watched_failover_roots" ]; then
-    exit 0
-  else
-    sleep "$INTERVAL"
-  fi
+  sleep "$INTERVAL"
 done
 
 # Bounded on purpose: an unbounded poll against a service whose failure mode is
-# "never satisfied" is the loop this codebase's rules forbid.
+# "never satisfied" is the loop this codebase's rules forbid. CLEAR with a failure
+# still inside its late-failover window is not the end of the session's work: the
+# successor the FAILED line must name can only start after the failure was durable.
+if [ "$last_tick_clear" -eq 1 ] && [ -z "$watched_failover_roots" ]; then
+  exit 0
+fi
 echo "[$(heartbeat_timestamp)] HEARTBEAT ENDED - $MAX ticks elapsed; re-arm if still waiting."
