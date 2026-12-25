@@ -1,7 +1,7 @@
 // concern: expiring close-out of a present tree whose ownership marker cannot be read
 
 import { basename, dirname } from 'node:path'
-import { archiveDirectoryByPath } from '../cleanup/stray-worktree-inventory.ts'
+import { archiveDirectoryByPath } from '../cleanup/worktree-directory-archive.ts'
 import type { SweepHoldEnd } from '../cleanup/sweep-hold-end.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'

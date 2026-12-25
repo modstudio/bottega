@@ -27,7 +27,20 @@ export function orphanChangeLockDecision(input: {
   lockReason: string | null
   folderName: string
   lookup: RecordedChangeLookup
+  expectedLock?: { locked: boolean; lockReason: string | null }
 }): OrphanChangeLockDecision {
+  if (
+    input.expectedLock &&
+    (input.locked !== input.expectedLock.locked ||
+      input.lockReason !== input.expectedLock.lockReason)
+  )
+    return {
+      action: 'keep',
+      owner: 'failed observation',
+      lockReason: input.lockReason,
+      detail: 'the worktree lock changed before its owner could be read',
+      failed: true,
+    }
   if (!input.locked) return { action: 'archive' }
   const parsed = parseChangeTreeLockReason(input.lockReason)
   if (!parsed || input.folderName !== `orch-${parsed.changeId}`)

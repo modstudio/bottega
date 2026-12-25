@@ -220,12 +220,18 @@ test('the pass skips another live lease and reuses this session lease without bu
 })
 
 test('a release verb reports another session lease as a pending keep', () => {
-  expect(leasedChangeTreeReleaseResult(change)).toMatchObject({
+  const leased = {
+    ...change,
+    ownerSession: 'session-7',
+    ownerMachine: 'machine-3',
+    leaseUntil: '2026-12-25T15:00:00.000Z',
+  }
+  expect(leasedChangeTreeReleaseResult(leased)).toMatchObject({
     outcomes: { keep: 1 },
     reports: [
       {
         kind: 'keep',
-        reason: 'leased by another session',
+        reason: 'leased by session-7 on machine-3 until 2026-12-25T15:00:00.000Z',
         remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
       },
     ],

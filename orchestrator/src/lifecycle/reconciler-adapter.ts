@@ -54,7 +54,6 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
-import { projectLifecycleChanges } from './project-lifecycle-change-reader.ts'
 import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
@@ -67,6 +66,21 @@ type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
+
+async function projectLifecycleChanges(
+  service: LifecycleService,
+  projectId: string,
+  destination: Destination,
+): Promise<LifecycleChangeRecord[]> {
+  const changes: LifecycleChangeRecord[] = []
+  let after: string | undefined
+  do {
+    const page = await service.list({ projectId, after }, destination)
+    changes.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return changes
+}
 
 const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
   Boolean(
@@ -214,7 +228,7 @@ async function adoptClosedOrphan(input: {
         changeId: change.id,
         changeKey: change.taskKey,
         kind: 'keep',
-        reason: 'leased by another session',
+        reason: `leased by ${owner || 'another session'}${until}`,
       }
     }
   }
@@ -859,8 +873,13 @@ async function requireRowLease(input: {
 }
 
 export function leasedChangeTreeReleaseResult(
-  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey'>,
+  change: Pick<
+    LifecycleChangeRecord,
+    'id' | 'taskKey' | 'ownerSession' | 'ownerMachine' | 'leaseUntil'
+  >,
 ): import('./reconciler.ts').ReconcilePassResult {
+  const owner = [change.ownerSession, change.ownerMachine].filter(Boolean).join(' on ')
+  const until = change.leaseUntil ? ` until ${change.leaseUntil}` : ''
   return {
     durationMs: 0,
     cwdScanMs: 0,

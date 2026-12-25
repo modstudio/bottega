@@ -5,7 +5,7 @@ export const cleanupOrphanBoundarySpecs = [
     allowed: [
       '../../../shared/brand.ts',
       '../git/git-environment.ts',
-      '../lifecycle/project-lifecycle-change-reader.ts',
+      '../lifecycle/project-lifecycle-change-recorded.ts',
       '../project/projects.ts',
       '../workflow/workflow-cursor-worktrees.ts',
       '../worktree/worktree-inventory.ts',
@@ -73,7 +73,7 @@ export const cleanupOrphanBoundarySpecs = [
     file: 'orchestrator/src/close/unknown-ownership-tree.ts',
     allowed: [
       'node:path',
-      '../cleanup/stray-worktree-inventory.ts',
+      '../cleanup/worktree-directory-archive.ts',
       '../cleanup/sweep-hold-end.ts',
       '../worktree/directory-tree-inspection.ts',
       '../worktree/unregistered-tree-expiry.ts',

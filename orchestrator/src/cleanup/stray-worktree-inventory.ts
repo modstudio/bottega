@@ -20,8 +20,6 @@ import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
 import { type StrayWorktreeDecision, strayWorktreeDecision } from './stray-worktree-decision.ts'
 import { archiveDirectoryByPath, isWithin } from './worktree-directory-archive.ts'
 
-export { archiveDirectoryByPath } from './worktree-directory-archive.ts'
-
 export type StrayWorktreeProject = { name: string; path: string }
 
 export type StrayWorktreeDirectory = {

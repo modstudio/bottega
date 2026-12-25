@@ -33,7 +33,7 @@ export function isWithin(path: string, root: string): boolean {
   )
 }
 
-function unlockCommand(projectPath: string, path: string): string {
+export function worktreeUnlockCommand(projectPath: string, path: string): string {
   return `git -C ${projectPath} worktree unlock ${path}`
 }
 
@@ -75,7 +75,7 @@ function registeredMove(input: {
     const lock = observed.lockReason === null ? 'none' : JSON.stringify(observed.lockReason)
     return {
       ok: false,
-      error: `${input.path} is locked with reason ${lock}; run ${unlockCommand(input.projectPath, input.path)} to clear it`,
+      error: `${input.path} is locked with reason ${lock}; run ${worktreeUnlockCommand(input.projectPath, input.path)} to clear it`,
       reason: 'refused',
     }
   }

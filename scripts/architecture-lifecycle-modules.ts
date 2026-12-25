@@ -104,7 +104,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:fs',
       'node:path',
-      'orchestrator/src/cleanup/stray-worktree-inventory.ts',
+      'orchestrator/src/cleanup/worktree-directory-archive.ts',
       'orchestrator/src/cleanup/sweep-hold-end.ts',
       'orchestrator/src/close/absent-tree-close-out.ts',
       'orchestrator/src/close/close-out-report.ts',
@@ -195,9 +195,8 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
-    file: 'orchestrator/src/lifecycle/project-lifecycle-change-reader.ts',
+    file: 'orchestrator/src/lifecycle/project-lifecycle-change-recorded.ts',
     allowed: [
-      'shared/lifecycle-contract.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-project-destination-client.ts',
@@ -228,7 +227,6 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/may-release.ts',
-      'orchestrator/src/lifecycle/project-lifecycle-change-reader.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',

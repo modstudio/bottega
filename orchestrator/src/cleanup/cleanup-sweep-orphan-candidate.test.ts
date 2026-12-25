@@ -20,7 +20,7 @@ import {
   observeNamedRunForSweep,
   orphanCandidateDecision,
 } from './cleanup-sweep-orphan-candidate.ts'
-import { archiveDirectoryByPath } from './stray-worktree-inventory.ts'
+import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 function readerCloneFixture(label: string, status = 'ok') {
   const projectRecordId = newRecordId()

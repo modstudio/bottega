@@ -13,11 +13,11 @@ import {
 import { join } from 'node:path'
 import { dir } from '../../test/fixtures/store.ts'
 import {
-  archiveDirectoryByPath,
   archiveStrayWorktreeDirectory,
   inventoryStrayWorktreeDirectories,
   type StrayWorktreeDirectory,
 } from './stray-worktree-inventory.ts'
+import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 const emptyDatabase = {
   query: () => ({ all: () => [] }),

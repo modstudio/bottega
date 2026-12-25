@@ -6,7 +6,11 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
+import {
+  archiveExpiringFilesystemOrphan,
+  recordedChangeDryRunLine,
+  recordedChangeReleaseDecision,
+} from './cleanup-sweep-orphan-archive.ts'
 import { orphanCandidateDecision } from './cleanup-sweep-orphan-candidate.ts'
 import { filesystemOrphanWorktree } from './cleanup-sweep-orphan-flow.ts'
 
@@ -104,6 +108,55 @@ test('a process working inside stops an expiring orphan archive', async () => {
     await holder.exited
     rmSync(target.projectPath, { recursive: true, force: true })
   }
+})
+
+test.each([
+  [
+    'released',
+    { matched: true, result: { reports: [{ changeId: 'change', kind: 'released' }] } },
+    { action: 'released' },
+  ],
+  [
+    'kept',
+    {
+      matched: true,
+      result: {
+        reports: [
+          { changeId: 'change', kind: 'keep', reason: 'live claim', remedy: 'stop claimant' },
+        ],
+      },
+    },
+    { action: 'keep', detail: 'live claim; stop claimant', failed: false },
+  ],
+  [
+    'stopped',
+    {
+      matched: true,
+      result: { reports: [{ changeId: 'change', kind: 'stop', reason: 'write failed' }] },
+    },
+    { action: 'keep', detail: 'change change release stopped (stop): write failed', failed: true },
+  ],
+  [
+    'unmatched',
+    { matched: false },
+    {
+      action: 'keep',
+      detail: 'change change was recorded but its release path did not match the tree',
+      failed: true,
+    },
+  ],
+] as const)('maps a %s change release outcome', (_label, result, expected) => {
+  expect(recordedChangeReleaseDecision('change', result)).toMatchObject(expected)
+})
+
+test('a recorded-change dry run says it would hand off and preserves the expiry date', () => {
+  expect(
+    recordedChangeDryRunLine(
+      'orphan tree',
+      'change',
+      'would archive on this pass; expired 2026-12-17',
+    ),
+  ).toBe("orphan tree  would hand change change's tree to its release path; expired 2026-12-17")
 })
 
 test('a finished reader clone on a detached head is reclaimable without a branch', () => {
