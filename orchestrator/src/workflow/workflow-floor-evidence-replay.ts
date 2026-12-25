@@ -4,7 +4,10 @@
 import type { Database } from 'bun:sqlite'
 import type { PullRequestView } from '../branch/pull-request-view.ts'
 import type { CheckoutResolution } from './workflow-checkout-refusal.ts'
-import type { DispatchWaiverEvidence } from './workflow-dispatch-waiver-evidence.ts'
+import type {
+  ChangeBuiltEvidence,
+  DispatchWaiverEvidence,
+} from './workflow-dispatch-waiver-evidence.ts'
 import type { HubTaskRead } from './workflow-floor-task-read.ts'
 import type { ReviewOwedFloorDecision } from './workflow-review-owed-decision.ts'
 import type { NoteFloorEvidence } from './workflow-task-open-with-notes-floor.ts'
@@ -46,6 +49,12 @@ export type FloorEvidencePorts = {
     database: Database,
     runBranch: string | null,
   ) => DispatchWaiverEvidence
+  changeBuilt?: (
+    project: string,
+    args: Record<string, string>,
+    database: Database,
+    runBranch: string | null,
+  ) => ChangeBuiltEvidence
 }
 
 export const MAX_FLOOR_EVIDENCE_REPLAY_ROUNDS = 16
@@ -117,6 +126,7 @@ function replayingPorts(real: FloorEvidencePorts, memo: Map<string, RecordedCall
     'resolveTreeCommit',
     'reviewOwed',
     'noAcceptedFindings',
+    'changeBuilt',
   ] as const) {
     if (real[port]) {
       Object.assign(wrapped, {

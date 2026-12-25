@@ -10,15 +10,15 @@ import { namingFindings } from '../shared/prose/naming-rule.ts'
 /**
  * Every step of this repository that requires a dispatched run, with what may waive it. Such a
  * step takes a run as proof of a state, so a state reachable another way needs a waiver that
- * judges it. An empty list is a step still waiting for its own task.
+ * judges it. An empty list is a step whose run is itself the work.
  */
 const DISPATCH_PROOFS: ReadonlyMap<string, readonly string[]> = new Map([
   ['apply-findings', ['no-accepted-findings']],
-  ['fix-defect-fix', []],
-  ['implement-fix', []],
+  ['fix-defect-fix', ['change-built']],
+  ['implement-fix', ['change-built']],
   ['release-dispatch', []],
   ['review-lenses', ['no-lens-owed']],
-  ['start', ['no-ship']],
+  ['start', ['no-ship', 'change-built']],
 ])
 
 function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {

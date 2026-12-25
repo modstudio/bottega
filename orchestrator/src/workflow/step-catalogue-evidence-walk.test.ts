@@ -224,7 +224,6 @@ row({ step: 'design-signoff', outcome: 'revise', evidence: { ruling: ruling() } 
 artifactRow('decompose', text())
 row({ step: 'signoff', evidence: { ruling: { ...ruling(), answeredByOperator: false } } })
 artifactRow('write', text())
-const dispatched = { dispatchRuns: [run('implement')] }
 row({
   step: 'start',
   outcome: 'epic-done',
@@ -238,11 +237,12 @@ row({
   },
 })
 row({ step: 'start', outcome: 'no-ship', evidence: { task: task('done', 'done') } })
-/** The leaf path hands off with no outcome once its implementation run is judged. */
+/** The leaf path hands off with no outcome once the change is committed. */
+const built: ValidatedEvidence = { metDispatchWaiverFacts: ['change-built'] }
 row({
   step: 'start',
   handoff: true,
-  evidence: { task: task('in_progress', 'active'), ...dispatched },
+  evidence: { task: task('in_progress', 'active'), ...built },
 })
 artifactRow('reproduce', text())
 row({ step: 'recurrence', outcome: 'new-symptom', evidence: {} }, text())
@@ -251,7 +251,7 @@ artifactRow('defect-pick', text())
 row({ step: 'diagnose', outcome: 'schema-or-names', evidence: {} }, text())
 row({ step: 'diagnose', outcome: 'neither', evidence: {} }, text())
 row({ step: 'measure-class', evidence: { className: 'floor mismatch' } }, exec('3\n'))
-row({ step: 'implement-fix', evidence: dispatched }, text())
+row({ step: 'implement-fix', evidence: built }, text())
 row({ step: 'verify', evidence: {} }, exec())
 artifactRow('blast-radius', text())
 artifactRow('docs-gather', text())

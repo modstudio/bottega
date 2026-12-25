@@ -38,6 +38,7 @@ test('every dispatch-required step and its waivers are recorded exactly', () => 
   const changed = structuredClone(tree)
   const step = (slug: string) => changed.steps.find((candidate) => candidate.slug === slug)!
   step('apply-findings').dispatchWaivedBy = undefined
+  step('implement-fix').dispatchWaivedBy = undefined
   step('record-review').dispatch = 'required'
   step('start').dispatch = undefined
   step('start').dispatchWaivedBy = undefined
@@ -47,6 +48,7 @@ test('every dispatch-required step and its waivers are recorded exactly', () => 
   )
   expect(errors.map((error) => error.split('"')[1])).toEqual([
     'apply-findings',
+    'implement-fix',
     'record-review',
     'start',
   ])

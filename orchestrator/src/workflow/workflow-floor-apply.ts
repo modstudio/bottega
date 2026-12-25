@@ -10,7 +10,10 @@ import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-form
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { currentStepActivatedAt, reentryBoundFloorInput } from './workflow-cursor-trail.ts'
 import { foreignCursorOwner } from './workflow-cursor-transition.ts'
-import { gatherNoAcceptedFindingsFact } from './workflow-dispatch-waiver-evidence.ts'
+import {
+  gatherChangeBuiltFact,
+  gatherNoAcceptedFindingsFact,
+} from './workflow-dispatch-waiver-evidence.ts'
 import { descendantTaskFacts, selectEpicStartFloors } from './workflow-epic-floor.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { decideFloorSatisfaction, type Floor, type FloorDecision } from './workflow-floor.ts'
@@ -54,6 +57,27 @@ export function refuseForeignKeylessCursor(row: FloorCursor, callerSession?: str
     throw new Error(
       `workflow cursor ${row.id} is owned by session ${foreignOwner}; a keyless cursor changes owner only through an explicit takeover. Take it over with: ${workflowCursorTakeoverRemedy(row, foreignOwner)}`,
     )
+}
+
+/** Never refuses here: the dispatch obligation does, after open runs and the epic and no-ship paths. */
+function gatherChangeBuilt(
+  row: FloorCursor,
+  step: StepRunObligation,
+  ports: FloorEvidencePorts,
+  args: Record<string, string>,
+  database: Database,
+): { facts: DispatchWaiverFact[]; condition?: string } {
+  if (!step.dispatchWaivedBy?.includes('change-built')) return { facts: [] }
+  const named = args.branch?.trim() || args.worktree?.trim()
+  return invokeFloorEvidencePort(
+    ports,
+    'changeBuilt',
+    gatherChangeBuiltFact,
+    row.project,
+    args,
+    database,
+    named ? null : latestCursorImplementBranch(database, row.record_id),
+  )
 }
 
 async function gatherDispatchWaiverFacts(
@@ -140,6 +164,8 @@ async function decideFloorsForCursor(
   requireRuling = false,
   selfRulingId?: number,
   callerSession?: string | null,
+  /** Where change-built is measured when the cursor's own arguments name no branch. */
+  changeArgs?: Record<string, string>,
 ): Promise<FloorDecision> {
   const foreignOwner = foreignCursorOwner(row, callerSession)
   const args = JSON.parse(row.args) as Record<string, string>
@@ -154,6 +180,7 @@ async function decideFloorsForCursor(
   })
   const waiver = await gatherDispatchWaiverFacts(row, floors, step, ports, args, database)
   if (waiver.refusal) return waiver.refusal
+  const built = gatherChangeBuilt(row, step, ports, changeArgs ?? args, database)
   const stepActivatedAt = currentStepActivatedAt(
     row,
     cursorName(row.workflow_slug, row.mode_slug, row.workflow_key),
@@ -183,7 +210,7 @@ async function decideFloorsForCursor(
   if (evidenceFloors.some(({ kind }) => kind === 'descendants-closed'))
     validated.descendants = descendantTaskFacts(row.workflow_key, taskRows)
   attachRunObligationEvidence(validated, row, step, stepActivatedAt, database)
-  validated.metDispatchWaiverFacts = waiver.facts
+  validated.metDispatchWaiverFacts = [...waiver.facts, ...built.facts]
   if (selfRulingId !== undefined)
     validated.ruling = {
       id: selfRulingId,
@@ -201,7 +228,7 @@ async function decideFloorsForCursor(
     openObligations: await openWorkflowObligations(row.record_id, database, client),
     workflowKey: row.workflow_key,
     cursorNumber: row.id,
-    step,
+    step: { ...step, changeBuiltCondition: built.condition },
     ...(foreignOwner
       ? { cursorTakeoverRemedy: workflowCursorTakeoverRemedy(row, foreignOwner) }
       : {}),

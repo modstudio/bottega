@@ -21,7 +21,9 @@ import {
   promoteStepCatalogueLocal,
   setStepCatalogueLocal,
 } from './step-catalogue.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import { installTaskReader, type TaskReadPort } from './task-read-port.ts'
+import { changeFixture, removeChangeFixtures } from './workflow-change-built.fixture.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import {
   args,
@@ -32,9 +34,11 @@ import {
 import { gatherNoAcceptedFindingsFact } from './workflow-dispatch-waiver-evidence.ts'
 import type { Floor } from './workflow-floor.ts'
 import { applyFloorDecision, readDescendantTaskFacts } from './workflow-floor-apply.ts'
+import { handoffWorkflow } from './workflow-handoff.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 afterEach(() => installOverrideRequest(null))
+afterEach(removeChangeFixtures)
 
 const floorDatabase = testDatabaseFixture((d) => {
   d.query('INSERT INTO project (record_id,name,path,settings) VALUES (?,?,?,?)').run(
@@ -704,4 +708,77 @@ describe('apply-findings closes against a refusing no-accepted-findings port', (
       )
     },
   )
+})
+
+test('handing off start measures the branch the target names', async () => {
+  const fixture = changeFixture()
+  for (const [slug, steps] of [
+    ['plan-task', ['start']],
+    ['change-target', ['refresh']],
+  ] as const) {
+    const draft = setWorkflowLocal(
+      slug,
+      {
+        title: slug,
+        description: 'change-built fixture',
+        arguments: [
+          { name: 'key', required: true, description: 'Task key.' },
+          { name: 'branch', required: false, description: 'Branch.' },
+          { name: 'worktree', required: false, description: 'Worktree.' },
+        ],
+        modes: [{ slug: 'default', title: 'Default', default: true, steps: [...steps] }],
+      },
+      'change-built fixture',
+      'test',
+      fixture.d,
+    )
+    promoteWorkflowLocal(slug, draft.n, 'change-built fixture', 'test', fixture.d)
+  }
+  const context = {
+    session: 'change-session',
+    taskRecordId: 'task-DEV-CB',
+    taskStatusCategory: 'active',
+  }
+  const opened = await composeWorkflowWithCursor(
+    'plan-task',
+    'fixture',
+    'default',
+    { key: 'DEV-CB' },
+    context,
+    fixture.d,
+    {},
+    {},
+    undefined,
+    undefined,
+    undefined,
+    async () => [],
+  )
+  const row = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', opened.cursor!.id))!
+  const handoff = () =>
+    handoffWorkflow({
+      row,
+      workflow: 'change-target',
+      mode: 'default',
+      args: { key: 'DEV-CB', branch: 'DEV-CB-change', worktree: fixture.repository },
+      reason: 'build done',
+      context,
+      live: {},
+      database: fixture.d,
+      listNotes: async () => [],
+      evidence: { task: 'DEV-CB' },
+      floorPorts: {
+        readTask: (key) => ({
+          key,
+          recordId: 'task-DEV-CB',
+          updatedAt: null,
+          status: 'active',
+          statusCategory: 'active',
+          commentIds: [],
+        }),
+      },
+    })
+
+  await expect(handoff()).rejects.toThrow('branch DEV-CB-change holds no commit past develop')
+  fixture.commit()
+  expect((await handoff()).workflow).toBe('change-target')
 })

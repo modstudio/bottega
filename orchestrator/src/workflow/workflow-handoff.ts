@@ -117,6 +117,8 @@ async function validateHandoffSourceFloor(input: HandoffInput, d: Database) {
       false,
       undefined,
       input.context.session,
+      // The source of a handoff may hold no branch; the change is where the target names it.
+      input.args.branch?.trim() || input.args.worktree?.trim() ? input.args : undefined,
     ),
     false,
     step,

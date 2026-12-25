@@ -14,7 +14,12 @@ export type WorkflowRunChainEvidence = {
 export type EarlierStepRunEvidence = { number: number; stepSlug: string }
 export type LandedEarlierStepRunEvidence = EarlierStepRunEvidence & { prNumber: number }
 
-export const dispatchWaiverFacts = ['no-lens-owed', 'no-accepted-findings', 'no-ship'] as const
+export const dispatchWaiverFacts = [
+  'no-lens-owed',
+  'no-accepted-findings',
+  'change-built',
+  'no-ship',
+] as const
 export type DispatchWaiverFact = (typeof dispatchWaiverFacts)[number]
 
 export type StepRunObligation = {
@@ -25,6 +30,8 @@ export type StepRunObligation = {
   judges?: string[]
   /** The outcome this close names, when it names one; outcome-bound waivers read it. */
   closeOutcome?: string
+  /** Why this close could not establish change-built; absent when no branch was named at all. */
+  changeBuiltCondition?: string
 }
 
 export function isApplyFindingsStep(step: StepRunObligation): boolean {
@@ -89,6 +96,27 @@ function standingFindingRefusal(input: WorkflowRunObligationInput): string {
   )
 }
 
+function unbuiltChangeRefusal(input: WorkflowRunObligationInput, step: StepRunObligation): string {
+  return (
+    `dispatch obligation is unmet: ${step.changeBuiltCondition ?? 'no task branch is named'}; ` +
+    'commit the change on the task branch and pass `--arg branch=<branch> --arg worktree=<path>`, ' +
+    `or dispatch a run with \`${PLATFORM_SLUG} run start ${step.jobs[0] ?? '<job>'} ` +
+    `--key ${input.workflowKey || '<KEY>'} ...\` from this cursor`
+  )
+}
+
+/** Waiver facts that are a step's proof: without the fact a bound run proves nothing. */
+const stateProofRefusals: Partial<
+  Record<
+    DispatchWaiverFact,
+    (input: WorkflowRunObligationInput, step: StepRunObligation) => string | null
+  >
+> = {
+  'no-accepted-findings': (input) =>
+    input.landedEarlierStepRuns?.length ? null : standingFindingRefusal(input),
+  'change-built': unbuiltChangeRefusal,
+}
+
 function noRunRefusal(input: WorkflowRunObligationInput, step: StepRunObligation): string {
   return (
     `dispatch obligation is unmet: no ${step.jobs.join(' or ') || 'declared-job'} run was dispatched ` +
@@ -105,9 +133,9 @@ export function dispatchObligationRefusal(input: WorkflowRunObligationInput): st
   const open = openRunRefusal(runs)
   if (open) return open
   if ((step.dispatchWaivedBy ?? []).some((fact) => input.metWaiverFacts.includes(fact))) return null
-  // A finished run proves nothing about findings: the worker may have applied none of them.
-  if (isApplyFindingsStep(step))
-    return input.landedEarlierStepRuns?.length ? null : standingFindingRefusal(input)
+  // A finished run proves no state: the worker may have applied no finding and changed nothing.
+  const stateRefusal = step.dispatchWaivedBy?.map((fact) => stateProofRefusals[fact]).find(Boolean)
+  if (stateRefusal) return stateRefusal(input, step)
   return runs.length ? null : noRunRefusal(input, step)
 }
 
