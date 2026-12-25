@@ -32,7 +32,10 @@ test('inventory preserves a pointer claim when its target disappears during reso
     expect(inventory.errors).toEqual([])
     expect(inventory.directories).toHaveLength(1)
     expect(inventory.directories[0]?.claimed).toBe(true)
-    expect(inventory.directories[0]?.decision).toBe('keep-claimed')
+    expect(inventory.directories[0]?.decision).toEqual({
+      action: 'keep-claimed',
+      owner: 'recorded worktree claim',
+    })
   } finally {
     rmSync(projectPath, { recursive: true, force: true })
   }
@@ -54,7 +57,7 @@ test('archive refuses a destination escaped by a dot-segment project name', () =
     claimed: false,
     established: true,
     reason: null,
-    decision: 'archive',
+    decision: { action: 'archive' },
   }
 
   try {

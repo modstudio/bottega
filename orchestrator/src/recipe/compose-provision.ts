@@ -222,6 +222,41 @@ function inventory(
   return { resources }
 }
 
+function removeOwnedImages(projectName: string, cwd: string, spawn: ComposeSpawn): string[] {
+  const listed = run(
+    [
+      DOCKER_EXECUTABLE,
+      'image',
+      'ls',
+      '--filter',
+      `label=com.docker.compose.project=${projectName}`,
+      '--format',
+      '{{.Repository}}:{{.Tag}}\t{{.ID}}',
+    ],
+    cwd,
+    COMPOSE_INVENTORY_TIMEOUT_MS,
+    spawn,
+  )
+  if (listed.exitCode !== 0 || listed.timedOut)
+    return [`could not list images for Compose project ${projectName}: ${listed.stderr || 'docker image ls failed'}`]
+  const failures: string[] = []
+  const lines = new TextDecoder().decode(listed.stdout).trim().split('\n').filter(Boolean)
+  for (const line of lines) {
+    const [tag, id] = line.split('\t')
+    const image = tag === '<none>:<none>' ? id : tag
+    if (!image) continue
+    const removed = run(
+      [DOCKER_EXECUTABLE, 'image', 'rm', image],
+      cwd,
+      COMPOSE_OPERATION_TIMEOUT_MS,
+      spawn,
+    )
+    if (removed.exitCode !== 0 || removed.timedOut)
+      failures.push(`could not remove image ${image}: ${removed.stderr || 'docker image rm failed'}`)
+  }
+  return failures
+}
+
 function preparedPlan(
   recipe: TrackedRecipe,
   context: ComposeContext,
@@ -317,9 +352,17 @@ export function downCompose(
   const cwd = mkdtempSync(join(tmpdir(), 'orch-compose-down-'))
   let executed: ComposeProcessOutput
   let remaining: ReturnType<typeof inventory>
+  let imageFailures: string[] = []
   try {
     executed = run(argv, cwd, COMPOSE_OPERATION_TIMEOUT_MS, spawn)
     remaining = inventory(plan.projectName, cwd, spawn)
+    if (
+      executed.exitCode === 0 &&
+      !executed.timedOut &&
+      !('failure' in remaining) &&
+      remaining.resources.length === 0
+    )
+      imageFailures = removeOwnedImages(plan.projectName, cwd, spawn)
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
@@ -348,5 +391,5 @@ export function downCompose(
       argv,
     )
   }
-  return result('verify', 'ok', '', argv)
+  return result('verify', 'ok', imageFailures.join('; '), argv)
 }

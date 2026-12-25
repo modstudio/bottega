@@ -32,8 +32,8 @@ function archiveDirectory(
         nowMs: Date.now(),
       })
       const candidate = refreshed.directories.find((item) => item.path === directory.path)
-      if (refreshed.errors.length || candidate?.decision !== 'archive') {
-        const reason = refreshed.errors[0] ?? candidate?.decision ?? 'directory is absent'
+      if (refreshed.errors.length || candidate?.decision.action !== 'archive') {
+        const reason = refreshed.errors[0] ?? candidate?.decision.action ?? 'directory is absent'
         input.presentation.log(`kept ${description}; refreshed decision ${reason}`)
         return
       }
@@ -59,9 +59,13 @@ function sweepDirectory(
   directory: StrayWorktreeDirectory,
 ): boolean {
   const description = `stray directory ${project.name} ${directory.path}`
-  if (directory.decision !== 'archive') {
+  if (directory.decision.action !== 'archive') {
+    const end =
+      'expiresAt' in directory.decision
+        ? `; expires ${directory.decision.expiresAt}`
+        : `; owner ${directory.decision.owner}`
     input.presentation.log(
-      `${input.dryRun ? 'would keep' : 'kept'} ${description}; decision ${directory.decision}${directory.reason ? `: ${directory.reason}` : ''}`,
+      `${input.dryRun ? 'would keep' : 'kept'} ${description}; decision ${directory.decision.action}${end}${directory.reason ? `: ${directory.reason}` : ''}`,
     )
     return false
   }

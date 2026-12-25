@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { STRAY_WORKTREE_QUIET_WINDOW_MS, strayWorktreeDecision } from './stray-worktree-decision.ts'
+import { strayWorktreeDecision } from './stray-worktree-decision.ts'
+
+const expiresAt = '2026-12-31T00:00:00.000Z'
 
 describe('stray worktree decision', () => {
   test('keeps a claimed directory', () => {
     expect(
-      strayWorktreeDecision({ established: true, claimed: true, ageMs: Number.MAX_SAFE_INTEGER }),
-    ).toBe('keep-claimed')
+      strayWorktreeDecision({ established: true, claimed: true, expired: true, expiresAt }),
+    ).toEqual({ action: 'keep-claimed', owner: 'recorded worktree claim' })
   })
 
   test('keeps a recently modified directory', () => {
@@ -13,9 +15,10 @@ describe('stray worktree decision', () => {
       strayWorktreeDecision({
         established: true,
         claimed: false,
-        ageMs: STRAY_WORKTREE_QUIET_WINDOW_MS,
+        expired: false,
+        expiresAt,
       }),
-    ).toBe('keep-recent')
+    ).toEqual({ action: 'keep-recent', expiresAt })
   })
 
   test('archives a stale unclaimed directory', () => {
@@ -23,14 +26,15 @@ describe('stray worktree decision', () => {
       strayWorktreeDecision({
         established: true,
         claimed: false,
-        ageMs: STRAY_WORKTREE_QUIET_WINDOW_MS + 1,
+        expired: true,
+        expiresAt,
       }),
-    ).toBe('archive')
+    ).toEqual({ action: 'archive' })
   })
 
   test('only reports an unestablished directory', () => {
     expect(
-      strayWorktreeDecision({ established: false, claimed: false, ageMs: Number.MAX_SAFE_INTEGER }),
-    ).toBe('report-only')
+      strayWorktreeDecision({ established: false, claimed: false, expired: true, expiresAt }),
+    ).toEqual({ action: 'report-only', owner: 'named failed observation' })
   })
 })

@@ -5,6 +5,11 @@ import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 export const UNJUDGED_OWNER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
 
+/** Every cleanup hold names either who owns it or the time at which it ends. */
+export type SweepHoldEnd =
+  | { owner: string; expiresAt?: never }
+  | { expiresAt: string; owner?: never }
+
 export type ConversationProjectMember = {
   record_id: string
   projectRecordId: string | null

@@ -106,6 +106,16 @@ export type { CloseOutResult } from './close-out-report.ts'
 const CONVERSATION_IDS_SQL =
   'SELECT record_id FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number'
 
+function conversationLastActivityMs(rootId: string): number {
+  const row = db()
+    .query(
+      `SELECT MAX(COALESCE(last_event_at,started_at)) activity_at
+       FROM run WHERE record_id=? OR parent_run_record_id=?`,
+    )
+    .get(rootId, rootId) as { activity_at: string }
+  return Date.parse(row.activity_at)
+}
+
 type CloseOutAttemptResult = PreparedTreeNamingResult
 
 type RunIdRow = { record_id: string }
@@ -347,7 +357,7 @@ function ownershipCloseOutResult(input: {
   treePath: string
   decision: ReturnType<typeof adoptedTreeCloseOutDecision>
   dryRun?: boolean
-}): CloseOutResult | null {
+}): (CloseOutResult & { retention?: { owner: string } }) | null {
   if (input.decision === 'ordinary') return null
   if (input.decision === 'held') {
     return {
@@ -355,6 +365,7 @@ function ownershipCloseOutResult(input: {
       worktree: input.treePath,
       outcome: 'held',
       detail: `ownership of ${input.treePath} could not be established; pointer and tree retained`,
+      retention: { owner: 'named failed observation: tree ownership' },
     }
   }
   return {
@@ -590,6 +601,7 @@ function attemptCloseOutRun(
     baseCommit: effective.base_commit,
     conversationIds,
     sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
+    lastActivityMs: conversationLastActivityMs(row.root_record_id),
   }
   const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
   if (gone.kind === 'result') return gone.result

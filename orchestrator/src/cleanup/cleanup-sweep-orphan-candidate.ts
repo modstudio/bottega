@@ -1,6 +1,7 @@
 // concern: cleanup sweep filesystem orphan candidate
 
-import { basename } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db } from '../database/db.ts'
@@ -10,6 +11,7 @@ import { runLeaseState } from '../run/run-lease.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
+import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import {
   isOrchWorktree,
   orphanSafety,
@@ -19,10 +21,13 @@ import {
   worktreeDirty,
   worktreeNameRunId,
 } from '../worktree/worktree-attribution.ts'
+import { unregisteredTreeExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import {
   decideConversationProjectOwnership,
   decideFilesystemOrphanCandidate,
+  type SweepHoldEnd,
 } from './cleanup-sweep-decisions.ts'
 
 type NamedRun = { record_id: string; status: string; alive: boolean }
@@ -122,7 +127,14 @@ export function observeNamedRunForSweep(
 }
 
 export type OrphanCandidateDecision =
-  | { action: 'keep'; line: string; reason: string; failed: boolean; held: boolean }
+  | {
+      action: 'keep'
+      line: string
+      reason: string
+      failed: boolean
+      held: boolean
+      retention: SweepHoldEnd
+    }
   | { action: 'dry'; detail: string; failed: boolean }
   | {
       action: 'reclaim'
@@ -191,6 +203,45 @@ function orphanCandidateHeld(input: {
   return isOrchWorktree(input.path) && !input.removable
 }
 
+function registryOwnershipDecision(
+  path: string,
+  project: Project,
+  marker: WorktreeMarkerRead,
+): OrphanCandidateDecision | null {
+  const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
+  if (registration.unregistered) {
+    const inspected = inspectDirectoryTree(path)
+    const runLike =
+      existsSync(join(path, '.git')) ||
+      marker.state !== 'absent' ||
+      worktreeNameRunId(basename(path)) !== null
+    const now = Date.now()
+    const expiry = runLike
+      ? unregisteredTreeExpiry(inspected.modifiedMs, now)
+      : {
+          expired: now > inspected.modifiedMs + 60 * 60_000,
+          expiresAt: new Date(inspected.modifiedMs + 60 * 60_000).toISOString(),
+        }
+    return {
+      action: 'keep',
+      line: `kept until ${expiry.expiresAt}; stray directory sweep owns archival`,
+      reason: `expires ${expiry.expiresAt}`,
+      failed: inspected.reason !== null,
+      held: false,
+      retention: { expiresAt: expiry.expiresAt },
+    }
+  }
+  if (marker.state !== 'absent' || worktreeNameRunId(basename(path)) !== null) return null
+  return {
+    action: 'keep',
+    line: `kept: project ${project.name} owns this registered worktree`,
+    reason: `owned by project ${project.name}`,
+    failed: false,
+    held: false,
+    retention: { owner: `project ${project.name}` },
+  }
+}
+
 export function orphanCandidateDecision(
   path: string,
   project: Project,
@@ -199,6 +250,8 @@ export function orphanCandidateDecision(
   presentation: CleanupPresentation,
 ): OrphanCandidateDecision {
   const marker = readWorktreeMarker(path)
+  const registryDecision = registryOwnershipDecision(path, project, marker)
+  if (registryDecision) return registryDecision
   const { nameRunId, runRecordId } = orphanCandidateIds(path, marker)
   const owner = orphanOwner(runRecordId)
   const named = owner
@@ -250,6 +303,7 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
+      retention: { owner: ruling.keepReason },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {

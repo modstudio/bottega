@@ -101,4 +101,32 @@ describe('Compose provision adapter', () => {
     ).toMatchObject({ status: 'ok', detail: expect.stringContaining('no recorded ownership') })
     expect(calls).toBe(0)
   })
+
+  test('removes only images labelled for the owned Compose project', () => {
+    const calls: string[][] = []
+    const spawn: ComposeSpawn = (argv) => {
+      calls.push(argv)
+      if (argv.includes('image') && argv.includes('ls'))
+        return output('app:dev\tsha-owned\n<none>:<none>\tsha-untagged\n')
+      return output()
+    }
+    expect(downCompose(recipe, context, true, spawn)).toMatchObject({ status: 'ok' })
+    expect(calls.filter((argv) => argv.includes('rm'))).toEqual([
+      ['docker', 'image', 'rm', 'app:dev'],
+      ['docker', 'image', 'rm', 'sha-untagged'],
+    ])
+  })
+
+  test('keeps teardown successful and names an image removal failure', () => {
+    const spawn: ComposeSpawn = (argv) => {
+      if (argv.includes('image') && argv.includes('ls')) return output('app:dev\tsha-owned\n')
+      if (argv.includes('image') && argv.includes('rm'))
+        return { ...output('', 1), stderr: 'image is in use' }
+      return output()
+    }
+    expect(downCompose(recipe, context, true, spawn)).toMatchObject({
+      status: 'ok',
+      detail: expect.stringContaining('app:dev: image is in use'),
+    })
+  })
 })
