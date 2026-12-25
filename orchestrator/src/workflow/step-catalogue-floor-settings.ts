@@ -24,5 +24,14 @@ export function floorSettingErrors(item: Record<string, unknown>): string[] {
     errors.push(
       `step "${slug}" sections cannot be used with recorded-artifact in deferrable; remove recorded-artifact from deferrable`,
     )
+  if (floorLists(item).some((list) => list.includes('noted') && list.includes('ruling')))
+    errors.push(
+      `step "${slug}" floor list cannot hold noted beside ruling, because noted would close it without the ruling; remove noted from that list`,
+    )
   return errors
+}
+
+/** The floor list of each way a step closes: the ordinary one and each outcome's replacement. */
+function floorLists(item: Record<string, unknown>): unknown[][] {
+  return [item.floor, ...Object.values(item.outcomeFloors ?? {})].filter(Array.isArray)
 }

@@ -31,7 +31,12 @@ export type CloseInstructionDecision =
 const evidenceFlagsByFloor = new Map(
   floorKinds.map((floor) => [
     floor,
-    new Set(`${floorGuidance[floor]} ${flagForFloor(floor)}`.match(/--[a-z][a-z-]*/g) ?? []),
+    new Set(
+      (`${floorGuidance[floor]} ${flagForFloor(floor)}`.match(/--[a-z][a-z-]*/g) ?? []).filter(
+        // Every close takes a note whatever its floor, so naming it claims no floor.
+        (flag) => flag !== '--note',
+      ),
+    ),
   ]),
 )
 

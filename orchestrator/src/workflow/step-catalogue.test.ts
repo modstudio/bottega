@@ -351,6 +351,17 @@ test('step bodies refuse repository-relative file citations', () => {
   }
 })
 
+test('a floor list cannot hold noted beside ruling', () => {
+  const refusal = 'step "design" floor list cannot hold noted beside ruling'
+  for (const override of [
+    { floor: ['ruling', 'noted'] },
+    { outcomes: ['a'], outcomeFloors: { a: ['noted', 'ruling'] } },
+  ])
+    expect(
+      validateStepCatalogue({ steps: [{ ...step, stage: 'ship', ...override }] }).join(),
+    ).toContain(refusal)
+})
+
 test('operatorRuling requires a ruling floor', () => {
   expect(
     validateStepCatalogue({

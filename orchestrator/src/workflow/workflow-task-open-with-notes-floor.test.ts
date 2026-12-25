@@ -89,7 +89,7 @@ test('waiting-for-review applies its authored review and slice outcome floors', 
   })
 })
 
-test('docs-deviations closes either on a ruling or on a no-deviations artifact', () => {
+test('docs-deviations closes either on a ruling or on a no-deviations note', () => {
   const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url))
   const step = parseWorkflowTree(collectWorkflowTree(repositoryRoot)).steps.find(
     ({ slug }) => slug === 'docs-deviations',
@@ -105,14 +105,10 @@ test('docs-deviations closes either on a ruling or on a no-deviations artifact',
 
   expect(step).toMatchObject({
     outcomes: ['deviations', 'no-deviations'],
-    outcomeFloors: { 'no-deviations': ['recorded-artifact'] },
+    outcomeFloors: { 'no-deviations': ['noted'] },
   })
-  expect(
-    decide('no-deviations', {
-      artifacts: [{ artifact: { ref: 'task:DEV-2490#comment:1', exists: true } }],
-    }).action,
-  ).toBe('allow')
-  expect(decide('no-deviations', {}).action).toBe('refuse')
+  expect(decide('no-deviations', {}).action).toBe('allow')
+  expect(decide('deviations', {}).action).toBe('refuse')
   expect(
     decide('deviations', {
       ruling: {

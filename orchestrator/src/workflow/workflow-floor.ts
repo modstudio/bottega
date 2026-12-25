@@ -205,6 +205,7 @@ export function flagForFloor(kind: FloorKind): string {
     return '--task <KEY>, plus --artifact note:<record-id|label> when a live note is promoted to that task'
   if (kind === 'review-owed')
     return `follow the remedy from \`${PLATFORM_SLUG} review tier <branch>\``
+  if (kind === 'noted') return '--note "<documents cited and what was done>"'
   throw new Error(`unknown floor kind "${String(kind)}"`)
 }
 
@@ -629,6 +630,8 @@ function floorIsMet(
   freshRulingAfter?: string,
   workflowKey?: string,
 ): boolean {
+  // Every close requires a note, so the floor asks for no evidence beyond it.
+  if (floor.kind === 'noted') return true
   if (floor.kind === 'ruling') return rulingMet(floor, evidence, freshRulingAfter)
   if (floor.kind === 'command-exit') return commandExitMet(floor, evidence)
   if (floor.kind === 'recorded-artifact')
