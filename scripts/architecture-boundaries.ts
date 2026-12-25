@@ -300,6 +300,7 @@ export const importBoundaries: ImportBoundary[] = [
       './close-out-questions.ts',
       './close-out-preparation.ts',
       './close-out-report.ts',
+      './run-residue-adapter.ts',
       './close-out-change-tree.ts',
       './gone-pointer-tree.ts',
       './unknown-ownership-tree.ts',

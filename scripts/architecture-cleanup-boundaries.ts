@@ -480,6 +480,7 @@ export const cleanupBoundarySpecs = [
       './session-close-out-resource-release-adapter.ts',
       './session-close-out-resource-release.ts',
       './session-close-out-store.ts',
+      './session-run-residue.ts',
       './session-context-lifecycle.ts',
       './heartbeat-requirement-adapter.ts',
       './heartbeat-requirement-decision.ts',

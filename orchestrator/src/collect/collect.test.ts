@@ -655,6 +655,16 @@ describe('collection records', () => {
     expect(errors.join('\n')).toContain('base:      base-commit-123')
   })
 
+  test('result reports residue left outside the run tree', async () => {
+    const id = addRun({ agent: 'codex', job: 'understand' })
+    db()
+      .query('UPDATE run SET outside_worktree_writes=? WHERE record_id=?')
+      .run('[{"path":"/tmp/store.db","reason":"present after teardown"}]', id)
+    expect((await recordedResult(id)).errors.join('\n')).toContain(
+      'left outside its tree: /tmp/store.db (present after teardown)',
+    )
+  })
+
   test('a failed run wraps partial JSON so it cannot parse as a completed review', async () => {
     const id = addRun({ agent: 'codex', job: 'review-lens', status: 'failed' })
     const output = join(dir, `failed-partial-${id}.txt`)

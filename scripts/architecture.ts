@@ -57,6 +57,7 @@ import { recipeModules } from './architecture-recipe-modules.ts'
 import { recordModules } from './architecture-record-modules.ts'
 import { recordOutboxModules } from './architecture-record-outbox-modules.ts'
 import { releaseModules } from './architecture-release.ts'
+import { residueModules } from './architecture-residue-modules.ts'
 import { retrievalModules } from './architecture-retrieval.ts'
 import { reviewModuleSpecs } from './architecture-review-boundaries.ts'
 import { reviewModules } from './architecture-review-modules.ts'
@@ -328,7 +329,9 @@ const declaredModules: ArchitectureModule[] = [
     '../hook-tree/hook-tree.ts',
     '../landing-tree/landing-tree.ts',
     '../worktree/keep-tree-hold.ts',
+    './run-residue.ts',
   ]),
+  ...residueModules,
   module('orchestrator/src/close/close-out-in-flight.ts', [
     'node:fs',
     '../database/db.ts',

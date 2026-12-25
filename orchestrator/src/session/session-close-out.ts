@@ -75,6 +75,11 @@ import {
   closeOutSessionContext,
   type SessionContextLifecycleReport,
 } from './session-context-lifecycle.ts'
+import {
+  formatSessionRunResidueCounts,
+  type SessionRunResidueCount,
+  sessionRunResidueCounts,
+} from './session-run-residue.ts'
 
 type ShipCleanupKeptItem = Awaited<ReturnType<typeof shipCleanup>>['kept'][number]
 
@@ -124,6 +129,7 @@ export type SessionCloseOutReport = {
   warnings: SessionWarningLine[]
   errors: SessionErrorLine[]
   heldTrees: HeldTreeJson[]
+  residueBySandbox?: SessionRunResidueCount[]
   verdict: { clean: boolean; residue: number }
   recommendation: 'clear' | 'brief'
 }
@@ -934,6 +940,7 @@ async function releaseGatheredSessionResources(input: {
     warnings: [],
     errors: [...context.errors],
     heldTrees: [],
+    residueBySandbox: [],
     verdict: { clean: false, residue: 0 },
     recommendation: 'brief',
   }
@@ -944,6 +951,10 @@ async function releaseGatheredSessionResources(input: {
   report.warnings.push(...outbox.warnings)
   report.errors.push(...outbox.errors)
   const final = await finalSessionInventory(initial, database, session, dryRun)
+  report.residueBySandbox = sessionRunResidueCounts(
+    database,
+    final.runs.map((run) => run.recordId),
+  )
   await releaseSessionCursors({ session, dryRun, cursors: final.cursors, database, report })
   appendObservationFailures(report, final, final.observationErrors)
   appendClassifiedProcessItems(report, final)
@@ -1027,6 +1038,7 @@ export function formatSessionCloseOut(report: SessionCloseOutReport): string {
     lines.push(`warning: ${warning.item}: ${warning.detail}; cleanup: ${warning.cleanup}`)
   for (const error of report.errors)
     lines.push(`error: ${error.item}: ${error.detail}; retry: ${error.retry}`)
+  lines.push(...formatSessionRunResidueCounts(report.residueBySandbox ?? []))
   if (report.dryRun) {
     lines.push(
       `dry run: would release ${report.mechanical.length} planned action(s); the result is not verified until the real close-out runs (${PLATFORM_SLUG} session close-out)`,

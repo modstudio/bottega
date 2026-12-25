@@ -73,25 +73,28 @@ test('close-out forgets an attached tree without removing its directory', async 
 })
 
 test('terminal close-out records and reports a present file outside the run roots', async () => {
-  const fixture = closeOutFixture('owned')
+  const id = addRun({ agent: 'codex', job: 'understand', status: 'ok' })
   const outsideDir = mkdtempSync(join(tmpdir(), 'bottega-close-out-residue-'))
   const outside = join(outsideDir, 'store.db')
   const reply = join(outsideDir, 'reply.json')
   writeFileSync(outside, 'fixture')
-  writeFileSync(reply, JSON.stringify({ deliverables: [], narrative: null, files_written: [outside] }))
+  writeFileSync(
+    reply,
+    JSON.stringify({ deliverables: [], narrative: null, files_written: [outside] }),
+  )
   db()
-    .query("UPDATE run SET job='understand',output_path=?,sandbox='host' WHERE record_id=?")
-    .run(reply, fixture.id)
+    .query("UPDATE run SET output_path=?,sandbox='host' WHERE record_id=?")
+    .run(reply, id)
 
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(id, { intent: 'terminal' })
 
     expect(
       JSON.parse(
         (
           db()
             .query('SELECT outside_worktree_writes value FROM run WHERE record_id=?')
-            .get(fixture.id) as { value: string }
+            .get(id) as { value: string }
         ).value,
       ),
     ).toEqual([{ path: outside, reason: 'present after teardown' }])
@@ -100,7 +103,6 @@ test('terminal close-out records and reports a present file outside the run root
     )
     expect(existsSync(outside)).toBe(true)
   } finally {
-    rmSync(fixture.repo, { recursive: true, force: true })
     rmSync(outsideDir, { recursive: true, force: true })
   }
 })
