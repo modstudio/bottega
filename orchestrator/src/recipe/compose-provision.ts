@@ -8,6 +8,7 @@ import { db } from '../database/db.ts'
 import { projects } from '../project/projects.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { dockerRunResources } from '../resources/docker-resources.ts'
+import { type ImageCommand, removeOwnedImages } from './compose-owned-images.ts'
 import { type ComposeCommandPlan, composeCommandPlan } from './compose-provision-plan.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { StepResult } from './recipe-step.ts'
@@ -222,6 +223,20 @@ function inventory(
   return { resources }
 }
 
+function imageCommand(cwd: string, spawn: ComposeSpawn): ImageCommand {
+  return (argv) => {
+    const timeoutMs = argv.includes('ls')
+      ? COMPOSE_INVENTORY_TIMEOUT_MS
+      : COMPOSE_OPERATION_TIMEOUT_MS
+    const executed = run(argv, cwd, timeoutMs, spawn)
+    return {
+      ok: executed.exitCode === 0 && !executed.timedOut,
+      stdout: new TextDecoder().decode(executed.stdout),
+      stderr: executed.stderr,
+    }
+  }
+}
+
 function preparedPlan(
   recipe: TrackedRecipe,
   context: ComposeContext,
@@ -317,9 +332,17 @@ export function downCompose(
   const cwd = mkdtempSync(join(tmpdir(), 'orch-compose-down-'))
   let executed: ComposeProcessOutput
   let remaining: ReturnType<typeof inventory>
+  let imageFailures: string[] = []
   try {
     executed = run(argv, cwd, COMPOSE_OPERATION_TIMEOUT_MS, spawn)
     remaining = inventory(plan.projectName, cwd, spawn)
+    if (
+      executed.exitCode === 0 &&
+      !executed.timedOut &&
+      !('failure' in remaining) &&
+      remaining.resources.length === 0
+    )
+      imageFailures = removeOwnedImages(plan.projectName, imageCommand(cwd, spawn))
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
@@ -348,5 +371,5 @@ export function downCompose(
       argv,
     )
   }
-  return result('verify', 'ok', '', argv)
+  return result('verify', 'ok', imageFailures.join('; '), argv)
 }

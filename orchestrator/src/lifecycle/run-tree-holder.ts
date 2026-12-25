@@ -15,9 +15,15 @@ export type RunTreeHolderFact =
   | { kind: 'terminal-run-owner'; runId: string }
   | { kind: 'cwd-inside'; path: string }
   | { kind: 'multiple-claims'; claimants: readonly string[] }
-  | { kind: 'pointer-gone'; work: 'none' }
-  | { kind: 'pointer-gone'; work: 'uncommitted'; files: number }
-  | { kind: 'pointer-gone'; work: 'archive-unwritable'; archivePath: string }
+  | {
+      kind: 'pointer-gone'
+      work: 'none' | 'uncommitted' | 'unreadable'
+      files?: number
+      reason: string
+      expired: boolean
+      expiresAt: string
+      archiveNow: boolean
+    }
   | { kind: 'unreadable'; what: string }
 
 export type HolderRole = 'stops' | 'keeps' | 'archives-when-clear' | 'never-keeps'
@@ -56,11 +62,7 @@ export function holderReason(fact: RunTreeHolderFact): string {
     case 'multiple-claims':
       return `${fact.claimants.length} claims hold this tree: ${fact.claimants.join(', ')}`
     case 'pointer-gone':
-      return fact.work === 'archive-unwritable'
-        ? `the tree pointer is gone and the archive path ${fact.archivePath} is not writable`
-        : fact.work === 'uncommitted'
-          ? `the tree pointer is gone and the tree holds ${fact.files} uncommitted file${fact.files === 1 ? '' : 's'}`
-          : 'the tree pointer is gone with no work to keep'
+      return `${fact.reason}; expires ${fact.expiresAt}`
     case 'unreadable':
       return `could not observe ${fact.what}`
     default: {
@@ -84,9 +86,9 @@ export function holderRemedy(fact: RunTreeHolderFact): string {
     case 'multiple-claims':
       return `list the claims with ${PLATFORM_SLUG} board claim list, then have each claimant (${fact.claimants.join(', ')}) release its own with ${PLATFORM_SLUG} board claim release <id>`
     case 'pointer-gone':
-      return fact.work === 'archive-unwritable'
-        ? `make ${fact.archivePath} writable and rerun`
-        : 'commit or archive the files the tree still holds'
+      return fact.expired || fact.archiveNow
+        ? 'repeat close-out to archive the tree'
+        : `wait until ${fact.expiresAt}, or commit or archive the files the tree still holds`
     case 'unreadable':
       return `fix what keeps ${fact.what} from being read, then repeat the close-out that observes it`
     default: {

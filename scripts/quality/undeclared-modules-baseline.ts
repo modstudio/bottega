@@ -181,7 +181,6 @@ export const undeclaredModulesBaseline: readonly string[] = [
   'orchestrator/src/cli/args.ts',
   'orchestrator/src/cli/orch.ts',
   'orchestrator/src/cli/program.ts',
-  'orchestrator/src/close/close-out-adoption.ts',
   'orchestrator/src/close/close-out-command.ts',
   'orchestrator/src/close/close-out.ts',
   'orchestrator/src/close/reader-scratch-close-out.fixture.ts',

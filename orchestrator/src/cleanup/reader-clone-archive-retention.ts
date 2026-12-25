@@ -1,11 +1,14 @@
 // concern: archived reader clone retention
-import { type Dirent, existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { type Dirent, existsSync, lstatSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   parseReaderCloneArchiveStamp,
   type ReaderCloneArchive,
   readerCloneArchivePruneDecision,
 } from '../close/reader-scratch-release.ts'
+import { gitResult } from '../git/git-environment.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { RUNS_DIR } from '../run/run-artifacts.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 
@@ -51,6 +54,32 @@ function archivedDirectories(
         return { path: childPath, archivedMs: parseReaderCloneArchiveStamp(childPath) }
       })
   })
+}
+
+/** Name the repository that still registers this archive as a worktree, if one does. */
+function registeringRepository(path: string): string | null {
+  const pointer = lstatSync(join(path, '.git'), { throwIfNoEntry: false })
+  if (!pointer?.isFile()) return null
+  const common = gitResult(['rev-parse', '--path-format=absolute', '--git-common-dir'], path)
+  return common.ok ? common.stdout.trim() : null
+}
+
+/** Git removes an archive it registers, so no stale record keeps the branch checked out. */
+function deleteArchive(path: string): void {
+  const repository = registeringRepository(path)
+  if (!repository) {
+    rmSync(path, { recursive: true })
+    return
+  }
+  const removed = gitResult(['worktree', 'remove', '--force', path], repository)
+  if (!removed.ok)
+    throw new RefusalError(
+      refusal(
+        'cleanup.archive-registered',
+        `git worktree remove refused ${path}: ${removed.stderr.trim() || 'git failed'}`,
+        { kind: 'command', argv: ['git', '-C', repository, 'worktree', 'unlock', path] },
+      ),
+    )
 }
 
 /** Remove expired whole-clone archives, or report exactly what a dry run would remove. */
@@ -100,7 +129,7 @@ export function pruneReaderCloneArchives(input: {
     try {
       if (input.dryRun) input.presentation.log(`would delete expired reader clone archive ${path}`)
       else {
-        rmSync(path, { recursive: true })
+        deleteArchive(path)
         input.presentation.log(`deleted expired reader clone archive ${path}`)
       }
       counts.deleted++

@@ -72,6 +72,22 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/worktree/directory-tree-inspection.ts',
+    allowed: ['node:fs', 'node:path'],
+  },
+  {
+    file: 'orchestrator/src/worktree/unregistered-tree-expiry.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/cleanup/sweep-hold-end.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/worktree/unregistered-worktree.ts',
+    allowed: ['node:fs', 'node:path', 'orchestrator/src/git/git-environment.ts'],
+  },
+  {
     file: 'orchestrator/src/worktree/gone-tree-work.ts',
     allowed: [
       'node:fs',
@@ -89,6 +105,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'node:fs',
       'node:path',
       'orchestrator/src/cleanup/stray-worktree-inventory.ts',
+      'orchestrator/src/cleanup/sweep-hold-end.ts',
       'orchestrator/src/close/absent-tree-close-out.ts',
       'orchestrator/src/close/close-out-report.ts',
       'orchestrator/src/close/tree-keep-decision.ts',
@@ -97,6 +114,9 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/run-tree-holder.ts',
       'orchestrator/src/worktree/gone-tree-work.ts',
       'orchestrator/src/worktree/worktree-attribution.ts',
+      'orchestrator/src/worktree/directory-tree-inspection.ts',
+      'orchestrator/src/worktree/unregistered-tree-expiry.ts',
+      'orchestrator/src/worktree/unregistered-worktree.ts',
     ],
   },
   {
@@ -109,11 +129,16 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/recipe/compose-owned-images.ts',
+    allowed: ['orchestrator/src/resources/docker-executable.ts'],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
     allowed: [
       'shared/bounded-process.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/recipe/compose-owned-images.ts',
       'orchestrator/src/recipe/compose-provision-plan.ts',
       'orchestrator/src/recipe/database-connection.ts',
       'orchestrator/src/recipe/database-provision.ts',

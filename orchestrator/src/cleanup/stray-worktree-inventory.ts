@@ -21,6 +21,10 @@ import {
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { formatReaderCloneArchiveStamp } from '../close/reader-scratch-release.ts'
 import { gitResult } from '../git/git-environment.ts'
+import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
+import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
+import { listGitWorktreePaths, unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
+import { readerCloneCreator } from '../worktree/worktree-attribution.ts'
 import {
   readerCloneArchiveDirectory,
   STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER,
@@ -31,6 +35,7 @@ export type StrayWorktreeProject = { name: string; path: string }
 
 export type StrayWorktreeDirectory = {
   project: string
+  projectPath: string
   root: string
   path: string
   name: string
@@ -46,8 +51,6 @@ export type StrayWorktreeInventory = {
   directories: StrayWorktreeDirectory[]
   errors: string[]
 }
-
-const DIRECTORY_ENTRY_LIMIT = 10_000
 
 function isWithin(path: string, root: string): boolean {
   const fromRoot = relative(root, path)
@@ -85,48 +88,10 @@ function recordedWorktreePointers(
 }
 
 function listedGitWorktrees(projectPath: string): { paths: Set<string>; error: string | null } {
-  const result = gitResult(['worktree', 'list', '--porcelain'], projectPath)
-  if (!result.ok)
-    return {
-      paths: new Set(),
-      error: `could not list git worktrees for ${projectPath}: ${result.stderr.trim() || 'git failed'}`,
-    }
-  const paths = result.stdout
-    .split('\n')
-    .filter((line) => line.startsWith('worktree '))
-    .map((line) => resolve(line.slice('worktree '.length)))
-  return { paths: new Set(paths), error: null }
-}
-
-function inspectDirectoryTree(path: string): { modifiedMs: number; reason: string | null } {
-  const pending = [path]
-  let modifiedMs = 0
-  let inspected = 0
-  while (pending.length) {
-    const current = pending.pop()!
-    let entries: Dirent[]
-    try {
-      accessSync(current, constants.R_OK)
-      const metadata = lstatSync(current)
-      modifiedMs = Math.max(modifiedMs, metadata.mtimeMs)
-      if (metadata.isSymbolicLink()) return { modifiedMs, reason: `${current} is symlinked` }
-      if (!metadata.isDirectory()) continue
-      entries = readdirSync(current, { withFileTypes: true })
-    } catch (error) {
-      return {
-        modifiedMs,
-        reason: `${current} cannot be inspected: ${String((error as Error).message ?? error)}`,
-      }
-    }
-    inspected += entries.length
-    if (inspected > DIRECTORY_ENTRY_LIMIT)
-      return {
-        modifiedMs,
-        reason: `directory inspection exceeded ${DIRECTORY_ENTRY_LIMIT} entries`,
-      }
-    for (const entry of entries) pending.push(join(current, entry.name))
-  }
-  return { modifiedMs, reason: null }
+  const result = listGitWorktreePaths(projectPath)
+  return result.ok
+    ? { paths: new Set(result.paths), error: null }
+    : { paths: new Set(), error: result.reason }
 }
 
 function unestablishedDirectory(input: {
@@ -146,6 +111,7 @@ function unestablishedDirectory(input: {
   })()
   return {
     project: input.project.name,
+    projectPath: input.project.path,
     root: input.root,
     path: input.path,
     name: input.name,
@@ -154,7 +120,10 @@ function unestablishedDirectory(input: {
     claimed: false,
     established: false,
     reason: input.reason,
-    decision: 'report-only',
+    decision: {
+      action: 'report-only',
+      owner: `failed observation: ${input.reason}`,
+    },
   }
 }
 
@@ -186,8 +155,12 @@ function observeEntry(input: {
       reason: `directory cannot be inspected: ${String((error as Error).message ?? error)}`,
     })
   }
-  if (listedPaths.has(resolve(path)) || listedPaths.has(resolvedPath)) return null
-  if (existsSync(join(path, '.git'))) return null
+  const registration = unregisteredWorktree({
+    projectPath: project.path,
+    treePath: path,
+    listedPaths: [...listedPaths],
+  })
+  if (registration.kind !== 'unregistered') return null
   const inspected = inspectDirectoryTree(path)
   const withinRoot = isWithin(resolvedPath, resolvedRoot)
   const established = !metadata.isSymbolicLink() && withinRoot && inspected.reason === null
@@ -199,8 +172,16 @@ function observeEntry(input: {
     : !withinRoot
       ? 'directory resolves outside the worktrees root'
       : inspected.reason
+  const expiry = unregisteredTreeFolderExpiry({
+    hasGit: existsSync(join(path, '.git')),
+    hasMarker: existsSync(join(path, '.orch-run')),
+    runLikeName: readerCloneCreator(entry.name) !== null,
+    lastActivityMs: modifiedMs,
+    nowMs,
+  })
   return {
     project: project.name,
+    projectPath: project.path,
     root,
     path,
     name: entry.name,
@@ -209,7 +190,13 @@ function observeEntry(input: {
     claimed,
     established,
     reason,
-    decision: strayWorktreeDecision({ established, claimed, ageMs }),
+    decision: strayWorktreeDecision({
+      established,
+      claimed,
+      expired: expiry.expired,
+      expiresAt: expiry.expiresAt,
+      owner: reason ? `failed observation: ${reason}` : undefined,
+    }),
   }
 }
 
@@ -306,15 +293,17 @@ export function archiveStrayWorktreeDirectory(input: {
   runsDirectory?: string
   now?: Date
 }): { ok: true; destination: string } | { ok: false; error: string } {
-  if (input.directory.decision !== 'archive')
-    return { ok: false, error: `decision is ${input.directory.decision}, not archive` }
+  if (input.directory.decision.action !== 'archive')
+    return { ok: false, error: `decision is ${input.directory.decision.action}, not archive` }
   return archiveDirectoryByPath({
     project: input.directory.project,
+    projectPath: input.directory.projectPath,
     root: input.directory.root,
     path: input.directory.path,
     name: input.directory.name,
     runsDirectory: input.runsDirectory,
     now: input.now,
+    expectedKind: 'unregistered',
   })
 }
 
@@ -325,11 +314,13 @@ export function archiveStrayWorktreeDirectory(input: {
  */
 export function archiveDirectoryByPath(input: {
   project: string
+  projectPath: string
   root: string
   path: string
   name: string
   runsDirectory?: string
   now?: Date
+  expectedKind: 'unregistered' | 'registered' | 'live-pointer'
 }):
   | { ok: true; destination: string }
   | { ok: false; error: string; archivePath: string; reason: 'refused' | 'write-failed' } {
@@ -346,8 +337,6 @@ export function archiveDirectoryByPath(input: {
     const source = realpathSync(input.path)
     if (!isWithin(source, root) || lstatSync(input.root).isSymbolicLink())
       return failed(`${input.path} is not below a non-symlinked worktrees root`)
-    if (lstatSync(input.path).isSymbolicLink() || existsSync(join(source, '.git')))
-      return failed(`${input.path} is no longer an ordinary non-git directory`)
     const destination = resolve(
       archiveRoot,
       input.project,
@@ -355,8 +344,26 @@ export function archiveDirectoryByPath(input: {
     )
     if (!isWithin(destination, archiveRoot))
       return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
+    const registration = unregisteredWorktree({ projectPath: input.projectPath, treePath: source })
+    if (registration.kind === 'foreign')
+      return failed(`${input.path} belongs to repository ${registration.repositoryPath}`)
+    if (lstatSync(input.path).isSymbolicLink() || registration.kind !== input.expectedKind)
+      return failed(
+        `${input.path} is no longer an expected ${input.expectedKind} directory (observed ${registration.kind})`,
+      )
     mkdirSync(join(destination, '..'), { recursive: true })
     writeFileSync(join(destination, '..', STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
+    if (input.expectedKind === 'registered') {
+      const moved = gitResult(['worktree', 'move', source, destination], input.projectPath)
+      if (!moved.ok)
+        return failed(
+          `git worktree move refused ${input.path}: ${moved.stderr.trim() || 'git failed'}`,
+          'write-failed',
+        )
+      const archivedAt = input.now ?? new Date()
+      utimesSync(destination, archivedAt, archivedAt)
+      return { ok: true, destination }
+    }
     try {
       renameSync(source, destination)
     } catch (error) {

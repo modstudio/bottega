@@ -11,6 +11,7 @@ import { branchModuleSpecs } from './architecture-branch-modules.ts'
 import { branchStoreModuleSpecs } from './architecture-branch-store.ts'
 import { canonModules } from './architecture-canon-modules.ts'
 import { cleanupBoundarySpecs } from './architecture-cleanup-boundaries.ts'
+import { cleanupOrphanBoundarySpecs } from './architecture-cleanup-orphan-boundaries.ts'
 import {
   cliCompositionRule,
   cliConcernEntries,
@@ -264,8 +265,8 @@ const declaredModules: ArchitectureModule[] = [
   ),
   ...coreModuleSpecs.map((spec) => module(spec.file, [...spec.allowed])),
   ...canonModules,
-  ...[...cleanupBoundarySpecs, ...sessionStartBoundarySpecs].map((spec) =>
-    module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed]),
+  ...[...cleanupBoundarySpecs, ...cleanupOrphanBoundarySpecs, ...sessionStartBoundarySpecs].map(
+    (spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed]),
   ),
   module('orchestrator/src/doc/doc-search.ts', [
     '../../../shared/bounded-process.ts',

@@ -10,9 +10,9 @@ import { inventoryStrayWorktreeDirectories } from '../cleanup/stray-worktree-inv
 import type { MonitorCondition } from './monitor-types.ts'
 
 function conditionAction(decision: StrayWorktreeDirectory['decision']): string {
-  if (decision === 'archive') return `run ${PLATFORM_SLUG} machine sweep to archive it`
-  if (decision === 'keep-claimed') return 'kept because a recorded pointer claims it'
-  if (decision === 'keep-recent') return 'kept until it remains unchanged beyond the quiet window'
+  if (decision.action === 'archive') return `run ${PLATFORM_SLUG} machine sweep to archive it`
+  if (decision.action === 'keep-claimed') return 'kept because a recorded pointer claims it'
+  if (decision.action === 'keep-recent') return `kept until ${decision.expiresAt}`
   return 'report only; establish a safe ordinary directory before cleanup'
 }
 
@@ -26,7 +26,7 @@ function conditionFor(
     subject: directory.path,
     since: new Date(directory.modifiedMs).toISOString(),
     ageMs: directory.ageMs,
-    detail: `${project.name} stray worktree-root directory; decision ${directory.decision}${reason}`,
+    detail: `${project.name} stray worktree-root directory; decision ${directory.decision.action}${reason}`,
     action: conditionAction(directory.decision),
     affectedProject: project.name,
   }

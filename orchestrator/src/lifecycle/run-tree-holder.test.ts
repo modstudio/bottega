@@ -44,11 +44,21 @@ const decide = (runTreeHolders?: readonly RunTreeHolderFact[]) =>
     ...(runTreeHolders ? { runTreeHolders } : {}),
   })
 
-const ARCHIVE_UNWRITABLE: RunTreeHolderFact = {
+const pointerGone = (
+  work: 'none' | 'uncommitted' | 'unreadable',
+  extra: Partial<Extract<RunTreeHolderFact, { kind: 'pointer-gone' }>> = {},
+): Extract<RunTreeHolderFact, { kind: 'pointer-gone' }> => ({
   kind: 'pointer-gone',
-  work: 'archive-unwritable',
-  archivePath: '/var/archive',
-}
+  work,
+  reason:
+    work === 'uncommitted'
+      ? 'the tree pointer is gone with uncommitted work'
+      : 'the tree pointer is gone',
+  expired: false,
+  expiresAt: '2026-12-31T00:00:00.000Z',
+  archiveNow: work === 'none',
+  ...extra,
+})
 
 const FACTS: Record<RunTreeHolderFact['kind'], RunTreeHolderFact> = {
   'cursor-names-tree': {
@@ -61,7 +71,7 @@ const FACTS: Record<RunTreeHolderFact['kind'], RunTreeHolderFact> = {
   'terminal-run-owner': { kind: 'terminal-run-owner', runId: 'run-2' },
   'cwd-inside': { kind: 'cwd-inside', path: '/tmp/tree/sub' },
   'multiple-claims': { kind: 'multiple-claims', claimants: ['session-a', 'session-b'] },
-  'pointer-gone': { kind: 'pointer-gone', work: 'uncommitted', files: 2 },
+  'pointer-gone': pointerGone('uncommitted', { files: 2 }),
   unreadable: { kind: 'unreadable', what: 'the run ledger' },
 }
 
@@ -120,16 +130,6 @@ describe('run tree holder decision', () => {
       { kind: 'keep', cause: 'pointer-gone', reason: 'uncommitted', remedy: 'commit' },
     ],
     [
-      'pointer-gone archive-unwritable',
-      [ARCHIVE_UNWRITABLE],
-      {
-        kind: 'keep',
-        cause: 'pointer-gone',
-        reason: '/var/archive',
-        remedy: 'make /var/archive writable',
-      },
-    ],
-    [
       'unreadable',
       [FACTS.unreadable],
       {
@@ -159,7 +159,7 @@ describe('run tree holder decision', () => {
   })
 
   test('pointer-gone with no work archives then releases', () => {
-    expect(decide([{ kind: 'pointer-gone', work: 'none' }])).toEqual({
+    expect(decide([pointerGone('none')])).toEqual({
       kind: 'archive-then-release',
     })
   })
@@ -180,7 +180,7 @@ describe('run tree holder decision', () => {
   })
 
   test('a keeper beats pointer-gone with no work', () => {
-    expect(decide([{ kind: 'pointer-gone', work: 'none' }, FACTS['live-run']])).toMatchObject({
+    expect(decide([pointerGone('none'), FACTS['live-run']])).toMatchObject({
       kind: 'keep',
       cause: 'live-run',
     })
@@ -229,6 +229,5 @@ describe('holderRemedy', () => {
       const remedy = holderRemedy(fact)
       for (const verb of RELEASE_VERBS) expect(remedy).not.toContain(verb)
     }
-    expect(holderRemedy(ARCHIVE_UNWRITABLE)).not.toContain('tree reclaim')
   })
 })

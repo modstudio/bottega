@@ -72,7 +72,8 @@ function unknownOwnerStop(fact: RunTreeHolderFact): MayReleaseDecision {
 }
 
 function keepingHolderDecision(fact: KeepingHolder, alsoTerminal: string): MayReleaseDecision {
-  if (fact.kind === 'pointer-gone' && fact.work === 'none') return { kind: 'archive-then-release' }
+  if (fact.kind === 'pointer-gone' && (fact.archiveNow || fact.expired))
+    return { kind: 'archive-then-release' }
   return {
     kind: 'keep',
     cause: fact.kind,

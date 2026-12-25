@@ -19,6 +19,7 @@ import {
   withWorktreeLease,
   worktreeLeaseName,
 } from '../project/project-lock.ts'
+import { projectByRecordId } from '../project/projects.ts'
 import {
   claimSettlement,
   isSharedReaderWorktreeClaim,
@@ -38,7 +39,6 @@ import { RUNS_DIR } from '../run/run-artifacts.ts'
 import { removeFreeRunCloseOutLease, removeFreeRunLease } from '../run/run-lease.ts'
 import { processTable, terminateRunProcesses } from '../run/run-process.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { inspectTreeOwnership } from '../worktree/worktree-attribution.ts'
 import { branchTip, removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { releaseAbsentCloseOutResidue } from './absent-close-out-residue.ts'
@@ -48,7 +48,6 @@ import {
   pointerMustClear,
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
-import { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
 import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
 import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
@@ -81,7 +80,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
-import { archiveGoneTree, gonePointerPlan } from './gone-pointer-tree.ts'
+import { prepareGonePointerCloseOut } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -100,11 +99,22 @@ import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
+import { forgottenTreeResult, prepareUnknownOwnershipCloseOut } from './unknown-ownership-tree.ts'
 
 export type { CloseOutResult } from './close-out-report.ts'
 
 const CONVERSATION_IDS_SQL =
   'SELECT record_id FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number'
+
+function conversationLastActivityMs(rootId: string): number {
+  const row = db()
+    .query(
+      `SELECT MAX(COALESCE(last_event_at,started_at)) activity_at
+       FROM run WHERE record_id=? OR parent_run_record_id=?`,
+    )
+    .get(rootId, rootId) as { activity_at: string }
+  return Date.parse(row.activity_at)
+}
 
 type CloseOutAttemptResult = PreparedTreeNamingResult
 
@@ -342,31 +352,6 @@ function terminalHoldResult(
   return null
 }
 
-function ownershipCloseOutResult(input: {
-  runId: string
-  treePath: string
-  decision: ReturnType<typeof adoptedTreeCloseOutDecision>
-  dryRun?: boolean
-}): CloseOutResult | null {
-  if (input.decision === 'ordinary') return null
-  if (input.decision === 'held') {
-    return {
-      runId: input.runId,
-      worktree: input.treePath,
-      outcome: 'held',
-      detail: `ownership of ${input.treePath} could not be established; pointer and tree retained`,
-    }
-  }
-  return {
-    runId: input.runId,
-    worktree: input.treePath,
-    outcome: 'forgotten',
-    detail: input.dryRun
-      ? `would forget attached tree ${input.treePath}; tree and branch would be left in place`
-      : `attached tree ${input.treePath} is not this run's; pointer cleared, tree left in place`,
-  }
-}
-
 function otherConversationKeepTreeHeld(rootId: string, treePath: string): boolean {
   return otherConversationWorktreeSharers(db(), {
     record_id: rootId,
@@ -383,12 +368,7 @@ function lockedLiveOrForgottenHold(
   const liveResult = liveCloseOutResult(runId, treePath, live)
   if (liveResult) return liveResult
   if (!otherConversationKeepTreeHeld(runId, treePath)) return null
-  return ownershipCloseOutResult({
-    runId,
-    treePath,
-    decision: 'forgotten',
-    dryRun,
-  })
+  return forgottenTreeResult(runId, treePath, Boolean(dryRun))
 }
 
 function lockedCloseOutHold(
@@ -423,30 +403,6 @@ function turnHeadForCloseOut(
   return tip ? { branch, tip } : null
 }
 
-function presentTreeOwnershipResult(input: {
-  treeAbsent: boolean
-  treePath: string
-  repoRoot: string
-  conversationIds: string[]
-  repo: string | null
-  runId: string
-  dryRun?: boolean
-}): CloseOutResult | null {
-  if (input.treeAbsent) return null
-  const ownership = inspectTreeOwnership(
-    input.treePath,
-    input.repoRoot,
-    input.conversationIds,
-    recordedWorktreeSharerRunIds(db(), input.treePath),
-  )
-  return ownershipCloseOutResult({
-    runId: input.runId,
-    treePath: input.treePath,
-    decision: adoptedTreeCloseOutDecision(ownership),
-    dryRun: input.dryRun,
-  })
-}
-
 function sharedReaderArchiveIdentity(treePath: string): SharedReaderArchiveIdentity | null {
   if (!isSharedReaderWorktreeClaim(db(), treePath)) return null
   return { sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath) }
@@ -464,6 +420,59 @@ function releasedCloseOut(
   result: Parameters<typeof successfulReleaseResult>[3],
 ) {
   return successfulReleaseResult(rootRecordId, treePath, treeAbsent, result)
+}
+
+function projectName(projectRecordId: string | null, fallback: string | null): string {
+  return (
+    (projectRecordId ? projectByRecordId(projectRecordId)?.name : null) ??
+    fallback ??
+    'unregistered'
+  )
+}
+
+function combinedTreeArchiver(
+  gone: Extract<ReturnType<typeof prepareGonePointerCloseOut>, { kind: 'proceed' }>['archiver'],
+  ownership:
+    | Extract<ReturnType<typeof prepareUnknownOwnershipCloseOut>, { kind: 'archive' }>['archiver']
+    | null,
+) {
+  return {
+    archive: () => gone.archive() ?? ownership?.archive() ?? null,
+    dryRunResult: () => ownership?.dryRunResult() ?? null,
+    releaseDetail: (detail: string) =>
+      ownership?.releaseDetail(gone.releaseDetail(detail)) ?? gone.releaseDetail(detail),
+  }
+}
+
+function finishTreeArchiveRelease(
+  released: CloseOutResult,
+  archiver: ReturnType<typeof combinedTreeArchiver>,
+  release: Parameters<typeof readerScratchReleaseDetail>[1],
+): CloseOutResult {
+  released.detail = archiver.releaseDetail(readerScratchReleaseDetail(released.detail, release))
+  return released
+}
+
+function treeArchivePlan(
+  tree: Parameters<typeof prepareUnknownOwnershipCloseOut>[0]['tree'],
+  gone: Extract<ReturnType<typeof prepareGonePointerCloseOut>, { kind: 'proceed' }>,
+  conversationIds: readonly string[],
+  dryRun: boolean,
+) {
+  const ownership = prepareUnknownOwnershipCloseOut({
+    tree,
+    treeMissing: gone.treeMissing,
+    conversationIds,
+    sharerRunIds: tree.sharerRunIds,
+    dryRun,
+  })
+  if (ownership.kind === 'result') return { result: ownership.result }
+  const ownerArchiver = ownership.kind === 'archive' ? ownership.archiver : null
+  return {
+    result: null,
+    treeArchiver: combinedTreeArchiver(gone.archiver, ownerArchiver),
+    plannedTreeMissing: gone.treeMissing || ownerArchiver?.treeMissing === true,
+  }
 }
 
 type CloseOutRunRow = {
@@ -585,26 +594,18 @@ function attemptCloseOutRun(
     runId: row.root_record_id,
     treePath,
     repoRoot,
-    project: effective.repo,
+    projectName: projectName(root?.project_record_id ?? row.project_record_id, effective.repo),
     branch: effective.branch,
     baseCommit: effective.base_commit,
     conversationIds,
     sharerRunIds: recordedWorktreeSharerRunIds(db(), treePath),
+    lastActivityMs: conversationLastActivityMs(row.root_record_id),
   }
-  const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
+  const gone = prepareGonePointerCloseOut(goneTree, Boolean(options.dryRun), treeAbsent)
   if (gone.kind === 'result') return gone.result
-  const archiveGone = gone.kind === 'archive'
-  const treeMissing = treeAbsent || archiveGone
-  const ownershipResult = presentTreeOwnershipResult({
-    treeAbsent: treeMissing,
-    treePath,
-    repoRoot,
-    conversationIds,
-    repo: effective.repo,
-    runId: row.root_record_id,
-    dryRun: options.dryRun,
-  })
-  if (ownershipResult) return ownershipResult
+  const archival = treeArchivePlan(goneTree, gone, conversationIds, Boolean(options.dryRun))
+  if (archival.result) return archival.result
+  const { treeArchiver, plannedTreeMissing } = archival
   const liveRows = () => {
     const sharers = liveWorktreeSharers(db(), {
       record_id: row.root_record_id,
@@ -693,7 +694,6 @@ function attemptCloseOutRun(
       outcome: 'live',
       detail: `live worktree lease held by pid ${holder.pid}`,
     }
-
   try {
     return withWorktreeLease(
       repoRoot,
@@ -711,7 +711,7 @@ function attemptCloseOutRun(
               job: effective.job,
               terminal: TERMINAL_RUN_STATUS_SET.has(effective.status),
               // A gone-pointer tree cannot be proved reconstructible; it is archived below.
-              treeAbsent: treeMissing,
+              treeAbsent: plannedTreeMissing,
               treePath,
               repoRoot,
               baseCommit: readerBaseCommit,
@@ -723,11 +723,11 @@ function attemptCloseOutRun(
             const ownerHold = coordinatorLeaseHold(row.root_record_id, treePath, process.pid)
             if (ownerHold) return ownerHold
             terminateCloseOutProcesses(Boolean(options.dryRun), row.record_id)
-            const hold = orderedCloseOutHold(
-              orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
+            const hold = orderedCloseOutHold<CloseOutResult>(
+              orderedCloseOutHold<CloseOutResult>(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
-              () => archiveGoneTree(goneTree, archiveGone),
+              () => treeArchiver.archive() ?? treeArchiver.dryRunResult(),
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -767,7 +767,7 @@ function attemptCloseOutRun(
               true,
               extractionRunId(row),
               false,
-              treeMissing || readerArchiveMovedTree(scratch.archive),
+              plannedTreeMissing || readerArchiveMovedTree(scratch.archive),
               release.path !== null,
             )
             if (retainedBranch && branchSnapshot) {
@@ -816,8 +816,7 @@ function attemptCloseOutRun(
             const acquired = liveRows()
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
-            released.detail = readerScratchReleaseDetail(released.detail, release)
-            return released
+            return finishTreeArchiveRelease(released, treeArchiver, release)
           },
           options.lockTimeoutMs,
         ),

@@ -3,7 +3,11 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import type { SweepHoldEnd } from './sweep-hold-end.ts'
 export const UNJUDGED_OWNER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
+
+/** Every cleanup hold names either who owns it or the time at which it ends. */
+export type { SweepHoldEnd } from './sweep-hold-end.ts'
 
 export type ConversationProjectMember = {
   record_id: string
@@ -275,6 +279,7 @@ export function decideRecordedRunPostInventory(
 }
 
 export type FilesystemOrphanCandidateFacts = {
+  projectName: string
   marker: 'present' | 'absent' | 'unreadable'
   markerRunId: string | null
   nameRunId: string | null
@@ -288,15 +293,32 @@ export type FilesystemOrphanCandidateFacts = {
   uniqueCommitCount: number | null
   dirty: boolean
   dirtyDetail: string
+  expired: boolean
+  expiresAt: string
   dry: boolean
 }
 
 export type FilesystemOrphanCandidateRuling =
-  | { action: 'keep'; keepLine: string; keepReason: string }
+  | ({ action: 'keep'; keepLine: string; keepReason: string } & SweepHoldEnd)
   | { action: 'dry-would-reclaim' }
   | { action: 'reclaim' }
+  | { action: 'dry-would-archive' }
+  | { action: 'archive' }
 
 const MANUAL_OR_ESCALATE = 'inspect the tree and remove it by hand, or escalate'
+
+function expiringUnknownOwnership(
+  facts: FilesystemOrphanCandidateFacts,
+  detail: string,
+): FilesystemOrphanCandidateRuling {
+  if (facts.expired) return { action: facts.dry ? 'dry-would-archive' : 'archive' }
+  return {
+    action: 'keep',
+    keepLine: `${detail}; kept until ${facts.expiresAt}`,
+    keepReason: `expires ${facts.expiresAt}`,
+    expiresAt: facts.expiresAt,
+  }
+}
 
 function orphanKeepReason(detail: string): string {
   return /^has commits not reachable from /.test(detail) ? 'holds commits not on trunk' : detail
@@ -306,44 +328,42 @@ function decideMarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
   if (facts.marker === 'unreadable') {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-    }
+    return expiringUnknownOwnership(facts, 'kept: ownership marker is unreadable')
   }
   if (!facts.markerRunId) {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-    }
+    return expiringUnknownOwnership(facts, 'kept: ownership marker has no run UUID')
   }
   if (facts.run === 'absent') {
-    return {
-      action: 'keep',
-      keepLine: 'kept: marker UUID has no run record',
-      keepReason: 'ownership cannot be attributed',
-    }
+    return expiringUnknownOwnership(facts, 'kept: marker UUID has no run record')
   }
   if (!facts.orchOwned) {
     return {
       action: 'keep',
       keepLine: 'kept: not created by orch',
       keepReason: 'not created by orch',
+      owner: `project ${facts.projectName}`,
+    }
+  }
+  if (facts.alive) {
+    return {
+      action: 'keep',
+      keepLine: 'live — kept',
+      keepReason: 'live — kept',
+      owner: facts.markerRunId!,
     }
   }
   if (facts.ownership === 'unknown') {
-    return { action: 'keep', keepLine: 'live — kept', keepReason: 'live — kept' }
-  }
-  if (facts.alive) {
-    return { action: 'keep', keepLine: 'live — kept', keepReason: 'live — kept' }
+    return expiringUnknownOwnership(
+      facts,
+      `kept: run ${facts.markerRunId} cannot be attributed to this project`,
+    )
   }
   if (!facts.removable) {
     return {
       action: 'keep',
       keepLine: facts.removalDetail,
       keepReason: orphanKeepReason(facts.removalDetail),
+      owner: 'unique work',
     }
   }
   return { action: facts.dry ? 'dry-would-reclaim' : 'reclaim' }
@@ -353,45 +373,40 @@ function decideUnmarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
   if (!facts.nameRunId) {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-    }
+    return expiringUnknownOwnership(facts, 'kept: folder name and marker have no run UUID')
   }
   if (facts.run === 'absent') {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked reader clone names run ${facts.nameRunId}, which has no run record; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'ownership cannot be attributed',
-    }
-  }
-  if (facts.ownership === 'unknown') {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked reader clone names run ${facts.nameRunId}, which cannot be attributed to this project; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'run project cannot be attributed',
-    }
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree names run ${facts.nameRunId}, which has no run record`,
+    )
   }
   if (facts.run === 'live' || facts.alive) {
     return {
       action: 'keep',
       keepLine: `live — kept; wait for run ${facts.nameRunId} to become terminal, then run ${PLATFORM_SLUG} machine sweep`,
       keepReason: 'live — kept',
+      owner: facts.nameRunId,
     }
   }
+  if (facts.ownership === 'unknown') {
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree names run ${facts.nameRunId}, which cannot be attributed to this project`,
+    )
+  }
   if (!facts.readerClone) {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked tree named for run ${facts.nameRunId} is not a reader clone of this project; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'not a reader clone of this project',
-    }
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree named for run ${facts.nameRunId} is not a reader clone of this project`,
+    )
   }
   if (!facts.removable) {
     return {
       action: 'keep',
       keepLine: `${facts.removalDetail}; ${MANUAL_OR_ESCALATE}`,
       keepReason: facts.removalDetail,
+      owner: 'unique work',
     }
   }
   if (facts.uniqueCommitCount === null) {
@@ -399,6 +414,7 @@ function decideUnmarkedFilesystemOrphan(
       action: 'keep',
       keepLine: `could not count commits not on main; ${MANUAL_OR_ESCALATE}`,
       keepReason: 'unique work could not be inspected',
+      owner: 'failed observation: unique work could not be inspected',
     }
   }
   if (facts.uniqueCommitCount > 0) {
@@ -407,6 +423,7 @@ function decideUnmarkedFilesystemOrphan(
       action: 'keep',
       keepLine: `kept: ${facts.uniqueCommitCount} ${noun} exist only in this clone; retain them in main or archive them, then run ${PLATFORM_SLUG} machine sweep`,
       keepReason: 'holds commits that exist only in this clone',
+      owner: 'unique work',
     }
   }
   if (facts.dirty) {
@@ -414,6 +431,7 @@ function decideUnmarkedFilesystemOrphan(
       action: 'keep',
       keepLine: `${facts.dirtyDetail}; preserve or discard those changes, then run ${PLATFORM_SLUG} machine sweep`,
       keepReason: facts.dirtyDetail,
+      owner: 'unique work',
     }
   }
   return { action: facts.dry ? 'dry-would-reclaim' : 'reclaim' }
@@ -423,9 +441,11 @@ function decideUnmarkedFilesystemOrphan(
 export function decideFilesystemOrphanCandidate(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
-  return facts.marker === 'absent'
-    ? decideUnmarkedFilesystemOrphan(facts)
-    : decideMarkedFilesystemOrphan(facts)
+  const ruling =
+    facts.marker === 'absent'
+      ? decideUnmarkedFilesystemOrphan(facts)
+      : decideMarkedFilesystemOrphan(facts)
+  return ruling
 }
 
 export type FilesystemOrphanUnderLockFacts = {

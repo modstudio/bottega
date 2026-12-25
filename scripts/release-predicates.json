@@ -271,19 +271,9 @@
       "status": "pending"
     },
     {
-      "id": "adopted-tree-close-out",
-      "file": "orchestrator/src/close/close-out-adoption.ts",
-      "symbol": "adoptedTreeCloseOutDecision",
-      "verb": "run close-out",
-      "question": "does this tree belong to this run automatic teardown",
-      "holders": ["ownership"],
-      "remedyVerb": null,
-      "status": "pending"
-    },
-    {
       "id": "close-out-ownership-result",
-      "file": "orchestrator/src/close/close-out.ts",
-      "symbol": "ownershipCloseOutResult",
+      "file": "orchestrator/src/close/unknown-ownership-tree.ts",
+      "symbol": "unknownOwnershipPlan",
       "verb": "run close-out",
       "question": "did tree ownership resolve so the pointer may be cleared",
       "holders": ["ownership", "pointer"],

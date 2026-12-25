@@ -5,6 +5,7 @@ import { agentCommandBoundarySpecs } from './architecture-agent-command-boundari
 import { branchStoreModuleSpecs } from './architecture-branch-store.ts'
 import { canonBoundarySpecs } from './architecture-canon-boundaries.ts'
 import { cleanupBoundarySpecs } from './architecture-cleanup-boundaries.ts'
+import { cleanupOrphanBoundarySpecs } from './architecture-cleanup-orphan-boundaries.ts'
 import { confinementRulingBoundary } from './architecture-confinement-modules.ts'
 import { contractBoundarySpecs } from './architecture-contract-boundaries.ts'
 import { coreBoundarySpecs } from './architecture-core-modules.ts'
@@ -282,6 +283,7 @@ export const importBoundaries: ImportBoundary[] = [
     ['../synchronous-result.ts'],
   ),
   ...boundaries(cleanupBoundarySpecs),
+  ...boundaries(cleanupOrphanBoundarySpecs),
   ...boundaries(sessionStartBoundarySpecs),
 
   boundary(
@@ -294,12 +296,13 @@ export const importBoundaries: ImportBoundary[] = [
       '../branch/branch-ref-guard.ts',
       './absent-close-out-residue.ts',
       './absent-tree-close-out.ts',
-      ...['./close-out-adoption.ts', './close-out-lease.ts'],
+      './close-out-lease.ts',
       './close-out-questions.ts',
       './close-out-preparation.ts',
       './close-out-report.ts',
       './close-out-change-tree.ts',
       './gone-pointer-tree.ts',
+      './unknown-ownership-tree.ts',
       './retained-branch-claims.ts',
       './close-out-options.ts',
       './close-out-tree-naming.ts',
@@ -312,6 +315,7 @@ export const importBoundaries: ImportBoundary[] = [
       './tree-keep.ts',
       './tree-process-cwd-hold.ts',
       '../database/db.ts',
+      '../cleanup/sweep-hold-end.ts',
       '../git/git-environment.ts',
       '../idle-kill.ts',
       '../lifecycle/reconciler-adapter.ts',

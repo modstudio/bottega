@@ -1,6 +1,7 @@
 // concern: stray worktree directory sweep
 /** Applies the shared archive decision under the project's cleanup lock. */
 import type { Database } from 'bun:sqlite'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { type CleanupPresentation, withCleanupLock } from './cleanup.ts'
 import {
   archiveStrayWorktreeDirectory,
@@ -8,6 +9,7 @@ import {
   type StrayWorktreeDirectory,
   type StrayWorktreeProject,
 } from './stray-worktree-inventory.ts'
+import { treeArchiveHold } from './tree-archive-hold.ts'
 
 type SweepInput = {
   projects: StrayWorktreeProject[]
@@ -17,14 +19,15 @@ type SweepInput = {
   nowMs?: number
 }
 
-function archiveDirectory(
+async function archiveDirectory(
   input: SweepInput,
   project: StrayWorktreeProject,
   directory: StrayWorktreeDirectory,
   description: string,
-): boolean {
+): Promise<boolean> {
   try {
     let failed = false
+    const cursorWorktrees = await openCursorWorktrees()
     withCleanupLock(project.path, `archive ${description}`, directory.path, () => {
       const refreshed = inventoryStrayWorktreeDirectories({
         project,
@@ -32,9 +35,21 @@ function archiveDirectory(
         nowMs: Date.now(),
       })
       const candidate = refreshed.directories.find((item) => item.path === directory.path)
-      if (refreshed.errors.length || candidate?.decision !== 'archive') {
-        const reason = refreshed.errors[0] ?? candidate?.decision ?? 'directory is absent'
+      if (refreshed.errors.length || candidate?.decision.action !== 'archive') {
+        const reason = refreshed.errors[0] ?? candidate?.decision.action ?? 'directory is absent'
         input.presentation.log(`kept ${description}; refreshed decision ${reason}`)
+        return
+      }
+      const hold = treeArchiveHold({
+        database: input.database,
+        projectName: project.name,
+        path: directory.path,
+        runId: directory.name,
+        label: description,
+        cursorWorktrees,
+      })
+      if (hold) {
+        input.presentation.log(`kept ${description}; ${hold.line}`)
         return
       }
       const result = archiveStrayWorktreeDirectory({ directory: candidate })
@@ -53,15 +68,19 @@ function archiveDirectory(
   }
 }
 
-function sweepDirectory(
+async function sweepDirectory(
   input: SweepInput,
   project: StrayWorktreeProject,
   directory: StrayWorktreeDirectory,
-): boolean {
+): Promise<boolean> {
   const description = `stray directory ${project.name} ${directory.path}`
-  if (directory.decision !== 'archive') {
+  if (directory.decision.action !== 'archive') {
+    const end =
+      'expiresAt' in directory.decision
+        ? `; expires ${directory.decision.expiresAt}`
+        : `; owner ${directory.decision.owner}`
     input.presentation.log(
-      `${input.dryRun ? 'would keep' : 'kept'} ${description}; decision ${directory.decision}${directory.reason ? `: ${directory.reason}` : ''}`,
+      `${input.dryRun ? 'would keep' : 'kept'} ${description}; decision ${directory.decision.action}${end}${directory.reason ? `: ${directory.reason}` : ''}`,
     )
     return false
   }
@@ -72,7 +91,7 @@ function sweepDirectory(
   return archiveDirectory(input, project, directory, description)
 }
 
-export function sweepStrayWorktreeDirectories(input: SweepInput): boolean {
+export async function sweepStrayWorktreeDirectories(input: SweepInput): Promise<boolean> {
   let failed = false
   const nowMs = input.nowMs ?? Date.now()
   for (const project of input.projects) {
@@ -86,7 +105,7 @@ export function sweepStrayWorktreeDirectories(input: SweepInput): boolean {
       input.presentation.error(error)
     }
     for (const directory of inventory.directories)
-      failed = sweepDirectory(input, project, directory) || failed
+      failed = (await sweepDirectory(input, project, directory)) || failed
   }
   return failed
 }

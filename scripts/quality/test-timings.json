@@ -850,13 +850,6 @@
       "spawns": 0
     },
     {
-      "path": "orchestrator/src/close/close-out-adoption.test.ts",
-      "wallMs": 22,
-      "tests": 1,
-      "cliShaped": false,
-      "spawns": 0
-    },
-    {
       "path": "orchestrator/src/close/close-out.test.ts",
       "wallMs": 665,
       "tests": 24,
