@@ -129,11 +129,16 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/recipe/compose-owned-images.ts',
+    allowed: ['orchestrator/src/resources/docker-executable.ts'],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
     allowed: [
       'shared/bounded-process.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/recipe/compose-owned-images.ts',
       'orchestrator/src/recipe/compose-provision-plan.ts',
       'orchestrator/src/recipe/database-connection.ts',
       'orchestrator/src/recipe/database-provision.ts',

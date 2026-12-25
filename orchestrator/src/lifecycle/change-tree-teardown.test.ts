@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type ChangeTreeTeardownPorts,
+  runHostedComposeUndo,
   teardownChangeTree as runTeardownChangeTree,
   teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
@@ -336,4 +337,38 @@ test('a clean commit discovered by the before-unlock refresh is archived before 
     'absent',
     'record-keep',
   ])
+})
+
+const composeChild = {
+  id: 'compose-id',
+  kind: 'compose' as const,
+  name: 'app',
+  observed: 'present' as const,
+  undo: { project: 'app-tree', files: ['compose.yml'] },
+}
+
+test('hosted Compose teardown removes the images its project labeled', () => {
+  const calls: string[][] = []
+  const undone = runHostedComposeUndo(composeChild, (argv) => {
+    calls.push(argv)
+    return {
+      ok: true,
+      stdout: argv.includes('ls') ? 'app-tree-web:latest\tsha-web\n' : '',
+      stderr: '',
+    }
+  })
+  expect(undone).toEqual({ ok: true })
+  expect(calls[0]).toContain('down')
+  expect(calls[1]).toContain('label=com.docker.compose.project=app-tree')
+  expect(calls[2]).toEqual(['docker', 'image', 'rm', 'app-tree-web:latest'])
+})
+
+test('hosted Compose teardown touches no image when down fails', () => {
+  const calls: string[][] = []
+  const undone = runHostedComposeUndo(composeChild, (argv) => {
+    calls.push(argv)
+    return { ok: false, stdout: '', stderr: 'daemon stopped' }
+  })
+  expect(undone).toMatchObject({ ok: false, detail: expect.stringContaining('daemon stopped') })
+  expect(calls).toHaveLength(1)
 })

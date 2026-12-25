@@ -4,6 +4,7 @@
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
+import { type ImageCommand, removeOwnedImages } from '../recipe/compose-owned-images.ts'
 import { composeCommandPlan } from '../recipe/compose-provision-plan.ts'
 import { readConnectionValue } from '../recipe/database-connection.ts'
 import { runDatabaseClient } from '../recipe/database-provision.ts'
@@ -63,7 +64,19 @@ function runHostedSqliteUndo(argv: string[], projectRoot: string): ChildUndoResu
   }
 }
 
-function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
+function runDocker(argv: string[]): ReturnType<ImageCommand> {
+  try {
+    const result = startBoundedSync(argv, { budget: DOCKER_BUDGET })
+    return { ok: result.exitCode === 0, stdout: result.stdout, stderr: result.stderr.trim() }
+  } catch (cause) {
+    return { ok: false, stdout: '', stderr: cause instanceof Error ? cause.message : String(cause) }
+  }
+}
+
+export function runHostedComposeUndo(
+  child: HostedChild,
+  execute: ImageCommand = runDocker,
+): ChildUndoResult {
   const undo = child.undo as { project?: unknown; files?: unknown } | null
   if (typeof undo?.project !== 'string' || !Array.isArray(undo.files))
     return { ok: false, detail: 'recorded Compose undo facts are incomplete' }
@@ -75,14 +88,10 @@ function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
     mainComposeProjects: [],
   })
   if (!plan) return { ok: false, detail: 'recorded Compose undo facts produced no plan' }
-  try {
-    const result = startBoundedSync(plan.down, { budget: DOCKER_BUDGET })
-    return result.exitCode === 0
-      ? { ok: true }
-      : { ok: false, detail: `${plan.down.join(' ')} failed: ${result.stderr.trim()}` }
-  } catch (cause) {
-    return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
-  }
+  const down = execute(plan.down)
+  if (!down.ok) return { ok: false, detail: `${plan.down.join(' ')} failed: ${down.stderr}` }
+  for (const failure of removeOwnedImages(plan.projectName, execute)) console.error(failure)
+  return { ok: true }
 }
 
 function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUndoResult {
@@ -136,7 +145,8 @@ export async function teardownHostedChangeTreeChildren(input: {
   for (const child of [...input.children].sort((a, b) => order[a.kind] - order[b.kind])) {
     if (child.observed === 'absent') continue
     let result: ChildUndoResult
-    if (child.kind === 'compose') result = (input.composeUndo ?? runHostedComposeUndo)(child)
+    if (child.kind === 'compose')
+      result = (input.composeUndo ?? ((row) => runHostedComposeUndo(row)))(child)
     else if (child.kind === 'database')
       result = (input.databaseUndo ?? ((row) => runHostedDatabaseUndo(row, input.projectRoot)))(
         child,

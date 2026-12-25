@@ -8,6 +8,7 @@ import { db } from '../database/db.ts'
 import { projects } from '../project/projects.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { dockerRunResources } from '../resources/docker-resources.ts'
+import { type ImageCommand, removeOwnedImages } from './compose-owned-images.ts'
 import { type ComposeCommandPlan, composeCommandPlan } from './compose-provision-plan.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { StepResult } from './recipe-step.ts'
@@ -222,44 +223,18 @@ function inventory(
   return { resources }
 }
 
-function removeOwnedImages(projectName: string, cwd: string, spawn: ComposeSpawn): string[] {
-  const listed = run(
-    [
-      DOCKER_EXECUTABLE,
-      'image',
-      'ls',
-      '--filter',
-      `label=com.docker.compose.project=${projectName}`,
-      '--format',
-      '{{.Repository}}:{{.Tag}}\t{{.ID}}',
-    ],
-    cwd,
-    COMPOSE_INVENTORY_TIMEOUT_MS,
-    spawn,
-  )
-  if (listed.exitCode !== 0 || listed.timedOut)
-    return [
-      `could not list images for Compose project ${projectName}: ${listed.stderr || 'docker image ls failed'}`,
-    ]
-  const failures: string[] = []
-  const lines = new TextDecoder().decode(listed.stdout).trim().split('\n').filter(Boolean)
-  for (const line of lines) {
-    const [tag, id] = line.split('\t')
-    const [repository, imageTag] = tag?.split(':') ?? []
-    const image = repository === '<none>' || imageTag === '<none>' ? id : tag
-    if (!image) continue
-    const removed = run(
-      [DOCKER_EXECUTABLE, 'image', 'rm', image],
-      cwd,
-      COMPOSE_OPERATION_TIMEOUT_MS,
-      spawn,
-    )
-    if (removed.exitCode !== 0 || removed.timedOut)
-      failures.push(
-        `could not remove image ${image}: ${removed.stderr || 'docker image rm failed'}`,
-      )
+function imageCommand(cwd: string, spawn: ComposeSpawn): ImageCommand {
+  return (argv) => {
+    const timeoutMs = argv.includes('ls')
+      ? COMPOSE_INVENTORY_TIMEOUT_MS
+      : COMPOSE_OPERATION_TIMEOUT_MS
+    const executed = run(argv, cwd, timeoutMs, spawn)
+    return {
+      ok: executed.exitCode === 0 && !executed.timedOut,
+      stdout: new TextDecoder().decode(executed.stdout),
+      stderr: executed.stderr,
+    }
   }
-  return failures
 }
 
 function preparedPlan(
@@ -367,7 +342,7 @@ export function downCompose(
       !('failure' in remaining) &&
       remaining.resources.length === 0
     )
-      imageFailures = removeOwnedImages(plan.projectName, cwd, spawn)
+      imageFailures = removeOwnedImages(plan.projectName, imageCommand(cwd, spawn))
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

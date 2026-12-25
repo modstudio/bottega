@@ -1,6 +1,15 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  lutimesSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { dir } from '../../test/fixtures/store.ts'
 import {
@@ -173,6 +182,41 @@ test('a plain folder keeps the one-hour provisioning window', () => {
       expect(inventory.directories[0].decision.expiresAt).toBe(
         new Date(recent.getTime() + 60 * 60 * 1000).toISOString(),
       )
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a folder holding a symlink expires and archives the link without touching its target', () => {
+  const fixture = strayFixture('stray-inner-symlink')
+  const name = 'orch-01990000-0000-7000-8000-000000000003'
+  const candidate = join(fixture.root, name)
+  const target = join(fixture.projectPath, 'outside')
+  mkdirSync(candidate)
+  mkdirSync(target)
+  writeFileSync(join(target, 'kept.txt'), 'kept')
+  writeFileSync(join(candidate, '.git'), 'gitdir: /missing/gitdir\n')
+  symlinkSync(target, join(candidate, 'link'))
+  const nowMs = Date.now()
+  const old = new Date(nowMs - 8 * 24 * 60 * 60 * 1000)
+  utimesSync(join(candidate, '.git'), old, old)
+  lutimesSync(join(candidate, 'link'), old, old)
+  utimesSync(candidate, old, old)
+  try {
+    const directory = inventoryStrayWorktreeDirectories({
+      project: { name: 'example', path: fixture.projectPath },
+      database: emptyDatabase,
+      nowMs,
+    }).directories[0]
+    expect(directory?.decision.action).toBe('archive')
+    const archived = archiveStrayWorktreeDirectory({
+      directory: directory as StrayWorktreeDirectory,
+      runsDirectory: join(fixture.projectPath, 'state', 'runs'),
+    })
+    expect(archived.ok).toBe(true)
+    if (!archived.ok) return
+    expect(lstatSync(join(archived.destination, 'link')).isSymbolicLink()).toBe(true)
+    expect(existsSync(join(target, 'kept.txt'))).toBe(true)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }
