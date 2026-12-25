@@ -17,13 +17,12 @@ const LABELS: Record<TaskStateItem['kind'], string> = {
 }
 
 function Items({ items }: { items: readonly TaskStateItem[] }) {
-  const styles = taskStateStyles()
   return (
-    <ul className={styles.list()}>
+    <ul className={taskStateStyles().list()}>
       {items.map((item) => (
-        <li key={item.id} className={styles.item()}>
-          <span className={styles.meta()}>
-            <span className={styles.who()}>{LABELS[item.kind]}</span>
+        <li key={item.id} className={taskStateStyles().item()}>
+          <span className={taskStateStyles().meta()}>
+            <span className={taskStateStyles().who()}>{LABELS[item.kind]}</span>
             <time dateTime={item.updatedAt}>{relativeTime(item.updatedAt)}</time>
           </span>
           <Markdown content={item.body} />
@@ -44,23 +43,26 @@ export function taskStateSections(items: readonly TaskStateItem[]) {
 
 /** A task's lasting decisions, then what is only true while it is being worked on. */
 export function TaskState({ items }: { items: readonly TaskStateItem[] }) {
-  const styles = taskStateStyles()
   const newest = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const decisions = newest.filter((item) => item.kind === 'ruling' || item.kind === 'position')
   const working = newest.filter((item) => item.kind === 'fact' || item.kind === 'pointer')
   if (!items.length) return null
   return (
-    <div className={styles.root()}>
+    <div className={taskStateStyles().root()}>
       {decisions.length ? (
-        <section id="task-decisions" aria-label="Decisions" className={styles.section()}>
-          <h2 className={styles.heading()}>Decisions</h2>
+        <section id="task-decisions" aria-label="Decisions" className={taskStateStyles().section()}>
+          <h2 className={taskStateStyles().heading()}>Decisions</h2>
           <Items items={decisions} />
         </section>
       ) : null}
       {working.length ? (
-        <section id="task-working-state" aria-label="Working state" className={styles.working()}>
-          <h2 className={styles.heading()}>Working state</h2>
-          <p className={styles.note()}>Temporary. Cleared when the task closes.</p>
+        <section
+          id="task-working-state"
+          aria-label="Working state"
+          className={taskStateStyles().working()}
+        >
+          <h2 className={taskStateStyles().heading()}>Working state</h2>
+          <p className={taskStateStyles().note()}>Temporary. Cleared when the task closes.</p>
           <Items items={working} />
         </section>
       ) : null}

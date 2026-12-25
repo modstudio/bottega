@@ -193,7 +193,7 @@ function LoadedTask({
 }) {
   const { task } = detail
   const stateItems = useTaskState(task.key)
-  const relations = useTaskRelations(task.recordId)
+  const relations = useTaskRelations(task.key, task.recordId)
   return (
     <TaskPage
       crumbs={[

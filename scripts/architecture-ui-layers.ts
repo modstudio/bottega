@@ -200,6 +200,7 @@ const hubViewFolders = [
   'document-editor',
   'status-look',
   'task-history',
+  'task-state',
   'task-page',
   'measures',
   'machine-permissions',

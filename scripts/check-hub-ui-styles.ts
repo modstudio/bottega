@@ -549,7 +549,7 @@ function componentInventory(
 export function analyzeTextSizes(path: string, sourceText: string) {
   const css = path.endsWith('.css')
   const refused = css
-    ? /font-size:\s*(?!var\(--text-(?:label|ui|body|heading|title|figure)\))[^;]+/
+    ? /font-size:(?!\s*var\(--text-(?:label|ui|body|heading|title|figure)\))[^;]+/
     : /(?<=[\s'"`:])text-(?:xs|sm|base|md|lg|xl|[2-9]xl|\[[0-9][^\]]*\])(?![\w-])/
   let selector = ''
   return sourceText.split('\n').flatMap((line, index) => {

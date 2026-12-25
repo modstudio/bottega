@@ -91,6 +91,7 @@ export const Light: Story = {}
 export const Filtering: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /older entries/ }))
     await userEvent.click(canvas.getByRole('button', { name: '2 changes' }))
     await expect(canvas.getByText('review', { selector: 'span' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Comments' }))

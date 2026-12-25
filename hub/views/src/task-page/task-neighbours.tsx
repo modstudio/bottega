@@ -4,9 +4,9 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ContentsList } from '../contents-list/contents-list.tsx'
 import { useLeaveGuard } from './leave-guard.ts'
-import { taskRailStyles } from './task-rail.styles.ts'
+import { taskNeighboursStyles } from './task-neighbours.styles.ts'
 
-export type TaskNeighbour = { key: string; title: string; current: boolean }
+type TaskNeighbour = { key: string; title: string; current: boolean }
 export type TaskNeighbourGroup = { label: string; tasks: readonly TaskNeighbour[] }
 
 const matching = (groups: readonly TaskNeighbourGroup[], query: string) => {
@@ -56,8 +56,8 @@ export function TaskNeighbours({
   }, [previous, next, leave, onOpen])
   return (
     <>
-      <div className={taskRailStyles().listHead()}>
-        <span className={taskRailStyles().listTitle()}>
+      <div className={taskNeighboursStyles().listHead()}>
+        <span className={taskNeighboursStyles().listTitle()}>
           {label} · {tasks.length}
         </span>
         <IconButton
@@ -77,7 +77,7 @@ export function TaskNeighbours({
           <ChevronDown />
         </IconButton>
       </div>
-      <div className={taskRailStyles().listBody()}>
+      <div className={taskNeighboursStyles().listBody()}>
         <Input
           size="sm"
           aria-label="Filter tasks"
@@ -94,15 +94,15 @@ export function TaskNeighbours({
               current: task.current,
               onSelect: () => open(task.key),
               label: (
-                <span className={taskRailStyles().neighbour()} title={task.title}>
-                  <span className={taskRailStyles().neighbourKey()}>{task.key}</span>
-                  <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
+                <span className={taskNeighboursStyles().neighbour()} title={task.title}>
+                  <span className={taskNeighboursStyles().neighbourKey()}>{task.key}</span>
+                  <span className={taskNeighboursStyles().neighbourTitle()}>{task.title}</span>
                 </span>
               ),
             }))}
           />
         ))}
-        {tasks.length ? null : <p className={taskRailStyles().nothing()}>No tasks match.</p>}
+        {tasks.length ? null : <p className={taskNeighboursStyles().nothing()}>No tasks match.</p>}
       </div>
     </>
   )

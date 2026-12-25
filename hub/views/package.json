@@ -133,6 +133,7 @@
     "./task-page/task-frame": "./src/task-page/task-frame.tsx",
     "./task-page/task-frame.styles": "./src/task-page/task-frame.styles.ts",
     "./task-page/task-neighbours": "./src/task-page/task-neighbours.tsx",
+    "./task-page/task-neighbours.styles": "./src/task-page/task-neighbours.styles.ts",
     "./task-page/task-relations": "./src/task-page/task-relations.tsx",
     "./task-page/task-relations.styles": "./src/task-page/task-relations.styles.ts",
     "./task-page/task-rail.styles": "./src/task-page/task-rail.styles.ts",

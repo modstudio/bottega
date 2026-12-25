@@ -131,6 +131,39 @@ function draftAction(
   }
 }
 
+/** Writes go to the task being shown, which during a move is still the previous one. */
+function writeTarget(
+  asked: { key: string; scope: { recordId?: string } },
+  shown: TaskRecordResponse | null,
+  moving: boolean,
+): { key: string; scope: { recordId?: string } } {
+  return moving && shown ? { key: shown.task.key, scope: { recordId: shown.task.recordId } } : asked
+}
+
+/**
+ * The task on screen stays while the next one loads, so moving between tasks does not rebuild
+ * the page around a loading state.
+ */
+const keepShownTask = { placeholderData: keepPreviousData }
+
+function useTaskQuery(
+  hostedMode: boolean,
+  localInput: { key: string; scope: { recordId?: string } },
+  hostedInput: { key: string; spaceId?: string },
+) {
+  const local = useQuery({
+    ...trpc.work.task.queryOptions(localInput),
+    ...keepShownTask,
+    enabled: !hostedMode,
+  })
+  const hosted = useQuery({
+    ...trpc.record.task.queryOptions(hostedInput),
+    ...keepShownTask,
+    enabled: hostedMode,
+  })
+  return hostedMode ? hosted : local
+}
+
 export function useTask(key: string, recordId?: string) {
   const hostedMode = isHostedMode()
   const separator = key.indexOf(':')
@@ -138,30 +171,14 @@ export function useTask(key: string, recordId?: string) {
   const taskKey = separator > 0 ? key.slice(separator + 1) : key
   const localInput = { key: taskKey, scope: recordId ? { recordId } : {} }
   const hostedInput = { key: taskKey, spaceId }
-  // The task on screen stays while the next one loads, so moving between tasks does not rebuild
-  // the page around a loading state.
-  const local = useQuery({
-    ...trpc.work.task.queryOptions(localInput),
-    enabled: !hostedMode,
-    placeholderData: keepPreviousData,
-  })
-  const hosted = useQuery({
-    ...trpc.record.task.queryOptions(hostedInput),
-    enabled: hostedMode,
-    placeholderData: keepPreviousData,
-  })
-  const query = hostedMode ? hosted : local
+  const query = useTaskQuery(hostedMode, localInput, hostedInput)
   const detail = (query.data ?? null) as TaskRecordResponse | null
 
   const setTitle = useMutation(trpc.work.setTitle.mutationOptions())
   const setStatus = useMutation(trpc.work.setStatus.mutationOptions())
   const setBody = useMutation(trpc.work.setBody.mutationOptions())
   const refresh = () => queryClient.invalidateQueries()
-  // Writes go to the task being shown, which during a move is still the previous one.
-  const shownInput =
-    query.isPlaceholderData && detail
-      ? { key: detail.task.key, scope: { recordId: detail.task.recordId } }
-      : localInput
+  const shownInput = writeTarget(localInput, detail, query.isPlaceholderData)
   const capability = detail?.capabilities
   const commentActions = useCommentActions(
     shownInput,

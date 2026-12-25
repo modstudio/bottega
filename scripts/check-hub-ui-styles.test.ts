@@ -4,6 +4,7 @@ import {
   analyzeComponentStory,
   analyzeComponentStyleCalls,
   analyzeStyleModule,
+  analyzeTextSizes,
 } from './check-hub-ui-styles.ts'
 
 const stylesPath = join(process.cwd(), 'hub/ui/src/example/example.styles.ts')
@@ -111,4 +112,12 @@ describe('hub-ui styles decisions', () => {
       ),
     ).toEqual([])
   })
+})
+
+test('refuses a text size outside the named jobs, and leaves diagrams their own', () => {
+  expect(analyzeTextSizes('a.styles.ts', "root: 'max-w-md text-ui text-text-muted'")).toEqual([])
+  expect(analyzeTextSizes('a.styles.ts', "root: 'text-sm'")).toHaveLength(1)
+  expect(analyzeTextSizes('a.css', '.a {\n  font-size: var(--text-body);\n}')).toEqual([])
+  expect(analyzeTextSizes('a.css', '.a {\n  font-size: 0.9rem;\n}')).toHaveLength(1)
+  expect(analyzeTextSizes('a.css', '.doc-mermaid .node {\n  font-size: 0.9rem;\n}')).toEqual([])
 })

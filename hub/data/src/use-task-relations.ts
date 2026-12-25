@@ -2,10 +2,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { trpc } from './client.ts'
 import { isHostedMode } from './hub-mode.ts'
 
-export function useTaskRelations(recordId: string | undefined) {
+export function useTaskRelations(key: string, recordId: string) {
   return useQuery({
-    ...trpc.work.taskRelations.queryOptions({ recordId: recordId ?? '' }),
+    ...trpc.work.taskRelations.queryOptions({ key, recordId }),
     placeholderData: keepPreviousData,
-    enabled: !isHostedMode() && Boolean(recordId),
+    enabled: !isHostedMode(),
   }).data
 }

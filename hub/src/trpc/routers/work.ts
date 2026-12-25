@@ -199,8 +199,8 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
     }))
   return t.router({
     taskRelations: t.procedure
-      .input(z.object({ recordId: z.string() }))
-      .query(({ input: value }) => readTaskRelations(value.recordId)),
+      .input(z.object({ key: z.string(), recordId: z.string() }))
+      .query(({ input: value }) => readTaskRelations(value.key, value.recordId)),
     task: t.procedure.input(z.object(taskIdentityInput)).query(async ({ input: value }) => {
       let readerUserId: string | null = null
       try {

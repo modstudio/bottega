@@ -1,6 +1,6 @@
-import { db } from './db.ts'
+import { listTasks, lookupTasks, showTask } from './task.ts'
 
-export type RelatedTask = {
+type RelatedTask = {
   key: string
   recordId: string
   title: string | null
@@ -16,78 +16,60 @@ export type TaskRelations = {
   mentioned: RelatedTask[]
 }
 
-type Row = {
-  record_id: string
-  key: string
-  project: string
-  title: string | null
-  status_category: string | null
-  parent_record_id: string | null
-  parent_key: string | null
-  body: string | null
-}
-
-const COLUMNS =
-  'record_id, key, project, title, status_category, parent_record_id, parent_key, body'
 const DEPTH = 6
 const CHILDREN = 50
 const MENTIONED = 12
+const NAMED_KEYS = 30
 
-const related = (row: Row): RelatedTask => ({
+const related = (row: {
+  record_id: string
+  key: string
+  title: string | null
+  status_category: string | null
+}): RelatedTask => ({
   key: row.key,
   recordId: row.record_id,
   title: row.title,
   statusCategory: row.status_category,
 })
 
-export function mentionedKeys(texts: readonly string[]): string[] {
-  return [...new Set(texts.flatMap((text) => text.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) ?? []))]
-}
-
-export function readTaskRelations(recordId: string): TaskRelations | null {
-  const store = db()
-  const byId = store.query<Row, [string]>(`SELECT ${COLUMNS} FROM task WHERE record_id = ?`)
-  const byKey = store.query<Row, [string, string]>(
-    `SELECT ${COLUMNS} FROM task WHERE project = ? AND key = ?`,
+/** Read through the task's own operations, so a hosted install answers from the record. */
+export async function readTaskRelations(key: string, recordId: string): Promise<TaskRelations> {
+  const { task, documents } = await showTask(key, { recordId })
+  const texts = [
+    task.body,
+    ...documents
+      .filter((document) => !document.title.startsWith('attached-text:'))
+      .map((document) => document.body),
+  ]
+  const named = texts.flatMap((text) => text?.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) ?? [])
+  const wanted = [...new Set([...(task.parent_key ? [task.parent_key] : []), ...named])].slice(
+    0,
+    NAMED_KEYS,
   )
-  const task = byId.get(recordId)
-  if (!task) return null
-  const ancestors: Row[] = []
-  const seen = new Set([task.record_id])
-  let at: Row = task
-  while (ancestors.length < DEPTH) {
-    const parent = at.parent_record_id
-      ? byId.get(at.parent_record_id)
-      : at.parent_key
-        ? byKey.get(at.project, at.parent_key)
-        : null
-    if (!parent || seen.has(parent.record_id)) break
-    seen.add(parent.record_id)
-    ancestors.unshift(parent)
-    at = parent
+  // The lookup also returns each named task's parents, which covers this task's own.
+  const [found, children] = await Promise.all([
+    wanted.length ? lookupTasks(task.project, wanted) : [],
+    listTasks({ project: task.project, parent: task.key }),
+  ])
+  const byKey = new Map(found.map((row) => [row.key, row]))
+  const ancestors: RelatedTask[] = []
+  const seen = new Set([task.key])
+  let parent = task.parent_key ? byKey.get(task.parent_key) : undefined
+  while (parent && ancestors.length < DEPTH && !seen.has(parent.key)) {
+    seen.add(parent.key)
+    ancestors.unshift(related(parent))
+    parent = parent.parent_key ? byKey.get(parent.parent_key) : undefined
   }
-  const children = store
-    .query<Row, [string, string, string, number]>(
-      `SELECT ${COLUMNS} FROM task
-       WHERE parent_record_id = ? OR (project = ? AND parent_key = ?)
-       ORDER BY length(key), key LIMIT ?`,
-    )
-    .all(task.record_id, task.project, task.key, CHILDREN)
-  const documents = store
-    .query<{ body: string }, [string]>(
-      `SELECT body FROM task_document
-       WHERE task_record_id = ? AND title NOT LIKE 'attached-text:%'`,
-    )
-    .all(task.record_id)
-  const shown = new Set([task.key, ...ancestors.map((r) => r.key), ...children.map((r) => r.key)])
-  const mentioned = mentionedKeys([task.body ?? '', ...documents.map((row) => row.body)])
-    .filter((key) => !shown.has(key))
-    .flatMap((key) => byKey.get(task.project, key) ?? [])
-    .slice(0, MENTIONED)
+  const shown = new Set([...seen, ...children.map((row) => row.key)])
   return {
-    ancestors: ancestors.map(related),
+    ancestors,
     current: related(task),
-    children: children.map(related),
-    mentioned: mentioned.map(related),
+    children: children.slice(0, CHILDREN).map(related),
+    mentioned: [...new Set(named)]
+      .filter((name) => !shown.has(name))
+      .flatMap((name) => byKey.get(name) ?? [])
+      .slice(0, MENTIONED)
+      .map(related),
   }
 }

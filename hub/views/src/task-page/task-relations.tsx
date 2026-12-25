@@ -50,15 +50,18 @@ export function TaskRelationsTable({
   const leave = useLeaveGuard()
   const rows = rowsOf(relations)
   if (!rows.length) return null
-  const styles = taskRelationsStyles()
   const { children } = relations
   const done = children.filter((task) => task.statusCategory === 'done').length
   return (
-    <section id="task-relations" aria-label="Related tasks" className={styles.section()}>
-      <div className={styles.head()}>
-        <h2 className={styles.title()}>Related tasks</h2>
+    <section
+      id="task-relations"
+      aria-label="Related tasks"
+      className={taskRelationsStyles().section()}
+    >
+      <div className={taskRelationsStyles().head()}>
+        <h2 className={taskRelationsStyles().title()}>Related tasks</h2>
         {children.length ? (
-          <span className={styles.summary()}>
+          <span className={taskRelationsStyles().summary()}>
             {done} of {children.length} subtasks done
           </span>
         ) : null}
@@ -83,7 +86,7 @@ export function TaskRelationsTable({
                 {relation}
               </TableCell>
               <TableCell nowrap>
-                <button type="button" className={styles.key()}>
+                <button type="button" className={taskRelationsStyles().key()}>
                   {task.key}
                 </button>
               </TableCell>
@@ -112,7 +115,6 @@ export function TaskRelationsOutline({
   const { ancestors, current, children, mentioned } = relations
   const leave = useLeaveGuard()
   const item = (task: RelationTask, nested?: ContentsItem[]): ContentsItem => {
-    const styles = taskRelationsStyles({ status: dotStatus(task.statusCategory) })
     const here = task.recordId === current.recordId
     return {
       id: task.recordId,
@@ -121,12 +123,23 @@ export function TaskRelationsOutline({
       ...(nested?.length ? { children: nested } : {}),
       label: (
         <span
-          className={styles.line()}
+          className={taskRelationsStyles({ status: dotStatus(task.statusCategory) }).line()}
           title={`${task.title ?? task.key} (${task.statusCategory ?? 'open'})`}
         >
-          <span className={styles.dot()} aria-hidden />
-          <span className={styles.lineKey()}>{task.key}</span>
-          <span className={styles.lineTitle()}>{here ? 'This task' : task.title}</span>
+          <span
+            className={taskRelationsStyles({ status: dotStatus(task.statusCategory) }).dot()}
+            aria-hidden
+          />
+          <span
+            className={taskRelationsStyles({ status: dotStatus(task.statusCategory) }).lineKey()}
+          >
+            {task.key}
+          </span>
+          <span
+            className={taskRelationsStyles({ status: dotStatus(task.statusCategory) }).lineTitle()}
+          >
+            {here ? 'This task' : task.title}
+          </span>
         </span>
       ),
     }

@@ -50,28 +50,43 @@ export function TaskFrame({
   const [listOpen, toggleList] = usePanelOpen('list')
   const [detailOpen, toggleDetail] = usePanelOpen('detail')
   const showList = Boolean(list) && roomForList && listOpen
-  const styles = taskFrameStyles({ list: showList, detail: detailOpen })
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the backdrop closes; Escape is the dialog's
     <div
-      className={styles.stage()}
+      className={taskFrameStyles({ list: showList, detail: detailOpen }).stage()}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className={styles.card()}>
-        {showList ? <nav className={styles.list()}>{list}</nav> : null}
-        <div key={documentKey} className={styles.document()}>
+      <div className={taskFrameStyles({ list: showList, detail: detailOpen }).card()}>
+        {showList ? (
+          <nav className={taskFrameStyles({ list: showList, detail: detailOpen }).list()}>
+            {list}
+          </nav>
+        ) : null}
+        <div
+          key={documentKey}
+          className={taskFrameStyles({ list: showList, detail: detailOpen }).document()}
+        >
           {document}
         </div>
-        {detailOpen ? <div className={styles.detail()}>{detail}</div> : null}
-        <div className={styles.controls()}>
-          <IconButton className={styles.control()} size="sm" label="Close task" onClick={onClose}>
+        {detailOpen ? (
+          <div className={taskFrameStyles({ list: showList, detail: detailOpen }).detail()}>
+            {detail}
+          </div>
+        ) : null}
+        <div className={taskFrameStyles({ list: showList, detail: detailOpen }).controls()}>
+          <IconButton
+            className={taskFrameStyles({ list: showList, detail: detailOpen }).control()}
+            size="sm"
+            label="Close task"
+            onClick={onClose}
+          >
             <X />
           </IconButton>
           {list && roomForList ? (
             <IconButton
-              className={styles.control()}
+              className={taskFrameStyles({ list: showList, detail: detailOpen }).control()}
               size="sm"
               label={listOpen ? 'Hide task list' : 'Show task list'}
               onClick={toggleList}
@@ -80,7 +95,7 @@ export function TaskFrame({
             </IconButton>
           ) : null}
           <IconButton
-            className={styles.control()}
+            className={taskFrameStyles({ list: showList, detail: detailOpen }).control()}
             size="sm"
             label={detailOpen ? 'Hide details' : 'Show details'}
             onClick={toggleDetail}

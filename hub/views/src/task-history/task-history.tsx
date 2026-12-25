@@ -321,12 +321,17 @@ export function TaskHistory({
   const kinds = historyKinds(entries)
   const active = filter !== 'all' && !kinds.includes(filter) ? 'all' : filter
   const [unfolded, setUnfolded] = useState(false)
-  const older = Math.max(entries.length - SHOWN_ENTRIES, 0)
+  // The filter applies first, so folding counts and hides only what the filter would show.
+  const matching = useMemo(
+    () => entries.filter((entry) => active === 'all' || entry.kind === active),
+    [entries, active],
+  )
+  const older = Math.max(matching.length - SHOWN_ENTRIES, 0)
   const days = useMemo(() => {
-    const newest = [...entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    const newest = [...matching].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     const shown = unfolded ? newest : newest.slice(0, SHOWN_ENTRIES)
-    return groupHistory(shown, active, now ?? new Date())
-  }, [entries, active, now, unfolded])
+    return groupHistory(shown, 'all', now ?? new Date())
+  }, [matching, now, unfolded])
   return (
     <section id={id} className={taskHistoryStyles().root()} aria-label="History">
       <div className={taskHistoryStyles().header()}>

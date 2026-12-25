@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { TaskState } from './task-state.tsx'
+import { TaskState } from './task-state'
 
 const meta = { title: 'Views/TaskState', component: TaskState } satisfies Meta<typeof TaskState>
 export default meta
