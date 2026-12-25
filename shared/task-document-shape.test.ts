@@ -58,4 +58,6 @@ test('a refusal names where long material goes, and a passed code is not refused
   })
   expect(text).toContain(LONG_MATERIAL_GUIDANCE)
   expect(text).toContain('override task.document-type')
+  const passed = refusedTaskDocument({ body: '## Status' }, (code) => code.endsWith('shape'))
+  expect([...passed]).toEqual([])
 })
