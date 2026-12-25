@@ -12,7 +12,6 @@ import {
   reviewsForTriage,
   type TriageReviewRow,
 } from './review-group.ts'
-import { continuationReviewsWereApplied } from './review-round-application.ts'
 import { type ChangeFacts, storedChangeFacts } from './same-change.ts'
 
 export type ContinuationFinding = {
@@ -51,28 +50,31 @@ type SelectedContinuationRound = {
   matchesCurrentGroup: boolean
 }
 
-/** Whether the branch lineage contains a round with enough measurement to select. */
-export function continuationLineageHasMeasuredRound(
-  database: Database,
-  group: ChangeGroup,
-): boolean {
-  return reviewsForTriage(database, group).branchReviews.some((review) =>
-    Boolean(review.patchId && review.pathSet),
+/**
+ * Whether an accepted or modified finding still stands against the change the branch holds: its
+ * review's patch identity is still the current one. A lineage with no measured review cannot show
+ * that the change moved, so every accepted finding in it stands.
+ */
+export function lineageHasUnresolvedFindings(database: Database, group: ChangeGroup): boolean {
+  const reviews = reviewsForTriage(database, group).branchReviews
+  const measured = reviews.some((review) => Boolean(review.patchId && review.pathSet))
+  const current = currentChangeFacts(group)
+  return reviews.some(
+    (review) =>
+      (!measured || reviewInRound(review, current)) &&
+      review.findings.some(
+        ({ disposition }) => disposition === 'accepted' || disposition === 'modified',
+      ),
   )
 }
 
-/** Whether any review in the branch lineage has a finding that remains to be applied. */
-export function continuationLineageHasUnappliedFindings(
-  database: Database,
-  group: ChangeGroup,
-): boolean {
-  const reviews = reviewsForTriage(database, group).branchReviews
-  const hasAcceptedFindings = reviews.some((review) =>
-    review.findings.some(
-      ({ disposition }) => disposition === 'accepted' || disposition === 'modified',
-    ),
-  )
-  return hasAcceptedFindings && !continuationReviewsWereApplied(database, group, reviews)
+function currentChangeFacts(group: ChangeGroup): ChangeFacts {
+  return {
+    patchId: group.patchId,
+    zeroContextPatchId: group.zeroContextPatchId,
+    paths: group.pathSet,
+    message: null,
+  }
 }
 
 /** Choose the newest review round on the branch lineage, independent of today's patch. */
@@ -94,22 +96,15 @@ function selectContinuationReviewRound(
     zeroContextPatchId: newest.zeroContextPatchId,
     pathSet,
   })
-  const currentFacts: ChangeFacts = {
-    patchId: group.patchId,
-    zeroContextPatchId: group.zeroContextPatchId,
-    paths: group.pathSet,
-    message: null,
-  }
   return {
     reviews: branchReviews.filter((review) => reviewInRound(review, newestFacts)),
-    matchesCurrentGroup: reviewInRound(newest, currentFacts),
+    matchesCurrentGroup: reviewInRound(newest, currentChangeFacts(group)),
   }
 }
 
 function selectedFindings(
   database: Database,
   group: ChangeGroup,
-  allowEmpty = false,
 ): { findings: ContinuationFinding[]; round: SelectedContinuationRound } {
   const round = selectContinuationReviewRound(
     reviewsForTriage(database, group).branchReviews,
@@ -159,7 +154,7 @@ function selectedFindings(
         ORDER BY rf.review_record_id,rf.ordinal`,
     )
     .all(...reviewIds)
-  if (!rows.length && !allowEmpty) {
+  if (!rows.length) {
     throw new Error(
       'the current review round has no accepted or modified findings; ' +
         'continue without --findings',
@@ -179,18 +174,6 @@ function selectedFindings(
       proposedCorrection: row.proposed_correction,
     })),
   }
-}
-
-/** Whether the same current round rendered by --findings contains anything to apply. */
-export function continuationRoundHasUnappliedFindings(
-  database: Database,
-  group: ChangeGroup,
-): boolean {
-  const selected = selectedFindings(database, group, true)
-  return (
-    selected.findings.length > 0 &&
-    !continuationReviewsWereApplied(database, group, selected.round.reviews)
-  )
 }
 
 /** Pure presentation decision shared by normal and checkpoint continuation paths. */

@@ -157,7 +157,14 @@ row(
   { step: 'apply-findings', outcome: 'applied', evidence: { dispatchRuns: [run('implement')] } },
   exec(),
 )
-row({ step: 'apply-findings', outcome: 'architect-fix', evidence: {} }, reviewRead())
+row(
+  {
+    step: 'apply-findings',
+    outcome: 'architect-fix',
+    evidence: { metDispatchWaiverFacts: ['no-accepted-findings'] },
+  },
+  reviewRead(),
+)
 row({ step: 'record-review', evidence: {} }, exec())
 row({ step: 'docs-deviations', outcome: 'deviations', evidence: { ruling: ruling() } })
 row({ step: 'docs-deviations', outcome: 'no-deviations', evidence: {} }, text())
@@ -343,9 +350,9 @@ describe('the repairs each refuse the evidence they do not accept', () => {
     )
   })
 
-  test('architect-fix with a text attachment and no run is refused by the dispatch obligation', () => {
+  test('architect-fix with a standing finding and no run is refused by the dispatch obligation', () => {
     const sample = samples['apply-findings:architect-fix']!
-    const decision = decideClose({ ...sample, evidence: { artifacts: [text()] } })
+    const decision = decideClose({ ...sample, evidence: { artifacts: [reviewRead()] } })
     expect(decision.action === 'refuse' ? decision.message : '').toContain(
       'dispatch obligation is unmet',
     )

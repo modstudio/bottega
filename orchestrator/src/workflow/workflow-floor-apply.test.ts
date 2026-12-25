@@ -270,7 +270,7 @@ test('plan-task start refuses zero dispatches without creating review debt', asy
   expect(reviewOwedCalls).toBe(0)
 })
 
-test('apply-findings receives an earlier-step chain and names its confirmation turn', async () => {
+test('apply-findings with a standing finding names the continuation of an earlier-step chain', async () => {
   installTaskReader(taskPort)
   const d = floorDatabase()
   const cursorRecordId = newRecordId()
@@ -325,12 +325,10 @@ test('apply-findings receives an earlier-step chain and names its confirmation t
 
   expect(result).toMatchObject({ action: 'refuse' })
   if (result.action === 'refuse') {
-    expect(result.message).toMatch(/\b987654\b/)
-    expect(result.message).toContain('blast-radius')
+    expect(result.message).toContain('an accepted finding still stands')
     expect(result.message).toContain(
       `${PLATFORM_SLUG} run continue --findings --cursor 1214 987654`,
     )
-    expect(result.message).toContain(`${PLATFORM_SLUG} score 987654 ...`)
   }
 })
 
@@ -452,34 +450,6 @@ function noAcceptedFindingsFixture() {
   }
 }
 
-function recordAppliedFindingsTurn(
-  fixture: ReturnType<typeof noAcceptedFindingsFixture>,
-  input: {
-    branch?: string
-    continuedWithFindings?: boolean
-    startedAt?: string
-    status?: 'failed' | 'ok'
-  } = {},
-) {
-  fixture.d
-    .query(
-      `INSERT INTO run
-         (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,repo,
-          project_record_id,branch,launch_key,continued_with_findings)
-       VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),?,'codex','implement','sha',1,'head',
-               ?,'waiver-fixture',?,?,?,?)`,
-    )
-    .run(
-      newRecordId(),
-      input.startedAt ?? '2026-11-20T00:00:00.000Z',
-      input.status ?? 'ok',
-      fixture.projectRecordId,
-      input.branch ?? 'DEV-1-change',
-      'DEV-1',
-      input.continuedWithFindings === false ? 0 : 1,
-    )
-}
-
 function recordAcceptedFindingsRound(
   fixture: ReturnType<typeof noAcceptedFindingsFixture>,
   input: { recordedAt: string; headCommit?: string | null },
@@ -560,54 +530,67 @@ test('a measured review round with an accepted finding withholds no accepted fin
   }
 })
 
-test('a same-cursor findings continuation applies the measured review round', () => {
+function gatherOnChange(fixture: ReturnType<typeof noAcceptedFindingsFixture>) {
+  return gatherNoAcceptedFindingsFact(
+    'waiver-fixture',
+    { worktree: fixture.repository, branch: 'DEV-1-change' },
+    fixture.d,
+    null,
+  )
+}
+
+function fixtureGit(fixture: ReturnType<typeof noAcceptedFindingsFixture>, ...args: string[]) {
+  const result = spawnFixtureGitSync(args, { cwd: fixture.repository })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+}
+
+test.each([
+  [
+    'an architect commit resolves the accepted finding',
+    (fixture: ReturnType<typeof noAcceptedFindingsFixture>) => {
+      writeFileSync(join(fixture.repository, 'file.txt'), 'fixed\n')
+      fixtureGit(fixture, 'commit', '-am', 'fix')
+    },
+    ['no-accepted-findings'],
+  ],
+  [
+    'an empty commit leaves the accepted finding standing',
+    (fixture: ReturnType<typeof noAcceptedFindingsFixture>) =>
+      fixtureGit(fixture, 'commit', '--allow-empty', '-m', 'empty'),
+    [],
+  ],
+  [
+    'a rebase leaves the accepted finding standing',
+    (fixture: ReturnType<typeof noAcceptedFindingsFixture>) => {
+      fixtureGit(fixture, 'checkout', 'main')
+      writeFileSync(join(fixture.repository, 'other.txt'), 'trunk\n')
+      fixtureGit(fixture, 'add', 'other.txt')
+      fixtureGit(fixture, 'commit', '-m', 'trunk moves')
+      fixtureGit(fixture, 'rebase', 'main', 'DEV-1-change')
+    },
+    [],
+  ],
+] as const)('%s', (_description, act, facts) => {
   const fixture = noAcceptedFindingsFixture()
   try {
     recordAcceptedFindingsRound(fixture, { recordedAt: '2026-11-19T00:00:00.000Z' })
-    recordAppliedFindingsTurn(fixture)
+    act(fixture)
 
-    expect(
-      gatherNoAcceptedFindingsFact(
-        'waiver-fixture',
-        { worktree: fixture.repository, branch: 'DEV-1-change' },
-        fixture.d,
-        null,
-      ),
-    ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
+    expect(gatherOnChange(fixture)).toEqual({ action: 'allow', facts: [...facts] })
   } finally {
     fixture.dispose()
   }
 })
 
-test('a findings continuation on the predecessor cursor applies a measured handoff round', () => {
+test('a skipped finding leaves nothing standing', () => {
   const fixture = noAcceptedFindingsFixture()
   try {
-    recordAcceptedFindingsRound(fixture, { recordedAt: '2026-11-19T00:00:00.000Z' })
-    recordAppliedFindingsTurn(fixture)
+    const review = recordAcceptedFindingsRound(fixture, { recordedAt: '2026-11-19T00:00:00.000Z' })
     fixture.d
-      .query(
-        `INSERT INTO run
-           (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,repo,
-            project_record_id,branch,minted_branch,launch_base,launch_key)
-         VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),'2026-11-21','codex','implement',
-                 'sha',1,'head','ok','waiver-fixture',?,'DEV-1-handoff','DEV-1-handoff',
-                 'DEV-1-change','DEV-1')`,
-      )
-      .run(newRecordId(), fixture.projectRecordId)
-    const git = (...args: string[]) => {
-      const result = spawnFixtureGitSync(args, { cwd: fixture.repository })
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-    }
-    git('branch', 'DEV-1-handoff')
+      .query("UPDATE review_finding SET disposition='skipped' WHERE review_record_id=?")
+      .run(review)
 
-    expect(
-      gatherNoAcceptedFindingsFact(
-        'waiver-fixture',
-        { worktree: fixture.repository, branch: 'DEV-1-handoff' },
-        fixture.d,
-        null,
-      ),
-    ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
+    expect(gatherOnChange(fixture)).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
   } finally {
     fixture.dispose()
   }
@@ -620,51 +603,6 @@ test('an unmeasured review with an accepted finding withholds no accepted findin
       recordedAt: '2026-11-19T00:00:00.000Z',
       headCommit: null,
     })
-
-    expect(
-      gatherNoAcceptedFindingsFact(
-        'waiver-fixture',
-        { worktree: fixture.repository, branch: 'DEV-1-change' },
-        fixture.d,
-        null,
-      ),
-    ).toEqual({ action: 'allow', facts: [] })
-  } finally {
-    fixture.dispose()
-  }
-})
-
-test('a findings continuation applies accepted findings in an unmeasured lineage', () => {
-  const fixture = noAcceptedFindingsFixture()
-  try {
-    recordAcceptedFindingsRound(fixture, {
-      recordedAt: '2026-11-19T00:00:00.000Z',
-      headCommit: null,
-    })
-    recordAppliedFindingsTurn(fixture)
-
-    expect(
-      gatherNoAcceptedFindingsFact(
-        'waiver-fixture',
-        { worktree: fixture.repository, branch: 'DEV-1-change' },
-        fixture.d,
-        null,
-      ),
-    ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
-  } finally {
-    fixture.dispose()
-  }
-})
-
-test.each([
-  ['a later turn without findings', { continuedWithFindings: false }],
-  ['a findings turn before the last review', { startedAt: '2026-11-19T12:00:00.000Z' }],
-  ['a failed findings turn after the last review', { status: 'failed' as const }],
-])('%s does not apply the measured review round', (_description, turn) => {
-  const fixture = noAcceptedFindingsFixture()
-  try {
-    recordAcceptedFindingsRound(fixture, { recordedAt: '2026-11-20T00:00:00.000Z' })
-    recordAppliedFindingsTurn(fixture, turn)
 
     expect(
       gatherNoAcceptedFindingsFact(
@@ -747,17 +685,13 @@ describe('apply-findings closes against a refusing no-accepted-findings port', (
     )
   }
 
-  test('an architect-fix close is not refused by the gather', async () => {
-    const result = await closeWith('architect-fix')
-    expect(result.action === 'refuse' ? result.message : '').not.toContain(
-      'no-accepted-findings cannot be established',
-    )
-  })
-
-  test('an applied close is still refused by the gather', async () => {
-    const result = await closeWith('applied')
-    expect(result.action === 'refuse' ? result.message : '').toContain(
-      'no-accepted-findings cannot be established',
-    )
-  })
+  test.each(['architect-fix', 'applied'])(
+    'an %s close is refused by the gather',
+    async (outcome) => {
+      const result = await closeWith(outcome)
+      expect(result.action === 'refuse' ? result.message : '').toContain(
+        'no-accepted-findings cannot be established',
+      )
+    },
+  )
 })

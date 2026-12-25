@@ -93,7 +93,7 @@ test('a current-step chain is credited without mentioning an earlier chain', () 
   ).toBeNull()
 })
 
-test('empty earlier-step evidence keeps the existing zero-dispatch wording', () => {
+test('apply-findings with no run names the standing finding and what clears it', () => {
   const refusal = dispatchObligationRefusal({
     workflowKey: 'DEV-1',
     cursorNumber: 1214,
@@ -109,8 +109,26 @@ test('empty earlier-step evidence keeps the existing zero-dispatch wording', () 
   })
 
   expect(refusal).toBe(
-    `dispatch obligation is unmet: no implement run was dispatched from this cursor at step apply-findings; dispatch one with \`${PLATFORM_SLUG} run start implement --key DEV-1 ...\` from this cursor`,
+    'dispatch obligation is unmet: an accepted finding still stands against the change the branch holds; ' +
+      `commit the fix to the branch (directly, or \`${PLATFORM_SLUG} run continue --findings --cursor 1214 <run> "<message>"\`), ` +
+      `or for a deferred finding \`${PLATFORM_SLUG} review amend <review-id> <finding> skipped --reason <why>\``,
   )
+})
+
+test.each([
+  ['running', { ...terminalDispatch, terminal: false }, 'not terminal'],
+  ['unscored', { ...terminalDispatch, needsVerdict: true }, 'a verdict'],
+])('a %s bound run blocks the close even with the waiver met', (_state, run, message) => {
+  expect(
+    dispatchObligationRefusal({
+      workflowKey: 'DEV-1',
+      cursorNumber: 1214,
+      selectedFloors: [],
+      metWaiverFacts: ['no-accepted-findings'],
+      step: { ...dispatchStep, slug: 'apply-findings', dispatchWaivedBy: ['no-accepted-findings'] },
+      dispatchRuns: [run],
+    }),
+  ).toContain(message)
 })
 
 test('earlier-step evidence keeps the existing wording outside apply-findings', () => {
@@ -335,7 +353,7 @@ test('a landed earlier-step chain is read from its newest turn branch', () => {
   ).toEqual([{ number, stepSlug: 'blast-radius', prNumber: 2252 }])
 })
 
-test('an unlanded earlier-step chain keeps the confirmation-turn remedy', () => {
+test('an unlanded earlier-step chain is named as the run to continue', () => {
   const refusal = dispatchObligationRefusal({
     workflowKey: 'DEV-1',
     cursorNumber: 1214,
@@ -351,9 +369,6 @@ test('an unlanded earlier-step chain keeps the confirmation-turn remedy', () => 
     landedEarlierStepRuns: [],
   })
 
-  expect(refusal).toContain(
-    'A finding applied before triage needs a confirmation turn at this step',
-  )
   expect(refusal).toContain(
     `${PLATFORM_SLUG} run continue --findings --cursor 1214 987654 "<message>"`,
   )
