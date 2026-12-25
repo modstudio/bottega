@@ -159,7 +159,7 @@ export function archiveGoneTree(
     return null
   }
   return heldResult(tree, `could not archive ${tree.treePath}: ${archived.error}`, {
-      owner: `failed observation: archive failed: ${archived.error}`,
+    owner: `failed observation: archive failed: ${archived.error}`,
   })
 }
 
@@ -169,4 +169,19 @@ export function goneArchiveReleaseDetail(
   destination: string | null,
 ): string {
   return destination ? `archived ${treePath} at ${destination}` : detail
+}
+
+/** Carries the archive destination from the ordered hold step into the final release report. */
+export function goneTreeArchiver(
+  tree: GonePointerTree,
+  planned: boolean,
+): {
+  archive: () => HeldTree | null
+  releaseDetail: (detail: string) => string
+} {
+  let destination: string | null = null
+  return {
+    archive: () => archiveGoneTree(tree, planned, (path) => (destination = path)),
+    releaseDetail: (detail) => goneArchiveReleaseDetail(detail, tree.treePath, destination),
+  }
 }

@@ -107,13 +107,16 @@ describe('Compose provision adapter', () => {
     const spawn: ComposeSpawn = (argv) => {
       calls.push(argv)
       if (argv.includes('image') && argv.includes('ls'))
-        return output('app:dev\tsha-owned\n<none>:<none>\tsha-untagged\n')
+        return output(
+          'app:dev\tsha-owned\n<none>:<none>\tsha-untagged\napp:<none>\tsha-name-untagged\n',
+        )
       return output()
     }
     expect(downCompose(recipe, context, true, spawn)).toMatchObject({ status: 'ok' })
     expect(calls.filter((argv) => argv.includes('rm'))).toEqual([
       ['docker', 'image', 'rm', 'app:dev'],
       ['docker', 'image', 'rm', 'sha-untagged'],
+      ['docker', 'image', 'rm', 'sha-name-untagged'],
     ])
   })
 

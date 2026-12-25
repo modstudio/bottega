@@ -19,9 +19,10 @@ function comparablePath(path: string): string {
   }
 }
 
-function deadGitPointer(
-  treePath: string,
-): { kind: 'dead' | 'live-pointer' | 'unobservable'; reason: string } {
+function deadGitPointer(treePath: string): {
+  kind: 'dead' | 'live-pointer' | 'unobservable'
+  reason: string
+} {
   const gitPath = join(treePath, '.git')
   let metadata: Stats
   try {
@@ -38,8 +39,7 @@ function deadGitPointer(
     return { kind: 'live-pointer', reason: '.git is a directory or is not a regular file' }
   try {
     const match = /^gitdir:\s*(.+)\s*$/m.exec(readFileSync(gitPath, 'utf8'))
-    if (!match)
-      return { kind: 'live-pointer', reason: '.git does not contain a gitdir pointer' }
+    if (!match) return { kind: 'live-pointer', reason: '.git does not contain a gitdir pointer' }
     const target = match[1]!
     const gitdir = isAbsolute(target) ? target : resolve(treePath, target)
     return existsSync(gitdir)

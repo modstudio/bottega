@@ -82,11 +82,7 @@ import {
   liveCloseOutResult,
   missingTreeConversationResult,
 } from './conversation-liveness.ts'
-import {
-  archiveGoneTree,
-  goneArchiveReleaseDetail,
-  gonePointerPlan,
-} from './gone-pointer-tree.ts'
+import { gonePointerPlan, goneTreeArchiver } from './gone-pointer-tree.ts'
 import { isPathInside } from './path-inside.ts'
 import {
   extractionRunId,
@@ -612,6 +608,7 @@ function attemptCloseOutRun(
   const gone = gonePointerPlan(goneTree, Boolean(options.dryRun))
   if (gone.kind === 'result') return gone.result
   const archiveGone = gone.kind === 'archive'
+  const goneArchiver = goneTreeArchiver(goneTree, archiveGone)
   const treeMissing = treeAbsent || archiveGone
   const ownershipResult = presentTreeOwnershipResult({
     treeAbsent: treeMissing,
@@ -713,7 +710,6 @@ function attemptCloseOutRun(
     }
 
   try {
-    let goneArchiveDestination: string | null = null
     return withWorktreeLease(
       repoRoot,
       treePath,
@@ -746,8 +742,7 @@ function attemptCloseOutRun(
               orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
-              () =>
-                archiveGoneTree(goneTree, archiveGone, (path) => (goneArchiveDestination = path)),
+              goneArchiver.archive,
             )
             if (hold) return hold
             const release = prepareReaderScratchRelease({
@@ -836,11 +831,7 @@ function attemptCloseOutRun(
             const acquired = liveRows()
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
-            released.detail = goneArchiveReleaseDetail(
-              released.detail,
-              treePath,
-              goneArchiveDestination,
-            )
+            released.detail = goneArchiver.releaseDetail(released.detail)
             released.detail = readerScratchReleaseDetail(released.detail, release)
             return released
           },

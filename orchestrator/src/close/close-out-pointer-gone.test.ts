@@ -21,11 +21,11 @@ import { closeOutRun } from './close-out.ts'
 import { gonePointerPlan } from './gone-pointer-tree.ts'
 
 /** A run whose recorded tree is a plain directory: its git pointer is gone and no checkout names it. */
-function gonePointerFixture() {
+function gonePointerFixture(registeredName?: string) {
   const id = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
-  const project = `gone-pointer-${id}`
+  const project = registeredName ?? `gone-pointer-${id}`
   const fixtureRoot = realpathSync(dir)
-  const repo = join(fixtureRoot, project)
+  const repo = join(fixtureRoot, `gone-pointer-folder-${id}`)
   mkdirSync(repo, { recursive: true })
   git(['init', '--initial-branch=main'], repo)
   writeFileSync(join(repo, 'tracked.txt'), 'committed\n')
@@ -98,6 +98,19 @@ describe('close-out of a tree whose git pointer is gone', () => {
         true,
       )
       expect((await close(fixture.id)).outcome).toBe('absent')
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('archives below the registered project name when it differs from the folder name', async () => {
+    const fixture = gonePointerFixture('registered-project-name')
+    try {
+      const result = await close(fixture.id)
+
+      expect(result.detail).toContain('archived')
+      expect(result.detail).toContain(join(readerCloneArchiveDirectory(), fixture.project))
+      expect(existsSync(join(readerCloneArchiveDirectory(), fixture.project))).toBe(true)
     } finally {
       fixture.cleanup()
     }
@@ -189,6 +202,22 @@ describe('close-out of a tree whose git pointer is gone', () => {
       expect(await Bun.file(join(archiveRoot, archived, 'scratch.txt')).text()).toBe(
         'kept in archive\n',
       )
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('a recently modified file extends an otherwise expired tree date', async () => {
+    const fixture = gonePointerFixture()
+    rmSync(join(fixture.tree, '.orch-run'))
+    deadGitPointer(fixture.tree)
+    ageFixture(fixture.id, fixture.tree)
+    writeFileSync(join(fixture.tree, 'recent.txt'), 'recent\n')
+    try {
+      const result = await close(fixture.id)
+      expect(result.outcome).toBe('held')
+      expect(result.detail).toContain('expires ')
+      expect(existsSync(fixture.tree)).toBe(true)
     } finally {
       fixture.cleanup()
     }
