@@ -80,6 +80,7 @@ import { reclaimSweptDockerResources, reportDockerInventoryFinish } from './clea
 import { sweepHarnessSessionPublications } from './cleanup-sweep-harness-session.ts'
 import { sweepHubTasks } from './cleanup-sweep-hub-tasks.ts'
 import { holdNamedFilesystemOrphans } from './cleanup-sweep-named-tree.ts'
+import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
 import {
   observeNamedRunForSweep,
   orphanCandidateDecision,
@@ -884,7 +885,7 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
     )
   cleanupFailed ||= recordedState.cleanupFailed
 
-  const strayCleanupFailed = sweepStrayWorktreeDirectories({
+  const strayCleanupFailed = await sweepStrayWorktreeDirectories({
     projects: sweepProjects,
     database: db(),
     dryRun: dry,
@@ -924,6 +925,29 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
       if (decision.action === 'dry') {
         options.presentation.log(`would reclaim ${label}; ${decision.detail}`)
         closedCounts.released++
+        continue
+      }
+      if (decision.action === 'dry-archive') {
+        options.presentation.log(`${label}  ${decision.detail}`)
+        closedCounts.released++
+        continue
+      }
+      if (decision.action === 'archive') {
+        const archive = archiveExpiringFilesystemOrphan({
+          database: db(),
+          project: p,
+          root,
+          path,
+          name: entry.name,
+          label,
+          kind: decision.kind,
+          cursorWorktrees: await openCursorWorktrees(),
+          keep: keepHeld,
+          log: options.presentation.log,
+          error: options.presentation.error,
+        })
+        cleanupFailed ||= archive.failed
+        if (archive.archived) closedCounts.released++
         continue
       }
       const { runId, safe } = decision

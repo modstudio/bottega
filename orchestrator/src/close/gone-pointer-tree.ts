@@ -147,6 +147,7 @@ function archiveGoneTree(
     root: dirname(tree.treePath),
     path: tree.treePath,
     name: basename(tree.treePath),
+    expectedKind: 'unregistered',
   })
   if (archived.ok) {
     archivedAt(archived.destination)

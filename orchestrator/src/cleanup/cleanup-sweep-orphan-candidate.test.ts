@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
@@ -10,6 +19,7 @@ import {
   observeNamedRunForSweep,
   orphanCandidateDecision,
 } from './cleanup-sweep-orphan-candidate.ts'
+import { archiveDirectoryByPath } from './stray-worktree-inventory.ts'
 
 const presentation = {
   log: () => {},
@@ -47,6 +57,17 @@ function cloneReader(projectPath: string, name: string): string {
   return path
 }
 
+function backdateTree(path: string, ageMs: number): void {
+  const at = new Date(Date.now() - ageMs)
+  for (const entry of readdirSync(path)) {
+    const child = join(path, entry)
+    const metadata = lstatSync(child)
+    if (metadata.isDirectory() && !metadata.isSymbolicLink()) backdateTree(child, ageMs)
+    utimesSync(child, at, at)
+  }
+  utimesSync(path, at, at)
+}
+
 test('named run observation keeps unknown project ownership separate from liveness', () => {
   const projectRecordId = newRecordId()
   const name = `orphan-candidate-${projectRecordId}`
@@ -81,7 +102,6 @@ test('named run observation keeps unknown project ownership separate from livene
 
 test.each([
   ['failed worktree listing', 'failed-listing'],
-  ['standalone clone', 'standalone'],
   ['unreadable git pointer', 'unreadable-pointer'],
 ] as const)('%s is not called registered and is never archived', (_label, shape) => {
   const projectRecordId = newRecordId()
@@ -90,7 +110,6 @@ test.each([
   const path = join(projectPath, '.claude', 'worktrees', 'candidate')
   mkdirSync(path, { recursive: true })
   if (shape !== 'failed-listing') git(['init', '--initial-branch=main'], projectPath)
-  if (shape === 'standalone') git(['init', '--initial-branch=main'], path)
   if (shape === 'unreadable-pointer') {
     writeFileSync(join(path, '.git'), 'gitdir: /missing/gitdir\n')
     chmodSync(join(path, '.git'), 0o000)
@@ -201,16 +220,32 @@ test('a shared reader clone with its own commit is kept as unique work', () => {
   }
 })
 
-test('a standalone clone that is not a reader clone is kept and never archived', () => {
+test('a recent standalone clone that is not a reader clone is kept until its expiry', () => {
   const fixture = readerCloneFixture('orphan-standalone-clone')
   const path = cloneReader(fixture.projectPath, 'standalone')
+  writeFileSync(join(path, 'uncommitted.txt'), 'preserved\n')
   try {
     expect(
       orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
     ).toMatchObject({
       action: 'keep',
-      retention: { owner: 'failed observation: folder name and marker have no run UUID' },
+      retention: { expiresAt: expect.any(String) },
     })
+    backdateTree(path, 8 * 24 * 60 * 60 * 1000)
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toEqual({ action: 'archive', kind: 'live-pointer', failed: false })
+    const archived = archiveDirectoryByPath({
+      project: fixture.project.name,
+      projectPath: fixture.projectPath,
+      root: join(fixture.projectPath, '.claude', 'worktrees'),
+      path,
+      name: 'standalone',
+      expectedKind: 'live-pointer',
+      runsDirectory: join(fixture.projectPath, 'state', 'runs'),
+    })
+    expect(archived.ok).toBe(true)
+    if (archived.ok) expect(existsSync(join(archived.destination, 'uncommitted.txt'))).toBe(true)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }
@@ -228,6 +263,85 @@ test('a marked plain-named reader clone is kept while its run is live', () => {
       line: 'live — kept',
       retention: { owner: fixture.runId },
     })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a registered run-named worktree expires, archives whole, and stays registered', () => {
+  const fixture = readerCloneFixture('orphan-registered-expiry')
+  const missingRunId = newRecordId()
+  const path = join(fixture.projectPath, '.claude', 'worktrees', `orch-${missingRunId}`)
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['worktree', 'add', '-b', `missing-${missingRunId}`, path], fixture.projectPath)
+  writeFileSync(join(path, 'uncommitted.txt'), 'preserved\n')
+  try {
+    backdateTree(path, 6 * 24 * 60 * 60 * 1000)
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({ action: 'keep', retention: { expiresAt: expect.any(String) } })
+
+    backdateTree(path, 8 * 24 * 60 * 60 * 1000)
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toEqual({ action: 'archive', kind: 'registered', failed: false })
+    const archived = archiveDirectoryByPath({
+      project: `${fixture.project.name}-registered-name`,
+      projectPath: fixture.projectPath,
+      root: join(fixture.projectPath, '.claude', 'worktrees'),
+      path,
+      name: `orch-${missingRunId}`,
+      expectedKind: 'registered',
+      runsDirectory: join(fixture.projectPath, 'state', 'runs'),
+    })
+    expect(archived.ok).toBe(true)
+    if (!archived.ok) return
+    expect(archived.destination).toContain(`${fixture.project.name}-registered-name`)
+    expect(existsSync(join(archived.destination, 'uncommitted.txt'))).toBe(true)
+    const listed = git(['worktree', 'list', '--porcelain'], fixture.projectPath)
+    expect(listed).toContain(`worktree ${archived.destination}`)
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('an ordinary unmarked registered worktree remains project-owned at any age', () => {
+  const fixture = readerCloneFixture('orphan-project-owned')
+  const path = join(fixture.projectPath, '.claude', 'worktrees', 'AB-1')
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['worktree', 'add', '-b', `ordinary-${newRecordId()}`, path], fixture.projectPath)
+  backdateTree(path, 30 * 24 * 60 * 60 * 1000)
+  try {
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({
+      action: 'keep',
+      retention: { owner: `project ${fixture.project.name}` },
+    })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a locked registered worktree is kept when git refuses the archive move', () => {
+  const fixture = readerCloneFixture('orphan-locked')
+  const runId = newRecordId()
+  const path = join(fixture.projectPath, '.claude', 'worktrees', `orch-${runId}`)
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['worktree', 'add', '-b', `locked-${runId}`, path], fixture.projectPath)
+  git(['worktree', 'lock', path], fixture.projectPath)
+  try {
+    const archived = archiveDirectoryByPath({
+      project: fixture.project.name,
+      projectPath: fixture.projectPath,
+      root: join(fixture.projectPath, '.claude', 'worktrees'),
+      path,
+      name: `orch-${runId}`,
+      expectedKind: 'registered',
+      runsDirectory: join(fixture.projectPath, 'state', 'runs'),
+    })
+    expect(archived).toMatchObject({ ok: false, reason: 'write-failed' })
+    expect(existsSync(path)).toBe(true)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }

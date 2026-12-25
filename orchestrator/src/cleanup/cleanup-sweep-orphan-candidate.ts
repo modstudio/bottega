@@ -12,8 +12,14 @@ import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { inspectDirectoryTree } from '../worktree/directory-tree-inspection.ts'
 import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
-import { unregisteredTreeFolderExpiry } from '../worktree/unregistered-tree-expiry.ts'
-import { unregisteredWorktree } from '../worktree/unregistered-worktree.ts'
+import {
+  unregisteredTreeExpiry,
+  unregisteredTreeFolderExpiry,
+} from '../worktree/unregistered-tree-expiry.ts'
+import {
+  type UnregisteredWorktreeResult,
+  unregisteredWorktree,
+} from '../worktree/unregistered-worktree.ts'
 import {
   isOrchWorktree,
   orphanSafety,
@@ -136,6 +142,12 @@ export type OrphanCandidateDecision =
       retention: SweepHoldEnd
     }
   | { action: 'dry'; detail: string; failed: boolean }
+  | { action: 'dry-archive'; detail: string; failed: boolean }
+  | {
+      action: 'archive'
+      kind: 'registered' | 'live-pointer'
+      failed: boolean
+    }
   | {
       action: 'reclaim'
       runId: string
@@ -208,8 +220,8 @@ function registryOwnershipDecision(
   project: Project,
   marker: WorktreeMarkerRead,
   dry: boolean,
+  registration: UnregisteredWorktreeResult,
 ): OrphanCandidateDecision | null {
-  const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
   if (registration.unregistered) {
     const inspected = inspectDirectoryTree(path)
     const now = Date.now()
@@ -253,6 +265,71 @@ function registryOwnershipDecision(
   }
 }
 
+function failedInspectionDecision(reason: string): OrphanCandidateDecision {
+  return {
+    action: 'keep',
+    line: `kept: ${reason}`,
+    reason,
+    failed: true,
+    held: false,
+    retention: { owner: `failed observation: ${reason}` },
+  }
+}
+
+function presentFilesystemOrphanRuling(input: {
+  ruling: ReturnType<typeof decideFilesystemOrphanCandidate>
+  registration: UnregisteredWorktreeResult
+  expiry: ReturnType<typeof unregisteredTreeExpiry>
+  namedUnknown: boolean
+  namedAlive: boolean
+  marker: WorktreeMarkerRead
+  nameRunId: string | null
+  path: string
+  owner: OrphanOwner | null
+  safe: ReturnType<typeof orphanSafety>
+}): OrphanCandidateDecision {
+  const { ruling } = input
+  if (ruling.action === 'keep') {
+    return {
+      action: 'keep',
+      line: ruling.keepLine,
+      reason: ruling.keepReason,
+      failed: input.namedUnknown,
+      held: orphanCandidateHeld({
+        namedAlive: input.namedAlive || input.namedUnknown,
+        marker: input.marker,
+        nameRunId: input.nameRunId,
+        path: input.path,
+        removable: input.safe.removable,
+        owner: input.owner,
+      }),
+      retention:
+        ruling.expiresAt !== undefined ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
+    }
+  }
+  if (ruling.action === 'dry-would-reclaim')
+    return { action: 'dry', detail: input.safe.detail, failed: input.namedUnknown }
+  if (ruling.action === 'dry-would-archive') {
+    return {
+      action: 'dry-archive',
+      detail: `would archive on this pass at ${input.expiry.expiresAt}`,
+      failed: input.namedUnknown,
+    }
+  }
+  if (ruling.action === 'archive') {
+    if (input.registration.kind !== 'registered' && input.registration.kind !== 'live-pointer')
+      throw new Error(`orphan archive ruling lacked an archivable registration for ${input.path}`)
+    return { action: 'archive', kind: input.registration.kind, failed: input.namedUnknown }
+  }
+  if (!input.owner) throw new Error(`orphan reclaim ruling lacked owner for ${input.path}`)
+  return {
+    action: 'reclaim',
+    runId: input.owner.record_id,
+    safe: input.safe,
+    failed: input.namedUnknown,
+  }
+}
+
 export function orphanCandidateDecision(
   path: string,
   project: Project,
@@ -261,8 +338,12 @@ export function orphanCandidateDecision(
   presentation: CleanupPresentation,
 ): OrphanCandidateDecision {
   const marker = readWorktreeMarker(path)
-  const registryDecision = registryOwnershipDecision(path, project, marker, dry)
+  const registration = unregisteredWorktree({ projectPath: project.path, treePath: path })
+  const registryDecision = registryOwnershipDecision(path, project, marker, dry, registration)
   if (registryDecision) return registryDecision
+  const inspected = inspectDirectoryTree(path)
+  if (inspected.reason) return failedInspectionDecision(inspected.reason)
+  const expiry = unregisteredTreeExpiry(inspected.modifiedMs, Date.now())
   const { nameRunId, runRecordId } = orphanCandidateIds(path, marker)
   const owner = orphanOwner(runRecordId)
   const named = owner
@@ -299,29 +380,20 @@ export function orphanCandidateDecision(
     uniqueCommitCount: work.uniqueCommitCount,
     dirty: work.dirty?.dirty ?? false,
     dirtyDetail: work.dirty?.detail ?? 'all work is committed',
+    expired: expiry.expired,
+    expiresAt: expiry.expiresAt,
     dry,
   })
-  if (ruling.action === 'keep') {
-    return {
-      action: 'keep',
-      line: ruling.keepLine,
-      reason: ruling.keepReason,
-      failed: namedUnknown,
-      held: orphanCandidateHeld({
-        namedAlive: namedAlive || namedUnknown,
-        marker,
-        nameRunId,
-        path,
-        removable: safe.removable,
-        owner,
-      }),
-      retention:
-        ruling.expiresAt !== undefined ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
-    }
-  }
-  if (ruling.action === 'dry-would-reclaim') {
-    return { action: 'dry', detail: safe.detail, failed: namedUnknown }
-  }
-  if (!owner) throw new Error(`orphan reclaim ruling lacked owner for ${path}`)
-  return { action: 'reclaim', runId: owner.record_id, safe, failed: namedUnknown }
+  return presentFilesystemOrphanRuling({
+    ruling,
+    registration,
+    expiry,
+    namedUnknown,
+    namedAlive,
+    marker,
+    nameRunId,
+    path,
+    owner,
+    safe,
+  })
 }

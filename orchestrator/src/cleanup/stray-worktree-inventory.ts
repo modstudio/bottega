@@ -310,6 +310,7 @@ export function archiveStrayWorktreeDirectory(input: {
     name: input.directory.name,
     runsDirectory: input.runsDirectory,
     now: input.now,
+    expectedKind: 'unregistered',
   })
 }
 
@@ -326,6 +327,7 @@ export function archiveDirectoryByPath(input: {
   name: string
   runsDirectory?: string
   now?: Date
+  expectedKind: 'unregistered' | 'registered' | 'live-pointer'
 }):
   | { ok: true; destination: string }
   | { ok: false; error: string; archivePath: string; reason: 'refused' | 'write-failed' } {
@@ -350,10 +352,23 @@ export function archiveDirectoryByPath(input: {
     if (!isWithin(destination, archiveRoot))
       return failed(`archive destination ${destination} is not strictly inside ${archiveRoot}`)
     const registration = unregisteredWorktree({ projectPath: input.projectPath, treePath: source })
-    if (lstatSync(input.path).isSymbolicLink() || !registration.unregistered)
-      return failed(`${input.path} is no longer an ordinary non-git directory`)
+    if (lstatSync(input.path).isSymbolicLink() || registration.kind !== input.expectedKind)
+      return failed(
+        `${input.path} is no longer an expected ${input.expectedKind} directory (observed ${registration.kind})`,
+      )
     mkdirSync(join(destination, '..'), { recursive: true })
     writeFileSync(join(destination, '..', STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
+    if (input.expectedKind === 'registered') {
+      const moved = gitResult(['worktree', 'move', source, destination], input.projectPath)
+      if (!moved.ok)
+        return failed(
+          `git worktree move refused ${input.path}: ${moved.stderr.trim() || 'git failed'}`,
+          'write-failed',
+        )
+      const archivedAt = input.now ?? new Date()
+      utimesSync(destination, archivedAt, archivedAt)
+      return { ok: true, destination }
+    }
     try {
       renameSync(source, destination)
     } catch (error) {

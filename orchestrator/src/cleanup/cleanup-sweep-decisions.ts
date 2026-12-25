@@ -293,6 +293,8 @@ export type FilesystemOrphanCandidateFacts = {
   uniqueCommitCount: number | null
   dirty: boolean
   dirtyDetail: string
+  expired: boolean
+  expiresAt: string
   dry: boolean
 }
 
@@ -300,8 +302,23 @@ export type FilesystemOrphanCandidateRuling =
   | ({ action: 'keep'; keepLine: string; keepReason: string } & SweepHoldEnd)
   | { action: 'dry-would-reclaim' }
   | { action: 'reclaim' }
+  | { action: 'dry-would-archive' }
+  | { action: 'archive' }
 
 const MANUAL_OR_ESCALATE = 'inspect the tree and remove it by hand, or escalate'
+
+function expiringUnknownOwnership(
+  facts: FilesystemOrphanCandidateFacts,
+  detail: string,
+): FilesystemOrphanCandidateRuling {
+  if (facts.expired) return { action: facts.dry ? 'dry-would-archive' : 'archive' }
+  return {
+    action: 'keep',
+    keepLine: `${detail}; kept until ${facts.expiresAt}`,
+    keepReason: `expires ${facts.expiresAt}`,
+    expiresAt: facts.expiresAt,
+  }
+}
 
 function orphanKeepReason(detail: string): string {
   return /^has commits not reachable from /.test(detail) ? 'holds commits not on trunk' : detail
@@ -311,28 +328,13 @@ function decideMarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
   if (facts.marker === 'unreadable') {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-      owner: 'failed observation: ownership marker is unreadable',
-    }
+    return expiringUnknownOwnership(facts, 'kept: ownership marker is unreadable')
   }
   if (!facts.markerRunId) {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-      owner: 'failed observation: ownership marker has no run UUID',
-    }
+    return expiringUnknownOwnership(facts, 'kept: ownership marker has no run UUID')
   }
   if (facts.run === 'absent') {
-    return {
-      action: 'keep',
-      keepLine: 'kept: marker UUID has no run record',
-      keepReason: 'ownership cannot be attributed',
-      owner: `failed observation: run ${facts.markerRunId} has no record`,
-    }
+    return expiringUnknownOwnership(facts, 'kept: marker UUID has no run record')
   }
   if (!facts.orchOwned) {
     return {
@@ -373,20 +375,13 @@ function decideUnmarkedFilesystemOrphan(
   facts: FilesystemOrphanCandidateFacts,
 ): FilesystemOrphanCandidateRuling {
   if (!facts.nameRunId) {
-    return {
-      action: 'keep',
-      keepLine: 'kept: no UUID ownership marker',
-      keepReason: 'ownership cannot be attributed',
-      owner: 'failed observation: folder name and marker have no run UUID',
-    }
+    return expiringUnknownOwnership(facts, 'kept: folder name and marker have no run UUID')
   }
   if (facts.run === 'absent') {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked reader clone names run ${facts.nameRunId}, which has no run record; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'ownership cannot be attributed',
-      owner: `failed observation: run ${facts.nameRunId} has no record`,
-    }
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree names run ${facts.nameRunId}, which has no run record`,
+    )
   }
   if (facts.ownership === 'unknown') {
     return {
@@ -405,12 +400,10 @@ function decideUnmarkedFilesystemOrphan(
     }
   }
   if (!facts.readerClone) {
-    return {
-      action: 'keep',
-      keepLine: `kept: unmarked tree named for run ${facts.nameRunId} is not a reader clone of this project; ${MANUAL_OR_ESCALATE}`,
-      keepReason: 'not a reader clone of this project',
-      owner: `failed observation: ${facts.nameRunId} is not a reader clone of project ${facts.projectName}`,
-    }
+    return expiringUnknownOwnership(
+      facts,
+      `kept: unmarked tree named for run ${facts.nameRunId} is not a reader clone of this project`,
+    )
   }
   if (!facts.removable) {
     return {

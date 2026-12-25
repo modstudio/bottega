@@ -99,6 +99,7 @@ test('archiving a directory that is a git checkout is a refusal, not a write fai
       root,
       path: candidate,
       name: 'checkout',
+      expectedKind: 'unregistered',
     })
     expect(result).toMatchObject({ ok: false, reason: 'refused' })
     expect(existsSync(candidate)).toBe(true)

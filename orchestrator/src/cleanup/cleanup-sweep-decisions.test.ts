@@ -561,7 +561,13 @@ describe('recorded run post-inventory ruling', () => {
 
 describe('unmarked filesystem orphan candidate ruling', () => {
   type ExpectedRuling =
-    | { action: 'keep'; keepLine: string; keepReason: string; owner: string }
+    | {
+        action: 'keep'
+        keepLine: string
+        keepReason: string
+        owner?: string
+        expiresAt?: string
+      }
     | Exclude<ReturnType<typeof decideFilesystemOrphanCandidate>, { action: 'keep' }>
   const base: FilesystemOrphanCandidateFacts = {
     projectName: 'example',
@@ -578,6 +584,8 @@ describe('unmarked filesystem orphan candidate ruling', () => {
     uniqueCommitCount: 0,
     dirty: false,
     dirtyDetail: 'all work is committed',
+    expired: false,
+    expiresAt: '2027-01-01T00:00:00.000Z',
     dry: false,
   }
   const cases: Array<{
@@ -587,23 +595,23 @@ describe('unmarked filesystem orphan candidate ruling', () => {
     dryExpected?: ExpectedRuling
   }> = [
     {
-      name: 'an unreadable marker keeps its existing ownership line',
+      name: 'an unreadable marker expires',
       facts: { ...base, marker: 'unreadable', nameRunId: null },
       expected: {
         action: 'keep',
-        keepLine: 'kept: no UUID ownership marker',
-        keepReason: 'ownership cannot be attributed',
-        owner: 'failed observation: ownership marker is unreadable',
+        keepLine: 'kept: ownership marker is unreadable; kept until 2027-01-01T00:00:00.000Z',
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
     {
-      name: 'a present non-UUID marker keeps its existing ownership line',
+      name: 'a present non-UUID marker expires',
       facts: { ...base, marker: 'present', nameRunId: null, run: 'absent' },
       expected: {
         action: 'keep',
-        keepLine: 'kept: no UUID ownership marker',
-        keepReason: 'ownership cannot be attributed',
-        owner: 'failed observation: ownership marker has no run UUID',
+        keepLine: 'kept: ownership marker has no run UUID; kept until 2027-01-01T00:00:00.000Z',
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
     {
@@ -617,9 +625,9 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       },
       expected: {
         action: 'keep',
-        keepLine: 'kept: marker UUID has no run record',
-        keepReason: 'ownership cannot be attributed',
-        owner: `failed observation: run ${base.nameRunId} has no record`,
+        keepLine: 'kept: marker UUID has no run record; kept until 2027-01-01T00:00:00.000Z',
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
     {
@@ -676,15 +684,13 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       dryExpected: { action: 'dry-would-reclaim' },
     },
     {
-      name: 'an unmarked run tree with no run row is kept with its remedy',
+      name: 'an unmarked run tree with no run row expires',
       facts: { ...base, run: 'absent' },
       expected: {
         action: 'keep',
-        keepLine:
-          `kept: unmarked reader clone names run ${base.nameRunId}, which has no run record; ` +
-          'inspect the tree and remove it by hand, or escalate',
-        keepReason: 'ownership cannot be attributed',
-        owner: `failed observation: run ${base.nameRunId} has no record`,
+        keepLine: `kept: unmarked tree names run ${base.nameRunId}, which has no run record; kept until 2027-01-01T00:00:00.000Z`,
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
     {
@@ -710,15 +716,13 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       },
     },
     {
-      name: 'an unmarked run-named tree without reader clone shape is kept',
+      name: 'an unmarked run-named tree without reader clone shape expires',
       facts: { ...base, readerClone: false },
       expected: {
         action: 'keep',
-        keepLine:
-          `kept: unmarked tree named for run ${base.nameRunId} is not a reader clone of ` +
-          'this project; inspect the tree and remove it by hand, or escalate',
-        keepReason: 'not a reader clone of this project',
-        owner: `failed observation: ${base.nameRunId} is not a reader clone of project example`,
+        keepLine: `kept: unmarked tree named for run ${base.nameRunId} is not a reader clone of this project; kept until 2027-01-01T00:00:00.000Z`,
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
     {
@@ -759,13 +763,14 @@ describe('unmarked filesystem orphan candidate ruling', () => {
       },
     },
     {
-      name: 'an unmarked shared review clone stays kept without a run owner',
+      name: 'an unmarked shared review clone expires without a run owner',
       facts: { ...base, nameRunId: null, run: 'absent' },
       expected: {
         action: 'keep',
-        keepLine: 'kept: no UUID ownership marker',
-        keepReason: 'ownership cannot be attributed',
-        owner: 'failed observation: folder name and marker have no run UUID',
+        keepLine:
+          'kept: folder name and marker have no run UUID; kept until 2027-01-01T00:00:00.000Z',
+        keepReason: 'expires 2027-01-01T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
       },
     },
   ]
