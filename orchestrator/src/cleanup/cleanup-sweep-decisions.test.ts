@@ -561,13 +561,11 @@ describe('recorded run post-inventory ruling', () => {
 
 describe('unmarked filesystem orphan candidate ruling', () => {
   type ExpectedRuling =
-    | {
+    | ({
         action: 'keep'
         keepLine: string
         keepReason: string
-        owner?: string
-        expiresAt?: string
-      }
+      } & ({ owner: string } | { expiresAt: string }))
     | Exclude<ReturnType<typeof decideFilesystemOrphanCandidate>, { action: 'keep' }>
   const base: FilesystemOrphanCandidateFacts = {
     projectName: 'example',

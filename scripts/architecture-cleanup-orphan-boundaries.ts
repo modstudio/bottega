@@ -15,7 +15,7 @@ export const cleanupOrphanBoundarySpecs = [
       './cleanup-sweep-orphan-candidate.ts',
       './stray-worktree-inventory.ts',
     ],
-    typeOnlyAllowed: ['bun:sqlite', '../worktree/worktree-types.ts'],
+    typeOnlyAllowed: ['bun:sqlite'],
     reason:
       'Keep expiring orphan archival behind one adapter that rechecks every tree holder under the cleanup lock.',
   },

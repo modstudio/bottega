@@ -10,8 +10,7 @@ import { liveWorktreeSharers } from '../resources/resource-ownership.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { markedWorktreeSource } from '../worktree/worktree-attribution.ts'
-import type { Worktree } from '../worktree/worktree-types.ts'
-import { withCleanupLock } from './cleanup.ts'
+import { type CleanupPresentation, withCleanupLock } from './cleanup.ts'
 import {
   type OrphanCandidateDecision,
   orphanCandidateDecision,
@@ -40,7 +39,8 @@ export function filesystemOrphanWorktree(
   repoRoot: string,
   branch: string | null,
   unmarkedBorrowedReader: boolean,
-): Worktree {
+) {
+  if (!branch) throw new Error(`reclaimable filesystem orphan ${path} has no branch`)
   return {
     path,
     branch,
@@ -161,12 +161,7 @@ export async function prepareFilesystemOrphanCandidate(input: {
   name: string
   label: string
   dry: boolean
-  presentation: {
-    log: (line: string) => void
-    error: (line: string) => void
-    setExitCode: (code: number) => void
-    keptBranchLine: (line: string) => string
-  }
+  presentation: CleanupPresentation
   keep: (line: string, reason: string) => void
   keepHeld: (line: string, reason: string) => void
   addHeld: () => void
@@ -194,15 +189,25 @@ export async function prepareFilesystemOrphanCandidate(input: {
     input.presentation.log(`would reclaim ${input.label}; ${decision.detail}`)
     return { action: 'continue', failed: decision.failed, released: true }
   }
+  if (decision.action === 'reclaim') {
+    return { action: 'reclaim', failed: decision.failed, decision }
+  }
   const archive = await applyFilesystemOrphanArchiveDecision({
-    ...input,
     decision,
+    database: input.database,
+    project: input.project,
+    root: input.root,
+    path: input.path,
+    name: input.name,
+    label: input.label,
+    keep: input.keepHeld,
+    log: input.presentation.log,
+    error: input.presentation.error,
   })
-  return archive.handled
-    ? {
-        action: 'continue',
-        failed: decision.failed || archive.failed,
-        released: archive.released,
-      }
-    : { action: 'reclaim', failed: decision.failed, decision }
+  if (!archive.handled) throw new Error(`orphan archive action ${decision.action} was not handled`)
+  return {
+    action: 'continue',
+    failed: decision.failed || archive.failed,
+    released: archive.released,
+  }
 }
