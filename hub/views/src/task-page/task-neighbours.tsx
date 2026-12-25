@@ -1,36 +1,108 @@
+import { IconButton } from '@bottega/hub-ui/button'
+import { Input } from '@bottega/hub-ui/field/input'
+import { ChevronDown, ChevronUp } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { ContentsList } from '../contents-list/contents-list.tsx'
+import { useLeaveGuard } from './leave-guard.ts'
 import { taskRailStyles } from './task-rail.styles.ts'
 
-export type TaskNeighbour = { id: string; key: string; title: string; current: boolean }
+export type TaskNeighbour = { key: string; title: string; current: boolean }
+export type TaskNeighbourGroup = { label: string; tasks: readonly TaskNeighbour[] }
 
-/** The tasks beside this one, so moving between them does not mean closing the page. */
+const matching = (groups: readonly TaskNeighbourGroup[], query: string) => {
+  const wanted = query.trim().toLowerCase()
+  return groups
+    .map((group) => ({
+      label: group.label,
+      tasks: group.tasks.filter((task) =>
+        `${task.key} ${task.title}`.toLowerCase().includes(wanted),
+      ),
+    }))
+    .filter((group) => group.tasks.length)
+}
+
+/**
+ * The tasks of the list the page was opened from, grouped by status. It stays put while moving
+ * through it, whether or not the open task is one of them.
+ */
 export function TaskNeighbours({
   label,
-  tasks,
+  groups,
   onOpen,
 }: {
   label: string
-  tasks: readonly TaskNeighbour[]
-  onOpen: (id: string) => void
+  groups: readonly TaskNeighbourGroup[]
+  onOpen: (key: string) => void
 }) {
+  const leave = useLeaveGuard()
+  const [query, setQuery] = useState('')
+  const shown = matching(groups, query)
+  const tasks = shown.flatMap((group) => group.tasks)
+  const at = tasks.findIndex((task) => task.current)
+  const previous = at > 0 ? tasks[at - 1] : undefined
+  const next = tasks[at + 1]
+  const open = (key: string | undefined) => {
+    if (key) leave(() => onOpen(key))
+  }
+  useEffect(() => {
+    const step = (event: KeyboardEvent) => {
+      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+      const task = event.key === 'ArrowUp' ? previous : next
+      event.preventDefault()
+      if (task) leave(() => onOpen(task.key))
+    }
+    window.addEventListener('keydown', step)
+    return () => window.removeEventListener('keydown', step)
+  }, [previous, next, leave, onOpen])
   return (
     <>
-      <div className={taskRailStyles().listHead()}>{label}</div>
+      <div className={taskRailStyles().listHead()}>
+        <span className={taskRailStyles().listTitle()}>
+          {label} · {tasks.length}
+        </span>
+        <IconButton
+          size="sm"
+          label="Previous task (Alt+Up)"
+          disabled={!previous}
+          onClick={() => open(previous?.key)}
+        >
+          <ChevronUp />
+        </IconButton>
+        <IconButton
+          size="sm"
+          label="Next task (Alt+Down)"
+          disabled={!next}
+          onClick={() => open(next?.key)}
+        >
+          <ChevronDown />
+        </IconButton>
+      </div>
       <div className={taskRailStyles().listBody()}>
-        <ContentsList
-          label=""
-          items={tasks.map((task) => ({
-            id: task.id,
-            current: task.current,
-            onSelect: () => onOpen(task.id),
-            label: (
-              <span className={taskRailStyles().neighbour()} title={task.title}>
-                <span className={taskRailStyles().neighbourKey()}>{task.key}</span>
-                <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
-              </span>
-            ),
-          }))}
+        <Input
+          size="sm"
+          aria-label="Filter tasks"
+          placeholder="Filter tasks…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
         />
+        {shown.map((group) => (
+          <ContentsList
+            key={group.label}
+            label={`${group.label} · ${group.tasks.length}`}
+            items={group.tasks.map((task) => ({
+              id: task.key,
+              current: task.current,
+              onSelect: () => open(task.key),
+              label: (
+                <span className={taskRailStyles().neighbour()} title={task.title}>
+                  <span className={taskRailStyles().neighbourKey()}>{task.key}</span>
+                  <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
+                </span>
+              ),
+            }))}
+          />
+        ))}
+        {tasks.length ? null : <p className={taskRailStyles().nothing()}>No tasks match.</p>}
       </div>
     </>
   )

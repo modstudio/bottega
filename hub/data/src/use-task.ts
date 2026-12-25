@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { queryClient, type TaskRecordResponse, trpc } from './client.ts'
 import { isHostedMode } from './hub-mode.ts'
 
@@ -138,8 +138,18 @@ export function useTask(key: string, recordId?: string) {
   const taskKey = separator > 0 ? key.slice(separator + 1) : key
   const localInput = { key: taskKey, scope: recordId ? { recordId } : {} }
   const hostedInput = { key: taskKey, spaceId }
-  const local = useQuery({ ...trpc.work.task.queryOptions(localInput), enabled: !hostedMode })
-  const hosted = useQuery({ ...trpc.record.task.queryOptions(hostedInput), enabled: hostedMode })
+  // The task on screen stays while the next one loads, so moving between tasks does not rebuild
+  // the page around a loading state.
+  const local = useQuery({
+    ...trpc.work.task.queryOptions(localInput),
+    enabled: !hostedMode,
+    placeholderData: keepPreviousData,
+  })
+  const hosted = useQuery({
+    ...trpc.record.task.queryOptions(hostedInput),
+    enabled: hostedMode,
+    placeholderData: keepPreviousData,
+  })
   const query = hostedMode ? hosted : local
   const detail = (query.data ?? null) as TaskRecordResponse | null
 
@@ -147,9 +157,14 @@ export function useTask(key: string, recordId?: string) {
   const setStatus = useMutation(trpc.work.setStatus.mutationOptions())
   const setBody = useMutation(trpc.work.setBody.mutationOptions())
   const refresh = () => queryClient.invalidateQueries()
+  // Writes go to the task being shown, which during a move is still the previous one.
+  const shownInput =
+    query.isPlaceholderData && detail
+      ? { key: detail.task.key, scope: { recordId: detail.task.recordId } }
+      : localInput
   const capability = detail?.capabilities
   const commentActions = useCommentActions(
-    localInput,
+    shownInput,
     detail,
     refusal(capability?.comment),
     refresh,
@@ -164,7 +179,7 @@ export function useTask(key: string, recordId?: string) {
           if (refusal(capability?.setTitle)) return
           if (!query.data) return
           await setTitle.mutateAsync({
-            ...localInput,
+            ...shownInput,
             title,
             ...(query.data.task.revision === undefined
               ? {}
@@ -179,7 +194,7 @@ export function useTask(key: string, recordId?: string) {
       setStatus: {
         run: async (status: string): Promise<string | null> => {
           if (refusal(capability?.setStatus)) return null
-          const outcome = await setStatus.mutateAsync({ ...localInput, status })
+          const outcome = await setStatus.mutateAsync({ ...shownInput, status })
           await refresh()
           return outcome.residueMessage
         },
@@ -193,7 +208,7 @@ export function useTask(key: string, recordId?: string) {
           if (!detail || refusal(capability?.setBody)) return false
           try {
             await setBody.mutateAsync({
-              ...localInput,
+              ...shownInput,
               body,
               expectedVersion: detail.bodyVersion,
             })
@@ -224,7 +239,7 @@ export function useTask(key: string, recordId?: string) {
         },
       },
       ...commentActions,
-      saveDraft: draftAction(detail, localInput, setTitle, setBody, capability, refresh),
+      saveDraft: draftAction(detail, shownInput, setTitle, setBody, capability, refresh),
     },
   }
 }

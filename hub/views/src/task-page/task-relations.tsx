@@ -1,5 +1,15 @@
+import { Badge, type Tone } from '@bottega/hub-ui/badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bottega/hub-ui/table'
 import { type ContentsItem, ContentsList } from '../contents-list/contents-list.tsx'
-import { taskRailStyles } from './task-rail.styles.ts'
+import { useLeaveGuard } from './leave-guard.ts'
+import { taskRelationsStyles } from './task-relations.styles.ts'
 
 export type RelationTask = {
   key: string
@@ -15,43 +25,123 @@ export type TaskRelationSet = {
   mentioned: readonly RelationTask[]
 }
 
-/** Where the task sits, parent above and subtasks below, then the tasks its text names. */
-export function TaskRelations({
+type OpenTask = (key: string, recordId: string) => void
+
+const TONES: Record<string, Tone> = { active: 'progress', review: 'warning', done: 'success' }
+const DOTS = ['open', 'active', 'review', 'done', 'dropped'] as const
+const dotStatus = (value: string | null) => DOTS.find((status) => status === value) ?? 'open'
+
+const rowsOf = ({ ancestors, children, mentioned }: TaskRelationSet) => [
+  ...ancestors.map((task) => ({ task, relation: 'Parent' })),
+  ...children.map((task) => ({ task, relation: 'Subtask' })),
+  ...mentioned.map((task) => ({ task, relation: 'Mentioned' })),
+]
+
+export const hasRelations = (relations: TaskRelationSet) => rowsOf(relations).length > 0
+
+/** Every related task with its title and status. */
+export function TaskRelationsTable({
   relations,
   onOpen,
 }: {
   relations: TaskRelationSet
-  onOpen: (key: string, recordId: string) => void
+  onOpen: OpenTask
+}) {
+  const leave = useLeaveGuard()
+  const rows = rowsOf(relations)
+  if (!rows.length) return null
+  const styles = taskRelationsStyles()
+  const { children } = relations
+  const done = children.filter((task) => task.statusCategory === 'done').length
+  return (
+    <section id="task-relations" aria-label="Related tasks" className={styles.section()}>
+      <div className={styles.head()}>
+        <h2 className={styles.title()}>Related tasks</h2>
+        {children.length ? (
+          <span className={styles.summary()}>
+            {done} of {children.length} subtasks done
+          </span>
+        ) : null}
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Relation</TableHead>
+            <TableHead>Task</TableHead>
+            <TableHead>Title</TableHead>
+            <TableHead>Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ task, relation }) => (
+            <TableRow
+              key={task.recordId}
+              interactive
+              onClick={() => leave(() => onOpen(task.key, task.recordId))}
+            >
+              <TableCell muted nowrap>
+                {relation}
+              </TableCell>
+              <TableCell nowrap>
+                <button type="button" className={styles.key()}>
+                  {task.key}
+                </button>
+              </TableCell>
+              <TableCell>{task.title}</TableCell>
+              <TableCell nowrap>
+                <Badge tone={TONES[task.statusCategory ?? ''] ?? 'neutral'}>
+                  {task.statusCategory ?? 'open'}
+                </Badge>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}
+
+/** The same tasks, a line each: the hierarchy as a tree, then the tasks the text names. */
+export function TaskRelationsOutline({
+  relations,
+  onOpen,
+}: {
+  relations: TaskRelationSet
+  onOpen: OpenTask
 }) {
   const { ancestors, current, children, mentioned } = relations
-  const item = (task: RelationTask, role: string, nested?: ContentsItem[]): ContentsItem => ({
-    id: task.recordId,
-    current: task.recordId === current.recordId,
-    ...(task.recordId === current.recordId
-      ? {}
-      : { onSelect: () => onOpen(task.key, task.recordId) }),
-    ...(nested?.length ? { children: nested } : {}),
-    label: (
-      <span className={taskRailStyles().neighbour()} title={task.title ?? task.key}>
-        <span className={taskRailStyles().neighbourKey()}>
-          {[role, task.key, task.statusCategory].filter(Boolean).join(' · ')}
+  const leave = useLeaveGuard()
+  const item = (task: RelationTask, nested?: ContentsItem[]): ContentsItem => {
+    const styles = taskRelationsStyles({ status: dotStatus(task.statusCategory) })
+    const here = task.recordId === current.recordId
+    return {
+      id: task.recordId,
+      current: here,
+      ...(here ? {} : { onSelect: () => leave(() => onOpen(task.key, task.recordId)) }),
+      ...(nested?.length ? { children: nested } : {}),
+      label: (
+        <span
+          className={styles.line()}
+          title={`${task.title ?? task.key} (${task.statusCategory ?? 'open'})`}
+        >
+          <span className={styles.dot()} aria-hidden />
+          <span className={styles.lineKey()}>{task.key}</span>
+          <span className={styles.lineTitle()}>{here ? 'This task' : task.title}</span>
         </span>
-        <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
-      </span>
-    ),
-  })
+      ),
+    }
+  }
   const own = item(
     current,
-    'This task',
-    children.map((child) => item(child, '')),
+    children.map((child) => item(child)),
   )
-  const tree = [...ancestors].reverse().reduce((below, parent) => item(parent, '', [below]), own)
+  const tree = [...ancestors].reverse().reduce((below, parent) => item(parent, [below]), own)
   return (
     <>
       {ancestors.length || children.length ? (
         <ContentsList label="Hierarchy" items={[tree]} />
       ) : null}
-      <ContentsList label="Mentioned" items={mentioned.map((task) => item(task, ''))} />
+      <ContentsList label="Mentioned" items={mentioned.map((task) => item(task))} />
     </>
   )
 }

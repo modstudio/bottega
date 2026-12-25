@@ -15,7 +15,11 @@ import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
 import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
-import { TaskRelations } from '@bottega/hub-views/task-page/task-relations'
+import {
+  hasRelations,
+  TaskRelationsOutline,
+  TaskRelationsTable,
+} from '@bottega/hub-views/task-page/task-relations'
 import { TaskState, taskStateSections } from '@bottega/hub-views/task-state'
 import { CalendarDays, UserRound, X } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -225,10 +229,24 @@ function LoadedTask({
         ) : undefined
       }
       docs={taskDocs(detail)}
-      state={<TaskState items={stateItems} />}
-      sections={[...taskStateSections(stateItems), { id: 'task-history', label: 'History' }]}
+      state={
+        <>
+          {relations ? <TaskRelationsTable relations={relations} onOpen={onOpenTask} /> : null}
+          <TaskState items={stateItems} />
+        </>
+      }
+      sections={[
+        ...(relations && hasRelations(relations)
+          ? [{ id: 'task-relations', label: 'Related tasks' }]
+          : []),
+        ...taskStateSections(stateItems),
+        { id: 'task-history', label: 'History' },
+      ]}
       list={list}
-      relations={relations ? <TaskRelations relations={relations} onOpen={onOpenTask} /> : null}
+      taskId={task.recordId}
+      relations={
+        relations ? <TaskRelationsOutline relations={relations} onOpen={onOpenTask} /> : null
+      }
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
       history={

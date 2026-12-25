@@ -13,8 +13,10 @@ export const taskRailStyles = variant({
     docIcon: 'shrink-0',
     docTitle: 'truncate',
     listHead:
-      'sticky top-0 flex h-12 items-center border-border-default border-b bg-surface-page px-4 font-mono text-text-muted text-xs uppercase tracking-[0.14em]',
-    listBody: 'px-4 py-3',
+      'sticky top-0 z-10 flex h-12 items-center gap-1 border-border-default border-b bg-surface-page px-3',
+    listTitle:
+      'min-w-0 flex-1 truncate font-mono text-text-muted text-xs uppercase tracking-[0.14em]',
+    listBody: 'flex flex-col gap-3 px-3 py-3',
     neighbour: 'flex min-w-0 flex-col',
     neighbourKey: 'font-mono text-text-muted text-xs',
     neighbourTitle: 'line-clamp-2',

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { trpc } from './client.ts'
 import { isHostedMode } from './hub-mode.ts'
 
@@ -6,6 +6,7 @@ import { isHostedMode } from './hub-mode.ts'
 export function useTaskState(key: string) {
   const query = useQuery({
     ...trpc.context.taskState.queryOptions({ key }),
+    placeholderData: keepPreviousData,
     enabled: !isHostedMode(),
   })
   return query.data?.items ?? []

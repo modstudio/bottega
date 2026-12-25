@@ -1,8 +1,16 @@
 import { useBoard } from '@bottega/hub-data/use-board'
 import { useWindowState } from '@bottega/hub-data/window'
 import { TaskNeighbours } from '@bottega/hub-views/task-page/task-neighbours'
+import { useRef } from 'react'
 
-/** Tasks in the same project and status as the open one, from the board's own read. */
+const STATUS_GROUPS = [
+  ['review', 'Review'],
+  ['active', 'Active'],
+  ['open', 'Open'],
+  ['done', 'Done'],
+] as const
+
+/** The board's tasks for the project the page was opened in, fixed while moving between tasks. */
 export function BoardNeighbours({
   taskKey,
   onOpen,
@@ -12,19 +20,29 @@ export function BoardNeighbours({
 }) {
   const window = useWindowState()
   const cards = useBoard({ hours: window.hours, filters: window.filters }, false).data?.data.cards
-  const current = cards?.find((card) => card.key === taskKey)
-  if (!cards || !current) return null
-  const near = cards.filter(
-    (card) => card.project === current.project && card.statusCategory === current.statusCategory,
-  )
+  const project = useRef<string | null>(null)
+  // A task that is not on the board, such as a long-finished one, still belongs to the
+  // project its key names.
+  const prefix = taskKey.slice(0, taskKey.indexOf('-') + 1)
+  project.current ??=
+    (
+      cards?.find((card) => card.key === taskKey) ??
+      cards?.find((card) => card.key.startsWith(prefix))
+    )?.project ?? null
+  if (!cards) return null
+  const near = project.current ? cards.filter((card) => card.project === project.current) : cards
   return (
     <TaskNeighbours
-      label={`${current.statusCategory ?? 'Tasks'} in ${current.project ?? 'Unfiled'}`}
-      tasks={near.map((card) => ({
-        id: card.key,
-        key: card.key,
-        title: card.title ?? card.key,
-        current: card.key === taskKey,
+      label={project.current ?? 'Board'}
+      groups={STATUS_GROUPS.map(([status, label]) => ({
+        label,
+        tasks: near
+          .filter((card) => card.statusCategory === status)
+          .map((card) => ({
+            key: card.key,
+            title: card.title ?? card.key,
+            current: card.key === taskKey,
+          })),
       }))}
       onOpen={(key) => onOpen(key, near.find((card) => card.key === key)?.recordId)}
     />

@@ -34,11 +34,14 @@ function usePanelOpen(panel: 'list' | 'detail') {
  */
 export function TaskFrame({
   list,
+  documentKey,
   document,
   detail,
   onClose,
 }: {
   list?: ReactNode
+  /** Changes with the document shown, so the next one starts at its top. */
+  documentKey?: string
   document: ReactNode
   detail: ReactNode
   onClose: () => void
@@ -58,7 +61,9 @@ export function TaskFrame({
     >
       <div className={styles.card()}>
         {showList ? <nav className={styles.list()}>{list}</nav> : null}
-        <div className={styles.document()}>{document}</div>
+        <div key={documentKey} className={styles.document()}>
+          {document}
+        </div>
         {detailOpen ? <div className={styles.detail()}>{detail}</div> : null}
         <div className={styles.controls()}>
           <IconButton className={styles.control()} size="sm" label="Close task" onClick={onClose}>
