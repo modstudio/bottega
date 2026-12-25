@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { HookTreeHold } from '../hook-tree/hook-tree.ts'
 import type { HeldTreeHoldKind } from '../landing-tree/landing-tree.ts'
 import type { KeepTreeHoldDecision } from '../worktree/keep-tree-hold.ts'
+import type { RunResidue } from './run-residue.ts'
 
 type ConversationHoldReport = {
   reason?: string
@@ -32,6 +33,7 @@ export type CloseOutReportResult = {
   suppressBlock?: boolean
   leaseHolder?: { runId: string; number: number; job: string }
   callerGroupHolderPids?: readonly number[]
+  residue?: RunResidue[]
 }
 
 export type CloseOutResult = Omit<CloseOutReportResult, 'outcome' | 'reportOutcome'> & {
@@ -84,7 +86,10 @@ export function heldConversationCloseOutResult(
 
 export function formatCloseOutReport(result: CloseOutReportResult): string {
   const reportOutcome = result.reportOutcome ?? result.outcome
-  return `${reportOutcome} run ${result.runId}${result.worktree ? ` ${result.worktree}` : ''}: ${result.detail}`
+  return [
+    `${reportOutcome} run ${result.runId}${result.worktree ? ` ${result.worktree}` : ''}: ${result.detail}`,
+    ...(result.residue ?? []).map((item) => `left outside its tree: ${item.path} (${item.reason})`),
+  ].join('\n')
 }
 
 export function heldTreeJson(result: CloseOutReportResult): HeldTreeJson | null {
@@ -107,6 +112,7 @@ export function closeOutJson(result: CloseOutReportResult): Record<string, unkno
   }
   const held = heldTreeJson(result)
   if (held) Object.assign(payload, held)
+  if (result.residue?.length) payload.residue = result.residue
   return payload
 }
 

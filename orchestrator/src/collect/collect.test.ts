@@ -655,6 +655,39 @@ describe('collection records', () => {
     expect(errors.join('\n')).toContain('base:      base-commit-123')
   })
 
+  test('result reports residue left outside the run tree', async () => {
+    const id = addRun({ agent: 'codex', job: 'understand' })
+    db()
+      .query('UPDATE run SET outside_worktree_writes=? WHERE record_id=?')
+      .run('[{"path":"/tmp/store.db","reason":"present after teardown"}]', id)
+    expect((await recordedResult(id)).errors.join('\n')).toContain(
+      'left outside its tree: /tmp/store.db (present after teardown)',
+    )
+  })
+
+  test('root result reports deduplicated residue recorded only on a turn', async () => {
+    const root = addRun({ agent: 'codex', job: 'understand' })
+    const turn = addRun({ agent: 'codex', job: 'understand', parent: root, turn: 2 })
+    db()
+      .query('UPDATE run SET outside_worktree_writes=? WHERE record_id=?')
+      .run('[{"path":"/tmp/root.db","reason":"present after teardown"}]', root)
+    db()
+      .query('UPDATE run SET outside_worktree_writes=? WHERE record_id=?')
+      .run(
+        '[{"path":"/tmp/turn.db","reason":"present after teardown"},{"path":"/tmp/turn.db","reason":"present after teardown"}]',
+        turn,
+      )
+    expect(
+      (await recordedResult(root)).errors.filter((line) => line.includes('left outside its tree:')),
+    ).toEqual([
+      'left outside its tree: /tmp/root.db (present after teardown)',
+      'left outside its tree: /tmp/turn.db (present after teardown)',
+    ])
+    expect((await recordedResult(turn)).errors.join('\n')).toContain(
+      'left outside its tree: /tmp/root.db (present after teardown)',
+    )
+  })
+
   test('a failed run wraps partial JSON so it cannot parse as a completed review', async () => {
     const id = addRun({ agent: 'codex', job: 'review-lens', status: 'failed' })
     const output = join(dir, `failed-partial-${id}.txt`)

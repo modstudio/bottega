@@ -96,6 +96,7 @@ import {
   retainedRefForRun,
 } from './retained-branch.ts'
 import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-claims.ts'
+import { prepareRunResidue, recordRunResidue } from './run-residue-adapter.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
@@ -873,6 +874,7 @@ function closeOutRunHoldingLease(
   options: CloseOutPreparedOptions,
 ): CloseOutAttemptResult {
   const root = conversationRootAndWorktree(runId)
+  const residueCandidates = prepareRunResidue(db(), root.rootRecordId)
   const keepTree = closeOutKeepTreeDecision(
     root.rootRecordId,
     root.worktree,
@@ -928,6 +930,9 @@ function closeOutRunHoldingLease(
           settledAt,
           ...closeOutSettlement(settledDetail, options.intent),
         })
+      }
+      if (['released', 'absent', 'forgotten'].includes(result.outcome)) {
+        result.residue = recordRunResidue(db(), residueCandidates)
       }
     })
   }

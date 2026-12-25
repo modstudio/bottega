@@ -58,6 +58,7 @@ import {
   sessionCloseOutVerdict,
   sessionOwnedRunIds,
 } from './session-close-out-decision.ts'
+import { formatSessionCloseOutReport } from './session-close-out-format.ts'
 import { sessionCloseOutObligationItems } from './session-close-out-obligation-adapter.ts'
 import { closeOutSessionOutbox } from './session-close-out-outbox.ts'
 import type {
@@ -75,6 +76,7 @@ import {
   closeOutSessionContext,
   type SessionContextLifecycleReport,
 } from './session-context-lifecycle.ts'
+import { type SessionRunResidueCount, sessionRunResidueCounts } from './session-run-residue.ts'
 
 type ShipCleanupKeptItem = Awaited<ReturnType<typeof shipCleanup>>['kept'][number]
 
@@ -124,6 +126,7 @@ export type SessionCloseOutReport = {
   warnings: SessionWarningLine[]
   errors: SessionErrorLine[]
   heldTrees: HeldTreeJson[]
+  residueBySandbox?: SessionRunResidueCount[]
   verdict: { clean: boolean; residue: number }
   recommendation: 'clear' | 'brief'
 }
@@ -934,6 +937,7 @@ async function releaseGatheredSessionResources(input: {
     warnings: [],
     errors: [...context.errors],
     heldTrees: [],
+    residueBySandbox: [],
     verdict: { clean: false, residue: 0 },
     recommendation: 'brief',
   }
@@ -944,6 +948,10 @@ async function releaseGatheredSessionResources(input: {
   report.warnings.push(...outbox.warnings)
   report.errors.push(...outbox.errors)
   const final = await finalSessionInventory(initial, database, session, dryRun)
+  report.residueBySandbox = sessionRunResidueCounts(
+    database,
+    final.runs.map((run) => run.recordId),
+  )
   await releaseSessionCursors({ session, dryRun, cursors: final.cursors, database, report })
   appendObservationFailures(report, final, final.observationErrors)
   appendClassifiedProcessItems(report, final)
@@ -984,6 +992,10 @@ async function releaseGatheredSessionResources(input: {
   return report
 }
 
+export function formatSessionCloseOut(report: SessionCloseOutReport): string {
+  return formatSessionCloseOutReport(report)
+}
+
 export async function closeOutSession(
   options: ReleaseSessionResourcesOptions = {},
 ): Promise<SessionCloseOutReport> {
@@ -1011,39 +1023,4 @@ export async function closeOutSession(
   const row = sessionCloseOutRecord(report)
   writeTransaction(() => insertSessionCloseOutRecord(row, database), database)
   return report
-}
-
-export function formatSessionCloseOut(report: SessionCloseOutReport): string {
-  const lines = [`session close-out ${report.session}${report.dryRun ? ' (dry run)' : ''}`]
-  for (const item of report.mechanical) lines.push(`mechanical: ${item}`)
-  lines.push(...report.reported)
-  for (const item of report.kept) lines.push(`kept: ${item}`)
-  for (const item of report.parked) lines.push(`parked: ${item}`)
-  for (const item of report.process)
-    lines.push(
-      `remains: ${item.item}: ${item.reason}; evidence: ${item.evidence}; remedy: ${item.remedy}`,
-    )
-  for (const warning of report.warnings)
-    lines.push(`warning: ${warning.item}: ${warning.detail}; cleanup: ${warning.cleanup}`)
-  for (const error of report.errors)
-    lines.push(`error: ${error.item}: ${error.detail}; retry: ${error.retry}`)
-  if (report.dryRun) {
-    lines.push(
-      `dry run: would release ${report.mechanical.length} planned action(s); the result is not verified until the real close-out runs (${PLATFORM_SLUG} session close-out)`,
-    )
-  } else {
-    lines.push(
-      report.verdict.clean
-        ? 'clean: no close-out residue remains'
-        : `not clean: ${report.verdict.residue} owned item(s) remain`,
-    )
-  }
-  // A dry run forecasts residue after planned work that has not happened, so it recommends nothing.
-  if (!report.dryRun)
-    lines.push(
-      report.recommendation === 'clear'
-        ? 'recommendation: clear the conversation'
-        : `recommendation: write a resume brief (${PLATFORM_SLUG} doc set --scope resume ...)`,
-    )
-  return lines.join('\n')
 }

@@ -28,7 +28,7 @@ import {
   visibleTranscriptText,
 } from './result-output.ts'
 import { type RunArtifactWaitRow, runArtifactsPublishing } from './run-artifact-wait-adapter.ts'
-import { presentWorkerCheckResult } from './worker-check-presentation.ts'
+import { presentAnnotatedRunResult } from './run-result-annotations.ts'
 export const COLLECTION_COMMANDS = new Set(['result', 'wait'])
 
 const THIN_OUTPUT_BYTES = 1024
@@ -766,21 +766,12 @@ export async function collectResult(
     presentation.exit(2)
   }
   const output = persistedRunOutput(row)
-  if (row.review_provenance) {
-    try {
-      const provenance = JSON.parse(row.review_provenance) as {
-        could_not_verify?: string[]
-        substitutes?: string[]
-      }
-      presentation.error(`PROVENANCE${row.provenance_status ? ` (${row.provenance_status})` : ''}`)
-      presentation.error(`  could not verify: ${provenance.could_not_verify?.join('; ') || 'none'}`)
-      presentation.error(`  substitutes: ${provenance.substitutes?.join('; ') || 'none'}`)
-    } catch {
-      /* a legacy malformed value remains visible in the raw output */
-    }
-  }
-  presentWorkerCheckResult(database, row, (value) => presentation.error(value))
-  presentCollectedOutput(row, output, outcome.ok, presentation)
+  presentAnnotatedRunResult(
+    database,
+    row,
+    (value) => presentation.error(value),
+    () => presentCollectedOutput(row, output, outcome.ok, presentation),
+  )
   presentObservedTests(row, presentation, declaredProbes)
   const chainNote = failoverSummary(chain.attempts)
   if (chainNote) presentation.error(`\n— ${chainNote}`)

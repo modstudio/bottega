@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -18,6 +19,7 @@ import {
 } from './close-out.ts'
 import { closeOutCommand } from './close-out-command.ts'
 import type { CloseOutOptions } from './close-out-options.ts'
+import { formatCloseOutReport } from './close-out-report.ts'
 import { extractionRunId } from './reader-scratch-close-out.ts'
 
 const closeOutRun = (id: string, options: Omit<CloseOutOptions, 'releaseChangeTree'>) =>
@@ -67,6 +69,39 @@ test('close-out forgets an attached tree without removing its directory', async 
     expect(existsSync(fixture.tree)).toBe(true)
   } finally {
     rmSync(fixture.repo, { recursive: true, force: true })
+  }
+})
+
+test('terminal close-out records and reports a present file outside the run roots', async () => {
+  const id = addRun({ agent: 'codex', job: 'understand', status: 'ok' })
+  const outsideDir = mkdtempSync(join(tmpdir(), 'orch-close-out-residue-'))
+  const outside = join(outsideDir, 'store.db')
+  const reply = join(outsideDir, 'reply.json')
+  writeFileSync(outside, 'fixture')
+  writeFileSync(
+    reply,
+    JSON.stringify({ deliverables: [], narrative: null, files_written: [outside] }),
+  )
+  db().query("UPDATE run SET output_path=?,sandbox='host' WHERE record_id=?").run(reply, id)
+
+  try {
+    const result = await closeOutRun(id, { intent: 'terminal' })
+
+    expect(
+      JSON.parse(
+        (
+          db().query('SELECT outside_worktree_writes value FROM run WHERE record_id=?').get(id) as {
+            value: string
+          }
+        ).value,
+      ),
+    ).toEqual([{ path: outside, reason: 'present after teardown' }])
+    expect(formatCloseOutReport(result)).toContain(
+      `left outside its tree: ${outside} (present after teardown)`,
+    )
+    expect(existsSync(outside)).toBe(true)
+  } finally {
+    rmSync(outsideDir, { recursive: true, force: true })
   }
 })
 

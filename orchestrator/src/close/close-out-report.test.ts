@@ -3,7 +3,24 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { HeldTreeJson } from './close-out-report.ts'
-import { closeOutJson, heldConversationCloseOutResult, heldTreeJson } from './close-out-report.ts'
+import {
+  closeOutJson,
+  formatCloseOutReport,
+  heldConversationCloseOutResult,
+  heldTreeJson,
+} from './close-out-report.ts'
+
+test('close-out report lists residue without implying it was removed', () => {
+  expect(
+    formatCloseOutReport({
+      runId: 'run-id',
+      worktree: null,
+      outcome: 'released',
+      detail: 'removed owned roots',
+      residue: [{ path: '/tmp/store.db', reason: 'present after teardown' }],
+    }),
+  ).toContain('left outside its tree: /tmp/store.db (present after teardown)')
+})
 
 const rows = JSON.parse(
   readFileSync(fileURLToPath(new URL('./held-tree-json.fixture.json', import.meta.url)), 'utf8'),
