@@ -1,16 +1,16 @@
 import { repoRootOf } from '../git/git-environment.ts'
-import type { WorktreeTool } from '../project/projects.ts'
+import type { ResolvedWorktreeTool } from '../project/project-worktree-resolution.ts'
 import { recipeNotes } from '../recipe/recipe.ts'
 import { trackedRecipeNotes } from '../recipe/tracked-recipe.ts'
 
-function generatedNotes(tool: WorktreeTool, callerCwd: string): string {
+function generatedNotes(tool: ResolvedWorktreeTool, callerCwd: string): string {
   if (tool.recipe) return recipeNotes(tool.recipe, "<this worktree's database>", '')
   if (tool.recipePath) return trackedRecipeNotes(tool, repoRootOf(callerCwd) ?? callerCwd)
   return ''
 }
 
 export function runInfrastructurePrompt(input: {
-  tool: WorktreeTool | null
+  tool: ResolvedWorktreeTool | null
   callerCwd: string
   readsRepo: boolean
   writesRepo: boolean

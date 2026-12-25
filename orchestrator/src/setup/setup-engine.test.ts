@@ -574,6 +574,17 @@ test('proposes a detected gate and Files-level recipe through fill-absent planni
   }
 })
 
+test('does not propose a recipe for an inferable repository', () => {
+  const plan = proposeSetup(
+    machine,
+    [repository({ packageManager: 'bun', recipeStack: 'bun', test: 'bun run test' })],
+    [],
+    [],
+  )
+  expect(plan.questions.some((question) => question.id.endsWith(':worktree-recipe'))).toBe(false)
+  expect(plannedAction(plan, recommendedAnswers(plan))).not.toHaveProperty('recipeFile')
+})
+
 test('does not propose an existing gate or ask for an existing recipe', () => {
   const current = registered({
     keyPrefixes: ['ALPHA'],

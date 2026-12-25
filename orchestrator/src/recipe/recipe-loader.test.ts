@@ -43,11 +43,19 @@ test('the pure synthesis decision requires the marker and an inferable missing s
     packageLock: false,
     composeFile: null,
   }
-  expect(inferredRecipeDocument(true, false, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toEqual({
-    worktree: { stack: 'bun' },
+  expect(inferredRecipeDocument(true, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toEqual({
+    kind: 'document',
+    document: { worktree: { stack: 'bun' } },
   })
-  expect(inferredRecipeDocument(false, false, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toBeNull()
-  expect(inferredRecipeDocument(true, true, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toBeNull()
+  expect(inferredRecipeDocument(false, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toEqual({
+    kind: 'none',
+  })
+  expect(
+    inferredRecipeDocument(true, { ...bunFacts, bunLock: false }, DEFAULT_PROJECT_CONFIG_PATH),
+  ).toEqual({
+    kind: 'refusal',
+    message: `could not infer a worktree recipe from this repository; declare a worktree recipe (${DEFAULT_PROJECT_CONFIG_PATH}) or commit the stack's lockfile`,
+  })
 })
 
 describe('inferred recipe loading at a git base', () => {
@@ -103,6 +111,16 @@ describe('inferred recipe loading at a git base', () => {
     ).toThrow(
       `declare a worktree recipe (${DEFAULT_PROJECT_CONFIG_PATH}) or commit the stack's lockfile`,
     )
+  })
+
+  test("a declared missing config preserves git's read error", () => {
+    const project = committedRepository({ 'README.md': 'fixture' })
+    expect(() =>
+      loadRecipeAtBase({
+        recipePath: 'missing-recipe.jsonc',
+        repoRoot: project,
+      }),
+    ).toThrow(/tracked recipe missing-recipe\.jsonc .* could not be read: .*missing-recipe\.jsonc/)
   })
 })
 
@@ -409,6 +427,17 @@ describe('tracked recipe loading', () => {
     expect(loaded).toEqual({
       ok: false,
       errors: [expect.stringContaining(join(project, 'missing.jsonc'))],
+    })
+  })
+
+  test('does not infer through a non-ENOENT read error', () => {
+    const project = projectDirectory()
+    mkdirSync(join(project, 'unreadable.jsonc'))
+    writeFileSync(join(project, 'bun.lock'), '')
+    const loaded = loadTrackedRecipe(project, 'unreadable.jsonc', true)
+    expect(loaded).toEqual({
+      ok: false,
+      errors: [expect.stringContaining('could not be read')],
     })
   })
 

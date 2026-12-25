@@ -26,21 +26,26 @@ export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
   | { ok: false; errors: string[] }
 
+export type InferredRecipeDocumentResult =
+  | { kind: 'none' }
+  | { kind: 'document'; document: ConfigDocumentInput }
+  | { kind: 'refusal'; message: string }
+
 /** Decide whether a missing tracked file is replaced by an inferred version-2 document. */
 export function inferredRecipeDocument(
   recipeInferred: boolean,
-  recipePresent: boolean,
   fileFacts: StackFileFacts,
   recipePath: string,
-): ConfigDocumentInput | null {
-  if (!recipeInferred || recipePresent) return null
+): InferredRecipeDocumentResult {
+  if (!recipeInferred) return { kind: 'none' }
   const stack = inferRecipeStack(fileFacts)
   if (!stack) {
-    throw new Error(
-      `could not infer a worktree recipe from this repository; declare a worktree recipe (${recipePath}) or commit the stack's lockfile`,
-    )
+    return {
+      kind: 'refusal',
+      message: `could not infer a worktree recipe from this repository; declare a worktree recipe (${recipePath}) or commit the stack's lockfile`,
+    }
   }
-  return { worktree: { stack } }
+  return { kind: 'document', document: { worktree: { stack } } }
 }
 
 export function recipePointerErrors(recipePath: string): string[] {
@@ -67,19 +72,27 @@ export function loadTrackedRecipe(
   try {
     source = readFileSync(path, 'utf8')
   } catch (error) {
-    try {
-      const inferred = inferredRecipeDocument(recipeInferred, false, fileFacts, recipePath)
-      if (!inferred) throw error
-      source = JSON.stringify(inferred)
-    } catch (inferenceError) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       return {
         ok: false,
         errors: [
-          recipeInferred
-            ? String((inferenceError as Error)?.message ?? inferenceError)
-            : `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
+          `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
         ],
       }
+    }
+    const inferred = inferredRecipeDocument(recipeInferred, fileFacts, recipePath)
+    switch (inferred.kind) {
+      case 'none':
+        return {
+          ok: false,
+          errors: [
+            `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
+          ],
+        }
+      case 'refusal':
+        return { ok: false, errors: [inferred.message] }
+      case 'document':
+        source = JSON.stringify(inferred.document)
     }
   }
   return parseTrackedRecipe(
@@ -194,17 +207,24 @@ export function loadRecipeAtBase(input: {
       (relativePath) =>
         gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
     )
-    const trackedSource = gitOk(['show', `${base}:${pointer}`], input.repoRoot)
-    let source = trackedSource
-    if (source === null) {
-      const inferred = inferredRecipeDocument(
-        Boolean(input.recipeInferred),
-        false,
-        fileFacts,
-        pointer,
-      )
-      if (!inferred) throw new Error(`tracked recipe ${pointer} at ${base} could not be read`)
-      source = JSON.stringify(inferred)
+    let source: string
+    try {
+      source = git(['show', `${base}:${pointer}`], input.repoRoot)
+    } catch (error) {
+      if (!input.recipeInferred) {
+        throw new Error(
+          `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
+        )
+      }
+      const inferred = inferredRecipeDocument(true, fileFacts, pointer)
+      switch (inferred.kind) {
+        case 'none':
+          throw error
+        case 'refusal':
+          throw new Error(inferred.message)
+        case 'document':
+          source = JSON.stringify(inferred.document)
+      }
     }
     const schemaFiles = (globs: readonly string[]): SchemaFile[] =>
       trackedSchemaFiles(
