@@ -27,8 +27,8 @@ export const recordMigrationModules = [
   ]),
   module('orchestrator/src/record/record-migrate-service.ts', [
     '../../../shared/machine-config.ts',
+    '../connection-password-redaction.ts',
     '../postgres/postgres-migrate.ts',
-    './record-doctor.ts',
     './record-space-built-ins.ts',
     './record-tunnel-error.ts',
   ]),

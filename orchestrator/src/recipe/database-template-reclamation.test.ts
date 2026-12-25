@@ -16,7 +16,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function output(stdout = '', exitCode = 0, stderr = '') {
+function output(stdout = '', exitCode: number | null = 0, stderr = '') {
   return { exitCode, stdout: new TextEncoder().encode(stdout), stderr }
 }
 
@@ -153,13 +153,60 @@ describe('database template reclamation', () => {
     expect(existsSync(paths.dump)).toBeTrue()
     expect(dropAttempts).toBe(1)
     const failure = reports.find((report) => report.kind === 'template-unknown')
-    expect(failure?.reason).toContain('client [redacted] error ')
+    expect(failure?.reason).toContain('client *** error ')
     expect(failure?.reason).not.toContain('secret')
     expect(failure?.reason).not.toContain('\n')
     expect(failure?.reason.length).toBeLessThan(600)
     expect(failure?.remedy).toBe(
       `resolve the reported error and rerun \`${PLATFORM_SLUG} machine sweep\``,
     )
+  })
+
+  test('reports when the database client cannot start', () => {
+    const { project, stateRoot } = fixture('client-not-started')
+    writeManifest({
+      project,
+      stateRoot,
+      hash: 'c'.repeat(64),
+      builtAt: '2026-12-16T00:00:00.000Z',
+    })
+    writeManifest({
+      project,
+      stateRoot,
+      hash: 'e'.repeat(64),
+      builtAt: '2026-12-17T00:00:00.000Z',
+    })
+    const reports = registeredTemplateReclamationReports([project], {
+      stateRoot,
+      liveHashes: () => ({}),
+      runClient: ({ command }) =>
+        command.argv.some((part) => part.includes('DROP DATABASE'))
+          ? output('', null, '')
+          : output(),
+    })
+
+    expect(reports).toContainEqual({
+      project: project.name,
+      kind: 'template-unknown',
+      reason: expect.stringContaining('psql could not start'),
+      remedy: `check that psql runs and that .env is right, then rerun \`${PLATFORM_SLUG} machine sweep\``,
+    })
+  })
+
+  test("reports the database client's inventory error", () => {
+    const { project, stateRoot } = fixture('inventory-failed')
+    const reports = registeredTemplateReclamationReports([project], {
+      stateRoot,
+      liveHashes: () => ({}),
+      runClient: () => output('', 1, 'inventory secret failed'),
+    })
+
+    expect(reports).toContainEqual({
+      project: project.name,
+      kind: 'template-unknown',
+      reason: `template database inventory failed for ${project.name}/app: inventory *** failed`,
+      remedy: `resolve the reported error and rerun \`${PLATFORM_SLUG} machine sweep\``,
+    })
   })
 
   test(`reclaims through the default ${DEFAULT_PROJECT_CONFIG_PATH} path without a declared recipePath`, () => {

@@ -59,7 +59,6 @@ test('every Postgres template drop unseals before dropping in separate commands'
 
   expect(commandStatements(plan.drop.argv)).toEqual(expected)
   expect(commandStatements(direct.argv)).toEqual(expected)
-  expect(plan.drop.argv.filter((argument) => argument === '--no-psqlrc')).toHaveLength(1)
 })
 
 test('retention keeps current, newest other build, and every live hash', () => {

@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { redactConnectionPasswords } from '../connection-password-redaction.ts'
 import { db } from '../database/db.ts'
 import {
   DATABASE_TEMPLATE_HASH_STEM_LENGTH,
@@ -44,32 +45,35 @@ const SWEEP_COMMAND = `${PLATFORM_SLUG} machine sweep`
 const DATABASE_CLIENT_ERROR_LIMIT = 500
 
 function databaseClientError(stderr: string, connectionValue: string): string {
-  let detail = stderr.replace(/\s+/g, ' ').trim()
-  try {
-    const encoded = new URL(connectionValue).password
-    const passwords = new Set([encoded])
-    try {
-      passwords.add(decodeURIComponent(encoded))
-    } catch {}
-    for (const password of passwords) {
-      if (password) detail = detail.replaceAll(password, '[redacted]')
-    }
-  } catch {}
-  if (!detail) return 'the database client gave no error'
+  const detail = redactConnectionPasswords(stderr, [connectionValue]).replace(/\s+/g, ' ').trim()
   return detail.length > DATABASE_CLIENT_ERROR_LIMIT
     ? `${detail.slice(0, DATABASE_CLIENT_ERROR_LIMIT - 1)}…`
     : detail
 }
 
-function failedTemplateDropReport(
-  name: string,
-  stderr: string,
-  connectionValue: string,
-): TemplateReclamationReport {
+function failedDatabaseClientReport(input: {
+  subject: string
+  command: { argv: string[] }
+  exitCode: number | null
+  stderr: string
+  connectionValue: string
+  connectionFile: string
+}): TemplateReclamationReport {
+  const detail = databaseClientError(input.stderr, input.connectionValue)
+  const client = input.command.argv[0] ?? 'database client'
+  const printedError = Boolean(detail)
+  const failure =
+    input.exitCode === null && !printedError
+      ? `${client} could not start`
+      : printedError
+        ? detail
+        : 'the database client gave no error'
   return {
     kind: 'template-unknown',
-    reason: `template ${name} could not be dropped: ${databaseClientError(stderr, connectionValue)}`,
-    remedy: `resolve the reported error and rerun \`${SWEEP_COMMAND}\``,
+    reason: `${input.subject}: ${failure}`,
+    remedy: printedError
+      ? `resolve the reported error and rerun \`${SWEEP_COMMAND}\``
+      : `check that ${client} runs and that ${input.connectionFile} is right, then rerun \`${SWEEP_COMMAND}\``,
   }
 }
 
@@ -149,7 +153,6 @@ function reclaimManifest(input: {
   connectionValue: string
   runClient: typeof runDatabaseClient
   stateRoot: string
-  attemptedNames: Set<string>
 }): TemplateReclamationReport {
   const { project, key, manifest, allocation } = input
   const started = performance.now()
@@ -162,7 +165,6 @@ function reclaimManifest(input: {
     hash: manifest.hash,
     dumpPath: paths.dump,
   })
-  input.attemptedNames.add(plan.name)
   const dropped = input.runClient({
     command: plan.drop,
     engine,
@@ -171,7 +173,14 @@ function reclaimManifest(input: {
     cwd: project.path,
   })
   if (dropped.exitCode !== 0)
-    return failedTemplateDropReport(plan.name, dropped.stderr, input.connectionValue)
+    return failedDatabaseClientReport({
+      subject: `template ${plan.name} could not be dropped`,
+      command: plan.drop,
+      exitCode: dropped.exitCode,
+      stderr: dropped.stderr,
+      connectionValue: input.connectionValue,
+      connectionFile: allocation.provision.connection.file ?? '.env',
+    })
   rmSync(paths.manifest, { force: true })
   rmSync(paths.dump, { force: true })
   return {
@@ -187,15 +196,19 @@ function reclaimUnrecordedDatabases(input: {
   connectionValue: string
   keep: ReadonlySet<string>
   runClient: typeof runDatabaseClient
-  attemptedNames: Set<string>
 }): TemplateReclamationReport[] {
   const { project, key, allocation } = input
   const engine = allocation.engine as 'postgres' | 'mariadb'
   const retained = new Set(
     [...input.keep].map((hash) => databaseTemplateName(project.name, key, hash)),
   )
+  const inventoryCommand = databaseTemplateInventoryCommand({
+    engine,
+    project: project.name,
+    databaseKey: key,
+  })
   const inventory = input.runClient({
-    command: databaseTemplateInventoryCommand({ engine, project: project.name, databaseKey: key }),
+    command: inventoryCommand,
     engine,
     connectionValue: input.connectionValue,
     exec: allocation.provision.exec,
@@ -203,24 +216,22 @@ function reclaimUnrecordedDatabases(input: {
   })
   if (inventory.exitCode !== 0)
     return [
-      {
-        kind: 'template-unknown',
-        reason: `template database inventory failed for ${project.name}/${key}`,
-        remedy: `check ${allocation.provision.connection.file ?? '.env'} and rerun \`${SWEEP_COMMAND}\``,
-      },
+      failedDatabaseClientReport({
+        subject: `template database inventory failed for ${project.name}/${key}`,
+        command: inventoryCommand,
+        exitCode: inventory.exitCode,
+        stderr: inventory.stderr,
+        connectionValue: input.connectionValue,
+        connectionFile: allocation.provision.connection.file ?? '.env',
+      }),
     ]
   const reports: TemplateReclamationReport[] = []
   for (const name of new TextDecoder().decode(inventory.stdout).split(/\r?\n/).filter(Boolean)) {
-    if (
-      retained.has(name) ||
-      input.attemptedNames.has(name) ||
-      !databaseTemplateHashToken(name, project.name, key)
-    )
-      continue
-    input.attemptedNames.add(name)
+    if (retained.has(name) || !databaseTemplateHashToken(name, project.name, key)) continue
+    const command = databaseTemplateDropCommand(engine, name)
     const started = performance.now()
     const dropped = input.runClient({
-      command: databaseTemplateDropCommand(engine, name),
+      command,
       engine,
       connectionValue: input.connectionValue,
       exec: allocation.provision.exec,
@@ -232,7 +243,14 @@ function reclaimUnrecordedDatabases(input: {
             kind: 'template-reclaimed',
             reason: `removed ${name} in ${(performance.now() - started).toFixed(1)}ms`,
           }
-        : failedTemplateDropReport(name, dropped.stderr, input.connectionValue),
+        : failedDatabaseClientReport({
+            subject: `template ${name} could not be dropped`,
+            command,
+            exitCode: dropped.exitCode,
+            stderr: dropped.stderr,
+            connectionValue: input.connectionValue,
+            connectionFile: allocation.provision.connection.file ?? '.env',
+          }),
     )
   }
   return reports
@@ -262,9 +280,8 @@ function reclaimPreparedDatabase(input: {
   key: string
   declaration: PreparedDatabase
   dependencies: TemplateReclamationDependencies
-  attemptedNames: Set<string>
 }): TemplateReclamationReport[] {
-  const { project, recipe, live, key, declaration, dependencies, attemptedNames } = input
+  const { project, recipe, live, key, declaration, dependencies } = input
   const allocation = recipe.allocate?.databases?.[key]
   if (!allocation?.provision || !['postgres', 'mariadb'].includes(allocation.engine)) return []
   const state = templateStatePaths(
@@ -284,6 +301,7 @@ function reclaimPreparedDatabase(input: {
     manifests: listed.manifests.filter((row) => row.databaseKey === key),
     live: live[key] ?? new Set(),
   })
+  const undroppedHashes = new Set<string>()
   const connection = readConnectionValue(project.path, {
     ...allocation.provision.connection,
     file: allocation.provision.connection.file ?? '.env',
@@ -298,9 +316,7 @@ function reclaimPreparedDatabase(input: {
       },
     ]
   for (const manifest of listed.manifests) {
-    const name = databaseTemplateName(project.name, key, manifest.hash)
-    if (manifest.databaseKey !== key || keep.has(manifest.hash) || attemptedNames.has(name))
-      continue
+    if (manifest.databaseKey !== key || keep.has(manifest.hash)) continue
     const report = reclaimManifest({
       project,
       key,
@@ -309,11 +325,11 @@ function reclaimPreparedDatabase(input: {
       connectionValue: connection.value,
       runClient: dependencies.runClient ?? runDatabaseClient,
       stateRoot: dependencies.stateRoot ?? resolveStateRoot(process.env),
-      attemptedNames,
     })
     reports.push(report)
-    if (report.kind === 'template-unknown') keep.add(manifest.hash)
+    if (report.kind === 'template-unknown') undroppedHashes.add(manifest.hash)
   }
+  const retainedOrUndropped = new Set([...keep, ...undroppedHashes])
   const preparedAllocation = { ...allocation, provision: allocation.provision }
   reports.push(
     ...reclaimUnrecordedDatabases({
@@ -321,12 +337,11 @@ function reclaimPreparedDatabase(input: {
       key,
       allocation: preparedAllocation,
       connectionValue: connection.value,
-      keep,
+      keep: retainedOrUndropped,
       runClient: dependencies.runClient ?? runDatabaseClient,
-      attemptedNames,
     }),
   )
-  reports.push(...reclaimDumpFiles(state.directory, keep))
+  reports.push(...reclaimDumpFiles(state.directory, retainedOrUndropped))
   return reports
 }
 
@@ -353,7 +368,6 @@ function reclaimProjectDatabaseTemplates(
           }))
     const reports: TemplateReclamationReport[] = []
     const live = (dependencies.liveHashes ?? liveTemplateHashes)(project.recordId)
-    const attemptedNames = new Set<string>()
     for (const [key, declaration] of Object.entries(loaded.recipe.prepareDatabases ?? {})) {
       reports.push(
         ...reclaimPreparedDatabase({
@@ -363,7 +377,6 @@ function reclaimProjectDatabaseTemplates(
           key,
           declaration,
           dependencies,
-          attemptedNames,
         }),
       )
     }

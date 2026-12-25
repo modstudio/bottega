@@ -44,6 +44,7 @@ import {
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { Agent } from '../agent/agents.ts'
 import { runtimeConfigValueText } from '../config-store/runtime.ts'
+import { redactConnectionPasswords } from '../connection-password-redaction.ts'
 import { db } from '../database/db.ts'
 import { appliedRecordMigrationCount, recordMigrationCount } from '../postgres/postgres-migrate.ts'
 import { questionProjects, questionRulingsPaged } from '../question-store/question-store-read.ts'
@@ -420,21 +421,8 @@ export function unattributedShare(missing: number, total: number): string {
   return `${missing}/${total} (${percent.toFixed(1)}%) unattributed`
 }
 
-export function redactRecordPasswords(value: string, urls: readonly string[]): string {
-  let redacted = value.replace(/(postgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s/]+@/gi, '$1***@')
-  for (const valueUrl of urls) {
-    try {
-      const password = new URL(valueUrl).password
-      if (password) redacted = redacted.split(password).join('***')
-    } catch {
-      // An invalid URL is reported by the connection check; it has no safely parseable password.
-    }
-  }
-  return redacted
-}
-
 function failureDetail(error: unknown, urls: readonly string[]): string {
-  return redactRecordPasswords(error instanceof Error ? error.message : String(error), urls)
+  return redactConnectionPasswords(error instanceof Error ? error.message : String(error), urls)
 }
 
 function questionCountCheck(name: string, local: number, hosted: number): RecordDoctorCheck {

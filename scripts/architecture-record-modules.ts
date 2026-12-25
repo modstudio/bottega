@@ -639,6 +639,7 @@ export const recordModules = [
     '../agent/agent-registry.ts',
     '../agent/agents.ts',
     '../config-store/runtime.ts',
+    '../connection-password-redaction.ts',
     '../database/db.ts',
     '../question-store/question-store-record.ts',
     '../record/record-api-client-question.ts',
