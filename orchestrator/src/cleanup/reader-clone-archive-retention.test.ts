@@ -220,3 +220,42 @@ test('deleting an expired archive that git registers also clears its worktree re
     rmSync(fixture, { recursive: true, force: true })
   }
 })
+
+test('an archive git has locked is kept until the named command unlocks it', () => {
+  const fixture = join(dir, 'retention-locked')
+  const runsDirectory = join(fixture, 'orchestrator', 'runs')
+  const repository = join(fixture, 'repository')
+  const projectArchives = join(readerCloneArchiveDirectory(runsDirectory), 'example')
+  const archive = join(projectArchives, 'locked')
+  const identity = ['-c', 'user.name=Orch Test', '-c', 'user.email=orch@example.invalid']
+  const errors: string[] = []
+  const prune = () =>
+    pruneReaderCloneArchives({
+      dryRun: false,
+      runsDirectory,
+      nowMs: 30 * day,
+      presentation: {
+        log: () => {},
+        error: (...values) => errors.push(values.map(String).join(' ')),
+      },
+    })
+  mkdirSync(repository, { recursive: true })
+  mkdirSync(projectArchives, { recursive: true })
+  writeFileSync(join(projectArchives, STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
+  try {
+    git(['init', '--initial-branch=main'], repository)
+    git([...identity, 'commit', '--allow-empty', '-m', 'base'], repository)
+    git(['worktree', 'add', '-b', 'locked-branch', archive], repository)
+    git(['worktree', 'lock', archive], repository)
+    utimesSync(archive, new Date(0), new Date(0))
+    expect(prune()).toMatchObject({ deleted: 0, failed: 1 })
+    expect(existsSync(archive)).toBe(true)
+    const command = errors.join('\n').match(/git -C (\S+) worktree unlock (\S+)/)
+    expect(command).not.toBeNull()
+    git(['worktree', 'unlock', command![2]!], command![1]!)
+    expect(prune()).toMatchObject({ deleted: 1, failed: 0 })
+    expect(existsSync(archive)).toBe(false)
+  } finally {
+    rmSync(fixture, { recursive: true, force: true })
+  }
+})

@@ -1,12 +1,14 @@
 // concern: archived reader clone retention
 import { type Dirent, existsSync, lstatSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   parseReaderCloneArchiveStamp,
   type ReaderCloneArchive,
   readerCloneArchivePruneDecision,
 } from '../close/reader-scratch-release.ts'
 import { gitResult } from '../git/git-environment.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { RUNS_DIR } from '../run/run-artifacts.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 
@@ -71,8 +73,12 @@ function deleteArchive(path: string): void {
   }
   const removed = gitResult(['worktree', 'remove', '--force', path], repository)
   if (!removed.ok)
-    throw new Error(
-      `git worktree remove refused: ${removed.stderr.trim() || 'git failed'}; cleared by: git -C ${repository} worktree unlock ${path}, then the next sweep`,
+    throw new RefusalError(
+      refusal(
+        'cleanup.archive-registered',
+        `git worktree remove refused ${path}: ${removed.stderr.trim() || 'git failed'}`,
+        { kind: 'command', argv: ['git', '-C', repository, 'worktree', 'unlock', path] },
+      ),
     )
 }
 

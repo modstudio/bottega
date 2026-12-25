@@ -245,6 +245,9 @@
     },
     "orchestrator/src/pull-request/task-cursor-admission.ts#decidePullRequestTaskCursorAdmission": {
       "test": "orchestrator/src/pull-request/task-cursor-admission.test.ts: admits pull-request verbs only at a step that declares their action"
+    },
+    "orchestrator/src/cleanup/reader-clone-archive-retention.ts#deleteArchive": {
+      "test": "orchestrator/src/cleanup/reader-clone-archive-retention.test.ts: an archive git has locked is kept until the named command unlocks it"
     }
   }
 }
