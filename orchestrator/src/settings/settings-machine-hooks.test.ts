@@ -243,6 +243,8 @@ test('the task shape guard covers the task write tools on any MCP server', () =>
     'mcp__alephbeis__create-task-tool',
     'mcp__starship-dev__update-task-tool',
     'mcp__another-server__task_create',
+    'mcp__alephbeis__create-task-document-tool',
+    'mcp__starship__update-task-document-tool',
   ])
     expect(matcher.test(tool)).toBe(true)
   for (const tool of ['mcp__adanim__task_list', 'mcp__starship__create-task-comment-tool', 'Write'])

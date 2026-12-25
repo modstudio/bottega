@@ -8,7 +8,11 @@ import {
 } from './task-shape.ts'
 
 export const TASK_DOCUMENT_MAX = 20_000
-const TYPES: readonly string[] = ['Requirements', 'Plan', 'Research']
+/** The types a person or agent writes, as Bottega roles. */
+export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research'] as const
+const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(
+  (type) => `${type[0]!.toUpperCase()}${type.slice(1)}`,
+)
 /** Sections a task description owns. */
 const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope']
 /** Sections stored context, rulings and comments own. */
