@@ -534,7 +534,11 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-document-role.ts',
-    allowed: ['../../shared/brand.ts', './task-document-label.ts'],
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './task-document-label.ts',
+    ],
   },
   {
     file: 'hub/src/hosted-change-sender.ts',
