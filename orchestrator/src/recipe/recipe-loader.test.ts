@@ -43,9 +43,11 @@ test('the pure synthesis decision requires the marker and an inferable missing s
     packageLock: false,
     composeFile: null,
   }
-  expect(inferredRecipeDocument(true, false, bunFacts)).toEqual({ worktree: { stack: 'bun' } })
-  expect(inferredRecipeDocument(false, false, bunFacts)).toBeNull()
-  expect(inferredRecipeDocument(true, true, bunFacts)).toBeNull()
+  expect(inferredRecipeDocument(true, false, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toEqual({
+    worktree: { stack: 'bun' },
+  })
+  expect(inferredRecipeDocument(false, false, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toBeNull()
+  expect(inferredRecipeDocument(true, true, bunFacts, DEFAULT_PROJECT_CONFIG_PATH)).toBeNull()
 })
 
 describe('inferred recipe loading at a git base', () => {

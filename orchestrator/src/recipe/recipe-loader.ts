@@ -2,7 +2,6 @@
 /** Knows how to resolve, read, parse, and validate one tracked recipe, and the base a project's lifecycle declares. Must not execute it or know register persistence. */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
@@ -32,12 +31,13 @@ export function inferredRecipeDocument(
   recipeInferred: boolean,
   recipePresent: boolean,
   fileFacts: StackFileFacts,
+  recipePath: string,
 ): ConfigDocumentInput | null {
   if (!recipeInferred || recipePresent) return null
   const stack = inferRecipeStack(fileFacts)
   if (!stack) {
     throw new Error(
-      `could not infer a worktree recipe from this repository; declare a worktree recipe (${PLATFORM_SLUG}.jsonc) or commit the stack's lockfile`,
+      `could not infer a worktree recipe from this repository; declare a worktree recipe (${recipePath}) or commit the stack's lockfile`,
     )
   }
   return { worktree: { stack } }
@@ -68,7 +68,7 @@ export function loadTrackedRecipe(
     source = readFileSync(path, 'utf8')
   } catch (error) {
     try {
-      const inferred = inferredRecipeDocument(recipeInferred, false, fileFacts)
+      const inferred = inferredRecipeDocument(recipeInferred, false, fileFacts, recipePath)
       if (!inferred) throw error
       source = JSON.stringify(inferred)
     } catch (inferenceError) {
@@ -197,7 +197,12 @@ export function loadRecipeAtBase(input: {
     const trackedSource = gitOk(['show', `${base}:${pointer}`], input.repoRoot)
     let source = trackedSource
     if (source === null) {
-      const inferred = inferredRecipeDocument(Boolean(input.recipeInferred), false, fileFacts)
+      const inferred = inferredRecipeDocument(
+        Boolean(input.recipeInferred),
+        false,
+        fileFacts,
+        pointer,
+      )
       if (!inferred) throw new Error(`tracked recipe ${pointer} at ${base} could not be read`)
       source = JSON.stringify(inferred)
     }

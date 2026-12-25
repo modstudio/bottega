@@ -37,7 +37,7 @@ function trackedRecipeSeeds(
   tool: ResolvedWorktreeTool | null,
   baseRef?: string,
 ): { choices: string[]; default?: string } | undefined {
-  if (!project) return undefined
+  if (!project || !tool) return undefined
   const lifecycle = resolveWorktreeLifecycle(tool)
   if (lifecycle.form !== 'tracked-recipe') return undefined
   return loadRecipeAtBase({
