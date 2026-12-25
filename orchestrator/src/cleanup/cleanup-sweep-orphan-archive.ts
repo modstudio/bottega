@@ -4,8 +4,6 @@
 import type { Database } from 'bun:sqlite'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { projectLifecycleChangeRecorded } from '../lifecycle/project-lifecycle-change-reader.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
-import type { ReconcilePassResult } from '../lifecycle/reconciler.ts'
 import type { Project } from '../project/projects.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
 import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
@@ -19,9 +17,20 @@ import { treeArchiveHold } from './tree-archive-hold.ts'
 import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 export type ProjectChangeLookup = (project: Project, changeId: string) => Promise<boolean>
-export type ReleaseRecordedChangeTree = (input: {
-  path: string
-}) => Promise<{ matched: false } | { matched: true; result: ReconcilePassResult }>
+export type ReleaseRecordedChangeTree = (input: { path: string }) => Promise<
+  | { matched: false }
+  | {
+      matched: true
+      result: {
+        reports: {
+          changeId: string
+          kind: string
+          reason?: string
+          remedy?: string
+        }[]
+      }
+    }
+>
 
 type ArchiveInput = {
   database: Database
@@ -96,9 +105,9 @@ async function releaseRecordedTree(
 
   let released: Awaited<ReturnType<ReleaseRecordedChangeTree>>
   try {
-    released = await (input.releaseRecordedChangeTree ?? releaseChangeTreeByPath)({
-      path: input.path,
-    })
+    if (!input.releaseRecordedChangeTree)
+      return releaseFailure(input, `change ${ruling.changeId} release service is unavailable`)
+    released = await input.releaseRecordedChangeTree({ path: input.path })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     return releaseFailure(input, `change ${ruling.changeId} release threw: ${detail}`)

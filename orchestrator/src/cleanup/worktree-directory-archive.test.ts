@@ -17,8 +17,8 @@ import { db } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
-import { prepareFilesystemOrphanCandidate } from './cleanup-sweep-orphan-flow.ts'
 import type { ReleaseRecordedChangeTree } from './cleanup-sweep-orphan-archive.ts'
+import { prepareFilesystemOrphanCandidate } from './cleanup-sweep-orphan-flow.ts'
 import {
   pruneReaderCloneArchives,
   READER_CLONE_ARCHIVE_RETENTION_DAYS,
@@ -119,11 +119,7 @@ function releaseResult(
   return {
     matched: true,
     result: {
-      durationMs: 0,
-      cwdScanMs: 0,
-      outcomes: { [kind]: 1 },
-      reports: [{ changeId, changeKey: 'DEV-fixture', kind, reason, remedy }],
-      maintenance: [],
+      reports: [{ changeId, kind, reason, remedy }],
     },
   }
 }

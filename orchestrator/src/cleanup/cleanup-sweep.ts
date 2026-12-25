@@ -840,9 +840,7 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
   cleanupFailed ||= unattended.failed
   const leaked = new Map<string, { resource: DockerResource; project: string; runId: string }>()
   const kept: { line: string; reason: string }[] = []
-  const keep = (line: string, reason: string) => {
-    kept.push({ line, reason })
-  }
+  const keep = (line: string, reason: string) => kept.push({ line, reason })
   const { byProject: heldByProject, add: addHeld } = heldProjectTrees()
   const recordedState: RecordedSweepState = {
     cleanupFailed,
@@ -905,6 +903,7 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
         keep,
         keepHeld,
         addHeld: () => addHeld(p.name, path),
+        releaseRecordedChangeTree: releaseChangeTree,
       })
       cleanupFailed ||= candidate.failed
       if (candidate.action === 'continue') {
