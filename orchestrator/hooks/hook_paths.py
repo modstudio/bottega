@@ -1,12 +1,42 @@
-"""Shared hook paths and the heartbeat arm command."""
+"""Shared hook paths, the heartbeat arm command and the armed-watcher observation."""
 from __future__ import annotations
 
 import os
 import shlex
+import subprocess
+
+PROCESS_LIST_PS_TIMEOUT_SECONDS = 2
 
 
 def heartbeat_path() -> str:
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "orch-heartbeat.sh"))
+
+
+# The TypeScript mirror is orchestrator/src/session/heartbeat-process-observer.ts.
+def heartbeat_armed(session_id: str) -> bool | None:
+    process_list = os.environ.get("BOTTEGA_HEARTBEAT_PROCESS_LIST")
+    if process_list is None:
+        try:
+            observed = subprocess.run(
+                ["ps", "-ww", "-axo", "pid=,args="],
+                capture_output=True,
+                text=True,
+                timeout=PROCESS_LIST_PS_TIMEOUT_SECONDS,
+                check=True,
+            )
+            process_list = observed.stdout
+        except Exception:
+            return None
+    for line in process_list.splitlines():
+        try:
+            _, command = line.strip().split(None, 1)
+            words = shlex.split(command)
+        except (ValueError, IndexError):
+            continue
+        for index, word in enumerate(words[:-1]):
+            if os.path.basename(word) == "orch-heartbeat.sh" and words[index + 1] == session_id:
+                return True
+    return False
 
 
 def checkout_hooks() -> bool:

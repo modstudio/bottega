@@ -11,46 +11,17 @@ from __future__ import annotations  # bool | None must parse on macOS system pyt
 import json
 import os
 import shlex
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
-from hook_paths import arm_context, configured_bottega_bin
-
-PROCESS_LIST_PS_TIMEOUT_SECONDS = 2
+from hook_paths import arm_context, configured_bottega_bin, heartbeat_armed
 
 DETACHED_DISPATCHES = {
     ("bottega", "run", "start"): ("run start", 3),
     ("bottega", "board", "ask"): ("board ask", 3),
 }
-
-
-def heartbeat_armed(session_id: str) -> bool | None:
-    process_list = os.environ.get("BOTTEGA_HEARTBEAT_PROCESS_LIST")
-    if process_list is None:
-        try:
-            observed = subprocess.run(
-                ["ps", "-ww", "-axo", "pid=,args="],
-                capture_output=True,
-                text=True,
-                timeout=PROCESS_LIST_PS_TIMEOUT_SECONDS,
-                check=True,
-            )
-            process_list = observed.stdout
-        except Exception:
-            return None
-    for line in process_list.splitlines():
-        try:
-            _, command = line.strip().split(None, 1)
-            words = shlex.split(command)
-        except (ValueError, IndexError):
-            continue
-        for index, word in enumerate(words[:-1]):
-            if os.path.basename(word) == "orch-heartbeat.sh" and words[index + 1] == session_id:
-                return True
-    return False
 
 
 def detached_dispatch(command: object):

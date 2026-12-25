@@ -276,6 +276,8 @@ print("[%s] STORE WRITE LOCK - %s; pid %s; command %s; run %s" %
   rm -f "$lock_out" "$lock_timed_out"
 }
 
+# Bounded on purpose: an unbounded poll against a service whose failure mode is
+# "never satisfied" is the loop this codebase's rules forbid.
 for ((i = 1; i <= MAX; i++)); do
   if [ ! -d "$ROOT" ]; then
     echo "DEGRADED: launch directory removed; re-arm from the main checkout"
@@ -860,10 +862,7 @@ print(token)
   sleep "$INTERVAL"
 done
 
-# Bounded on purpose: an unbounded poll against a service whose failure mode is
-# "never satisfied" is the loop this codebase's rules forbid. CLEAR with a failure
-# still inside its late-failover window is not the end of the session's work: the
-# successor the FAILED line must name can only start after the failure was durable.
+# Decides whether the end of the watch is announced.
 if [ "$last_tick_clear" -eq 1 ] && [ -z "$watched_failover_roots" ]; then
   exit 0
 fi
