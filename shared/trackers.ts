@@ -302,6 +302,8 @@ export type TrackerSource = {
   ) => Promise<TrackerStatusWriteResult>
   /** One closed task by key, for work the window touched but the sync skipped. */
   lookup?: (m: ToolCaller, key: string) => Promise<TrackerTask | null>
+  /** Set when a null lookup rests on the tracker's structured not-found, so it may retire a record. */
+  lookupProvesAbsence?: true
   /**
    * The comment ids one task's read reports, or null when that read answers
    * without them. The member exists only for a protocol whose single-task read
@@ -926,6 +928,7 @@ function cursorMcpSource(
     async lookup(m, key) {
       return lookupCursorTask(m, key, project, states, getAction)
     },
+    lookupProvesAbsence: true,
     readText: (m, key) => readCursorTaskText(m, key, getAction, listCommentsAction),
   }
 }

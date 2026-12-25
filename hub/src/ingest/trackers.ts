@@ -3,7 +3,6 @@ import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../../shared/ho
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import type { ToolCaller } from '../../../shared/tracker-list-scope.ts'
-import { TrackerLookupUnverifiable } from '../../../shared/tracker-task-text.ts'
 import {
   type AssigneeRef,
   resolveAssigneeIds,
@@ -606,15 +605,17 @@ export async function fetchTrackerTasks(
   const vanished = candidates
     .filter((row) => !seen.has(row.key))
     .filter((row) => trackerKeyInScope(row.key, prefixes))
-  for (const { key } of vanished.slice(0, 200)) {
+  const deletedKeys = [...fetched.deletedKeys]
+  for (const { key } of source.lookup ? vanished.slice(0, 200) : []) {
     try {
-      const task = source.lookup ? await lookupTrackerTask(source, client, key) : null
+      const task = await source.lookup!(client, key)
       if (task) tasks.push(task)
+      else if (source.lookupProvesAbsence) deletedKeys.push(key)
     } catch {
       /* unfindable: leave it as it was rather than guess */
     }
   }
-  return { ...fetched, tasks }
+  return { ...fetched, tasks, deletedKeys }
 }
 
 function localOpenTrackerTasks(project: string): { key: string }[] {
@@ -625,19 +626,6 @@ function localOpenTrackerTasks(project: string): { key: string }[] {
          AND status_category IN ('open','active','review')`,
     )
     .all(project)
-}
-
-async function lookupTrackerTask(
-  source: TrackerSource,
-  client: ToolCaller,
-  key: string,
-): Promise<TrackerTask | null> {
-  try {
-    return await source.lookup!(client, key)
-  } catch (cause) {
-    if (cause instanceof TrackerLookupUnverifiable) return null
-    throw cause
-  }
 }
 
 type TrackerCacheObservation = {
@@ -734,7 +722,7 @@ async function backfillTrackerTasks(
   for (const { task_key } of missing.filter((row) => row.project === source.project)) {
     if (!trackerKeyInScope(task_key, prefixes)) continue
     try {
-      const task = await lookupTrackerTask(source, client, task_key)
+      const task = await source.lookup!(client, task_key)
       if (!task) continue
       const { changed, ambiguousParentKeys: taskAmbiguities } = writeTransaction((conn) => {
         const result = upsertTrackerTaskOn(conn, task, at)
@@ -779,7 +767,7 @@ async function hostedBackfillReads(
   for (const { task_key } of missing.filter((row) => row.project === source.project)) {
     if (!trackerKeyInScope(task_key, prefixes)) continue
     try {
-      const task = await lookupTrackerTask(source, client, task_key)
+      const task = await source.lookup!(client, task_key)
       if (task) tasks.push(task)
     } catch {
       /* not findable; its work remains project-level unattributed */
@@ -795,7 +783,11 @@ function recentIntervalsNeedingTracker(conn: Database) {
        FROM interval i LEFT JOIN task t ON t.record_id=i.task_record_id
       WHERE i.task_key IS NOT NULL
         AND t.key IS NULL
-        AND i.start_at >= datetime('now', '-30 days')`,
+        AND i.start_at >= datetime('now', '-30 days')
+        AND NOT EXISTS (
+          SELECT 1 FROM task d
+           WHERE d.project=i.project AND d.key=i.task_key
+             AND d.status='deleted' AND d.status_category='dropped')`,
     )
     .all()
 }

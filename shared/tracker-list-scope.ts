@@ -10,6 +10,13 @@ export type ToolCaller = {
 /** A tool answered the call with the protocol's isError marker. */
 export class ToolCallRefused extends Error {
   override name = 'ToolCallRefused'
+  /** The refusing tool's own structured reply, when it sent one. */
+  readonly structuredContent: unknown
+
+  constructor(message: string, structuredContent?: unknown) {
+    super(message)
+    this.structuredContent = structuredContent
+  }
 }
 
 export async function advertisedToolSchema(
