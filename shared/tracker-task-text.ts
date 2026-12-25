@@ -34,6 +34,18 @@ export const cursorTaskNotFound = (cause: unknown): boolean => {
   )
 }
 
+// The two sentences the workspace apps answer for a task that does not exist. The reply
+// may arrive as JSON inside the error message, so its quotes may be backslash-escaped.
+const WORKSPACE_TASK_NOT_FOUND =
+  /(?<=^|")Task (?:with ID \\*"([^"\\]+)\\*" not|\\*"([^"\\]+)\\*" was not) found\.(?=$|\\*"| Check the id )/g
+
+export const workspaceTaskNotFound = (cause: unknown, key: string): boolean =>
+  cause instanceof Error &&
+  (cause.name === 'McpToolCallError' || cause.name === 'ToolCallRefused') &&
+  [...cause.message.matchAll(WORKSPACE_TASK_NOT_FOUND)].some(
+    (match) => (match[1] ?? match[2])?.toUpperCase() === key.toUpperCase(),
+  )
+
 export const arrayTaskForKey = <T extends { key?: unknown }>(
   rows: readonly T[],
   key: string,

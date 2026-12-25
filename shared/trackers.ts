@@ -30,6 +30,7 @@ import {
   readWorkspaceTaskText,
   TrackerLookupUnverifiable,
   type TrackerTaskText,
+  workspaceTaskNotFound,
 } from './tracker-task-text.ts'
 
 const UPDATED_SINCE_PROTOCOLS: ReadonlySet<TrackerProtocol> = new Set([
@@ -476,8 +477,9 @@ async function lookupWorkspaceTask(
         return mappedWorkspaceTask(m, key, project, states, assignees, task)
       }
     }
-  } catch {
-    // The protocol has no structured not-found response, so search establishes absence.
+  } catch (cause) {
+    // Only this refusal proves absence; after any other failure search may still find the task.
+    if (workspaceTaskNotFound(cause, key)) return null
   }
 
   for (let page = 1; page <= WORKSPACE_LOOKUP_MAX_PAGES; page++) {
@@ -496,12 +498,11 @@ async function lookupWorkspaceTask(
     const pageResult = r as { tasks: WorkspaceTask[]; last_page?: number }
     const hit = pageResult.tasks.find((task) => task.short_id?.toUpperCase() === normalizedKey)
     if (hit) return mappedWorkspaceTask(m, key, project, states, assignees, hit)
-    if (!pageResult.last_page || page >= pageResult.last_page) return null
-    if (page === WORKSPACE_LOOKUP_MAX_PAGES) {
+    if (!pageResult.last_page || page >= pageResult.last_page) {
       throw new TrackerLookupUnverifiable(
         'workspace-mcp',
         key,
-        `lookup for ${key} reached the paging bound of ${WORKSPACE_LOOKUP_MAX_PAGES} before the last page`,
+        `lookup for ${key} found no match, which does not prove the task was deleted`,
       )
     }
   }
@@ -700,6 +701,7 @@ function workspaceSource(
     async lookup(m, key) {
       return lookupWorkspaceTask(m, key, project, states, assignees, getAction, searchAction)
     },
+    lookupProvesAbsence: true,
     readText: (m, key) => readWorkspaceTaskText(m, key, getAction),
     // The search page a lookup reads carries no comments; the descriptor's get
     // tool answers one task with its `comments[].id`.
