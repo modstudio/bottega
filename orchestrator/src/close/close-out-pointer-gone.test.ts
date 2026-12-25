@@ -316,6 +316,7 @@ describe('a gone-pointer verdict reads the worktree listing', () => {
           baseCommit: null,
           conversationIds: [runId],
           sharerRunIds: [],
+          lastActivityMs: Date.now(),
         },
         false,
       )

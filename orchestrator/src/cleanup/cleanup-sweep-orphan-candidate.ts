@@ -303,7 +303,7 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention: 'owner' in ruling ? { owner: ruling.owner } : { expiresAt: ruling.expiresAt },
+      retention: { owner: ruling.keepReason },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {

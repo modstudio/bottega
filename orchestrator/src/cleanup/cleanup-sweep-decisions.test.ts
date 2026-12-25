@@ -560,6 +560,9 @@ describe('recorded run post-inventory ruling', () => {
 })
 
 describe('unmarked filesystem orphan candidate ruling', () => {
+  type ExpectedRuling =
+    | { action: 'keep'; keepLine: string; keepReason: string }
+    | Exclude<ReturnType<typeof decideFilesystemOrphanCandidate>, { action: 'keep' }>
   const base: FilesystemOrphanCandidateFacts = {
     marker: 'absent',
     markerRunId: null,
@@ -579,8 +582,8 @@ describe('unmarked filesystem orphan candidate ruling', () => {
   const cases: Array<{
     name: string
     facts: FilesystemOrphanCandidateFacts
-    expected: ReturnType<typeof decideFilesystemOrphanCandidate>
-    dryExpected?: ReturnType<typeof decideFilesystemOrphanCandidate>
+    expected: ExpectedRuling
+    dryExpected?: ExpectedRuling
   }> = [
     {
       name: 'an unreadable marker keeps its existing ownership line',

@@ -51,11 +51,11 @@ type HeldTree = {
   worktree: string
   outcome: 'held'
   detail: string
-  hold: HoldEnd
+  retention: HoldEnd
 }
 
-function heldResult(tree: GonePointerTree, detail: string, hold: HoldEnd): HeldTree {
-  return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, hold }
+function heldResult(tree: GonePointerTree, detail: string, retention: HoldEnd): HeldTree {
+  return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, retention }
 }
 
 export type GonePointerPlan =
