@@ -244,7 +244,9 @@ describe('importWorkflowTree', () => {
       d,
     )
 
-    expect(result.warnings).toEqual([{ step: 'blast-radius', source: 'branch-added-source' }])
+    expect(result.warnings).toEqual([
+      { owner: 'step', slug: 'blast-radius', field: 'needs', value: 'branch-added-source' },
+    ])
     expect(result.catalogue.status).toBe('created')
     expect(() => promoteStepCatalogueLocal(2, 'publish branch-added source', 'worker', d)).toThrow(
       'step "blast-radius" has invalid injection source "branch-added-source"',
@@ -556,7 +558,7 @@ describe('importWorkflowTree', () => {
     lens.body = lens.body.replace('\n---\n', '\n---\nEdited but valid.\n')
     const score = tree.find(({ path }) => path === '.agents/workflow-steps/verify.md')!
     const validScore = score.body
-    score.body = score.body.replace(/floor:\n(?: {2}- [^\n]+\n)+/, 'floor:\n  - not-a-proof\n')
+    score.body = score.body.replace(/floor:\n(?: {2}- [^\n]+\n)+/, 'floor: []\n')
     expect(score.body).not.toBe(validScore)
     const before = d.query('SELECT COUNT(*) count FROM step_catalogue_version').get() as {
       count: number
@@ -564,7 +566,7 @@ describe('importWorkflowTree', () => {
 
     expect(() =>
       importWorkflowTree(parseWorkflowTree(tree), 'invalid import', 'worker', d),
-    ).toThrow('invalid floor kind "not-a-proof"')
+    ).toThrow('step "verify" floor must be non-empty')
     expect(
       (d.query('SELECT COUNT(*) count FROM step_catalogue_version').get() as { count: number })
         .count,

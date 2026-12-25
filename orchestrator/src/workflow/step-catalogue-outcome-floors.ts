@@ -1,12 +1,15 @@
 // concern: workflow-step-outcome-floors
 /** Validates per-outcome floor overrides independently of catalogue storage. */
 
-import { isFloorKind } from './workflow-floor.ts'
+import { admitsDeclaredValue, type TolerateUnknownValue } from './workflow-declared-values.ts'
 
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function outcomeFloorErrors(item: Record<string, unknown>): string[] {
+export function outcomeFloorErrors(
+  item: Record<string, unknown>,
+  tolerate?: TolerateUnknownValue,
+): string[] {
   if (item.outcomeFloors === undefined) return []
   const slug = String(item.slug ?? '')
   if (!object(item.outcomeFloors))
@@ -20,7 +23,7 @@ export function outcomeFloorErrors(item: Record<string, unknown>): string[] {
       !Array.isArray(floors) ||
       floors.length === 0 ||
       new Set(floors).size !== floors.length ||
-      floors.some((floor) => typeof floor !== 'string' || !isFloorKind(floor))
+      floors.filter((floor) => !admitsDeclaredValue('outcomeFloors', floor, tolerate)).length > 0
     )
       errors.push(
         `step "${slug}" outcomeFloors.${outcome} must be a non-empty unique list of known floor kinds`,

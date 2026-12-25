@@ -14,6 +14,9 @@ export const floorKinds = [
   'review-owed',
 ] as const
 
+export const COMMAND_EVIDENCE = ['gate', 'pull-request'] as const
+export type CommandEvidence = (typeof COMMAND_EVIDENCE)[number]
+
 export function hasGateFloor(
   floors: ReadonlyArray<{ kind: string; commandEvidence?: string }>,
 ): boolean {

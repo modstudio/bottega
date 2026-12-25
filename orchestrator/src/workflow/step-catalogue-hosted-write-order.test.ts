@@ -8,6 +8,7 @@ import { db } from '../database/db.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
 import {
+  importStepCatalogue,
   productionStepCatalogue,
   promoteStepCatalogue as promoteStepCatalogueService,
   setStepCatalogue as setStepCatalogueService,
@@ -165,6 +166,29 @@ test('hosted catalogue promotion selects the project space instead of the active
 afterEach(() => {
   delete process.env.BOTTEGA_RECORD_API_URL
   installRecordApiClient(createMemoryRecordApiClient())
+})
+
+test('hosted catalogue import keeps an undeclared value that hosted set refuses', async () => {
+  const production = productionStepCatalogue(db()).definition
+  const definition = {
+    ...production,
+    steps: production.steps.map((step, index) =>
+      index ? step : { ...step, autonomy: 'next-autonomy' },
+    ),
+  }
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    whoami,
+    async draftWorkflow() {
+      throw new Error('reached hosted draft')
+    },
+  })
+
+  await expect(
+    importStepCatalogue(definition, 'branch value', 'test', db(), undefined, undefined, SPACE),
+  ).rejects.toThrow('reached hosted draft')
+  await expect(setStepCatalogue(definition, 'branch value')).rejects.toThrow('invalid autonomy')
 })
 
 test('hosted catalogue set and promote are inert on failure and adopt hosted ids on success', async () => {

@@ -1,19 +1,14 @@
 // concern: workflows
 /** Owns the shared, versioned workflow-step catalogue. */
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { orchDoValueOptionNames } from '../commands/do-options.ts'
 import { db, sessionId, writableDb } from '../database/db.ts'
-import { JOBS } from '../jobs/jobs.ts'
-import { isMcpMode } from '../mcp/mcp-mode.ts'
-import { workflowFactSources } from '../project/project-injection.ts'
 import { projects } from '../project/projects.ts'
 import { effectiveProjectSpace } from '../project-space.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { applyWorkflowWriteResponse } from '../record/record-cache-workflow.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { workerStoreWriteRefusal } from '../worker-store-write.ts'
-import { type AutonomyValue, autonomyStages, autonomyValues } from './autonomy.ts'
+import type { AutonomyValue } from './autonomy.ts'
 import { validateRepositoryFileCitations } from './step-catalogue-citations.ts'
 import { closeInstructionTaskTargetErrors } from './step-catalogue-close-instruction.ts'
 import type {
@@ -22,19 +17,29 @@ import type {
   FloorEntry,
   StepCatalogueDefinition,
 } from './step-catalogue-definition.ts'
+import {
+  validateDispatchObligations,
+  validateDispatchPrompts,
+  validatePrescribedJobs,
+} from './step-catalogue-dispatch.ts'
 import { floorSettingErrors } from './step-catalogue-floor-settings.ts'
 import { outcomeFloorErrors } from './step-catalogue-outcome-floors.ts'
 import { versionedLifecycle } from './versioned-lifecycle.ts'
+import {
+  admitsDeclaredValue,
+  currentSpelling,
+  type TolerateUnknownValue,
+  type UnknownDeclaredValue,
+} from './workflow-declared-values.ts'
 import {
   type WorkflowDefinition,
   type WorkflowModeStep,
   workflowsAfterReplacement,
 } from './workflow-definition.ts'
-import { floorKinds, isFloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
+import { isFloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import { checkWorkflowRendering, renderCheckRefusal } from './workflow-render-check.ts'
-import { dispatchWaiverFacts } from './workflow-run-obligation.ts'
 import { workflowPromotionReport } from './workflow-shared-promotion.ts'
 import {
   type CataloguePromotionPorts,
@@ -54,11 +59,16 @@ export type {
 } from './step-catalogue-definition.ts'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
-const PLATFORM_INVOCATION = `(?:${PLATFORM_SLUG}|\\S*\\/bin\\/${PLATFORM_SLUG})`
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function validateStepCatalogue(value: unknown): string[] {
+export type UnknownStepValue = UnknownDeclaredValue & { step: string }
+
+/** `tolerate` is the import path's: every other caller validates strictly. */
+export function validateStepCatalogue(
+  value: unknown,
+  tolerate?: (unknown: UnknownStepValue) => void,
+): string[] {
   if (!object(value) || !Array.isArray(value.steps)) return ['steps must be an array']
   const errors: string[] = [],
     seen = new Set<string>()
@@ -67,19 +77,12 @@ export function validateStepCatalogue(value: unknown): string[] {
       errors.push(`step ${index + 1} must be an object`)
       continue
     }
-    validateIdentity(item, seen, errors)
-    validateOutcomes(item, errors)
-    validateRulingOutcomes(item, errors)
-    errors.push(...outcomeFloorErrors(item))
-    validateReenter(item, errors)
-    validateFloor(item, errors)
-    validateNeeds(item, errors)
-    validateRepositoryFileCitations(item, errors)
-    errors.push(...projectDefaultErrors(item))
-    errors.push(...closeInstructionTaskTargetErrors(item))
-    validateDispatchPrompts(item, errors)
-    validatePrescribedJobs(item, errors)
-    validateDispatchObligations(item, errors)
+    validateStep(
+      item,
+      seen,
+      errors,
+      tolerate && ((unknown) => tolerate({ step: String(item.slug ?? ''), ...unknown })),
+    )
   }
   errors.push(
     ...validateCatalogueSequences(
@@ -94,21 +97,29 @@ export function validateStepCatalogue(value: unknown): string[] {
   return [...new Set(errors)]
 }
 
-export function unknownWorkflowFactNeeds(
-  value: unknown,
-): { step: string; source: string; error: string }[] {
-  if (!object(value) || !Array.isArray(value.steps)) return []
-  return value.steps.flatMap((item) => {
-    if (!object(item) || !Array.isArray(item.needs)) return []
-    const step = String(item.slug ?? '')
-    return item.needs
-      .map(String)
-      .flatMap((source) =>
-        (workflowFactSources as readonly string[]).includes(source)
-          ? []
-          : [{ step, source, error: `step "${step}" has invalid injection source "${source}"` }],
-      )
-  })
+function validateStep(
+  item: Record<string, unknown>,
+  seen: Set<string>,
+  errors: string[],
+  tolerate?: TolerateUnknownValue,
+): void {
+  validateIdentity(item, seen, errors, tolerate)
+  validateOutcomes(item, errors)
+  validateRulingOutcomes(item, errors)
+  errors.push(...outcomeFloorErrors(item, tolerate))
+  validateReenter(item, errors)
+  validateFloor(item, errors, tolerate)
+  validateNeeds(item, errors, tolerate)
+  validateRepositoryFileCitations(item, errors)
+  errors.push(
+    ...projectDefaultErrors(item, (value) =>
+      admitsDeclaredValue('projectDefault', value, tolerate),
+    ),
+  )
+  errors.push(...closeInstructionTaskTargetErrors(item))
+  validateDispatchPrompts(item, errors)
+  validatePrescribedJobs(item, errors)
+  validateDispatchObligations(item, errors, tolerate)
 }
 
 function validateOutcomes(item: Record<string, unknown>, errors: string[]): void {
@@ -158,171 +169,11 @@ function validateReenter(item: Record<string, unknown>, errors: string[]): void 
     errors.push(`step "${slug}" reenter.outcome must be one of the step's outcomes`)
 }
 
-function* backtickedCommands(body: string): Generator<string> {
-  for (const match of body.matchAll(/`([^`\n]+)`/g)) yield match[1]!.trim()
-}
-
-function validateDispatchPrompts(item: Record<string, unknown>, errors: string[]): void {
-  if (typeof item.body !== 'string') return
-  const slug = String(item.slug ?? '')
-  for (const command of backtickedCommands(item.body)) {
-    if (
-      !new RegExp(
-        `^(?:(?:orch|\\S*\\/bin\\/orch)\\s+do|${PLATFORM_INVOCATION}\\s+run\\s+start)\\s+\\S+`,
-      ).test(command)
-    )
-      continue
-    if (!dispatchHasPromptOrFile(command))
-      errors.push(
-        `step "${slug}" dispatch "${command}" must include --file or a double-quoted argument`,
-      )
-  }
-}
-
-function prescribedJob(command: string): string | undefined {
-  return command.match(
-    new RegExp(`^${PLATFORM_INVOCATION}\\s+(?:run\\s+start|workflow\\s+dispatch)\\s+(\\S+)`),
-  )?.[1]
-}
-
-function validatePrescribedJobs(item: Record<string, unknown>, errors: string[]): void {
-  if (typeof item.body !== 'string') return
-  const slug = String(item.slug ?? ''),
-    declared = new Set(Array.isArray(item.jobs) ? item.jobs.map(String) : [])
-  for (const command of backtickedCommands(item.body)) {
-    const job = prescribedJob(command)
-    if (job && !declared.has(job))
-      errors.push(
-        `step "${slug}" prescribes job "${job}" but does not declare it in jobs; add "${job}" to the step's jobs`,
-      )
-  }
-}
-
-function validateDispatchObligations(item: Record<string, unknown>, errors: string[]): void {
-  const slug = String(item.slug ?? '')
-  if (item.dispatch !== undefined && item.dispatch !== 'required')
-    errors.push(`step "${slug}" dispatch must be "required"`)
-  validateDispatchWaivers(item, slug, errors)
-  validateJudgedJobs(item, slug, errors)
-  validateWritingJobDispatch(item, slug, errors)
-}
-
-function validateDispatchWaivers(
-  item: Record<string, unknown>,
-  slug: string,
-  errors: string[],
-): void {
-  if (item.dispatchWaivedBy === undefined) return
-  if (item.dispatch !== 'required')
-    errors.push(`step "${slug}" dispatchWaivedBy requires dispatch: required`)
-  if (!Array.isArray(item.dispatchWaivedBy)) {
-    errors.push(`step "${slug}" dispatchWaivedBy must be an array of dispatch waiver facts`)
-    return
-  }
-  for (const fact of item.dispatchWaivedBy) {
-    if (!(dispatchWaiverFacts as readonly unknown[]).includes(fact))
-      errors.push(`step "${slug}" dispatchWaivedBy names unknown fact "${String(fact)}"`)
-  }
-}
-
-function validateJudgedJobs(item: Record<string, unknown>, slug: string, errors: string[]): void {
-  if (item.judges !== undefined) {
-    if (!Array.isArray(item.judges)) errors.push(`step "${slug}" judges must be an array`)
-    else
-      for (const entry of item.judges)
-        if (typeof entry !== 'string' || !(entry in JOBS))
-          errors.push(`step "${slug}" judges unknown job "${String(entry)}"`)
-  }
-}
-
-function validateWritingJobDispatch(
-  item: Record<string, unknown>,
-  slug: string,
-  errors: string[],
-): void {
-  if (item.dispatch !== undefined || !Array.isArray(item.jobs)) return
-  for (const job of item.jobs as string[]) {
-    if (JOBS[job]?.needs.writesRepo)
-      errors.push(
-        `step "${slug}" declares repository-writing job "${job}" without dispatch; add "dispatch: required" to the step`,
-      )
-  }
-}
-
-type ShellToken = { value: string; quoted: boolean }
-
-function shellTokens(command: string): ShellToken[] {
-  const tokens: ShellToken[] = []
-  let value = '',
-    quote: '"' | "'" | null = null,
-    quoted = false,
-    escaped = false
-  const push = () => {
-    if (value || quoted) tokens.push({ value, quoted })
-    value = ''
-    quoted = false
-  }
-  for (const character of command) {
-    if (escaped) {
-      value += character
-      escaped = false
-    } else if (character === '\\' && quote !== "'") escaped = true
-    else if (quote) {
-      if (character === quote) quote = null
-      else value += character
-    } else if (character === '"' || character === "'") {
-      quote = character
-      quoted = true
-    } else if (/\s/.test(character)) push()
-    else value += character
-  }
-  if (escaped) value += '\\'
-  push()
-  return tokens
-}
-
-function dispatchHasPromptOrFile(command: string): boolean {
-  const tokens = shellTokens(command)
-  let file = ''
-  for (let index = 3; index < tokens.length; index++) {
-    const token = tokens[index]!
-    const option = consumeDispatchOption(tokens, index)
-    if (option) {
-      index = option.next
-      if (option.file !== null) file = option.file
-      continue
-    }
-    if (token.quoted && token.value.trim()) return true
-  }
-  return Boolean(file.trim())
-}
-
-function consumeDispatchOption(
-  tokens: ShellToken[],
-  index: number,
-): { next: number; file: string | null } | null {
-  const token = tokens[index]!
-  if (!token.value.startsWith('--')) return null
-  const [flag, inline] = token.value.slice(2).split('=', 2),
-    valueKind = orchDoValueOptionNames.get(flag!)
-  if (!valueKind) return { next: index, file: null }
-  const following = tokens[index + 1],
-    consumesFollowing =
-      inline === undefined &&
-      following !== undefined &&
-      (valueKind === 'required' ||
-        (!following.value.startsWith('--') && (flag !== 'mcp' || isMcpMode(following.value)))),
-    optionValue = inline ?? (consumesFollowing ? following?.value : undefined)
-  return {
-    next: consumesFollowing ? index + 1 : index,
-    file: flag === 'file' ? (optionValue ?? '') : null,
-  }
-}
-
 function validateIdentity(
   item: Record<string, unknown>,
   seen: Set<string>,
   errors: string[],
+  tolerate?: TolerateUnknownValue,
 ): void {
   const slug = typeof item.slug === 'string' ? item.slug : ''
   if (!SLUG.test(slug)) errors.push(`step slug "${slug}" is not well-formed`)
@@ -331,10 +182,10 @@ function validateIdentity(
   if (typeof item.title !== 'string' || !item.title.trim())
     errors.push(`step "${slug}" title must be non-empty`)
   if (typeof item.body !== 'string') errors.push(`step "${slug}" body must be a string`)
-  validateJobsAndActions(item, slug, errors)
-  if (!(autonomyValues as readonly string[]).includes(String(item.autonomy)))
+  validateJobsAndActions(item, slug, errors, tolerate)
+  if (!admitsDeclaredValue('autonomy', item.autonomy, tolerate))
     errors.push(`step "${slug}" has invalid autonomy "${String(item.autonomy)}"`)
-  if (!(autonomyStages as readonly string[]).includes(String(item.stage)))
+  if (!admitsDeclaredValue('stage', item.stage, tolerate))
     errors.push(`step "${slug}" has invalid or missing stage "${String(item.stage)}"`)
 }
 
@@ -342,21 +193,34 @@ function validateJobsAndActions(
   item: Record<string, unknown>,
   slug: string,
   errors: string[],
+  tolerate?: TolerateUnknownValue,
 ): void {
   if (!Array.isArray(item.jobs)) errors.push(`step "${slug}" jobs must be an array`)
   else
     for (const entry of item.jobs)
-      if (typeof entry !== 'string' || !(entry in JOBS))
+      if (!admitsDeclaredValue('jobs', entry, tolerate))
         errors.push(`step "${slug}" names unknown job "${String(entry)}"`)
   if (!Array.isArray(item.actions)) errors.push(`step "${slug}" actions must be an array`)
   else
     for (const entry of item.actions)
-      if (entry !== 'pr-create' && entry !== 'pr-merge')
+      if (!admitsDeclaredValue('actions', entry, tolerate))
         errors.push(`step "${slug}" names unknown action "${String(entry)}"`)
 }
 
 /** Stored catalogue history remains readable without being revalidated. */
 export function compatibleCatalogueStep(step: CatalogueStep): CatalogueStep {
+  return readCatalogueStep(step, false)
+}
+
+/**
+ * A draft reads back as imported: a floor kind this binary does not declare stays, so that the
+ * draft still matches its files and promotion still refuses it.
+ */
+export function storedCatalogueStep(status: unknown): (step: CatalogueStep) => CatalogueStep {
+  return (step) => readCatalogueStep(step, status === 'draft')
+}
+
+function readCatalogueStep(step: CatalogueStep, keepUnknownFloor: boolean): CatalogueStep {
   const legacy = step as unknown as Omit<
     CatalogueStep,
     'autonomy' | 'floor' | 'jobs' | 'actions'
@@ -369,14 +233,15 @@ export function compatibleCatalogueStep(step: CatalogueStep): CatalogueStep {
   }
   const floor: FloorEntry[] = []
   for (const kind of legacy.floor) {
-    const mapped = kind === 'human-ruling' ? 'ruling' : kind
-    if (isFloorKind(mapped) || isFloorPlaceholder(mapped)) floor.push(mapped)
+    const mapped = currentSpelling('floor', kind)
+    if (keepUnknownFloor || isFloorKind(mapped) || isFloorPlaceholder(mapped))
+      floor.push(mapped as FloorEntry)
   }
   return {
     ...step,
     jobs: legacy.jobs ?? (legacy.job === null || legacy.job === undefined ? [] : [legacy.job]),
     actions: legacy.actions ?? [],
-    autonomy: legacy.autonomy === 'manual' ? 'ask' : legacy.autonomy,
+    autonomy: currentSpelling('autonomy', legacy.autonomy) as AutonomyValue,
     floor,
   }
 }
@@ -420,7 +285,8 @@ function validateExpectedExitCodes(item: Record<string, unknown>, errors: string
     errors.push(`step "${slug}" expectedExitCodes must be a non-empty object`)
     return
   }
-  if (!Array.isArray(item.floor) || !item.floor.includes('command-exit'))
+  const floor = Array.isArray(item.floor) ? item.floor.map(String) : []
+  if (!floor.includes('command-exit') && !floor.some(isUnknownFloor))
     errors.push(`step "${slug}" expectedExitCodes requires a command-exit floor`)
   const outcomes = new Set(Array.isArray(item.outcomes) ? item.outcomes : [])
   for (const [outcome, exitCode] of Object.entries(item.expectedExitCodes)) {
@@ -431,7 +297,19 @@ function validateExpectedExitCodes(item: Record<string, unknown>, errors: string
   }
 }
 
-function validateFloor(item: Record<string, unknown>, errors: string[]): void {
+/** An undeclared floor kind, whose evidence and rulings this binary cannot judge. */
+const isUnknownFloor = (kind: string) => !isFloorKind(kind) && !isFloorPlaceholder(kind)
+
+function hasUnknownFloorKind(item: Record<string, unknown>, floor: string[]): boolean {
+  const outcomeFloors = object(item.outcomeFloors) ? Object.values(item.outcomeFloors).flat() : []
+  return [...floor, ...outcomeFloors.map(String)].some(isUnknownFloor)
+}
+
+function validateFloor(
+  item: Record<string, unknown>,
+  errors: string[],
+  tolerate?: TolerateUnknownValue,
+): void {
   const slug = String(item.slug ?? '')
   if (!Array.isArray(item.floor) || item.floor.length === 0) {
     errors.push(`step "${slug}" floor must be non-empty`)
@@ -439,14 +317,15 @@ function validateFloor(item: Record<string, unknown>, errors: string[]): void {
   }
   const floor = item.floor.map(String)
   if (new Set(floor).size !== floor.length) errors.push(`step "${slug}" floor has duplicates`)
-  const known = new Set<string>(floorKinds)
-  for (const kind of floor)
-    if (!known.has(kind) && !isFloorPlaceholder(kind))
-      errors.push(`step "${slug}" has invalid floor kind "${kind}"`)
+  for (const kind of item.floor)
+    if (!isFloorPlaceholder(String(kind)) && !admitsDeclaredValue('floor', kind, tolerate))
+      errors.push(`step "${slug}" has invalid floor kind "${String(kind)}"`)
   validateDeferrable(item, floor, errors)
   errors.push(...floorSettingErrors(item))
+  const unknownFloor = hasUnknownFloorKind(item, floor)
   if (
     item.operatorRuling === true &&
+    !unknownFloor &&
     !floor.some(isFloorPlaceholder) &&
     ![
       mayCloseOnAgentSelfRuling({ floor, operatorRuling: false }, undefined),
@@ -484,7 +363,7 @@ function validateFloor(item: Record<string, unknown>, errors: string[]): void {
     ].some(Boolean)
   )
     errors.push(`step "${slug}" operatorRuling requires a ruling floor`)
-  validateCommandEvidence(item, floor, errors)
+  validateCommandEvidence(item, floor, errors, tolerate)
   validateExpectedExitCodes(item, errors)
   validateExpectedStatus(item, errors)
 }
@@ -493,43 +372,41 @@ function validateCommandEvidence(
   item: Record<string, unknown>,
   floor: string[],
   errors: string[],
+  tolerate?: TolerateUnknownValue,
 ): void {
   const slug = String(item.slug ?? '')
-  if (
-    item.commandEvidence !== undefined &&
-    item.commandEvidence !== 'gate' &&
-    item.commandEvidence !== 'pull-request'
-  )
-    errors.push(`step "${slug}" commandEvidence must be "gate" or "pull-request"`)
-  if (
-    item.commandEvidence === 'gate' &&
-    !floor.includes('command-exit') &&
-    !floor.some(isFloorPlaceholder)
-  )
+  const evidence = item.commandEvidence
+  if (evidence === undefined) return
+  const admitted = admitsDeclaredValue('commandEvidence', evidence, tolerate)
+  if (!admitted) errors.push(`step "${slug}" commandEvidence must be "gate" or "pull-request"`)
+  // What an undeclared value an import keeps may be combined with is not known here.
+  if (admitted && evidence !== 'gate' && evidence !== 'pull-request') return
+  const openFloor = floor.some((kind) => !isFloorKind(kind))
+  if (evidence === 'gate' && !floor.includes('command-exit') && !openFloor)
     errors.push(`step "${slug}" commandEvidence requires a command-exit floor`)
   if (
-    item.commandEvidence === 'pull-request' &&
+    evidence === 'pull-request' &&
     !floor.includes('command-exit') &&
     !floor.includes('recorded-artifact') &&
-    !floor.some(isFloorPlaceholder)
+    !openFloor
   )
     errors.push(
       `step "${slug}" pull-request commandEvidence requires a command-exit or recorded-artifact floor`,
     )
-  if (
-    item.commandEvidence !== undefined &&
-    Array.isArray(item.deferrable) &&
-    item.deferrable.includes('command-exit')
-  )
+  if (Array.isArray(item.deferrable) && item.deferrable.includes('command-exit'))
     errors.push(
-      `step "${slug}" cannot defer command-exit when commandEvidence is "${String(item.commandEvidence)}"`,
+      `step "${slug}" cannot defer command-exit when commandEvidence is "${String(evidence)}"`,
     )
 }
 
 const isFloorPlaceholder = (value: string): value is `{{${string}}}` =>
   /^\{\{[^{}]+\}\}$/.test(value)
 
-function validateNeeds(item: Record<string, unknown>, errors: string[]): void {
+function validateNeeds(
+  item: Record<string, unknown>,
+  errors: string[],
+  tolerate?: TolerateUnknownValue,
+): void {
   const slug = String(item.slug ?? '')
   if (!Array.isArray(item.needs)) {
     errors.push(`step "${slug}" needs must be an array`)
@@ -537,7 +414,9 @@ function validateNeeds(item: Record<string, unknown>, errors: string[]): void {
   }
   const needs = item.needs.map(String)
   if (new Set(needs).size !== needs.length) errors.push(`step "${slug}" needs has duplicates`)
-  errors.push(...unknownWorkflowFactNeeds({ steps: [item] }).map(({ error }) => error))
+  for (const source of item.needs)
+    if (!admitsDeclaredValue('needs', source, tolerate))
+      errors.push(`step "${slug}" has invalid injection source "${String(source)}"`)
 }
 
 function requireCatalogue(value: unknown): asserts value is StepCatalogueDefinition {
@@ -551,14 +430,11 @@ function refuseInvalidCatalogue(errors: string[]): never {
 
 export function importableStepCatalogueErrors(value: unknown): {
   errors: string[]
-  unknownNeeds: ReturnType<typeof unknownWorkflowFactNeeds>
+  unknownValues: UnknownStepValue[]
 } {
-  const unknownNeeds = unknownWorkflowFactNeeds(value)
-  const ignored = new Set(unknownNeeds.map(({ error }) => error))
-  return {
-    errors: validateStepCatalogue(value).filter((error) => !ignored.has(error)),
-    unknownNeeds,
-  }
+  const unknownValues: UnknownStepValue[] = []
+  const errors = validateStepCatalogue(value, (unknown) => unknownValues.push(unknown))
+  return { errors, unknownValues }
 }
 
 function requireImportableCatalogue(value: unknown): asserts value is StepCatalogueDefinition {
@@ -582,10 +458,12 @@ function assertCatalogueWriteAllowed(operation: string): void {
   if (refusal) throw new Error(refusal)
 }
 
-const compatibleCatalogue = <T extends { definition: StepCatalogueDefinition }>(row: T): T => ({
+const compatibleCatalogue = <T extends { definition: StepCatalogueDefinition; status?: unknown }>(
+  row: T,
+): T => ({
   ...row,
   definition: {
-    steps: row.definition.steps.map(compatibleCatalogueStep),
+    steps: row.definition.steps.map(storedCatalogueStep(row.status)),
     ...(row.definition.sequences === undefined ? {} : { sequences: row.definition.sequences }),
   },
 })

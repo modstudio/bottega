@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { admitsDeclaredValue } from './workflow-declared-values.ts'
 import {
   composedStepPlan,
   decideStepPlan,
@@ -16,6 +17,8 @@ const entries = catalogueSteps.map(({ slug }) => ({ slug }))
 const decide = (input: Partial<Parameters<typeof decideStepPlan>[0]> = {}) =>
   decideStepPlan({ workflow: 'flow', mode: 'm', project: 'p', entries, catalogueSteps, ...input })
 const slugs = (plan: ReturnType<typeof decide>) => plan.entries.map(({ slug }) => slug)
+
+const admits = (value: unknown) => admitsDeclaredValue('projectDefault', value)
 
 describe('decideStepPlan', () => {
   test('applies defaults and explicit differences', () => {
@@ -120,7 +123,7 @@ describe('step setting writes', () => {
   })
 
   test('accepts only on or off as a catalogue default', () => {
-    expect(projectDefaultErrors({ slug: 'loop', projectDefault: 'off' })).toEqual([])
-    expect(projectDefaultErrors({ slug: 'loop', projectDefault: true })).toHaveLength(1)
+    expect(projectDefaultErrors({ slug: 'loop', projectDefault: 'off' }, admits)).toEqual([])
+    expect(projectDefaultErrors({ slug: 'loop', projectDefault: true }, admits)).toHaveLength(1)
   })
 })

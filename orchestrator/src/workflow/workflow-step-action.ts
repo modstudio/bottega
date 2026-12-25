@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { type Job, job } from '../jobs/jobs.ts'
+import type { StepLandAction } from './step-catalogue-definition.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import {
   cliWorkflowCursorContext,
@@ -114,13 +115,13 @@ export type StepLandCreateOptions = {
   cwd?: string
 }
 
+export type { StepLandAction }
+
 export type StepLandMergeOptions = {
   cwd?: string
   releaseRequired?: boolean
   depth?: string
 }
-
-export type StepLandAction = 'pr-create' | 'pr-merge'
 
 async function authorizeLandAction(
   cursor: number,

@@ -6,6 +6,9 @@ import type { AutonomyStage, AutonomyValue } from './autonomy.ts'
 import type { CommandEvidence, FloorKind } from './workflow-floor.ts'
 import type { DispatchWaiverFact } from './workflow-run-obligation.ts'
 
+export const STEP_LAND_ACTIONS = ['pr-create', 'pr-merge'] as const
+export type StepLandAction = (typeof STEP_LAND_ACTIONS)[number]
+
 export type FloorEntry = FloorKind | `{{${string}}}`
 
 export type CatalogueStep = {
