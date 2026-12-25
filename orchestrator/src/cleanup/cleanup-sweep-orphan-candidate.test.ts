@@ -20,7 +20,7 @@ import {
   observeNamedRunForSweep,
   orphanCandidateDecision,
 } from './cleanup-sweep-orphan-candidate.ts'
-import { archiveDirectoryByPath } from './stray-worktree-inventory.ts'
+import { archiveDirectoryByPath } from './worktree-directory-archive.ts'
 
 function readerCloneFixture(label: string, status = 'ok') {
   const projectRecordId = newRecordId()
@@ -339,7 +339,7 @@ test('an ordinary unmarked registered worktree remains project-owned at any age'
   }
 })
 
-test('a locked registered worktree is kept when git refuses the archive move', () => {
+test('a locked registered worktree is refused with the command that clears its lock', () => {
   const fixture = readerCloneFixture('orphan-locked')
   const runId = newRecordId()
   const path = join(fixture.projectPath, '.claude', 'worktrees', `orch-${runId}`)
@@ -356,7 +356,11 @@ test('a locked registered worktree is kept when git refuses the archive move', (
       expectedKind: 'registered',
       runsDirectory: join(fixture.projectPath, 'state', 'runs'),
     })
-    expect(archived).toMatchObject({ ok: false, reason: 'write-failed' })
+    expect(archived).toMatchObject({ ok: false, reason: 'refused' })
+    if (!archived.ok) {
+      expect(archived.error).toContain('locked with reason none')
+      expect(archived.error).toContain(`git -C ${fixture.projectPath} worktree unlock ${path}`)
+    }
     expect(existsSync(path)).toBe(true)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })

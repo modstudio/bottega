@@ -52,6 +52,7 @@ import {
   teardownChangeTree,
   teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
+import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { reconcileMaintenance } from './reconcile-maintenance.ts'
@@ -66,6 +67,21 @@ type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
+
+async function projectLifecycleChanges(
+  service: LifecycleService,
+  projectId: string,
+  destination: Destination,
+): Promise<LifecycleChangeRecord[]> {
+  const changes: LifecycleChangeRecord[] = []
+  let after: string | undefined
+  do {
+    const page = await service.list({ projectId, after }, destination)
+    changes.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return changes
+}
 
 const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
   Boolean(
@@ -177,21 +193,6 @@ export function reconcileLeaseDisposition(
 ): 'reuse' | 'take' | 'held' {
   if (!leaseIsLive(change)) return 'take'
   return change.ownerSession === session ? 'reuse' : 'held'
-}
-
-async function projectLifecycleChanges(
-  service: LifecycleService,
-  projectId: string,
-  destination: Destination,
-): Promise<LifecycleChangeRecord[]> {
-  const changes: LifecycleChangeRecord[] = []
-  let after: string | undefined
-  do {
-    const page = await service.list({ projectId, after }, destination)
-    changes.push(...page.items)
-    after = page.nextCursor ?? undefined
-  } while (after)
-  return changes
 }
 
 async function adoptClosedOrphan(input: {
@@ -870,26 +871,6 @@ async function requireRowLease(input: {
     )
   }
   return lease
-}
-
-export function leasedChangeTreeReleaseResult(
-  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey'>,
-): import('./reconciler.ts').ReconcilePassResult {
-  return {
-    durationMs: 0,
-    cwdScanMs: 0,
-    outcomes: { keep: 1 },
-    maintenance: [],
-    reports: [
-      {
-        changeId: change.id,
-        changeKey: change.taskKey,
-        kind: 'keep',
-        reason: 'leased by another session',
-        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
-      },
-    ],
-  }
 }
 
 export async function releaseChangeTreeByPath(input: {

@@ -134,7 +134,7 @@ export type OrphanCandidateDecision =
       retention: SweepHoldEnd
     }
   | { action: 'dry'; detail: string }
-  | { action: 'dry-archive'; detail: string }
+  | { action: 'dry-archive'; detail: string; kind: 'registered' | 'live-pointer' }
   | {
       action: 'archive'
       kind: 'registered' | 'live-pointer'
@@ -266,6 +266,15 @@ function failedInspectionDecision(reason: string): OrphanCandidateDecision {
   }
 }
 
+function archivableRegistration(
+  registration: UnregisteredWorktreeResult,
+  path: string,
+): 'registered' | 'live-pointer' {
+  if (registration.kind === 'registered' || registration.kind === 'live-pointer')
+    return registration.kind
+  throw new Error(`orphan archive ruling lacked an archivable registration for ${path}`)
+}
+
 function presentFilesystemOrphanRuling(input: {
   ruling: ReturnType<typeof decideFilesystemOrphanCandidate>
   registration: UnregisteredWorktreeResult
@@ -316,13 +325,11 @@ function presentFilesystemOrphanRuling(input: {
     return {
       action: 'dry-archive',
       detail: `would archive on this pass; expired ${input.expiry.expiresAt}`,
+      kind: archivableRegistration(input.registration, input.path),
     }
   }
-  if (ruling.action === 'archive') {
-    if (input.registration.kind !== 'registered' && input.registration.kind !== 'live-pointer')
-      throw new Error(`orphan archive ruling lacked an archivable registration for ${input.path}`)
-    return { action: 'archive', kind: input.registration.kind }
-  }
+  if (ruling.action === 'archive')
+    return { action: 'archive', kind: archivableRegistration(input.registration, input.path) }
   if (!input.owner) throw new Error(`orphan reclaim ruling lacked owner for ${input.path}`)
   return {
     action: 'reclaim',

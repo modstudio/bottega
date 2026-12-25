@@ -6,7 +6,11 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
+import {
+  archiveExpiringFilesystemOrphan,
+  recordedChangeDryRunLine,
+  recordedChangeReleaseDecision,
+} from './cleanup-sweep-orphan-archive.ts'
 import { orphanCandidateDecision } from './cleanup-sweep-orphan-candidate.ts'
 import { filesystemOrphanWorktree } from './cleanup-sweep-orphan-flow.ts'
 
@@ -23,12 +27,12 @@ function fixture(label: string) {
   return { project: projectByName(name)!, projectPath, root, path }
 }
 
-function archiveHeldFixture(
+async function archiveHeldFixture(
   target: ReturnType<typeof fixture>,
   cursorWorktrees: { number: number; workflow: string; project: string; worktree: string }[] = [],
 ) {
   const kept: string[] = []
-  const result = archiveExpiringFilesystemOrphan({
+  const result = await archiveExpiringFilesystemOrphan({
     database: db(),
     project: target.project,
     root: target.root,
@@ -44,12 +48,12 @@ function archiveHeldFixture(
   return { result, kept }
 }
 
-test('a recorded pointer stops an expiring orphan archive', () => {
+test('a recorded pointer stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-pointer')
   const runId = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
   db().query('UPDATE run SET worktree=? WHERE record_id=?').run(target.path, runId)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain(runId)
   } finally {
@@ -58,12 +62,12 @@ test('a recorded pointer stops an expiring orphan archive', () => {
   }
 })
 
-test('a live run lease on the folder stops an expiring orphan archive', () => {
+test('a live run lease on the folder stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-live-run')
   const runId = addRun({ agent: 'codex', job: 'implement', status: 'asking' })
   db().query('UPDATE run SET worktree=? WHERE record_id=?').run(target.path, runId)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain(runId)
     expect(existsSync(target.path)).toBe(true)
@@ -73,10 +77,10 @@ test('a live run lease on the folder stops an expiring orphan archive', () => {
   }
 })
 
-test('an open cursor stops an expiring orphan archive', () => {
+test('an open cursor stops an expiring orphan archive', async () => {
   const target = fixture('orphan-archive-cursor')
   try {
-    const held = archiveHeldFixture(target, [
+    const held = await archiveHeldFixture(target, [
       {
         number: 17,
         workflow: 'implement',
@@ -96,7 +100,7 @@ test('a process working inside stops an expiring orphan archive', async () => {
   const holder = Bun.spawn(['sleep', '20'], { cwd: target.path })
   await Bun.sleep(50)
   try {
-    const held = archiveHeldFixture(target)
+    const held = await archiveHeldFixture(target)
     expect(held.result).toEqual({ archived: false, failed: false })
     expect(held.kept.join('\n')).toContain('working directories inside')
   } finally {
@@ -104,6 +108,55 @@ test('a process working inside stops an expiring orphan archive', async () => {
     await holder.exited
     rmSync(target.projectPath, { recursive: true, force: true })
   }
+})
+
+test.each([
+  [
+    'released',
+    { matched: true, result: { reports: [{ changeId: 'change', kind: 'released' }] } },
+    { action: 'released' },
+  ],
+  [
+    'kept',
+    {
+      matched: true,
+      result: {
+        reports: [
+          { changeId: 'change', kind: 'keep', reason: 'live claim', remedy: 'stop claimant' },
+        ],
+      },
+    },
+    { action: 'keep', detail: 'live claim; stop claimant', failed: false },
+  ],
+  [
+    'stopped',
+    {
+      matched: true,
+      result: { reports: [{ changeId: 'change', kind: 'stop', reason: 'write failed' }] },
+    },
+    { action: 'keep', detail: 'change change release stopped (stop): write failed', failed: true },
+  ],
+  [
+    'unmatched',
+    { matched: false },
+    {
+      action: 'keep',
+      detail: 'change change was recorded but its release path did not match the tree',
+      failed: true,
+    },
+  ],
+] as const)('maps a %s change release outcome', (_label, result, expected) => {
+  expect(recordedChangeReleaseDecision('change', result)).toMatchObject(expected)
+})
+
+test('a recorded-change dry run says it would hand off and preserves the expiry date', () => {
+  expect(
+    recordedChangeDryRunLine(
+      'orphan tree',
+      'change',
+      'would archive on this pass; expired 2026-12-17',
+    ),
+  ).toBe("orphan tree  would hand change change's tree to its release path; expired 2026-12-17")
 })
 
 test('a finished reader clone on a detached head is reclaimable without a branch', () => {

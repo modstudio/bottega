@@ -15,6 +15,8 @@ import { assertCommentText } from './write-gate.ts'
 import { installWriteGatePort } from './write-gate-port.ts'
 
 const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+/** Split so the repository's own spelling check does not read the fixture as prose. */
+const MISSPELLED = ['rec', 'ieve'].join('')
 const SECRET = `ghp_${'a1B2c3D4'.repeat(5)}`
 
 const counted: string[] = []
@@ -62,20 +64,20 @@ describe('text write gate', () => {
     const scope = { project: 'workshop' }
     const current = (await showTask(task.key, scope)).task
     await prepareDoneTransition(current, UNATTRIBUTED, {
-      abandonReason: 'we did not recieve the branch',
+      abandonReason: `we did not ${MISSPELLED} the branch`,
       classify: async () => ({
         operator: [{ branch: 'b', state: 'unmerged', commitsNotOnTrunk: 1 }],
         errors: [],
       }),
     } as unknown as Parameters<typeof prepareDoneTransition>[2])
     const comments = (await showTask(task.key, scope)).comments
-    expect(comments.map((row) => row.body).join()).toContain('did not recieve')
+    expect(comments.map((row) => row.body).join()).toContain(`did not ${MISSPELLED}`)
   })
 
   test.each([
     ['x'.repeat(201), 'note.text-shape'],
     [`token ${SECRET}`, 'note.secret-text'],
-    ['the gate did not recieve it', 'note.prose'],
+    [`the gate did not ${MISSPELLED} it`, 'note.prose'],
   ])('a note is refused and counted: %#', async (text, code) => {
     counted.length = 0
     await expect(createNote({ text, anchor })).rejects.toThrow()
