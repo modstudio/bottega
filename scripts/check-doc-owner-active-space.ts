@@ -1,4 +1,4 @@
-// Class guard for DEV-2964: a doc's owner space comes from its project's declared space or the
+// Class guard: a doc's owner space comes from its project's declared space or the
 // personal space, never from the session's active space. A function under orchestrator/src/record
 // or orchestrator/src/doc that decides a doc's owner space, or hands facts to one that does, must
 // not read the active space.
