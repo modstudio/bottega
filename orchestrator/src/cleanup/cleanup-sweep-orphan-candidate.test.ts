@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -299,7 +300,7 @@ test('a registered run-named worktree expires, archives whole, and stays registe
     expect(archived.destination).toContain(`${fixture.project.name}-registered-name`)
     expect(existsSync(join(archived.destination, 'uncommitted.txt'))).toBe(true)
     const listed = git(['worktree', 'list', '--porcelain'], fixture.projectPath)
-    expect(listed).toContain(`worktree ${archived.destination}`)
+    expect(listed).toContain(`worktree ${realpathSync(archived.destination)}`)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }

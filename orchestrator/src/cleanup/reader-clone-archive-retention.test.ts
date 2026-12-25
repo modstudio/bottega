@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir } from '../../test/fixtures/store.ts'
+import { git } from '../git/git-environment.ts'
 import {
   pruneReaderCloneArchives,
   READER_CLONE_ARCHIVE_RETENTION_DAYS,
@@ -186,5 +187,36 @@ test('reader clone retention reports an unreadable project container and prunes 
     )
   } finally {
     rmSync(join(dir, 'retention-unreadable-fixture'), { recursive: true, force: true })
+  }
+})
+
+test('deleting an expired archive that git registers also clears its worktree record', () => {
+  const fixture = join(dir, 'retention-registered')
+  const runsDirectory = join(fixture, 'orchestrator', 'runs')
+  const repository = join(fixture, 'repository')
+  const projectArchives = join(readerCloneArchiveDirectory(runsDirectory), 'example')
+  const archive = join(projectArchives, 'registered')
+  const identity = ['-c', 'user.name=Orch Test', '-c', 'user.email=orch@example.invalid']
+  mkdirSync(repository, { recursive: true })
+  mkdirSync(projectArchives, { recursive: true })
+  writeFileSync(join(projectArchives, STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
+  try {
+    git(['init', '--initial-branch=main'], repository)
+    git([...identity, 'commit', '--allow-empty', '-m', 'base'], repository)
+    git(['worktree', 'add', '-b', 'kept-branch', archive], repository)
+    writeFileSync(join(archive, 'uncommitted.txt'), 'expired\n')
+    utimesSync(archive, new Date(0), new Date(0))
+    const result = pruneReaderCloneArchives({
+      dryRun: false,
+      runsDirectory,
+      nowMs: 30 * day,
+      presentation: { log: () => {}, error: () => {} },
+    })
+    expect(result).toEqual({ deleted: 1, deferred: 0, kept: 0, failed: 0 })
+    expect(existsSync(archive)).toBe(false)
+    expect(git(['worktree', 'list', '--porcelain'], repository)).not.toContain('kept-branch')
+    expect(git(['branch', '--list', 'kept-branch'], repository)).toContain('kept-branch')
+  } finally {
+    rmSync(fixture, { recursive: true, force: true })
   }
 })

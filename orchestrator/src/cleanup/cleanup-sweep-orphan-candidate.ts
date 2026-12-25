@@ -312,7 +312,7 @@ function presentFilesystemOrphanRuling(input: {
   if (ruling.action === 'dry-would-archive') {
     return {
       action: 'dry-archive',
-      detail: `would archive on this pass at ${input.expiry.expiresAt}`,
+      detail: `would archive on this pass; expired ${input.expiry.expiresAt}`,
       failed: input.namedUnknown,
     }
   }

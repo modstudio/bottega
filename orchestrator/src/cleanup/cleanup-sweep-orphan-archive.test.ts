@@ -6,7 +6,11 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import { archiveExpiringFilesystemOrphan } from './cleanup-sweep-orphan-archive.ts'
+import {
+  archiveExpiringFilesystemOrphan,
+  filesystemOrphanWorktree,
+} from './cleanup-sweep-orphan-archive.ts'
+import { orphanCandidateDecision } from './cleanup-sweep-orphan-candidate.ts'
 
 function fixture(label: string) {
   const projectRecordId = newRecordId()
@@ -86,5 +90,47 @@ test('a process working inside stops an expiring orphan archive', async () => {
     holder.kill()
     await holder.exited
     rmSync(target.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a finished reader clone on a detached head is reclaimable without a branch', () => {
+  const projectRecordId = newRecordId()
+  const name = `orphan-detached-${projectRecordId}`
+  const projectPath = join(dir, name)
+  mkdirSync(projectPath, { recursive: true })
+  git(['init', '--initial-branch=main'], projectPath)
+  git(
+    [
+      '-c',
+      'user.name=Orch Test',
+      '-c',
+      'user.email=orch@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'base',
+    ],
+    projectPath,
+  )
+  upsertProject({ recordId: projectRecordId, name, path: projectPath, settings: {} })
+  const runId = addRun({ agent: 'codex', job: 'review-lens', status: 'ok', projectRecordId })
+  const path = join(projectPath, '.claude', 'worktrees', `orch-${runId}`)
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['clone', '--shared', projectPath, path], dir)
+  git(['checkout', '--detach'], path)
+  try {
+    const decision = orphanCandidateDecision(path, projectByName(name)!, 'orphan', false, {
+      log: () => {},
+      error: () => {},
+      setExitCode: () => {},
+      keptBranchLine: String,
+    })
+    expect(decision).toMatchObject({ action: 'reclaim', runId, safe: { branch: '' } })
+    expect(filesystemOrphanWorktree(path, projectPath, '', true)).toMatchObject({
+      branch: '',
+      source: 'clone',
+    })
+  } finally {
+    rmSync(projectPath, { recursive: true, force: true })
   }
 })

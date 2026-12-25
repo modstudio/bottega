@@ -37,10 +37,9 @@ export function heldKeeper(
 export function filesystemOrphanWorktree(
   path: string,
   repoRoot: string,
-  branch: string | null,
+  branch: string,
   unmarkedBorrowedReader: boolean,
 ) {
-  if (!branch) throw new Error(`reclaimable filesystem orphan ${path} has no branch`)
   return {
     path,
     branch,
