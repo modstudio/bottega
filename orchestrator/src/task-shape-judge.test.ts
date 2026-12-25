@@ -77,6 +77,7 @@ test('a passed code is neither refused nor counted', () => {
 test('an exempt team is not judged, by team on a create or by task key on an update', () => {
   for (const [tool, input] of [
     ['mcp__starship__create-task-tool', { team: 'OPS', summary: '', description: '2 packages' }],
+    ['mcp__starship__create-task-tool', { team_id: 'OPS', summary: '', description: '2 packages' }],
     ['mcp__starship__update-task-tool', { id: 'OPS-7027', description: '2 packages' }],
   ] as const) {
     const skipped = judge(tool, input)

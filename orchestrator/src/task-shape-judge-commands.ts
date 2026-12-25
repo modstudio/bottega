@@ -2,7 +2,7 @@
 /** Binds the task shape judge to the project register, the override pass and the write refusal count. */
 import { trackerSettingsShape } from '../../shared/trackers.ts'
 import { countWriteRefusal } from './database/db.ts'
-import { projectByName } from './project/project-read.ts'
+import { projects } from './project/project-read.ts'
 import { passRefusal } from './refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from './refusal-override/refusal-override-policy.ts'
 import { judgeTaskWrite, type TaskShapeJudgment } from './task-shape-judge.ts'
@@ -10,8 +10,9 @@ import { judgeTaskWrite, type TaskShapeJudgment } from './task-shape-judge.ts'
 /** The registered project's declared exempt teams; none when they cannot be read. */
 function exemptTeams(server: string): readonly string[] {
   try {
+    const project = projects().find((p) => (p.settings.mcpServer ?? p.name) === server)
     const declared = trackerSettingsShape.shapeExemptTeams.safeParse(
-      projectByName(server)?.settings.tracker?.shapeExemptTeams,
+      project?.settings.tracker?.shapeExemptTeams,
     )
     if (declared.success) return declared.data ?? []
     throw declared.error

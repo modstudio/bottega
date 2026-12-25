@@ -94,14 +94,15 @@ const fix = (violation: TaskShapeViolation, titleField: string): string =>
     ? `call the tool again with '${titleField}' as one line of at most ${TASK_TITLE_MAX} characters`
     : `call the tool again with 'description' as markdown holding '## Objective' and '## Acceptance criteria' (see ${PLATFORM_SLUG} task new --help)`
 
-/** The exempt team a call names, by its `team` argument or its `<team>-<number>` task key. */
+/** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */
 function exemptTeam(
-  { team, id }: Record<string, unknown>,
+  { team, team_id: teamId, id }: Record<string, unknown>,
   exempt: readonly string[],
 ): string | undefined {
   return exempt.find(
     (key) =>
       team === key ||
+      teamId === key ||
       (typeof id === 'string' &&
         id.startsWith(`${key}-`) &&
         /^\d+$/.test(id.slice(key.length + 1))),
