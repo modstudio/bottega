@@ -104,7 +104,7 @@ test('a tracker document is typed by its title and bounded by the document rules
   for (const server of ['alephbeis', 'starship']) {
     const create = `mcp__${server}__create-task-document-tool`
     expect(judge(create, { task_id: 'STAR-1', title: 'plan', content: 'Steps.' }).status).toBe('ok')
-    const refused = judge(create, { task_id: 'STAR-1', title: 'STAR-1 Plan', content: '## Status' })
+    const refused = judge(create, { task_id: 'STAR-1', title: 'STAR-1 Notes', content: '## Status' })
     expect(refused.counted).toEqual(['task.document-type', 'task.document-shape'])
     expect(refused.findings.join('\n')).toContain('Requirements, Plan or Research')
     expect(judge(create, { task_id: 'STAR-1', content: 'x' }).counted).toEqual([

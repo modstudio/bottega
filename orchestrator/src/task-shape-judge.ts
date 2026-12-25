@@ -137,7 +137,7 @@ const fix = (violation: TaskShapeViolation, titleField: string): string =>
 
 const documentFix = (violation: TaskDocumentViolation): string =>
   violation.code === 'task.document-type'
-    ? "call the tool again with 'title' as exactly Requirements, Plan or Research, and no 'type' naming another"
+    ? "call the tool again with 'title' as Requirements, Plan or Research (a task key may lead it), and no 'type' naming another"
     : "call the tool again with 'content' as markdown that keeps the document rules"
 
 /** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */

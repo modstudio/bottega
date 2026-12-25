@@ -11,8 +11,8 @@ const codes = (write: Parameters<typeof taskDocumentViolations>[0]) =>
   taskDocumentViolations(write).map((found) => found.code)
 
 test('a document has one of three types, judged only when the write sets one', () => {
-  for (const type of ['requirements', 'Plan', 'RESEARCH']) expect(codes({ type })).toEqual([])
-  for (const type of [null, '', 'DEV-1 Plan', 'decisions'])
+  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan']) expect(codes({ type })).toEqual([])
+  for (const type of [null, '', 'Findings', 'decisions'])
     expect(codes({ type })).toEqual(['task.document-type'])
   expect(codes({})).toEqual([])
   expect(codes({ type: 'Plan', declaredType: 'requirements' })).toEqual(['task.document-type'])
@@ -39,10 +39,12 @@ test('a body is bounded and holds no section another surface owns', () => {
   }
 })
 
-test('the handoff document and the filed issue report are not judged', () => {
+test('handoff, acceptance and filed issue report documents are not judged', () => {
   const body = `## Status\n\n${'x'.repeat(TASK_DOCUMENT_MAX)}`
   expect(codes({ role: 'handoff', type: 'handoff', body })).toEqual([])
   expect(codes({ title: FILED_ISSUE_REPORT_TITLE, type: null, body })).toEqual([])
+  expect(codes({ title: 'DEV-1 Acceptance', type: null, body })).toEqual([])
+  expect(codes({ title: 'Acceptance', type: null })).toEqual(['task.document-type'])
 })
 
 test('a refusal names where long material goes, and a passed code is not refused', () => {

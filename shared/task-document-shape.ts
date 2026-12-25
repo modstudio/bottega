@@ -21,6 +21,10 @@ const RECORD_SECTIONS = [
   'Handoff',
 ]
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
+/** A tracker title may lead with its task key, as workflow steps name documents. */
+const KEY_PREFIX = /^[A-Z][A-Z0-9]*-\d+ /
+/** The acceptance table a workflow keeps on its task. */
+const ACCEPTANCE_TITLE = new RegExp(`${KEY_PREFIX.source}Acceptance$`)
 
 /** The rules as the write verbs state them in their help. */
 export const TASK_DOCUMENT_RULES = [
@@ -28,7 +32,7 @@ export const TASK_DOCUMENT_RULES = [
   '  A document has one type, set by --role: requirements, plan or research; one of each per task.',
   `  The body is at most ${TASK_DOCUMENT_MAX} characters.`,
   `  No level-2 heading named ${FORBIDDEN.join(', ')}.`,
-  `  Handoff documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
+  `  Handoff and '<KEY> Acceptance' documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
   `  For long material, ${LONG_MATERIAL_GUIDANCE}.`,
 ].join('\n')
 
@@ -50,7 +54,7 @@ export type TaskDocumentWrite = {
 
 function typeRule({ type, declaredType }: TaskDocumentWrite): string | null {
   if (type === undefined) return null
-  const key = type?.toLowerCase()
+  const key = type?.replace(KEY_PREFIX, '').toLowerCase()
   if (!TYPES.some((name) => name.toLowerCase() === key))
     return `a document has a type: ${TYPES.join(', ')}`
   if ((declaredType === 'requirements' || declaredType === 'plan') && declaredType !== key)
@@ -71,9 +75,14 @@ function bodyRule(body: string | undefined): string | null {
   return `a document has no '## ${found}' section; that belongs to ${owner}`
 }
 
+function systemDocument({ role, title = '' }: TaskDocumentWrite): boolean {
+  const name = title.trim()
+  return role === 'handoff' || name === FILED_ISSUE_REPORT_TITLE || ACCEPTANCE_TITLE.test(name)
+}
+
 /** Every rule broken by the fields a write touches; the system's documents break none. */
 export function taskDocumentViolations(write: TaskDocumentWrite): TaskDocumentViolation[] {
-  if (write.role === 'handoff' || write.title?.trim() === FILED_ISSUE_REPORT_TITLE) return []
+  if (systemDocument(write)) return []
   const type = typeRule(write)
   const body = bodyRule(write.body)
   return [
