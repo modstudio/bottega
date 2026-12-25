@@ -8,7 +8,6 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { restoreBranch } from '../branch/branch-ref-guard.ts'
-import type { SweepHoldEnd } from '../cleanup/sweep-hold-end.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { gitContext } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
@@ -49,7 +48,6 @@ import {
   pointerMustClear,
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
-import type { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
 import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
 import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
@@ -101,7 +99,7 @@ import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
-import { prepareUnknownOwnershipCloseOut } from './unknown-ownership-tree.ts'
+import { forgottenTreeResult, prepareUnknownOwnershipCloseOut } from './unknown-ownership-tree.ts'
 
 export type { CloseOutResult } from './close-out-report.ts'
 
@@ -354,32 +352,6 @@ function terminalHoldResult(
   return null
 }
 
-function ownershipCloseOutResult(input: {
-  runId: string
-  treePath: string
-  decision: ReturnType<typeof adoptedTreeCloseOutDecision>
-  dryRun?: boolean
-}): (CloseOutResult & { retention?: SweepHoldEnd }) | null {
-  if (input.decision === 'ordinary') return null
-  if (input.decision === 'held') {
-    return {
-      runId: input.runId,
-      worktree: input.treePath,
-      outcome: 'held',
-      detail: `ownership of ${input.treePath} could not be established; pointer and tree retained`,
-      retention: { owner: 'failed observation: tree ownership' },
-    }
-  }
-  return {
-    runId: input.runId,
-    worktree: input.treePath,
-    outcome: 'forgotten',
-    detail: input.dryRun
-      ? `would forget attached tree ${input.treePath}; tree and branch would be left in place`
-      : `attached tree ${input.treePath} is not this run's; pointer cleared, tree left in place`,
-  }
-}
-
 function otherConversationKeepTreeHeld(rootId: string, treePath: string): boolean {
   return otherConversationWorktreeSharers(db(), {
     record_id: rootId,
@@ -396,12 +368,7 @@ function lockedLiveOrForgottenHold(
   const liveResult = liveCloseOutResult(runId, treePath, live)
   if (liveResult) return liveResult
   if (!otherConversationKeepTreeHeld(runId, treePath)) return null
-  return ownershipCloseOutResult({
-    runId,
-    treePath,
-    decision: 'forgotten',
-    dryRun,
-  })
+  return forgottenTreeResult(runId, treePath, Boolean(dryRun))
 }
 
 function lockedCloseOutHold(
@@ -752,6 +719,7 @@ function attemptCloseOutRun(
               shared: sharedReaderArchiveIdentity(treePath),
             })
             if (!scratch.proceed) return scratch.result
+            // The coordinator proves its own identity before descendants are signaled.
             const ownerHold = coordinatorLeaseHold(row.root_record_id, treePath, process.pid)
             if (ownerHold) return ownerHold
             terminateCloseOutProcesses(Boolean(options.dryRun), row.record_id)
@@ -782,6 +750,8 @@ function attemptCloseOutRun(
               treePath,
             })
             if (pinFailure) return pinFailure
+            // Publish the recovery identity before a project-owned remover runs: a
+            // remover may delete or move the ref before reporting its refusal.
             recordRetainedBranch(branchSnapshot, retainedRef)
             const result = removeFor(
               {

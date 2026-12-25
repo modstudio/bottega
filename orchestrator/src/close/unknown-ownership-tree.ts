@@ -57,6 +57,22 @@ function held(tree: UnknownOwnershipTree, detail: string, retention: SweepHoldEn
   return { runId: tree.runId, worktree: tree.treePath, outcome: 'held', detail, retention }
 }
 
+/** The run gives up a tree that is not its own; the tree and its branch stay where they are. */
+export function forgottenTreeResult(
+  runId: string,
+  treePath: string,
+  dryRun: boolean,
+): CloseOutResult {
+  return {
+    runId,
+    worktree: treePath,
+    outcome: 'forgotten',
+    detail: dryRun
+      ? `would forget attached tree ${treePath}; tree and branch would be left in place`
+      : `attached tree ${treePath} is not this run's; pointer cleared, tree left in place`,
+  }
+}
+
 function unknownOwnershipPlan(
   tree: UnknownOwnershipTree,
   ownership: 'owned' | 'attached' | 'unknown',
@@ -66,14 +82,7 @@ function unknownOwnershipPlan(
   if (ownership === 'attached')
     return {
       kind: 'result',
-      result: {
-        runId: tree.runId,
-        worktree: tree.treePath,
-        outcome: 'forgotten',
-        detail: dryRun
-          ? `would forget attached tree ${tree.treePath}; tree and branch would be left in place`
-          : `attached tree ${tree.treePath} is not this run's; pointer cleared, tree left in place`,
-      },
+      result: forgottenTreeResult(tree.runId, tree.treePath, dryRun),
     }
 
   const registration = unregisteredWorktree({ projectPath: tree.repoRoot, treePath: tree.treePath })
@@ -84,7 +93,8 @@ function unknownOwnershipPlan(
         owner: `repository ${registration.repositoryPath}`,
       }),
     }
-  if (registration.kind !== 'registered')
+  // A standalone clone is a live pointer git does not list; it expires like a registered tree.
+  if (registration.kind !== 'registered' && registration.kind !== 'live-pointer')
     return {
       kind: 'result',
       result: held(
@@ -133,7 +143,7 @@ function unknownOwnershipPlan(
       root: dirname(tree.treePath),
       path: tree.treePath,
       name: basename(tree.treePath),
-      expectedKind: 'registered',
+      expectedKind: registration.kind,
     })
     if (!result.ok)
       return held(tree, `could not archive ${tree.treePath}: ${result.error}`, {

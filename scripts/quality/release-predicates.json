@@ -1,6 +1,5 @@
 {
   "pending": [
-    "adopted-tree-close-out",
     "change-tree-teardown-recheck",
     "claimed-worktree-refusal",
     "close-out-conversation-liveness",
@@ -83,7 +82,6 @@
     "worktree-registered-or-borrowed"
   ],
   "noSingleRemedy": [
-    "adopted-tree-close-out",
     "close-out-keep-tree-naming",
     "close-out-ownership-result",
     "close-out-process-inventory",

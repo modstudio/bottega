@@ -341,6 +341,23 @@ describe('close-out of a tree whose git pointer is gone', () => {
 })
 
 describe('close-out of a registered tree with unknown ownership', () => {
+  test('archives an expired standalone clone with a garbled marker', async () => {
+    const fixture = gonePointerFixture(`clone-unknown-${newRecordId()}`)
+    rmSync(fixture.tree, { recursive: true })
+    git(['clone', '--shared', fixture.repo, fixture.tree], fixture.repo)
+    writeFileSync(join(fixture.tree, '.orch-run'), 'not a valid marker\n')
+    try {
+      expect((await close(fixture.id)).detail).toContain('expires ')
+      ageFixture(fixture.id, fixture.tree)
+      const result = await close(fixture.id)
+      expect(result.outcome).toBe('released')
+      expect(result.detail).toContain('archived')
+      expect(existsSync(fixture.tree)).toBe(false)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
   test.each(['unreadable', 'garbled'] as const)(
     'holds a recent tree with an %s marker until its date',
     async (marker) => {
@@ -376,6 +393,7 @@ describe('close-out of a registered tree with unknown ownership', () => {
           worktree: string | null
         }
         expect(row.worktree).toBeNull()
+        expect(git(['branch', '--list', fixture.branch], fixture.repo)).toContain(fixture.branch)
       } finally {
         fixture.cleanup()
       }
