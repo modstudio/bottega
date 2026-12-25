@@ -1,6 +1,12 @@
 // concern: task-shape-judge
-/** Judges the title and description a tracker's task tool is about to write. Pure over the tool name and input; the exempt teams, the override pass and the count arrive as ports. */
+/** Judges the task or task document a tracker's tool is about to write. Pure over the tool name and input; the exempt teams, the override pass and the count arrive as ports. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  refusedTaskDocument,
+  type TaskDocumentViolation,
+  type TaskDocumentWrite,
+  taskDocumentRefusal,
+} from '../../shared/task-document-shape.ts'
 import {
   isProseMirrorDocument,
   refusedTaskShape,
@@ -28,8 +34,14 @@ const TASK_TOOLS: Readonly<Record<string, { title: string; create: boolean }>> =
   }),
 )
 
-/** The hook matcher for those tools, so the table above is the only list of them. */
-export const TASK_WRITE_MATCHER = `^mcp__.+__(${Object.keys(TASK_TOOLS).join('|')})$`
+/** The task document tools judged, on any MCP server, each with whether it creates. */
+const DOCUMENT_TOOLS: Readonly<Record<string, boolean>> = {
+  [resolveTrackerAgentActions('workspace-mcp').document!]: true,
+  [resolveTrackerAgentActions('workspace-mcp')['document-update']!]: false,
+}
+
+/** The hook matcher for those tools, so the tables above are the only list of them. */
+export const TASK_WRITE_MATCHER = `^mcp__.+__(${[...Object.keys(TASK_TOOLS), ...Object.keys(DOCUMENT_TOOLS)].join('|')})$`
 
 type TaskWrite = {
   write: { title?: string; body?: string | null }
@@ -70,16 +82,45 @@ function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite 
   return { write, titleField: tool.title, unjudged }
 }
 
+type DocumentWrite = { write: TaskDocumentWrite; unjudged: string[] }
+
+/** The body a document call sends, or why it cannot be judged. */
+function documentBody(content: unknown): { body?: string; unjudged?: string } {
+  if (content === undefined || content === null) return {}
+  if (typeof content !== 'string') return { unjudged: 'content (not markdown text)' }
+  return isProseMirrorDocument(content)
+    ? { unjudged: 'content (a ProseMirror document)' }
+    : { body: content }
+}
+
+/** A tracker document's type is its title; a create that sends none writes an empty one. */
+function documentWrite(toolName: string, input: Record<string, unknown>): DocumentWrite | null {
+  const create = DOCUMENT_TOOLS[toolName.split('__').at(-1) ?? '']
+  if (create === undefined) return null
+  const unjudged: string[] = []
+  const write: TaskDocumentWrite = {}
+
+  const title = writtenTitle(input.title, create && ('title' in input || 'content' in input))
+  if (typeof title === 'string')
+    Object.assign(write, { title, type: title, declaredType: input.type })
+  else if (title !== undefined) unjudged.push('title (not text)')
+
+  const content = documentBody(input.content)
+  if (content.body !== undefined) write.body = content.body
+  if (content.unjudged) unjudged.push(content.unjudged)
+  if (!create && input.find !== undefined) unjudged.push('content (a find/replace patch)')
+  return { write, unjudged }
+}
+
+type ViolationCode = TaskShapeViolation['code'] | TaskDocumentViolation['code']
+
 export type TaskShapeJudgePorts = {
   /** The team keys whose tasks the named MCP server's project exempts from the shape. */
   exemptTeams(server: string): readonly string[]
   /** True when a recorded override passes this code for this subject, spending it. */
-  pass(code: TaskShapeViolation['code'], subject: { kind: string; id: string }): boolean
-  remedy(
-    code: TaskShapeViolation['code'],
-    subject: { kind: string; id: string },
-  ): { kind: 'edit'; text: string }
-  count(code: TaskShapeViolation['code']): void
+  pass(code: ViolationCode, subject: { kind: string; id: string }): boolean
+  remedy(code: ViolationCode, subject: { kind: string; id: string }): { kind: 'edit'; text: string }
+  count(code: ViolationCode): void
 }
 
 export type TaskShapeJudgment = {
@@ -94,32 +135,76 @@ const fix = (violation: TaskShapeViolation, titleField: string): string =>
     ? `call the tool again with '${titleField}' as one line of at most ${TASK_TITLE_MAX} characters`
     : `call the tool again with 'description' as markdown holding '## Objective' and '## Acceptance criteria' (see ${PLATFORM_SLUG} task new --help)`
 
+const documentFix = (violation: TaskDocumentViolation): string =>
+  violation.code === 'task.document-type'
+    ? "call the tool again with 'title' as Requirements, Plan or Research (a task key may lead it), and no 'type' naming another"
+    : "call the tool again with 'content' as markdown that keeps the document rules"
+
 /** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */
 function exemptTeam(
-  { team, team_id: teamId, id }: Record<string, unknown>,
+  { team, team_id: teamId, id, task_id: taskId }: Record<string, unknown>,
   exempt: readonly string[],
 ): string | undefined {
+  const names = (key: string, value: unknown) =>
+    typeof value === 'string' &&
+    value.startsWith(`${key}-`) &&
+    /^\d+$/.test(value.slice(key.length + 1))
   return exempt.find(
-    (key) =>
-      team === key ||
-      teamId === key ||
-      (typeof id === 'string' &&
-        id.startsWith(`${key}-`) &&
-        /^\d+$/.test(id.slice(key.length + 1))),
+    (key) => team === key || teamId === key || names(key, id) || names(key, taskId),
   )
 }
 
-export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): TaskShapeJudgment {
-  const { tool_name: name, tool_input: input } = (payload ?? {}) as Record<string, unknown>
-  const parsed =
-    typeof name === 'string' && input && typeof input === 'object'
-      ? taskWrite(name, input as Record<string, unknown>)
-      : null
-  if (!parsed)
-    return { status: 'unchecked', findings: [], reason: 'not a task create or update call' }
+function taskFindings({ write, titleField }: TaskWrite, ports: TaskShapeJudgePorts): string[] {
+  const refused = refusedTaskShape(write, (code, subject) => ports.pass(code, subject))
+  return Array.from(refused, ({ violation, subject }) => {
+    ports.count(violation.code)
+    return taskShapeRefusal(violation, fix(violation, titleField), {
+      remedy: (code) => ports.remedy(code, subject),
+    })
+  })
+}
 
-  const server = (name as string).split('__')[1] ?? ''
-  const team = exemptTeam(input as Record<string, unknown>, ports.exemptTeams(server))
+function documentFindings({ write }: DocumentWrite, ports: TaskShapeJudgePorts): string[] {
+  const refused = refusedTaskDocument(write, (code, subject) => ports.pass(code, subject))
+  return Array.from(refused, ({ violation, subject }) => {
+    ports.count(violation.code)
+    return taskDocumentRefusal(violation, documentFix(violation), {
+      remedy: (code) => ports.remedy(code, subject),
+    })
+  })
+}
+
+/** The write one tool call makes, with how it is judged; null for any other tool. */
+function judgedWrite(payload: unknown) {
+  const { tool_name: name, tool_input: input } = (payload ?? {}) as Record<string, unknown>
+  if (typeof name !== 'string' || !input || typeof input !== 'object') return null
+  const args = input as Record<string, unknown>
+  const server = name.split('__')[1] ?? ''
+  const task = taskWrite(name, args)
+  if (task)
+    return {
+      server,
+      args,
+      unjudged: task.unjudged,
+      judge: (ports: TaskShapeJudgePorts) => taskFindings(task, ports),
+    }
+  const document = documentWrite(name, args)
+  return document
+    ? {
+        server,
+        args,
+        unjudged: document.unjudged,
+        judge: (ports: TaskShapeJudgePorts) => documentFindings(document, ports),
+      }
+    : null
+}
+
+export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): TaskShapeJudgment {
+  const parsed = judgedWrite(payload)
+  if (!parsed)
+    return { status: 'unchecked', findings: [], reason: 'not a task or task document write' }
+
+  const team = exemptTeam(parsed.args, ports.exemptTeams(parsed.server))
   if (team !== undefined)
     return {
       status: 'unchecked',
@@ -127,13 +212,7 @@ export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): Ta
       reason: `not judged: team ${team} is exempt (tracker.shapeExemptTeams)`,
     }
 
-  const refused = refusedTaskShape(parsed.write, (code, subject) => ports.pass(code, subject))
-  const findings = Array.from(refused, ({ violation, subject }) => {
-    ports.count(violation.code)
-    return taskShapeRefusal(violation, fix(violation, parsed.titleField), {
-      remedy: (code) => ports.remedy(code, subject),
-    })
-  })
+  const findings = parsed.judge(ports)
   if (findings.length) return { status: 'refused', findings }
   if (parsed.unjudged.length)
     return { status: 'unchecked', findings, reason: `not judged: ${parsed.unjudged.join(', ')}` }

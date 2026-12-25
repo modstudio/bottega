@@ -99,3 +99,43 @@ test('another team, a UUID, another case and another project stay judged', () =>
   ] as const)
     expect(judge(tool, input).status).toBe('refused')
 })
+
+test('a tracker document is typed by its title and bounded by the document rules', () => {
+  for (const server of ['alephbeis', 'starship']) {
+    const create = `mcp__${server}__create-task-document-tool`
+    expect(judge(create, { task_id: 'STAR-1', title: 'plan', content: 'Steps.' }).status).toBe('ok')
+    const refused = judge(create, {
+      task_id: 'STAR-1',
+      title: 'STAR-1 Notes',
+      content: '## Status',
+    })
+    expect(refused.counted).toEqual(['task.document-type', 'task.document-shape'])
+    expect(refused.findings.join('\n')).toContain('Requirements, Plan or Research')
+    expect(judge(create, { task_id: 'STAR-1', content: 'x' }).counted).toEqual([
+      'task.document-type',
+    ])
+    expect(judge(create, { title: 'Plan', type: 'decisions' }).status).toBe('ok')
+    expect(judge(create, { title: 'Plan', type: 'requirements' }).status).toBe('refused')
+  }
+})
+
+test('a tracker document update is judged on what it sends, and a patch says it was not', () => {
+  const update = 'mcp__starship__update-task-document-tool'
+  expect(judge(update, { document_id: 'a', content: 'x'.repeat(20_001) }).counted).toEqual([
+    'task.document-shape',
+  ])
+  const patch = judge(update, { document_id: 'a', find: 'x', replace: '## Status' })
+  expect(patch).toMatchObject({ status: 'unchecked', counted: [] })
+  expect(patch.reason).toContain('find/replace patch')
+  expect(
+    judge('mcp__starship__create-task-document-tool', {
+      task_id: 'OPS-12',
+      title: 'Daily notes',
+    }).reason,
+  ).toContain('team OPS')
+})
+
+test('a description over length says which document takes long material', () => {
+  const refused = judge('mcp__adanim__task_update', { id: 'a', description: 'x'.repeat(2001) })
+  expect(refused.findings.join('\n')).toContain('Research (findings, evidence')
+})

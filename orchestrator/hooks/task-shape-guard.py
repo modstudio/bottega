@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse a tracker task create or update whose title or description breaks the task shape."""
+"""Refuse a tracker task or task document write that breaks its declared shape."""
 
 import os
 import sys

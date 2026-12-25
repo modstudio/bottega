@@ -1,0 +1,51 @@
+// concern: task document shape refusal
+/** The refusal a task document write earns in a hub verb, judged over only the fields it changes. Knows the shape policy, the override pass and the command that rewrites the write; must not know a store or a surface. */
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  refusedTaskDocument,
+  type TaskDocumentViolation,
+  type TaskDocumentWrite,
+  taskDocumentRefusal,
+} from '../../shared/task-document-shape.ts'
+import { refusalPass } from './refusal-pass-port.ts'
+
+const ROLE_ARGUMENT = '--role <requirements|plan|research>'
+
+function assertShape(
+  write: TaskDocumentWrite,
+  command: (violation: TaskDocumentViolation) => string,
+): void {
+  const refused = refusedTaskDocument(write, (code, subject) => refusalPass().pass(code, subject))
+  for (const { violation } of refused)
+    throw new Error(taskDocumentRefusal(violation, command(violation), refusalPass()))
+}
+
+export function assertNewDocumentShape(
+  key: string,
+  input: { title: string; body?: string },
+  role: string | null,
+): void {
+  assertShape(
+    { title: input.title, role, type: role, body: input.body ?? '' },
+    () =>
+      `${PLATFORM_SLUG} task doc new ${key} --title "<title>" ${ROLE_ARGUMENT} --body-file <path>`,
+  )
+}
+
+/** A title or body sent unchanged is not judged; a role is judged whenever the write names one. */
+export function assertChangedDocumentShape(
+  before: { label: string; title: string; role: string | null; body: string; version: string },
+  changes: { title?: string; body?: string; role?: string | null },
+): void {
+  const role = changes.role === undefined ? before.role : changes.role
+  assertShape(
+    {
+      title: changes.title ?? before.title,
+      role,
+      type: changes.role,
+      body: changes.body === before.body ? undefined : changes.body,
+    },
+    (violation) =>
+      `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? ROLE_ARGUMENT : '--body-file <path>'} --version ${before.version}`,
+  )
+}

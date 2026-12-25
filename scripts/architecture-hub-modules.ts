@@ -503,6 +503,7 @@ export const hubModuleSpecs = [
       './task-document-hosted.ts',
       './task-document-label.ts',
       './task-document-role.ts',
+      './task-document-shape-check.ts',
       './task-document-types.ts',
       './identity/identity.ts',
       './task-identity.ts',
@@ -533,7 +534,11 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-document-role.ts',
-    allowed: ['../../shared/brand.ts', './task-document-label.ts'],
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './task-document-label.ts',
+    ],
   },
   {
     file: 'hub/src/hosted-change-sender.ts',
@@ -843,6 +848,14 @@ export const hubModuleSpecs = [
     allowed: ['../../shared/brand.ts', '../../shared/task-shape.ts', './refusal-pass-port.ts'],
   },
   {
+    file: 'hub/src/task-document-shape-check.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './refusal-pass-port.ts',
+    ],
+  },
+  {
     file: 'hub/src/task-shape-report.ts',
     allowed: [
       '../../shared/task-shape.ts',
@@ -872,6 +885,7 @@ export const hubModuleSpecs = [
     allowed: [
       '../../shared/write-shape.ts',
       '../../shared/task-shape.ts',
+      '../../shared/task-document-shape.ts',
       './task-shape-report.ts',
       './task-shape-read.ts',
       '../../shared/brand.ts',

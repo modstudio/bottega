@@ -1,7 +1,8 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
 
-export const TASK_DOCUMENT_ROLES = ['requirements', 'plan', 'research', 'handoff'] as const
+export const TASK_DOCUMENT_ROLES = [...TASK_DOCUMENT_TYPES, 'handoff'] as const
 export type TaskDocumentRole = (typeof TASK_DOCUMENT_ROLES)[number]
 
 export type DocumentRoleCandidate = {
@@ -31,5 +32,5 @@ export function documentRoleRefusal(
   )
   if (!holder) return null
   const label = formatTaskDocumentLabel(taskKey, holder.number)
-  return `role '${requestedRole}' on task ${taskKey} is held by ${label} "${holder.title}"; edit that document with \`${PLATFORM_SLUG} task doc set ${label} --body-file <path> --version ${holder.version}\`, or free the role with \`${PLATFORM_SLUG} task doc set ${label} --no-role --version ${holder.version}\` and retry`
+  return `role '${requestedRole}' on task ${taskKey} is held by ${label} "${holder.title}"; edit that document with \`${PLATFORM_SLUG} task doc set ${label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
 }

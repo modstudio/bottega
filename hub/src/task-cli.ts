@@ -8,6 +8,7 @@ import {
 } from '../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
+import { TASK_DOCUMENT_RULES } from '../../shared/task-document-shape.ts'
 import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { TASK_COMMENT_MAX } from '../../shared/write-shape.ts'
@@ -559,7 +560,11 @@ function registerTaskDocumentReadCommands(document: Command): void {
       .description('create a document attached to a task')
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'set the document title')
-      .option('--role <role>', `assign this document role: ${TASK_DOCUMENT_ROLES.join(', ')}`),
+      .option(
+        '--role <role>',
+        `the document's type, required: ${TASK_DOCUMENT_ROLES.join(', ')} (handoff is the system's)`,
+      )
+      .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
   ).action(async (key, _options, command) => {
     open()
     const options = taskOptions(command)
@@ -612,7 +617,8 @@ function registerTaskDocumentWriteCommands(document: Command): void {
       .option('--title <text>', 'replace the document title')
       .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_ROLES.join(', ')}`)
       .addOption(new PresenceOption('--no-role', 'clear the document role'))
-      .option('--version <token>', 'require this current document version'),
+      .option('--version <token>', 'require this current document version')
+      .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
   ).action(async (reference, _options, command) => {
     open()
     const options = taskOptions(command)
