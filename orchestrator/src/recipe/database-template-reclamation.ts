@@ -262,8 +262,9 @@ function reclaimPreparedDatabase(input: {
   key: string
   declaration: PreparedDatabase
   dependencies: TemplateReclamationDependencies
+  attemptedNames: Set<string>
 }): TemplateReclamationReport[] {
-  const { project, recipe, live, key, declaration, dependencies } = input
+  const { project, recipe, live, key, declaration, dependencies, attemptedNames } = input
   const allocation = recipe.allocate?.databases?.[key]
   if (!allocation?.provision || !['postgres', 'mariadb'].includes(allocation.engine)) return []
   const state = templateStatePaths(
@@ -296,14 +297,9 @@ function reclaimPreparedDatabase(input: {
         remedy: `check ${allocation.provision.connection.file ?? '.env'} and rerun \`${SWEEP_COMMAND}\``,
       },
     ]
-  const attemptedNames = new Set<string>()
   for (const manifest of listed.manifests) {
     const name = databaseTemplateName(project.name, key, manifest.hash)
-    if (
-      manifest.databaseKey !== key ||
-      keep.has(manifest.hash) ||
-      attemptedNames.has(name)
-    )
+    if (manifest.databaseKey !== key || keep.has(manifest.hash) || attemptedNames.has(name))
       continue
     const report = reclaimManifest({
       project,
@@ -357,6 +353,7 @@ function reclaimProjectDatabaseTemplates(
           }))
     const reports: TemplateReclamationReport[] = []
     const live = (dependencies.liveHashes ?? liveTemplateHashes)(project.recordId)
+    const attemptedNames = new Set<string>()
     for (const [key, declaration] of Object.entries(loaded.recipe.prepareDatabases ?? {})) {
       reports.push(
         ...reclaimPreparedDatabase({
@@ -366,6 +363,7 @@ function reclaimProjectDatabaseTemplates(
           key,
           declaration,
           dependencies,
+          attemptedNames,
         }),
       )
     }
