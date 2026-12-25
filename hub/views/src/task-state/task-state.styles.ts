@@ -1,0 +1,14 @@
+import { variant } from '@bottega/hub-ui/text/variant'
+
+export const taskStateStyles = variant({
+  slots: {
+    root: 'doc-measure mt-10 flex flex-col gap-8',
+    heading: 'font-serif text-xl text-text-primary',
+    list: 'mt-3 flex flex-col divide-y divide-border-default border-border-default border-y',
+    item: 'grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 py-3 text-md text-text-secondary',
+    meta: 'flex flex-col gap-0.5 font-mono text-text-muted text-xs',
+    who: 'text-text-primary',
+    working: 'border border-border-strong border-dashed bg-surface-sunken px-4 py-4',
+    note: 'mt-1 text-sm text-text-muted',
+  },
+})

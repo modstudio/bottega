@@ -35,6 +35,7 @@
     "./use-routing": "./src/use-routing.ts",
     "./use-spend": "./src/use-spend.ts",
     "./use-task": "./src/use-task.ts",
+    "./use-task-state": "./src/use-task-state.ts",
     "./use-task-list": "./src/use-task-list.ts",
     "./transport": "./src/transport.ts",
     "./window-input": "./src/window-input.ts",

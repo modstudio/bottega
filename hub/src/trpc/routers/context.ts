@@ -29,6 +29,7 @@ import {
   userDocSet,
 } from '../../orch.ts'
 import { projects } from '../../projects.ts'
+import { readTaskState } from '../../task-state.ts'
 import type { Context } from '../context.ts'
 import { fromOrch } from '../orch-error.ts'
 
@@ -195,6 +196,9 @@ async function clearLocalStageOverrides(entries: Awaited<ReturnType<typeof confi
 }
 
 export const contextRouter = t.router({
+  taskState: t.procedure
+    .input(z.object({ key: z.string().trim().min(1) }))
+    .query(({ input }) => fromOrch(() => readTaskState(input.key))),
   projects: t.procedure.query(() =>
     projects().map(({ name, path, settings }) => ({
       name,

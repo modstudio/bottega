@@ -1,3 +1,4 @@
+import { useTaskState } from '@bottega/hub-data/use-task-state'
 import { Badge } from '@bottega/hub-ui/badge'
 import { IconButton } from '@bottega/hub-ui/button'
 import { Dialog } from '@bottega/hub-ui/dialog'
@@ -13,6 +14,7 @@ import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
 import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
+import { TaskState } from '@bottega/hub-views/task-state'
 import { CalendarDays, UserRound, X } from 'lucide-react'
 import { taskHistoryEntries } from '@/routes/-task-history'
 import type { TaskScreenDetail, TaskScreenResult } from '@/routes/-task-screen-data'
@@ -179,6 +181,7 @@ function LoadedTask({
   onClose: () => void
 }) {
   const { task } = detail
+  const stateItems = useTaskState(task.key)
   return (
     <TaskPage
       crumbs={[
@@ -214,6 +217,7 @@ function LoadedTask({
         ) : undefined
       }
       docs={taskDocs(detail)}
+      state={<TaskState items={stateItems} />}
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
       history={

@@ -124,6 +124,8 @@
     "./task-history/history-comment.styles": "./src/task-history/history-comment.styles.ts",
     "./task-history/history-model": "./src/task-history/history-model.ts",
     "./task-history/task-history.styles": "./src/task-history/task-history.styles.ts",
+    "./task-state": "./src/task-state/task-state.tsx",
+    "./task-state/task-state.styles": "./src/task-state/task-state.styles.ts",
     "./task-page": "./src/task-page/task-page.tsx",
     "./task-page/task-page.styles": "./src/task-page/task-page.styles.ts",
     "./task-page/task-rail": "./src/task-page/task-rail.tsx",

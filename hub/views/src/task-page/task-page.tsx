@@ -196,6 +196,8 @@ type TaskPageProps = {
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   history: ReactNode
+  /** Decisions and working state, shown between the description and the history. */
+  state?: ReactNode
   save: TaskPageSave
   onClose: () => void
 }
@@ -244,7 +246,12 @@ function usePageParts(props: TaskPageProps) {
       />
     ),
     main: editing ? <EditingBody edit={edit} /> : <ReadingBody body={doc ? doc.body : body} />,
-    history: doc ? null : <section className={taskPageStyles().history()}>{props.history}</section>,
+    history: doc ? null : (
+      <>
+        {editing ? null : props.state}
+        <section className={taskPageStyles().history()}>{props.history}</section>
+      </>
+    ),
     openOther: (id: string | null) => edit.leave(() => onOpenDoc(id)),
   }
 }
