@@ -22,3 +22,8 @@ test('a live-lease keep names the owning session, machine, and expiry', () => {
     ],
   })
 })
+
+test('a live-lease keep without a recorded owner still says another session holds it', () => {
+  const change = { id: 'change', taskKey: 'DEV-3004', leaseUntil: null } as LifecycleChangeRecord
+  expect(leasedChangeTreeReleaseResult(change).reports[0]?.reason).toBe('leased by another session')
+})

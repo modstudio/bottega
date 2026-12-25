@@ -22,7 +22,6 @@ import {
   filterProcessClaims,
   guardedPlainRemoval,
   keepAttemptNumber,
-  leasedChangeTreeReleaseResult,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
   recordTeardownKeep,
@@ -217,19 +216,6 @@ test('the pass skips another live lease and reuses this session lease without bu
   expect(reconcileLeaseDisposition(leased, 'other')).toBe('held')
   expect(reconcileLeaseDisposition(leased, 'owner')).toBe('reuse')
   expect(leased.epoch).toBe(7)
-})
-
-test('a release verb reports another session lease as a pending keep', () => {
-  expect(leasedChangeTreeReleaseResult(change)).toMatchObject({
-    outcomes: { keep: 1 },
-    reports: [
-      {
-        kind: 'keep',
-        reason: 'leased by another session',
-        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
-      },
-    ],
-  })
 })
 
 test('a plain-remove keep after a done clean attempt uses the next attempt number', () => {

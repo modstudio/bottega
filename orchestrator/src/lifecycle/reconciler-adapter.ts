@@ -62,7 +62,6 @@ import { liveClaimsForTree } from './tree-liveness.ts'
 import { filterProcessClaims, ownServiceGroups } from './tree-services.ts'
 
 export { filterProcessClaims } from './tree-services.ts'
-export { leasedChangeTreeReleaseResult }
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
