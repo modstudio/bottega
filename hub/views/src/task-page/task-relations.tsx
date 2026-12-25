@@ -1,4 +1,4 @@
-import { Badge, type Tone } from '@bottega/hub-ui/badge'
+import { Badge } from '@bottega/hub-ui/badge'
 import {
   Table,
   TableBody,
@@ -7,7 +7,9 @@ import {
   TableHeader,
   TableRow,
 } from '@bottega/hub-ui/table'
+import { TASK_STATUSES } from '../../../../shared/tracker-status-category.ts'
 import { type ContentsItem, ContentsList } from '../contents-list/contents-list.tsx'
+import { taskStatusLook } from '../status-look/task-status.ts'
 import { useLeaveGuard } from './leave-guard.ts'
 import { taskRelationsStyles } from './task-relations.styles.ts'
 
@@ -27,9 +29,8 @@ export type TaskRelationSet = {
 
 type OpenTask = (key: string, recordId: string) => void
 
-const TONES: Record<string, Tone> = { active: 'progress', review: 'warning', done: 'success' }
-const DOTS = ['open', 'active', 'review', 'done', 'dropped'] as const
-const dotStatus = (value: string | null) => DOTS.find((status) => status === value) ?? 'open'
+const dotStatus = (value: string | null) =>
+  TASK_STATUSES.find((status) => status === value) ?? 'open'
 
 const rowsOf = ({ ancestors, children, mentioned }: TaskRelationSet) => [
   ...ancestors.map((task) => ({ task, relation: 'Parent' })),
@@ -42,12 +43,18 @@ export const hasRelations = (relations: TaskRelationSet) => rowsOf(relations).le
 /** Every related task with its title and status. */
 export function TaskRelationsTable({
   relations,
+  failed,
   onOpen,
 }: {
-  relations: TaskRelationSet
+  relations?: TaskRelationSet | undefined
+  /** The read failed, which must not look like a task with no relatives. */
+  failed?: boolean
   onOpen: OpenTask
 }) {
   const leave = useLeaveGuard()
+  if (failed && !relations)
+    return <p className={taskRelationsStyles().failed()}>Related tasks could not be read.</p>
+  if (!relations) return null
   const rows = rowsOf(relations)
   if (!rows.length) return null
   const { children } = relations
@@ -92,7 +99,7 @@ export function TaskRelationsTable({
               </TableCell>
               <TableCell>{task.title}</TableCell>
               <TableCell nowrap>
-                <Badge tone={TONES[task.statusCategory ?? ''] ?? 'neutral'}>
+                <Badge tone={taskStatusLook(task.statusCategory ?? 'open').tone}>
                   {task.statusCategory ?? 'open'}
                 </Badge>
               </TableCell>

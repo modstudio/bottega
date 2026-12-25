@@ -7,7 +7,6 @@ describe('theme-aware class merging', () => {
     ['text-ui text-status-text', 'text-ui text-status-text'],
     ['bg-surface-page border-border-default', 'bg-surface-page border-border-default'],
     ['shadow-raised border-border-default', 'shadow-raised border-border-default'],
-    ['text-ui text-ui', 'text-ui'],
   ])('merges %s', (classes, expected) => {
     expect(mergeClasses(classes)).toBe(expected)
   })

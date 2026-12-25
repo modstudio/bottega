@@ -586,7 +586,7 @@ export const hubModuleSpecs = [
       './task-types.ts',
     ],
   },
-  { file: 'hub/src/task-relations.ts', allowed: ['./task.ts'] },
+  { file: 'hub/src/task-relations.ts', allowed: ['../../shared/prose/prose-mask.ts', './task.ts'] },
   {
     file: 'hub/src/task-state.ts',
     allowed: ['./orch.ts', '../../shared/context-item-vocabulary.ts'],

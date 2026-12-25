@@ -125,7 +125,7 @@
     color: var(--text-primary);
     font-family: var(--family-sans);
     font-size: var(--text-ui);
-    line-height: var(--text-base--line-height);
+    line-height: var(--text-ui--line-height);
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
   }

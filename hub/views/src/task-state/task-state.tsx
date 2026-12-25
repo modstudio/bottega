@@ -1,15 +1,19 @@
 import { relativeTime } from '@bottega/hub-util/format'
+import {
+  type ContextItemKind,
+  survivesTaskClear,
+} from '../../../../shared/context-item-vocabulary.ts'
 import { Markdown } from '../markdown/markdown.tsx'
 import { taskStateStyles } from './task-state.styles.ts'
 
 export type TaskStateItem = {
   id: string
-  kind: 'ruling' | 'position' | 'fact' | 'pointer'
+  kind: ContextItemKind
   body: string
   updatedAt: string
 }
 
-const LABELS: Record<TaskStateItem['kind'], string> = {
+const LABELS: Record<ContextItemKind, string> = {
   ruling: 'You',
   position: 'Agent',
   fact: 'Fact',
@@ -34,18 +38,32 @@ function Items({ items }: { items: readonly TaskStateItem[] }) {
 
 /** The sections the items fill, for the page's contents list. */
 export function taskStateSections(items: readonly TaskStateItem[]) {
-  const has = (...kinds: TaskStateItem['kind'][]) => items.some((item) => kinds.includes(item.kind))
   return [
-    ...(has('ruling', 'position') ? [{ id: 'task-decisions', label: 'Decisions' }] : []),
-    ...(has('fact', 'pointer') ? [{ id: 'task-working-state', label: 'Working state' }] : []),
+    ...(items.some(survivesTaskClear) ? [{ id: 'task-decisions', label: 'Decisions' }] : []),
+    ...(items.some((item) => !survivesTaskClear(item))
+      ? [{ id: 'task-working-state', label: 'Working state' }]
+      : []),
   ]
 }
 
 /** A task's lasting decisions, then what is only true while it is being worked on. */
-export function TaskState({ items }: { items: readonly TaskStateItem[] }) {
+export function TaskState({
+  items,
+  failed,
+}: {
+  items: readonly TaskStateItem[]
+  /** The read failed, which must not look like a task with nothing recorded. */
+  failed?: boolean
+}) {
   const newest = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  const decisions = newest.filter((item) => item.kind === 'ruling' || item.kind === 'position')
-  const working = newest.filter((item) => item.kind === 'fact' || item.kind === 'pointer')
+  const decisions = newest.filter(survivesTaskClear)
+  const working = newest.filter((item) => !survivesTaskClear(item))
+  if (failed && !items.length)
+    return (
+      <p className={taskStateStyles().failed()}>
+        Decisions and working state could not be read. Reload the page to try again.
+      </p>
+    )
   if (!items.length) return null
   return (
     <div className={taskStateStyles().root()}>

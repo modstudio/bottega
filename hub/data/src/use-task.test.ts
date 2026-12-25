@@ -209,3 +209,37 @@ test('local title and comment edits send no revision when none is available', as
   expect(writes[0]?.input).not.toHaveProperty('expectedRevision')
   expect(writes[1]?.input).not.toHaveProperty('expectedRevision')
 })
+
+test('a write made while the next task loads goes to the task still shown', async () => {
+  const sent: string[] = []
+  fetchHandler = (async (input, init) => {
+    const url = decodeURIComponent(String(input))
+    if (url.includes('work.task')) {
+      // The second task never arrives, so the first stays on screen.
+      if (url.includes('DEV-2')) return new Promise<Response>(() => {})
+      return trpcResponse(detail('old-version'))
+    }
+    if (url.includes('work.setStatus')) {
+      sent.push(String(init?.body))
+      return trpcResponse({})
+    }
+    throw new Error(`unexpected request ${url}`)
+  }) as typeof globalThis.fetch
+
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: queryClient }, children)
+  const rendered = testing.renderHook(({ key }) => useTask(key, `record-${key.slice(4)}`), {
+    wrapper,
+    initialProps: { key: 'DEV-1' },
+  })
+  await testing.waitFor(() => expect(rendered.result.current.detail?.task.key).toBe('DEV-1'))
+  rendered.rerender({ key: 'DEV-2' })
+
+  // Not awaited: the write's refresh waits on the task that never arrives.
+  testing.act(() => {
+    void rendered.result.current.actions.setStatus.run('open')
+  })
+  await testing.waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toContain('DEV-1')
+  expect(sent[0]).not.toContain('DEV-2')
+})

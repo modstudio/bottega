@@ -9,5 +9,5 @@ export function useTaskState(key: string) {
     placeholderData: keepPreviousData,
     enabled: !isHostedMode(),
   })
-  return query.data?.items ?? []
+  return { items: query.data?.items ?? [], failed: query.isError }
 }

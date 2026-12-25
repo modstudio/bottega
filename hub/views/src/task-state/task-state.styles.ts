@@ -11,5 +11,6 @@ export const taskStateStyles = variant({
     section: 'scroll-mt-14',
     working: 'scroll-mt-14 border border-border-strong border-dashed bg-surface-sunken px-4 py-4',
     note: 'mt-1 text-ui text-text-muted',
+    failed: 'doc-measure mt-8 text-ui text-text-muted',
   },
 })

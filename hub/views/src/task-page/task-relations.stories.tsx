@@ -23,7 +23,7 @@ const meta = {
   render: (args) => (
     <>
       <TaskRelationsTable {...args} />
-      <TaskRelationsOutline {...args} />
+      <TaskRelationsOutline relations={relations} onOpen={args.onOpen} />
     </>
   ),
 } satisfies Meta<typeof TaskRelationsTable>

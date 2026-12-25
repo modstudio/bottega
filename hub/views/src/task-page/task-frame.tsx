@@ -1,31 +1,19 @@
 import { IconButton } from '@bottega/hub-ui/button'
 import { useMediaQuery } from '@bottega/hub-ui/dom/use-media-query'
+import { useStoredState } from '@bottega/hub-ui/dom/use-stored-state'
 import { PanelLeft, PanelRight, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { taskFrameStyles } from './task-frame.styles.ts'
 
 /** The neighbour list fits beside the document and the details from this width. */
 const LIST_QUERY = '(min-width: 80rem)'
 
+const PANEL_STATES = ['open', 'closed'] as const
+
 /** Whether a panel was left open, remembered for this browser. */
 function usePanelOpen(panel: 'list' | 'detail') {
-  const key = `hub-task-panel:${panel}`
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(key) !== 'closed'
-    } catch {
-      return true
-    }
-  })
-  const toggle = () => {
-    try {
-      localStorage.setItem(key, open ? 'closed' : 'open')
-    } catch {
-      /* optional */
-    }
-    setOpen(!open)
-  }
-  return [open, toggle] as const
+  const [state, setState] = useStoredState(`hub-task-panel:${panel}`, 'open', PANEL_STATES)
+  return [state === 'open', () => setState(state === 'open' ? 'closed' : 'open')] as const
 }
 
 /**

@@ -6,7 +6,7 @@ import { useRef } from 'react'
 const STATUS_GROUPS = [
   ['review', 'Review'],
   ['active', 'Active'],
-  ['open', 'Open'],
+  ['open', 'Queued'],
   ['done', 'Done'],
 ] as const
 

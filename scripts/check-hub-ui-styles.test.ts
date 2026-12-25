@@ -119,5 +119,8 @@ test('refuses a text size outside the named jobs, and leaves diagrams their own'
   expect(analyzeTextSizes('a.styles.ts', "root: 'text-sm'")).toHaveLength(1)
   expect(analyzeTextSizes('a.css', '.a {\n  font-size: var(--text-body);\n}')).toEqual([])
   expect(analyzeTextSizes('a.css', '.a {\n  font-size: 0.9rem;\n}')).toHaveLength(1)
+  expect(
+    analyzeTextSizes('a.css', '.a {\n  line-height: var(--text-base--line-height);\n}'),
+  ).toHaveLength(1)
   expect(analyzeTextSizes('a.css', '.doc-mermaid .node {\n  font-size: 0.9rem;\n}')).toEqual([])
 })

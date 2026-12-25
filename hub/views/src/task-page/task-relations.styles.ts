@@ -7,6 +7,7 @@ export const taskRelationsStyles = variant({
     title: 'font-serif text-heading',
     summary: 'text-ui text-text-muted',
     key: 'font-mono hover:underline',
+    failed: 'doc-measure mt-8 text-ui text-text-muted',
     line: 'flex min-w-0 items-center gap-2',
     dot: 'size-2 shrink-0 rounded-full border border-current',
     lineKey: 'shrink-0 font-mono',

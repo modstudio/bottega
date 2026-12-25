@@ -192,8 +192,8 @@ function LoadedTask({
   onClose: () => void
 }) {
   const { task } = detail
-  const stateItems = useTaskState(task.key)
-  const relations = useTaskRelations(task.key, task.recordId)
+  const state = useTaskState(task.key)
+  const { relations, failed: relationsFailed } = useTaskRelations(task.key, task.recordId)
   return (
     <TaskPage
       crumbs={[
@@ -231,15 +231,15 @@ function LoadedTask({
       docs={taskDocs(detail)}
       state={
         <>
-          {relations ? <TaskRelationsTable relations={relations} onOpen={onOpenTask} /> : null}
-          <TaskState items={stateItems} />
+          <TaskRelationsTable relations={relations} failed={relationsFailed} onOpen={onOpenTask} />
+          <TaskState items={state.items} failed={state.failed} />
         </>
       }
       sections={[
         ...(relations && hasRelations(relations)
           ? [{ id: 'task-relations', label: 'Related tasks' }]
           : []),
-        ...taskStateSections(stateItems),
+        ...taskStateSections(state.items),
         { id: 'task-history', label: 'History' },
       ]}
       list={list}
