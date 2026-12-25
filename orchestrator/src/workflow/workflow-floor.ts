@@ -2,6 +2,7 @@
 /** Pure floor-satisfaction for a workflow step. Must not know stores, processes, or clocks. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { OVERRIDE_FLAGS } from '../../../shared/override-vocabulary.ts'
 import { proofPasses } from '../../../shared/proof.ts'
 import { WITHHELD_SECRET_SHAPED } from '../../../shared/secret-shaped.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
@@ -417,6 +418,16 @@ function execOutputWithheld(facts: { outputWithheld: boolean; output: string }):
   return facts.outputWithheld || facts.output === WITHHELD_SECRET_SHAPED
 }
 
+/** Where the verb starts: past the override entry flags, the only words the binary reads before one. */
+function verbStart(argv: string[]): number {
+  let at = 1
+  for (;;) {
+    const [name, joined] = (argv[at] ?? '').split(/=(.*)/s)
+    if (!OVERRIDE_FLAGS.some((flag) => name === `--${flag.name}`)) return at
+    at += joined === undefined ? 2 : 1
+  }
+}
+
 /** Matches one bottega verb after the adapter has resolved any path-shaped executable. */
 export function bottegaVerbArgv(
   argv: string[] | null,
@@ -430,9 +441,10 @@ export function bottegaVerbArgv(
       (identity.resolvedCandidate === identity.mainCheckoutExecutable ||
         identity.resolvedCandidate === identity.installedExecutable),
   )
+  const start = verbStart(argv)
   return (
     (executable === PLATFORM_SLUG || registeredPath) &&
-    verb.every((part, index) => argv[index + 1] === part)
+    verb.every((part, index) => argv[start + index] === part)
   )
 }
 

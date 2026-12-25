@@ -212,6 +212,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-floor.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/override-vocabulary.ts',
     '../../../shared/proof.ts',
     '../../../shared/reference.ts',
     '../../../shared/secret-shaped.ts',

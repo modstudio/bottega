@@ -39,6 +39,18 @@ const refused = '--artifact exec:1 head_commit does not belong to'
 const landingCommands = [
   [PLATFORM_SLUG, 'pr', 'merge', '15'],
   [PLATFORM_SLUG, 'workflow', 'land', 'merge', '15', '--cursor', '1'],
+  [PLATFORM_SLUG, '--override', 'a.code', '--reason', 'why it does not apply', 'pr', 'merge', '15'],
+  [
+    PLATFORM_SLUG,
+    '--override=a.code',
+    '--reason=a=b',
+    '--ruling=4',
+    '--disposition',
+    'false-positive',
+    'pr',
+    'merge',
+    '15',
+  ],
 ]
 
 test('a landing exec is contained by the head it started from, at every landed exit code', async () => {
@@ -55,6 +67,8 @@ test('only a platform landing exec with a head on the change is contained', asyn
     ['another platform verb', [PLATFORM_SLUG, 'pr', 'create'], 'on-change'],
     ['another command', ['git', 'rebase', 'origin/main'], 'on-change'],
     ['a look-alike executable', [`/tmp/${PLATFORM_SLUG}`, 'pr', 'merge'], 'on-change'],
+    ['an unknown leading flag', [PLATFORM_SLUG, '--verbose', 'pr', 'merge'], 'on-change'],
+    ['a verb swallowed as a flag value', [PLATFORM_SLUG, '--reason', 'pr', 'merge'], 'on-change'],
     ['neither head on the change', merge, 'also-off'],
     ['no pre-command head', merge, null],
   ]
