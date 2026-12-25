@@ -16,8 +16,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function output(stdout = '', exitCode = 0) {
-  return { exitCode, stdout: new TextEncoder().encode(stdout), stderr: '' }
+function output(stdout = '', exitCode: number | null = 0, stderr = '') {
+  return { exitCode, stdout: new TextEncoder().encode(stdout), stderr }
 }
 
 function fixture(name: string) {
@@ -120,13 +120,54 @@ describe('database template reclamation', () => {
     expect(commands[0]).toContain('SELECT datname FROM pg_database')
   })
 
-  test('keeps the manifest and reports unknown when dropping fails', () => {
+  test('reports a redacted client error, keeps files, and tries a failed template once', () => {
     const { project, stateRoot } = fixture('failed-drop')
     const stale = 'c'.repeat(64)
     const paths = writeManifest({
       project,
       stateRoot,
       hash: stale,
+      builtAt: '2026-12-16T00:00:00.000Z',
+    })
+    writeFileSync(paths.dump, 'recoverable dump')
+    writeManifest({
+      project,
+      stateRoot,
+      hash: 'e'.repeat(64),
+      builtAt: '2026-12-17T00:00:00.000Z',
+    })
+    let dropAttempts = 0
+    const reports = registeredTemplateReclamationReports([project], {
+      stateRoot,
+      liveHashes: () => ({}),
+      runClient: ({ command }) => {
+        if (command.argv.some((part) => part.includes('DROP DATABASE'))) {
+          dropAttempts++
+          return output('', 1, `client secret error\n${'x'.repeat(600)}`)
+        }
+        return output(databaseTemplateName(project.name, 'app', stale))
+      },
+    })
+
+    expect(existsSync(paths.manifest)).toBeTrue()
+    expect(existsSync(paths.dump)).toBeTrue()
+    expect(dropAttempts).toBe(1)
+    const failure = reports.find((report) => report.kind === 'template-unknown')
+    expect(failure?.reason).toContain('client *** error ')
+    expect(failure?.reason).not.toContain('secret')
+    expect(failure?.reason).not.toContain('\n')
+    expect(failure?.reason.length).toBeLessThan(600)
+    expect(failure?.remedy).toBe(
+      `resolve the reported error and rerun \`${PLATFORM_SLUG} machine sweep\``,
+    )
+  })
+
+  test('reports when the database client cannot start', () => {
+    const { project, stateRoot } = fixture('client-not-started')
+    writeManifest({
+      project,
+      stateRoot,
+      hash: 'c'.repeat(64),
       builtAt: '2026-12-16T00:00:00.000Z',
     })
     writeManifest({
@@ -139,13 +180,33 @@ describe('database template reclamation', () => {
       stateRoot,
       liveHashes: () => ({}),
       runClient: ({ command }) =>
-        command.argv.some((part) => part.includes('DROP DATABASE')) ? output('', 1) : output(),
+        command.argv.some((part) => part.includes('DROP DATABASE'))
+          ? output('', null, '')
+          : output(),
     })
 
-    expect(existsSync(paths.manifest)).toBeTrue()
-    expect(reports).toContainEqual(
-      expect.objectContaining({ project: project.name, kind: 'template-unknown' }),
-    )
+    expect(reports).toContainEqual({
+      project: project.name,
+      kind: 'template-unknown',
+      reason: expect.stringContaining('psql could not start'),
+      remedy: `check that psql runs and that .env is right, then rerun \`${PLATFORM_SLUG} machine sweep\``,
+    })
+  })
+
+  test("reports the database client's inventory error", () => {
+    const { project, stateRoot } = fixture('inventory-failed')
+    const reports = registeredTemplateReclamationReports([project], {
+      stateRoot,
+      liveHashes: () => ({}),
+      runClient: () => output('', 1, 'inventory secret failed'),
+    })
+
+    expect(reports).toContainEqual({
+      project: project.name,
+      kind: 'template-unknown',
+      reason: `template database inventory failed for ${project.name}/app: inventory *** failed`,
+      remedy: `resolve the reported error and rerun \`${PLATFORM_SLUG} machine sweep\``,
+    })
   })
 
   test(`reclaims through the default ${DEFAULT_PROJECT_CONFIG_PATH} path without a declared recipePath`, () => {

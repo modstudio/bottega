@@ -32,6 +32,7 @@ export const coreModuleSpecs = [
   { file: 'orchestrator/src/local-listener.ts', allowed: [] },
   { file: 'orchestrator/src/synchronous-result.ts', allowed: [] },
   { file: 'orchestrator/src/refusal-error.ts', allowed: ['../../shared/refusal.ts'] },
+  { file: 'orchestrator/src/connection-password-redaction.ts', allowed: [] },
   {
     file: 'orchestrator/src/secret-shaped-output.ts',
     allowed: ['../../shared/secret-shaped.ts'],

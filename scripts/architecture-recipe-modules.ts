@@ -42,6 +42,7 @@ export const recipeModules: RecipeModule[] = [
     'node:path',
     '../../../shared/brand.ts',
     '../../../shared/state-directory.ts',
+    '../connection-password-redaction.ts',
     '../lifecycle/change-tree-child-name.ts',
     '../database/db.ts',
     '../project/project-read.ts',

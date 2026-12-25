@@ -637,6 +637,16 @@ try {
   )
   if (configWraps !== 0) throw new EarlyExit(configWraps)
 
+  if (!falsifyMode) {
+    const databaseTemplate = await run(
+      ['bun', 'test', '--timeout', '30000', 'src/recipe/database-template-postgres.test.ts'],
+      {
+        BOTTEGA_TEST_POSTGRES_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+      },
+    )
+    if (databaseTemplate !== 0) throw new EarlyExit(databaseTemplate)
+  }
+
   const rls = await run(
     ['bun', 'test', '--timeout', '30000', 'src/postgres/postgres-migrate-rls.test.ts'],
     {

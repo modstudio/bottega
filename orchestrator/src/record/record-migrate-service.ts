@@ -2,13 +2,13 @@
 /** Migrates one record folder, confirms its shipped set, and backfills built-ins. */
 
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { redactConnectionPasswords } from '../connection-password-redaction.ts'
 import {
   appliedRecordMigrationCount,
   migratePostgresFolder,
   postgresMigrationsFolder,
   recordMigrationCount,
 } from '../postgres/postgres-migrate.ts'
-import { redactRecordPasswords } from './record-doctor.ts'
 import { ensureAllSpaceBuiltIns } from './record-space-built-ins.ts'
 import { recordTunnelFailure } from './record-tunnel-error.ts'
 
@@ -42,7 +42,7 @@ export async function recordMigrateService(
     after = await dependencies.appliedMigrationCount(url)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    const redacted = redactRecordPasswords(message, [url])
+    const redacted = redactConnectionPasswords(message, [url])
     throw new Error(
       recordTunnelFailure(
         redacted,

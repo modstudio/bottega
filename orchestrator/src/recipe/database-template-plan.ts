@@ -41,7 +41,7 @@ export function templateStatePaths(
   return { directory, manifest: `${stem}.json`, dump: `${stem}.sql` }
 }
 
-const postgres = (sql: string, output?: 'names'): DatabaseCommand => ({
+const postgres = (statements: string | readonly string[], output?: 'names'): DatabaseCommand => ({
   argv: [
     'psql',
     '--no-psqlrc',
@@ -49,8 +49,10 @@ const postgres = (sql: string, output?: 'names'): DatabaseCommand => ({
     '--dbname=postgres',
     '--tuples-only',
     '--no-align',
-    '--command',
-    sql,
+    ...(typeof statements === 'string' ? [statements] : statements).flatMap((statement) => [
+      '--command',
+      statement,
+    ]),
   ],
   output,
 })
@@ -74,7 +76,7 @@ export function databaseTemplatePlan(input: {
       create: postgres(`CREATE DATABASE ${quoted}`),
       seal: postgres(`ALTER DATABASE ${quoted} WITH IS_TEMPLATE true ALLOW_CONNECTIONS false`),
       dump: null,
-      drop: postgres(`DROP DATABASE IF EXISTS ${quoted} WITH (FORCE)`),
+      drop: databaseTemplateDropCommand(input.engine, name),
     }
   return {
     name,
@@ -94,7 +96,7 @@ export function databaseTemplatePlan(input: {
       output: 'dump' as const,
       path: input.dumpPath,
     },
-    drop: { argv: ['mariadb', `--execute=DROP DATABASE IF EXISTS ${quoted}`] },
+    drop: databaseTemplateDropCommand(input.engine, name),
   }
 }
 
@@ -130,7 +132,10 @@ export function databaseTemplateDropCommand(
 ): DatabaseCommand {
   const quoted = quotedDatabaseName(engine, name)
   return engine === 'postgres'
-    ? postgres(`DROP DATABASE IF EXISTS ${quoted} WITH (FORCE)`)
+    ? postgres([
+        `DO $unseal$ BEGIN IF EXISTS (SELECT FROM pg_database WHERE datname = '${name.replaceAll("'", "''")}' AND datistemplate) THEN ALTER DATABASE ${quoted} WITH IS_TEMPLATE false; END IF; END $unseal$`,
+        `DROP DATABASE IF EXISTS ${quoted} WITH (FORCE)`,
+      ])
     : { argv: ['mariadb', `--execute=DROP DATABASE IF EXISTS ${quoted}`] }
 }
 

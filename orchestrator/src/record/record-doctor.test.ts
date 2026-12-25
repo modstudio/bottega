@@ -31,7 +31,6 @@ import {
   hostedHubDestinationlessWriteFacts,
   localQuestionCountForSpace,
   recordDoctorExitCode,
-  redactRecordPasswords,
   unattributedShare,
 } from './record-doctor.ts'
 
@@ -453,13 +452,6 @@ describe('record doctor decisions', () => {
         operatorChecks: [operatorCheck],
       }),
     ).toContainEqual({ ...operatorCheck, section: 'operator' })
-  })
-
-  test('redacts URL passwords from diagnostics', () => {
-    const url = 'postgres://record_actor:secret-value@record.example/db'
-    expect(redactRecordPasswords(`could not connect to ${url}: secret-value`, [url])).toBe(
-      'could not connect to postgres://record_actor:***@record.example/db: ***',
-    )
   })
 
   test('reports unattributed rows rather than presenting a clean estate', () => {
