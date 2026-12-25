@@ -190,7 +190,8 @@ row({
   outcome: 'slice',
   evidence: { task: task('in_progress', 'active'), notes: [openNote] },
 })
-artifactRow('judge-after-ci', text())
+row({ step: 'judge-after-ci', outcome: 'judged', evidence: {} }, text())
+row({ step: 'judge-after-ci', outcome: 'none-due', evidence: {} })
 row({ step: 'merge-pr', outcome: 'merged', evidence: {} }, exec())
 row(
   { step: 'merge-pr', outcome: 'merged-with-residue', evidence: {} },
@@ -200,9 +201,11 @@ row(
   },
 )
 row({ step: 'finish-ship-cleanup', evidence: {} }, exec())
-artifactRow('judge-after-landing', text())
+row({ step: 'judge-after-landing', outcome: 'judged', evidence: {} }, text())
+row({ step: 'judge-after-landing', outcome: 'none-due', evidence: {} })
 row({ step: 'promote-release', evidence: {} }, exec())
-artifactRow('judge-after-release', text())
+row({ step: 'judge-after-release', outcome: 'judged', evidence: {} }, text())
+row({ step: 'judge-after-release', outcome: 'none-due', evidence: {} })
 row({ step: 'close-task', outcome: 'done', evidence: { task: task('done', 'done') } })
 row({
   step: 'close-task',
