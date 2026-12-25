@@ -8,7 +8,7 @@ import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environ
 import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
 import type { ChangeTreeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import { projectAt, type WorktreeTool } from '../project/projects.ts'
+import { projectAt, type ResolvedWorktreeTool, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { createTrackedRecipe } from '../recipe/tracked-recipe.ts'
@@ -654,7 +654,7 @@ function shouldCheckoutCreatedBranch(detached: boolean, existingBranch?: string)
 }
 
 function createWithoutCommand(
-  tool: WorktreeTool,
+  tool: ResolvedWorktreeTool,
   repoRoot: string,
   runId: string,
   browserHost: string,

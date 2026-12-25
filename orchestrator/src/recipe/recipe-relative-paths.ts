@@ -21,7 +21,7 @@ export function relativePathsSet(
       existsSync,
     )
     if (resolution.form !== 'tracked-recipe') return false
-    const loaded = load(project.path, resolution.recipePath)
+    const loaded = load(project.path, resolution.recipePath, resolution.source === 'inferred')
     return loaded.ok && loaded.recipe?.relativePaths === true
   })
 }

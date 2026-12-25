@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT_CONFIG_PATH,
   lifecycleReportLines,
   recipeElementSupport,
+  resolvedProjectWorktreeLifecycle,
   resolveWorktreeLifecycle,
   trackedRecipeStatus,
 } from './worktree-lifecycle.ts'
@@ -13,27 +14,48 @@ describe('worktree lifecycle declarations are measured without inference', () =>
     expect(DEFAULT_PROJECT_CONFIG_PATH).toBe(`${PLATFORM_SLUG}.jsonc`)
   })
 
-  test('resolution applies the declared precedence before the default', () => {
+  test('resolution applies create, recipe, pointer, file, inference, then none precedence', () => {
     expect(
       resolveWorktreeLifecycle(
         { create: { command: 'make', args: [] }, recipe: {}, recipePath: 'custom.jsonc' },
         true,
+        true,
       ),
     ).toEqual({ form: 'command-templates' })
-    expect(resolveWorktreeLifecycle({ recipe: {}, recipePath: 'custom.jsonc' }, true)).toEqual({
+    expect(
+      resolveWorktreeLifecycle({ recipe: {}, recipePath: 'custom.jsonc' }, true, true),
+    ).toEqual({
       form: 'inline-recipe',
     })
-    expect(resolveWorktreeLifecycle({ recipePath: 'custom.jsonc' }, true)).toEqual({
+    expect(resolveWorktreeLifecycle({ recipePath: 'custom.jsonc' }, true, true)).toEqual({
       form: 'tracked-recipe',
       recipePath: 'custom.jsonc',
       source: 'declared',
     })
-    expect(resolveWorktreeLifecycle(undefined, true)).toEqual({
+    expect(resolveWorktreeLifecycle(undefined, true, true)).toEqual({
       form: 'tracked-recipe',
       recipePath: DEFAULT_PROJECT_CONFIG_PATH,
       source: 'default',
     })
-    expect(resolveWorktreeLifecycle(undefined, false)).toEqual({ form: 'none' })
+    expect(resolveWorktreeLifecycle(undefined, false, true)).toEqual({
+      form: 'tracked-recipe',
+      recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+      source: 'inferred',
+    })
+    expect(resolveWorktreeLifecycle(undefined, false, false)).toEqual({ form: 'none' })
+  })
+
+  test('repository probing infers supported stacks only after the default file is absent', () => {
+    const lifecycle = (files: string[]) =>
+      resolvedProjectWorktreeLifecycle(undefined, '/projects/app', (path) =>
+        files.some((file) => path.endsWith(`/${file}`)),
+      )
+    expect(lifecycle(['bun.lock'])).toMatchObject({ source: 'inferred' })
+    expect(lifecycle(['composer.lock', 'compose.yaml'])).toMatchObject({ source: 'inferred' })
+    expect(lifecycle([])).toEqual({ form: 'none' })
+    expect(lifecycle([DEFAULT_PROJECT_CONFIG_PATH, 'bun.lock'])).toMatchObject({
+      source: 'default',
+    })
   })
 
   test('a missing tracked recipe stays classified and is reported missing without being read', () => {
@@ -48,6 +70,12 @@ describe('worktree lifecycle declarations are measured without inference', () =>
     )
     expect(status).toEqual({ path: '/projects/app/.orch/worktree.jsonc', exists: false })
     expect(probed).toEqual(['/projects/app/.orch/worktree.jsonc'])
+  })
+
+  test('an inferred recipe has no tracked-file status', () => {
+    expect(
+      trackedRecipeStatus('/projects/app', undefined, (path) => path.endsWith('/bun.lock')),
+    ).toBeNull()
   })
 
   test('doctor lifecycle lines report tracked recipe validity or the first refusal', () => {
@@ -87,6 +115,15 @@ describe('worktree lifecycle declarations are measured without inference', () =>
     )[0]!
     expect(declared).toContain('(custom.jsonc, declared)')
     expect(inferred).toContain(`(${DEFAULT_PROJECT_CONFIG_PATH}, default)`)
+  })
+
+  test('doctor names an inferred stack without claiming a tracked file', () => {
+    const line = lifecycleReportLines(
+      [{ name: 'app', path: '/projects/app' }],
+      (path) => path.endsWith('/bun.lock'),
+      () => ({ ok: true, recipe: { create: [] } }),
+    )[0]!
+    expect(line).toBe('lifecycle app: tracked-recipe (inferred bun)')
   })
 
   test('doctor reports declared sharing only when present', () => {

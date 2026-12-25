@@ -9,6 +9,7 @@ import {
 import type { StoredProjectSettings, WorktreeTool } from './project-settings.ts'
 
 type WorktreeProject = { path: string; settings: StoredProjectSettings }
+export type ResolvedWorktreeTool = WorktreeTool & { recipeInferred?: true }
 
 export function projectLifecycleForm(
   project: WorktreeProject,
@@ -20,12 +21,16 @@ export function projectLifecycleForm(
 export function resolvedWorktreeTool(
   project: WorktreeProject | null | undefined,
   fileExists: (path: string) => boolean = existsSync,
-): WorktreeTool | null {
+): ResolvedWorktreeTool | null {
   if (!project) return null
   const declared = project.settings.worktree
   const resolution = resolvedProjectWorktreeLifecycle(declared, project.path, fileExists)
-  if (resolution.form === 'tracked-recipe' && resolution.source === 'default') {
-    return { ...declared, recipePath: resolution.recipePath }
+  if (resolution.form === 'tracked-recipe' && resolution.source !== 'declared') {
+    return {
+      ...declared,
+      recipePath: resolution.recipePath,
+      ...(resolution.source === 'inferred' ? { recipeInferred: true as const } : {}),
+    }
   }
   return declared ?? null
 }

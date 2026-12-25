@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
-import { loadTrackedRecipe } from './recipe-loader.ts'
+import { inferredRecipeDocument, loadRecipeAtBase, loadTrackedRecipe } from './recipe-loader.ts'
 
 let directory: string | null = null
 
@@ -21,6 +21,88 @@ function git(project: string, ...args: string[]): void {
   const result = Bun.spawnSync(['git', ...args], { cwd: project, stdout: 'pipe', stderr: 'pipe' })
   if (result.exitCode !== 0) throw new Error(result.stderr.toString())
 }
+
+function committedRepository(files: Record<string, string>): string {
+  const project = projectDirectory()
+  git(project, 'init', '-q')
+  git(project, 'config', 'user.name', 'Fixture')
+  git(project, 'config', 'user.email', 'fixture@example.com')
+  for (const [path, contents] of Object.entries(files)) {
+    writeFileSync(join(project, path), contents)
+  }
+  git(project, 'add', '.')
+  git(project, 'commit', '-qm', 'fixture')
+  return project
+}
+
+test('the pure synthesis decision requires the marker and an inferable missing source', () => {
+  const bunFacts = {
+    bunLock: true,
+    bunLockb: false,
+    composerLock: false,
+    packageLock: false,
+    composeFile: null,
+  }
+  expect(inferredRecipeDocument(true, false, bunFacts)).toEqual({ worktree: { stack: 'bun' } })
+  expect(inferredRecipeDocument(false, false, bunFacts)).toBeNull()
+  expect(inferredRecipeDocument(true, true, bunFacts)).toBeNull()
+})
+
+describe('inferred recipe loading at a git base', () => {
+  test('a Bun lockfile supplies the adapter recipe when the config file is absent', () => {
+    const project = committedRepository({ 'bun.lock': '' })
+    const loaded = loadRecipeAtBase({
+      recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+      repoRoot: project,
+      recipeInferred: true,
+    })
+    expect(loaded.recipe.provision?.[0]?.lockfile).toBe('bun.lock')
+  })
+
+  test('a committed config file wins over inference', () => {
+    const project = committedRepository({
+      'bun.lock': '',
+      [DEFAULT_PROJECT_CONFIG_PATH]: '{"worktree":{"create":[]}}',
+    })
+    const loaded = loadRecipeAtBase({
+      recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+      repoRoot: project,
+      recipeInferred: true,
+    })
+    expect(loaded.recipe).toEqual({ create: [] })
+  })
+
+  test('PHP-Docker lock and Compose files supply the adapter recipe', () => {
+    const project = committedRepository({
+      'composer.lock': '{}',
+      'composer.json': '{"require":{"php":"^8.3"}}',
+      'compose.yaml': 'services: {}',
+    })
+    const loaded = loadRecipeAtBase({
+      recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+      repoRoot: project,
+      recipeInferred: true,
+    })
+    expect(loaded.recipe.provision?.[0]).toMatchObject({
+      path: 'vendor',
+      lockfile: 'composer.lock',
+      prepareCache: 'php-docker',
+    })
+  })
+
+  test('a missing config without an inferable stack refuses with the remedy', () => {
+    const project = committedRepository({ 'README.md': 'fixture' })
+    expect(() =>
+      loadRecipeAtBase({
+        recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+        repoRoot: project,
+        recipeInferred: true,
+      }),
+    ).toThrow(
+      `declare a worktree recipe (${DEFAULT_PROJECT_CONFIG_PATH}) or commit the stack's lockfile`,
+    )
+  })
+})
 
 describe('tracked recipe loading', () => {
   test('resolves the repository recipe through the Bun adapter with its hub service', () => {

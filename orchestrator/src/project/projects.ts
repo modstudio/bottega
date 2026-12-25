@@ -124,6 +124,7 @@ import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from './worktree-directory.t
 
 export { projectsIncludingRetired } from './project-read.ts'
 export { treeRunScriptProblems } from './project-settings-refusals.ts'
+export type { ResolvedWorktreeTool } from './project-worktree-resolution.ts'
 export { projectLifecycleForm, resolvedWorktreeTool } from './project-worktree-resolution.ts'
 export type { MainStackConsumer, Project, ProjectSettings, WorktreeTool }
 export { projectByName, projectByRecordId, projectRowByName, projects }
@@ -760,6 +761,7 @@ function trackedRecipeProblems(worktree: WorktreeTool | undefined, projectPath?:
   }
   const resolution = resolvedProjectWorktreeLifecycle(worktree, projectPath, existsSync)
   if (resolution.form === 'tracked-recipe') {
+    if (resolution.source === 'inferred') return problems
     const pointerProblems = recipePointerErrors(resolution.recipePath).map(
       (problem) => `worktree.recipePath: ${problem}`,
     )

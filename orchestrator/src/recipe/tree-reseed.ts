@@ -79,14 +79,14 @@ function reseedTree(path: string, requestedSeed: string | undefined): string[] {
   if (resolvedPathsEqual(registered.treeRoot, registered.main)) {
     throw new Error(`${PLATFORM_SLUG} tree reseed refuses the main checkout ${registered.treeRoot}`)
   }
-  const { project, treeRoot, recipePath } = refreshTarget(registered)
+  const { project, treeRoot, recipePath, recipeInferred } = refreshTarget(registered)
   const roots = recordedChainRootsForWorktree(treeRoot)
   if (roots.length === 0) throw worktreeWithoutRecordedOwner(treeRoot)
   if (roots.length > 1) throw worktreeRecordedByManyRoots(treeRoot, roots, 'reseed')
   const owner = readSnapshot(roots[0]!)
   const livenessRefusal = reseedLivenessRefusal(owningChainParticipants(roots[0]!))
   if (livenessRefusal) throw new Error(livenessRefusal)
-  const loaded = loadTrackedRecipe(treeRoot, recipePath)
+  const loaded = loadTrackedRecipe(treeRoot, recipePath, Boolean(recipeInferred))
   if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
   if (!loaded.recipe) {
     throw new Error(`tracked recipe ${recipePath} declares no worktree lifecycle`)

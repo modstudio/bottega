@@ -3,9 +3,10 @@
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type LoadTrackedRecipeResult, loadTrackedRecipe } from '../recipe/recipe-loader.ts'
+import { inferRecipeStack, stackFileFacts } from '../repository-stack.ts'
 
 export type LifecycleForm = 'command-templates' | 'inline-recipe' | 'tracked-recipe' | 'none'
-type TrackedRecipeSource = 'declared' | 'default'
+type TrackedRecipeSource = 'declared' | 'default' | 'inferred'
 
 export const DEFAULT_PROJECT_CONFIG_PATH = `${PLATFORM_SLUG}.jsonc`
 
@@ -56,6 +57,7 @@ const TARGET_ONLY_KEYS = new Set(['allocate', 'shared', 'pre', 'create', 'destro
 export function resolveWorktreeLifecycle(
   worktree: WorktreeDeclaration | null | undefined,
   defaultConfigExists = false,
+  stackInferable = false,
 ): LifecycleResolution {
   if (worktree?.create !== undefined) {
     return { form: 'command-templates' }
@@ -67,6 +69,9 @@ export function resolveWorktreeLifecycle(
   if (defaultConfigExists) {
     return { form: 'tracked-recipe', recipePath: DEFAULT_PROJECT_CONFIG_PATH, source: 'default' }
   }
+  if (stackInferable) {
+    return { form: 'tracked-recipe', recipePath: DEFAULT_PROJECT_CONFIG_PATH, source: 'inferred' }
+  }
   return { form: 'none' }
 }
 
@@ -77,12 +82,16 @@ export function resolvedProjectWorktreeLifecycle(
   fileExists: (path: string) => boolean,
 ): LifecycleResolution {
   const declared = resolveWorktreeLifecycle(worktree)
-  return declared.form === 'none' && projectPath
-    ? resolveWorktreeLifecycle(
-        worktree,
-        fileExists(resolve(projectPath, DEFAULT_PROJECT_CONFIG_PATH)),
-      )
-    : declared
+  if (declared.form !== 'none' || !projectPath) return declared
+  const defaultConfigExists = fileExists(resolve(projectPath, DEFAULT_PROJECT_CONFIG_PATH))
+  return resolveWorktreeLifecycle(
+    worktree,
+    defaultConfigExists,
+    !defaultConfigExists &&
+      inferRecipeStack(
+        stackFileFacts((relativePath) => fileExists(resolve(projectPath, relativePath))),
+      ) !== null,
+  )
 }
 
 /** Resolve and probe a tracked pointer without reading or parsing the recipe. */
@@ -92,7 +101,7 @@ export function trackedRecipeStatus(
   fileExists: (path: string) => boolean,
 ): TrackedRecipeStatus | null {
   const resolution = resolvedProjectWorktreeLifecycle(worktree, projectPath, fileExists)
-  if (resolution.form !== 'tracked-recipe') return null
+  if (resolution.form !== 'tracked-recipe' || resolution.source === 'inferred') return null
   const pointer = resolution.recipePath.trim()
   const path = resolve(projectPath, pointer)
   return { path, exists: fileExists(path) }
@@ -161,16 +170,26 @@ function trackedRecipeLifecycleLine(
   project: LifecycleProject,
   resolution: Extract<LifecycleResolution, { form: 'tracked-recipe' }>,
   fileExists: (path: string) => boolean,
-  loadRecipe: (projectPath: string, recipePath: string) => LoadTrackedRecipeResult,
+  loadRecipe: (
+    projectPath: string,
+    recipePath: string,
+    recipeInferred?: boolean,
+  ) => LoadTrackedRecipeResult,
 ): string {
   const pointer = resolution.recipePath
-  const status = trackedRecipeStatus(project.path, project.worktree, fileExists)!
-  const loaded = loadRecipe(project.path, pointer)
+  const status = trackedRecipeStatus(project.path, project.worktree, fileExists)
+  const loaded = loadRecipe(project.path, pointer, resolution.source === 'inferred')
   if (!loaded.ok) {
     return `lifecycle ${project.name}: tracked-recipe (${pointer}); invalid (${loaded.errors.length} error(s)); first: ${loaded.errors[0]}`
   }
   if (!loaded.recipe) {
     return `lifecycle ${project.name}: none; ${pointer} (${resolution.source}) declares no worktree lifecycle`
+  }
+  if (resolution.source === 'inferred') {
+    const stack = inferRecipeStack(
+      stackFileFacts((relativePath) => fileExists(resolve(project.path, relativePath))),
+    )
+    return `lifecycle ${project.name}: tracked-recipe (inferred ${stack})`
   }
   const shared = loaded.recipe.shared?.length ?? 0
   const declaration = shared > 0 ? `; shared: ${shared} declared` : ''
@@ -178,7 +197,7 @@ function trackedRecipeLifecycleLine(
     loaded.recipe.seeds && project.worktree?.seeds?.length
       ? '; duplicate seeds: register worktree.seeds and tracked recipe seeds are both declared; recipe wins'
       : ''
-  return `lifecycle ${project.name}: tracked-recipe (${pointer}, ${resolution.source}); valid at ${status.path}${declaration}${duplicateSeeds}`
+  return `lifecycle ${project.name}: tracked-recipe (${pointer}, ${resolution.source}); valid at ${status!.path}${declaration}${duplicateSeeds}`
 }
 
 /** Compose doctor lines from measurements; the caller supplies the filesystem observation. */
@@ -188,6 +207,7 @@ export function lifecycleReportLines(
   loadRecipe: (
     projectPath: string,
     recipePath: string,
+    recipeInferred?: boolean,
   ) => LoadTrackedRecipeResult = loadTrackedRecipe,
 ): string[] {
   const resolutions = projects.map((project) =>
@@ -208,7 +228,11 @@ function projectLifecycleLine(
   project: LifecycleProject,
   resolution: LifecycleResolution,
   fileExists: (path: string) => boolean,
-  loadRecipe: (projectPath: string, recipePath: string) => LoadTrackedRecipeResult,
+  loadRecipe: (
+    projectPath: string,
+    recipePath: string,
+    recipeInferred?: boolean,
+  ) => LoadTrackedRecipeResult,
 ): string {
   const form = resolution.form
   const worktree = project.worktree

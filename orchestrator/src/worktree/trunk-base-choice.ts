@@ -23,7 +23,7 @@
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { gitOk, gitToplevel } from '../git/git-environment.ts'
 import { isAncestor } from '../lineage/lineage-git.ts'
-import { projectAt, type WorktreeTool } from '../project/projects.ts'
+import { projectAt, type ResolvedWorktreeTool } from '../project/projects.ts'
 import { declaredRecipeBaseRef } from '../recipe/recipe-loader.ts'
 import { landingUpstreamRef, resolveReadOnlyBase } from './worktree-caller.ts'
 
@@ -232,7 +232,7 @@ export function resolveNewTreeBase(input: DispatchBaseInput): string {
  * git cuts it; `carry` the dispatch's `--carry`.
  */
 export function writerTreeBaseRef(
-  tool: WorktreeTool | null,
+  tool: ResolvedWorktreeTool | null,
   cwd: string,
   repoRoot: string,
   carry: boolean,
@@ -240,6 +240,7 @@ export function writerTreeBaseRef(
   const declared = declaredRecipeBaseRef({
     registerRecipe: tool?.recipe,
     recipePath: tool?.recipePath,
+    recipeInferred: tool?.recipeInferred,
     repoRoot,
   })
   if (declared !== null) return undefined

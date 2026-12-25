@@ -297,7 +297,13 @@ export function refreshTarget(target: ReturnType<typeof registeredRefreshTarget>
       `project ${project.name} has no tracked recipe; declare a tracked recipe in ${PLATFORM_SLUG}.jsonc`,
     )
   }
-  return { project, treeRoot, trunk, recipePath: lifecycle.recipePath }
+  return {
+    project,
+    treeRoot,
+    trunk,
+    recipePath: lifecycle.recipePath,
+    recipeInferred: tool.recipeInferred,
+  }
 }
 
 function refreshMainCheckout(target: ReturnType<typeof registeredRefreshTarget>): string[] {
@@ -340,8 +346,8 @@ function refreshMainCheckout(target: ReturnType<typeof registeredRefreshTarget>)
 }
 
 function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): string[] {
-  const { project, treeRoot, trunk, recipePath } = refreshTarget(target)
-  const loaded = loadTrackedRecipe(treeRoot, recipePath)
+  const { project, treeRoot, trunk, recipePath, recipeInferred } = refreshTarget(target)
+  const loaded = loadTrackedRecipe(treeRoot, recipePath, Boolean(recipeInferred))
   if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
   if (!loaded.recipe) {
     throw new Error(

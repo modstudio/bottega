@@ -85,7 +85,7 @@ function declaredChildInventory(): {
     const tool = resolvedWorktreeTool(project)
     if (!tool?.recipePath) continue
     try {
-      const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+      const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
       if (!loaded.ok) throw new Error(loaded.errors.join('; '))
       if (!loaded.recipe) continue
       compose ||= Boolean(loaded.recipe.compose)

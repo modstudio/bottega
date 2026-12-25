@@ -67,7 +67,7 @@ function reclaimProjectPrepareCache(input: {
   const { project } = input
   const tool = resolvedWorktreeTool(project)
   if (!tool?.recipePath) return null
-  const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+  const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
   if (!loaded.ok) throw new Error(loaded.errors.join('; '))
   const cached = (loaded.recipe?.provision ?? []).filter(
     (entry) => entry.prepareCache === 'php-docker',
