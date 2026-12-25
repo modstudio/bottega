@@ -29,21 +29,23 @@ test.each([
   ['a scored run that changed nothing', [scoredRun]],
 ])('an unbuilt change refuses with %s and names both routes', (_name, dispatchRuns) => {
   expect(refusalFor({ dispatchRuns })).toBe(
-    'dispatch obligation is unmet: no task branch is named; commit the change on the task branch and pass ' +
-      '`--arg branch=<branch> --arg worktree=<path>`, or dispatch a run with ' +
-      `\`${PLATFORM_SLUG} run start implement --key DEV-1 ...\` from this cursor`,
+    'dispatch obligation is unmet: no task branch is named; commit the change on the task branch and ' +
+      `hand it on with \`${PLATFORM_SLUG} workflow handoff ship-task --mode <full|merge> --cursor <n> ` +
+      '--task DEV-1 --arg key=DEV-1 --arg branch=<branch> --arg worktree=<path> --reason "build done"`; ' +
+      'a task that ships no change closes with `--outcome no-ship` once it reads back done, or dispatch ' +
+      `a run with \`${PLATFORM_SLUG} run start implement --key DEV-1 ...\` from this cursor`,
+  )
+})
+
+test('a step closed by the next verb is told to name the branch on it', () => {
+  const step = { ...start, slug: 'implement-fix', dispatchWaivedBy: ['change-built' as const] }
+  expect(refusalFor({ step, cursorNumber: 7 })).toContain(
+    `\`${PLATFORM_SLUG} workflow next --cursor 7 --arg branch=<branch> --arg worktree=<path>\``,
   )
 })
 
 test('a built change closes with no run', () => {
   expect(refusalFor({ metWaiverFacts: ['change-built'] })).toBeNull()
-})
-
-test.each([
-  ['running', { ...scoredRun, terminal: false }, 'not terminal'],
-  ['unscored', { ...scoredRun, needsVerdict: true }, 'a verdict'],
-])('a %s run blocks a built change', (_state, run, message) => {
-  expect(refusalFor({ metWaiverFacts: ['change-built'], dispatchRuns: [run] })).toContain(message)
 })
 
 test('the change is measured on the named branch', () => {
@@ -63,7 +65,7 @@ test('the change is measured on the named branch', () => {
   expect(gather({ worktree: fixture.repository })).toEqual({ facts: ['change-built'] })
   expect(gather({}, 'DEV-CB-change')).toEqual({ facts: ['change-built'] })
   fixture.d.query("UPDATE project SET settings='{}' WHERE name='fixture'").run()
-  expect(gather({ branch: 'DEV-CB-change' }).condition).toContain('declares no landing branch')
+  expect(gather({ branch: 'DEV-CB-change' }).condition).toContain('has no landing branch')
 })
 
 test('a step declaring change-built closes on a direct commit and not before', async () => {

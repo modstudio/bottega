@@ -2,7 +2,7 @@
 /** Gathers declarative dispatch-waiver facts from their canonical review decisions. */
 
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { missingProjectLandingBranchProblem } from '../project/projects.ts'
 import { lineageHasUnresolvedFindings } from '../review/review-continuation-findings.ts'
 import { measureChangeGroup } from '../review/review-group.ts'
 import { readCommitsPastLanding } from './workflow-compose-branch.ts'
@@ -61,8 +61,7 @@ export function gatherChangeBuiltFact(
   const landingBranch = resolved.project.settings.trunk?.trim()
   if (!landingBranch)
     return unmet(
-      `change-built cannot be established: project ${projectName} declares no landing branch; ` +
-        `run \`${PLATFORM_SLUG} project set ${projectName} --settings '{"trunk":"<branch>"}'\``,
+      `change-built cannot be established: ${missingProjectLandingBranchProblem(resolved.project) ?? `${projectName} has no landing branch`}`,
     )
   const commits = readCommitsPastLanding(resolved.cwd, resolved.tip, landingBranch)
   if (commits === null)

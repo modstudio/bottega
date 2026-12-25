@@ -59,6 +59,16 @@ export function refuseForeignKeylessCursor(row: FloorCursor, callerSession?: str
     )
 }
 
+/** The run branch a close is measured on when its arguments name none. */
+function unnamedRunBranch(
+  row: FloorCursor,
+  args: Record<string, string>,
+  database: Database,
+): string | null {
+  if (args.branch?.trim() || args.worktree?.trim()) return null
+  return latestCursorImplementBranch(database, row.record_id)
+}
+
 /** Never refuses here: the dispatch obligation does, after open runs and the epic and no-ship paths. */
 function gatherChangeBuilt(
   row: FloorCursor,
@@ -68,7 +78,6 @@ function gatherChangeBuilt(
   database: Database,
 ): { facts: DispatchWaiverFact[]; condition?: string } {
   if (!step.dispatchWaivedBy?.includes('change-built')) return { facts: [] }
-  const named = args.branch?.trim() || args.worktree?.trim()
   return invokeFloorEvidencePort(
     ports,
     'changeBuilt',
@@ -76,7 +85,7 @@ function gatherChangeBuilt(
     row.project,
     args,
     database,
-    named ? null : latestCursorImplementBranch(database, row.record_id),
+    unnamedRunBranch(row, args, database),
   )
 }
 
@@ -96,9 +105,8 @@ async function gatherDispatchWaiverFacts(
   const gathersNoLensOwed = step.dispatchWaivedBy?.includes('no-lens-owed') ?? false
   const checksNoAcceptedFindings = isApplyFindingsStep(step)
   const runBranch =
-    (checksReviewOwed || gathersNoLensOwed || checksNoAcceptedFindings) &&
-    !(args.branch?.trim() || args.worktree?.trim())
-      ? latestCursorImplementBranch(database, row.record_id)
+    checksReviewOwed || gathersNoLensOwed || checksNoAcceptedFindings
+      ? unnamedRunBranch(row, args, database)
       : null
   if (checksReviewOwed || gathersNoLensOwed) {
     const reviewOwed = await invokeFloorEvidencePort(

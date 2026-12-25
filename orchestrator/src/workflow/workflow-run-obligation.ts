@@ -97,11 +97,19 @@ function standingFindingRefusal(input: WorkflowRunObligationInput): string {
 }
 
 function unbuiltChangeRefusal(input: WorkflowRunObligationInput, step: StepRunObligation): string {
+  const cursor = workflowCursorNumberOption(input.cursorNumber ?? '<n>')
+  const key = input.workflowKey || '<KEY>'
+  const branch = '--arg branch=<branch> --arg worktree=<path>'
+  // A step that may ship nothing closes a built change by handing it on; its workflow takes no branch.
+  const close = step.dispatchWaivedBy?.includes('no-ship')
+    ? `hand it on with \`${PLATFORM_SLUG} workflow handoff ship-task --mode <full|merge>${cursor} ` +
+      `--task ${key} --arg key=${key} ${branch} --reason "build done"\`; a task that ships no change ` +
+      'closes with `--outcome no-ship` once it reads back done'
+    : `close with \`${PLATFORM_SLUG} workflow next${cursor} ${branch}\``
   return (
     `dispatch obligation is unmet: ${step.changeBuiltCondition ?? 'no task branch is named'}; ` +
-    'commit the change on the task branch and pass `--arg branch=<branch> --arg worktree=<path>`, ' +
-    `or dispatch a run with \`${PLATFORM_SLUG} run start ${step.jobs[0] ?? '<job>'} ` +
-    `--key ${input.workflowKey || '<KEY>'} ...\` from this cursor`
+    `commit the change on the task branch and ${close}, or dispatch a run with ` +
+    `\`${PLATFORM_SLUG} run start ${step.jobs[0] ?? '<job>'} --key ${key} ...\` from this cursor`
   )
 }
 
