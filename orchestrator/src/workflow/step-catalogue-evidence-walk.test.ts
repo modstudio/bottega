@@ -357,14 +357,6 @@ describe('the repairs each refuse the evidence they do not accept', () => {
     )
   })
 
-  test('architect-fix with a standing finding and no run is refused by the dispatch obligation', () => {
-    const sample = samples['apply-findings:architect-fix']!
-    const decision = decideClose({ ...sample, evidence: { artifacts: [reviewRead()] } })
-    expect(decision.action === 'refuse' ? decision.message : '').toContain(
-      'dispatch obligation is unmet',
-    )
-  })
-
   test('a bare close of apply-findings with neither a run nor a read is refused', () => {
     const sample = samples['apply-findings:applied']!
     expect(decideClose({ ...sample, evidence: { artifacts: [exec()] } }).action).toBe('refuse')

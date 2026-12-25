@@ -6,13 +6,14 @@ import { gitContext, gitResult } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
 import {
   type ChangeGroup,
+  changeFactsForGroup,
   measureChangeGroup,
   reviewInRound,
   reviewRoundTriageComplete,
   reviewsForTriage,
   type TriageReviewRow,
 } from './review-group.ts'
-import { type ChangeFacts, storedChangeFacts } from './same-change.ts'
+import { storedChangeFacts } from './same-change.ts'
 
 export type ContinuationFinding = {
   reviewNumber: number
@@ -52,29 +53,18 @@ type SelectedContinuationRound = {
 
 /**
  * Whether an accepted or modified finding still stands against the change the branch holds: its
- * review's patch identity is still the current one. A lineage with no measured review cannot show
- * that the change moved, so every accepted finding in it stands.
+ * review's patch identity is still the current one. A review that recorded no measurement cannot
+ * show that the change moved, so its accepted findings stand.
  */
 export function lineageHasUnresolvedFindings(database: Database, group: ChangeGroup): boolean {
-  const reviews = reviewsForTriage(database, group).branchReviews
-  const measured = reviews.some((review) => Boolean(review.patchId && review.pathSet))
-  const current = currentChangeFacts(group)
-  return reviews.some(
+  const current = changeFactsForGroup(group)
+  return reviewsForTriage(database, group).branchReviews.some(
     (review) =>
-      (!measured || reviewInRound(review, current)) &&
+      (!review.patchId || !review.pathSet || reviewInRound(review, current)) &&
       review.findings.some(
         ({ disposition }) => disposition === 'accepted' || disposition === 'modified',
       ),
   )
-}
-
-function currentChangeFacts(group: ChangeGroup): ChangeFacts {
-  return {
-    patchId: group.patchId,
-    zeroContextPatchId: group.zeroContextPatchId,
-    paths: group.pathSet,
-    message: null,
-  }
 }
 
 /** Choose the newest review round on the branch lineage, independent of today's patch. */
@@ -98,7 +88,7 @@ function selectContinuationReviewRound(
   })
   return {
     reviews: branchReviews.filter((review) => reviewInRound(review, newestFacts)),
-    matchesCurrentGroup: reviewInRound(newest, currentChangeFacts(group)),
+    matchesCurrentGroup: reviewInRound(newest, changeFactsForGroup(group)),
   }
 }
 

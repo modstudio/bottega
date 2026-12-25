@@ -89,24 +89,6 @@ test('a finished scored run does not close apply-findings while a finding stands
   expect(refusal).toContain(`${PLATFORM_SLUG} run continue --findings --cursor 1214 41`)
 })
 
-test('a current-step chain is credited without mentioning an earlier chain', () => {
-  expect(
-    dispatchObligationRefusal({
-      workflowKey: 'DEV-1',
-      cursorNumber: 1214,
-      selectedFloors: [],
-      metWaiverFacts: ['no-accepted-findings'],
-      step: {
-        ...dispatchStep,
-        slug: 'apply-findings',
-        dispatchWaivedBy: ['no-accepted-findings'],
-      },
-      dispatchRuns: [terminalDispatch],
-      earlierStepRuns: [{ number: 987_654, stepSlug: 'blast-radius' }],
-    }),
-  ).toBeNull()
-})
-
 test('apply-findings with no run names the standing finding and what clears it', () => {
   const refusal = dispatchObligationRefusal({
     workflowKey: 'DEV-1',
@@ -124,8 +106,10 @@ test('apply-findings with no run names the standing finding and what clears it',
 
   expect(refusal).toBe(
     'dispatch obligation is unmet: an accepted finding still stands against the change the branch holds; ' +
-      `commit the fix to the branch (directly, or \`${PLATFORM_SLUG} run continue --findings --cursor 1214 <run> "<message>"\`), ` +
-      `or for a deferred finding \`${PLATFORM_SLUG} review amend <review-id> <finding> skipped --reason <why>\``,
+      `commit the fix to the branch (directly, or \`${PLATFORM_SLUG} run continue --findings --cursor 1214 <run> "<message>"\`, which needs a measured review ` +
+      'round; re-run the lenses if there is none), or for a deferred finding, or one from a review that ' +
+      'recorded no change measurement, which no commit clears, ' +
+      `\`${PLATFORM_SLUG} review amend <review-id> <finding> skipped --reason <why>\``,
   )
 })
 

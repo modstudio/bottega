@@ -7,9 +7,43 @@ import { collectWorkflowTree } from '../orchestrator/src/workflow/workflow-tree-
 import { validateWorkflowDefinition } from '../orchestrator/src/workflow/workflows.ts'
 import { namingFindings } from '../shared/prose/naming-rule.ts'
 
+/**
+ * Every step of this repository that requires a dispatched run, with what may waive it. Such a
+ * step takes a run as proof of a state, so a state reachable another way needs a waiver that
+ * judges it. An empty list is a step still waiting for its own task.
+ */
+const DISPATCH_PROOFS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['apply-findings', ['no-accepted-findings']],
+  ['fix-defect-fix', []],
+  ['implement-fix', []],
+  ['release-dispatch', []],
+  ['review-lenses', ['no-lens-owed']],
+  ['start', ['no-ship']],
+])
+
+function dispatchProofErrors(steps: WorkflowTreeStore['steps']): string[] {
+  const actual = new Map(
+    steps
+      .filter((step) => step.dispatch === 'required')
+      .map((step) => [step.slug, step.dispatchWaivedBy ?? []]),
+  )
+  return [...new Set([...DISPATCH_PROOFS.keys(), ...actual.keys()])].sort().flatMap((slug) => {
+    const expected = JSON.stringify(DISPATCH_PROOFS.get(slug))
+    const found = JSON.stringify(actual.get(slug))
+    if (expected === found) return []
+    return [
+      `dispatch proof: step "${slug}" requires a dispatched run waived by ${found ?? 'nothing (not dispatch-required)'}, ` +
+        `but scripts/check-workflow-tree.ts records ${expected ?? 'no such step'}. A required run is a ` +
+        'stand-in for a state that may be reached another way: judge the state with a dispatchWaivedBy fact, ' +
+        'then record the step there',
+    ]
+  })
+}
+
 export function workflowTreeValidationErrors(tree: WorkflowTreeStore): string[] {
   const catalogue = { steps: tree.steps, sequences: tree.sequences }
   return [
+    ...dispatchProofErrors(tree.steps),
     ...validateStepCatalogue(catalogue).map((error) => `catalogue: ${error}`),
     ...tree.workflows.flatMap(({ slug, definition }) =>
       validateWorkflowDefinition(definition, undefined, catalogue).map(

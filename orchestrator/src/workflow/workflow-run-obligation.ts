@@ -14,16 +14,7 @@ export type WorkflowRunChainEvidence = {
 export type EarlierStepRunEvidence = { number: number; stepSlug: string }
 export type LandedEarlierStepRunEvidence = EarlierStepRunEvidence & { prNumber: number }
 
-/**
- * `architect-fix` waives nothing now: it stays in the vocabulary only because pinned step
- * definitions name it in `dispatchWaivedBy` and must keep validating.
- */
-export const dispatchWaiverFacts = [
-  'no-lens-owed',
-  'no-accepted-findings',
-  'architect-fix',
-  'no-ship',
-] as const
+export const dispatchWaiverFacts = ['no-lens-owed', 'no-accepted-findings', 'no-ship'] as const
 export type DispatchWaiverFact = (typeof dispatchWaiverFacts)[number]
 
 export type StepRunObligation = {
@@ -91,7 +82,9 @@ function standingFindingRefusal(input: WorkflowRunObligationInput): string {
   return (
     'dispatch obligation is unmet: an accepted finding still stands against the change the branch holds; ' +
     'commit the fix to the branch (directly, or ' +
-    `\`${PLATFORM_SLUG} run continue --findings${cursor} ${run} "<message>"\`), or for a deferred finding ` +
+    `\`${PLATFORM_SLUG} run continue --findings${cursor} ${run} "<message>"\`, which needs a measured review ` +
+    'round; re-run the lenses if there is none), or for a deferred finding, or one from a review that ' +
+    'recorded no change measurement, which no commit clears, ' +
     `\`${PLATFORM_SLUG} review amend <review-id> <finding> skipped --reason <why>\``
   )
 }

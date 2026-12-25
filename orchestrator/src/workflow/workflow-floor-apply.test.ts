@@ -604,14 +604,24 @@ test('an unmeasured review with an accepted finding withholds no accepted findin
       headCommit: null,
     })
 
-    expect(
-      gatherNoAcceptedFindingsFact(
-        'waiver-fixture',
-        { worktree: fixture.repository, branch: 'DEV-1-change' },
-        fixture.d,
-        null,
-      ),
-    ).toEqual({ action: 'allow', facts: [] })
+    expect(gatherOnChange(fixture)).toEqual({ action: 'allow', facts: [] })
+  } finally {
+    fixture.dispose()
+  }
+})
+
+test('an unmeasured accepted finding stands beside a measured review the change moved past', () => {
+  const fixture = noAcceptedFindingsFixture()
+  try {
+    recordAcceptedFindingsRound(fixture, { recordedAt: '2026-11-19T00:00:00.000Z' })
+    recordAcceptedFindingsRound(fixture, {
+      recordedAt: '2026-11-19T01:00:00.000Z',
+      headCommit: null,
+    })
+    writeFileSync(join(fixture.repository, 'file.txt'), 'fixed\n')
+    fixtureGit(fixture, 'commit', '-am', 'fix')
+
+    expect(gatherOnChange(fixture)).toEqual({ action: 'allow', facts: [] })
   } finally {
     fixture.dispose()
   }
@@ -675,7 +685,7 @@ describe('apply-findings closes against a refusing no-accepted-findings port', (
         slug: 'apply-findings',
         jobs: ['implement'],
         dispatch: 'required',
-        dispatchWaivedBy: ['no-accepted-findings', 'architect-fix'],
+        dispatchWaivedBy: ['no-accepted-findings'],
         closeOutcome: outcome,
       },
       {},
