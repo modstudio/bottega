@@ -205,6 +205,8 @@ type TaskPageProps = {
   state?: ReactNode
   /** The page's parts after the body, listed under "On this page". */
   sections?: TaskPageSection[]
+  /** The task's hierarchy and the tasks it names, in the rail. */
+  relations?: ReactNode
   /** Neighbouring tasks, shown beside the page where it has room. */
   list?: ReactNode
   save: TaskPageSave
@@ -311,6 +313,7 @@ function usePhoneTabs({
       <TaskContents
         body={doc ? doc.body : props.body}
         sections={doc ? [] : props.sections}
+        relations={props.relations}
         docs={props.docs}
         current={doc?.id}
         onOpenDoc={(next) => {
@@ -377,6 +380,7 @@ export function TaskPage(props: TaskPageProps) {
           onClose={() => parts.edit.leave(props.onClose)}
           document={
             <DocumentSurface
+              band
               crumbs={
                 parts.doc
                   ? [...props.crumbs, { key: `doc:${parts.doc.id}`, label: parts.doc.label }]
@@ -399,6 +403,7 @@ export function TaskPage(props: TaskPageProps) {
               onOpenDoc={parts.openOther}
               body={props.body}
               sections={props.sections}
+              relations={props.relations}
             />
           }
         />

@@ -47,6 +47,7 @@ export function DocumentSurface({
   keyLine,
   headerActions,
   wide = false,
+  band = false,
   onWideChange,
   banner,
   body,
@@ -61,6 +62,8 @@ export function DocumentSurface({
   keyLine?: ReactNode
   headerActions?: ReactNode
   wide?: boolean
+  /** A fixed-height header that lines up with the panes beside it. */
+  band?: boolean
   onWideChange?: (wide: boolean) => void
   banner?: ReactNode
   body: ReactNode
@@ -74,11 +77,11 @@ export function DocumentSurface({
   const titleGone = useScrolledPast(headingElement)
   const loadSubject = errorSubject?.trim() || title.trim().toLowerCase() || 'this page'
   return (
-    <main className={documentSurfaceStyles().main()} data-doc-wide={wide ? '' : undefined}>
+    <main className={documentSurfaceStyles({ band }).main()} data-doc-wide={wide ? '' : undefined}>
       {error ? <ErrorState title={`Could not load ${loadSubject}`} message={error} /> : null}
       {pending ? null : (
         <>
-          <div className={documentSurfaceStyles({ titleGone }).top()}>
+          <div className={documentSurfaceStyles({ titleGone, band }).top()}>
             <div className={documentSurfaceStyles().start()}>
               <div className={documentSurfaceStyles().crumbs()}>
                 {crumbs.map((crumb, index) => (

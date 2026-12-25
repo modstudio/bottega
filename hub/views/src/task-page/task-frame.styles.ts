@@ -4,7 +4,7 @@ export const taskFrameStyles = variant({
   slots: {
     stage: 'flex h-dvh items-stretch justify-center px-16 py-6 [--docs-stick:0px]',
     card: 'relative flex min-w-0 flex-1 border border-border-default bg-surface-page shadow-overlay',
-    list: 'relative w-65 shrink-0 overflow-y-auto border-border-default border-r px-4 py-5',
+    list: 'relative w-65 shrink-0 overflow-y-auto border-border-default border-r',
     document: 'relative min-w-0 flex-1 overflow-y-auto *:border-x-0!',
     detail: 'relative w-(--docs-rail) shrink-0 overflow-y-auto border-border-default border-l',
     controls: 'absolute top-0 left-full ml-3 flex flex-col gap-2',

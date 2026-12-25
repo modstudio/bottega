@@ -14,19 +14,24 @@ export function TaskNeighbours({
   onOpen: (id: string) => void
 }) {
   return (
-    <ContentsList
-      label={label}
-      items={tasks.map((task) => ({
-        id: task.id,
-        current: task.current,
-        onSelect: () => onOpen(task.id),
-        label: (
-          <span className={taskRailStyles().neighbour()} title={task.title}>
-            <span className={taskRailStyles().neighbourKey()}>{task.key}</span>
-            <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
-          </span>
-        ),
-      }))}
-    />
+    <>
+      <div className={taskRailStyles().listHead()}>{label}</div>
+      <div className={taskRailStyles().listBody()}>
+        <ContentsList
+          label=""
+          items={tasks.map((task) => ({
+            id: task.id,
+            current: task.current,
+            onSelect: () => onOpen(task.id),
+            label: (
+              <span className={taskRailStyles().neighbour()} title={task.title}>
+                <span className={taskRailStyles().neighbourKey()}>{task.key}</span>
+                <span className={taskRailStyles().neighbourTitle()}>{task.title}</span>
+              </span>
+            ),
+          }))}
+        />
+      </div>
+    </>
   )
 }

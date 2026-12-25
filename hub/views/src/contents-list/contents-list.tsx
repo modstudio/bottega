@@ -60,7 +60,7 @@ export function ContentsList({
   if (!items.length) return null
   return (
     <section>
-      <span className={contentsListStyles().label()}>{label}</span>
+      {label ? <span className={contentsListStyles().label()}>{label}</span> : null}
       <Items items={items} />
     </section>
   )

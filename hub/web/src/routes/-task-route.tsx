@@ -25,23 +25,19 @@ export function TaskRoute({
 }) {
   const navigate = useNavigate()
   const result = useTask(taskKey, id)
+  const openTask = (key: string, recordId?: string) =>
+    void navigate({
+      to: `${list}/tasks/$key`,
+      params: { key },
+      search: { id: recordId },
+      resetScroll: false,
+    })
   return (
     <TaskScreen
       taskKey={taskKey}
       result={result}
-      list={
-        <BoardNeighbours
-          taskKey={taskKey}
-          onOpen={(key, recordId) =>
-            void navigate({
-              to: `${list}/tasks/$key`,
-              params: { key },
-              search: { id: recordId },
-              resetScroll: false,
-            })
-          }
-        />
-      }
+      onOpenTask={openTask}
+      list={<BoardNeighbours taskKey={taskKey} onOpen={openTask} />}
       openDoc={doc ?? null}
       onOpenDoc={(next) =>
         void navigate({

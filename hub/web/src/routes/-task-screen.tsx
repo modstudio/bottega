@@ -1,3 +1,4 @@
+import { useTaskRelations } from '@bottega/hub-data/use-task-relations'
 import { useTaskState } from '@bottega/hub-data/use-task-state'
 import { Badge } from '@bottega/hub-ui/badge'
 import { IconButton } from '@bottega/hub-ui/button'
@@ -14,6 +15,7 @@ import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
 import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
+import { TaskRelations } from '@bottega/hub-views/task-page/task-relations'
 import { TaskState, taskStateSections } from '@bottega/hub-views/task-state'
 import { CalendarDays, UserRound, X } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -175,16 +177,19 @@ function LoadedTask({
   onOpenDoc,
   onClose,
   list,
+  onOpenTask,
 }: {
   detail: TaskScreenDetail
   result: TaskScreenResult
   list?: ReactNode
+  onOpenTask: (key: string, recordId: string) => void
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
 }) {
   const { task } = detail
   const stateItems = useTaskState(task.key)
+  const relations = useTaskRelations(task.recordId)
   return (
     <TaskPage
       crumbs={[
@@ -223,6 +228,7 @@ function LoadedTask({
       state={<TaskState items={stateItems} />}
       sections={[...taskStateSections(stateItems), { id: 'task-history', label: 'History' }]}
       list={list}
+      relations={relations ? <TaskRelations relations={relations} onOpen={onOpenTask} /> : null}
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
       history={
@@ -248,10 +254,12 @@ export function TaskScreen({
   onOpenDoc,
   onClose,
   list,
+  onOpenTask,
 }: {
   taskKey: string
   result: TaskScreenResult
   list?: ReactNode
+  onOpenTask: (key: string, recordId: string) => void
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
   onClose: () => void
@@ -275,6 +283,7 @@ export function TaskScreen({
           onOpenDoc={onOpenDoc}
           onClose={onClose}
           list={list}
+          onOpenTask={onOpenTask}
         />
       ) : (
         <DocumentSurface

@@ -87,6 +87,7 @@ function DocumentList({
 export function TaskContents({
   body,
   sections = [],
+  relations,
   docs,
   current,
   onOpenDoc,
@@ -95,6 +96,7 @@ export function TaskContents({
   body: string
   /** Parts of the page after the body, listed with its headings. */
   sections?: readonly TaskPageSection[]
+  relations?: ReactNode
   docs: TaskPageDoc[]
   current?: string
   onOpenDoc: (id: string) => void
@@ -111,6 +113,7 @@ export function TaskContents({
   return (
     <div className={taskRailStyles().contents()}>
       <ContentsList items={headings} />
+      {relations}
       <DocumentList docs={docs} current={current} onOpenDoc={onOpenDoc} />
       {!docs.length && !headings.length ? (
         <p className={taskRailStyles().nothing()}>Nothing to list yet.</p>
@@ -124,6 +127,7 @@ export function TaskRail({
   doc,
   body,
   sections,
+  relations,
   docs,
   details,
   onOpenDoc,
@@ -131,6 +135,7 @@ export function TaskRail({
   doc: TaskPageDoc | null
   body: string
   sections?: readonly TaskPageSection[]
+  relations?: ReactNode
   docs: TaskPageDoc[]
   details: TaskPageFact[]
   onOpenDoc: (id: string | null) => void
@@ -138,6 +143,7 @@ export function TaskRail({
   return (
     <div className={taskRailStyles().rail()}>
       <DetailRail
+        band
         key={doc ? `doc:${doc.id}` : 'task'}
         label={doc ? 'Document' : 'Task'}
         defaultTab="contents"
@@ -161,6 +167,7 @@ export function TaskRail({
               <TaskContents
                 body={doc ? doc.body : body}
                 sections={doc ? [] : sections}
+                relations={relations}
                 docs={docs}
                 current={doc?.id}
                 onOpenDoc={onOpenDoc}

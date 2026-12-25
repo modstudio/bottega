@@ -9,12 +9,15 @@ export function DetailRail({
   defaultTab,
   onTabChange,
   top,
+  band = false,
 }: {
   label: string
   tabs: { value: string; label: string; content: ReactNode; hidden?: boolean }[]
   defaultTab: string
   onTabChange?: (value: string) => void
   top?: ReactNode
+  /** Tabs sit in a header as tall as the panes beside them, with `top` below it. */
+  band?: boolean
 }) {
   const visible = tabs.filter((tab) => !tab.hidden)
   const [selected, setSelected] = useState(defaultTab)
@@ -41,8 +44,8 @@ export function DetailRail({
   }
   return (
     <aside ref={panel} className={detailRailStyles().aside()}>
-      {top ? <div className={detailRailStyles().top()}>{top}</div> : null}
-      <div ref={tabsContainer} className={detailRailStyles().tabs()}>
+      {top && !band ? <div className={detailRailStyles().top()}>{top}</div> : null}
+      <div ref={tabsContainer} className={detailRailStyles({ band }).tabs()}>
         <Tabs
           label={label}
           value={active ?? ''}
@@ -50,6 +53,7 @@ export function DetailRail({
           items={visible.map(({ value, label: tabLabel }) => ({ value, label: tabLabel }))}
         />
       </div>
+      {top && band ? <div className={detailRailStyles().top()}>{top}</div> : null}
       <div ref={tabPanel} role="tabpanel" className={detailRailStyles().panel()}>
         {visible.find((tab) => tab.value === active)?.content}
       </div>

@@ -17,5 +17,11 @@ export const documentSurfaceStyles = variant({
   variants: {
     titleGone: { true: { top: 'border-border-default' }, false: { top: 'border-transparent' } },
     long: { true: { title: '' } },
+    band: {
+      true: {
+        main: 'pt-0 md:pt-0',
+        top: 'sticky top-0 h-12 border-border-default py-0',
+      },
+    },
   },
 })
