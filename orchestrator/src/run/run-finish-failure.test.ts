@@ -1,7 +1,11 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { RUN_ARTIFACTS_COMPLETE_FILE, runArtifactsComplete } from './run-artifact-markers.ts'
+import { runArtifactsDir } from './run-artifacts.ts'
 import { markTerminalRecorded } from './run-finish-error.ts'
 import { recordRunFinishFailure, shouldWriteFinishFailure } from './run-finish-failure.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
@@ -40,6 +44,7 @@ test('a finish failure terminalises and publishes a non-terminal run', async () 
   expect(db().query("SELECT kind FROM outbox WHERE row_id=? AND kind='run'").get(id)).toEqual({
     kind: 'run',
   })
+  expect(runArtifactsComplete(id)).toBe(true)
 })
 
 test('a finish input builder failure terminalises and publishes the run', async () => {
@@ -87,13 +92,23 @@ test('a finish failure closes a child question and rolls failure up to the root'
     )
     .run(questionId, turn)
 
-  await recordRunFinishFailure({
-    runId: turn,
-    error: new Error('terminal persistence broke'),
-    started: Date.now() - 25,
-    machineId: 'machine-finish-fallback',
-    terminalRecorded: false,
-  })
+  writeFileSync(dirname(runArtifactsDir(turn)), '')
+  const diagnostic = spyOn(console, 'error').mockImplementation(() => {})
+
+  try {
+    await recordRunFinishFailure({
+      runId: turn,
+      error: new Error('terminal persistence broke'),
+      started: Date.now() - 25,
+      machineId: 'machine-finish-fallback',
+      terminalRecorded: false,
+    })
+    expect(diagnostic).toHaveBeenCalledWith(
+      expect.stringContaining(`run ${turn} could not write ${RUN_ARTIFACTS_COMPLETE_FILE}`),
+    )
+  } finally {
+    diagnostic.mockRestore()
+  }
 
   expect(
     db().query('SELECT status, failure_kind, error FROM run WHERE record_id=?').get(root),

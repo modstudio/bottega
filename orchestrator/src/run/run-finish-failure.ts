@@ -1,6 +1,7 @@
 // concern: run-finish-failure
 /** Decides and records whether a finish-path failure may replace the run's current outcome. */
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { writeRunArtifactsComplete } from './run-artifact-markers.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import { TERMINAL_RUN_STATUS_SET } from './run-status.ts'
 import { closeRunTerminalChainQuestions, finalizeTerminalChain } from './run-terminal-chain.ts'
@@ -50,5 +51,8 @@ export async function recordRunFinishFailure(input: {
     enqueueRunRecord(database, input.runId, input.machineId, finishedAt)
     return { rootId: row.parent_run_record_id ?? input.runId, failureKind: 'harness' as const }
   })
-  if (chain) await closeRunTerminalChainQuestions(db(), chain.rootId, 'failed', chain.failureKind)
+  if (chain) {
+    writeRunArtifactsComplete(input.runId)
+    await closeRunTerminalChainQuestions(db(), chain.rootId, 'failed', chain.failureKind)
+  }
 }

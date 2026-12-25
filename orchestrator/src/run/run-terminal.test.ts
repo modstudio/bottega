@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   createMemoryRecordApiClient,
@@ -15,14 +16,23 @@ import { identity } from '../record/record-api-identity.fixture.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
 import { answerResumeUnavailable } from './run-answer-resume.ts'
+import {
+  RUN_ARTIFACTS_PUBLISHING_FILE,
+  runArtifactsComplete,
+  runArtifactsPublishingStartedAt,
+  writeRunArtifactsPublishing,
+} from './run-artifact-markers.ts'
+import { runScratchDir } from './run-artifacts.ts'
 import { enqueueRunRecord } from './run-outbox.ts'
 import {
   artifactPersistenceOutcome,
   checkpointTerminalWork,
+  completeRecordedRun,
   finishRun,
   recordArtifactPersistenceFailure,
   recordTerminalReviewEvidence,
   shouldCheckpointAtTerminal,
+  type TerminalInput,
   writeObservedTestOutcome,
   writeTerminalOperationalState,
 } from './run-terminal.ts'
@@ -32,6 +42,169 @@ import { questionsToInsert, recordTerminalQuestions } from './run-terminal-quest
 afterEach(() => {
   installRecordApiClient(null)
   delete process.env.BOTTEGA_RECORD_API_URL
+})
+
+function recordedFinishInput(runId: string): Parameters<typeof completeRecordedRun>[0] {
+  return {
+    runId,
+    recordedFailureKind: null,
+    name: 'codex',
+    started: Date.now(),
+    confinementFailures: [],
+    callerCwd: dir,
+    readerReply: null,
+    worktree: null,
+    opts: { job: 'implement' },
+    machineId: 'machine-artifact-completion',
+    status: 'ok',
+    error: null,
+    failureKind: null,
+    changes: null,
+    output: 'done',
+    acceptedQuestions: [],
+    confinementEvent: null,
+    preConfinement: null,
+    artifactsPersisted: true,
+  }
+}
+
+function normalFinishInput(runId: string): TerminalInput {
+  return {
+    processless: true,
+    timer: null,
+    checkpointTimer: null,
+    resourceObserver: null,
+    proc: null,
+    askLoopback: null,
+    claim: { id: runId, number: 1 },
+    machineId: 'machine-artifact-publishing-order',
+    writesJob: true,
+    worktree: null,
+    launchKey: null,
+    failureKind: null,
+    endpointKey: { secretName: null, source: 'agent', projectName: null },
+    scratchDir: dir,
+    gitConfigEnvironment: undefined,
+    writingAcp: false,
+    checkpointContainment: { disableHooks: false, gitDir: null, hooksDir: null },
+    opts: { job: 'implement' },
+    watchedCheckouts: [],
+    confinementFailures: [],
+    frozenBefore: [],
+    callerRemoval: { attribution: 'unattributed', removalSession: null, removalRun: null },
+    removeIsolatedCwd: null,
+    changes: null,
+    provisionedMcpConfig: null,
+    started: Date.now(),
+    retargetDiagnostic: null,
+    error: null,
+    contract: {
+      status: 'done',
+      summary: 'Finished normally.',
+      files_changed: [],
+      change_guide: [],
+      questions: null,
+      deviations: null,
+      blockers: null,
+      tests: null,
+    },
+    status: 'ok',
+    contractObjects: 1,
+    vendorTerminatedStream: null,
+    acceptedQuestions: [],
+    requestedJob: job('implement'),
+    checkReviewedCommit: false,
+    output: 'Finished normally.',
+    confinementEvent: null,
+    parsedReply: null,
+    runProjectName: null,
+    mcpConnection: null,
+    mcpMode: null,
+    declaredDeliverables: [],
+    mcpSetupHeader: null,
+    outPath: join(dir, 'artifact-publishing-order.out'),
+    preConfinement: null,
+    callerCwd: dir,
+    promptPath: join(dir, 'artifact-publishing-order.prompt'),
+    exitCode: 0,
+    vendorTokens: null,
+    callUsage: null,
+    costUsd: null,
+    vendorUsage: EMPTY_VENDOR_USAGE,
+    quotaReadings: EMPTY_QUOTA_READINGS,
+    effectiveModel: null,
+    resolvedSession: 'session-artifact-publishing-order',
+    name: 'codex',
+    artifactsPersisted: false,
+    mcpRuling: null,
+    workerEvents: [],
+  }
+}
+
+test('recorded completion marks successful artifact publication complete', () => {
+  const runId = addRun({ agent: 'codex', job: 'implement' })
+
+  const result = completeRecordedRun(recordedFinishInput(runId))
+
+  expect(result.artifactsPersisted).toBe(true)
+  expect(runArtifactsComplete(runId)).toBe(true)
+})
+
+test('recorded completion marks failed artifact publication complete', () => {
+  const runId = addRun({ agent: 'codex', job: 'implement' })
+  const scratch = runScratchDir(runId)
+  mkdirSync(dirname(scratch), { recursive: true })
+  symlinkSync(dir, scratch, 'dir')
+  try {
+    const result = completeRecordedRun(recordedFinishInput(runId))
+
+    expect(result.artifactsPersisted).toBe(false)
+    expect(runArtifactsComplete(runId)).toBe(true)
+  } finally {
+    rmSync(scratch, { force: true })
+  }
+})
+
+test('publication marker write failure is diagnostic and does not throw', () => {
+  const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-marker-failure-`))
+  const blockedRunsDirectory = join(root, 'runs-file')
+  writeFileSync(blockedRunsDirectory, '')
+  const diagnostic = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(() => writeRunArtifactsPublishing('blocked-run', blockedRunsDirectory)).not.toThrow()
+    expect(diagnostic).toHaveBeenCalledWith(
+      expect.stringContaining(`run blocked-run could not write ${RUN_ARTIFACTS_PUBLISHING_FILE}`),
+    )
+  } finally {
+    diagnostic.mockRestore()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('finish writes the publishing marker before making the terminal row visible', async () => {
+  const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+  const observedPublishingStarts: Array<number | null> = []
+  const database = db() as ReturnType<typeof db> & {
+    function: (name: string, callback: () => number) => void
+  }
+  database.function('observe_artifact_publishing', () => {
+    observedPublishingStarts.push(runArtifactsPublishingStartedAt(runId))
+    return 1
+  })
+  database.exec(`
+    CREATE TEMP TRIGGER observe_artifact_publishing_at_terminal_write
+    BEFORE UPDATE OF status ON run
+    WHEN OLD.record_id = '${runId}' AND NEW.status = 'ok'
+    BEGIN
+      SELECT observe_artifact_publishing();
+    END
+  `)
+
+  await finishRun(normalFinishInput(runId))
+
+  expect(runArtifactsPublishingStartedAt(runId)).not.toBeNull()
+  expect(observedPublishingStarts.length).toBeGreaterThan(0)
+  expect(observedPublishingStarts.every((startedAt) => startedAt !== null)).toBe(true)
 })
 
 test('a record refusal drops reply questions with a notice and does not throw', async () => {

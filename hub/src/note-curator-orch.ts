@@ -15,7 +15,10 @@ function selectReplyArtifactPath(manifest: string): string {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => line.endsWith('/artifacts/reply.json'))
-  if (!replyPath) throw new Error('artifact manifest does not contain artifacts/reply.json')
+  if (!replyPath)
+    throw new Error(
+      `artifact manifest does not contain artifacts/reply.json; inspect what the run published with ${PLATFORM_SLUG} run result <run> --artifacts --quiet, then rerun ${PLATFORM_SLUG} note evaluate`,
+    )
   return replyPath
 }
 

@@ -47,6 +47,7 @@ import {
   checkpointSkippedLine,
   latestCheckpoint,
 } from './checkpoint.ts'
+import { writeRunArtifactsComplete, writeRunArtifactsPublishing } from './run-artifact-markers.ts'
 import {
   persistRunArtifacts,
   persistTerminalSnapshot,
@@ -632,7 +633,7 @@ function persistRecordedArtifacts(input: RecordedFinishInput) {
   }
 }
 
-function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
+export function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
   try {
     teardownTerminalRunResources(db(), input.runId)
     if (input.recordedFailureKind === 'quota' || input.recordedFailureKind === 'timeout') {
@@ -657,7 +658,12 @@ function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
         runId: input.runId,
       })
     }
-    const finished = persistRecordedArtifacts(input)
+    let finished: ReturnType<typeof persistRecordedArtifacts>
+    try {
+      finished = persistRecordedArtifacts(input)
+    } finally {
+      writeRunArtifactsComplete(input.runId)
+    }
     return {
       status: finished.status,
       error: finished.error,
@@ -672,6 +678,11 @@ function completeRecordedRun(input: RecordedFinishInput): TerminalResult {
   } catch (postTerminalError) {
     throw markTerminalRecorded(postTerminalError)
   }
+}
+
+function writePublishingTerminalRow(runId: string, write: () => void): void {
+  writeRunArtifactsPublishing(runId)
+  write()
 }
 
 function forgetTerminalProcess(proc: TerminalInput['proc']): void {
@@ -1036,7 +1047,7 @@ export async function finishRun(input: TerminalInput): Promise<TerminalResult> {
       enqueueRunRecord(db(), claim.id, localMachineId, finishedAt)
     })
   try {
-    writeTerminalRow()
+    writePublishingTerminalRow(claim.id, writeTerminalRow)
   } catch (terminalError) {
     const detail = terminalError instanceof Error ? terminalError.message : String(terminalError)
     try {

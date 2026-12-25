@@ -158,7 +158,6 @@ export function terminalRunArtifactPaths(
  * BOTTEGA_RUNS remains the deliberate override used by the suite.
  */
 export const RUNS_DIR = resolveRunsDirectory(process.env)
-
 function legacyRunDirectory(name: string): { number: string; sandbox: boolean } | null {
   const sandbox = /^sandbox-([1-9]\d*)$/.exec(name)?.[1]
   if (sandbox) return { number: sandbox, sandbox: true }

@@ -937,7 +937,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
       ),
     )
   registerRunResults(program)
-  describedCommand(program, 'wait <ids...>', 'wait for runs to reach a terminal state')
+  describedCommand(program, 'wait <ids...>', 'wait for artifacts or finalizer grace expiry')
     .option('--timeout <value>', 'stop waiting after this duration')
     .action(async (ids, options) => waitByIdentifiers(ids, options))
   retryCommandDefinition(program).action((id, options) => {
