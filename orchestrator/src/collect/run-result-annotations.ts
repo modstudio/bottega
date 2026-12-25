@@ -27,7 +27,14 @@ function recordedResidue(value: string | null): RecordedResidue[] {
 
 export function presentAnnotatedRunResult(
   database: Database,
-  row: { record_id: string; review_provenance: string | null; provenance_status: string | null },
+  row: {
+    record_id: string
+    review_provenance: string | null
+    provenance_status: string | null
+    result_member_record_id: string
+    reply_head: string | null
+    reply_tree: string | null
+  },
   present: (value: string) => void,
   presentOutput: () => void,
 ): void {
