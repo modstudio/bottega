@@ -1,5 +1,5 @@
 // concern: workflow floor recorded command
-/** Reads a recorded command's argv, platform identity and containment commit. Must not decide floors. */
+/** Reads a recorded command's argv, platform identity and containment checkout. Must not decide floors. */
 
 import type { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 import { projectByName } from '../project/projects.ts'
 import type { BottegaCommandIdentity } from './workflow-artifact-evidence.ts'
-import { classifyCheckoutResolution } from './workflow-checkout-refusal.ts'
+import { type CheckoutResolution, classifyCheckoutResolution } from './workflow-checkout-refusal.ts'
 import { bottegaVerbArgv } from './workflow-floor.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence-replay.ts'
 
@@ -54,29 +54,6 @@ const LANDING_VERBS: readonly (readonly string[])[] = [
   ['workflow', 'land', 'merge'],
 ]
 
-/**
- * A landing command's own exec is also contained by the head it started from. Every other
- * command is judged by the head it left.
- */
-function commandContainmentCommit(
-  command: {
-    kind: string
-    argv: string[] | null
-    identity: BottegaCommandIdentity | undefined
-    headCommit: string | null
-    preCommandHeadCommit: string | null
-  },
-  outsideChange: (commit: string | null) => boolean,
-): string | null {
-  const { kind, argv, identity, headCommit, preCommandHeadCommit } = command
-  const landing =
-    kind === 'exec' && LANDING_VERBS.some((verb) => bottegaVerbArgv(argv, verb, identity))
-  if (!landing || !preCommandHeadCommit) return headCommit
-  return outsideChange(headCommit) && !outsideChange(preCommandHeadCommit)
-    ? preCommandHeadCommit
-    : headCommit
-}
-
 export type CommandCheckoutRow = {
   command: string
   cwd: string
@@ -84,24 +61,27 @@ export type CommandCheckoutRow = {
   pre_command_head_commit: string | null
 }
 
-/** The commit every command-artifact path resolves the checkout with. */
-export function commandCheckoutCommit(
+/**
+ * The checkout every command-artifact path judges. It resolves the head the command left; a
+ * landing command's own exec is also contained by the head it started from.
+ */
+export function commandCheckout(
   kind: 'probe' | 'exec',
   row: CommandCheckoutRow,
   branch: string | null,
   resolveCheckout: NonNullable<FloorEvidencePorts['resolveCheckout']>,
   d: Database,
-): string | null {
+): CheckoutResolution {
+  const left = resolveCheckout(row.cwd, row.head_commit, branch)
+  const started = row.pre_command_head_commit
+  if (kind !== 'exec' || !started || !outsideChange(left)) return left
   const argv = recordedArgv(row.command)
-  return commandContainmentCommit(
-    {
-      kind,
-      argv,
-      identity: bottegaCommandIdentity(argv?.[0], row.cwd, d),
-      headCommit: row.head_commit,
-      preCommandHeadCommit: row.pre_command_head_commit,
-    },
-    (commit) =>
-      classifyCheckoutResolution(resolveCheckout(row.cwd, commit, branch)) === 'outside-change',
-  )
+  const identity = bottegaCommandIdentity(argv?.[0], row.cwd, d)
+  if (!LANDING_VERBS.some((verb) => bottegaVerbArgv(argv, verb, identity))) return left
+  const before = resolveCheckout(row.cwd, started, branch)
+  return outsideChange(before) ? left : before
+}
+
+function outsideChange(checkout: CheckoutResolution): boolean {
+  return classifyCheckoutResolution(checkout) === 'outside-change'
 }

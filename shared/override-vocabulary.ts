@@ -1,5 +1,5 @@
 // concern: override vocabulary
-/** The one definition of the override entry's words: the four flags, the flags that were removed and the text that spells the entry and grant forms. Plain data and pure renderers; knows no policy, command line or database, and imports nothing, so the passable code arrives as a plain string. */
+/** The one definition of the override entry's words: the four flags, the flags that were removed and the text that spells the entry and grant forms. Plain data, pure renderers and the one reading of the leading flags; knows no policy, command line or database, and imports nothing, so the passable code arrives as a plain string. */
 
 /** The four flags the binary reads before a verb; the command line declares them and every form below names them. */
 export const OVERRIDE_FLAGS = [
@@ -28,6 +28,37 @@ export const OVERRIDE_FLAGS = [
 
 /** The name of one override flag, such as `override`; the one type every shape that holds the flags' values derives from. */
 export type OverrideFlagName = (typeof OVERRIDE_FLAGS)[number]['name']
+
+/** One override flag typed before a verb: the word that named it and its value, absent when the words end first. */
+export type LeadingOverrideFlag = {
+  flag: OverrideFlagName
+  name: string
+  value: string | undefined
+}
+
+/**
+ * Reads the override flags at the front of `words`, as `--flag value` or `--flag=value`, up to the
+ * first other word. `length` counts the words of the flags that have their value.
+ */
+export function readLeadingOverrideFlags(words: readonly string[]): {
+  given: LeadingOverrideFlag[]
+  length: number
+} {
+  const given: LeadingOverrideFlag[] = []
+  let length = 0
+  while (length < words.length) {
+    const token = words[length]!
+    const equals = token.indexOf('=')
+    const name = equals === -1 ? token : token.slice(0, equals)
+    const flag = OVERRIDE_FLAGS.find((candidate) => name === `--${candidate.name}`)?.name
+    if (!flag) break
+    const value = equals === -1 ? words[length + 1] : token.slice(equals + 1)
+    given.push({ flag, name, value })
+    if (value === undefined) break
+    length += equals === -1 ? 2 : 1
+  }
+  return { given, length }
+}
 
 /** The Commander declaration of one flag, such as `--override <code>`. */
 export function overrideFlagDeclaration(flag: (typeof OVERRIDE_FLAGS)[number]): string {

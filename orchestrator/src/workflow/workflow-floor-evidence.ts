@@ -73,7 +73,7 @@ import {
 import {
   bottegaCommandIdentity,
   type CommandCheckoutRow,
-  commandCheckoutCommit,
+  commandCheckout,
   recordedArgv,
 } from './workflow-floor-recorded-command.ts'
 import { resolveTaskArtifact } from './workflow-floor-task-artifact-evidence.ts'
@@ -338,6 +338,15 @@ function requireCheckout(
   if (!resolveCheckout)
     throw new Error(`${flag} cwd project is unset, not this cursor's ${identity.project}`)
   const checkout = resolveCheckout(cwd, headCommit, identity.branch)
+  requireCheckoutOnChange(flag, checkout, identity)
+  return checkout
+}
+
+function requireCheckoutOnChange(
+  flag: string,
+  checkout: CheckoutResolution,
+  identity: CursorIdentity,
+): void {
   if (checkout.project !== identity.project)
     throw new Error(
       `${flag} cwd project is ${checkout.project ?? 'unset'}, not this cursor's ${identity.project}`,
@@ -347,7 +356,6 @@ function requireCheckout(
     throw new Error(
       checkoutOutsideChangeRefusal(flag, identity.branch, checkout.checkoutPath, checkout),
     )
-  return checkout
 }
 
 function requireCommandArtifactCheckout(
@@ -356,14 +364,12 @@ function requireCommandArtifactCheckout(
   kind: 'probe' | 'exec',
   row: CommandCheckoutRow,
   identity: CursorIdentity,
-  resolveCheckout: FloorEvidencePorts['resolveCheckout'],
+  resolveCheckout: NonNullable<FloorEvidencePorts['resolveCheckout']>,
   d: Database,
 ): void {
   if (!required) return
-  const commit = resolveCheckout
-    ? commandCheckoutCommit(kind, row, identity.branch, resolveCheckout, d)
-    : row.head_commit
-  requireCheckout(flag, row.cwd, commit, identity, resolveCheckout)
+  const checkout = commandCheckout(kind, row, identity.branch, resolveCheckout, d)
+  requireCheckoutOnChange(flag, checkout, identity)
 }
 
 async function gatherGate(
@@ -556,7 +562,7 @@ async function resolveArtifact(
   binding: { cursorId: string; stepOrdinal: number; stepSlug: string },
   d: Database,
   ports: FloorEvidencePorts,
-  resolveCheckout: FloorEvidencePorts['resolveCheckout'],
+  resolveCheckout: NonNullable<FloorEvidencePorts['resolveCheckout']>,
   branchTip: string | null,
   requireCommandCheckout: boolean,
   hasTrackerTransitionFloor: boolean,
@@ -868,8 +874,7 @@ async function gatherCommandArtifactEntry(
       'SELECT number,command,cwd,head_commit,pre_command_head_commit,exit_code,session_id,created_at,output_tail,withheld,command_withheld FROM probe WHERE record_id=?',
     )
     .get(parsed.recordId)!
-  const commit = commandCheckoutCommit(parsed.kind, row, input.identity.branch, resolveCheckout, d)
-  const checkout = resolveCheckout(row.cwd, commit, input.identity.branch)
+  const checkout = commandCheckout(parsed.kind, row, input.identity.branch, resolveCheckout, d)
   Object.assign(
     entry,
     await gatheredCommandEvidence(

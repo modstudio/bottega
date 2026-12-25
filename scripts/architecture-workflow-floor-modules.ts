@@ -529,13 +529,10 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.ts', [
     'bun:sqlite',
-    'node:fs',
-    'node:path',
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     '../../../shared/docs.ts',
     '../../../shared/github-repository.ts',
-    '../../../shared/self-spawn.ts',
     '../artifact-paths.ts',
     '../branch/merged-pull-request.ts',
     '../branch/task-key-pull-request.ts',
