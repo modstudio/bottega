@@ -47,7 +47,7 @@ describe('recipe stack adapters', () => {
     ).toBe('bun.lockb')
   })
 
-  test('fills PHP installs and the first detected compose file', () => {
+  test('fills PHP installs without turning a detected compose file into a service declaration', () => {
     expect(
       STACK_ADAPTERS['php-docker']({
         ...facts,
@@ -107,7 +107,6 @@ describe('recipe stack adapters', () => {
           recipePhase: 'provision',
         },
       ],
-      compose: { files: ['compose.yml'] },
     })
   })
 

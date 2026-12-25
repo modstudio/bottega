@@ -123,6 +123,27 @@ describe('phased recipe resolution', () => {
     ])
   })
 
+  test('starts no inferred PHP services while preserving an explicit compose declaration', () => {
+    const detectedPhpDockerFacts = {
+      ...facts,
+      composerLock: true,
+      composeFile: 'docker-compose.yml',
+      phpLine: '8.5',
+    }
+    expect(
+      resolvePhasedRecipe({ stack: 'php-docker' }, detectedPhpDockerFacts).compose,
+    ).toBeUndefined()
+
+    const compose = {
+      files: ['docker-compose.worktree.yml'],
+      envFile: '.env.compose',
+      wait: false,
+    }
+    expect(
+      resolvePhasedRecipe({ stack: 'php-docker', compose }, detectedPhpDockerFacts).compose,
+    ).toEqual(compose)
+  })
+
   test('keeps provision undos when an empty teardown phase is declared', () => {
     const recipe: PhasedRecipeInput = {
       stack: 'bun',

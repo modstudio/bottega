@@ -5,7 +5,7 @@ import type { RecipeStack, StackFileFacts } from '../repository-stack.ts'
 import type { ProvisionEntry } from '../worktree/worktree-provision.ts'
 import { composerContainerArgv } from './composer-container.ts'
 
-export type StackAdapterInput = StackFileFacts & {
+export type StackAdapterInput = Omit<StackFileFacts, 'composeFile'> & {
   platform: NodeJS.Platform
   phpLine: string | null
   uid: number
@@ -20,7 +20,6 @@ export function bunLinkBackend(platform: NodeJS.Platform): 'clonefile' | 'copyfi
 
 type StackAdapter = (input: StackAdapterInput) => {
   provision: ProvisionEntry[]
-  compose?: { files: string[] }
   create?: Array<{
     name: string
     run: { command: string; args: string[] }
@@ -93,7 +92,6 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
           recipePhase: 'provision',
         },
       ],
-      ...(input.composeFile ? { compose: { files: [input.composeFile] } } : {}),
     }
   },
 }
