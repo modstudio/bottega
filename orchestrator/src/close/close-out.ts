@@ -477,6 +477,15 @@ function combinedTreeArchiver(
   }
 }
 
+function finishTreeArchiveRelease(
+  released: CloseOutResult,
+  archiver: ReturnType<typeof combinedTreeArchiver>,
+  release: Parameters<typeof readerScratchReleaseDetail>[1],
+): CloseOutResult {
+  released.detail = archiver.releaseDetail(readerScratchReleaseDetail(released.detail, release))
+  return released
+}
+
 function treeArchivePlan(
   tree: Parameters<typeof prepareUnknownOwnershipCloseOut>[0]['tree'],
   gone: Extract<ReturnType<typeof prepareGonePointerCloseOut>, { kind: 'proceed' }>,
@@ -746,8 +755,8 @@ function attemptCloseOutRun(
             const ownerHold = coordinatorLeaseHold(row.root_record_id, treePath, process.pid)
             if (ownerHold) return ownerHold
             terminateCloseOutProcesses(Boolean(options.dryRun), row.record_id)
-            const hold = orderedCloseOutHold(
-              orderedCloseOutHold(landingTreeReleaseHold(landingReleaseInput), () =>
+            const hold = orderedCloseOutHold<CloseOutResult>(
+              orderedCloseOutHold<CloseOutResult>(landingTreeReleaseHold(landingReleaseInput), () =>
                 treeProcessCwdHold({ ...landingReleaseInput, treeAbsent }),
               ),
               () => treeArchiver.archive() ?? treeArchiver.dryRunResult(),
@@ -837,10 +846,7 @@ function attemptCloseOutRun(
             const acquired = liveRows()
             if (acquired.length) return liveCloseOutResult(row.root_record_id, treePath, acquired)!
             const released = releasedCloseOut(row.root_record_id, treePath, treeAbsent, result)
-            released.detail = treeArchiver.releaseDetail(
-              readerScratchReleaseDetail(released.detail, release),
-            )
-            return released
+            return finishTreeArchiveRelease(released, treeArchiver, release)
           },
           options.lockTimeoutMs,
         ),

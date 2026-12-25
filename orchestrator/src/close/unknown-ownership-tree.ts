@@ -16,6 +16,7 @@ export type UnknownOwnershipTree = {
   treePath: string
   repoRoot: string
   projectName: string
+  sharerRunIds: readonly string[]
   lastActivityMs: number
   nowMs?: number
 }
