@@ -17,9 +17,9 @@ import {
   clearConversationKeepTreeHold,
   closeOutRun as closeOutRunWithOptions,
 } from './close-out.ts'
-import { formatCloseOutReport } from './close-out-report.ts'
 import { closeOutCommand } from './close-out-command.ts'
 import type { CloseOutOptions } from './close-out-options.ts'
+import { formatCloseOutReport } from './close-out-report.ts'
 import { extractionRunId } from './reader-scratch-close-out.ts'
 
 const closeOutRun = (id: string, options: Omit<CloseOutOptions, 'releaseChangeTree'>) =>
@@ -74,7 +74,7 @@ test('close-out forgets an attached tree without removing its directory', async 
 
 test('terminal close-out records and reports a present file outside the run roots', async () => {
   const id = addRun({ agent: 'codex', job: 'understand', status: 'ok' })
-  const outsideDir = mkdtempSync(join(tmpdir(), 'bottega-close-out-residue-'))
+  const outsideDir = mkdtempSync(join(tmpdir(), 'orch-close-out-residue-'))
   const outside = join(outsideDir, 'store.db')
   const reply = join(outsideDir, 'reply.json')
   writeFileSync(outside, 'fixture')
@@ -82,9 +82,7 @@ test('terminal close-out records and reports a present file outside the run root
     reply,
     JSON.stringify({ deliverables: [], narrative: null, files_written: [outside] }),
   )
-  db()
-    .query("UPDATE run SET output_path=?,sandbox='host' WHERE record_id=?")
-    .run(reply, id)
+  db().query("UPDATE run SET output_path=?,sandbox='host' WHERE record_id=?").run(reply, id)
 
   try {
     const result = await closeOutRun(id, { intent: 'terminal' })
@@ -92,9 +90,9 @@ test('terminal close-out records and reports a present file outside the run root
     expect(
       JSON.parse(
         (
-          db()
-            .query('SELECT outside_worktree_writes value FROM run WHERE record_id=?')
-            .get(id) as { value: string }
+          db().query('SELECT outside_worktree_writes value FROM run WHERE record_id=?').get(id) as {
+            value: string
+          }
         ).value,
       ),
     ).toEqual([{ path: outside, reason: 'present after teardown' }])

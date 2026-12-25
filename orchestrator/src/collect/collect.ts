@@ -28,7 +28,7 @@ import {
   visibleTranscriptText,
 } from './result-output.ts'
 import { type RunArtifactWaitRow, runArtifactsPublishing } from './run-artifact-wait-adapter.ts'
-import { presentWorkerCheckResult } from './worker-check-presentation.ts'
+import { presentAnnotatedRunResult } from './run-result-annotations.ts'
 export const COLLECTION_COMMANDS = new Set(['result', 'wait'])
 
 const THIN_OUTPUT_BYTES = 1024
@@ -113,39 +113,9 @@ type CollectedRunRow = {
   tests_passed: number | null
   tests_claim_disagrees: number | null
   executor: string
-  outside_worktree_writes: string | null
   result_member_record_id: string
   reply_head: string | null
   reply_tree: string | null
-}
-
-type RecordedResidue = { path: string; reason: string }
-
-function recordedResidue(value: string | null): RecordedResidue[] {
-  if (!value) return []
-  try {
-    const parsed = JSON.parse(value) as unknown
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is RecordedResidue =>
-          Boolean(
-            item &&
-              typeof item === 'object' &&
-              typeof (item as RecordedResidue).path === 'string' &&
-              typeof (item as RecordedResidue).reason === 'string',
-          ),
-        )
-      : []
-  } catch {
-    return []
-  }
-}
-
-function presentRecordedResidue(
-  row: Pick<CollectedRunRow, 'outside_worktree_writes'>,
-  presentation: CollectResultPresentation,
-): void {
-  for (const item of recordedResidue(row.outside_worktree_writes))
-    presentation.error(`left outside its tree: ${item.path} (${item.reason})`)
 }
 
 type AskingResolution =
@@ -779,7 +749,6 @@ export async function collectResult(
             root.mcp_connected, root.mcp_error, root.mcp_probe, root.review_provenance,
             root.provenance_status, root.worktree, root.branch, root.minted_branch,
             root.tests_ran, root.tests_passed, root.tests_claim_disagrees, root.executor,
-            root.outside_worktree_writes,
             current_run.record_id result_member_record_id,
             current_run.reply_head, current_run.reply_tree
        FROM run root`,
@@ -797,22 +766,12 @@ export async function collectResult(
     presentation.exit(2)
   }
   const output = persistedRunOutput(row)
-  if (row.review_provenance) {
-    try {
-      const provenance = JSON.parse(row.review_provenance) as {
-        could_not_verify?: string[]
-        substitutes?: string[]
-      }
-      presentation.error(`PROVENANCE${row.provenance_status ? ` (${row.provenance_status})` : ''}`)
-      presentation.error(`  could not verify: ${provenance.could_not_verify?.join('; ') || 'none'}`)
-      presentation.error(`  substitutes: ${provenance.substitutes?.join('; ') || 'none'}`)
-    } catch {
-      /* a legacy malformed value remains visible in the raw output */
-    }
-  }
-  presentWorkerCheckResult(database, row, (value) => presentation.error(value))
-  presentCollectedOutput(row, output, outcome.ok, presentation)
-  presentRecordedResidue(row, presentation)
+  presentAnnotatedRunResult(
+    database,
+    row,
+    (value) => presentation.error(value),
+    () => presentCollectedOutput(row, output, outcome.ok, presentation),
+  )
   presentObservedTests(row, presentation, declaredProbes)
   const chainNote = failoverSummary(chain.attempts)
   if (chainNote) presentation.error(`\n— ${chainNote}`)

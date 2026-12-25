@@ -21,5 +21,13 @@ export const residueModules: ArchitectureModule[] = [
     '../run-owned-paths.ts',
     './run-residue.ts',
   ]),
+  module('orchestrator/src/collect/run-result-annotations.ts', [
+    'bun:sqlite',
+    './worker-check-presentation.ts',
+  ]),
   module('orchestrator/src/session/session-run-residue.ts', ['bun:sqlite']),
+  module('orchestrator/src/session/session-close-out-format.ts', [
+    '../../../shared/brand.ts',
+    './session-run-residue.ts',
+  ]),
 ]
