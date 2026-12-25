@@ -18,6 +18,35 @@ const presentation = {
   keptBranchLine: String,
 }
 
+function readerCloneFixture(label: string, status = 'ok') {
+  const projectRecordId = newRecordId()
+  const name = `${label}-${projectRecordId}`
+  const projectPath = join(dir, name)
+  mkdirSync(projectPath, { recursive: true })
+  git(['init', '--initial-branch=main'], projectPath)
+  writeFileSync(join(projectPath, 'tracked.txt'), 'base\n')
+  git(['add', 'tracked.txt'], projectPath)
+  git(
+    ['-c', 'user.name=Orch Test', '-c', 'user.email=orch@example.invalid', 'commit', '-m', 'base'],
+    projectPath,
+  )
+  upsertProject({ recordId: projectRecordId, name, path: projectPath, settings: {} })
+  const runId = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status,
+    projectRecordId,
+  })
+  return { project: projectByName(name)!, projectPath, runId }
+}
+
+function cloneReader(projectPath: string, name: string): string {
+  const path = join(projectPath, '.claude', 'worktrees', name)
+  mkdirSync(join(path, '..'), { recursive: true })
+  git(['clone', '--shared', projectPath, path], dir)
+  return path
+}
+
 test('named run observation keeps unknown project ownership separate from liveness', () => {
   const projectRecordId = newRecordId()
   const name = `orphan-candidate-${projectRecordId}`
@@ -123,4 +152,83 @@ test('an unregistered marked folder is delegated to the expiring stray sweep', (
     held: false,
   })
   expect(errors).toEqual([])
+})
+
+test('a finished clean shared reader clone is reclaimable', () => {
+  const fixture = readerCloneFixture('orphan-clean-reader')
+  const path = cloneReader(fixture.projectPath, `orch-${fixture.runId}`)
+  try {
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({ action: 'reclaim', runId: fixture.runId })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a shared reader clone with its own commit is kept as unique work', () => {
+  const fixture = readerCloneFixture('orphan-unique-reader')
+  const path = cloneReader(fixture.projectPath, `orch-${fixture.runId}`)
+  writeFileSync(join(path, 'tracked.txt'), 'reader commit\n')
+  git(['add', 'tracked.txt'], path)
+  git(
+    [
+      '-c',
+      'user.name=Orch Test',
+      '-c',
+      'user.email=orch@example.invalid',
+      'commit',
+      '-m',
+      'reader-only',
+    ],
+    path,
+  )
+  try {
+    const decision = orphanCandidateDecision(
+      path,
+      fixture.project,
+      `orphan ${path}`,
+      false,
+      presentation,
+    )
+    expect(decision).toMatchObject({
+      action: 'keep',
+      line: expect.stringContaining('1 commit exist only in this clone'),
+      retention: { owner: 'unique work' },
+    })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a standalone clone that is not a reader clone is kept and never archived', () => {
+  const fixture = readerCloneFixture('orphan-standalone-clone')
+  const path = cloneReader(fixture.projectPath, 'standalone')
+  try {
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({
+      action: 'keep',
+      retention: { owner: 'failed observation: folder name and marker have no run UUID' },
+    })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
+})
+
+test('a marked plain-named reader clone is kept while its run is live', () => {
+  const fixture = readerCloneFixture('orphan-marked-reader', 'asking')
+  const path = cloneReader(fixture.projectPath, 'AB-1')
+  writeFileSync(join(path, ORCH_RUN_MARKER), `${fixture.runId}\n${fixture.projectPath}\n`)
+  try {
+    expect(
+      orphanCandidateDecision(path, fixture.project, `orphan ${path}`, false, presentation),
+    ).toMatchObject({
+      action: 'keep',
+      line: 'live — kept',
+      retention: { owner: fixture.runId },
+    })
+  } finally {
+    rmSync(fixture.projectPath, { recursive: true, force: true })
+  }
 })

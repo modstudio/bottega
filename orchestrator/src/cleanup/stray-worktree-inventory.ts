@@ -35,6 +35,7 @@ export type StrayWorktreeProject = { name: string; path: string }
 
 export type StrayWorktreeDirectory = {
   project: string
+  projectPath: string
   root: string
   path: string
   name: string
@@ -117,6 +118,7 @@ function unestablishedDirectory(input: {
   })()
   return {
     project: input.project.name,
+    projectPath: input.project.path,
     root: input.root,
     path: input.path,
     name: input.name,
@@ -186,6 +188,7 @@ function observeEntry(input: {
   })
   return {
     project: project.name,
+    projectPath: project.path,
     root,
     path,
     name: entry.name,
@@ -301,7 +304,7 @@ export function archiveStrayWorktreeDirectory(input: {
     return { ok: false, error: `decision is ${input.directory.decision.action}, not archive` }
   return archiveDirectoryByPath({
     project: input.directory.project,
-    projectPath: resolve(input.directory.root, '..', '..'),
+    projectPath: input.directory.projectPath,
     root: input.directory.root,
     path: input.directory.path,
     name: input.directory.name,

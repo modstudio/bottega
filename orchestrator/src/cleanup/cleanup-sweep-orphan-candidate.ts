@@ -21,6 +21,7 @@ import {
   readWorktreeMarker,
   type WorktreeMarkerRead,
   worktreeDirty,
+  worktreeNameRunId,
 } from '../worktree/worktree-attribution.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import {
@@ -36,12 +37,11 @@ export type NamedRunLookup =
   | { outcome: 'unknown'; runId: string; reason: string }
 
 function namedRun(
-  name: string,
+  path: string,
   project: Project,
   fallbackRunId: string | null = null,
 ): NamedRunLookup {
-  const creator = readerCloneCreator(basename(name))
-  const runRecordId = (creator?.kind === 'run' ? creator.runId : null) ?? fallbackRunId
+  const runRecordId = worktreeNameRunId(path) ?? fallbackRunId
   if (runRecordId === null) return { outcome: 'absent' }
   const member = db()
     .query(
@@ -242,17 +242,14 @@ function registryOwnershipDecision(
       retention: { owner: `project ${project.name}` },
     }
   }
-  const owner =
-    registration.kind === 'live-pointer'
-      ? ('unique work' as const)
-      : (`failed observation: ${registration.reason}` as const)
+  if (registration.kind === 'live-pointer') return null
   return {
     action: 'keep',
     line: `kept: ${registration.reason}`,
     reason: registration.reason,
-    failed: registration.kind === 'unobservable',
+    failed: true,
     held: false,
-    retention: { owner },
+    retention: { owner: `failed observation: ${registration.reason}` },
   }
 }
 
@@ -318,10 +315,7 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention:
-        ruling.owner !== undefined
-          ? { owner: ruling.owner }
-          : { expiresAt: ruling.expiresAt as string },
+      retention: 'expiresAt' in ruling ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {

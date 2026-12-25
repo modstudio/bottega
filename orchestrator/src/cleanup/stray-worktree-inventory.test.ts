@@ -61,6 +61,7 @@ test('archive refuses a destination escaped by a dot-segment project name', () =
   mkdirSync(source, { recursive: true })
   const directory: StrayWorktreeDirectory = {
     project: '../../outside',
+    projectPath: join(fixture, 'project'),
     root,
     path: source,
     name: 'stray',
@@ -125,6 +126,7 @@ test.each([
       nowMs,
     })
     expect(inventory.directories[0]?.decision.action).toBe(action)
+    expect(inventory.directories[0]?.projectPath).toBe(fixture.projectPath)
   } finally {
     rmSync(fixture.projectPath, { recursive: true, force: true })
   }
