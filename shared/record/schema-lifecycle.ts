@@ -138,6 +138,7 @@ export const lifecycleStageAttempt = pgTable.withRLS(
       .notNull()
       .references(() => lifecycleChange.id),
     stage: text().notNull(),
+    step: text(),
     attempt: integer().notNull(),
     status: text().notNull(),
     epoch: bigint({ mode: 'number' }).notNull(),

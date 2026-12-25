@@ -9,12 +9,19 @@ import {
   type ChangeTreeHandles,
   hostedChangeTreeResolver,
   type WorkflowChangeTreeResolver,
+  workflowCursorStoredArgs,
 } from './workflow-cursor-worktrees.ts'
 import type { WorkflowSelection } from './workflow-version-selection.ts'
 import { composeWorkflow } from './workflows.ts'
 
 export type ExpandedCursorArguments = CursorChangeBinding & {
   args: Record<string, string>
+}
+
+/** Read the normalized change identity from defensive stored cursor arguments. */
+export function workflowCursorBoundChange(encoded: string): string | null {
+  const change = workflowCursorStoredArgs(encoded)?.change
+  return typeof change === 'string' && change.trim() ? change.trim() : null
 }
 
 /** Replace one durable change identity with the supplied current tree handles. */

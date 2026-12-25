@@ -135,12 +135,6 @@ export const recordModules = [
     '../workflow/workflow-built-ins.ts',
     './record-pool.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-built-ins.ts', [
-    '../../../shared/brand.ts',
-    './autonomy.ts',
-    './workflow-floor.ts',
-    './workflow-step-sequences.ts',
-  ]),
   module('orchestrator/src/record/record-push-catalogues.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',

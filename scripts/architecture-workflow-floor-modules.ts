@@ -13,6 +13,13 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 })
 
 export const workflowFloorModules: WorkflowFloorModule[] = [
+  module('orchestrator/src/workflow/workflow-built-ins.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/lifecycle-stages.ts',
+    './autonomy.ts',
+    './workflow-floor.ts',
+    './workflow-step-sequences.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-arguments.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-step-arguments.ts', []),
   module('orchestrator/src/workflow/workflow-owed-arguments.ts', [
@@ -123,6 +130,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor.ts',
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',
+    './workflow-lifecycle-attempt.ts',
     './task-flow.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
@@ -187,6 +195,23 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-evidence-input.ts',
     './workflow-floor-evidence.ts',
     './workflow-self-ruling-mutation.ts',
+    './workflow-lifecycle-attempt.ts',
+    './workflow-lifecycle-attempt-ports.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-lifecycle-attempt.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    '../lifecycle/lifecycle-next.ts',
+    './step-catalogue-definition.ts',
+    './workflow-cursor-change-arguments.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-lifecycle-attempt-ports.ts', [
+    'bun:sqlite',
+    '../database/db.ts',
+    '../lifecycle/lifecycle-service.ts',
+    '../project/project-read.ts',
+    '../record/record-api-client.ts',
+    '../record/record-project-destination-client.ts',
+    './workflow-lifecycle-attempt.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text-missing.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-explore-lifecycle-close.ts', [
@@ -242,6 +267,9 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-required-headings.ts', []),
   module('orchestrator/src/workflow/step-catalogue-floor-settings.ts', []),
+  module('orchestrator/src/workflow/step-catalogue-lifecycle.ts', [
+    '../../../shared/lifecycle-stages.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-floor-kinds.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-class-measured-floor.ts', [
     '../../../shared/brand.ts',
@@ -675,6 +703,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/record-task-flow-write-client.ts',
     '../record/record-task-flow-write-contract.ts',
     './autonomy.ts',
+    './step-catalogue-definition.ts',
     '../run/question-mutation.ts',
     '../run/question-close.ts',
     '../run/question-open.ts',

@@ -2,7 +2,7 @@
 /** Selects, validates and closes a workflow cursor. */
 
 import type { Database } from 'bun:sqlite'
-import { db } from '../database/db.ts'
+import { db, nowIso } from '../database/db.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { abandonSelectedWorkflowCursorForClose, nextWorkflowStep } from './workflow-cursor.ts'
 import { cursorName } from './workflow-cursor-format.ts'
@@ -20,6 +20,9 @@ import {
 } from './workflow-cursor-selection.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
+import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
+import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
+import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import {
   assertWorkflowSelfRulingProse,
   type WorkflowSelfRulingInput,
@@ -41,6 +44,7 @@ export type WorkflowCursorCloseInput =
       note?: string
       evidence?: WorkflowEvidenceInput
       floorPorts?: FloorEvidencePorts
+      lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts
       selfRuling?: WorkflowSelfRulingInput
       outcome?: string
       live?: LiveCursorAutonomy
@@ -102,35 +106,45 @@ export async function closeCursorResult(
   else refuseMissingAbandonReason(input.reason)
   await readThroughWorkflowCursorContext(row.project, input.context, database)
 
-  const result: WorkflowCursorCloseResult =
-    input.action === 'next'
-      ? await nextWorkflowStep(
-          row,
-          row.project,
-          input.args,
-          input.note!.trim(),
-          input.context,
-          database,
-          input.evidence,
-          input.floorPorts,
-          input.selfRuling,
-          input.outcome,
-          input.live,
-        )
-      : {
-          text: await abandonSelectedWorkflowCursorForClose(
-            row,
-            input.reason!.trim(),
-            input.context,
-            database,
-            input.args,
-          ),
-          cursorNumber: row.id,
-          cursorRecordId: row.record_id,
-          workflowKey: row.workflow_key || null,
-          finished: row.state === 'done',
-          stepSlug: row.step_slug,
-          stepTitle: undefined,
-        }
-  return result
+  if (input.action === 'next') {
+    const { closedStep, ...result } = await nextWorkflowStep(
+      row,
+      row.project,
+      input.args,
+      input.note!.trim(),
+      input.context,
+      database,
+      input.evidence,
+      input.floorPorts,
+      input.selfRuling,
+      input.outcome,
+      input.live,
+    )
+    const warning = await writeClosedStepLifecycleAttempt({
+      encodedArguments: row.args,
+      step: closedStep,
+      session: input.context.session,
+      outputs: input.evidence?.artifacts ?? [],
+      now: nowIso(),
+      ports:
+        input.lifecycleAttemptPorts ??
+        productionWorkflowLifecycleAttemptPorts(row.project, database),
+    })
+    return warning ? { ...result, text: `${result.text}\n${warning}` } : result
+  }
+  return {
+    text: await abandonSelectedWorkflowCursorForClose(
+      row,
+      input.reason!.trim(),
+      input.context,
+      database,
+      input.args,
+    ),
+    cursorNumber: row.id,
+    cursorRecordId: row.record_id,
+    workflowKey: row.workflow_key || null,
+    finished: row.state === 'done',
+    stepSlug: row.step_slug,
+    stepTitle: undefined,
+  }
 }

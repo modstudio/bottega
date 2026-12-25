@@ -23,6 +23,7 @@ import {
   validatePrescribedJobs,
 } from './step-catalogue-dispatch.ts'
 import { floorSettingErrors } from './step-catalogue-floor-settings.ts'
+import { lifecycleBindingErrors } from './step-catalogue-lifecycle.ts'
 import { outcomeFloorErrors } from './step-catalogue-outcome-floors.ts'
 import { versionedLifecycle } from './versioned-lifecycle.ts'
 import {
@@ -104,6 +105,7 @@ function validateStep(
   tolerate?: TolerateUnknownValue,
 ): void {
   validateIdentity(item, seen, errors, tolerate)
+  errors.push(...lifecycleBindingErrors(item))
   validateOutcomes(item, errors)
   validateRulingOutcomes(item, errors)
   errors.push(...outcomeFloorErrors(item, tolerate))

@@ -1,6 +1,7 @@
 // concern: workflows
 /** The stored step catalogue definition shared by lifecycle and rendering modules. */
 
+import type { LifecycleStage, LifecycleSubStep } from '../../../shared/lifecycle-stages.ts'
 import type { WorkflowFactSource } from '../project/project-injection.ts'
 import type { AutonomyStage, AutonomyValue } from './autonomy.ts'
 import type { CommandEvidence, FloorKind } from './workflow-floor.ts'
@@ -34,6 +35,10 @@ export type CatalogueStep = {
   actions: string[]
   /** Optional only when reading a stored catalogue created before stages existed. */
   stage?: AutonomyStage
+  /** Optional only when reading a stored catalogue created before lifecycle bindings existed. */
+  lifecycle?: LifecycleStage
+  /** Optional lifecycle sub-step, used by plan and review attempts. */
+  step?: LifecycleSubStep
   autonomy: AutonomyValue
   needs: WorkflowFactSource[]
   /** Absent means required: no project setting can turn the step off. */

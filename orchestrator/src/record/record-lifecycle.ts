@@ -47,6 +47,7 @@ const attemptRow = (value: Record<string, unknown>): LifecycleAttemptRecord => (
   id: String(value.id),
   changeId: String(value.change_id),
   stage: String(value.stage) as LifecycleStage,
+  step: value.step == null ? null : String(value.step),
   attempt: Number(value.attempt),
   status: String(value.status) as LifecycleStageStatus,
   epoch: Number(value.epoch),
@@ -389,9 +390,9 @@ export async function writeLifecycleAttempt(
     if (!existing[0]) {
       const rows = await tx`
         INSERT INTO lifecycle_stage_attempt
-          (id,space_id,project_id,change_id,stage,attempt,status,epoch,outputs,error,remedy,
+          (id,space_id,project_id,change_id,stage,step,attempt,status,epoch,outputs,error,remedy,
            idempotency_key,wait_name,wait_payload,started_at,ended_at,created_at,updated_at)
-        SELECT ${newRecordId()}::uuid,c.space_id,c.project_id,c.id,${input.stage},${input.attempt},
+        SELECT ${newRecordId()}::uuid,c.space_id,c.project_id,c.id,${input.stage},${input.step ?? null},${input.attempt},
           ${input.status},${input.epoch},${bindJsonb(tx, input.outputs ?? [])},
           ${input.error ?? null},${input.remedy ?? null},${input.idempotencyKey ?? null},
           ${input.waitName ?? null},${bindJsonb(tx, input.waitPayload ?? null)},
@@ -407,7 +408,7 @@ export async function writeLifecycleAttempt(
     if (!attemptTransitionAllowed(current.status, input.status)) return null
     const rows = await tx`
       UPDATE lifecycle_stage_attempt a
-      SET status=${input.status},epoch=${input.epoch},
+      SET status=${input.status},step=${input.step === undefined ? current.step : input.step},epoch=${input.epoch},
         outputs=${bindJsonb(tx, input.outputs ?? current.outputs)},
         error=${input.error === undefined ? current.error : input.error},
         remedy=${input.remedy === undefined ? current.remedy : input.remedy},

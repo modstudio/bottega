@@ -39,6 +39,7 @@ export type LifecycleAttemptRecord = {
   id: string
   changeId: string
   stage: LifecycleStage
+  step?: string | null
   attempt: number
   status: LifecycleStageStatus
   epoch: number
@@ -59,6 +60,7 @@ export type LifecycleAttemptWrite = {
   session: string
   epoch: number
   stage: LifecycleStage
+  step?: string | null
   attempt: number
   status: LifecycleStageStatus
   outputs?: unknown
