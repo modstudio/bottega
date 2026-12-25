@@ -681,7 +681,7 @@ function projectHasNoRecordedCompose(project: Project): boolean {
   const inlineCompose = tool?.recipe?.database?.kind === 'compose'
   let trackedCompose = false
   if (tool?.recipePath) {
-    const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+    const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
     trackedCompose = Boolean(loaded.ok && loaded.recipe?.compose)
   }
   const recordedCompose = Boolean(

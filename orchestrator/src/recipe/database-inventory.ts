@@ -138,10 +138,14 @@ function observeAllocation(input: {
 
 /** Observe all matchable provisioned server allocations declared by one main checkout. */
 export function observeRecipeDatabases(
-  input: { project: string; projectRoot: string; recipePath: string },
+  input: { project: string; projectRoot: string; recipePath: string; recipeInferred?: boolean },
   spawn?: DatabaseSpawn,
 ): RecipeDatabaseInventory {
-  const loaded = loadTrackedRecipe(input.projectRoot, input.recipePath)
+  const loaded = loadTrackedRecipe(
+    input.projectRoot,
+    input.recipePath,
+    Boolean(input.recipeInferred),
+  )
   if (!loaded.ok) {
     return {
       observations: [],

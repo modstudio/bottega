@@ -174,12 +174,14 @@ function recipeDatabaseObservations(
   project: Project,
   database: ReturnType<typeof db>,
 ): { conditions: MonitorCondition[]; errors: string[] } {
-  const recipePath = resolvedWorktreeTool(project)?.recipePath
+  const tool = resolvedWorktreeTool(project)
+  const recipePath = tool?.recipePath
   if (!recipePath) return { conditions: [], errors: [] }
   const inventory = observeRecipeDatabases({
     project: project.name,
     projectRoot: project.path,
     recipePath,
+    recipeInferred: tool.recipeInferred,
   })
   const claims = (
     database
@@ -193,6 +195,7 @@ function recipeDatabaseObservations(
     project: project.name,
     projectRoot: project.path,
     recipePath,
+    recipeInferred: tool.recipeInferred,
   })
   const owners = (
     database

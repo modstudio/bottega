@@ -5,7 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { tryWriteContention } from '../database/db.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import type { WorktreeTool } from '../project/projects.ts'
+import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
@@ -43,7 +43,7 @@ export type ChangeTreeProvisionInput = {
   projectName?: string
   worktree: Worktree
   tree: LifecycleResourceRecord
-  tool: WorktreeTool
+  tool: ResolvedWorktreeTool
   runId: string
   changeId: string
   epoch: number
@@ -162,7 +162,12 @@ export async function provisionTrackedChangeTree(
 ): Promise<Worktree> {
   const loaded = input.recipe
     ? { ok: true as const, recipe: input.recipe }
-    : loadTrackedRecipe(input.worktree.path, input.tool.recipePath!, input.projectName)
+    : loadTrackedRecipe(
+        input.worktree.path,
+        input.tool.recipePath!,
+        Boolean(input.tool.recipeInferred),
+        input.projectName,
+      )
   if (!loaded.ok || !loaded.recipe)
     throw new Error(
       loaded.ok

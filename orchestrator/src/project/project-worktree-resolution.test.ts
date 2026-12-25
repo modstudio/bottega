@@ -31,3 +31,13 @@ test('one default-config resolution drives the listed form and execution tool', 
     recipePath: DEFAULT_PROJECT_CONFIG_PATH,
   })
 })
+
+test('an inferable repository receives only the internal inferred marker', () => {
+  const candidate = project()
+  const fileExists = (path: string) => path === resolve(candidate.path, 'bun.lock')
+  expect(projectLifecycleForm(candidate, fileExists)).toBe('tracked-recipe')
+  expect(resolvedWorktreeTool(candidate, fileExists)).toEqual({
+    recipePath: DEFAULT_PROJECT_CONFIG_PATH,
+    recipeInferred: true,
+  })
+})

@@ -14,7 +14,11 @@ export type DeclaredTunnelSubdomains = {
 type Dependencies = {
   checkoutExists(path: string): boolean
   fileExists(path: string): boolean
-  loadRecipe(projectPath: string, recipePath: string): LoadTrackedRecipeResult
+  loadRecipe(
+    projectPath: string,
+    recipePath: string,
+    recipeInferred?: boolean,
+  ): LoadTrackedRecipeResult
 }
 
 const defaultDependencies: Dependencies = {
@@ -39,7 +43,11 @@ export function declaredTunnelSubdomains(
       deps.fileExists,
     )
     if (lifecycle.form !== 'tracked-recipe') continue
-    const loaded = deps.loadRecipe(project.path, lifecycle.recipePath)
+    const loaded = deps.loadRecipe(
+      project.path,
+      lifecycle.recipePath,
+      lifecycle.source === 'inferred',
+    )
     if (!loaded.ok) {
       warnings.push(
         `Tunnel subdomains skipped for project ${project.name}: ${loaded.errors.join('; ').replaceAll('\n', ' ')}`,

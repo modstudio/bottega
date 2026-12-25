@@ -8,7 +8,7 @@ import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import type { WorktreeTool } from '../project/projects.ts'
+import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
 import {
@@ -146,13 +146,17 @@ function writeTrackedEnvironment(
 
 /** Read the same tracked config used by creation and decide its hook branch. */
 export function trackedHookBranch(input: {
-  tool: WorktreeTool
+  tool: ResolvedWorktreeTool
   repoRoot: string
   baseRef?: string
   name: string
   key?: string
 }): string {
-  const { recipe } = loadRecipeAtBase({ ...input, recipePath: input.tool.recipePath! })
+  const { recipe } = loadRecipeAtBase({
+    ...input,
+    recipePath: input.tool.recipePath!,
+    recipeInferred: input.tool.recipeInferred,
+  })
   return hookBranchName(recipe.hookBranch, input.name, input.key)
 }
 
@@ -215,10 +219,14 @@ export function renderTrackedRecipeNotes(recipe: TrackedRecipe, main: string): s
 }
 
 /** Best-effort prompt notes from the same committed recipe source used by creation. */
-export function trackedRecipeNotes(tool: WorktreeTool, repoRoot: string): string {
+export function trackedRecipeNotes(tool: ResolvedWorktreeTool, repoRoot: string): string {
   if (!tool.recipePath) return ''
   try {
-    const loaded = loadRecipeAtBase({ recipePath: tool.recipePath, repoRoot })
+    const loaded = loadRecipeAtBase({
+      recipePath: tool.recipePath,
+      repoRoot,
+      recipeInferred: tool.recipeInferred,
+    })
     return renderTrackedRecipeNotes(loaded.recipe, repoRoot)
   } catch {
     return ''
@@ -425,7 +433,7 @@ export function readSnapshot(runId: string): {
 }
 
 export type TrackedCreateInput = {
-  tool: WorktreeTool
+  tool: ResolvedWorktreeTool
   repoRoot: string
   runId: string
   seed?: string
@@ -463,6 +471,7 @@ function prepareTrackedCreate(
     repoRoot: input.repoRoot,
     baseRef: input.baseRef,
     projectName: input.projectName,
+    recipeInferred: input.tool.recipeInferred,
   })
   const projectName = input.projectName ?? '(unregistered)'
   assertRecipeExecutables(projectName, creationRecipeSteps(loaded.recipe), hostExecutableOnPath)

@@ -8,7 +8,7 @@ paths:
 
 # A worktree belongs to the project
 
-A project's lifecycle is managed with hooks, fully managed or plugged in (root entry); one that declares none gets the built-in git worktree.
+A project's lifecycle is managed with hooks, fully managed or plugged in (root entry); one that declares none runs its stack's inferred recipe when Bottega can infer the stack from its lockfiles, and otherwise gets the built-in git worktree.
 
 `bottega tree refresh` fast-forwards a clean worktree to trunk and runs the recipe's repeatable `refresh` steps; it never rebases, and its refusal is a failure to report.
 

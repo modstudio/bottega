@@ -62,7 +62,7 @@ function fixture(name: string) {
     stderr: 'pipe',
   })
   if (added.exitCode !== 0) throw new Error(added.stderr.toString())
-  const loaded = loadTrackedRecipe(projectRoot, DEFAULT_PROJECT_CONFIG_PATH, name)
+  const loaded = loadTrackedRecipe(projectRoot, DEFAULT_PROJECT_CONFIG_PATH, false, name)
   if (!loaded.ok || !loaded.recipe)
     throw new Error(loaded.ok ? 'recipe missing' : loaded.errors.join())
   const current = loaded.recipe.prepareDatabases!.app!.schemaHash

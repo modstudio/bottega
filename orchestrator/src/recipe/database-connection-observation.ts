@@ -134,10 +134,14 @@ function observeAllocation(input: {
 
 /** Sample sessions for every built-in Postgres allocation declared by one main checkout. */
 export function observeRecipeDatabaseConnections(
-  input: { project: string; projectRoot: string; recipePath: string },
+  input: { project: string; projectRoot: string; recipePath: string; recipeInferred?: boolean },
   spawn?: DatabaseSpawn,
 ): RecipeDatabaseConnectionInventory {
-  const loaded = loadTrackedRecipe(input.projectRoot, input.recipePath)
+  const loaded = loadTrackedRecipe(
+    input.projectRoot,
+    input.recipePath,
+    Boolean(input.recipeInferred),
+  )
   if (!loaded.ok) {
     return {
       observations: [],

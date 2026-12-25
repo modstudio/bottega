@@ -92,6 +92,7 @@ export type SetupAgent = {
 export type SetupLifecycleResolver = (
   worktree: ProjectSettings['worktree'] | null | undefined,
   defaultConfigExists: boolean,
+  stackInferable: boolean,
 ) => {
   form: 'command-templates' | 'inline-recipe' | 'tracked-recipe' | 'none'
 }
@@ -630,6 +631,14 @@ function unsafeRecipeNotice(repository: RepositoryFacts, reason: string): SetupN
   }
 }
 
+function setupLifecycle(
+  resolveLifecycle: SetupLifecycleResolver,
+  worktree: ProjectSettings['worktree'] | null | undefined,
+  repository: RepositoryFacts,
+) {
+  return resolveLifecycle(worktree, repository.defaultConfigExists, repository.recipeStack !== null)
+}
+
 function proposeProjectToolchain(
   repository: RepositoryFacts,
   current: Project | null,
@@ -653,7 +662,7 @@ function proposeProjectToolchain(
     })
   }
   const recipeContent = inferredRecipeContent(repository)
-  const lifecycle = resolveLifecycle(current?.settings.worktree, repository.defaultConfigExists)
+  const lifecycle = setupLifecycle(resolveLifecycle, current?.settings.worktree, repository)
   if (lifecycle.form !== 'none' || !recipeContent) {
     return {
       gate,

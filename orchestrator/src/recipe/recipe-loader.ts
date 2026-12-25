@@ -26,6 +26,28 @@ export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
   | { ok: false; errors: string[] }
 
+export type InferredRecipeDocumentResult =
+  | { kind: 'none' }
+  | { kind: 'document'; document: ConfigDocumentInput }
+  | { kind: 'refusal'; message: string }
+
+/** Decide whether a missing tracked file is replaced by an inferred version-2 document. */
+export function inferredRecipeDocument(
+  recipeInferred: boolean,
+  fileFacts: StackFileFacts,
+  recipePath: string,
+): InferredRecipeDocumentResult {
+  if (!recipeInferred) return { kind: 'none' }
+  const stack = inferRecipeStack(fileFacts)
+  if (!stack) {
+    return {
+      kind: 'refusal',
+      message: `could not infer a worktree recipe from this repository; declare a worktree recipe (${recipePath}) or commit the stack's lockfile`,
+    }
+  }
+  return { kind: 'document', document: { worktree: { stack } } }
+}
+
 export function recipePointerErrors(recipePath: string): string[] {
   if (!recipePath.trim()) return ['recipe path rule: recipePath must be a non-empty relative path']
   if (isAbsolute(recipePath) || recipePath.split(/[\\/]+/).includes('..')) {
@@ -39,26 +61,44 @@ export function recipePointerErrors(recipePath: string): string[] {
 export function loadTrackedRecipe(
   projectPath: string,
   recipePath: string,
+  recipeInferred = false,
   projectName?: string,
 ): LoadTrackedRecipeResult {
   const pointerErrors = recipePointerErrors(recipePath)
   if (pointerErrors.length) return { ok: false, errors: pointerErrors }
   const path = resolve(projectPath, recipePath)
+  const fileFacts = stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath)))
   let source: string
   try {
     source = readFileSync(path, 'utf8')
   } catch (error) {
-    return {
-      ok: false,
-      errors: [
-        `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
-      ],
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      return {
+        ok: false,
+        errors: [
+          `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
+        ],
+      }
+    }
+    const inferred = inferredRecipeDocument(recipeInferred, fileFacts, recipePath)
+    switch (inferred.kind) {
+      case 'none':
+        return {
+          ok: false,
+          errors: [
+            `tracked recipe ${path} could not be read: ${String((error as Error)?.message ?? error)}`,
+          ],
+        }
+      case 'refusal':
+        return { ok: false, errors: [inferred.message] }
+      case 'document':
+        source = JSON.stringify(inferred.document)
     }
   }
   return parseTrackedRecipe(
     source,
     path,
-    stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath))),
+    fileFacts,
     existsSync(join(projectPath, 'composer.json'))
       ? readFileSync(join(projectPath, 'composer.json'), 'utf8')
       : null,
@@ -143,6 +183,7 @@ export function loadRecipeAtBase(input: {
   repoRoot: string
   baseRef?: string
   projectName?: string
+  recipeInferred?: boolean
 }): {
   base: string
   recipe: TrackedRecipe
@@ -162,18 +203,29 @@ export function loadRecipeAtBase(input: {
     ? resolveBase(input.repoRoot, input.baseRef)
     : git(['rev-parse', 'HEAD'], input.repoRoot)
   const read = () => {
-    let source: string
-    try {
-      source = git(['show', `${base}:${pointer}`], input.repoRoot)
-    } catch (error) {
-      throw new Error(
-        `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
-      )
-    }
     const fileFacts = stackFileFacts(
       (relativePath) =>
         gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
     )
+    let source: string
+    try {
+      source = git(['show', `${base}:${pointer}`], input.repoRoot)
+    } catch (error) {
+      if (!input.recipeInferred) {
+        throw new Error(
+          `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
+        )
+      }
+      const inferred = inferredRecipeDocument(true, fileFacts, pointer)
+      switch (inferred.kind) {
+        case 'none':
+          throw error
+        case 'refusal':
+          throw new Error(inferred.message)
+        case 'document':
+          source = JSON.stringify(inferred.document)
+      }
+    }
     const schemaFiles = (globs: readonly string[]): SchemaFile[] =>
       trackedSchemaFiles(
         input.repoRoot,
@@ -231,14 +283,18 @@ export function declaredRecipeBaseRef(input: {
   registerRecipe?: { baseRef?: string } | null
   /** The tracked recipe pointer, when the project declares one. */
   recipePath?: string | null
+  recipeInferred?: boolean
   /** The repository the tracked recipe is read in. */
   repoRoot: string
 }): string | null {
   if (input.registerRecipe?.baseRef) return input.registerRecipe.baseRef
   if (!input.recipePath) return null
   try {
-    return loadRecipeAtBase({ recipePath: input.recipePath, repoRoot: input.repoRoot })
-      .declaredBaseRef
+    return loadRecipeAtBase({
+      recipePath: input.recipePath,
+      repoRoot: input.repoRoot,
+      recipeInferred: input.recipeInferred,
+    }).declaredBaseRef
   } catch {
     return null
   }

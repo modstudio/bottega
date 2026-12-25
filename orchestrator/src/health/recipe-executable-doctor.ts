@@ -52,7 +52,11 @@ export function reportProjectLifecycles(
       existsSync,
     )
     if (resolution.form !== 'tracked-recipe') continue
-    const loaded = loadTrackedRecipe(project.path, resolution.recipePath)
+    const loaded = loadTrackedRecipe(
+      project.path,
+      resolution.recipePath,
+      resolution.source === 'inferred',
+    )
     if (!loaded.ok || !loaded.recipe) continue
     const lines = recipeExecutableDoctorLines(project.name, loaded.recipe, lookup)
     for (const line of lines) presentation.log(line)

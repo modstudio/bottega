@@ -300,7 +300,12 @@ function reclaimProjectDatabaseTemplates(
   return withWorktreeCreateLock(project.path, () => {
     const tool = resolvedWorktreeTool(project)
     if (!tool?.recipePath) return []
-    const loaded = loadTrackedRecipe(project.path, tool.recipePath, project.name)
+    const loaded = loadTrackedRecipe(
+      project.path,
+      tool.recipePath,
+      Boolean(tool.recipeInferred),
+      project.name,
+    )
     if (!loaded.ok || !loaded.recipe)
       return loaded.ok
         ? []
