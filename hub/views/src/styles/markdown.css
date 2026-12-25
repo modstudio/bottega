@@ -18,20 +18,14 @@
 .markdown h1 {
   font-family: var(--family-serif);
   font-weight: 400;
-  font-size: 2.625rem;
+  font-size: var(--text-title);
   letter-spacing: -0.02em;
   line-height: 1.06;
   margin: 1rem 0 0;
   text-wrap: balance;
 }
-/* A title that reads as a sentence is set smaller so it stays a heading, not a paragraph. */
-.doc-title[data-long] {
-  font-size: 1.875rem;
-  letter-spacing: -0.016em;
-  line-height: 1.14;
-}
 .markdown h2 {
-  font-size: 1.5rem;
+  font-size: var(--text-heading);
   letter-spacing: -0.014em;
   margin: 2.75rem 0 0;
   padding-top: 1.625rem;
@@ -44,7 +38,8 @@
 .markdown h4,
 .markdown h5,
 .markdown h6 {
-  font-size: 1.125rem;
+  font-size: var(--text-body);
+  font-weight: 600;
   margin: 1.5rem 0 0;
 }
 .markdown p,
@@ -52,7 +47,7 @@
 .markdown ol {
   margin: 0.75rem 0 0;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--text-body);
   line-height: 1.7;
 }
 .markdown ul,
@@ -69,14 +64,37 @@
   list-style: none;
   padding-left: 0;
 }
-.markdown li > input[type="checkbox"] {
+/* The editor wraps each checklist item's box and text in their own elements. */
+.markdown ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.markdown ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.markdown ul[data-type="taskList"] > li > div {
+  min-width: 0;
+  flex: 1;
+}
+.markdown ul[data-type="taskList"] > li > div > p {
+  margin: 0;
+}
+.markdown li > input[type="checkbox"],
+.markdown ul[data-type="taskList"] > li > label > input {
+  appearance: none;
   width: 0.8125rem;
   height: 0.8125rem;
   margin-right: 0.5rem;
   border: 1px solid var(--border-strong);
   vertical-align: -0.125rem;
 }
-.markdown li > input[type="checkbox"]:checked {
+.markdown ul[data-type="taskList"] > li > label > input {
+  margin-right: 0;
+}
+.markdown li > input[type="checkbox"]:checked,
+.markdown ul[data-type="taskList"] > li > label > input:checked {
   border-color: var(--accent-fill);
   background: var(--accent-fill);
   box-shadow: inset 0 0 0 2px var(--surface-page);
@@ -89,7 +107,7 @@
 }
 .markdown code {
   font-family: var(--family-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-ui);
   border: 1px solid var(--border-default);
   background: var(--surface-sunken);
   padding: 0.0625rem 0.3125rem;
@@ -100,7 +118,7 @@
   background: var(--surface-sunken);
   padding: 0.875rem 1rem;
   font-family: var(--family-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-ui);
   line-height: 1.7;
   color: var(--text-secondary);
   overflow-x: auto;
@@ -121,7 +139,7 @@
   border-left: 2px solid var(--text-primary);
   background: var(--surface-page);
   padding: 0.875rem 1rem;
-  font-size: 0.84375rem;
+  font-size: var(--text-body);
   color: var(--text-secondary);
 }
 /* A quote's padding alone spaces its text from its border, so its content sits centered. */
@@ -205,7 +223,7 @@
 }
 .markdown .doc-mermaid-error {
   margin: 0.5rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--text-body);
   color: var(--status-text);
 }
 .markdown pre code.hljs {
@@ -327,7 +345,7 @@
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--border-default);
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--text-body);
   line-height: 1.55;
   text-align: left;
   vertical-align: top;

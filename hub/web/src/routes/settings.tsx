@@ -156,7 +156,7 @@ function SpaceProjectChecks({
         <label
           key={project.id}
           htmlFor={`scope-space-project-${project.id}`}
-          className="flex items-center gap-2 text-sm"
+          className="flex items-center gap-2 text-ui"
         >
           <Checkbox
             id={`scope-space-project-${project.id}`}
@@ -209,14 +209,14 @@ function ProjectsAcrossSpaces({
     >
       {[...new Set(options.map((project) => project.space_name))].map((spaceName) => (
         <div key={spaceName} className="grid gap-1">
-          <span className="text-sm">{spaceName}</span>
+          <span className="text-ui">{spaceName}</span>
           {options
             .filter((project) => project.space_name === spaceName)
             .map((project) => (
               <label
                 key={project.id}
                 htmlFor={`scope-project-${project.id}`}
-                className="flex items-center gap-2 text-sm"
+                className="flex items-center gap-2 text-ui"
               >
                 <Checkbox
                   id={`scope-project-${project.id}`}
@@ -282,7 +282,7 @@ function EmailAddressRecipients({
         </div>
       ) : null}
       {draft.recipientEmails.map((address) => (
-        <div key={address} className="flex items-center gap-2 text-sm">
+        <div key={address} className="flex items-center gap-2 text-ui">
           <span>{address}</span>
           {canManage ? (
             <Button
@@ -346,7 +346,7 @@ function DeliveryFields({ draft, change }: { draft: Draft; change(patch: Partial
         legend="Enabled"
         hint="Turns scheduled delivery on or off without deleting the subscription."
       >
-        <label htmlFor="subscription-enabled" className="flex items-center gap-2 text-sm">
+        <label htmlFor="subscription-enabled" className="flex items-center gap-2 text-ui">
           <Checkbox
             id="subscription-enabled"
             checked={draft.enabled}
@@ -457,7 +457,7 @@ function SubscriptionDialog({
                   Send test
                 </Button>
                 {testMessage ? (
-                  <span className="text-sm text-text-muted">{testMessage}</span>
+                  <span className="text-ui text-text-muted">{testMessage}</span>
                 ) : null}
               </>
             ) : null}
@@ -570,7 +570,7 @@ function MemberChecks({
         <label
           key={member.user_id}
           htmlFor={`${prefix}-${member.user_id}`}
-          className="flex items-center gap-2 text-sm"
+          className="flex items-center gap-2 text-ui"
         >
           <Checkbox
             id={`${prefix}-${member.user_id}`}
@@ -714,7 +714,7 @@ export function SettingsPage() {
       ) : null}
       {data ? (
         <>
-          <p className="mb-4 text-sm text-text-secondary">
+          <p className="mb-4 text-ui text-text-secondary">
             Each report summarizes engaged time, project activity, completed and active work, and
             agent token use. Every recipient gets an unsubscribe link, and every send is recorded
             under Send history.

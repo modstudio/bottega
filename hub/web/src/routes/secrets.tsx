@@ -91,7 +91,7 @@ function BoundTo({ row }: { row: SecretsRow }) {
   return (
     <span className="inline-flex flex-col leading-tight">
       <span>{row.boundTo}</span>
-      <span className="text-text-muted text-xs">
+      <span className="text-text-muted text-label">
         Reaches{' '}
         {row.account.configuredReach === 'all'
           ? 'all your spaces'

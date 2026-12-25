@@ -273,10 +273,10 @@ function RunDetailPage({ id }: { id: string }) {
       <DisplayRow label="Project" value={run.project ?? 'no project'} />
       <DisplayRow label="Tokens" value={run.vendor_tokens?.toLocaleString() ?? '-'} />
       {run.probe ? (
-        <p className="text-sm text-text-muted mb-3">Probe, not routing evidence.</p>
+        <p className="text-ui text-text-muted mb-3">Probe, not routing evidence.</p>
       ) : null}
       {run.evidence_excluded ? (
-        <p className="text-sm text-text-muted mb-3">
+        <p className="text-ui text-text-muted mb-3">
           Not routing evidence: {run.evidence_excluded}
         </p>
       ) : null}
@@ -302,12 +302,12 @@ function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
     <section>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-md font-semibold">{label}</h2>
+        <h2 className="text-body font-semibold">{label}</h2>
         <IconButton size="sm" label={`Copy ${label.toLowerCase()}`} onClick={copy}>
           <Copy size={14} />
         </IconButton>
       </div>
-      <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap border border-border-default bg-surface-sunken p-3 text-sm">
+      <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap border border-border-default bg-surface-sunken p-3 text-ui">
         {value}
       </pre>
     </section>

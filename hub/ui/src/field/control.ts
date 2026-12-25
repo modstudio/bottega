@@ -5,9 +5,9 @@ import { createElement, type ReactNode, useId } from 'react'
  * invalid states. Input, Textarea, the listbox trigger and SearchField use it.
  */
 export const controlClasses =
-  'min-w-0 border border-border-default bg-surface-page text-base text-text-primary transition-colors duration-(--duration-fast) placeholder:text-text-muted hover:border-border-strong focus-visible:border-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-control-disabled disabled:text-text-disabled aria-invalid:border-(--status-error) [&::-webkit-search-cancel-button]:hidden'
+  'min-w-0 border border-border-default bg-surface-page text-ui text-text-primary transition-colors duration-(--duration-fast) placeholder:text-text-muted hover:border-border-strong focus-visible:border-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-control-disabled disabled:text-text-disabled aria-invalid:border-(--status-error) [&::-webkit-search-cancel-button]:hidden'
 
-const fieldHintClasses = 'text-sm text-text-muted'
+const fieldHintClasses = 'text-ui text-text-muted'
 
 /** Gives a control's hint a stable id while preserving any existing description. */
 export function useFieldHint(hint: ReactNode, describedBy?: string) {

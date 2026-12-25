@@ -3,11 +3,11 @@ import { mergeClasses, variant } from './variant.ts'
 
 describe('theme-aware class merging', () => {
   test.each([
-    ['text-md text-text-muted', 'text-md text-text-muted'],
-    ['text-sm text-status-text', 'text-sm text-status-text'],
+    ['text-ui text-text-muted', 'text-ui text-text-muted'],
+    ['text-ui text-status-text', 'text-ui text-status-text'],
     ['bg-surface-page border-border-default', 'bg-surface-page border-border-default'],
     ['shadow-raised border-border-default', 'shadow-raised border-border-default'],
-    ['text-sm text-md', 'text-md'],
+    ['text-ui text-ui', 'text-ui'],
   ])('merges %s', (classes, expected) => {
     expect(mergeClasses(classes)).toBe(expected)
   })

@@ -2,7 +2,7 @@ import { variant } from '../text/variant.ts'
 
 export const toolbarBandStyles = variant({
   slots: {
-    cell: 'relative flex h-10 min-w-0 basis-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap text-sm text-text-secondary transition-[flex-grow,opacity] duration-(--duration-base) hover:bg-control-hover hover:text-text-primary [&_svg]:size-4',
+    cell: 'relative flex h-10 min-w-0 basis-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap text-ui text-text-secondary transition-[flex-grow,opacity] duration-(--duration-base) hover:bg-control-hover hover:text-text-primary [&_svg]:size-4',
     root: 'flex divide-x divide-border-default border border-border-default bg-surface-page',
     search:
       'flex h-full w-full items-center gap-1 pl-1 [&>*:first-child]:flex-1 [&_input]:border-0',

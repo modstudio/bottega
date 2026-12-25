@@ -27,7 +27,7 @@ function TrackerState({ project }: { project: ProjectRow }) {
     return (
       <div>
         <Badge tone="error">unusable</Badge>
-        <div data-tone="error" className="mt-1 max-w-xs text-xs text-status-text">
+        <div data-tone="error" className="mt-1 max-w-xs text-label text-status-text">
           {status.error}
         </div>
       </div>

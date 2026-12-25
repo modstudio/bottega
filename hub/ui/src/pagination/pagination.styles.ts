@@ -2,7 +2,7 @@ import { variant } from '../text/variant.ts'
 
 export const paginationStyles = variant({
   slots: {
-    root: 'flex items-center justify-between gap-3 text-sm text-text-secondary',
+    root: 'flex items-center justify-between gap-3 text-ui text-text-secondary',
     summary: 'tabular-nums',
     controls: 'flex items-center gap-2',
     pageSizeLabel: 'max-sm:hidden',

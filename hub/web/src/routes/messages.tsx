@@ -100,13 +100,13 @@ function MessagesList({
       phoneRender: (row) => (
         <span className="block min-w-0">
           <span className="block font-medium">{row.title ?? '(Untitled)'}</span>
-          <span className="block text-sm text-text-muted">{originText(row.origin)}</span>
+          <span className="block text-ui text-text-muted">{originText(row.origin)}</span>
         </span>
       ),
       render: (row) => (
         <span className="block min-w-0">
           <span className="block truncate font-medium">{row.title ?? '(Untitled)'}</span>
-          <span className="block truncate text-sm text-text-muted">{originText(row.origin)}</span>
+          <span className="block truncate text-ui text-text-muted">{originText(row.origin)}</span>
         </span>
       ),
     },
@@ -208,7 +208,7 @@ export function MessagesContent({
         ]}
         onChange={(value) => setFilter(value as Filter)}
       />
-      <label htmlFor="show-ended" className="flex items-center gap-2 text-sm text-text-muted">
+      <label htmlFor="show-ended" className="flex items-center gap-2 text-ui text-text-muted">
         <Checkbox
           id="show-ended"
           checked={includeEnded}
@@ -440,7 +440,7 @@ function NewMessageDialog({
         <PurposeSetting value={defaultBoardPurpose(purpose, ackRequired)} onChange={setPurpose} />
         <label
           htmlFor="ack-required"
-          className="flex items-center gap-2 text-sm text-text-secondary"
+          className="flex items-center gap-2 text-ui text-text-secondary"
         >
           <Checkbox
             id="ack-required"

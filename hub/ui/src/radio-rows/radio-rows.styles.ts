@@ -5,11 +5,11 @@ export const radioRowsStyles = variant({
     option:
       'flex w-full cursor-pointer items-start gap-3 border p-3 text-left transition-colors hover:bg-control-hover has-focus-visible:outline-2 has-focus-visible:outline-accent-fill has-focus-visible:outline-offset-2',
     fieldset: 'm-0 border-0 p-0',
-    legend: 'mb-2 font-medium text-sm',
+    legend: 'mb-2 font-medium text-ui',
     options: 'space-y-2',
     input: 'sr-only',
     label: 'min-w-0 flex-1',
-    recommended: 'ml-2 whitespace-nowrap text-accent-text text-sm',
+    recommended: 'ml-2 whitespace-nowrap text-accent-text text-ui',
   },
   variants: {
     selected: {

@@ -2,7 +2,7 @@ import { variant } from '../text/variant.ts'
 
 export const tableStyles = variant({
   slots: {
-    table: 'w-full border-collapse text-base',
+    table: 'w-full border-collapse text-ui',
     header: 'sticky top-0 z-(--z-sticky) bg-surface-page',
     body: '[&>tr:last-child]:border-b-0',
   },
@@ -21,7 +21,7 @@ export const tableRowStyles = variant({
 })
 
 export const tableHeadStyles = variant({
-  base: 'h-10 border-border-default border-b px-3 text-left align-middle font-normal text-sm text-text-muted',
+  base: 'h-10 border-border-default border-b px-3 text-left align-middle font-normal text-ui text-text-muted',
   variants: {
     numeric: { true: 'whitespace-nowrap text-right tabular-nums' },
     nowrap: { true: 'whitespace-nowrap' },

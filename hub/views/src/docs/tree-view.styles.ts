@@ -3,7 +3,7 @@ import { variant } from '@bottega/hub-ui/text/variant'
 export const treeViewStyles = variant({
   slots: {
     documentRow: 'min-w-0 flex-1 rounded-sm px-2 py-1 text-left',
-    groupHeading: 'font-mono text-text-muted text-xs tracking-[0.14em] uppercase px-2',
+    groupHeading: 'font-mono text-text-muted text-label tracking-[0.14em] uppercase px-2',
     documentTitle: 'line-clamp-2 text-pretty',
     disabledTitle: 'line-clamp-2 text-pretty',
     treeItem: 'm-0',
@@ -18,7 +18,7 @@ export const treeViewStyles = variant({
     chevronDown: 'size-3.5',
     chevronRight: 'size-3.5',
     children: 'my-1 ml-2 border-border-default border-l pl-2',
-    tree: 'm-0 list-none p-0 text-md',
+    tree: 'm-0 list-none p-0 text-ui',
     group: 'mt-2.5 first:mt-0',
   },
   variants: {

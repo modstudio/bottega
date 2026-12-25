@@ -4,12 +4,12 @@ export const taskRelationsStyles = variant({
   slots: {
     section: 'doc-measure mt-8 scroll-mt-14',
     head: 'mb-3 flex items-baseline justify-between gap-3',
-    title: 'font-serif text-xl',
-    summary: 'text-sm text-text-muted',
-    key: 'font-mono text-xs hover:underline',
+    title: 'font-serif text-heading',
+    summary: 'text-ui text-text-muted',
+    key: 'font-mono hover:underline',
     line: 'flex min-w-0 items-center gap-2',
     dot: 'size-2 shrink-0 rounded-full border border-current',
-    lineKey: 'shrink-0 font-mono text-xs',
+    lineKey: 'shrink-0 font-mono',
     lineTitle: 'min-w-0 truncate',
   },
   variants: {

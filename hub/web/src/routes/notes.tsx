@@ -37,7 +37,7 @@ function NoteStatus({
     <span className="flex flex-col items-start gap-1">
       <Badge>open</Badge>
       {staleReason ? (
-        <span className="text-xs text-text-muted">anchor gone: {staleReason}</span>
+        <span className="text-label text-text-muted">anchor gone: {staleReason}</span>
       ) : null}
     </span>
   )
@@ -117,7 +117,7 @@ function LocalNotesPage() {
     trpc.note.list.queryOptions({ stale }, { refetchInterval: NOTE_LIST_REFETCH_INTERVAL_MS }),
   )
   const staleFilter = (
-    <label htmlFor="show-stale" className="flex items-center gap-2 text-sm text-text-muted">
+    <label htmlFor="show-stale" className="flex items-center gap-2 text-ui text-text-muted">
       <Checkbox
         id="show-stale"
         checked={stale}
@@ -203,7 +203,7 @@ export function HostedNotesPage() {
   )
   const acknowledgements = query.data?.acknowledgements ?? []
   const staleFilter = (
-    <label htmlFor="show-stale" className="flex items-center gap-2 text-sm text-text-muted">
+    <label htmlFor="show-stale" className="flex items-center gap-2 text-ui text-text-muted">
       <Checkbox
         id="show-stale"
         checked={stale}
@@ -222,7 +222,7 @@ export function HostedNotesPage() {
         <div className="max-w-xl whitespace-pre-wrap">
           <div>{notePoint(note.text)}</div>
           {note.anchors.length ? (
-            <div className="mt-1 text-xs text-text-muted">
+            <div className="mt-1 text-label text-text-muted">
               {note.anchors
                 .map(
                   (anchor) =>
@@ -233,7 +233,7 @@ export function HostedNotesPage() {
             </div>
           ) : null}
           {note.stale_reason ? (
-            <div className="mt-1 text-xs text-text-muted">{note.stale_reason}</div>
+            <div className="mt-1 text-label text-text-muted">{note.stale_reason}</div>
           ) : null}
         </div>
       ),

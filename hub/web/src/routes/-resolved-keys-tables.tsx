@@ -62,7 +62,7 @@ function Cell({ cell }: { cell: ResolvedKeyCell | undefined }) {
           </Badge>
         ) : null}
       </span>
-      <span className="text-text-muted text-xs">{cell.hint}</span>
+      <span className="text-text-muted text-label">{cell.hint}</span>
     </span>
   )
 }

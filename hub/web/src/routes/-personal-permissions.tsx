@@ -314,7 +314,7 @@ function LayerDetails({
         label={`Hooks (${data.settings.hooks.length})`}
         value={
           <span className="flex flex-col gap-1.5">
-            <span className="text-sm text-text-muted">
+            <span className="text-ui text-text-muted">
               A hook runs an automatic check or action when an agent reaches a matching event.
             </span>
             <Lines>
