@@ -7,6 +7,27 @@ import { taskFrameStyles } from './task-frame.styles.ts'
 /** The neighbour list fits beside the document and the details from this width. */
 const LIST_QUERY = '(min-width: 80rem)'
 
+/** Whether a panel was left open, remembered for this browser. */
+function usePanelOpen(panel: 'list' | 'detail') {
+  const key = `hub-task-panel:${panel}`
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== 'closed'
+    } catch {
+      return true
+    }
+  })
+  const toggle = () => {
+    try {
+      localStorage.setItem(key, open ? 'closed' : 'open')
+    } catch {
+      /* optional */
+    }
+    setOpen(!open)
+  }
+  return [open, toggle] as const
+}
+
 /**
  * The task as a card over the page it was opened from: neighbouring tasks, the document and its
  * details, each scrolling on its own, with the window controls beside the card.
@@ -23,8 +44,8 @@ export function TaskFrame({
   onClose: () => void
 }) {
   const roomForList = useMediaQuery(LIST_QUERY)
-  const [listOpen, setListOpen] = useState(true)
-  const [detailOpen, setDetailOpen] = useState(true)
+  const [listOpen, toggleList] = usePanelOpen('list')
+  const [detailOpen, toggleDetail] = usePanelOpen('detail')
   const showList = Boolean(list) && roomForList && listOpen
   const styles = taskFrameStyles({ list: showList, detail: detailOpen })
   return (
@@ -48,7 +69,7 @@ export function TaskFrame({
               className={styles.control()}
               size="sm"
               label={listOpen ? 'Hide task list' : 'Show task list'}
-              onClick={() => setListOpen((open) => !open)}
+              onClick={toggleList}
             >
               <PanelLeft />
             </IconButton>
@@ -57,7 +78,7 @@ export function TaskFrame({
             className={styles.control()}
             size="sm"
             label={detailOpen ? 'Hide details' : 'Show details'}
-            onClick={() => setDetailOpen((open) => !open)}
+            onClick={toggleDetail}
           >
             <PanelRight />
           </IconButton>
