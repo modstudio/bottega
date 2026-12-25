@@ -27,7 +27,10 @@ export function changeFixture() {
   repositories.push(repository)
   const git = (...args: string[]) => {
     const result = spawnFixtureGitSync(args, { cwd: repository })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    if (result.exitCode !== 0)
+      throw new Error(
+        `fixture git ${args.join(' ')} failed; run it in the fixture repository to see why`,
+      )
   }
   git('init', '-b', 'develop')
   git('config', 'user.email', 'fixture@example.com')
