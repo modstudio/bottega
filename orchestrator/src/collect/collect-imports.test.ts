@@ -45,6 +45,7 @@ const DEGRADED_COLLECTION_GRAPH = [
   '../collect/collect.ts',
   '../collect/run-artifact-wait-adapter.ts',
   '../collect/run-artifact-wait.ts',
+  '../collect/run-result-annotations.ts',
   '../collect/worker-check-presentation.ts',
   '../contract/contract-reply.ts',
   '../failure/failure.ts',
