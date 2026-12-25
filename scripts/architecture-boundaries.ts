@@ -5,6 +5,7 @@ import { agentCommandBoundarySpecs } from './architecture-agent-command-boundari
 import { branchStoreModuleSpecs } from './architecture-branch-store.ts'
 import { canonBoundarySpecs } from './architecture-canon-boundaries.ts'
 import { cleanupBoundarySpecs } from './architecture-cleanup-boundaries.ts'
+import { cleanupOrphanBoundarySpecs } from './architecture-cleanup-orphan-boundaries.ts'
 import { confinementRulingBoundary } from './architecture-confinement-modules.ts'
 import { contractBoundarySpecs } from './architecture-contract-boundaries.ts'
 import { coreBoundarySpecs } from './architecture-core-modules.ts'
@@ -282,6 +283,7 @@ export const importBoundaries: ImportBoundary[] = [
     ['../synchronous-result.ts'],
   ),
   ...boundaries(cleanupBoundarySpecs),
+  ...boundaries(cleanupOrphanBoundarySpecs),
   ...boundaries(sessionStartBoundarySpecs),
 
   boundary(

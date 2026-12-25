@@ -611,6 +611,7 @@ export const cleanupBoundarySpecs = [
       './cleanup-sweep-report.ts',
       './cleanup-sweep-harness-session.ts',
       './cleanup-sweep-orphan-report.ts',
+      './cleanup-sweep-orphan-archive.ts',
       './cleanup-sweep-orphan-candidate.ts',
       './cleanup-sweep-orphan-claims.ts',
       './goose-ledger-sweep.ts',

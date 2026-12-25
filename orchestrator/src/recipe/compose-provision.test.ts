@@ -102,7 +102,7 @@ describe('Compose provision adapter', () => {
     expect(calls).toBe(0)
   })
 
-  test('removes only images labelled for the owned Compose project', () => {
+  test('removes only images labeled for the owned Compose project', () => {
     const calls: string[][] = []
     const spawn: ComposeSpawn = (argv) => {
       calls.push(argv)

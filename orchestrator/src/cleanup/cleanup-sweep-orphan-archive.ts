@@ -8,9 +8,59 @@ import { treeProcessCwdHold } from '../close/tree-process-cwd-hold.ts'
 import type { Project } from '../project/projects.ts'
 import { liveWorktreeSharers } from '../resources/resource-ownership.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
+import { markedWorktreeSource } from '../worktree/worktree-attribution.ts'
+import type { Worktree } from '../worktree/worktree-types.ts'
 import { withCleanupLock } from './cleanup.ts'
+import {
+  type OrphanCandidateDecision,
+  orphanCandidateDecision,
+} from './cleanup-sweep-orphan-candidate.ts'
 import { orphanClaimRuling } from './cleanup-sweep-orphan-claims.ts'
 import { archiveDirectoryByPath } from './stray-worktree-inventory.ts'
+
+export function worktreeSharerList(rows: { record_id: string; status: string }[]): string {
+  return rows.map((owner) => `${owner.record_id} (${owner.status})`).join(', ')
+}
+
+export function heldKeeper(
+  keep: (line: string, reason: string) => void,
+  add: (projectName: string, path: string | null) => void,
+  projectName: string,
+  path: string,
+): (line: string, reason: string) => void {
+  return (line, reason) => {
+    keep(line, reason)
+    add(projectName, path)
+  }
+}
+
+export function filesystemOrphanWorktree(
+  path: string,
+  repoRoot: string,
+  branch: string | null,
+  unmarkedBorrowedReader: boolean,
+): Worktree {
+  return {
+    path,
+    branch,
+    base: '',
+    repoRoot,
+    source: markedWorktreeSource(path) ?? (unmarkedBorrowedReader ? 'clone' : undefined),
+    mintedBranch: branch,
+  }
+}
+
+export function keepTreeProcessCwdHold(
+  runId: string,
+  path: string,
+  keep: (line: string, reason: string) => void,
+): boolean {
+  const hold = treeProcessCwdHold({ runId, worktree: path, treeAbsent: false })
+  if (!hold) return false
+  keep(`orphan  ${path}  ${hold.detail}`, hold.detail)
+  return true
+}
 
 export function archiveExpiringFilesystemOrphan(input: {
   database: Database
@@ -39,7 +89,7 @@ export function archiveExpiringFilesystemOrphan(input: {
         return
       }
       if (claim.action === 'shared-before') {
-        const owners = sharers.map(({ record_id, status }) => `${record_id} (${status})`).join(', ')
+        const owners = worktreeSharerList(sharers)
         input.keep(`${input.label}  ${claim.keepLine}: ${owners}`, claim.keepReason)
         return
       }
@@ -51,15 +101,7 @@ export function archiveExpiringFilesystemOrphan(input: {
         )
         return
       }
-      const processHold = treeProcessCwdHold({
-        runId: input.name,
-        worktree: input.path,
-        treeAbsent: false,
-      })
-      if (processHold) {
-        input.keep(`${input.label}  ${processHold.detail}`, processHold.detail)
-        return
-      }
+      if (keepTreeProcessCwdHold(input.name, input.path, input.keep)) return
       const result = archiveDirectoryByPath({
         project: input.project.name,
         projectPath: input.project.path,
@@ -84,4 +126,83 @@ export function archiveExpiringFilesystemOrphan(input: {
     input.error(`could not archive ${input.label}: ${detail}`)
   }
   return { archived, failed }
+}
+
+async function applyFilesystemOrphanArchiveDecision(input: {
+  decision: OrphanCandidateDecision
+  database: Database
+  project: Project
+  root: string
+  path: string
+  name: string
+  label: string
+  keep: (line: string, reason: string) => void
+  log: (line: string) => void
+  error: (line: string) => void
+}): Promise<{ handled: true; released: boolean; failed: boolean } | { handled: false }> {
+  if (input.decision.action === 'dry-archive') {
+    input.log(`${input.label}  ${input.decision.detail}`)
+    return { handled: true, released: true, failed: false }
+  }
+  if (input.decision.action !== 'archive') return { handled: false }
+  const result = archiveExpiringFilesystemOrphan({
+    ...input,
+    kind: input.decision.kind,
+    cursorWorktrees: await openCursorWorktrees(),
+  })
+  return { handled: true, released: result.archived, failed: result.failed }
+}
+
+export async function prepareFilesystemOrphanCandidate(input: {
+  database: Database
+  project: Project
+  root: string
+  path: string
+  name: string
+  label: string
+  dry: boolean
+  presentation: {
+    log: (line: string) => void
+    error: (line: string) => void
+    setExitCode: (code: number) => void
+    keptBranchLine: (line: string) => string
+  }
+  keep: (line: string, reason: string) => void
+  keepHeld: (line: string, reason: string) => void
+  addHeld: () => void
+}): Promise<
+  | { action: 'continue'; failed: boolean; released: boolean }
+  | {
+      action: 'reclaim'
+      failed: boolean
+      decision: Extract<OrphanCandidateDecision, { action: 'reclaim' }>
+    }
+> {
+  const decision = orphanCandidateDecision(
+    input.path,
+    input.project,
+    input.label,
+    input.dry,
+    input.presentation,
+  )
+  if (decision.action === 'keep') {
+    input.keep(`${input.label}  ${decision.line}`, decision.reason)
+    if (decision.held) input.addHeld()
+    return { action: 'continue', failed: decision.failed, released: false }
+  }
+  if (decision.action === 'dry') {
+    input.presentation.log(`would reclaim ${input.label}; ${decision.detail}`)
+    return { action: 'continue', failed: decision.failed, released: true }
+  }
+  const archive = await applyFilesystemOrphanArchiveDecision({
+    ...input,
+    decision,
+  })
+  return archive.handled
+    ? {
+        action: 'continue',
+        failed: decision.failed || archive.failed,
+        released: archive.released,
+      }
+    : { action: 'reclaim', failed: decision.failed, decision }
 }
