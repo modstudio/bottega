@@ -606,15 +606,18 @@ export async function fetchTrackerTasks(
   const vanished = candidates
     .filter((row) => !seen.has(row.key))
     .filter((row) => trackerKeyInScope(row.key, prefixes))
-  for (const { key } of vanished.slice(0, 200)) {
+  const deletedKeys = [...fetched.deletedKeys]
+  for (const { key } of source.lookup ? vanished.slice(0, 200) : []) {
     try {
-      const task = source.lookup ? await lookupTrackerTask(source, client, key) : null
+      // A lookup answers null only for definite absence; an unverifiable reply throws.
+      const task = await source.lookup!(client, key)
       if (task) tasks.push(task)
+      else deletedKeys.push(key)
     } catch {
       /* unfindable: leave it as it was rather than guess */
     }
   }
-  return { ...fetched, tasks }
+  return { ...fetched, tasks, deletedKeys }
 }
 
 function localOpenTrackerTasks(project: string): { key: string }[] {
@@ -795,7 +798,11 @@ function recentIntervalsNeedingTracker(conn: Database) {
        FROM interval i LEFT JOIN task t ON t.record_id=i.task_record_id
       WHERE i.task_key IS NOT NULL
         AND t.key IS NULL
-        AND i.start_at >= datetime('now', '-30 days')`,
+        AND i.start_at >= datetime('now', '-30 days')
+        AND NOT EXISTS (
+          SELECT 1 FROM task d
+           WHERE d.project=i.project AND d.key=i.task_key
+             AND d.status='deleted' AND d.status_category='dropped')`,
     )
     .all()
 }
