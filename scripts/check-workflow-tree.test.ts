@@ -31,3 +31,23 @@ test('naming guard covers step bodies, titles and rendered guidance without flag
   expect(findings.some((finding) => finding.includes('workflow-render.ts'))).toBe(true)
   expect(workflowNamingErrors(tree)).toEqual([])
 })
+
+test('every dispatch-required step and its waivers are recorded exactly', () => {
+  const tree = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  expect(workflowTreeValidationErrors(tree)).toEqual([])
+  const changed = structuredClone(tree)
+  const step = (slug: string) => changed.steps.find((candidate) => candidate.slug === slug)!
+  step('apply-findings').dispatchWaivedBy = undefined
+  step('record-review').dispatch = 'required'
+  step('start').dispatch = undefined
+  step('start').dispatchWaivedBy = undefined
+
+  const errors = workflowTreeValidationErrors(changed).filter((error) =>
+    error.startsWith('dispatch proof:'),
+  )
+  expect(errors.map((error) => error.split('"')[1])).toEqual([
+    'apply-findings',
+    'record-review',
+    'start',
+  ])
+})

@@ -70,8 +70,7 @@ async function gatherDispatchWaiverFacts(
   const facts: DispatchWaiverFact[] = []
   const checksReviewOwed = floors.some(({ kind }) => kind === 'review-owed')
   const gathersNoLensOwed = step.dispatchWaivedBy?.includes('no-lens-owed') ?? false
-  const checksNoAcceptedFindings =
-    isApplyFindingsStep(step) && step.closeOutcome !== 'architect-fix'
+  const checksNoAcceptedFindings = isApplyFindingsStep(step)
   const runBranch =
     (checksReviewOwed || gathersNoLensOwed || checksNoAcceptedFindings) &&
     !(args.branch?.trim() || args.worktree?.trim())

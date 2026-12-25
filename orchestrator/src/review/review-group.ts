@@ -310,16 +310,21 @@ export function reviewInRound(review: TriageReviewRow, current: ChangeFacts): bo
   }).same
 }
 
-function reviewsForChangeGroup(
-  branchReviews: readonly TriageReviewRow[],
-  group: ChangeGroup,
-): TriageReviewRow[] {
-  const current: ChangeFacts = {
+/** The change a group holds now, in the terms a review's recorded measurement is compared with. */
+export function changeFactsForGroup(group: ChangeGroup): ChangeFacts {
+  return {
     patchId: group.patchId,
     zeroContextPatchId: group.zeroContextPatchId,
     paths: group.pathSet,
     message: null,
   }
+}
+
+function reviewsForChangeGroup(
+  branchReviews: readonly TriageReviewRow[],
+  group: ChangeGroup,
+): TriageReviewRow[] {
+  const current = changeFactsForGroup(group)
   return branchReviews.filter((review) => reviewInRound(review, current))
 }
 

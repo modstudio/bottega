@@ -154,10 +154,24 @@ row({ step: 'rebase-trunk', evidence: {} }, exec())
 row({ step: 'review-lenses', evidence: { dispatchRuns: [run('review-lens')] } }, text())
 row({ step: 'triage-findings', evidence: { ruling: ruling(), judgedRuns: [] } })
 row(
-  { step: 'apply-findings', outcome: 'applied', evidence: { dispatchRuns: [run('implement')] } },
+  {
+    step: 'apply-findings',
+    outcome: 'applied',
+    evidence: {
+      dispatchRuns: [run('implement')],
+      metDispatchWaiverFacts: ['no-accepted-findings'],
+    },
+  },
   exec(),
 )
-row({ step: 'apply-findings', outcome: 'architect-fix', evidence: {} }, reviewRead())
+row(
+  {
+    step: 'apply-findings',
+    outcome: 'architect-fix',
+    evidence: { metDispatchWaiverFacts: ['no-accepted-findings'] },
+  },
+  reviewRead(),
+)
 row({ step: 'record-review', evidence: {} }, exec())
 row({ step: 'docs-deviations', outcome: 'deviations', evidence: { ruling: ruling() } })
 row({ step: 'docs-deviations', outcome: 'no-deviations', evidence: {} }, text())
@@ -338,14 +352,6 @@ describe('the repairs each refuse the evidence they do not accept', () => {
       ...sample,
       evidence: { task: task('in_progress', 'active') },
     })
-    expect(decision.action === 'refuse' ? decision.message : '').toContain(
-      'dispatch obligation is unmet',
-    )
-  })
-
-  test('architect-fix with a text attachment and no run is refused by the dispatch obligation', () => {
-    const sample = samples['apply-findings:architect-fix']!
-    const decision = decideClose({ ...sample, evidence: { artifacts: [text()] } })
     expect(decision.action === 'refuse' ? decision.message : '').toContain(
       'dispatch obligation is unmet',
     )

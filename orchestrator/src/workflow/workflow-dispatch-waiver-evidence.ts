@@ -2,11 +2,7 @@
 /** Gathers declarative dispatch-waiver facts from their canonical review decisions. */
 
 import type { Database } from 'bun:sqlite'
-import {
-  continuationLineageHasMeasuredRound,
-  continuationLineageHasUnappliedFindings,
-  continuationRoundHasUnappliedFindings,
-} from '../review/review-continuation-findings.ts'
+import { lineageHasUnresolvedFindings } from '../review/review-continuation-findings.ts'
 import { measureChangeGroup } from '../review/review-group.ts'
 import {
   resolveBranchUnderReview,
@@ -40,18 +36,8 @@ export function gatherNoAcceptedFindingsFact(
   const measured = measureChangeGroup(resolved.cwd, resolved.project, resolved.branch, resolved.tip)
   if (!measured)
     return refusal(`could not measure the current change group for branch ${resolved.branch}`)
-  if (!continuationLineageHasMeasuredRound(database, measured.group)) {
-    return {
-      action: 'allow',
-      facts: continuationLineageHasUnappliedFindings(database, measured.group)
-        ? []
-        : ['no-accepted-findings'],
-    }
-  }
   return {
     action: 'allow',
-    facts: continuationRoundHasUnappliedFindings(database, measured.group)
-      ? []
-      : ['no-accepted-findings'],
+    facts: lineageHasUnresolvedFindings(database, measured.group) ? [] : ['no-accepted-findings'],
   }
 }
