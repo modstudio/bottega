@@ -6,15 +6,13 @@ import {
 } from '../orchestrator/src/refusal-override/refusal-override-vocabulary.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
-  OVERRIDE_FLAGS,
   type OverrideFlagName,
+  readLeadingOverrideFlags,
   renderOverrideEntry,
 } from '../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../shared/refusal.ts'
 
 export type LeadingOverrideFlags = Partial<Record<OverrideFlagName, string>>
-
-const FLAG_NAMES = OVERRIDE_FLAGS.map((flag) => flag.name)
 
 const WORKING_FORM = renderOverrideEntry({
   bin: PLATFORM_SLUG,
@@ -29,23 +27,8 @@ export function splitLeadingOverrideFlags(
   argv: readonly string[],
 ): { flags: LeadingOverrideFlags; rest: string[] } | { refusal: string } {
   const flags: LeadingOverrideFlags = {}
-  let index = 0
-  while (index < argv.length) {
-    const token = argv[index]!
-    const equals = token.indexOf('=')
-    const name = equals === -1 ? token : token.slice(0, equals)
-    const flag = FLAG_NAMES.find((candidate) => name === `--${candidate}`)
-    if (!flag) break
-    if (equals !== -1) {
-      const given = token.slice(equals + 1)
-      if (flags[flag] !== undefined) return repeated(name, flags[flag], given)
-      if (flag === 'disposition' && !isRefusalOverrideDisposition(given))
-        return unknownDisposition(given)
-      flags[flag] = given
-      index += 1
-      continue
-    }
-    const value = argv[index + 1]
+  const { given, length } = readLeadingOverrideFlags(argv)
+  for (const { flag, name, value } of given) {
     if (value === undefined)
       return {
         refusal: renderRefusal(
@@ -59,10 +42,9 @@ export function splitLeadingOverrideFlags(
     if (flag === 'disposition' && !isRefusalOverrideDisposition(value))
       return unknownDisposition(value)
     flags[flag] = value
-    index += 2
   }
-  const rest = argv.slice(index)
-  if (index > 0 && rest.length === 0)
+  const rest = argv.slice(length)
+  if (length > 0 && rest.length === 0)
     return {
       refusal: renderRefusal(
         refusal('cli.override-flags-without-command', 'refusing override flags with no command', {

@@ -2,6 +2,7 @@
 /** Pure floor-satisfaction for a workflow step. Must not know stores, processes, or clocks. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readLeadingOverrideFlags } from '../../../shared/override-vocabulary.ts'
 import { proofPasses } from '../../../shared/proof.ts'
 import { WITHHELD_SECRET_SHAPED } from '../../../shared/secret-shaped.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
@@ -430,9 +431,10 @@ export function bottegaVerbArgv(
       (identity.resolvedCandidate === identity.mainCheckoutExecutable ||
         identity.resolvedCandidate === identity.installedExecutable),
   )
+  const start = 1 + readLeadingOverrideFlags(argv.slice(1)).length
   return (
     (executable === PLATFORM_SLUG || registeredPath) &&
-    verb.every((part, index) => argv[index + 1] === part)
+    verb.every((part, index) => argv[start + index] === part)
   )
 }
 

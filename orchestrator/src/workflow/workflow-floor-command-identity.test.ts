@@ -8,12 +8,9 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { bottegaVerbArgv, decideFloorSatisfaction, type Floor } from './workflow-floor.ts'
-import {
-  bottegaCommandIdentity,
-  type CursorIdentity,
-  type FloorEvidencePorts,
-} from './workflow-floor-evidence.ts'
+import type { CursorIdentity, FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
+import { bottegaCommandIdentity } from './workflow-floor-recorded-command.ts'
 
 test(`command identity accepts only registered ${PLATFORM_SLUG} executable paths`, async () => {
   const root = mkdtempSync(join(tmpdir(), `workflow-${PLATFORM_SLUG}-command-`))

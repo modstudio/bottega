@@ -90,6 +90,13 @@ test('no floor fact about recorded evidence is read from live tree state', () =>
   }
 })
 
+test('pr-create typed after the override entry flags is the pull-request command', () => {
+  const argv = [PLATFORM_SLUG, '--override', 'a.code', '--reason=why', 'pr', 'create']
+  expect(decidePullRequestEvidence({ ...exec, argv, output: `opened ${url}`, link })).toEqual({
+    met: true,
+  })
+})
+
 test('pr-create exec evidence refuses help and requires a matching pull-request URL', () => {
   expect(
     decidePullRequestEvidence({ ...exec, argv: [PLATFORM_SLUG, 'pr', 'create', '--help'] }),
