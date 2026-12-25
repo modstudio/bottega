@@ -10,7 +10,7 @@
     "orchestrator/src/settings/settings-machine-hooks.ts": 3,
     "orchestrator/src/settings/settings-machine-write-authority.ts": 1,
     "orchestrator/src/workflow/workflow-built-ins.ts": 1,
-    "orchestrator/src/workflow/workflow-floor-evidence.ts": 1,
+    "orchestrator/src/workflow/workflow-floor-recorded-command.ts": 1,
     "retrieval/src/corpus/chunks.ts": 1
   }
 }
