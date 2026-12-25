@@ -315,7 +315,8 @@ export function orphanCandidateDecision(
         removable: safe.removable,
         owner,
       }),
-      retention: 'expiresAt' in ruling ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
+      retention:
+        ruling.expiresAt !== undefined ? { expiresAt: ruling.expiresAt } : { owner: ruling.owner },
     }
   }
   if (ruling.action === 'dry-would-reclaim') {
