@@ -2,7 +2,10 @@
 /** Formats one completed session lifecycle report without gathering or changing state. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { formatSessionRunResidueCounts } from './session-run-residue.ts'
+import {
+  formatSessionRunResidueCounts,
+  type SessionRunResidueCount,
+} from './session-run-residue.ts'
 
 type SessionCloseOutFormatInput = {
   session: string
@@ -14,7 +17,7 @@ type SessionCloseOutFormatInput = {
   process: { item: string; reason: string; evidence: string; remedy: string }[]
   warnings: { item: string; detail: string; cleanup: string }[]
   errors: { item: string; detail: string; retry: string }[]
-  residueBySandbox?: { sandbox: string; runs: number }[]
+  residueBySandbox?: SessionRunResidueCount[]
   verdict: { clean: boolean; residue: number }
   recommendation: 'clear' | 'brief'
 }

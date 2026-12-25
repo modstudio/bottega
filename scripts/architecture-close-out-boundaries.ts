@@ -52,6 +52,7 @@ export const closeOutBoundarySpecs = [
       '../worktree/worktree-types.ts',
     ],
     typeOnlyAllowed: [],
-    reason: 'Keep close-out independent of routing, contracts, transports, reviews, and the CLI.',
+    reason:
+      "Keep close-out.ts independent of routing, transports, reviews, and the CLI; its residue adapter reaches the worker contract only to read a reader's reported paths.",
   },
 ] as const

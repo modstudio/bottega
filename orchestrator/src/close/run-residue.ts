@@ -1,7 +1,8 @@
 // concern: pure run residue classification
 /** Knows which reported paths remain outside every run-owned root after teardown. */
 
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute } from 'node:path'
+import { isPathInside } from './path-inside.ts'
 
 export type RunResidue = { path: string; reason: string }
 
@@ -10,13 +11,6 @@ export type RunResidueRoots = {
   scratch: string
   runtimeDir: string
   stateDirectory: string
-}
-
-function atOrBelow(path: string, root: string | null): boolean {
-  if (!root) return false
-  const candidate = resolve(path)
-  const directory = resolve(root)
-  return candidate === directory || candidate.startsWith(`${directory}/`)
 }
 
 function notFound(error: unknown): boolean {
@@ -39,10 +33,10 @@ export function residueOutsideRoots(
   for (const path of paths) {
     if (!isAbsolute(path)) continue
     if (
-      atOrBelow(path, roots.tree) ||
-      atOrBelow(path, roots.scratch) ||
-      atOrBelow(path, roots.runtimeDir) ||
-      atOrBelow(path, roots.stateDirectory)
+      (roots.tree !== null && isPathInside(path, roots.tree)) ||
+      isPathInside(path, roots.scratch) ||
+      isPathInside(path, roots.runtimeDir) ||
+      isPathInside(path, roots.stateDirectory)
     )
       continue
     try {

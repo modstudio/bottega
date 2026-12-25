@@ -123,7 +123,9 @@ test('dry-run close-out does not require the caller heartbeat', async () => {
   const report = await closeOutSession({ session, dryRun: true })
 
   expect(report.dryRun).toBe(true)
+  report.residueBySandbox = [{ sandbox: 'host', runs: 2 }]
   const text = formatSessionCloseOut(report)
+  expect(text).toContain('runs with files left outside their tree: host 2')
   expect(text).toContain('not verified until the real close-out runs')
   expect(text).not.toContain('recommendation:')
 })

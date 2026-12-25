@@ -2,21 +2,20 @@
 /** Presents stored worker-check and outside-tree residue annotations beside a run result. */
 
 import type { Database } from 'bun:sqlite'
+import type { RunResidue } from '../close/run-residue.ts'
 import { presentWorkerCheckResult } from './worker-check-presentation.ts'
 
-type RecordedResidue = { path: string; reason: string }
-
-function recordedResidue(value: string | null): RecordedResidue[] {
+function recordedResidue(value: string | null): RunResidue[] {
   if (!value) return []
   try {
     const parsed = JSON.parse(value) as unknown
     return Array.isArray(parsed)
-      ? parsed.filter((item): item is RecordedResidue =>
+      ? parsed.filter((item): item is RunResidue =>
           Boolean(
             item &&
               typeof item === 'object' &&
-              typeof (item as RecordedResidue).path === 'string' &&
-              typeof (item as RecordedResidue).reason === 'string',
+              typeof (item as RunResidue).path === 'string' &&
+              typeof (item as RunResidue).reason === 'string',
           ),
         )
       : []
@@ -25,13 +24,17 @@ function recordedResidue(value: string | null): RecordedResidue[] {
   }
 }
 
-function recordedChainResidue(database: Database, rootId: string): RecordedResidue[] {
+function recordedChainResidue(database: Database, runId: string): RunResidue[] {
+  const root = database
+    .query('SELECT COALESCE(parent_run_record_id,record_id) record_id FROM run WHERE record_id=?')
+    .get(runId) as { record_id: string } | null
+  if (!root) return []
   const rows = database
     .query(
       `SELECT outside_worktree_writes FROM run
        WHERE record_id=? OR parent_run_record_id=? ORDER BY number`,
     )
-    .all(rootId, rootId) as { outside_worktree_writes: string | null }[]
+    .all(root.record_id, root.record_id) as { outside_worktree_writes: string | null }[]
   const residue = rows.flatMap((row) => recordedResidue(row.outside_worktree_writes))
   return residue.filter(
     (item, index) =>

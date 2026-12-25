@@ -9,12 +9,13 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 })
 
 export const residueModules: ArchitectureModule[] = [
-  module('orchestrator/src/close/run-residue.ts', ['node:path']),
+  module('orchestrator/src/close/run-residue.ts', ['node:path', './path-inside.ts']),
   module('orchestrator/src/close/run-residue-adapter.ts', [
     'bun:sqlite',
     'node:fs',
     '../../../shared/state-directory.ts',
     '../artifact-paths.ts',
+    '../contract/contract.ts',
     '../database/database-location.ts',
     '../jobs/jobs.ts',
     '../run-owned-paths.ts',
@@ -22,6 +23,7 @@ export const residueModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/collect/run-result-annotations.ts', [
     'bun:sqlite',
+    '../close/run-residue.ts',
     './worker-check-presentation.ts',
   ]),
   module('orchestrator/src/session/session-run-residue.ts', ['bun:sqlite']),
