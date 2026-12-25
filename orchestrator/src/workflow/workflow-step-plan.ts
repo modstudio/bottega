@@ -5,7 +5,7 @@
  */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { STEP_TOGGLES, type StepPlan, type StepToggle } from '../project/project-injection.ts'
+import type { StepPlan, StepToggle } from '../project/project-injection.ts'
 import { workflowStepConditions } from './workflow-definition.ts'
 
 export type { StepPlan, StepToggle } from '../project/project-injection.ts'
@@ -109,8 +109,7 @@ export const storedStepPlan = (stored: string | null | undefined): StepPlan | nu
 /** The catalogue validator supplies `admits`, so this module stays free of its value registry. */
 export function projectDefaultErrors(
   item: Record<string, unknown>,
-  admits: (value: unknown) => boolean = (value) =>
-    (STEP_TOGGLES as readonly unknown[]).includes(value),
+  admits: (value: unknown) => boolean,
 ): string[] {
   if (item.projectDefault === undefined) return []
   return admits(item.projectDefault)

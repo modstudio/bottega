@@ -27,6 +27,7 @@ import { outcomeFloorErrors } from './step-catalogue-outcome-floors.ts'
 import { versionedLifecycle } from './versioned-lifecycle.ts'
 import {
   admitsDeclaredValue,
+  currentSpelling,
   type TolerateUnknownValue,
   type UnknownDeclaredValue,
 } from './workflow-declared-values.ts'
@@ -232,7 +233,7 @@ function readCatalogueStep(step: CatalogueStep, keepUnknownFloor: boolean): Cata
   }
   const floor: FloorEntry[] = []
   for (const kind of legacy.floor) {
-    const mapped = kind === 'human-ruling' ? 'ruling' : kind
+    const mapped = currentSpelling('floor', kind)
     if (keepUnknownFloor || isFloorKind(mapped) || isFloorPlaceholder(mapped))
       floor.push(mapped as FloorEntry)
   }
@@ -240,7 +241,7 @@ function readCatalogueStep(step: CatalogueStep, keepUnknownFloor: boolean): Cata
     ...step,
     jobs: legacy.jobs ?? (legacy.job === null || legacy.job === undefined ? [] : [legacy.job]),
     actions: legacy.actions ?? [],
-    autonomy: legacy.autonomy === 'manual' ? 'ask' : legacy.autonomy,
+    autonomy: currentSpelling('autonomy', legacy.autonomy) as AutonomyValue,
     floor,
   }
 }

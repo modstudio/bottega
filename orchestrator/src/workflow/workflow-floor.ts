@@ -27,7 +27,12 @@ import {
   decideClassMeasuredFloor,
 } from './workflow-class-measured-floor.ts'
 import { type EvidenceRef, evidenceRefs } from './workflow-floor-evidence-refs.ts'
-import { ARTIFACT_FORMS, type FloorKind, isFloorKind } from './workflow-floor-kinds.ts'
+import {
+  ARTIFACT_FORMS,
+  type CommandEvidence,
+  type FloorKind,
+  isFloorKind,
+} from './workflow-floor-kinds.ts'
 
 export {
   evidenceGuidance,
@@ -71,7 +76,7 @@ type TrackerStateCategory = 'backlog' | 'open' | 'active' | 'review' | 'done' | 
 type TrackerStates = Record<string, TrackerStateCategory>
 
 export type EnforcementMode = 'floors'
-export type CommandEvidence = 'gate' | 'pull-request'
+export type { CommandEvidence }
 
 export const DEFAULT_EXPECTED_EXIT_CODE = 0
 export const DEFAULT_EXPECTED_STATUS = 'done'

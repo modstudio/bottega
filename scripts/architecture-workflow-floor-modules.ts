@@ -268,6 +268,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../jobs/jobs.ts',
     '../project/project-injection.ts',
     './autonomy.ts',
+    './step-catalogue-definition.ts',
     './workflow-floor-kinds.ts',
     './workflow-run-obligation.ts',
   ]),

@@ -284,6 +284,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-selection.ts',
     './workflow-cursor-serve.ts',
     './workflow-cursor-format.ts',
+    './step-catalogue-definition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-action-commands.ts', [
     'commander',

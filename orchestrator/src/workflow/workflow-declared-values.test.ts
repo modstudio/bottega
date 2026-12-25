@@ -10,7 +10,8 @@ import {
   productionWorkflowTree,
   promoteMatchingWorkflowTreeDrafts,
 } from './workflow-tree-store.ts'
-import { promoteWorkflowLocal } from './workflows.ts'
+import { selectCatalogueVersion } from './workflow-version-selection.ts'
+import { promoteWorkflowLocal, workflowModeStepLists } from './workflows.ts'
 
 const database = testDatabaseFixture((d) => seedWorkflows(d))
 
@@ -138,3 +139,47 @@ test('an undeclared floor kind does not excuse a declared value used wrongly', (
     'step "work" deferrable kind "ruling" is not on the floor',
   ])
 })
+
+test.each([
+  ['autonomy', 'manual', (v: string) => step(v, (s) => Object.assign(s, { autonomy: v }))],
+  [
+    'floor',
+    'human-ruling',
+    (v: string) => step(v, (s) => Object.assign(s, { floor: [...s.floor, v] })),
+  ],
+  [
+    'outcomeFloors',
+    'human-ruling',
+    (v: string) =>
+      step(v, (s) => Object.assign(s, { outcomes: ['done'], outcomeFloors: { done: [v] } })),
+  ],
+] as const)('a retired %s spelling refuses the import', (_field, value, entry) => {
+  const d = database()
+  const { tree } = edited(productionWorkflowTree({ database: d }), entry(value), value)
+  expect(() => importWorkflowTree(tree, 'retired spelling', 'worker', d)).toThrow(
+    'invalid workflow tree',
+  )
+})
+
+test.each(['floor', 'outcomeFloors'] as const)(
+  'composing from a selected draft with an undeclared %s value refuses; production and pins do not',
+  async (field) => {
+    const d = database()
+    const tree = productionWorkflowTree({ database: d })
+    const { value } = CASES[field]
+    await importWorkflowTree(edited(tree, CASES[field], value).tree, 'branch value', 'worker', d)
+    const workflow = tree.workflows[0]!.slug
+    const compose = (catalogueVersion?: number) =>
+      workflowModeStepLists(workflow, 'none', d, { catalogueVersion })
+
+    expect(() => compose(2)).toThrow(`step "blast-radius" ${field} names "${value}"`)
+    expect(compose().length).toBeGreaterThan(0)
+    expect(compose(1).length).toBeGreaterThan(0)
+    const pinned = d.query('SELECT record_id FROM step_catalogue_version WHERE n=2').get() as {
+      record_id: string
+    }
+    expect(selectCatalogueVersion({ catalogueVersionRecordId: pinned.record_id }, d, null).n).toBe(
+      2,
+    )
+  },
+)
