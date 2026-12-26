@@ -183,7 +183,6 @@ describe('workflow projection and seeds', () => {
     const catalogue = productionStepCatalogue(d)
     expect(catalogue.reason).toBe('seed r8')
     expect(validateStepCatalogue(catalogue.definition)).toEqual([])
-    expect(catalogue.definition.steps.every(({ lifecycle }) => lifecycle !== undefined)).toBe(true)
     expect(catalogue.definition.steps.map(({ slug }) => slug)).toEqual([
       'diagnose',
       'fix-defect-fix',

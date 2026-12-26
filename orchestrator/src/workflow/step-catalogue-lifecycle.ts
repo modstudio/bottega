@@ -2,9 +2,9 @@
 /** Validates required lifecycle bindings on stored catalogue steps. */
 
 import {
-  LIFECYCLE_PLAN_STEPS,
-  LIFECYCLE_REVIEW_STEPS,
   LIFECYCLE_STAGES,
+  lifecycleSubStepsFor,
+  type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 
 export function lifecycleBindingErrors(item: Record<string, unknown>): string[] {
@@ -18,12 +18,9 @@ export function lifecycleBindingErrors(item: Record<string, unknown>): string[] 
     errors.push(
       `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
     )
-  const allowed =
-    item.lifecycle === 'plan'
-      ? LIFECYCLE_PLAN_STEPS
-      : item.lifecycle === 'review'
-        ? LIFECYCLE_REVIEW_STEPS
-        : null
+  const allowed = (LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle)
+    ? lifecycleSubStepsFor(item.lifecycle as LifecycleStage)
+    : null
   if (allowed && item.step === undefined)
     errors.push(
       `step "${slug}" with lifecycle ${item.lifecycle} requires step; set step to one of ${allowed.join(' | ')}`,

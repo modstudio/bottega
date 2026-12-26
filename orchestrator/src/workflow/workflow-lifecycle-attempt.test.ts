@@ -22,7 +22,7 @@ import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 const change = { id: 'change-1', epoch: 7 } as LifecycleChangeRecord
 const artifactId = '00000000-0000-7000-8000-000000000001'
 
-function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw' | 'null') {
+function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw') {
   const writes: unknown[] = []
   const failures: string[] = []
   const ports: WorkflowLifecycleAttemptPorts = {
@@ -30,7 +30,6 @@ function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw' | 'n
     attempts: async () => existing,
     write: async (input) => {
       if (refusal === 'throw') throw new Error('record unavailable')
-      if (refusal === 'null') return null
       writes.push(input)
     },
     recordFailure: (_changeId, cause) => failures.push(cause),
@@ -233,7 +232,7 @@ const live = {
 
 async function closeThroughCursor(
   encodedArguments: Record<string, string>,
-  refusal?: 'throw' | 'null',
+  refusal?: 'throw',
 ) {
   const database = closeDatabase()
   const lifecycle = fixture([], refusal)
@@ -280,10 +279,10 @@ test('closeCursorResult writes no lifecycle attempt for an unbound cursor', asyn
   expect(closed.writes).toEqual([])
 })
 
-test('closeCursorResult warns when the lifecycle write is refused', async () => {
-  const closed = await closeThroughCursor({ change: 'change-1' }, 'null')
+test('closeCursorResult warns when the lifecycle write rejects', async () => {
+  const closed = await closeThroughCursor({ change: 'change-1' }, 'throw')
   expect(closed.result.text).toContain(
-    'Warning: step closed, but lifecycle attempt measurement failed for change change-1: the lifecycle attempt write was refused',
+    'Warning: step closed, but lifecycle attempt measurement failed for change change-1: record unavailable',
   )
-  expect(closed.failures).toEqual(['the lifecycle attempt write was refused'])
+  expect(closed.failures).toEqual(['record unavailable'])
 })
