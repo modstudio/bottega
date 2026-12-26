@@ -1,6 +1,8 @@
 ---
 title: Group the production-signal cohort
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

@@ -1,6 +1,8 @@
 ---
 title: Review blast radius
 stage: review
+lifecycle: review
+step: lenses
 floor:
   - recorded-artifact
 jobs: [review-lens]

@@ -72,15 +72,17 @@ test('new catalogue versions require a stage and reject legacy proof names', () 
   ).toContain('step "design" has invalid floor kind "human-ruling"')
 })
 
-test('catalogue lifecycle bindings are optional and validate their closed sub-step sets', () => {
+test('catalogue lifecycle bindings are required and validate their closed sub-step sets', () => {
   const staged = { ...step, stage: 'plan' as const }
   expect(
     validateStepCatalogue({
       steps: [{ ...staged, lifecycle: undefined, step: undefined }],
     }),
-  ).toEqual([])
+  ).toContain(
+    'step "design" is missing lifecycle; set lifecycle to one of open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
+  )
   expect(validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'docs' }] })).toContain(
-    'step "design" has unknown lifecycle "docs"; set lifecycle to one of LIFECYCLE_STAGES or remove the field',
+    'step "design" has unknown lifecycle "docs"; set lifecycle to one of open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
   )
   expect(
     validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'plan', step: 'lenses' }] }),

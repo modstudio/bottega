@@ -1,6 +1,7 @@
 ---
 title: Promote the release
 stage: ship
+lifecycle: release
 floor:
   - command-exit
   - recorded-artifact

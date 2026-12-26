@@ -1,6 +1,8 @@
 ---
 title: Write the task
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - recorded-artifact
 jobs: []

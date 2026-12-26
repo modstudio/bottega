@@ -1,6 +1,8 @@
 ---
 title: Size local hardware
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

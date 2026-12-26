@@ -1,6 +1,8 @@
 ---
 title: Suggest who to involve
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - recorded-artifact
 jobs: []

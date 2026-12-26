@@ -1,6 +1,8 @@
 ---
 title: Diagnose
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 outcomes:

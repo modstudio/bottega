@@ -1,5 +1,5 @@
 // concern: workflows
-/** Validates optional lifecycle bindings on stored catalogue steps. */
+/** Validates required lifecycle bindings on stored catalogue steps. */
 
 import {
   LIFECYCLE_PLAN_STEPS,
@@ -10,12 +10,13 @@ import {
 export function lifecycleBindingErrors(item: Record<string, unknown>): string[] {
   const errors: string[] = []
   const slug = String(item.slug ?? '')
-  if (
-    item.lifecycle !== undefined &&
-    !(LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle)
-  )
+  if (item.lifecycle === undefined)
     errors.push(
-      `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of LIFECYCLE_STAGES or remove the field`,
+      `step "${slug}" is missing lifecycle; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
+    )
+  else if (!(LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle))
+    errors.push(
+      `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
     )
   const allowed =
     item.lifecycle === 'plan'

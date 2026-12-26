@@ -1,6 +1,8 @@
 ---
 title: Check for existing work and decisions
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - ruling
   - recorded-artifact

@@ -1,6 +1,7 @@
 ---
 title: Close the release writing probe
 stage: ship
+lifecycle: close
 floor:
   - recorded-artifact
 jobs: []

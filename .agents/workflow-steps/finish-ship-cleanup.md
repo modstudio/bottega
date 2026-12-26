@@ -1,6 +1,7 @@
 ---
 title: Finish ship cleanup
 stage: ship
+lifecycle: clean
 floor:
   - command-exit
 jobs: []

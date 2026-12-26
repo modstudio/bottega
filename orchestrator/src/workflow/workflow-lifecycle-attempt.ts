@@ -5,6 +5,7 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { ENGINE_OWNED_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { nextAttemptNumber } from '../lifecycle/lifecycle-next.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
@@ -35,6 +36,8 @@ export async function writeClosedStepLifecycleAttempt(input: {
 }): Promise<string | null> {
   const changeId = workflowCursorBoundChange(input.encodedArguments)
   if (!changeId || !input.step.lifecycle) return null
+  if ((ENGINE_OWNED_LIFECYCLE_STAGES as readonly string[]).includes(input.step.lifecycle))
+    return null
   try {
     if (!input.session) throw new Error('the cursor has no owner session')
     const [change, attempts] = await Promise.all([
@@ -42,7 +45,7 @@ export async function writeClosedStepLifecycleAttempt(input: {
       input.ports.attempts(changeId),
     ])
     const attempt = nextAttemptNumber(attempts, input.step.lifecycle)
-    await input.ports.write({
+    const written = await input.ports.write({
       changeId,
       session: input.session,
       epoch: change.epoch,
@@ -52,6 +55,7 @@ export async function writeClosedStepLifecycleAttempt(input: {
       outputs: input.outputs,
       endedAt: input.now,
     })
+    if (written === null) throw new Error('the lifecycle attempt write was refused')
     return null
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error)

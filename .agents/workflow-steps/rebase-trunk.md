@@ -1,6 +1,8 @@
 ---
 title: Rebase onto trunk
 stage: ship
+lifecycle: review
+step: lenses
 floor:
   - command-exit
 jobs: []

@@ -1,6 +1,8 @@
 ---
 title: Compose the report
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - recorded-artifact
 jobs: []

@@ -1,6 +1,7 @@
 ---
 title: Start the task
 stage: plan
+lifecycle: open
 floor:
   - tracker-transition
   - descendants-closed

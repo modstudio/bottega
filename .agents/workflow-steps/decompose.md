@@ -1,6 +1,8 @@
 ---
 title: Decompose the work
 stage: plan
+lifecycle: plan
+step: design
 floor:
   - recorded-artifact
 jobs: []

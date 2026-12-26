@@ -1,6 +1,8 @@
 ---
 title: File the report
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - recorded-artifact
 jobs: []

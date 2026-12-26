@@ -15,6 +15,11 @@ export const LIFECYCLE_STAGES = [
 
 export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number]
 
+export const ENGINE_OWNED_LIFECYCLE_STAGES = [
+  'provision',
+  'clean',
+] as const satisfies readonly LifecycleStage[]
+
 export const LIFECYCLE_PLAN_STEPS = ['requirements', 'research', 'design', 'signoff'] as const
 export const LIFECYCLE_REVIEW_STEPS = ['lenses', 'triage', 'apply', 'record'] as const
 

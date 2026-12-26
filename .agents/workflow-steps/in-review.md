@@ -1,6 +1,8 @@
 ---
 title: Mark the task in review
 stage: review
+lifecycle: review
+step: lenses
 floor:
   - "{{tracker.inReview.floor}}"
 expectedStatus: "{{tracker.inReview.state}}"

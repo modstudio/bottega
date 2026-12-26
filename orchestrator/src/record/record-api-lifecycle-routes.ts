@@ -21,7 +21,12 @@ import {
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import {
+  LIFECYCLE_PLAN_STEPS,
+  LIFECYCLE_REVIEW_STEPS,
+  LIFECYCLE_STAGE_STATUSES,
+  LIFECYCLE_STAGES,
+} from '../../../shared/lifecycle-stages.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
@@ -105,7 +110,10 @@ const attempt = z.object({
   session: z.string().min(1),
   epoch: z.number().int().nonnegative(),
   stage: z.enum(LIFECYCLE_STAGES),
-  step: z.string().nullable().optional(),
+  step: z
+    .union([z.enum(LIFECYCLE_PLAN_STEPS), z.enum(LIFECYCLE_REVIEW_STEPS)])
+    .nullable()
+    .optional(),
   attempt: z.number().int().min(1),
   status: z.enum(LIFECYCLE_STAGE_STATUSES),
   outputs: z.unknown().optional(),

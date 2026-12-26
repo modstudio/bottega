@@ -1,6 +1,7 @@
 ---
 title: Observe the released cohort
 stage: ship
+lifecycle: release
 floor:
   - recorded-artifact
 jobs: []

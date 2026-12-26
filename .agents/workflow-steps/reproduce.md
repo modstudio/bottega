@@ -1,6 +1,8 @@
 ---
 title: Establish the failing case
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

@@ -1,6 +1,8 @@
 ---
 title: Investigate the subject
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: [understand, file-question, mcp-query, diagnose]

@@ -1,6 +1,7 @@
 ---
 title: Confirm every production write
 stage: implement
+lifecycle: implement
 floor:
   - ruling
 operatorRuling: true

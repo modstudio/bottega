@@ -1,6 +1,7 @@
 ---
 title: Fix
 stage: implement
+lifecycle: implement
 floor:
   - recorded-artifact
 jobs: [issue-worker]

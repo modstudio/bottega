@@ -35,7 +35,7 @@ export type CatalogueStep = {
   actions: string[]
   /** Optional only when reading a stored catalogue created before stages existed. */
   stage?: AutonomyStage
-  /** Optional only when reading a stored catalogue created before lifecycle bindings existed. */
+  /** Optional only when reading stored catalogue history created before lifecycle bindings existed. */
   lifecycle?: LifecycleStage
   /** Optional lifecycle sub-step, used by plan and review attempts. */
   step?: LifecycleSubStep

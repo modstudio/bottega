@@ -1,6 +1,7 @@
 ---
 title: Verify
 stage: implement
+lifecycle: implement
 floor:
   - command-exit
 jobs: []

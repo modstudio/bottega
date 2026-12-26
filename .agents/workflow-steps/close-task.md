@@ -1,6 +1,7 @@
 ---
 title: Close the task
 stage: ship
+lifecycle: close
 floor:
   - "{{shipTo.closeFloor}}"
 outcomes:

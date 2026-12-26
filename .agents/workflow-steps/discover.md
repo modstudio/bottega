@@ -1,6 +1,8 @@
 ---
 title: Lock the requirements
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - ruling
 jobs: []

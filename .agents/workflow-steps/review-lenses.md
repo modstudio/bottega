@@ -1,6 +1,8 @@
 ---
 title: Run independent review lenses
 stage: review
+lifecycle: review
+step: lenses
 floor:
   - recorded-artifact
   - review-owed

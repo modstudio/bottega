@@ -11,7 +11,7 @@ export const BUILT_IN_WORKFLOW_AUTHOR = 'seed'
 export const workflowSeeds = [
   {
     slug: 'fix-defect',
-    revision: 5,
+    revision: 6,
     definition: {
       title: 'Fix one reported defect',
       description: `A projection of the '${PLATFORM_SLUG} workflow fix-defect' command's coordinator for inspection.`,

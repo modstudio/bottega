@@ -1,6 +1,7 @@
 ---
 title: Judge acceptance criteria after pull request CI
 stage: ship
+lifecycle: pull request
 floor:
   - recorded-artifact
 outcomes:

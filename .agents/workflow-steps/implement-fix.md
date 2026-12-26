@@ -1,6 +1,7 @@
 ---
 title: Implement the diagnosed fix
 stage: implement
+lifecycle: implement
 floor:
   - recorded-artifact
 jobs: [implement]

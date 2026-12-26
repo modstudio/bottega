@@ -1,6 +1,8 @@
 ---
 title: Research the existing system
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 outcomes:

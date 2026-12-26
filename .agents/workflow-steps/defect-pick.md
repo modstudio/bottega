@@ -1,6 +1,8 @@
 ---
 title: Pick one defect
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - recorded-artifact
 jobs: []

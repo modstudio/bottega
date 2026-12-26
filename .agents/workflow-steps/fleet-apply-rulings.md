@@ -1,6 +1,8 @@
 ---
 title: "Apply the user's rulings"
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - ruling
 operatorRuling: true

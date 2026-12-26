@@ -1,6 +1,8 @@
 ---
 title: Check the record
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

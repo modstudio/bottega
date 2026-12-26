@@ -1,6 +1,8 @@
 ---
 title: Triage findings
 stage: review
+lifecycle: review
+step: triage
 floor:
   - ruling
 jobs: []

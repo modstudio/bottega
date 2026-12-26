@@ -1,6 +1,7 @@
 ---
 title: Dispatch the release writing probe
 stage: implement
+lifecycle: implement
 floor:
   - command-exit
 jobs: [implement]

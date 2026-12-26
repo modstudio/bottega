@@ -1,6 +1,8 @@
 ---
 title: Gather the change and its documentation
 stage: docs
+lifecycle: review
+step: record
 floor:
   - noted
 jobs: []

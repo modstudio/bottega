@@ -1,6 +1,8 @@
 ---
 title: Rule on recurrence
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 outcomes:
