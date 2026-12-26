@@ -200,6 +200,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-lifecycle-attempt.ts', [
     '../../../shared/lifecycle-contract.ts',
+    '../../../shared/lifecycle-stages.ts',
     '../lifecycle/lifecycle-next.ts',
     './step-catalogue-definition.ts',
     './workflow-cursor-change-arguments.ts',
