@@ -3,6 +3,10 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import {
   addProject,
   git,
@@ -11,14 +15,138 @@ import {
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { executeForcedReclaim } from '../lifecycle/reconciler-adapter.ts'
+import type { LifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { machineId } from '../record/machine-identity.ts'
 import {
   archiveBranchDisposal,
+  type BranchDisposalDependencies,
   composeBranchDisposalRefusal,
   composeContentLandedProofRefusal,
   disposeBranch,
   observeDisposalContentLanded,
 } from './branch-disposal.ts'
 import type { taskBranchContentLanded } from './task-branch.ts'
+
+const hostedChange = (projectId: string, taskKey: string): LifecycleChangeRecord => ({
+  id: crypto.randomUUID(),
+  projectId,
+  taskKey,
+  attempt: 1,
+  mode: 'implement',
+  currentStage: 'clean',
+  outcome: null,
+  ownerSession: null,
+  ownerMachine: null,
+  leaseUntil: null,
+  epoch: 1,
+  createdAt: '2026-12-27T00:00:00.000Z',
+  updatedAt: '2026-12-27T00:00:00.000Z',
+})
+
+function hostedBranchClient(input: {
+  projectId: string
+  taskKey: string
+  branch: string
+  machine: string
+  failure?: string
+}): NonNullable<BranchDisposalDependencies['client']> {
+  const change = hostedChange(input.projectId, input.taskKey)
+  const resource: LifecycleResourceRecord = {
+    id: crypto.randomUUID(),
+    changeId: change.id,
+    parentId: null,
+    name: null,
+    machine: input.machine,
+    kind: 'tree',
+    path: '/removed/change-tree',
+    branch: input.branch,
+    desired: 'released',
+    observed: 'absent',
+    observedAt: '2026-12-27T00:00:00.000Z',
+    epoch: 1,
+    undo: null,
+    createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
+  }
+  return {
+    whoami: async () => {
+      throw new Error('destination is injected')
+    },
+    listLifecycleChanges: async (query) => {
+      if (input.failure) throw new Error(input.failure)
+      return query.after
+        ? { items: [change], nextCursor: null }
+        : { items: [], nextCursor: 'next-change' }
+    },
+    listLifecycleResources: async (query) =>
+      query.after
+        ? { items: [resource], nextCursor: null }
+        : { items: [], nextCursor: 'next-resource' },
+  }
+}
+
+async function withHostedBranch(
+  name: string,
+  input: { resourceBranch?: string; resourceMachine?: string; failure?: string },
+  inspect: (fixture: {
+    repository: string
+    project: string
+    projectId: string
+    branch: string
+    tip: string
+    dependencies: BranchDisposalDependencies
+  }) => Promise<void>,
+): Promise<void> {
+  const repository = gitRepository(name)
+  const project = `${name}-${crypto.randomUUID()}`
+  const key = 'DEV-3027'
+  const branch = `${key}-${name}`
+  const bin = mkdtempSync(join(tmpdir(), `orch-${name}-bin-`))
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const priorPath = process.env.PATH
+  try {
+    process.env.CLAUDE_CODE_SESSION_ID = 'hosted-branch-disposal-test'
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "[]\\n"\n')
+    chmodSync(join(bin, 'gh'), 0o755)
+    process.env.PATH = `${bin}:${priorPath ?? ''}`
+    git(repository, 'remote', 'add', 'origin', 'https://github.com/example/example.git')
+    git(repository, 'update-ref', 'refs/remotes/origin/main', 'refs/heads/main')
+    git(repository, 'checkout', '-b', branch)
+    writeFileSync(join(repository, 'state.txt'), `${name}\n`)
+    git(repository, 'commit', '-am', `${key} ${name}`)
+    const tip = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'checkout', 'main')
+    const projectId = addProject(project, repository)
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', keyPrefixes: ['DEV'] }), projectId)
+    await inspect({
+      repository,
+      project,
+      projectId,
+      branch,
+      tip,
+      dependencies: {
+        client: hostedBranchClient({
+          projectId,
+          taskKey: key,
+          branch: input.resourceBranch ?? branch,
+          machine: input.resourceMachine ?? machineId(),
+          failure: input.failure,
+        }),
+        destination: async () => 'space',
+      },
+    })
+  } finally {
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    if (priorPath === undefined) delete process.env.PATH
+    else process.env.PATH = priorPath
+    rmSync(bin, { recursive: true, force: true })
+    removeGitRepository(repository)
+  }
+}
 
 test('change release archives through the migrated branch-disposal store', () => {
   const repository = gitRepository('change-release-archive')
@@ -179,7 +307,109 @@ test('open-task refusal identifies a failed task status read and its diagnostic 
   )
 })
 
-test('failed settlement restores the branch and removes every disposal artifact', () => {
+test('hosted change tree branch is archived and disposed', async () => {
+  await withHostedBranch('change-tree-accepted', {}, async (fixture) => {
+    const result = await disposeBranch(
+      {
+        target: `${fixture.project}:${fixture.branch}`,
+        reason: 'throwaway',
+        note: 'change clean stage disposal',
+        operator: true,
+      },
+      fixture.dependencies,
+    )
+
+    expect(() => git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toThrow()
+    expect(git(fixture.repository, 'rev-parse', result.archiveRef)).toBe(fixture.tip)
+    expect(
+      db().query('SELECT reason FROM branch_disposal WHERE record_id=?').get(result.recordId),
+    ).toEqual({ reason: 'throwaway' })
+    const cleanTree: LifecycleResourceRecord = {
+      id: crypto.randomUUID(),
+      changeId: crypto.randomUUID(),
+      parentId: null,
+      name: null,
+      machine: machineId(),
+      kind: 'tree',
+      path: '/removed/change-tree',
+      branch: fixture.branch,
+      desired: 'released',
+      observed: 'absent',
+      observedAt: '2026-12-27T00:00:00.000Z',
+      epoch: 1,
+      undo: null,
+      createdAt: '2026-12-27T00:00:00.000Z',
+      updatedAt: '2026-12-27T00:00:00.000Z',
+    }
+    const cleanService = {
+      claims: async () => [],
+      resources: async () => [],
+      writeResourceObservation: async () => cleanTree,
+    } as unknown as LifecycleService
+    await expect(
+      executeForcedReclaim({
+        row: {
+          change: { ...hostedChange(fixture.projectId, 'DEV-3027'), outcome: 'done' },
+          tree: cleanTree,
+          projectName: fixture.project,
+          projectPath: fixture.repository,
+          landingBranch: 'main',
+          destination: { destinationSpaceId: 'space' },
+        },
+        service: cleanService,
+        machine: machineId(),
+        ownerSession: 'hosted-branch-disposal-test',
+      }),
+    ).resolves.toBeUndefined()
+  })
+})
+
+test('hosted change branch proof requires this machine and exact branch', async () => {
+  for (const [name, input] of [
+    ['change-tree-other-machine', { resourceMachine: 'another-machine' }],
+    ['change-tree-other-branch', { resourceBranch: 'DEV-3027-sibling' }],
+  ] as const) {
+    await withHostedBranch(name, input, async (fixture) => {
+      await expect(
+        disposeBranch(
+          {
+            target: `${fixture.project}:${fixture.branch}`,
+            reason: 'throwaway',
+            note: 'must remain local',
+            operator: true,
+          },
+          fixture.dependencies,
+        ),
+      ).rejects.toThrow('not-run-minted')
+      expect(git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toBe(fixture.tip)
+    })
+  }
+})
+
+test('hosted change read failure refuses with the record remedy', async () => {
+  await withHostedBranch(
+    'change-tree-read-failure',
+    { failure: 'record service offline' },
+    async (fixture) => {
+      await expect(
+        disposeBranch(
+          {
+            target: `${fixture.project}:${fixture.branch}`,
+            reason: 'throwaway',
+            note: 'cannot prove hosted ownership',
+            operator: true,
+          },
+          fixture.dependencies,
+        ),
+      ).rejects.toThrow(
+        `the hosted change record could not be read (record service offline)\nrefusal: branch.change-record-unreadable\ncleared by: ${PLATFORM_SLUG} record doctor`,
+      )
+      expect(git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toBe(fixture.tip)
+    },
+  )
+})
+
+test('failed settlement restores the branch and removes every disposal artifact', async () => {
   const repository = gitRepository('disposal-rollback')
   const project = `disposal-rollback-${crypto.randomUUID()}`
   const key = 'DEV-1463'
@@ -210,7 +440,7 @@ test('failed settlement restores the branch and removes every disposal artifact'
       )
       .run(projectId, key, branch, branch, runId)
 
-    expect(() =>
+    await expect(
       disposeBranch(
         {
           target: `${project}:${branch}`,
@@ -227,7 +457,7 @@ test('failed settlement restores the branch and removes every disposal artifact'
           },
         },
       ),
-    ).toThrow('settlement failed')
+    ).rejects.toThrow('settlement failed')
 
     expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(tip)
     expect(git(repository, 'for-each-ref', '--format=%(refname)', 'refs/orch/archive')).toBe('')

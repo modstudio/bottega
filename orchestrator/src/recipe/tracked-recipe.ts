@@ -441,6 +441,7 @@ export type TrackedCreateInput = {
   baseRef?: string
   detached?: boolean
   existingBranch?: string
+  mintedBranch?: string | null
   branch: string
   name: string
   path: string
@@ -869,7 +870,12 @@ export function provisionTrackedRecipeInExistingTree(
     base: prepared.base,
     repoRoot: input.repoRoot,
     source: 'recipe',
-    mintedBranch: input.existingBranch ? null : input.branch,
+    mintedBranch:
+      input.mintedBranch === undefined
+        ? input.existingBranch
+          ? null
+          : input.branch
+        : input.mintedBranch,
   }
   input.attribute(worktree)
   writeSnapshot(input.runId, prepared.snapshot)
