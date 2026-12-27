@@ -279,11 +279,10 @@ describe('workflow versions and project composition', () => {
 
   test('separate ship-to and tracker needs do not require a tracker review state', () => {
     const d = database()
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
+          ...productionStepCatalogue(d).definition.steps,
           {
             slug: 'only-ship-to',
             lifecycle: 'implement',
@@ -623,11 +622,10 @@ describe('workflow versions and project composition', () => {
       JSON.stringify({ trunk: 'develop', docs: { protocol: 'orch-docs' } }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
+          ...productionStepCatalogue(d).definition.steps,
           {
             slug: 'land',
             lifecycle: 'implement',
@@ -676,11 +674,10 @@ describe('workflow versions and project composition', () => {
       JSON.stringify({ release: releaseFixture, docs: { protocol: 'orch-docs' } }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
+          ...productionStepCatalogue(d).definition.steps,
           {
             slug: 'release-facts',
             lifecycle: 'implement',
@@ -739,11 +736,10 @@ describe('workflow versions and project composition', () => {
       }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
+          ...productionStepCatalogue(d).definition.steps,
           {
             slug: 'dedupe',
             lifecycle: 'implement',
@@ -855,12 +851,11 @@ describe('workflow versions and project composition', () => {
     )
   })
   test('an unresolved declared argument placeholder names the late-argument remedy', () => {
-    const d = database(),
-      current = productionStepCatalogue(d).definition
+    const d = database()
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
+          ...productionStepCatalogue(d).definition.steps,
           {
             slug: 'late-argument',
             lifecycle: 'implement',
