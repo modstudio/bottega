@@ -522,7 +522,6 @@ export const cleanupBoundarySpecs = [
       '../run/synthetic-lifecycle-job.ts',
       './branch-disposal-decision.ts',
       './branch-disposal-hosted.ts',
-      './branch-disposal-local-facts.ts',
       './branch-settlement.ts',
       './branch-state.ts',
       './branch-trunk-tip.ts',

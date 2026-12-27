@@ -18,6 +18,7 @@ import { db } from '../database/db.ts'
 import type { LifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { executeForcedReclaim } from '../lifecycle/reconciler-adapter.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { installTaskReader } from '../workflow/task-read-port.ts'
 import {
   archiveBranchDisposal,
   type BranchDisposalDependencies,
@@ -86,6 +87,35 @@ function hostedBranchClient(input: {
   }
 }
 
+function installDoneTask(project: string): () => void {
+  const previous = installTaskReader({
+    list: async () => [],
+    listLocal: async () => [],
+    lookup: async () => [],
+    duplicates: async () => [],
+    show: async (key) => ({
+      task: {
+        key,
+        record_id: crypto.randomUUID(),
+        project,
+        title: null,
+        parent_key: null,
+        source: 'fixture',
+        status: 'Done',
+        status_category: 'done',
+        last_seen: '2026-12-27T00:00:00.000Z',
+        body: null,
+        opened_at: null,
+      },
+    }),
+    documents: async () => [],
+    document: async () => {
+      throw new Error('unused')
+    },
+  })
+  return () => installTaskReader(previous)
+}
+
 async function withHostedBranch(
   name: string,
   input: { resourceBranch?: string; resourceMachine?: string; failure?: string },
@@ -110,7 +140,7 @@ async function withHostedBranch(
     writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "[]\\n"\n')
     chmodSync(join(bin, 'gh'), 0o755)
     process.env.PATH = `${bin}:${priorPath ?? ''}`
-    git(repository, 'remote', 'add', 'origin', 'https://github.com/example/example.git')
+    git(repository, 'remote', 'add', 'origin', repository)
     git(repository, 'update-ref', 'refs/remotes/origin/main', 'refs/heads/main')
     git(repository, 'checkout', '-b', branch)
     writeFileSync(join(repository, 'state.txt'), `${name}\n`)
@@ -364,6 +394,51 @@ test('hosted change tree branch is archived and disposed', async () => {
   })
 })
 
+test('hosted change tree branch for a done task needs no operator override', async () => {
+  await withHostedBranch('change-tree-done-task', {}, async (fixture) => {
+    const restore = installDoneTask(fixture.project)
+    try {
+      await expect(
+        disposeBranch(
+          {
+            target: `${fixture.project}:${fixture.branch}`,
+            reason: 'throwaway',
+            note: 'done task branch disposal',
+          },
+          fixture.dependencies,
+        ),
+      ).resolves.toMatchObject({ branch: fixture.branch, tip: fixture.tip })
+    } finally {
+      restore()
+    }
+  })
+})
+
+test('hosted change tree branch refuses while a live run keeps the branch', async () => {
+  await withHostedBranch('change-tree-live-owner', {}, async (fixture) => {
+    const runId = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'running',
+      projectRecordId: fixture.projectId,
+    })
+    db().query('UPDATE run SET branch_kept=? WHERE record_id=?').run(fixture.branch, runId)
+
+    await expect(
+      disposeBranch(
+        {
+          target: `${fixture.project}:${fixture.branch}`,
+          reason: 'throwaway',
+          note: 'live owner must finish',
+          operator: true,
+        },
+        fixture.dependencies,
+      ),
+    ).rejects.toThrow('live-owner')
+    expect(git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toBe(fixture.tip)
+  })
+})
+
 test('hosted change branch proof requires this machine and exact branch', async () => {
   for (const [name, input] of [
     ['change-tree-other-machine', { resourceMachine: 'another-machine' }],
@@ -424,7 +499,7 @@ test('failed settlement restores the branch and removes every disposal artifact'
     writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "[]\\n"\n')
     chmodSync(join(bin, 'gh'), 0o755)
     process.env.PATH = `${bin}:${priorPath ?? ''}`
-    git(repository, 'remote', 'add', 'origin', 'https://github.com/example/example.git')
+    git(repository, 'remote', 'add', 'origin', repository)
     git(repository, 'update-ref', 'refs/remotes/origin/main', 'refs/heads/main')
     git(repository, 'checkout', '-b', branch)
     writeFileSync(join(repository, 'state.txt'), 'unique work\n')

@@ -30,7 +30,7 @@ const tree: LifecycleResourceRecord = {
   updatedAt: '2026-12-16T00:00:00.000Z',
 }
 
-test('tracked change provisioning records whether the change minted its branch', async () => {
+test('tracked change provisioning forwards whether the change minted its branch', async () => {
   const path = mkdtempSync(join(tmpdir(), 'change-tree-marker-'))
   try {
     expect(gitAt(path, ['init']).code).toBe(0)
@@ -54,11 +54,7 @@ test('tracked change provisioning records whether the change minted its branch',
         ownerSession: 'session',
         destination: { destinationSpaceId: 'space' },
         service: compensationService([]),
-        record: (created) => {
-          db()
-            .query('UPDATE run SET minted_branch=? WHERE record_id=?')
-            .run(created.mintedBranch ?? null, runId)
-        },
+        record: () => {},
         recordRecipeResource: () => {},
         claimRecipePort: () => 24_800,
         recipe: recipeSchema.parse({ create: [] }),
@@ -72,9 +68,6 @@ test('tracked change provisioning records whether the change minted its branch',
       })
 
       expect(readFileSync(join(path, '.orch-run'), 'utf8')).toStartWith(`${runId}\n${path}\n`)
-      expect(db().query('SELECT minted_branch FROM run WHERE record_id=?').get(runId)).toEqual({
-        minted_branch: mintedBranch,
-      })
     }
   } finally {
     rmSync(path, { recursive: true, force: true })

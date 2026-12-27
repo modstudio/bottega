@@ -24,7 +24,6 @@ import {
   type HostedChangeBranchDependencies,
   hostedChangeBranchMinted,
 } from './branch-disposal-hosted.ts'
-import { localBranchDisposalFacts } from './branch-disposal-local-facts.ts'
 import { assertBranchRefMayBeCreated, assertBranchRefMayBeDeleted } from './branch-ref-guard.ts'
 import { settleDeletedBranch } from './branch-settlement.ts'
 import { branchesReport, UNKEYED_BRANCH_GROUP } from './branches.ts'
@@ -270,6 +269,19 @@ async function hostedBranchMinted(
   }
 }
 
+function hasLiveBranchOwner(projectRecordId: string, branch: string): boolean {
+  return Boolean(
+    db()
+      .query(
+        `SELECT 1 FROM run
+          WHERE project_record_id=? AND status IN ('running','asking')
+            AND (branch=? OR minted_branch=? OR branch_kept=?)
+          LIMIT 1`,
+      )
+      .get(projectRecordId, branch, branch, branch),
+  )
+}
+
 async function planBranchDisposal(
   input: {
     target: string
@@ -297,15 +309,20 @@ async function planBranchDisposal(
   if (ref.outcome === 'absent') throw new Error(`branch ${branch} has no ref; nothing to dispose`)
   const observedTaskKey = taskKeyToken(branch, project.settings.keyPrefixes ?? [])
   const taskStatus = await observeTaskStatus(observedTaskKey, projectName)
-  const projectReport = branchesReport({ project: projectName, branch }).projects[0]!
+  const projectReport = branchesReport({ project: projectName, branch, allLocal: true }).projects[0]!
   if (projectReport.error) throw new Error(projectReport.error)
   const keyGroup = projectReport.keys.find((group) =>
     group.branches.some((row) => row.branch === branch),
   )
   const taskKey = keyGroup?.key === UNKEYED_BRANCH_GROUP ? null : (keyGroup?.key ?? observedTaskKey)
   const runRow = keyGroup?.branches.find((candidate) => candidate.branch === branch)
-  const row = runRow ?? localBranchDisposalFacts(project, branch)
-  if (!row) throw new Error(`branch ${branch} disappeared while checking disposal eligibility`)
+  const otherRow = projectReport.other?.find((candidate) => candidate.branch === branch)
+  const row: { tip: string; commitsNotOnTrunk: number; checkedOut: boolean } | undefined =
+    runRow ?? otherRow
+  if (!row)
+    throw new Error(
+      `branch report has no row for ${branch}; inspect with ${PLATFORM_SLUG} tree branch --project ${projectName} --all-local`,
+    )
   let hostedMinted = false
   if (!runRow && observedTaskKey)
     hostedMinted = await hostedBranchMinted(
@@ -315,13 +332,14 @@ async function planBranchDisposal(
   const probeOnly = runRow?.probeOnly ?? false
   const systemJobMinted = runRow?.systemJobMinted ?? false
   const contentLanded = observeSystemJobContentLanded(project, runRow)
+  const liveRun = runRow?.liveRun ?? hasLiveBranchOwner(project.recordId, branch)
   const decision = decideBranchDisposal({
     runMinted: runRow !== undefined || hostedMinted,
     probeOnly,
     systemJobMinted,
     contentLanded,
     refExists: true,
-    liveRun: runRow?.liveRun ?? false,
+    liveRun,
     checkedOut: row.checkedOut,
     taskStatus: disposalTaskState(taskStatus),
     uniqueWork: row.commitsNotOnTrunk > 0,

@@ -3,9 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitAt } from '../../../shared/git.ts'
-import { addRun } from '../../test/fixtures/store.ts'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
-import { changeRecipeDatabaseName, provisionChangeWorktree } from './worktree-create.ts'
+import { addChangeWorktreeUnlocked, changeRecipeDatabaseName } from './worktree-create.ts'
 import { observedChangeWorktree } from './worktree-inventory.ts'
 
 test('change-owned creation adds the locked tree through the shared argv builder', () => {
@@ -31,8 +30,8 @@ test('change-owned creation adds the locked tree through the shared argv builder
   ])
 })
 
-test('inline change provisioning preserves fresh and existing branch ownership', () => {
-  const path = mkdtempSync(join(tmpdir(), 'inline-change-provision-'))
+test('change worktree creation reports fresh and existing branch ownership', () => {
+  const path = mkdtempSync(join(tmpdir(), 'change-worktree-create-'))
   try {
     expect(gitAt(path, ['init']).code).toBe(0)
     writeFileSync(join(path, 'state.txt'), 'base\n')
@@ -49,25 +48,36 @@ test('inline change provisioning preserves fresh and existing branch ownership',
       ]).code,
     ).toBe(0)
     const base = gitAt(path, ['rev-parse', 'HEAD']).stdout.trim()
-    for (const mintedBranch of ['DEV-3027-inline', null]) {
-      const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
-      const recorded: Array<string | null | undefined> = []
-      provisionChangeWorktree({
-        worktree: {
-          path,
-          branch: 'DEV-3027-inline',
-          base,
-          repoRoot: path,
-          source: 'recipe',
-          mintedBranch,
-        },
-        tool: { recipe: {} },
-        runId,
+    const freshBranch = 'DEV-3027-fresh'
+    const fresh = addChangeWorktreeUnlocked({
+      repoRoot: path,
+      base,
+      existingBranch: false,
+      identity: {
+        path: join(path, 'trees', 'fresh'),
+        branch: freshBranch,
+        lockReason: 'change fresh e1',
         changeId: crypto.randomUUID(),
-        record: (worktree) => recorded.push(worktree.mintedBranch),
-      })
-      expect(recorded).toEqual([mintedBranch])
-    }
+        taskKey: 'DEV-3027',
+      },
+    })
+    expect(fresh.mintedBranch).toBe(freshBranch)
+
+    const existingBranch = 'DEV-3027-existing'
+    expect(gitAt(path, ['branch', existingBranch, base]).code).toBe(0)
+    const existing = addChangeWorktreeUnlocked({
+      repoRoot: path,
+      base,
+      existingBranch: true,
+      identity: {
+        path: join(path, 'trees', 'existing'),
+        branch: existingBranch,
+        lockReason: 'change existing e1',
+        changeId: crypto.randomUUID(),
+        taskKey: 'DEV-3027',
+      },
+    })
+    expect(existing.mintedBranch).toBeNull()
   } finally {
     rmSync(path, { recursive: true, force: true })
   }
