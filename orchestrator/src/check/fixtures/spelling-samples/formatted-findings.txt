@@ -1,2 +1,3 @@
 notes/readme.md:4:8 teh -> the
 src/code.ts:12:1 cataloguee -> catalogue, catalogued
+a/colour.ts (file name) colour -> color

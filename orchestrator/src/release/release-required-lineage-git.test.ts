@@ -35,7 +35,7 @@ test('main-checkout landing ancestry separates missing objects from unrelated hi
   }
 })
 
-test('verifyMainCheckout refuses only untracked dirt; characterises note 3335', () => {
+test('verifyMainCheckout refuses only untracked dirt; characterizes note 3335', () => {
   const repository = gitRepository('release-required-untracked-main-checkout')
   const project = {
     name: 'fixture',

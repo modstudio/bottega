@@ -7,7 +7,7 @@ const meta = {
   component: TaskFrame,
   parameters: { layout: 'fullscreen' },
   args: {
-    list: <p>Neighbouring tasks</p>,
+    list: <p>Neighboring tasks</p>,
     document: <p>The task</p>,
     detail: <p>Its details</p>,
     onClose: fn(),
