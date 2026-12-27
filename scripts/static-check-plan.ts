@@ -302,6 +302,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   },
   script('scripts/check-test-fixtures.ts', run),
   script('scripts/check-destructive-test-guards.ts', run),
+  script('scripts/check-script-runtime-registration.ts', run),
   script('scripts/check-test-placement.ts', run),
   script('scripts/check-test-reach.ts', run, {
     extra: (qualityBase) => [qualityBase],
