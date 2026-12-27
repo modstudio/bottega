@@ -157,6 +157,7 @@ type DispatchFlags = {
   flag(name: string): string | undefined
   values(name: string): string[]
 }
+type ChangeTaskKeyLookup = (project: string, change: string) => Promise<string | null>
 type DispatchPresentation = {
   usage(): never
   doUsage(): never
@@ -204,6 +205,7 @@ type DispatchPresentation = {
     readOpenCursors: OpenKeyedRunCursors
   }
   lookupTaskKey: TaskKeyLookup
+  lookupChangeTaskKey: ChangeTaskKeyLookup
   recordRunWarning(runId: string, warning: string): void
   earlierReviewRejections(
     project: string,
@@ -224,6 +226,36 @@ type DispatchPresentation = {
   follow(id: string, quiet: boolean): Promise<unknown>
   runNumber(id: string): number
   detachedResult(id: string, json: boolean): void
+}
+
+export async function taskKeyForDispatch(
+  input: { project: string | null; key: string | undefined; change: string | undefined },
+  lookup: ChangeTaskKeyLookup,
+): Promise<string | undefined> {
+  if (!input.change) return input.key
+  if (!input.project) {
+    throw new Error(`--change requires a registered project; pass --repo <name> and retry`)
+  }
+  const changeKey = await lookup(input.project, input.change)
+  if (!changeKey) {
+    throw new Error(
+      `lifecycle change ${input.change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
+    )
+  }
+  if (input.key && input.key !== changeKey) {
+    throw new Error(
+      `--change ${input.change} names task ${changeKey}, but --key names task ${input.key}`,
+    )
+  }
+  return changeKey
+}
+
+function flagsWithTaskKey(flags: DispatchFlags, key: string | undefined): DispatchFlags {
+  return {
+    has: (name) => (name === 'key' ? key !== undefined : flags.has(name)),
+    flag: (name) => (name === 'key' ? key : flags.flag(name)),
+    values: flags.values,
+  }
 }
 
 async function keyedRunCursorWarningForDispatch(input: {
@@ -771,7 +803,8 @@ export async function dispatchCommand(
   presentation: DispatchPresentation,
   binding?: { cursorRecordId: string; stepSlug: string },
 ): Promise<void> {
-  const { has, flag, values } = flags
+  const { has, values } = flags
+  let { flag } = flags
   const {
     usage,
     doUsage,
@@ -803,10 +836,22 @@ export async function dispatchCommand(
   reportCallerCheckoutNotice(notice, porcelain, error)
   const dispatchProject = assertDispatchableProject(explicitRepo, callerCwd, Boolean(requestedCwd))
   const dispatchProjectName = dispatchProject?.name ?? null
-  const cursor = await cursorForJob(flags, presentation, binding, dispatchProjectName, requested)
+  const key = await taskKeyForDispatch(
+    { project: dispatchProjectName, key: flag('key'), change: flag('change') },
+    presentation.lookupChangeTaskKey,
+  )
+  const resolvedFlags = flagsWithTaskKey(flags, key)
+  flag = resolvedFlags.flag
+  const cursor = await cursorForJob(
+    resolvedFlags,
+    presentation,
+    binding,
+    dispatchProjectName,
+    requested,
+  )
   // Check project-required inputs before reading the prompt so a missing key does not pay for stdin.
   const { base, reviewRef, resolvedReviewTarget, seed } = prepareDispatchTarget({
-    flags,
+    flags: resolvedFlags,
     presentation,
     jobName,
     callerCwd,
@@ -814,7 +859,7 @@ export async function dispatchCommand(
     callerChoseCwd: Boolean(requestedCwd),
   })
   reportDefaultSeed(flag('seed'), seed, porcelain, error)
-  const taskKeyWarning = await taskWarningFor(flags, presentation, dispatchProject)
+  const taskKeyWarning = await taskWarningFor(resolvedFlags, presentation, dispatchProject)
   const lens = flag('lens')
   reportLensDispatchNotices({
     jobName,

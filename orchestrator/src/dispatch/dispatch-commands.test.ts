@@ -17,6 +17,7 @@ import {
   reviewDetachFields,
   reviewMemoryBranch,
   reviewRoleForDispatch,
+  taskKeyForDispatch,
   validateContinueBranchOptions,
   warnForUnsettledSpec,
 } from './dispatch-commands.ts'
@@ -116,6 +117,7 @@ describe('a keyed run-start dispatch under a held cursor writes its current step
           }),
           harnessCursorAdapter,
           lookupTaskKey: async () => ({ state: 'found' }),
+          lookupChangeTaskKey: async () => null,
           recordRunWarning: () => {},
           earlierReviewRejections: noEarlierReviewRejections,
           reviewLensInputs: noLensInputs,
@@ -250,6 +252,7 @@ describe('an unkeyed dispatch carries cursor binding separately from spec proven
       }),
       harnessCursorAdapter,
       lookupTaskKey: async () => ({ state: 'found' as const }),
+      lookupChangeTaskKey: async () => null,
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
       reviewLensInputs: noLensInputs,
@@ -350,6 +353,7 @@ test('a keyed refusal passed through the entry detaches and records its warning 
         readOpenCursors: async () => [],
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
+      lookupChangeTaskKey: async () => null,
       recordRunWarning: (recordedRunId, warning) =>
         warnings.push({ runId: recordedRunId, warning }),
       earlierReviewRejections: noEarlierReviewRejections,
@@ -384,6 +388,97 @@ const noLensInputs = async () => ({
   rulingsInput: null,
   taskText: '',
   rulings: '',
+})
+
+test('a keyless run naming a lifecycle change dispatches with the change task key', async () => {
+  const project = `change-key-${newRecordId()}`
+  const change = newRecordId()
+  upsertProject({ recordId: newRecordId(), name: project, path: import.meta.dir })
+  let dispatchedKey: string | undefined
+
+  await dispatchCommand(
+    ['do', 'understand'],
+    {
+      has: (name) => ['change', 'porcelain'].includes(name),
+      flag: (name) => (name === 'change' ? change : name === 'repo' ? project : undefined),
+      values: () => [],
+    },
+    {
+      usage: () => {
+        throw new Error('unexpected usage')
+      },
+      doUsage: () => {
+        throw new Error('unexpected do usage')
+      },
+      error: () => {},
+      readPrompt: async () => 'Survey this task.',
+      askTypedQuestion: async () => null,
+      specIdentity: () => 'change-key-fixture',
+      validateSchema: () => {},
+      warnCallerDrift: () => {},
+      warnTaskBranchBypass: () => {},
+      resolveTaskBranchForDispatch: async () => null,
+      checkoutHasUncommittedWork: () => false,
+      resolveBase: (_cwd, base) => base,
+      isWorktreeRelativeRef: () => false,
+      implicitReviewWarning: () => 'unused',
+      resolveReviewTarget: () => null,
+      resolveCallerCheckout: () => ({
+        callerCwd: import.meta.dir,
+        launchCwd: import.meta.dir,
+        notice: null,
+      }),
+      resolveDispatchOptions: async () => ({
+        agent: undefined,
+        agentExplicit: false,
+        transport: 'cli',
+        transportExplicit: false,
+        avoid: [],
+        distinctModels: [],
+        mcp: undefined,
+        agentHarness: null,
+      }),
+      harnessCursorAdapter: () => ({
+        harnessSession: null,
+        passUnbound: () => null,
+        readOpenCursors: async () => [],
+      }),
+      lookupTaskKey: async () => ({ state: 'found' }),
+      lookupChangeTaskKey: async (_project, id) => (id === change ? 'DEV-3009' : null),
+      recordRunWarning: () => {},
+      earlierReviewRejections: noEarlierReviewRejections,
+      reviewLensInputs: noLensInputs,
+      detach: async (_job, _prompt, _wait, spec) => {
+        dispatchedKey = spec.key
+        return newRecordId()
+      },
+      follow: async () => {},
+      runNumber: () => 1,
+      detachedResult: () => {},
+    },
+    { cursorRecordId: newRecordId(), stepSlug: 'implement' },
+  )
+
+  expect(dispatchedKey).toBe('DEV-3009')
+})
+
+test('an unknown lifecycle change refuses with the inspection remedy', async () => {
+  const change = newRecordId()
+  await expect(
+    taskKeyForDispatch({ project: 'bottega', key: undefined, change }, async () => null),
+  ).rejects.toThrow(
+    `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
+  )
+})
+
+test('a lifecycle change and explicit key must name the same task', async () => {
+  const change = newRecordId()
+  await expect(
+    taskKeyForDispatch({ project: 'bottega', key: 'DEV-3008', change }, async () => 'DEV-3009'),
+  ).rejects.toThrow(`--change ${change} names task DEV-3009, but --key names task DEV-3008`)
+  await expect(
+    taskKeyForDispatch({ project: 'bottega', key: 'DEV-3009', change }, async () => 'DEV-3009'),
+  ).resolves.toBe('DEV-3009')
 })
 
 test('findings dispatch leaves the default role to run dispatch unless explicitly supplementary', () => {

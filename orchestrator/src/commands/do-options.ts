@@ -88,6 +88,12 @@ export const ORCH_DO_OPTIONS = [
     description: 'attribute the run to this task key',
   },
   {
+    flags: '--change <id>',
+    name: 'change',
+    value: 'required',
+    description: 'read the task key from this lifecycle change',
+  },
+  {
     flags: '--cursor <number>',
     name: 'cursor',
     value: 'required',

@@ -28,6 +28,7 @@ import {
 import { compatibleTaskBranch } from '../branch/task-branch-reuse.ts'
 import { flagValue, flagValues, readMessageText } from '../cli/args.ts'
 import { doPositionals } from '../commands/do-options.ts'
+import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
 import { readStrictCodexSchema } from '../contract/codex-schema.ts'
 import { resolveReplyDialect } from '../contract/contract.ts'
 import { db, sessionId } from '../database/db.ts'
@@ -38,6 +39,7 @@ import { branchOf } from '../git/git-environment.ts'
 import { delegationMode } from '../jobs/delegation.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS, job } from '../jobs/jobs.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import {
   effectiveMcpRequest,
   type McpRequest,
@@ -45,6 +47,7 @@ import {
   requiredMcpServer,
 } from '../mcp/mcp-preflight.ts'
 import { projectAt, projectByName, stackAt } from '../project/projects.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { reviewFindingMemoryRows } from '../review/rejected-finding-memory.ts'
 import { reviewLensSelectionReasonForDispatch } from '../review/review-lens-dispatch-reason.ts'
@@ -129,6 +132,20 @@ async function lookupTaskKey(project: string, key: string) {
       condition: `project ${project} is not registered`,
     }
   return lookupProjectTaskKey(registered, key)
+}
+
+async function lookupChangeTaskKey(project: string, change: string): Promise<string | null> {
+  const target = await runtimeConfigProject({ project })
+  if (!target.id) throw new Error(projectRecordIdentityRefusal(project))
+  try {
+    const lifecycleChange = await lifecycleService(recordApiClient()).get(change, {
+      destinationSpaceId: target.destinationSpaceId,
+    })
+    return lifecycleChange.taskKey
+  } catch (error) {
+    if (error instanceof RecordApiRequestError && error.status === 404) return null
+    throw error
+  }
 }
 
 async function decisionConformanceRulings(
@@ -745,6 +762,7 @@ export async function doCommand(
       resolveDispatchOptions: resolveOptions,
       harnessCursorAdapter,
       lookupTaskKey,
+      lookupChangeTaskKey,
       recordRunWarning,
       earlierReviewRejections,
       reviewLensInputs,
