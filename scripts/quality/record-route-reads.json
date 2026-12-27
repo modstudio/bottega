@@ -160,6 +160,11 @@
   },
   { "route": "GET /v1/lifecycle/changes/:id", "kind": "point" },
   {
+    "route": "GET /v1/lifecycle/stage-failures",
+    "kind": "unbounded",
+    "reason": "grouped by the fixed 12-stage lifecycle catalogue"
+  },
+  {
     "route": "GET /v1/lifecycle/changes/:id/attempts",
     "kind": "list",
     "cap": "LIFECYCLE_ATTEMPTS_PAGE_LIMIT",

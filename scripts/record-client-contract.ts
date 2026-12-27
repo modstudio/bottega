@@ -130,6 +130,7 @@ const RECORD_SAMPLE_NAMES = [
   'listMachineNames',
   'listLifecycleAttempts',
   'listLifecycleChanges',
+  'listLifecycleStageFailures',
   ...LIFECYCLE_RECORD_SAMPLE_NAMES,
   'listOutsideBlocks',
   'listPortCatalogue',
@@ -446,6 +447,10 @@ const SAMPLE_ARGUMENTS = {
   listHidden: () => [],
   listLifecycleAttempts: () => [{ changeId: SAMPLE_ID }, SAMPLE_DESTINATION],
   listLifecycleChanges: () => [{ projectId: SAMPLE_ID, taskKey: 'DEV-1' }, SAMPLE_DESTINATION],
+  listLifecycleStageFailures: () => [
+    { projectId: SAMPLE_ID, since: '2026-12-20T00:00:00.000Z' },
+    SAMPLE_DESTINATION,
+  ],
   listInvitations: () => [],
   listOutsideBlocks: () => [SAMPLE_DESTINATION],
   listMachineKeys: () => [SAMPLE_DESTINATION],

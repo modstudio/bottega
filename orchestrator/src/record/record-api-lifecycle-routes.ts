@@ -34,7 +34,11 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
+import type {
+  LifecycleClaimWriteResult,
+  LifecycleResourceWriteResult,
+  LifecycleStageFailureCount,
+} from './record-lifecycle.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
@@ -54,9 +58,13 @@ export type RecordLifecycleRouteDeps = {
       projectId: string
       taskKey?: string | null
       after?: string | null
+      failedAfterLand?: boolean
       limit: number
     },
   ): Promise<LifecycleChangeRecord[]>
+  listLifecycleStageFailures(
+    input: Tenant & { projectId: string; since: string },
+  ): Promise<LifecycleStageFailureCount[]>
   getLifecycleChange(input: Tenant & { id: string }): Promise<LifecycleChangeRecord | null>
   listLifecycleAttempts(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
@@ -251,7 +259,11 @@ function registerLifecycleReadRoutes(
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
     const query = page(LIFECYCLE_CHANGES_PAGE_LIMIT)
-      .extend({ projectId: id, taskKey: z.string().min(1).optional() })
+      .extend({
+        projectId: id,
+        taskKey: z.string().min(1).optional(),
+        failedAfterLand: z.stringbool().optional(),
+      })
       .safeParse(context.req.query())
     if (!query.success) return context.json({ error: 'invalid lifecycle change list query' }, 400)
     const items = await deps.listLifecycleChanges({
@@ -269,6 +281,7 @@ function registerLifecycleReadRoutes(
       ),
     )
   })
+  registerLifecycleStageFailureRoute(app, deps, helpers)
   app.get('/v1/lifecycle/changes/:id', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -322,6 +335,27 @@ function registerLifecycleReadRoutes(
         (value) => value,
       ),
     )
+  })
+}
+
+function registerLifecycleStageFailureRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
+  app.get('/v1/lifecycle/stage-failures', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const query = z
+      .object({ projectId: id, since: z.iso.datetime() })
+      .safeParse(context.req.query())
+    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000
+    if (!query.success || Date.parse(query.data.since) < ninetyDaysAgo)
+      return context.json(
+        { error: 'since is required and must be an ISO timestamp no more than 90 days ago' },
+        400,
+      )
+    return context.json(await deps.listLifecycleStageFailures({ ...tenant, ...query.data }))
   })
 }
 

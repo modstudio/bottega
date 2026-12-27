@@ -6,6 +6,7 @@ hosted lifecycle changes
 
 - [bottega change](#bottega-change)
 - [bottega change help](#bottega-change-help)
+- [bottega change list](#bottega-change-list)
 - [bottega change reconcile](#bottega-change-reconcile)
 - [bottega change resume](#bottega-change-resume)
 - [bottega change show](#bottega-change-show)
@@ -19,6 +20,7 @@ hosted lifecycle changes
 ### Related
 
 - [bottega change help](./change.md#bottega-change-help)
+- [bottega change list](./change.md#bottega-change-list)
 - [bottega change reconcile](./change.md#bottega-change-reconcile)
 - [bottega change resume](./change.md#bottega-change-resume)
 - [bottega change show](./change.md#bottega-change-show)
@@ -28,6 +30,23 @@ hosted lifecycle changes
 **Synopsis:** `bottega change help [command]`
 
 display help for command
+
+### Related
+
+- [bottega change](./change.md#bottega-change)
+
+## bottega change list
+
+**Synopsis:** `bottega change list [--project <name>] [--failed-after-land] [--after <change-id>] [--json]`
+
+list one bounded page of hosted lifecycle changes
+
+### Options
+
+- `--project <name>`: list this registered project's changes
+- `--failed-after-land`: list only changes whose latest forward-stage attempt failed
+- `--after <change-id>`: start after this change id
+- `--json`: write the page as JSON
 
 ### Related
 

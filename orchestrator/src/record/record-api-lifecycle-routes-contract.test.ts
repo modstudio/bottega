@@ -10,6 +10,7 @@ const contractRoutes = [
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
   'GET /v1/lifecycle/changes/:id/resources',
+  'GET /v1/lifecycle/stage-failures',
   'GET /v1/lifecycle/resources/:id/claims',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/changes/:id/attempts',
@@ -54,14 +55,17 @@ function app(
 ) {
   const app = new Hono()
   let listedSpace = ''
+  let failedAfterLand = false
   registerRecordLifecycleRoutes(
     app as never,
     {
       openLifecycleChange: async () => change,
       listLifecycleChanges: async (input) => {
         listedSpace = input.spaceId
+        failedAfterLand = input.failedAfterLand ?? false
         return input.spaceId === 'space-a' ? [change] : []
       },
+      listLifecycleStageFailures: async () => [{ stage: 'release', failed: 2 }],
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
       listLifecycleResources: async () => [],
@@ -99,7 +103,7 @@ function app(
         context.json({ mapped: error instanceof Error ? error.message : String(error) }, 503),
     },
   )
-  return { app, listedSpace: () => listedSpace }
+  return { app, listedSpace: () => listedSpace, failedAfterLand: () => failedAfterLand }
 }
 
 test('claim routes accept attempts only and name the lifecycle reconciler remedy', async () => {
@@ -198,6 +202,31 @@ test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   expect(
     (await fixture.app.request(`/v1/lifecycle/changes/${changeId}/attempts?limit=1`)).status,
   ).toBe(200)
+})
+
+test('lifecycle change filtering and stage-failure windows are validated at the route edge', async () => {
+  const fixture = app()
+  const list = await fixture.app.request(
+    `/v1/lifecycle/changes?projectId=${projectId}&limit=1&failedAfterLand=true`,
+  )
+  expect(list.status).toBe(200)
+  expect(fixture.failedAfterLand()).toBe(true)
+  expect(
+    (await fixture.app.request(`/v1/lifecycle/stage-failures?projectId=${projectId}`)).status,
+  ).toBe(400)
+  expect(
+    (
+      await fixture.app.request(
+        `/v1/lifecycle/stage-failures?projectId=${projectId}&since=2020-01-01T00:00:00.000Z`,
+      )
+    ).status,
+  ).toBe(400)
+  const since = new Date(Date.now() - 60_000).toISOString()
+  const counted = await fixture.app.request(
+    `/v1/lifecycle/stage-failures?projectId=${projectId}&since=${encodeURIComponent(since)}`,
+  )
+  expect(counted.status).toBe(200)
+  expect(await counted.json()).toEqual([{ stage: 'release', failed: 2 }])
 })
 
 test('lifecycle writes expose every route and classify take separately from fenced writes', async () => {

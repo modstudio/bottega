@@ -41,6 +41,7 @@ const claimMethods = (client: RecordLifecycleClient) => ({
 const lifecycleMethods = (client: RecordLifecycleClient) => ({
   open: client.openLifecycleChange,
   list: client.listLifecycleChanges,
+  stageFailures: client.listLifecycleStageFailures,
   get: client.getLifecycleChange,
   takeLease: client.takeLifecycleLease,
   renewLease: client.renewLifecycleLease,

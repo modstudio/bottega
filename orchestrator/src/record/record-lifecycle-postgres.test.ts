@@ -7,6 +7,7 @@ import {
   listLifecycleChanges,
   listLifecycleClaims,
   listLifecycleResources,
+  listLifecycleStageFailures,
   openLifecycleChange,
   releaseLifecycleLease,
   renewLifecycleLease,
@@ -328,6 +329,59 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     )
     expect(second.items.map((item) => item.attempt)).toEqual([3])
     expect(second.nextCursor).toBeNull()
+  })
+
+  test('failed-after-land uses the latest forward attempt and stage counts honor since', async () => {
+    const failed = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-FAILED-FORWARD',
+      mode: 'default',
+    })
+    const recovered = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-RECOVERED-FORWARD',
+      mode: 'default',
+    })
+    const prePivot = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-PRE-PIVOT',
+      mode: 'default',
+    })
+    succeeds(
+      'postgres',
+      'postgres',
+      `INSERT INTO lifecycle_stage_attempt
+        (id,space_id,project_id,change_id,stage,attempt,status,epoch,started_at,created_at,updated_at)
+       VALUES
+        ('01990000-0000-7000-8000-000000029081','${SPACE_A}','${PROJECT_A}','${failed.id}','release',1,'failed',0,now(),now(),now()),
+        ('01990000-0000-7000-8000-000000029082','${SPACE_A}','${PROJECT_A}','${recovered.id}','release',1,'failed',0,now(),now(),now()),
+        ('01990000-0000-7000-8000-000000029083','${SPACE_A}','${PROJECT_A}','${recovered.id}','release',2,'done',0,now(),now(),now()),
+        ('01990000-0000-7000-8000-000000029084','${SPACE_A}','${PROJECT_A}','${prePivot.id}','gate',1,'failed',0,now(),now(),now());`,
+    )
+    const listed = await listLifecycleChanges({
+      ...tenant,
+      projectId: PROJECT_A,
+      failedAfterLand: true,
+      limit: 20,
+    })
+    expect(listed.map((change) => change.id)).toContain(failed.id)
+    expect(listed.map((change) => change.id)).not.toContain(recovered.id)
+    expect(listed.map((change) => change.id)).not.toContain(prePivot.id)
+    expect(
+      await listLifecycleStageFailures({
+        ...tenant,
+        projectId: PROJECT_A,
+        since: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        { stage: 'gate', failed: 1 },
+        { stage: 'release', failed: 2 },
+      ]),
+    )
   })
 
   test('resource intents are fenced, idempotent, machine-owned, and paged', async () => {
