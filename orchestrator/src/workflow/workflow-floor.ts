@@ -27,6 +27,7 @@ import {
   type ClassMeasurement,
   decideClassMeasuredFloor,
 } from './workflow-class-measured-floor.ts'
+import { commandExitFloorMet } from './workflow-command-exit-floor.ts'
 import { type EvidenceRef, evidenceRefs } from './workflow-floor-evidence-refs.ts'
 import {
   ARTIFACT_FORMS,
@@ -559,31 +560,15 @@ function pullRequestFacts(
 }
 
 function commandExitMet(floor: Floor, evidence: ValidatedEvidence): boolean {
-  const gate = evidence.gate
-  const run = evidence.run
-  const gateOk = Boolean(
-    gate?.finished &&
-      gate.exitCode === floor.expectedExitCode &&
-      (!floor.commandEvidence ||
-        (gate.project === evidence.tree?.project &&
-          gate.commit !== null &&
-          evidence.tree?.commit !== null &&
-          gate.commit === evidence.tree?.commit)),
-  )
-  if (floor.commandEvidence === 'gate') return gateOk
-  const runOk = Boolean(run?.terminal && run.exitCode === floor.expectedExitCode)
-  const artifactOk = (evidence.artifacts ?? []).some(
-    (entry) =>
-      entry.probe?.exitCode === floor.expectedExitCode ||
-      (entry.exec?.exitCode === floor.expectedExitCode &&
-        (entry.exec.sessionMatches || entry.exec.sessionAdoptedCursor) &&
-        entry.exec.createdAfterStepActivation),
-  )
-  if (floor.commandEvidence === 'pull-request')
-    return (evidence.artifacts ?? []).some(
-      (entry) => decidePullRequestEvidence(pullRequestFacts(entry)).met,
-    )
-  return gateOk || runOk || artifactOk
+  return commandExitFloorMet({
+    expectedExitCode: floor.expectedExitCode,
+    commandEvidence: floor.commandEvidence,
+    evidence,
+    artifactMet:
+      floor.commandEvidence === 'pull-request'
+        ? (entry) => decidePullRequestEvidence(pullRequestFacts(entry)).met
+        : undefined,
+  })
 }
 
 const normalizedTrackerWord = (value: string): string => value.toLowerCase().replace(/[ -]+/g, '_')

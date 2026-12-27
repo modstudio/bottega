@@ -353,7 +353,7 @@ test('a failed exec cannot use the recorded-artifact alternative on a command-ex
   })
 })
 
-test('a passing gate wins over a failed exec recorded as an artifact', () => {
+test('a failed exec cited with a passing gate leaves command-exit unmet', () => {
   expect(
     decide({
       floors: [commandExit, artifact],
@@ -362,10 +362,10 @@ test('a passing gate wins over a failed exec recorded as an artifact', () => {
         ...execEvidence({ exitCode: 1 }),
       },
     }).action,
-  ).toBe('allow')
+  ).toBe('refuse')
 })
 
-test('a passing terminal run wins over a failed exec recorded as an artifact', () => {
+test('a failed exec cited with a passing terminal run leaves command-exit unmet', () => {
   expect(
     decide({
       floors: [commandExit, artifact],
@@ -374,7 +374,7 @@ test('a passing terminal run wins over a failed exec recorded as an artifact', (
         ...execEvidence({ exitCode: 1 }),
       },
     }).action,
-  ).toBe('allow')
+  ).toBe('refuse')
 })
 
 test('an incidental failed exec does not prevent deferral of command-exit', () => {
