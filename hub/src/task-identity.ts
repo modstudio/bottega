@@ -5,7 +5,25 @@ import {
 } from '../../shared/task-missing.ts'
 import { db } from './db.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
-import { taskAdoptionCollisionCount } from './task-adoption.ts'
+import {
+  persistTaskAdoptionsOn,
+  taskAdoptionCollisionCount,
+  taskAdoptionCollisionOn,
+} from './task-adoption.ts'
+
+export function trackerTaskAdoptionCollisionOn(
+  conn: Database,
+  input: { project: string; key: string; id: string },
+) {
+  return taskAdoptionCollisionOn(conn, { table: 'task', ...input })
+}
+
+export function persistTrackerTaskAdoptionOn(
+  conn: Database,
+  input: { project: string; key: string; id: string },
+) {
+  return persistTaskAdoptionsOn(conn, [{ table: 'task', ...input }])
+}
 
 export type TaskScope = { project?: string; recordId?: string }
 

@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../../shared/hosted-hub-tables.ts'
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
+import { newRecordId } from '../../../shared/record/schema.ts'
 import type { ToolCaller } from '../../../shared/tracker-list-scope.ts'
 import {
   type AssigneeRef,
@@ -18,7 +19,11 @@ import { projectRecordIdFor } from '../project-record-id.ts'
 import { projects } from '../projects.ts'
 import { reconcileParentRecordId, resolveParentRecordId } from '../task-cache.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
-import { claimTaskIdentity } from '../task-identity.ts'
+import {
+  claimTaskIdentity,
+  persistTrackerTaskAdoptionOn,
+  trackerTaskAdoptionCollisionOn,
+} from '../task-identity.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
   type HostedTaskWriteOptions,
@@ -262,15 +267,8 @@ export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): vo
   if (plan.stored?.source === 'local') return
   const row = plan.row
   if (plan.stored && plan.stored.record_id !== row.record_id) {
-    const holder = conn
-      .query<{ project: string; key: string }, [string]>(
-        'SELECT project,key FROM task WHERE record_id=?',
-      )
-      .get(row.record_id)
-    if (holder && (holder.project !== row.project || holder.key !== row.key)) return
-    conn
-      .query('UPDATE task SET record_id=? WHERE project=? AND key=?')
-      .run(row.record_id, row.project, row.key)
+    const adoption = { project: row.project, key: row.key, id: row.record_id }
+    if (persistTrackerTaskAdoptionOn(conn, adoption) > 0) return
   }
   conn
     .query(
@@ -828,14 +826,11 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
         for (const plan of plans) applyTrackerPlanOn(conn, plan)
       }),
     adoptionCollision: (plan: TrackerTaskRowPlan, id: string) => {
-      const holder = db()
-        .query<{ project: string; key: string }, [string]>(
-          'SELECT project,key FROM task WHERE record_id=?',
-        )
-        .get(id)
-      return holder && (holder.project !== plan.row.project || holder.key !== plan.row.key)
-        ? holder
-        : null
+      return trackerTaskAdoptionCollisionOn(db(), {
+        project: plan.row.project,
+        key: plan.row.key,
+        id,
+      })
     },
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
