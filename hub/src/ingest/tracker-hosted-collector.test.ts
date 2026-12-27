@@ -820,7 +820,7 @@ test('an adopted task outcome rebinds the plan before returning it', async () =>
     agent: null,
     run_id: null,
     project_name: plan.row.project,
-    project_record_id: plan.row.project_record_id,
+    project_record_id: plan.row.project_record_id ?? null,
   }
   const adoptedId = '01990000-0000-7000-8000-000000002593'
   const record: FakeRecord = {
