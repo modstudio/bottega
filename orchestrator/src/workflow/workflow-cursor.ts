@@ -38,7 +38,11 @@ import {
   refuseLocalComposeBranch,
 } from './workflow-cursor-compose.ts'
 import { cursorName } from './workflow-cursor-format.ts'
-import { abandonWorkflowCursor, closeOpenWorkflowQuestion } from './workflow-cursor-mutation.ts'
+import {
+  abandonWorkflowCursor,
+  closeOpenWorkflowQuestion,
+  releaseClosedCursor,
+} from './workflow-cursor-mutation.ts'
 import {
   refuseMissingAbandonReason,
   refuseMissingCloseNote,
@@ -88,7 +92,6 @@ import {
   followAdvanceClaimWithWarning,
   followTaskCursorClaim,
   type TaskCursorClaimPorts,
-  taskClaimReleaseWarning,
 } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
 import {
@@ -591,18 +594,7 @@ export async function writeFinishingWorkflowAdvance(input: {
     payload,
     hosted,
   })
-  try {
-    await followTaskCursorClaim({
-      project: row.project,
-      taskKey: row.workflow_key || null,
-      session: input.callerSession,
-      verb: 'finish',
-      database,
-    })
-    return null
-  } catch (error) {
-    return row.workflow_key ? taskClaimReleaseWarning(row.project, row.workflow_key, error) : null
-  }
+  return releaseClosedCursor(row, input.callerSession, 'finish', database)
 }
 
 async function selectClosingTaskFlow(

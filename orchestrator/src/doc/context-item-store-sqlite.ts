@@ -166,11 +166,12 @@ export function removeLocalContextItem(
 export function removeLocalContextHolder(
   holder: string,
   keeps: (item: StoredContextItem) => boolean,
+  database: Database = db(),
 ): number {
   return writeTransaction(() => {
-    const removable = listLocalContextItems(holder).filter((item) => !keeps(item))
+    const removable = listLocalContextItems(holder, database).filter((item) => !keeps(item))
     for (const item of removable)
-      db().query('DELETE FROM context_item WHERE record_id=?').run(item.recordId)
+      database.query('DELETE FROM context_item WHERE record_id=?').run(item.recordId)
     return removable.length
-  })
+  }, database)
 }

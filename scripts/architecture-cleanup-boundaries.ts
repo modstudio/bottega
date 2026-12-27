@@ -297,6 +297,7 @@ export const cleanupBoundarySpecs = [
     allowed: [
       'bun:sqlite',
       '../../../shared/brand.ts',
+      '../../../shared/override-vocabulary.ts',
       '../doc/context-service.ts',
       './session-close-out-decision.ts',
       './session-close-out-report.ts',
@@ -791,6 +792,10 @@ export const cleanupBoundarySpecs = [
     file: 'orchestrator/src/cleanup/cleanup-sweep-context.ts',
     allowed: [
       'bun:sqlite',
+      '../../../shared/brand.ts',
+      '../../../shared/context-item-vocabulary.ts',
+      '../record/record-task-flow-contract.ts',
+      '../workflow/task-flow-store.ts',
       '../database/db.ts',
       '../doc/context-item-store.ts',
       '../doc/context-service.ts',

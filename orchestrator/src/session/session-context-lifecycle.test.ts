@@ -3,9 +3,9 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { encodeContextItem } from '../../test/fixtures/context-item.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
 import { db } from '../database/db.ts'
-import { sessionContextItems } from '../doc/context-service.ts'
+import { dropContextItemsForSessionBrief, sessionContextItems } from '../doc/context-service.ts'
 import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from '../doc/context-write-adapter.ts'
-import { closeOutSessionContext } from './session-context-lifecycle.ts'
+import { closeOutSessionContext, consumeSessionContext } from './session-context-lifecycle.ts'
 
 const globals = globalThis as typeof globalThis & {
   [CONTEXT_FACTS_PORTS_KEY]?: ContextFactsPorts
@@ -92,7 +92,7 @@ test('a ruling item produces only its exact refusal process line', async () => {
       item: `context session:${session}/ruling (ruling)`,
       reason: 'session close-out refused because ruling must move to a task or epic',
       evidence: 'Keep the refusal distinct.',
-      remedy: `${PLATFORM_SLUG} agent context set --task <KEY> --kind ruling --id ruling --source "q6600" "Keep the refusal distinct." && ${PLATFORM_SLUG} agent context drop --session ${session} --id ruling`,
+      remedy: `${PLATFORM_SLUG} agent context set --task <KEY> --kind ruling --id ruling --source "q6600" "Keep the refusal distinct." && ${PLATFORM_SLUG} --override context.ruling-drop --reason "moved to <KEY>" agent context drop --session ${session} --id ruling`,
     },
   ])
 })
@@ -124,4 +124,30 @@ test('reports the exact ordinary item inserted after the drop loop', async () =>
       remedy: `${PLATFORM_SLUG} agent context show --session ${session}`,
     },
   ])
+})
+
+test('resume consume keeps a session ruling and prints how to move it', async () => {
+  const session = 'ruling-context-resume-consume'
+  await addSessionItem(session, 'ruling', 'q9', 'Keep this ruling.')
+
+  const { lines } = await consumeSessionContext({ session, reason: 'consumed', database: db() })
+
+  expect(lines.at(-1)).toContain(`kept context session:${session}/ruling (ruling)`)
+  expect(lines.at(-1)).toContain('agent context set --task <KEY> --kind ruling')
+  expect(lines.at(-1)).not.toContain('context drop')
+  expect(await sessionContextItems(session, db())).toHaveLength(1)
+})
+
+test('the session brief drop keeps a ruling', async () => {
+  const session = 'ruling-context-brief-drop'
+  await addSessionItem(session, 'ruling', 'q9', 'Keep this ruling.')
+  const [item] = await sessionContextItems(session, db())
+
+  expect(
+    await dropContextItemsForSessionBrief({
+      session,
+      items: [{ holder: item!.holder, id: item!.id, revision: item!.revision }],
+    }),
+  ).toEqual([{ holder: item!.holder, id: 'ruling', outcome: 'kept' }])
+  expect(await sessionContextItems(session, db())).toHaveLength(1)
 })

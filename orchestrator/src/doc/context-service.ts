@@ -5,11 +5,14 @@ import {
   type ContextHolderKind,
   type ContextItemKind,
   splitContextHolder,
-  survivesTaskClear,
+  survivesBulkRemoval,
 } from '../../../shared/context-item-vocabulary.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { withholdSecretShapedDetail } from '../../../shared/secret-shaped.ts'
 import { db, sessionId, writableDb } from '../database/db.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { openKeylessCursorsForSession } from '../workflow/workflow-cursor-list.ts'
 import type { HubTaskReference } from '../workflow/workflow-task-reference.ts'
@@ -225,25 +228,52 @@ export async function clearTaskHolderForLifecycle(input: {
   dryRun: boolean
 }) {
   assertWorkerDocStoreWriteAllowed('clearTaskHolderForLifecycle')
-  const holder = taskContextHolder(input.holderId)
-  const items = (
-    await listContextItems({
-      holder,
-      owner: { kind: 'task', projectName: input.project },
-    })
-  ).filter((item) => !survivesTaskClear(item))
+  return removeHolderItemsExceptRulings({
+    holder: taskContextHolder(input.holderId),
+    listOwner: { kind: 'task', projectName: input.project },
+    writeOwner: contextTaskOwner({ project: input.project }),
+    dryRun: input.dryRun,
+  })
+}
+
+/** Removes a finished or abandoned cursor's items except its rulings. */
+export async function removeCursorContextForLifecycle(input: {
+  cursorRecordId: string
+  project: string
+  dryRun: boolean
+  database?: Database
+}) {
+  assertWorkerDocStoreWriteAllowed('removeCursorContextForLifecycle')
+  const owner = { kind: 'project' as const, name: input.project }
+  return removeHolderItemsExceptRulings({
+    holder: cursorContextHolder(input.cursorRecordId),
+    listOwner: owner,
+    writeOwner: owner,
+    dryRun: input.dryRun,
+    database: input.database,
+  })
+}
+
+async function removeHolderItemsExceptRulings(input: {
+  holder: string
+  listOwner: NonNullable<Parameters<typeof hostedContextItemClient>[1]>
+  writeOwner: Parameters<typeof hostedContextItemClient>[1]
+  dryRun: boolean
+  database?: Database
+}) {
+  const { holder, database = db() } = input
+  const items = (await listContextItems({ holder, owner: input.listOwner }, database)).filter(
+    (item) => !survivesBulkRemoval(item),
+  )
   if (input.dryRun) return { holder, removed: items.length, alreadyAbsent: 0 }
   writableDb()
   const result = await applyRecordWriteAuthority({
     local: () => ({
-      removed: removeLocalContextHolder(holder, survivesTaskClear),
+      removed: removeLocalContextHolder(holder, survivesBulkRemoval, database),
       alreadyAbsent: 0,
     }),
     hosted: async () => {
-      const client = await hostedContextItemClient(
-        holder,
-        contextTaskOwner({ project: input.project }),
-      )
+      const client = await hostedContextItemClient(holder, input.writeOwner)
       let removed = 0
       let alreadyAbsent = 0
       for (const item of items) {
@@ -392,6 +422,7 @@ async function dropSessionContextItemForLifecycle(input: {
     : undefined
   const item = await getContextItem(holder, input.id, db(), listedIn)
   if (!item) return { holder, id: input.id, outcome: 'already-absent' as const }
+  if (survivesBulkRemoval(item)) return { holder, id: input.id, outcome: 'kept' as const }
   const result = await applyRecordWriteAuthority({
     local: () =>
       removeLocalContextItem(holder, input.id, input.localExpectedRevision)
@@ -419,7 +450,11 @@ export async function dropContextItemsForSessionBrief(input: {
   session: string
   items: Array<{ holder: string; id: string; revision: string }>
 }) {
-  const results: Array<{ holder: string; id: string; outcome: 'dropped' | 'already-absent' }> = []
+  const results: Array<{
+    holder: string
+    id: string
+    outcome: 'dropped' | 'already-absent' | 'kept'
+  }> = []
   for (const item of input.items) {
     const address = splitContextHolder(item.holder)
     const ownership = holderOwnershipRefusal(
@@ -443,7 +478,7 @@ export async function dropContextItemsForSessionBrief(input: {
   return results
 }
 
-type SessionContextDropOutcome = 'dropped' | 'already-absent' | 'would-drop' | 'failed'
+type SessionContextDropOutcome = 'dropped' | 'already-absent' | 'would-drop' | 'kept' | 'failed'
 
 export type SessionContextDropResult = {
   item: Awaited<ReturnType<typeof sessionContextItems>>[number]
@@ -460,6 +495,10 @@ export async function dropSessionContextItemsForLifecycle(input: {
 }): Promise<SessionContextDropResult[]> {
   const results: SessionContextDropResult[] = []
   for (const item of input.items) {
+    if (survivesBulkRemoval(item)) {
+      results.push({ item, outcome: 'kept', error: null })
+      continue
+    }
     if (item.revision === null) {
       results.push({
         item,
@@ -608,6 +647,8 @@ export async function dropContextItem(
       alreadyAbsent: true,
     }
   await assertContextDropAllowed({ item })
+  const ruling = survivesBulkRemoval(item)
+  if (ruling) assertRulingDeletionPassed(holder, input.id)
   const result = await applyRecordWriteAuthority({
     local: () => ({
       removed: removeLocalContextItem(holder, input.id, input.expectedRevision),
@@ -624,5 +665,26 @@ export async function dropContextItem(
       }
     },
   })
-  return { holder, task: task?.key ?? null, id: input.id, ...result }
+  return {
+    holder,
+    task: task?.key ?? null,
+    id: input.id,
+    ...result,
+    ...(ruling && result.removed ? { body: item.body } : {}),
+  }
+}
+
+/** A ruling deletion needs a reason, which the override record keeps. */
+function assertRulingDeletionPassed(holder: string, id: string): void {
+  const subject = { kind: 'context-item', id: `${holder}/${id}` }
+  if (passRefusal('context.ruling-drop', subject)) return
+  throw new ContextWriteRefusalError(
+    renderRefusal(
+      refusal(
+        'context.ruling-drop',
+        `refusing to delete ruling ${subject.id}: a ruling is deleted only with a recorded reason`,
+        overrideRemedy('context.ruling-drop', subject),
+      ),
+    ),
+  )
 }

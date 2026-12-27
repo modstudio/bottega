@@ -132,7 +132,7 @@ remove every context item except rulings from one task holder
 
 **Synopsis:** `bottega agent context drop [--task <key>] [--session <id>] [--cursor <record-id>] --id <id> [--expected-revision <revision>]`
 
-remove one context item
+remove one context item; a ruling needs an override of context.ruling-drop
 
 ### Options
 

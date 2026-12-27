@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { dropSessionContextItemsForLifecycle, sessionContextItems } from '../doc/context-service.ts'
 import { classifySessionContextItem } from './session-close-out-decision.ts'
 import type { SessionErrorLine, SessionProcessLine } from './session-close-out-report.ts'
@@ -15,6 +16,25 @@ export type SessionContextLifecycleReport = {
   errors: SessionErrorLine[]
 }
 
+/** Copies a session's ruling to a task; any session may run it. */
+function copyRulingCommand(item: Awaited<ReturnType<typeof sessionContextItems>>[number]): string {
+  return `${PLATFORM_SLUG} agent context set --task <KEY> --kind ${item.kind} --id ${item.id} --source ${JSON.stringify(item.source)} ${JSON.stringify(item.body)}`
+}
+
+/** The owning session's commands: copy the ruling to a task, then delete the session copy. */
+function moveRulingRemedy(
+  session: string,
+  item: Awaited<ReturnType<typeof sessionContextItems>>[number],
+): string {
+  const drop = renderOverrideEntry({
+    bin: PLATFORM_SLUG,
+    code: 'context.ruling-drop',
+    reason: '"moved to <KEY>"',
+    followedBy: `agent context drop --session ${session} --id ${item.id}`,
+  })
+  return `${copyRulingCommand(item)} && ${drop}`
+}
+
 function refusedContextProcess(
   session: string,
   item: Awaited<ReturnType<typeof sessionContextItems>>[number],
@@ -24,7 +44,7 @@ function refusedContextProcess(
     item: `context ${item.holder}/${item.id} (${item.kind})`,
     reason: `${dryRun ? 'would refuse close-out because' : 'session close-out refused because'} ${item.kind} must move to a task or epic`,
     evidence: item.body.split(/\r?\n/, 1)[0] ?? '',
-    remedy: `${PLATFORM_SLUG} agent context set --task <KEY> --kind ${item.kind} --id ${item.id} --source ${JSON.stringify(item.source)} ${JSON.stringify(item.body)} && ${PLATFORM_SLUG} agent context drop --session ${session} --id ${item.id}`,
+    remedy: moveRulingRemedy(session, item),
   }
 }
 
@@ -120,6 +140,10 @@ export async function consumeSessionContext(input: {
   })) {
     if (drop.outcome === 'dropped')
       lines.push(`dropped context ${drop.item.holder}/${drop.item.id} (${drop.item.kind})`)
+    else if (drop.outcome === 'kept')
+      lines.push(
+        `kept context ${drop.item.holder}/${drop.item.id} (${drop.item.kind}); copy it to a task with: ${copyRulingCommand(drop.item)}`,
+      )
     else if (drop.outcome === 'already-absent')
       lines.push(`context already absent ${drop.item.holder}/${drop.item.id} (${drop.item.kind})`)
     else if (drop.outcome === 'failed' && drop.error)

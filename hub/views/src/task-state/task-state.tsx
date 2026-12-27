@@ -1,7 +1,7 @@
 import { relativeTime } from '@bottega/hub-util/format'
 import {
   type ContextItemKind,
-  survivesTaskClear,
+  survivesBulkRemoval,
 } from '../../../../shared/context-item-vocabulary.ts'
 import { Markdown } from '../markdown/markdown.tsx'
 import { taskStateStyles } from './task-state.styles.ts'
@@ -39,8 +39,8 @@ function Items({ items }: { items: readonly TaskStateItem[] }) {
 /** The sections the items fill, for the page's contents list. */
 export function taskStateSections(items: readonly TaskStateItem[]) {
   return [
-    ...(items.some(survivesTaskClear) ? [{ id: 'task-decisions', label: 'Decisions' }] : []),
-    ...(items.some((item) => !survivesTaskClear(item))
+    ...(items.some(survivesBulkRemoval) ? [{ id: 'task-decisions', label: 'Decisions' }] : []),
+    ...(items.some((item) => !survivesBulkRemoval(item))
       ? [{ id: 'task-working-state', label: 'Working state' }]
       : []),
   ]
@@ -56,8 +56,8 @@ export function TaskState({
   failed?: boolean
 }) {
   const newest = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  const decisions = newest.filter(survivesTaskClear)
-  const working = newest.filter((item) => !survivesTaskClear(item))
+  const decisions = newest.filter(survivesBulkRemoval)
+  const working = newest.filter((item) => !survivesBulkRemoval(item))
   if (failed && !items.length)
     return (
       <p className={taskStateStyles().failed()}>

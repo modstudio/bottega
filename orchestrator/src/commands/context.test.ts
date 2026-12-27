@@ -163,3 +163,59 @@ test('agent context set and drop expose cursor holders', async () => {
     else process.env.CLAUDE_CODE_SESSION_ID = previous
   }
 })
+
+test('a manual ruling drop refuses without the override and records it with one', async () => {
+  const errors: string[] = []
+  const logged: string[] = []
+  const error = spyOn(console, 'error').mockImplementation((value) => errors.push(String(value)))
+  const out = spyOn(process.stdout, 'write').mockImplementation(((
+    value: unknown,
+    ...rest: unknown[]
+  ) => {
+    logged.push(String(value))
+    const done = rest.find((argument) => typeof argument === 'function') as (() => void) | undefined
+    done?.()
+    return true
+  }) as typeof process.stdout.write)
+  const session = newRecordId()
+  const previous = process.env.CLAUDE_CODE_SESSION_ID
+  process.env.CLAUDE_CODE_SESSION_ID = session
+  const subject = `session:${session}/kept-ruling`
+  const drop = ['context', 'drop', '--session', session, '--id', 'kept-ruling']
+  try {
+    expect(
+      await run([
+        'context',
+        'set',
+        '--session',
+        session,
+        '--kind',
+        'ruling',
+        '--source',
+        'q1',
+        '--id',
+        'kept-ruling',
+        'Keep the ruling.',
+      ]),
+    ).toBe(0)
+
+    expect(await run(drop)).toBe(1)
+    expect(errors.at(-1)).toContain('context.ruling-drop')
+    expect(errors.at(-1)).toContain(subject)
+    expect(await getContextItem(`session:${session}`, 'kept-ruling')).not.toBeNull()
+
+    expect(await run(['--override', 'context.ruling-drop', '--reason', 'it moved', ...drop])).toBe(
+      0,
+    )
+    expect(logged.at(-1)).toContain('Keep the ruling.')
+    expect(await getContextItem(`session:${session}`, 'kept-ruling')).toBeNull()
+    expect(
+      db().query('SELECT code,reason FROM refusal_override WHERE subject_id=?').all(subject),
+    ).toEqual([{ code: 'context.ruling-drop', reason: 'it moved' }])
+  } finally {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = previous
+    error.mockRestore()
+    out.mockRestore()
+  }
+})

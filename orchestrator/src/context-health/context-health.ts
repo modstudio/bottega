@@ -1,7 +1,12 @@
 // concern: context-health
 /** Pure policy for judging stored architect context from already gathered facts. */
+
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type ContextItemKind, survivesTaskClear } from '../../../shared/context-item-vocabulary.ts'
+import {
+  type ContextItemKind,
+  survivesBulkRemoval,
+} from '../../../shared/context-item-vocabulary.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { isFinishedTaskStatus } from '../../../shared/tracker-status-category.ts'
 import { contextCursorWarning } from '../doc/context-cursor-warning-decision.ts'
 import { CONTEXT_ITEM_MAX_CHARS } from '../doc/doc-context-write.ts'
@@ -119,7 +124,14 @@ function remedy(item: ContextHealthItem): string {
     return `context item ${item.id} is held by task holder ${item.holderId} whose task no longer resolves; no verb clears it yet (note 01a1f05d)`
   const holderFlag = item.holderKind === 'session' ? '--session' : '--cursor'
   const selector = `${holderFlag} ${item.holderId}`
-  return `${PLATFORM_SLUG} agent context drop ${selector} --id ${item.id}`
+  const drop = `agent context drop ${selector} --id ${item.id}`
+  if (!survivesBulkRemoval(item)) return `${PLATFORM_SLUG} ${drop}`
+  return renderOverrideEntry({
+    bin: PLATFORM_SLUG,
+    code: 'context.ruling-drop',
+    reason: '"<why>"',
+    followedBy: drop,
+  })
 }
 
 function finding(item: ContextHealthItem, now: number): ContextHealthFinding {
@@ -178,7 +190,9 @@ function compactionBriefs(briefs: ContextHealthFacts['briefs']) {
 
 /** A ruling outlives its task by design, so on a finished one it is neither residue nor unreached. */
 function withoutKeptRulings(items: ContextHealthItem[]): ContextHealthItem[] {
-  return items.filter((item) => !(survivesTaskClear(item) && isFinishedTaskStatus(item.taskStatus)))
+  return items.filter(
+    (item) => !(survivesBulkRemoval(item) && isFinishedTaskStatus(item.taskStatus)),
+  )
 }
 
 function doneResidue(items: ContextHealthItem[]): ContextHealthItem[] {

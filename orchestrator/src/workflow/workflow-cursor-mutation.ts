@@ -1,7 +1,9 @@
 // concern: workflow-cursor-mutation
 /** Persists terminal cursor mutations and their task-flow projection. */
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nowIso, sessionId, writeTransaction } from '../database/db.ts'
+import { removeCursorContextForLifecycle } from '../doc/context-service.ts'
 import { waitingQuestions } from '../question-store/question-store-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
@@ -116,20 +118,51 @@ export async function abandonWorkflowCursor(
         .join('\n'),
     }
   }, d)
+  const warnings = await releaseClosedCursor(row, context.session, 'abandon', d)
+  return [result.text, warnings].filter(Boolean).join('\n')
+}
+
+/** Removes a closed cursor's temporary context; a failure warns and leaves the close standing. */
+async function releaseCursorContext(
+  row: { record_id: string; project: string },
+  database: Database,
+): Promise<string | null> {
+  try {
+    await removeCursorContextForLifecycle({
+      cursorRecordId: row.record_id,
+      project: row.project,
+      dryRun: false,
+      database,
+    })
+    return null
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return `warning: temporary context on cursor:${row.record_id} was not removed: ${detail}; ${PLATFORM_SLUG} machine sweep removes it`
+  }
+}
+
+/** Releases what a closed cursor held: its temporary context and its task claim. */
+export async function releaseClosedCursor(
+  row: SelectableCursorRow,
+  callerSession: string | null | undefined,
+  verb: 'finish' | 'abandon',
+  database: Database,
+): Promise<string | null> {
+  const contextWarning = await releaseCursorContext(row, database)
+  let claimWarning: string | null = null
   try {
     await followTaskCursorClaim({
       project: row.project,
       taskKey: row.workflow_key || null,
-      session: context.session,
-      verb: 'abandon',
-      database: d,
+      session: callerSession,
+      verb,
+      database,
     })
-    return result.text
   } catch (error) {
-    return row.workflow_key
-      ? `${result.text}\n${taskClaimReleaseWarning(row.project, row.workflow_key, error)}`
-      : result.text
+    if (row.workflow_key)
+      claimWarning = taskClaimReleaseWarning(row.project, row.workflow_key, error)
   }
+  return [contextWarning, claimWarning].filter(Boolean).join('\n') || null
 }
 
 /** Undo a newly inserted task cursor when its follow-on claim cannot be taken. */

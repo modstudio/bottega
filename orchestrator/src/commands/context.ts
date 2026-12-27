@@ -154,7 +154,8 @@ export function register(program: Command): void {
         '  workflow rule, question answer               write ruling or position\n' +
         '  task done or dropped                        clears the task holder at once\n' +
         '  machine sweep                               clears finished tasks closed another way\n' +
-        'A clear keeps rulings; context drop deletes one ruling by id.\n\n' +
+        'A clear and every automatic cleanup keep rulings; context drop deletes one ruling by id,\n' +
+        'and only under a recorded override of context.ruling-drop with a reason.\n\n' +
         'Place each item once on the narrowest holder it binds in full: task for task-only points, epic for points binding every child, and session only when no single task or epic owns it.\n',
     )
     .option('--cwd <path>', 'resolve context for this checkout path')
@@ -215,7 +216,11 @@ export function register(program: Command): void {
       log(JSON.stringify(result))
       if (result.warning) console.error(result.warning)
     })
-  holderOptions(context.command('drop').description('remove one context item'))
+  holderOptions(
+    context
+      .command('drop')
+      .description('remove one context item; a ruling needs an override of context.ruling-drop'),
+  )
     .requiredOption('--id <id>', 'stable item id')
     .option('--expected-revision <revision>', 'compare-and-set revision')
     .action(async (options) => {

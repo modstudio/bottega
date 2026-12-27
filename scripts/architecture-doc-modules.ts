@@ -163,6 +163,9 @@ export const docModules: DocModule[] = [
     './doc-subjects.ts',
   ]),
   module('orchestrator/src/doc/context-service.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-override/refusal-override-pass.ts',
+    '../refusal-override/refusal-override-policy.ts',
     'bun:sqlite',
     '../../../shared/context-item-vocabulary.ts',
     '../../../shared/secret-shaped.ts',
