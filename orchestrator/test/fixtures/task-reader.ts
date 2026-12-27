@@ -2,7 +2,26 @@ import {
   installTaskReader,
   type TaskLookupRow,
   type TaskReadPort,
+  type TaskReadRow,
 } from '../../src/workflow/task-read-port.ts'
+
+/** Install one point-readable task for a test and return a restoration closure. */
+export function installTaskShow(row: TaskReadRow): () => void {
+  const previous = installTaskReader({
+    list: async () => [],
+    listLocal: async () => [],
+    lookup: async () => [],
+    duplicates: async () => [],
+    show: async () => ({ task: row }),
+    documents: async () => [],
+    document: async () => {
+      throw new Error('task-show fixture does not read task documents')
+    },
+  })
+  return () => {
+    installTaskReader(previous)
+  }
+}
 
 /** Install list-only task reads for a test and return a restoration closure. */
 export function installTaskListReaders(

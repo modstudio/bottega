@@ -14,11 +14,11 @@ import {
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { installTaskShow } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import type { LifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { executeForcedReclaim } from '../lifecycle/reconciler-adapter.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { installTaskReader } from '../workflow/task-read-port.ts'
 import {
   archiveBranchDisposal,
   type BranchDisposalDependencies,
@@ -88,32 +88,19 @@ function hostedBranchClient(input: {
 }
 
 function installDoneTask(project: string): () => void {
-  const previous = installTaskReader({
-    list: async () => [],
-    listLocal: async () => [],
-    lookup: async () => [],
-    duplicates: async () => [],
-    show: async (key) => ({
-      task: {
-        key,
-        record_id: crypto.randomUUID(),
-        project,
-        title: null,
-        parent_key: null,
-        source: 'fixture',
-        status: 'Done',
-        status_category: 'done',
-        last_seen: '2026-12-27T00:00:00.000Z',
-        body: null,
-        opened_at: null,
-      },
-    }),
-    documents: async () => [],
-    document: async () => {
-      throw new Error('unused')
-    },
+  return installTaskShow({
+    key: 'DEV-3027',
+    record_id: crypto.randomUUID(),
+    project,
+    title: null,
+    parent_key: null,
+    source: 'fixture',
+    status: 'Done',
+    status_category: 'done',
+    last_seen: '2026-12-27T00:00:00.000Z',
+    body: null,
+    opened_at: null,
   })
-  return () => installTaskReader(previous)
 }
 
 async function withHostedBranch(

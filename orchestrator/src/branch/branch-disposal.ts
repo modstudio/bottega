@@ -282,6 +282,12 @@ function hasLiveBranchOwner(projectRecordId: string, branch: string): boolean {
   )
 }
 
+function missingBranchReportRow(project: string, branch: string): never {
+  throw new Error(
+    `branch report has no row for ${branch}; inspect with ${PLATFORM_SLUG} tree branch --project ${project} --all-local`,
+  )
+}
+
 async function planBranchDisposal(
   input: {
     target: string
@@ -309,7 +315,8 @@ async function planBranchDisposal(
   if (ref.outcome === 'absent') throw new Error(`branch ${branch} has no ref; nothing to dispose`)
   const observedTaskKey = taskKeyToken(branch, project.settings.keyPrefixes ?? [])
   const taskStatus = await observeTaskStatus(observedTaskKey, projectName)
-  const projectReport = branchesReport({ project: projectName, branch, allLocal: true }).projects[0]!
+  const projectReport = branchesReport({ project: projectName, branch, allLocal: true })
+    .projects[0]!
   if (projectReport.error) throw new Error(projectReport.error)
   const keyGroup = projectReport.keys.find((group) =>
     group.branches.some((row) => row.branch === branch),
@@ -319,10 +326,7 @@ async function planBranchDisposal(
   const otherRow = projectReport.other?.find((candidate) => candidate.branch === branch)
   const row: { tip: string; commitsNotOnTrunk: number; checkedOut: boolean } | undefined =
     runRow ?? otherRow
-  if (!row)
-    throw new Error(
-      `branch report has no row for ${branch}; inspect with ${PLATFORM_SLUG} tree branch --project ${projectName} --all-local`,
-    )
+  if (!row) missingBranchReportRow(projectName, branch)
   let hostedMinted = false
   if (!runRow && observedTaskKey)
     hostedMinted = await hostedBranchMinted(

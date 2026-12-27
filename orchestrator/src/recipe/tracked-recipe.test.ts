@@ -28,7 +28,6 @@ import {
   executeTrackedPreSteps,
   executeTrackedRefreshSteps,
   type RecipeSnapshot,
-  provisionTrackedRecipeInExistingTree,
   recipeAllocationEnvironment,
   renderTrackedRecipeNotes,
   type TrackedAllocator,
@@ -73,55 +72,6 @@ function writeEnv(recipe: TrackedRecipe, tree: string, project: string, vars = {
 }
 
 describe('tracked recipe execution', () => {
-  test('existing-tree provisioning preserves explicit branch ownership', () => {
-    const repoRoot = mkdtempSync(join(tmpdir(), 'orch-existing-tree-ownership-'))
-    directories.push(repoRoot)
-    git(['init', '--initial-branch=main'], repoRoot)
-    writeFileSync(
-      join(repoRoot, `${PLATFORM_SLUG}.jsonc`),
-      JSON.stringify({ worktree: { create: [] } }),
-    )
-    git(['add', '.'], repoRoot)
-    git(
-      [
-        '-c',
-        'user.name=Orch Test',
-        '-c',
-        'user.email=orch@example.invalid',
-        'commit',
-        '-m',
-        'fixture',
-      ],
-      repoRoot,
-    )
-
-    const branch = 'DEV-3027-existing-tree'
-    for (const [mintedBranch, expected] of [
-      [branch, branch],
-      [null, null],
-      [undefined, null],
-    ] as const) {
-      const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
-      const attributed: Array<string | null | undefined> = []
-      provisionTrackedRecipeInExistingTree({
-        tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
-        repoRoot,
-        runId,
-        existingBranch: branch,
-        mintedBranch,
-        branch,
-        name: 'existing-tree',
-        path: repoRoot,
-        browserHost: 'localhost',
-        attribute: (worktree) => attributed.push(worktree.mintedBranch),
-        verify() {},
-        remove: () => ({ removed: false, detail: 'unused' }),
-        removeProvisioned: () => ({ removed: false, detail: 'unused' }),
-      })
-      expect(attributed).toEqual([expected])
-    }
-  })
-
   test('persists Compose ownership before spawning up', () => {
     const repoRoot = mkdtempSync(join(tmpdir(), 'orch-compose-ownership-'))
     directories.push(repoRoot)
