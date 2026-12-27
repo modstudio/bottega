@@ -253,6 +253,23 @@ describe('pull request stage exit port', () => {
     })
   })
 
+  test('a merged pull request at another head leaves the exit unmet', () => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        pullRequests: () => ({
+          pullRequests: [pullRequest('older-head', 'MERGED')],
+          truncated: false,
+        }),
+      }),
+    )
+    expect(result).toEqual({
+      met: false,
+      description: `pull request #42 merged older-head, not the change head ${commit}`,
+      remedy: 'open a pull request for the change head, then retry workflow next',
+    })
+  })
+
   test('a closed pull request leaves the exit unmet with the reopen remedy', () => {
     const result = fact(
       ['ci'],

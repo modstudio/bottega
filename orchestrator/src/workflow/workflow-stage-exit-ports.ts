@@ -292,6 +292,12 @@ export function pullRequestFact(
       'open the pull request, then retry workflow next',
     )
   }
+  if (pullRequest.state === 'MERGED' && pullRequest.headRefOid !== commit) {
+    return unmet(
+      `pull request #${pullRequest.number} merged ${pullRequest.headRefOid}, not the change head ${commit}`,
+      'open a pull request for the change head, then retry workflow next',
+    )
+  }
   if (pullRequest.state === 'MERGED') {
     return met(
       `pull request #${pullRequest.number} is merged at ${commit}; the land stage verifies the landing`,
