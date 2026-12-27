@@ -379,6 +379,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-api-client-response.ts',
     '../record/record-lifecycle.ts',
     '../record/record-task-flow-write-client.ts',
+    './task-flow-store.ts',
     './task-flow-store-types.ts',
     './workflow-cursor-change-arguments.ts',
   ]),

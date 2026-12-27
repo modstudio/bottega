@@ -56,6 +56,7 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { parseWorkflowEvidencePayload, RECORD_EVIDENCE_FLAG } from './workflow-evidence-payload.ts'
 import { workflowExecCheckoutRefusal, workflowExecCommandCwd } from './workflow-exec-checkout.ts'
+import { renewSessionBoundCursorLeases } from './workflow-lease-renewal.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import {
@@ -325,6 +326,13 @@ export async function execCommand(
   const registeredProject = projects().some(
     (project) => cwd === project.path || cwd.startsWith(`${project.path}/`),
   )
+  const execProject = projectAt(cwd)
+  if (execProject)
+    await renewSessionBoundCursorLeases({
+      project: execProject.name,
+      session: cliWorkflowCursorContext().session,
+      database: db(),
+    })
   const result = await recordWorkflowExec(command, {
     cwd,
     registeredProject,
@@ -378,6 +386,13 @@ export async function probeCommand(
     )
   const command = argv.slice(3)
   const cwd = resolve(process.cwd(), options.cwd ?? process.cwd())
+  const probeProject = projectAt(cwd)
+  if (probeProject)
+    await renewSessionBoundCursorLeases({
+      project: probeProject.name,
+      session: cliWorkflowCursorContext().session,
+      database: db(),
+    })
   const result = await recordWorkflowProbe(command, { cwd, runner: options.probeRunner })
   print(
     probePrintRecord(result),

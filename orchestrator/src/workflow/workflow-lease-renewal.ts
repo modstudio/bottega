@@ -14,6 +14,7 @@ import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-client.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 
@@ -66,4 +67,19 @@ export async function renewBoundCursorLease(input: {
       `change ${current.taskKey} lease was lost; run ${PLATFORM_SLUG} change resume ${current.taskKey}`,
     )
   }
+}
+
+/** Renew every change-bound cursor owned by this session in the command's project. */
+export async function renewSessionBoundCursorLeases(input: {
+  project: string
+  session: string | null | undefined
+  database: Database
+}): Promise<void> {
+  if (!input.session) return
+  const rows = await taskFlowReadStore(input.database).listOpenStages({
+    project: input.project,
+    sessionId: input.session,
+  })
+  for (const row of rows)
+    await renewBoundCursorLease({ row, session: input.session, database: input.database })
 }
