@@ -30,9 +30,10 @@ function optionValue(args: readonly string[], index: number, message: string): s
   return value
 }
 
-export function parseLifecycleStageFailureOptions(
-  args: readonly string[],
-): { days: number; project?: string } {
+export function parseLifecycleStageFailureOptions(args: readonly string[]): {
+  days: number
+  project?: string
+} {
   let days = 7
   let project: string | undefined
   for (let index = 0; index < args.length; index += 1) {
@@ -46,14 +47,9 @@ export function parseLifecycleStageFailureOptions(
       )
       index += 1
     } else if (args[index] === '--project') {
-      project = optionValue(
-        args,
-        index,
-        '--project requires a name; pass --project <name>',
-      )
+      project = optionValue(args, index, '--project requires a name; pass --project <name>')
       index += 1
-    }
-    else throw new Error(`unknown argument ${args[index]}`)
+    } else throw new Error(`unknown argument ${args[index]}`)
   }
   if (!Number.isInteger(days) || days < 1 || days > LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS)
     throw new Error(

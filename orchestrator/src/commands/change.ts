@@ -36,6 +36,12 @@ type ChangeListPorts = ChangeShowPorts & {
   registeredProject(name: string): boolean
 }
 
+function emptyChangeListMessage(options: ChangeListOptions, projectName: string): string {
+  if (options.failedAfterLand) return `No change failed after landing for ${projectName}.`
+  if (options.after) return `No more changes are recorded for ${projectName}.`
+  return `No changes are recorded for ${projectName}.`
+}
+
 export async function listChanges(
   options: ChangeListOptions,
   ports: ChangeListPorts,
@@ -74,14 +80,7 @@ export async function listChanges(
     )
     return
   }
-  if (rows.length === 0)
-    ports.present(
-      options.failedAfterLand
-        ? `No change failed after landing for ${projectName}.`
-        : options.after
-          ? `No more changes are recorded for ${projectName}.`
-          : `No changes are recorded for ${projectName}.`,
-    )
+  if (rows.length === 0) ports.present(emptyChangeListMessage(options, projectName))
   for (const row of rows) {
     const failed = row.failedForwardStages
       .map(
