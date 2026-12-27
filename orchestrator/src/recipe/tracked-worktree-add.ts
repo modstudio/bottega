@@ -11,6 +11,13 @@ export type TrackedWorktreeAddInput = {
   lockReason?: string
 }
 
+/** Map a loaded tracked recipe to the options shared by every worktree-add path. */
+export function trackedWorktreeAddOptions(recipe: { relativePaths?: boolean }): {
+  relativePaths: boolean
+} {
+  return { relativePaths: recipe.relativePaths === true }
+}
+
 /** Build the one git worktree-add shape used by every tracked creation form. */
 export function buildTrackedWorktreeAddArgv(input: TrackedWorktreeAddInput): string[] {
   // branch-ref-guard: assertBranchRefMayBeCreated

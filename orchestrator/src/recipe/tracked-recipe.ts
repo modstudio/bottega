@@ -72,6 +72,7 @@ import type {
 import {
   buildTrackedWorktreeAddArgv,
   type TrackedWorktreeAddInput,
+  trackedWorktreeAddOptions,
 } from './tracked-worktree-add.ts'
 
 export type { TrackedAllocator } from './tracked-recipe-allocation.ts'
@@ -807,7 +808,7 @@ export function createTrackedRecipe(
         base,
         detached: Boolean(input.detached),
         existingBranch: Boolean(input.existingBranch),
-        relativePaths: prepared.recipe.relativePaths,
+        ...trackedWorktreeAddOptions(prepared.recipe),
       }),
       input.repoRoot,
     )

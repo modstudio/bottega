@@ -45,6 +45,7 @@ export function addChangeWorktreeUnlocked(input: {
   identity: ChangeTreeIdentity
   base: string
   existingBranch: boolean
+  relativePaths?: boolean
 }): Worktree {
   mkdirSync(dirname(input.identity.path), { recursive: true })
   if (!input.existingBranch) assertBranchRefMayBeCreated(input.repoRoot, input.identity.branch)
@@ -55,6 +56,7 @@ export function addChangeWorktreeUnlocked(input: {
       base: input.base,
       detached: false,
       existingBranch: input.existingBranch,
+      relativePaths: input.relativePaths,
       lockReason: input.identity.lockReason,
     }),
     input.repoRoot,
