@@ -1,4 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { addAgent, refreshAgents } from '../agent/agent-registry.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
@@ -16,7 +18,15 @@ import {
   selectBeforeDetach,
   taskBranchLandingBypassWarning,
   transportSelection,
+  unknownLifecycleChangeRefusal,
 } from './dispatch-cli-service.ts'
+
+test('unknown lifecycle change refusal is cleared by task change inspection', () => {
+  const change = newRecordId()
+  expect(unknownLifecycleChangeRefusal(change)).toBe(
+    `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
+  )
+})
 
 test('task branch gate refuses an architect tree, attaches a worker tree, and creates with no tree', async () => {
   const before = db().query('SELECT COUNT(*) count FROM run').get() as { count: number }

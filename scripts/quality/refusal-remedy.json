@@ -150,6 +150,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/dispatch/dispatch-cli-service.ts#unknownLifecycleChangeRefusal": {
+      "test": "orchestrator/src/dispatch/dispatch-cli-service.test.ts: unknown lifecycle change refusal is cleared by task change inspection"
+    },
     "orchestrator/src/lifecycle/tree-service-adapter.ts#treeServiceUnregisteredProjectError": {
       "test": "orchestrator/src/lifecycle/tree-service-adapter.test.ts: listing projects clears the unregistered service project refusal"
     },

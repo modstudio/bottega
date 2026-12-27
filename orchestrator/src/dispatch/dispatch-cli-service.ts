@@ -9,7 +9,7 @@ import {
   readDelegationSettings,
   readMachineValue,
 } from '../../../shared/machine-config.ts'
-import { refusal } from '../../../shared/refusal.ts'
+import { refusal, renderRemedyLine } from '../../../shared/refusal.ts'
 import { isTrackerProtocol, resolveTrackerAgentActions } from '../../../shared/tracker-actions.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { type Agent, resumePromptByteLimit } from '../agent/agents.ts'
@@ -134,7 +134,11 @@ async function lookupTaskKey(project: string, key: string) {
   return lookupProjectTaskKey(registered, key)
 }
 
-async function lookupChangeTaskKey(project: string, change: string): Promise<string | null> {
+export function unknownLifecycleChangeRefusal(change: string): string {
+  return `lifecycle change ${change} was not found; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'change', 'show', '<task-key>'] })}`
+}
+
+async function lookupChangeTaskKey(project: string, change: string): Promise<string> {
   const target = await runtimeConfigProject({ project })
   if (!target.id) throw new Error(projectRecordIdentityRefusal(project))
   try {
@@ -143,7 +147,9 @@ async function lookupChangeTaskKey(project: string, change: string): Promise<str
     })
     return lifecycleChange.taskKey
   } catch (error) {
-    if (error instanceof RecordApiRequestError && error.status === 404) return null
+    if (error instanceof RecordApiRequestError && error.status === 404) {
+      throw new Error(unknownLifecycleChangeRefusal(change))
+    }
     throw error
   }
 }

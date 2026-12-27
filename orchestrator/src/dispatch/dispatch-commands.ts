@@ -2,7 +2,6 @@
 /** Knows dispatch command preflight and run dispatch. Must not know transports, routing by value, worktrees, the CLI, or reviews. */
 import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { TypedQuestionAnswer } from '../../../shared/typed-question/client.ts'
 import type { TypedQuestion } from '../../../shared/typed-question/registry.ts'
 import {
@@ -158,7 +157,7 @@ type DispatchFlags = {
   flag(name: string): string | undefined
   values(name: string): string[]
 }
-type ChangeTaskKeyLookup = (project: string, change: string) => Promise<string | null>
+type ChangeTaskKeyLookup = (project: string, change: string) => Promise<string>
 type DispatchPresentation = {
   usage(): never
   doUsage(): never
@@ -238,11 +237,6 @@ export async function taskKeyForDispatch(
     throw new Error(`--change requires a registered project; pass --repo <name> and retry`)
   }
   const changeKey = await lookup(input.project, input.change)
-  if (!changeKey) {
-    throw new Error(
-      `lifecycle change ${input.change} was not found; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'change', 'show', '<task-key>'] })}`,
-    )
-  }
   if (input.key && input.key !== changeKey) {
     throw new Error(
       `--change ${input.change} names task ${changeKey}, but --key names task ${input.key}`,

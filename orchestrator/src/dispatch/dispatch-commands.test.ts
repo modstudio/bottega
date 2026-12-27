@@ -117,7 +117,7 @@ describe('a keyed run-start dispatch under a held cursor writes its current step
           }),
           harnessCursorAdapter,
           lookupTaskKey: async () => ({ state: 'found' }),
-          lookupChangeTaskKey: async () => null,
+          lookupChangeTaskKey: async () => 'DEV-unused',
           recordRunWarning: () => {},
           earlierReviewRejections: noEarlierReviewRejections,
           reviewLensInputs: noLensInputs,
@@ -252,7 +252,7 @@ describe('an unkeyed dispatch carries cursor binding separately from spec proven
       }),
       harnessCursorAdapter,
       lookupTaskKey: async () => ({ state: 'found' as const }),
-      lookupChangeTaskKey: async () => null,
+      lookupChangeTaskKey: async () => 'DEV-unused',
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
       reviewLensInputs: noLensInputs,
@@ -353,7 +353,7 @@ test('a keyed refusal passed through the entry detaches and records its warning 
         readOpenCursors: async () => [],
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
-      lookupChangeTaskKey: async () => null,
+      lookupChangeTaskKey: async () => 'DEV-unused',
       recordRunWarning: (recordedRunId, warning) =>
         warnings.push({ runId: recordedRunId, warning }),
       earlierReviewRejections: noEarlierReviewRejections,
@@ -444,7 +444,7 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
         readOpenCursors: async () => [],
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
-      lookupChangeTaskKey: async (_project, id) => (id === change ? 'DEV-3009' : null),
+      lookupChangeTaskKey: async (_project, id) => (id === change ? 'DEV-3009' : 'DEV-unused'),
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
       reviewLensInputs: noLensInputs,
@@ -460,15 +460,6 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
   )
 
   expect(dispatchedKey).toBe('DEV-3009')
-})
-
-test('an unknown lifecycle change refuses with the inspection remedy', async () => {
-  const change = newRecordId()
-  await expect(
-    taskKeyForDispatch({ project: PLATFORM_SLUG, key: undefined, change }, async () => null),
-  ).rejects.toThrow(
-    `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
-  )
 })
 
 test('a lifecycle change and explicit key must name the same task', async () => {
