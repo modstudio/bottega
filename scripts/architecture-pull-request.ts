@@ -195,6 +195,11 @@ export const pullRequestModuleSpecs = [
     allowed: ['../lineage/lineage-git.ts', './pr-merge-command.ts'],
   },
   {
+    file: 'orchestrator/src/pull-request/pull-request-checks.ts',
+    allowed: ['../config/github-token.ts', './merge-decision.ts', './pr-merge-command.ts'],
+    typeOnlyAllowed: ['../config/github-token.ts', './merge-decision.ts'],
+  },
+  {
     file: 'orchestrator/src/pull-request/worker-session-guard.ts',
     allowed: ['../../../shared/refusal.ts'],
   },

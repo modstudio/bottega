@@ -2,6 +2,7 @@
 /** Gathers existing adapter facts for a change-bound stage exit. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { targetedTaskBranchPullRequests } from '../branch/merged-pull-request.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
@@ -9,7 +10,15 @@ import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
+import {
+  decideMergeProof,
+  type MergeDecision,
+  type MergeProofInput,
+  type PullRequestCheck,
+} from '../pull-request/merge-decision.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
+import { pullRequestLandingState } from '../pull-request/pr-merge-landing-state.ts'
+import { readPullRequestChecks } from '../pull-request/pull-request-checks.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
@@ -42,6 +51,24 @@ type Context = {
     destination: { destinationSpaceId: string }
     service: ReturnType<typeof lifecycleService>
   }>
+}
+
+export type PullRequestExitAdapter = {
+  pullRequests(project: Project, branch: string): ReturnType<typeof targetedTaskBranchPullRequests>
+  checks(cwd: string, number: number): PullRequestCheck[]
+  passingGate(commit: string, cwd: string, database: Database): number | null
+  landingState(
+    cwd: string,
+    headCommit: string,
+    landingBranch: string,
+  ): { remoteLandingTip: string; mergeBase: string }
+}
+
+const productionPullRequestExitAdapter: PullRequestExitAdapter = {
+  pullRequests: targetedTaskBranchPullRequests,
+  checks: readPullRequestChecks,
+  passingGate: (commit, cwd, database) => passingGateForCommit(commit, cwd, database).gateNumber,
+  landingState: pullRequestLandingState,
 }
 
 const unmet = (description: string, remedy: string): StageExitFact => ({
@@ -83,8 +110,8 @@ export function gateExitMet(gateNumber: number | null): boolean {
   return gateNumber !== null
 }
 
-export function pullRequestExitMet(state: string | undefined, ciRecorded: boolean): boolean {
-  return state === 'OPEN' && ciRecorded
+export function pullRequestExitMet(state: string | undefined, proof: MergeDecision): boolean {
+  return state === 'OPEN' && proof.admitted
 }
 
 export function landExitMet(
@@ -207,30 +234,78 @@ async function reviewFact(
       )
 }
 
-function pullRequestFact(
+function stageExitProofFact(
+  state: string | undefined,
+  number: number,
+  commit: string,
+  proof: MergeDecision,
+): StageExitFact {
+  if (state !== 'OPEN') {
+    return unmet(
+      `pull request #${number} is ${state ?? 'missing'}, not open at ${commit}`,
+      `run gh pr reopen ${number}, then retry workflow next`,
+    )
+  }
+  if (pullRequestExitMet(state, proof)) {
+    return met(`pull request #${number} is open and merge proof holds for ${commit}`)
+  }
+  const [description, clearing = 'repair the pull request proof'] = proof.refusal.split(
+    '; cleared by: ',
+    2,
+  )
+  return unmet(
+    description,
+    clearing.replace(`then ${PLATFORM_SLUG} pr merge ${number}`, 'then retry workflow next'),
+  )
+}
+
+export function pullRequestFact(
   request: StageExitRequest,
   context: Context,
   commit: string,
+  adapter: PullRequestExitAdapter = productionPullRequestExitAdapter,
 ): StageExitFact {
   const rows = request.branch
-    ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests
+    ? adapter.pullRequests(context.project, request.branch).pullRequests
     : []
   const pullRequest = rows.find((row) => row.headRefOid === commit) ?? rows[0]
-  const ci = pullRequest
-    ? context.database
-        .query<{ present: number }, [string, number, string]>(
-          `SELECT 1 present FROM pull_request_ci
-            WHERE project_record_id=? AND pr_number=? AND head_commit=?
-              AND record_kind='attempt' LIMIT 1`,
-        )
-        .get(context.project.recordId, pullRequest.number, commit)
-    : null
-  return pullRequestExitMet(pullRequest?.state, ci !== null)
-    ? met(`pull request #${pullRequest!.number} is open and CI is recorded`)
-    : unmet(
-        'the head pull request is not open with CI recorded',
-        'open or repair the pull request and record CI, then retry workflow next',
-      )
+  if (!pullRequest) {
+    return unmet(
+      `no pull request is recorded for ${request.branch ?? 'the change branch'} at ${commit}`,
+      'open the pull request, then retry workflow next',
+    )
+  }
+  const release = context.project.settings.release
+  const requiredChecks = release?.requiredChecks ?? []
+  let proof: MergeProofInput
+  if (requiredChecks.length > 0) {
+    proof = {
+      kind: 'required-checks',
+      number: pullRequest.number,
+      headCommit: commit,
+      currentHeadCommit: pullRequest.headRefOid,
+      requiredChecks,
+      checks: adapter.checks(context.project.path, pullRequest.number),
+    }
+  } else {
+    const landingBranch = context.project.settings.trunk?.trim() ?? ''
+    const mergeQueue = release?.mergeQueue ?? false
+    const gateNumber = adapter.passingGate(commit, request.worktree!, context.database)
+    const landingState =
+      gateNumber !== null && !mergeQueue
+        ? adapter.landingState(request.worktree!, commit, landingBranch)
+        : { remoteLandingTip: '', mergeBase: '' }
+    proof = {
+      kind: 'local-gate',
+      number: pullRequest.number,
+      headCommit: commit,
+      currentHeadCommit: pullRequest.headRefOid,
+      landingBranch,
+      mergeQueue,
+      gate: gateNumber === null ? { recorded: false } : { recorded: true, ...landingState },
+    }
+  }
+  return stageExitProofFact(pullRequest.state, pullRequest.number, commit, decideMergeProof(proof))
 }
 
 function landFact(request: StageExitRequest, context: Context): StageExitFact {

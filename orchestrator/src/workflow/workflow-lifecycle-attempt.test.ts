@@ -6,7 +6,9 @@ import type {
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -26,6 +28,7 @@ import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 const change = { id: 'change-1', epoch: 7 } as LifecycleChangeRecord
 const artifactId = '00000000-0000-7000-8000-000000000001'
+const stageExitCode = 'workflow.stage-exit-unmet'
 
 function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw') {
   const writes: unknown[] = []
@@ -471,12 +474,43 @@ function answeredRuling(database: Database): number {
 
 test('an unmet leaving fact refuses without an attempt and leaves the bound cursor running', async () => {
   const f = await closePathFixture({ slug: 'bound-unmet-exit', steps: [closePathStep('exit')] })
-  await expect(f.close({}, undefined, false)).rejects.toThrow('workflow.stage-exit-unmet')
+  await expect(f.close({}, undefined, false)).rejects.toThrow(overrideRemedy(stageExitCode).text)
   expect(f.lifecycle.writes).toEqual([])
   expect(
     f.database.query<{ state: string }, []>('SELECT state FROM workflow_cursor').get(),
   ).toEqual({
     state: 'running',
+  })
+})
+
+test('an ambient override passes an unmet stage exit and records the workflow-step subject', async () => {
+  const f = await closePathFixture({ slug: 'bound-passed-exit', steps: [closePathStep('exit')] })
+  try {
+    installResolvedOverrideRequest({
+      code: stageExitCode,
+      reason: 'the stage fact does not apply to this change',
+      type: 'bypass',
+      rulingId: null,
+    })
+    expect((await f.close({}, undefined, false)).finished).toBe(true)
+  } finally {
+    installResolvedOverrideRequest(null)
+  }
+  const cursor = f.database
+    .query<{ record_id: string; step_slug: string }, []>(
+      'SELECT record_id,step_slug FROM workflow_cursor',
+    )
+    .get()!
+  expect(
+    f.database
+      .query<{ code: string; subject_kind: string; subject_id: string }, []>(
+        'SELECT code,subject_kind,subject_id FROM refusal_override',
+      )
+      .get(),
+  ).toEqual({
+    code: stageExitCode,
+    subject_kind: 'workflow-step',
+    subject_id: `${cursor.record_id}/${cursor.step_slug}`,
   })
 })
 

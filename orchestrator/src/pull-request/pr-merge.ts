@@ -85,6 +85,7 @@ import {
   preparePullRequestRelease,
   pullRequestReleaseDecisionAtHead,
 } from './pr-release-admission.ts'
+import { readPullRequestChecks } from './pull-request-checks.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
 
 export type { PullRequestMergeFacts } from './pr-merge-evidence.ts'
@@ -242,33 +243,7 @@ const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
   releasePreflight: runReleasePreflight,
   releaseDecision: pullRequestReleaseDecisionAtHead,
   checks(cwd, number) {
-    const result = run(
-      cwd,
-      ['gh', 'pr', 'checks', String(number), '--json', 'name,bucket,state,link'],
-      this.githubEnvironment ?? {},
-    )
-    if (![0, 1, 8].includes(result.exitCode)) {
-      throw new Error(
-        `pull-request check lookup failed: ${result.stderr || `exit ${result.exitCode}`}`,
-      )
-    }
-    const values = parsed<unknown>(result.stdout, 'pull-request check lookup')
-    if (!Array.isArray(values)) {
-      throw new Error('pull-request check lookup returned an unexpected JSON shape')
-    }
-    return values.map((value) => {
-      if (
-        typeof value !== 'object' ||
-        value === null ||
-        typeof value.name !== 'string' ||
-        !['pass', 'fail', 'pending', 'skipping', 'cancel'].includes(String(value.bucket)) ||
-        typeof value.state !== 'string' ||
-        typeof value.link !== 'string'
-      ) {
-        throw new Error('pull-request check lookup returned an unexpected JSON shape')
-      }
-      return value as PullRequestCheck
-    })
+    return readPullRequestChecks(cwd, number, this.githubEnvironment ?? {})
   },
   landingState(cwd, headCommit, landingBranch) {
     return pullRequestLandingState(cwd, headCommit, landingBranch)

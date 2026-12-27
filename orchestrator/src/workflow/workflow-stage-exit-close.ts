@@ -4,6 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import { nowIso } from '../database/db.ts'
 import { projectByName } from '../project/projects.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
@@ -128,7 +130,17 @@ export async function closeBoundStage(
     deferred: input.evidence.defer !== undefined,
     fact,
   })
-  if (decision.action === 'refuse') throw new Error(stageExitRefusal(decision))
+  if (decision.action === 'refuse') {
+    const subject = {
+      kind: 'workflow-step',
+      id: `${input.row.record_id}/${input.row.step_slug}`,
+    }
+    if (!passRefusal('workflow.stage-exit-unmet', subject, input.database)) {
+      throw new Error(
+        `${stageExitRefusal(decision)}\n${overrideRemedy('workflow.stage-exit-unmet', subject).text}`,
+      )
+    }
+  }
   const recordedSelfRuling = selfRuling.plan
     ? await recordWorkflowSelfRuling(selfRuling.plan, input.database)
     : undefined

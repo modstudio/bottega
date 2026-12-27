@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import type { Project } from '../project/project-read.ts'
 import { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
 import {
   closeExitMet,
   gateExitMet,
   implementExitMet,
   landExitMet,
-  pullRequestExitMet,
+  type PullRequestExitAdapter,
+  pullRequestFact,
   releaseExitMet,
   resourcesReconciled,
   reviewExitMet,
@@ -119,12 +122,6 @@ describe('stage exit fact judgments', () => {
     expect(gateExitMet(null)).toBe(false)
   })
 
-  test('pull request requires an open head pull request with a CI attempt', () => {
-    expect(pullRequestExitMet('OPEN', true)).toBe(true)
-    expect(pullRequestExitMet('OPEN', false)).toBe(false)
-    expect(pullRequestExitMet('MERGED', true)).toBe(false)
-  })
-
   test('land requires a landing commit on the configured landing branch', () => {
     expect(landExitMet('merge-sha', 'main', true)).toBe(true)
     expect(landExitMet(null, 'main', true)).toBe(false)
@@ -146,5 +143,104 @@ describe('stage exit fact judgments', () => {
   test('close requires the tracker done category', () => {
     expect(closeExitMet('done')).toBe(true)
     expect(closeExitMet('active')).toBe(false)
+  })
+})
+
+describe('pull request stage exit port', () => {
+  const commit = 'head-sha'
+  const database = testDatabaseFixture(() => {})
+  const project = (requiredChecks: string[]): Project => ({
+    recordId: 'project-record',
+    name: 'fixture',
+    path: '/fixture',
+    stack: 'bun',
+    canon: false,
+    retiredAt: null,
+    settings: {
+      trunk: 'main',
+      release: { rungs: [], mergeMethod: 'squash', requiredChecks },
+    },
+  })
+  const request = {
+    stage: 'pull request' as const,
+    changeId: 'change-1',
+    project: 'fixture',
+    cursorRecordId: 'cursor-record',
+    session: 'session',
+    workflowKey: 'DEV-1',
+    branch: 'DEV-1-work',
+    worktree: '/fixture',
+  }
+  const pullRequest = (headRefOid = commit) => ({
+    number: 42,
+    state: 'OPEN' as const,
+    headRefName: 'DEV-1-work',
+    headRefOid,
+    title: 'Change',
+    mergeCommit: null,
+    mergedAt: null,
+  })
+  const adapter = (overrides: Partial<PullRequestExitAdapter> = {}): PullRequestExitAdapter => ({
+    pullRequests: () => ({ pullRequests: [pullRequest()], truncated: false }),
+    checks: () => [{ name: 'ci', bucket: 'pass', state: 'SUCCESS', link: 'https://ci' }],
+    passingGate: () => null,
+    landingState: () => ({ remoteLandingTip: 'base', mergeBase: 'base' }),
+    ...overrides,
+  })
+  const fact = (requiredChecks: string[], fake: PullRequestExitAdapter) =>
+    pullRequestFact(
+      request,
+      {
+        database: database(),
+        project: project(requiredChecks),
+        binding: async () => {
+          throw new Error('not used by the pull request fact')
+        },
+      },
+      commit,
+      fake,
+    )
+
+  test('an open head with every required check passing meets the exit', () => {
+    expect(fact(['ci'], adapter())).toMatchObject({ met: true })
+  })
+
+  test.each([
+    ['pending', 'PENDING'],
+    ['failing', 'FAILURE'],
+  ])('a %s required check leaves the named proof unmet', (_label, state) => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        checks: () => [
+          {
+            name: 'ci',
+            bucket: state === 'PENDING' ? 'pending' : 'fail',
+            state,
+            link: 'https://ci',
+          },
+        ],
+      }),
+    )
+    expect(result).toMatchObject({ met: false })
+    expect(result.description).toContain(`ci: ${state}`)
+  })
+
+  test('a moved pull request head leaves the exit unmet', () => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        pullRequests: () => ({ pullRequests: [pullRequest('moved-sha')], truncated: false }),
+      }),
+    )
+    expect(result).toMatchObject({ met: false })
+    expect(result.description).toContain(`head changed from ${commit} to moved-sha`)
+  })
+
+  test('a project without required checks uses the passing gate at the head', () => {
+    expect(fact([], adapter({ passingGate: () => 17 }))).toMatchObject({ met: true })
+    const missing = fact([], adapter())
+    expect(missing).toMatchObject({ met: false })
+    expect(missing.description).toContain(`no passing local gate is recorded`)
   })
 })
