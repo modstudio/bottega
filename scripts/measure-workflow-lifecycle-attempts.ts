@@ -2,6 +2,7 @@
 
 import { db } from '../orchestrator/src/database/db.ts'
 import { projectByName } from '../orchestrator/src/project/project-read.ts'
+import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
 import { selectedStepCatalogue } from '../orchestrator/src/workflow/step-catalogue.ts'
 import type { CatalogueStep } from '../orchestrator/src/workflow/step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from '../orchestrator/src/workflow/workflow-cursor-change-arguments.ts'
@@ -102,4 +103,7 @@ async function main() {
   for (const line of await measureWorkflowLifecycleAttemptCursors(db())) console.log(line)
 }
 
-if (import.meta.main) await main()
+if (import.meta.main) {
+  registerStandardRuntime()
+  await main()
+}

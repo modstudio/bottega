@@ -4,6 +4,7 @@ import { runtimeConfigProject } from '../orchestrator/src/config-store/runtime.t
 import { lifecycleService } from '../orchestrator/src/lifecycle/lifecycle-service.ts'
 import { projects } from '../orchestrator/src/project/project-read.ts'
 import { recordApiClient } from '../orchestrator/src/record/record-api-client.ts'
+import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
 import {
   LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS,
   type LifecycleStageFailureCount,
@@ -85,5 +86,7 @@ async function measureLifecycleStageFailures(
   return formatLifecycleStageFailures(rows)
 }
 
-if (import.meta.main)
+if (import.meta.main) {
+  registerStandardRuntime()
   for (const line of await measureLifecycleStageFailures(process.argv.slice(2))) console.log(line)
+}
