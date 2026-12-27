@@ -10,8 +10,10 @@ import {
   selectWorkflowCursorByHandle,
 } from '../workflow/workflow-cursor-selection.ts'
 import { handoffWorkflow } from '../workflow/workflow-handoff.ts'
+import { productionWorkflowLifecycleAttemptPorts } from '../workflow/workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from '../workflow/workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from '../workflow/workflow-production-floor-ports.ts'
+import { productionWorkflowStageExitPorts } from '../workflow/workflow-stage-exit-ports.ts'
 import type { HubTaskLookup } from '../workflow/workflow-task-reference.ts'
 
 type HandoffToolPorts = { hubTaskLookup?: HubTaskLookup; commitCount?: CommitCountPort }
@@ -75,6 +77,8 @@ export function registerWorkflowHandoffTool(
             task,
           },
           floorPorts: productionWorkflowFloorPorts(),
+          stageExitPorts: productionWorkflowStageExitPorts(project, db()),
+          lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, db()),
         }),
       )
     },

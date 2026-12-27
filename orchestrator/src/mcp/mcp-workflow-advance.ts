@@ -18,6 +18,7 @@ import { resolveCursorLiveAutonomy } from '../workflow/workflow-cursor-live-auto
 import { productionWorkflowLifecycleAttemptPorts } from '../workflow/workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from '../workflow/workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from '../workflow/workflow-production-floor-ports.ts'
+import { productionWorkflowStageExitPorts } from '../workflow/workflow-stage-exit-ports.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from '../workflow/workflow-task-reference.ts'
 import { collectContextMomentReports, resultWithContextReports } from './mcp-context-reports.ts'
 import { resolveMcpLinkedWorkflowCursor } from './mcp-workflow-cursor.ts'
@@ -113,6 +114,7 @@ export async function advanceWorkflow(
     },
     floorPorts: productionWorkflowFloorPorts(),
     lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, db()),
+    stageExitPorts: productionWorkflowStageExitPorts(project, db()),
     selfRuling:
       storedSelfRuling === undefined
         ? undefined

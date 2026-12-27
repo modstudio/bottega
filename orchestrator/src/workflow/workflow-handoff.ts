@@ -12,6 +12,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import {
   openWorkflowQuestionForCursor,
@@ -46,7 +47,12 @@ import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
 import { applyFloorDecision } from './workflow-floor-apply.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { handoffSourceRefusal, handoffTargetRefusal } from './workflow-handoff-refusal.ts'
+import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
+import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
+import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
+import { closeBoundStage } from './workflow-stage-exit-close.ts'
+import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import {
   followTaskCursorClaim,
@@ -69,9 +75,12 @@ type HandoffInput = {
   taskClaimPorts?: TaskCursorClaimPorts
   evidence?: WorkflowEvidenceInput
   floorPorts?: FloorEvidencePorts
+  stageExitPorts?: StageExitPorts
+  lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts
   graduatingUntouchedExplore?: true
   listNotes?: ListWorkflowNotesPort
   resolveChange?: WorkflowChangeTreeResolver
+  sourceClose?: { step: CatalogueStep; outputs: string[] } | null
 }
 
 export function handoffTargetArguments(
@@ -109,6 +118,18 @@ async function validateHandoffSource(input: HandoffInput, d: Database) {
 async function validateHandoffSourceFloor(input: HandoffInput, d: Database) {
   const composition = await cursorComposition(input.row, d, undefined, input.resolveChange)
   const step = composition.steps[input.row.ordinal]!
+  const bound = await closeBoundStage({
+    row: input.row,
+    currentStep: step,
+    nextStep: null,
+    requireRuling: false,
+    evidence: input.evidence ?? {},
+    session: input.context.session,
+    arguments: composition.arguments,
+    database: d,
+    ports: input.stageExitPorts,
+  })
+  if (bound) return { step, outputs: bound.outputs }
   const floors = decideCloseFloors(step, undefined, false)
   allowedCloseFloor(
     await applyFloorDecision(
@@ -129,11 +150,12 @@ async function validateHandoffSourceFloor(input: HandoffInput, d: Database) {
     false,
     step,
   )
+  return null
 }
 
 async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
   await validateHandoffSource(input, d)
-  if (!input.graduatingUntouchedExplore) await validateHandoffSourceFloor(input, d)
+  return input.graduatingUntouchedExplore ? null : await validateHandoffSourceFloor(input, d)
 }
 
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
@@ -278,6 +300,16 @@ async function handoffPayload(
 async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   const row = input.row
   const validated = await validateHandoff(input, d)
+  if (input.sourceClose)
+    await writeClosedStepLifecycleAttempt({
+      encodedArguments: row.args,
+      step: input.sourceClose.step,
+      session: input.context.session,
+      outputs: input.sourceClose.outputs,
+      now: nowIso(),
+      ports: input.lifecycleAttemptPorts ?? productionWorkflowLifecycleAttemptPorts(row.project, d),
+      strict: true,
+    })
   const payload = await handoffPayload(input, d, validated)
   const hosted = await writeHostedTaskFlow(
     'handoff',
@@ -333,7 +365,8 @@ async function refuseUnadoptableTarget(
 
 export async function handoffWorkflow(input: HandoffInput) {
   const d = input.database ?? db()
-  await validateHandoffSourceForWrite(input, d)
+  const sourceClose = await validateHandoffSourceForWrite(input, d)
+  input = { ...input, sourceClose }
   if (input.row.workflow_key) return handoffKeyedWorkflow(input, d)
 
   const validated = await validateHandoffTarget(input, d)

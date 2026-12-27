@@ -8,11 +8,8 @@ import { passingGateForCommit } from '../gate/gate-passed.ts'
 import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import {
-  resolvePullRequestChange,
-  workflowStageAdmission,
-} from '../pull-request/pr-admission.ts'
-import { projectByName, type Project } from '../project/project-read.ts'
+import { type Project, projectByName } from '../project/project-read.ts'
+import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
@@ -133,7 +130,11 @@ async function reviewFact(
       )
 }
 
-function pullRequestFact(request: StageExitRequest, context: Context, commit: string): StageExitFact {
+function pullRequestFact(
+  request: StageExitRequest,
+  context: Context,
+  commit: string,
+): StageExitFact {
   const rows = request.branch
     ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests
     : []
@@ -191,7 +192,10 @@ async function closeFact(request: StageExitRequest, project: Project): Promise<S
       )
 }
 
-async function gatherStageExit(request: StageExitRequest, context: Context): Promise<StageExitFact> {
+async function gatherStageExit(
+  request: StageExitRequest,
+  context: Context,
+): Promise<StageExitFact> {
   if (request.stage === 'plan') return agentWrittenFact(request)
   if (request.stage === 'open') return openFact(request, context)
   if (request.stage === 'provision' || request.stage === 'clean')

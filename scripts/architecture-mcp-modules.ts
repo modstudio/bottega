@@ -67,8 +67,10 @@ export const mcpModules: McpModule[] = [
     '../workflow/workflow-cursor-live-autonomy.ts',
     '../workflow/workflow-cursor-selection.ts',
     '../workflow/workflow-handoff.ts',
+    '../workflow/workflow-lifecycle-attempt-ports.ts',
     '../workflow/workflow-offered-artifacts.ts',
     '../workflow/workflow-production-floor-ports.ts',
+    '../workflow/workflow-stage-exit-ports.ts',
     '../workflow/workflow-task-reference.ts',
   ]),
   module('orchestrator/src/mcp/mcp-workflow-repin.ts', [

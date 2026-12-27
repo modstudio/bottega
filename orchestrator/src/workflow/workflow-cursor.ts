@@ -3,7 +3,6 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { notifyWaitingItem } from '../operator/operator-waiting.ts'
 import { projectByName } from '../project/projects.ts'
-import { maximumQuestionNumber } from '../question-store/question-store-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
   taskFlowWriteTarget,
@@ -32,7 +31,6 @@ import {
   selectWorkflowCursorForKeyAdoption,
 } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf as keyOf, resolveCursorArguments } from './workflow-cursor-arguments.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import {
   closeGraduatingExploreForReuse,
   insertWorkflowCursor,
@@ -45,8 +43,6 @@ import {
   refuseMissingAbandonReason,
   refuseMissingCloseNote,
   refuseTerminalCursor,
-  renderPersistedWorkflowAdvanceResult,
-  workflowAdvanceResultText,
 } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
@@ -68,38 +64,29 @@ import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { refuseFinishWithLiveWriter } from './workflow-finish-live-writer-adapter.ts'
 import {
-  allowedCloseFloor,
   DEFAULT_EXPECTED_EXIT_CODE,
   DEFAULT_EXPECTED_STATUS,
-  decideCloseFloors,
   type Floor,
   type FloorDecision,
 } from './workflow-floor.ts'
-import { applyFloorDecision, refuseForeignKeylessCursor } from './workflow-floor-apply.ts'
-import {
-  type FloorEvidencePorts,
-  gatherRuling,
-  productionFloorPorts,
-} from './workflow-floor-evidence.ts'
+import { refuseForeignKeylessCursor } from './workflow-floor-apply.ts'
+import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-evidence.ts'
 import { withReplayedFloorEvidenceAsync } from './workflow-floor-evidence-replay.ts'
 import { handoffGraduatingExplore } from './workflow-handoff.ts'
 import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
-import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
-import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
-import { selfRulingRefusal } from './workflow-self-ruling.ts'
 import {
   recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
-import { decideStageExit, stageExitRefusal } from './workflow-stage-exit.ts'
+import { renderStageAdvanceResult } from './workflow-stage-advance-result.ts'
+import { closeBoundStage, writeBoundStageAttempt } from './workflow-stage-exit-close.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
-import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 import { recordedSelection } from './workflow-step-plan.ts'
 import {
+  followAdvanceClaimWithWarning,
   followTaskCursorClaim,
-  followTaskCursorClaimWithWarning,
   type TaskCursorClaimPorts,
   taskClaimReleaseWarning,
 } from './workflow-task-claim.ts'
@@ -109,6 +96,7 @@ import {
   workflowTextDeletionIds,
   workflowTextLinkState,
 } from './workflow-text.ts'
+import { closeUnboundStep } from './workflow-unbound-step-close.ts'
 import { composeWorkflow } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
@@ -399,113 +387,48 @@ async function closeFloorsForStep(
     row.ordinal,
     outcome,
   )
-  const changeId = workflowCursorBoundChange(row.args)
-  if (changeId) {
-    if (!currentStep.lifecycle)
-      throw new Error(`change-bound step ${currentStep.slug} has no lifecycle stage`)
-    if (selfRuling)
-      throw new Error(
-        'a change-bound self-ruling must be answered before the step closes; use workflow await and question answer, then retry workflow next',
-      )
-    const ruling =
-      evidence.ruling === undefined
-        ? undefined
-        : await gatherRuling(evidence.ruling, row.record_id, row.ordinal + 1, row.step_slug, d)
-    const outputs = [
-      ...(evidence.artifacts ?? []),
-      ...(ruling?.answered ? [`ruling:${ruling.id}`] : []),
-      ...(outcome ? [`outcome:${outcome}`] : []),
-    ]
-    const next = advance.ordinal === null ? null : composition.steps[advance.ordinal]!
-    const leavesStage = next?.lifecycle !== currentStep.lifecycle
-    const ports = stageExitPorts ?? productionWorkflowStageExitPorts(row.project, d)
-    const fact = leavesStage
-      ? await ports.read({
-          stage: currentStep.lifecycle,
-          changeId,
-          project: row.project,
-          cursorRecordId: row.record_id,
-          session: callerSession ?? null,
-          workflowKey: row.workflow_key,
-          branch: composition.arguments.branch ?? null,
-          worktree: composition.arguments.worktree ?? null,
-          outputs,
-          answeredRuling: ruling?.answered === true,
-        })
-      : undefined
-    const decision = decideStageExit({
-      stage: currentStep.lifecycle,
-      leavesStage,
-      outputs,
-      answeredRuling: ruling?.answered === true,
-      requireRuling: advance.requireRuling,
-      deferred: evidence.defer !== undefined,
-      fact,
-    })
-    if (decision.action === 'refuse') throw new Error(stageExitRefusal(decision))
+  const bound = await closeBoundStage({
+    row,
+    currentStep,
+    nextStep: advance.ordinal === null ? null : composition.steps[advance.ordinal]!,
+    requireRuling: advance.requireRuling,
+    evidence,
+    selfRuling,
+    outcome,
+    session: callerSession,
+    arguments: composition.arguments,
+    database: d,
+    ports: stageExitPorts,
+  })
+  if (bound) {
     return {
       closed,
       advance,
       floors: [],
       floor: { action: 'allow', enforcement: 'floors', refs: [] } as const,
-      outputs,
+      outputs: bound.outputs,
       selfRulingPlan: undefined,
       selfRulingQuestionNumber: undefined,
     }
   }
-  const floors = decideCloseFloors(currentStep, outcome, advance.requireRuling)
-  let selfRulingPlan: Parameters<typeof recordWorkflowSelfRuling>[0] | undefined
-  let selfRulingQuestionNumber: number | undefined
-  if (selfRuling) {
-    if (evidence.ruling !== undefined)
-      throw new Error('--self-ruling and --ruling are mutually exclusive')
-    const refusal = selfRulingRefusal(
-      currentStep.resolvedAutonomy.value,
-      floors,
-      selfRuling.basis.trim(),
-      row.ordinal + 1,
-      row.step_slug,
-    )
-    if (refusal) throw new Error(refusal)
-    selfRulingQuestionNumber = (await maximumQuestionNumber(d)) + 1
-    selfRulingPlan = {
-      cursorId: row.record_id,
-      projectId: projectByName(row.project, d)?.recordId ?? null,
-      workflowKey: row.workflow_key,
-      workflowTaskRecordId: row.task_record_id,
-      cursorOrdinal: row.ordinal,
-      stepSlug: row.step_slug,
-      stepTitle: currentStep.title,
-      resolvedAutonomy: currentStep.resolvedAutonomy.value,
-      floors,
-      selfRuling,
-    }
-  }
-  const floor = allowedCloseFloor(
-    await applyFloorDecision(
-      row,
-      floors,
-      outcome === undefined ? currentStep : { ...currentStep, closeOutcome: outcome },
-      evidence,
-      ports,
-      advance.ordinal === null,
-      d,
-      client,
-      advance.requireRuling,
-      selfRulingQuestionNumber,
-      callerSession,
-    ),
-    advance.requireRuling,
+  const unbound = await closeUnboundStep({
+    row,
     currentStep,
-  )
+    evidence,
+    ports,
+    selfRuling,
+    outcome,
+    finishing: advance.ordinal === null,
+    requireRuling: advance.requireRuling,
+    database: d,
+    client,
+    session: callerSession,
+  })
   return {
     closed,
     advance,
-    floors,
-    floor,
+    ...unbound,
     outputs: evidence.artifacts ?? [],
-    selfRulingPlan,
-    selfRulingQuestionNumber,
   }
 }
 
@@ -838,7 +761,6 @@ async function nextWorkflowStepImpl(
   stageExitPorts?: StageExitPorts,
   lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<WorkflowAdvanceResult> {
-  const { workflow_slug: slug, project, mode_slug: mode } = row
   const takeover = workflowTakeoverForAdvance(row, context)
   prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
   row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
@@ -856,6 +778,7 @@ async function nextWorkflowStepImpl(
     context.taskFlowClient,
     context.session,
     stageExitPorts,
+    lifecycleAttemptPorts,
   )
   refuseFinishWithLiveWriter(d, row, close.advance.ordinal === null, context.session)
   const closesText = close.advance.ordinal === null || step.needs.includes('workflow-text')
@@ -865,16 +788,15 @@ async function nextWorkflowStepImpl(
     d,
     context.taskFlowClient,
   )
-  if (workflowCursorBoundChange(row.args))
-    await writeClosedStepLifecycleAttempt({
-      encodedArguments: row.args,
-      step,
-      session: context.session,
-      outputs: close.outputs ?? [],
-      now: nowIso(),
-      ports: lifecycleAttemptPorts ?? productionWorkflowLifecycleAttemptPorts(row.project, d),
-      strict: true,
-    })
+  await writeBoundStageAttempt(
+    row.args,
+    step,
+    context.session,
+    close.outputs,
+    row.project,
+    d,
+    lifecycleAttemptPorts,
+  )
   let claimWarning = await persistWorkflowAdvance(
     row,
     composition,
@@ -891,49 +813,31 @@ async function nextWorkflowStepImpl(
     close.selfRulingPlan,
   )
   if (close.advance.ordinal !== null) {
-    claimWarning =
-      (await followTaskCursorClaimWithWarning({
-        project: row.project,
-        taskKey: row.workflow_key || null,
-        session: context.session,
-        verb: 'advance',
-        database: d,
-      })) ?? claimWarning
+    claimWarning = await followAdvanceClaimWithWarning(
+      row.project,
+      row.workflow_key || null,
+      context.session,
+      d,
+      claimWarning,
+    )
   }
-  const rendered = await renderPersistedWorkflowAdvanceResult({
+  return renderStageAdvanceResult({
     row,
     composition,
     closed: close.closed,
     advance: close.advance,
-    closedStep: step,
+    step,
     notices: [taskLinkNotice, keptTextNotice],
-    slug,
-    project,
-    mode,
     selfRuling,
-    d,
+    selfRulingQuestionNumber: close.selfRulingQuestionNumber,
+    database: d,
     client: context.taskFlowClient,
     live,
+    takeoverNotice: takeover.notice,
+    taskLinkNotice,
+    keptTextNotice,
+    claimWarning,
   })
-  const activeStep =
-    close.advance.ordinal === null ? undefined : composition.steps[close.advance.ordinal]
-  return {
-    text: workflowAdvanceResultText({
-      takeoverNotice: takeover.notice,
-      rendered,
-      taskLinkNotice,
-      keptTextNotice,
-      claimWarning,
-    }),
-    selfRulingQuestionNumber: close.selfRulingQuestionNumber,
-    cursorNumber: row.id,
-    cursorRecordId: row.record_id,
-    workflowKey: row.workflow_key || null,
-    finished: close.advance.ordinal === null,
-    stepSlug: activeStep?.slug,
-    stepTitle: activeStep?.title,
-    closedStep: step,
-  }
 }
 
 export type WorkflowAdvanceResult = {

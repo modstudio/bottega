@@ -245,8 +245,10 @@ async function closeThroughCursor(encodedArguments: Record<string, string>, refu
     live,
     () => 0,
   )
-  const result = await closeCursorResult(
-    {
+  let result: Awaited<ReturnType<typeof closeCursorResult>>
+  try {
+    result = await closeCursorResult(
+      {
       action: 'next',
       project: 'fixture',
       workflow: 'lifecycle-close',
@@ -258,9 +260,15 @@ async function closeThroughCursor(encodedArguments: Record<string, string>, refu
       evidence: { artifacts: [`doc:${artifactId}`] },
       lifecycleAttemptPorts: lifecycle.ports,
       live,
-    },
-    database,
-  )
+      },
+      database,
+    )
+  } catch (error) {
+    const state = database
+      .query<{ state: string }, []>('SELECT state FROM workflow_cursor')
+      .get()?.state
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; cursor state ${state}`)
+  }
   return { result, writes: lifecycle.writes, failures: lifecycle.failures }
 }
 
@@ -276,10 +284,8 @@ test('closeCursorResult writes no lifecycle attempt for an unbound cursor', asyn
   expect(closed.writes).toEqual([])
 })
 
-test('closeCursorResult warns when the lifecycle write rejects', async () => {
-  const closed = await closeThroughCursor({ change: 'change-1' }, 'throw')
-  expect(closed.result.text).toContain(
-    'Warning: step closed, but lifecycle attempt measurement failed for change change-1: record unavailable',
+test('closeCursorResult leaves a bound cursor open when the lifecycle write rejects', async () => {
+  await expect(closeThroughCursor({ change: 'change-1' }, 'throw')).rejects.toThrow(
+    'lifecycle attempt for change change-1 was not written: record unavailable; retry workflow next; if the lease was lost, run change show change-1; cursor state running',
   )
-  expect(closed.failures).toEqual(['record unavailable'])
 })

@@ -16,8 +16,10 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { handoffTargetArguments, handoffWorkflow } from './workflow-handoff.ts'
+import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
+import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 import type { HubTaskLookup } from './workflow-task-reference.ts'
 
 export async function handoffCommand(
@@ -78,6 +80,8 @@ export async function handoffCommand(
       task: flagValue(argv, 'task'),
     },
     floorPorts: productionWorkflowFloorPorts(),
+    stageExitPorts: productionWorkflowStageExitPorts(project, database),
+    lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, database),
     database,
   })
   print(
