@@ -1,6 +1,6 @@
 import { useTask } from '@bottega/hub-data/use-task'
 import { useNavigate } from '@tanstack/react-router'
-import { BoardNeighbours } from '@/routes/-task-neighbours'
+import { BoardNeighbors } from '@/routes/-task-neighbors'
 import { TaskScreen } from '@/routes/-task-screen'
 
 /** A task route's search: which stored task a key names, and which of its documents is open. */
@@ -37,7 +37,7 @@ export function TaskRoute({
       taskKey={taskKey}
       result={result}
       onOpenTask={openTask}
-      list={<BoardNeighbours taskKey={taskKey} onOpen={openTask} />}
+      list={<BoardNeighbors taskKey={taskKey} onOpen={openTask} />}
       openDoc={doc ?? null}
       onOpenDoc={(next) =>
         void navigate({

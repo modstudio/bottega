@@ -210,7 +210,7 @@ type TaskPageProps = {
   sections?: TaskPageSection[]
   /** The task's hierarchy and the tasks it names, in the rail. */
   relations?: ReactNode
-  /** Neighbouring tasks, shown beside the page where it has room. */
+  /** Neighboring tasks, shown beside the page where it has room. */
   list?: ReactNode
   save: TaskPageSave
   onClose: () => void

@@ -2,7 +2,8 @@ export const TYPOS_MINIMUM_VERSION = '1.50.0'
 
 export type SpellingFinding = {
   path: string
-  line: number
+  /** Null when the misspelling is in the file's name, which has no line. */
+  line: number | null
   column: number
   word: string
   correction: string
@@ -21,7 +22,7 @@ function parseFinding(value: TyposFinding): SpellingFinding | null {
   if (value.type !== 'typo') return null
   if (
     typeof value.path !== 'string' ||
-    typeof value.line_num !== 'number' ||
+    (value.line_num !== undefined && typeof value.line_num !== 'number') ||
     typeof value.byte_offset !== 'number' ||
     typeof value.typo !== 'string' ||
     !Array.isArray(value.corrections) ||
@@ -31,7 +32,7 @@ function parseFinding(value: TyposFinding): SpellingFinding | null {
   }
   return {
     path: value.path.replace(/^\.\//, ''),
-    line: value.line_num,
+    line: value.line_num ?? null,
     column: value.byte_offset + 1,
     word: value.typo,
     correction: value.corrections.join(', '),
@@ -48,7 +49,8 @@ export function spellingFindings(jsonLines: string): SpellingFinding[] {
 }
 
 export function formatSpellingFinding(finding: SpellingFinding): string {
-  return `${finding.path}:${finding.line}:${finding.column} ${finding.word} -> ${finding.correction}`
+  const place = finding.line === null ? ' (file name)' : `:${finding.line}:${finding.column}`
+  return `${finding.path}${place} ${finding.word} -> ${finding.correction}`
 }
 
 function versionParts(value: string): [number, number, number] | null {

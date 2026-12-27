@@ -1,6 +1,6 @@
 import { useBoard } from '@bottega/hub-data/use-board'
 import { useWindowState } from '@bottega/hub-data/window'
-import { TaskNeighbours } from '@bottega/hub-views/task-page/task-neighbours'
+import { TaskNeighbors } from '@bottega/hub-views/task-page/task-neighbors'
 import { useRef } from 'react'
 
 const STATUS_GROUPS = [
@@ -11,7 +11,7 @@ const STATUS_GROUPS = [
 ] as const
 
 /** The board's tasks for the project the page was opened in, fixed while moving between tasks. */
-export function BoardNeighbours({
+export function BoardNeighbors({
   taskKey,
   onOpen,
 }: {
@@ -32,7 +32,7 @@ export function BoardNeighbours({
   if (!cards) return null
   const near = project.current ? cards.filter((card) => card.project === project.current) : cards
   return (
-    <TaskNeighbours
+    <TaskNeighbors
       label={project.current ?? 'Board'}
       groups={STATUS_GROUPS.map(([status, label]) => ({
         label,

@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { TaskNeighbours } from './task-neighbours'
+import { TaskNeighbors } from './task-neighbors'
 
 const meta = {
-  title: 'Views/TaskNeighbours',
-  component: TaskNeighbours,
+  title: 'Views/TaskNeighbors',
+  component: TaskNeighbors,
   args: {
     label: 'Project',
     onOpen: fn(),
@@ -13,7 +13,7 @@ const meta = {
       { label: 'Open', tasks: [{ key: 'DEV-2', title: 'Name the report', current: false }] },
     ],
   },
-} satisfies Meta<typeof TaskNeighbours>
+} satisfies Meta<typeof TaskNeighbors>
 export default meta
 
 export const FilterAndStep: StoryObj<typeof meta> = {

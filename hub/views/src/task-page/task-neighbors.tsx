@@ -4,12 +4,12 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ContentsList } from '../contents-list/contents-list.tsx'
 import { useLeaveGuard } from './leave-guard.ts'
-import { taskNeighboursStyles } from './task-neighbours.styles.ts'
+import { taskNeighborsStyles } from './task-neighbors.styles.ts'
 
-type TaskNeighbour = { key: string; title: string; current: boolean }
-export type TaskNeighbourGroup = { label: string; tasks: readonly TaskNeighbour[] }
+type TaskNeighbor = { key: string; title: string; current: boolean }
+export type TaskNeighborGroup = { label: string; tasks: readonly TaskNeighbor[] }
 
-const matching = (groups: readonly TaskNeighbourGroup[], query: string) => {
+const matching = (groups: readonly TaskNeighborGroup[], query: string) => {
   const wanted = query.trim().toLowerCase()
   return groups
     .map((group) => ({
@@ -25,13 +25,13 @@ const matching = (groups: readonly TaskNeighbourGroup[], query: string) => {
  * The tasks of the list the page was opened from, grouped by status. It stays put while moving
  * through it, whether or not the open task is one of them.
  */
-export function TaskNeighbours({
+export function TaskNeighbors({
   label,
   groups,
   onOpen,
 }: {
   label: string
-  groups: readonly TaskNeighbourGroup[]
+  groups: readonly TaskNeighborGroup[]
   onOpen: (key: string) => void
 }) {
   const leave = useLeaveGuard()
@@ -56,8 +56,8 @@ export function TaskNeighbours({
   }, [previous, next, leave, onOpen])
   return (
     <>
-      <div className={taskNeighboursStyles().listHead()}>
-        <span className={taskNeighboursStyles().listTitle()}>
+      <div className={taskNeighborsStyles().listHead()}>
+        <span className={taskNeighborsStyles().listTitle()}>
           {label} · {tasks.length}
         </span>
         <IconButton
@@ -77,7 +77,7 @@ export function TaskNeighbours({
           <ChevronDown />
         </IconButton>
       </div>
-      <div className={taskNeighboursStyles().listBody()}>
+      <div className={taskNeighborsStyles().listBody()}>
         <Input
           size="sm"
           aria-label="Filter tasks"
@@ -94,15 +94,15 @@ export function TaskNeighbours({
               current: task.current,
               onSelect: () => open(task.key),
               label: (
-                <span className={taskNeighboursStyles().neighbour()} title={task.title}>
-                  <span className={taskNeighboursStyles().neighbourKey()}>{task.key}</span>
-                  <span className={taskNeighboursStyles().neighbourTitle()}>{task.title}</span>
+                <span className={taskNeighborsStyles().neighbor()} title={task.title}>
+                  <span className={taskNeighborsStyles().neighborKey()}>{task.key}</span>
+                  <span className={taskNeighborsStyles().neighborTitle()}>{task.title}</span>
                 </span>
               ),
             }))}
           />
         ))}
-        {tasks.length ? null : <p className={taskNeighboursStyles().nothing()}>No tasks match.</p>}
+        {tasks.length ? null : <p className={taskNeighborsStyles().nothing()}>No tasks match.</p>}
       </div>
     </>
   )

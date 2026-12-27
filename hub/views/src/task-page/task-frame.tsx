@@ -5,7 +5,7 @@ import { PanelLeft, PanelRight, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { taskFrameStyles } from './task-frame.styles.ts'
 
-/** The neighbour list fits beside the document and the details from this width. */
+/** The neighbor list fits beside the document and the details from this width. */
 const LIST_QUERY = '(min-width: 80rem)'
 
 const PANEL_STATES = ['open', 'closed'] as const
@@ -17,7 +17,7 @@ function usePanelOpen(panel: 'list' | 'detail') {
 }
 
 /**
- * The task as a card over the page it was opened from: neighbouring tasks, the document and its
+ * The task as a card over the page it was opened from: neighboring tasks, the document and its
  * details, each scrolling on its own, with the window controls beside the card.
  */
 export function TaskFrame({
