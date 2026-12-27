@@ -292,10 +292,10 @@ export function pullRequestFact(
       'open the pull request, then retry workflow next',
     )
   }
-  if (pullRequest.state === 'MERGED' && pullRequest.headRefOid !== commit) {
+  if (pullRequest.headRefOid !== commit) {
     return unmet(
-      `pull request #${pullRequest.number} merged ${pullRequest.headRefOid}, not the change head ${commit}`,
-      'open a pull request for the change head, then retry workflow next',
+      `no pull request is at the change head ${commit}; the latest, #${pullRequest.number}, is ${pullRequest.state} at ${pullRequest.headRefOid}`,
+      'push the change head so its pull request carries it, or open one for it, then retry workflow next',
     )
   }
   if (pullRequest.state === 'MERGED') {

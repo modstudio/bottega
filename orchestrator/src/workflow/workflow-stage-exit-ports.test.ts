@@ -253,21 +253,27 @@ describe('pull request stage exit port', () => {
     })
   })
 
-  test('a merged pull request at another head leaves the exit unmet', () => {
+  test.each([
+    'OPEN',
+    'CLOSED',
+    'MERGED',
+  ] as const)('a %s pull request at another head is not the change head pull request', (state) => {
     const result = fact(
       ['ci'],
       adapter({
         pullRequests: () => ({
-          pullRequests: [pullRequest('older-head', 'MERGED')],
+          pullRequests: [pullRequest('older-head', state)],
           truncated: false,
         }),
       }),
     )
     expect(result).toEqual({
       met: false,
-      description: `pull request #42 merged older-head, not the change head ${commit}`,
-      remedy: 'open a pull request for the change head, then retry workflow next',
+      description: `no pull request is at the change head ${commit}; the latest, #42, is ${state} at older-head`,
+      remedy:
+        'push the change head so its pull request carries it, or open one for it, then retry workflow next',
     })
+    expectStageRemedy(result)
   })
 
   test('a closed pull request leaves the exit unmet with the reopen remedy', () => {
@@ -293,19 +299,6 @@ describe('pull request stage exit port', () => {
     expect(result).toMatchObject({ met: false })
     expect(result.description).toContain('listing was truncated at 100 rows')
     expect(result.description).toContain(`head pull request for ${commit} could not be seen`)
-    expectStageRemedy(result)
-  })
-
-  test('a moved pull request head leaves the exit unmet', () => {
-    const result = fact(
-      ['ci'],
-      adapter({
-        pullRequests: () => ({ pullRequests: [pullRequest('moved-sha')], truncated: false }),
-      }),
-    )
-    expect(result).toMatchObject({ met: false })
-    expect(result.description).toContain(`head changed from ${commit} to moved-sha`)
-    expect(result.remedy).toContain('synchronize the branch tree')
     expectStageRemedy(result)
   })
 
