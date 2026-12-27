@@ -9,7 +9,7 @@ import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 import { projectByName } from '../project/projects.ts'
 import type { BottegaCommandIdentity } from './workflow-artifact-evidence.ts'
 import { type CheckoutResolution, classifyCheckoutResolution } from './workflow-checkout-refusal.ts'
-import { bottegaVerbArgv } from './workflow-floor.ts'
+import { bottegaVerbArgv } from './workflow-command-identity.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence-replay.ts'
 
 export function recordedArgv(raw: string): string[] | null {

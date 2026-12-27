@@ -27,7 +27,6 @@ import {
   decideClassMeasuredFloor,
 } from './workflow-class-measured-floor.ts'
 import { commandExitFloorMet } from './workflow-command-exit-floor.ts'
-import { bottegaVerbArgv } from './workflow-bottega-command.ts'
 import { type EvidenceRef, evidenceRefs } from './workflow-floor-evidence-refs.ts'
 import {
   ARTIFACT_FORMS,
@@ -49,7 +48,9 @@ export {
   trackerTransitionTaskRemedy,
 } from './workflow-floor-kinds.ts'
 
+import { bottegaVerbArgv as matchesBottegaVerb } from './workflow-command-identity.ts'
 import { recordedArtifactProof, untimedArtifactRefusal } from './workflow-floor-artifact-proof.ts'
+
 import {
   type NewerUserAnswer,
   operatorRulingRemedy,
@@ -420,13 +421,20 @@ function execOutputWithheld(facts: { outputWithheld: boolean; output: string }):
   return facts.outputWithheld || facts.output === WITHHELD_SECRET_SHAPED
 }
 
-export { bottegaVerbArgv } from './workflow-bottega-command.ts'
-
 export function pullRequestCreateArgv(
   argv: string[] | null,
   identity?: BottegaCommandIdentity,
 ): argv is string[] {
-  return bottegaVerbArgv(argv, ['pr', 'create'], identity)
+  return matchesBottegaVerb(argv, ['pr', 'create'], identity)
+}
+
+/** Matches one platform verb after the adapter has resolved any path-shaped executable. */
+export function bottegaVerbArgv(
+  argv: string[] | null,
+  verb: readonly string[],
+  identity?: BottegaCommandIdentity,
+): argv is string[] {
+  return matchesBottegaVerb(argv, verb, identity)
 }
 
 export function githubPullRequestUrlIn(output: string): string | undefined {
@@ -550,8 +558,7 @@ function commandExitMet(floor: Floor, evidence: ValidatedEvidence): boolean {
     expectedExitCode: floor.expectedExitCode,
     commandEvidence: floor.commandEvidence,
     evidence,
-    artifactMet:
-      floor.commandEvidence === 'pull-request' ? pullRequestArtifactMet : undefined,
+    artifactMet: floor.commandEvidence === 'pull-request' ? pullRequestArtifactMet : undefined,
   })
 }
 

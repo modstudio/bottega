@@ -2,7 +2,7 @@
 /** Decides command-result evidence by each cited command's latest recorded run. */
 
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
-import { bottegaCommandArgv } from './workflow-bottega-command.ts'
+import { commandArgvIdentity } from './workflow-command-identity.ts'
 import type { CommandEvidence } from './workflow-floor-kinds.ts'
 
 type CommandExitEvidence = {
@@ -26,7 +26,7 @@ type LatestCommandResult = {
 
 function execIdentity(entry: NonNullable<ValidatedArtifactEvidence['exec']>): string {
   if (entry.argv === null) return `withheld:${entry.recordId}`
-  return JSON.stringify(bottegaCommandArgv(entry.argv, entry.commandIdentity) ?? entry.argv)
+  return JSON.stringify(commandArgvIdentity(entry.argv, entry.commandIdentity))
 }
 
 function latestArtifactResults(artifacts: ValidatedArtifactEvidence[]): LatestCommandResult[] {
