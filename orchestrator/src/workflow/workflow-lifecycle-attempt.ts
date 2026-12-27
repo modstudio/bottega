@@ -1,5 +1,5 @@
 // concern: workflows
-/** Best-effort lifecycle measurement written after a workflow floor closes. */
+/** Lifecycle stage record written for a closed workflow step. */
 
 import type {
   LifecycleAttemptRecord,
@@ -33,6 +33,7 @@ export async function writeClosedStepLifecycleAttempt(input: {
   outputs: string[]
   ports: WorkflowLifecycleAttemptPorts
   now: string
+  strict?: boolean
 }): Promise<string | null> {
   const changeId = workflowCursorBoundChange(input.encodedArguments)
   if (!changeId || !input.step.lifecycle) return null
@@ -58,6 +59,10 @@ export async function writeClosedStepLifecycleAttempt(input: {
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error)
     input.ports.recordFailure(changeId, cause)
+    if (input.strict)
+      throw new Error(
+        `lifecycle attempt for change ${changeId} was not written: ${cause}; retry workflow next; if the lease was lost, run change show ${changeId}`,
+      )
     return `Warning: step closed, but lifecycle attempt measurement failed for change ${changeId}: ${cause}`
   }
 }

@@ -15,6 +15,7 @@ import { listWorkflowCursors } from './workflow-cursor-list.ts'
 import { selectWorkflowCursorByHandle } from './workflow-cursor-selection.ts'
 import { cursorComposition, getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { closeStep, context, installEvidence, testPorts } from './workflow-cursor-test.fixture.ts'
+import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { expandWorkflowSteps } from './workflow-step-sequences.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import {
@@ -27,6 +28,13 @@ import {
 const currentDatabase = testDatabaseFixture((d) =>
   seedCurrentWorkflowTreeFixture(d, ['explore', 'fix-defect'], 'DEV-2449 current workflow fixture'),
 )
+
+const lifecycleAttemptPorts: WorkflowLifecycleAttemptPorts = {
+  getChange: async (id) => ({ id, epoch: 1 }) as never,
+  attempts: async () => [],
+  write: async () => {},
+  recordFailure: () => {},
+}
 
 test('a switched cursor stores only its change identity for a tree', () => {
   const args = changeBoundCursorArguments(
@@ -138,6 +146,8 @@ test('a change-bound cursor renders compose, step, next, and cursors from its tr
         undefined,
         live,
         resolveChange,
+        undefined,
+        lifecycleAttemptPorts,
       )
     ).text,
   ).toBeString()

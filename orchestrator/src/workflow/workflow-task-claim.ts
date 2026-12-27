@@ -117,6 +117,24 @@ export async function followTaskCursorClaimWithWarning(input: {
   }
 }
 
+export async function followAdvanceClaimWithWarning(
+  project: string,
+  taskKey: string | null,
+  session: string | null | undefined,
+  database: Database,
+  current: string | null,
+): Promise<string | null> {
+  return (
+    (await followTaskCursorClaimWithWarning({
+      project,
+      taskKey,
+      session,
+      verb: 'advance',
+      database,
+    })) ?? current
+  )
+}
+
 export const renewTaskClaim: RenewTaskClaim = async (launchKey, session) => {
   if (!session) return
   const database = db()

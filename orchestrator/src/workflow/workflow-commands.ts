@@ -78,6 +78,7 @@ import {
   resolvedWorkflowRenderCheckLines,
 } from './workflow-render-check-store.ts'
 import { repinWorkflowCursor } from './workflow-repin.ts'
+import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { resolveLinkedWorkflowCursorMode } from './workflow-task-linking.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
@@ -735,6 +736,7 @@ export async function nextCommand(
     evidence,
     floorPorts: productionWorkflowFloorPorts(),
     lifecycleAttemptPorts: productionWorkflowLifecycleAttemptPorts(project, db()),
+    stageExitPorts: productionWorkflowStageExitPorts(project, db()),
     selfRuling:
       storedSelfRuling === undefined
         ? undefined

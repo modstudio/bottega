@@ -18,6 +18,7 @@ import {
   releaseAncestry,
   releaseForkPoint,
   releaseProject,
+  releaseRungProvesCandidateLive,
 } from './release-service.ts'
 
 const PROJECT_RECORD_ID = '01990000-0000-7000-8000-000000002151'
@@ -172,6 +173,9 @@ test('release baselines use only a live-proved successful row', () => {
 
   expect(newestSuccessfulProvenReleaseCommit('fixture', 'production', database)).toBeNull()
   expect(newestSuccessfulReleasedCommit('fixture', 'production', database)).toBeNull()
+  expect(
+    releaseRungProvesCandidateLive('fixture', 'production', 'unproved-candidate', database),
+  ).toBe(false)
 
   const proved = startReleaseLedgerEntry(database, {
     project: 'fixture',
@@ -199,6 +203,9 @@ test('release baselines use only a live-proved successful row', () => {
     'proved-candidate',
   )
   expect(newestSuccessfulReleasedCommit('fixture', 'production', database)).toBe('proved-live')
+  expect(
+    releaseRungProvesCandidateLive('fixture', 'production', 'proved-candidate', database),
+  ).toBe(true)
 })
 
 test('an already-live release records one proof that clears the machine-update guard', () => {

@@ -365,7 +365,9 @@ function registerWorkflowAdvancement({
     reasonOption(
       workflow
         .command('handoff <workflow>')
-        .description('close the current cursor by opening a named workflow for the same key')
+        .description(
+          'close into a named workflow; change-bound sources require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
+        )
         .requiredOption('--cursor <value>', 'select this workflow cursor')
         .option('--mode <value>', 'select the target workflow mode')
         .option('--project <value>', 'select this registered project')
@@ -405,7 +407,9 @@ function registerWorkflowAdvancement({
   jsonOption(
     workflow
       .command('next [workflow]')
-      .description('close the current step and advance a workflow cursor')
+      .description(
+        'close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
+      )
       .option('--cursor <value>', 'select this workflow cursor')
       .option('--mode <value>', 'select this workflow mode')
       .option('--project <value>', 'select this registered project')
