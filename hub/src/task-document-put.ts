@@ -35,10 +35,15 @@ export async function putTaskDocument(
 ): Promise<{ document: TaskDocument; created: boolean }> {
   const { role, body, expectedVersion } = input
   const key = input.task.toUpperCase()
-  if (!isTaskDocumentType(role))
+  if (!isTaskDocumentType(role)) {
+    const remedy =
+      role === 'handoff'
+        ? `write a handoff with \`${PLATFORM_SLUG} task doc new ${key} --role handoff --title <title> --body-file <path>\``
+        : `name a type: \`${putCommand(key, `<${TASK_DOCUMENT_TYPES.join('|')}>`)}\``
     throw new Error(
-      `task doc put writes ${TASK_DOCUMENT_TYPES.join(', ')}, not '${role}'; write a handoff with \`${PLATFORM_SLUG} task doc new ${key} --role handoff --title <title> --body-file <path>\``,
+      `task doc put writes ${TASK_DOCUMENT_TYPES.join(', ')}, not '${role}'; ${remedy}`,
     )
+  }
   const documents = await listTaskDocuments(key, scope, options.hosted)
   const holder = roleHolder(documents, role)
   if (!holder) {

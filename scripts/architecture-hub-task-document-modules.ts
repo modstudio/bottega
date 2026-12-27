@@ -34,6 +34,7 @@ export const hubTaskDocumentModuleSpecs = [
       '../../shared/brand.ts',
       '../../shared/task-document-shape.ts',
       './task-document.ts',
+      './task-document-role.ts',
       './task-document-types.ts',
       './task-identity.ts',
       './task-write-destination.ts',
