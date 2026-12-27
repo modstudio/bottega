@@ -286,6 +286,7 @@ describe('workflow versions and project composition', () => {
           ...current.steps,
           {
             slug: 'only-ship-to',
+            lifecycle: 'implement',
             stage: 'ship',
             title: 'Only ship-to',
             body: 'Ship to {{shipTo.level}}.',
@@ -297,6 +298,7 @@ describe('workflow versions and project composition', () => {
           },
           {
             slug: 'only-tracker',
+            lifecycle: 'implement',
             stage: 'ship',
             title: 'Only tracker',
             body: 'Use {{tracker.kind}}.',
@@ -628,6 +630,7 @@ describe('workflow versions and project composition', () => {
           ...current.steps,
           {
             slug: 'land',
+            lifecycle: 'implement',
             stage: 'ship',
             title: 'Land',
             body: 'Land on {{trunk}}.',
@@ -680,6 +683,7 @@ describe('workflow versions and project composition', () => {
           ...current.steps,
           {
             slug: 'release-facts',
+            lifecycle: 'implement',
             stage: 'ship',
             title: 'Release facts',
             body: 'Read the release facts.',
@@ -742,6 +746,7 @@ describe('workflow versions and project composition', () => {
           ...current.steps,
           {
             slug: 'dedupe',
+            lifecycle: 'implement',
             stage: 'plan',
             title: 'Dedupe',
             body: 'Search with {{tracker.actions.search}}.',
@@ -858,6 +863,7 @@ describe('workflow versions and project composition', () => {
           ...current.steps,
           {
             slug: 'late-argument',
+            lifecycle: 'implement',
             stage: 'plan',
             title: 'Late argument',
             body: 'Use {{branch}}.',

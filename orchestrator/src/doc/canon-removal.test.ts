@@ -43,6 +43,7 @@ describe('stored canon removal preflight', () => {
           ...current.steps,
           {
             slug: 'canon-removal-citer',
+            lifecycle: 'implement',
             title: 'Canon removal citer',
             body: citation,
             floor: ['ruling'],

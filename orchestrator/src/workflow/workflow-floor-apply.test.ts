@@ -148,6 +148,7 @@ function installKeylessWorkflow(
         ...current.steps,
         ...steps.map((slug) => ({
           slug,
+          lifecycle: 'implement' as const,
           title: slug,
           body: `Close ${slug}.`,
           stage: 'plan' as const,

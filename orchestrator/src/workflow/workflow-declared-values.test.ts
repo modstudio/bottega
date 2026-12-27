@@ -111,6 +111,7 @@ test.each(Object.keys(DECLARED_VALUES) as DeclaredField[])(
 test('an undeclared floor kind does not excuse a declared value used wrongly', () => {
   const base = {
     slug: 'work',
+    lifecycle: 'implement',
     title: 'Work',
     body: '',
     stage: 'build',

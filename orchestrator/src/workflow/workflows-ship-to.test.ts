@@ -45,6 +45,7 @@ const publishShipToFixture = (
         ...current.steps,
         {
           slug: 'ship-to-fixture',
+          lifecycle: 'implement',
           stage: 'ship',
           title: 'Ship-to fixture',
           body: needs.includes('tracker')
