@@ -94,6 +94,19 @@ const passingExecArtifact = {
   },
 }
 const passingExec: ValidatedEvidence = { artifacts: [passingExecArtifact] }
+const pullRequestLinkArtifact = {
+  artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
+  pullRequest: {
+    url: 'https://github.com/acme/app/pull/7',
+    repository: 'acme/app',
+    projectRepository: 'acme/app',
+    state: 'OPEN',
+    head: 'DEV-977-work',
+    base: 'main',
+    cursorBranch: 'DEV-977-work',
+    trunk: 'main',
+  },
+}
 const execEvidence = (
   overrides: Partial<NonNullable<typeof passingExecArtifact.exec>>,
 ): ValidatedEvidence => ({
@@ -463,21 +476,7 @@ test('pull-request evidence accepts a link with the cursor head and base', () =>
     decide({
       floors: [pullRequestExit, pullRequestArtifact],
       evidence: {
-        artifacts: [
-          {
-            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
-            pullRequest: {
-              url: 'https://github.com/acme/app/pull/7',
-              repository: 'acme/app',
-              projectRepository: 'acme/app',
-              state: 'OPEN',
-              head: 'DEV-977-work',
-              base: 'main',
-              cursorBranch: 'DEV-977-work',
-              trunk: 'main',
-            },
-          },
-        ],
+        artifacts: [pullRequestLinkArtifact],
       },
     }).action,
   ).toBe('allow')
@@ -487,17 +486,8 @@ test('pull-request evidence accepts a link with the cursor head and base', () =>
       evidence: {
         artifacts: [
           {
-            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
-            pullRequest: {
-              url: 'https://github.com/acme/app/pull/7',
-              repository: 'acme/app',
-              projectRepository: 'acme/app',
-              state: 'OPEN',
-              head: 'DEV-977-work',
-              base: 'wrong',
-              cursorBranch: 'DEV-977-work',
-              trunk: 'main',
-            },
+            ...pullRequestLinkArtifact,
+            pullRequest: { ...pullRequestLinkArtifact.pullRequest, base: 'wrong' },
           },
         ],
       },
@@ -511,19 +501,7 @@ test('pull-request evidence rejects an accepted link cited with a failed command
       floors: [pullRequestExit, pullRequestArtifact],
       evidence: {
         artifacts: [
-          {
-            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
-            pullRequest: {
-              url: 'https://github.com/acme/app/pull/7',
-              repository: 'acme/app',
-              projectRepository: 'acme/app',
-              state: 'OPEN',
-              head: 'DEV-977-work',
-              base: 'main',
-              cursorBranch: 'DEV-977-work',
-              trunk: 'main',
-            },
-          },
+          pullRequestLinkArtifact,
           { ...passingExecArtifact, exec: { ...passingExecArtifact.exec, exitCode: 1 } },
         ],
       },

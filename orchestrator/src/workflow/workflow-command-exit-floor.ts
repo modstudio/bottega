@@ -87,9 +87,7 @@ export function commandExitFloorMet(input: {
     artifacts.some((result) => (artifactMet ? artifactMet(result.entry) : result.eligible))
   const artifactOnlyOk =
     artifactMet !== undefined &&
-    (evidence.artifacts ?? []).some(
-      (entry) => !entry.exec && !entry.probe && artifactMet(entry),
-    )
+    (evidence.artifacts ?? []).some((entry) => !entry.exec && !entry.probe && artifactMet(entry))
 
   const citedFailure =
     (gateCited && gate?.exitCode !== expectedExitCode) ||
