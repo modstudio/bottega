@@ -27,9 +27,7 @@ export function roleHolder<Document extends { id: string; role: string | null }>
   role: TaskDocumentRole,
   writtenDocumentId?: string,
 ): Document | undefined {
-  return documents.find(
-    (document) => document.role === role && document.id !== writtenDocumentId,
-  )
+  return documents.find((document) => document.role === role && document.id !== writtenDocumentId)
 }
 
 export function documentRoleRefusal(
