@@ -253,28 +253,27 @@ describe('pull request stage exit port', () => {
     })
   })
 
-  test.each([
-    'OPEN',
-    'CLOSED',
-    'MERGED',
-  ] as const)('a %s pull request at another head is not the change head pull request', (state) => {
-    const result = fact(
-      ['ci'],
-      adapter({
-        pullRequests: () => ({
-          pullRequests: [pullRequest('older-head', state)],
-          truncated: false,
+  test.each(['OPEN', 'CLOSED', 'MERGED'] as const)(
+    'a %s pull request at another head is not the change head pull request',
+    (state) => {
+      const result = fact(
+        ['ci'],
+        adapter({
+          pullRequests: () => ({
+            pullRequests: [pullRequest('older-head', state)],
+            truncated: false,
+          }),
         }),
-      }),
-    )
-    expect(result).toEqual({
-      met: false,
-      description: `no pull request is at the change head ${commit}; the latest, #42, is ${state} at older-head`,
-      remedy:
-        'push the change head so its pull request carries it, or open one for it, then retry workflow next',
-    })
-    expectStageRemedy(result)
-  })
+      )
+      expect(result).toEqual({
+        met: false,
+        description: `no pull request is at the change head ${commit}; the latest, #42, is ${state} at older-head`,
+        remedy:
+          'push the change head so its pull request carries it, or open one for it, then retry workflow next',
+      })
+      expectStageRemedy(result)
+    },
+  )
 
   test('a closed pull request leaves the exit unmet with the reopen remedy', () => {
     const result = fact(
