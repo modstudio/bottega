@@ -1,7 +1,6 @@
 // concern: workflows
 /** Pure ruling for closing one change-bound workflow step. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 
 export type StageExitFact = {
@@ -20,6 +19,7 @@ export function decideStageExit(input: {
   outputs: readonly string[]
   answeredRuling: boolean
   requiresRuling: boolean
+  rulingRemedy: string
   deferred: boolean
   fact?: StageExitFact
 }): StageExitDecision {
@@ -33,7 +33,7 @@ export function decideStageExit(input: {
     return {
       action: 'refuse',
       code: 'workflow.stage-exit-unmet',
-      message: `the step has no answered ruling among its outputs; answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next`,
+      message: `the step has no answered ruling among its outputs; ${input.rulingRemedy}`,
     }
   if (!input.leavesStage) {
     const met = input.outputs.length > 0

@@ -7,7 +7,7 @@ import { projectByName } from '../project/projects.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
-import { gatherRuling } from './workflow-floor-evidence.ts'
+import { answeredRulingStageExitRemedy, gatherRuling } from './workflow-floor-evidence.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
@@ -100,6 +100,7 @@ export async function closeBoundStage(input: {
         outputs: evidenceOutputs,
         answeredRuling: rulingId !== undefined,
         requiresRuling,
+        rulingRemedy: answeredRulingStageExitRemedy,
       })
     : undefined
   const decision = decideStageExit({
@@ -108,6 +109,7 @@ export async function closeBoundStage(input: {
     outputs: evidenceOutputs,
     answeredRuling: rulingId !== undefined,
     requiresRuling,
+    rulingRemedy: answeredRulingStageExitRemedy,
     deferred: input.evidence.defer !== undefined,
     fact,
   })

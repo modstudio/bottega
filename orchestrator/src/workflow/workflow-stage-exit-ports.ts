@@ -2,7 +2,6 @@
 /** Gathers existing adapter facts for a change-bound stage exit. */
 
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { targetedTaskBranchPullRequests } from '../branch/merged-pull-request.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
@@ -32,6 +31,7 @@ type StageExitRequest = {
   outputs: readonly string[]
   answeredRuling: boolean
   requiresRuling: boolean
+  rulingRemedy: string
 }
 
 export type StageExitPorts = { read(request: StageExitRequest): Promise<StageExitFact> }
@@ -84,7 +84,7 @@ function agentWrittenFact(request: StageExitRequest): StageExitFact {
           ? 'no answered ruling is recorded among the stage outputs'
           : 'no agent-written stage output is recorded',
         request.requiresRuling
-          ? `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next`
+          ? request.rulingRemedy
           : 'pass --artifact or an answered --ruling, then retry workflow next',
       )
 }
@@ -101,23 +101,27 @@ async function openFact(request: StageExitRequest, context: Context): Promise<St
       )
 }
 
-async function resourceFact(request: StageExitRequest, context: Context): Promise<StageExitFact> {
+async function resourceFact(
+  request: StageExitRequest,
+  context: Context,
+  stage: 'provision' | 'clean',
+): Promise<StageExitFact> {
   const { destination, service } = await context.binding()
   const resources = await service.resources({ changeId: request.changeId }, destination)
   const claims =
-    request.stage === 'clean'
+    stage === 'clean'
       ? (
           await Promise.all(
             resources.map((resource) => service.claims({ resourceId: resource.id }, destination)),
           )
         ).flat()
       : []
-  const reconciled = resourcesReconciled(request.stage, resources, claims)
+  const reconciled = resourcesReconciled(stage, resources, claims)
   return reconciled
-    ? met(`${request.stage} resources are reconciled`)
+    ? met(`${stage} resources are reconciled`)
     : unmet(
-        `the change has ${request.stage === 'provision' ? 'unobserved resource intents' : 'resources that remain present'}`,
-        `retry the ${request.stage} step, then workflow next`,
+        `the change has ${stage === 'provision' ? 'unobserved resource intents' : 'resources that remain present'}`,
+        `retry the ${stage} step, then workflow next`,
       )
 }
 
@@ -301,7 +305,7 @@ async function gatherStageExit(
   if (request.stage === 'plan') return agentWrittenFact(request)
   if (request.stage === 'open') return openFact(request, context)
   if (request.stage === 'provision' || request.stage === 'clean')
-    return resourceFact(request, context)
+    return resourceFact(request, context, request.stage)
   if (request.stage === 'implement') return await implementFact(request, context.database)
   if (request.stage === 'close') return closeFact(request, context.project)
   if (request.stage === 'release') return releaseFact(request, context)

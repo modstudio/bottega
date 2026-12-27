@@ -1,3 +1,4 @@
+import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -481,9 +482,9 @@ test('an intra-stage bound close requires an artifact and does not count only --
 })
 
 for (const [kind, extra] of [
-  ['signoff', { step: 'signoff' as const }],
-  ['operator ruling', { operatorRuling: true, floor: ['ruling' as const] }],
-] as const) {
+  ['signoff', { step: 'signoff' }],
+  ['operator ruling', { operatorRuling: true, floor: ['ruling'] }],
+] as Array<[string, Partial<CatalogueStep>]>) {
   test(`an intra-stage ${kind} step requires an answered ruling even with an artifact`, async () => {
     const f = await closePathFixture({
       slug: `bound-${kind.replace(' ', '-')}`,

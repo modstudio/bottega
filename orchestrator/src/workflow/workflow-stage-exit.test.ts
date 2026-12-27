@@ -12,6 +12,7 @@ describe('decideStageExit', () => {
           outputs: [],
           answeredRuling: false,
           requiresRuling: false,
+          rulingRemedy: 'answer, then retry',
           deferred: false,
           fact: { met: true, description: `${stage} met`, remedy: 'retry' },
         }),
@@ -23,6 +24,7 @@ describe('decideStageExit', () => {
           outputs: [],
           answeredRuling: false,
           requiresRuling: false,
+          rulingRemedy: 'answer, then retry',
           deferred: false,
           fact: { met: false, description: `${stage} missing`, remedy: 'retry workflow next' },
         }),
@@ -36,6 +38,7 @@ describe('decideStageExit', () => {
       leavesStage: false,
       answeredRuling: false,
       requiresRuling: false,
+      rulingRemedy: 'answer, then retry',
       deferred: false,
     }
     expect(decideStageExit({ ...base, outputs: [] }).action).toBe('refuse')
@@ -49,6 +52,7 @@ describe('decideStageExit', () => {
         leavesStage,
         outputs: ['doc:one'],
         requiresRuling: true,
+        rulingRemedy: 'answer, then retry',
         deferred: false,
         fact: { met: true, description: 'review admitted', remedy: '' },
       }
