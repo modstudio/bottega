@@ -9,7 +9,7 @@ import type { StepLandAction } from './step-catalogue-definition.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import {
   cliWorkflowCursorContext,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
 } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 
@@ -28,12 +28,8 @@ export async function stepActionTarget(
   cursor: number,
   database: Database = db(),
 ): Promise<StepActionTarget> {
-  const row = await selectWorkflowCursorByHandle(
-    {},
-    cursor,
-    cliWorkflowCursorContext().session,
-    database,
-  )
+  const context = cliWorkflowCursorContext()
+  const row = (await selectWorkflowCommandCursor({}, cursor, context, database))!
   const step = (await cursorComposition(row, database)).steps[row.ordinal]
   if (!step) {
     throw new Error(`cursor ${cursor} composition has no step at ordinal ${row.ordinal}`)

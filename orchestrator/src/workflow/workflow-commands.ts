@@ -269,7 +269,15 @@ export async function attachCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow attach`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow attach`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   const args = workflowArgs(argv)
   context = await resolveWorkflowCursorContext(
     project,
@@ -500,7 +508,15 @@ export async function ruleCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow rule`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow rule`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,
@@ -554,7 +570,15 @@ export async function abandonCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow abandon`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow abandon`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,
@@ -637,6 +661,8 @@ export async function stepCommand(
     context,
     `${PLATFORM_SLUG} workflow step`,
     true,
+    undefined,
+    options.hubTaskLookup,
   )
   const { project, workflow: slug, selectedRow } = target
   context = await resolveWorkflowCursorContext(
@@ -715,7 +741,15 @@ export async function nextCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow next`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow next`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   const evidence = evidenceFromArgv(argv)
   context = await resolveWorkflowCursorContext(
     project,
@@ -788,7 +822,15 @@ export async function awaitCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow await`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow await`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { db } from '../database/db.ts'
 import {
   mcpWorkflowCursorContext,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
 } from '../workflow/workflow-cursor-selection.ts'
 import { repinWorkflowCursor } from '../workflow/workflow-repin.ts'
 
@@ -26,7 +26,7 @@ export function registerWorkflowRepinTool(
     },
     async ({ cursor, project, reason }) => {
       const context = mcpWorkflowCursorContext()
-      const row = await selectWorkflowCursorByHandle({ project }, cursor, context.session, db())
+      const row = (await selectWorkflowCommandCursor({ project }, cursor, context, db()))!
       return text(await repinWorkflowCursor({ row, reason, context }))
     },
   )

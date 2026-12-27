@@ -8,7 +8,7 @@ import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-au
 import {
   mcpWorkflowCursorContext,
   resolveWorkflowCursorContext,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
 } from '../workflow/workflow-cursor-selection.ts'
 import { handoffWorkflow } from '../workflow/workflow-handoff.ts'
 import { productionWorkflowLifecycleAttemptPorts } from '../workflow/workflow-lifecycle-attempt-ports.ts'
@@ -46,7 +46,7 @@ export function registerWorkflowHandoffTool(
     },
     async ({ workflow, cursor, project, reason, mode, args = {}, gate, run, artifact, task }) => {
       const baseContext = mcpWorkflowCursorContext()
-      const row = await selectWorkflowCursorByHandle({ project }, cursor, baseContext.session, db())
+      const row = (await selectWorkflowCommandCursor({ project }, cursor, baseContext, db()))!
       const context = await resolveWorkflowCursorContext(
         project,
         { ...args, key: row.workflow_key },

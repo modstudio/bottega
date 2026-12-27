@@ -84,7 +84,7 @@ export async function findWorkflowCursor(
   cursor?: number,
 ): Promise<SelectableCursorRow | null> {
   const key = workflowKeyOf(args)
-  const row = await selectWorkflowCursor(
+  return selectWorkflowCursor(
     { project, workflow, mode, ...(key ? { key } : {}) },
     cursor,
     context.session,
@@ -93,8 +93,6 @@ export async function findWorkflowCursor(
     context.taskStatusCategory,
     context.taskFlowClient,
   )
-  if (row) await renewBoundCursorLease({ row, session: context.session, database })
-  return row
 }
 
 export async function resolveWorkflowCursorContext(
@@ -162,16 +160,17 @@ export const resolveMcpCursorContext = (
 export async function resolveMcpSelectedCursorContext(
   project: string | undefined,
   workflow: string | undefined,
-  _mode: string | undefined,
+  requestedMode: string | undefined,
   args: Record<string, string>,
   cursor: number | undefined,
   lookup?: HubTaskLookup,
 ): Promise<{ context: WorkflowCursorContext; selectedRow?: SelectableCursorRow }> {
   const baseContext = mcpWorkflowCursorContext()
-  const selectedRow =
+  let selectedRow =
     cursor === undefined
       ? undefined
-      : await selectWorkflowCursorByHandle({ project, workflow }, cursor, baseContext.session, db())
+      : ((await selectWorkflowCommandCursor({ project, workflow }, cursor, baseContext, db())) ??
+        undefined)
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
   const context = await resolveWorkflowCursorContext(
@@ -181,6 +180,25 @@ export async function resolveMcpSelectedCursorContext(
     lookup,
     selectedRow,
   )
+  if (!selectedRow && workflow) {
+    const mode = await resolveWorkflowCursorMode(
+      workflow,
+      resolvedProject,
+      requestedMode,
+      args,
+      context,
+      'MCP workflow command',
+      'pass mode',
+    )
+    const key = workflowKeyOf(args)
+    selectedRow =
+      (await selectWorkflowCommandCursor(
+        { project: resolvedProject, workflow, mode, ...(key ? { key } : {}) },
+        undefined,
+        context,
+        db(),
+      )) ?? undefined
+  }
   return { context, selectedRow }
 }
 
@@ -305,7 +323,7 @@ export async function selectWorkflowCursorByHandle(
   database: Database,
   client?: RecordTaskFlowClient,
 ): Promise<SelectableCursorRow> {
-  const row = (await selectWorkflowCursor(
+  return (await selectWorkflowCursor(
     identity,
     cursor,
     ownerSession,
@@ -314,7 +332,25 @@ export async function selectWorkflowCursorByHandle(
     undefined,
     client,
   ))!
-  await renewBoundCursorLease({ row, session: ownerSession, database })
+}
+
+/** Selects and renews the cursor targeted by a mutating workflow command. */
+export async function selectWorkflowCommandCursor(
+  identity: WorkflowCursorSelector,
+  cursor: number | undefined,
+  context: WorkflowCursorContext,
+  database: Database,
+): Promise<SelectableCursorRow | null> {
+  const row = await selectWorkflowCursor(
+    identity,
+    cursor,
+    context.session,
+    database,
+    context.taskRecordId,
+    context.taskStatusCategory,
+    context.taskFlowClient,
+  )
+  if (row) await renewBoundCursorLease({ row, session: context.session, database })
   return row
 }
 
