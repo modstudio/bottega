@@ -467,7 +467,7 @@ describe('tracker register', () => {
       'refused',
       'incremental',
       '2026-11-06T11:00:00.000Z',
-      trackerReadPassComplete(true, ['task-id: fixture refusal']),
+      trackerReadPassComplete(true, [{ id: 'row', reason: 'task-id: fixture refusal' }]),
     )
 
     expect(storedTrackerReadMode(tracker, '2026-11-06T11:00:00.000Z')).toEqual({

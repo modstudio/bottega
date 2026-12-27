@@ -25,7 +25,8 @@ import {
   trackerTaskFromRow,
 } from './tracker-row-plan.ts'
 
-type TrackerPlanRejection = { id: string; reason: string }
+export type TrackerPlanRejection = { id: string; reason: string }
+type TrackerRejectedOutcome = TrackerPlanRejection & { status: 'rejected' }
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: TrackerPlanRejection[] }
 type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
 type AdoptionCollision = (
@@ -85,25 +86,33 @@ function adoptionRefusal(
   return `task ${current.key} has local id ${plan.row.record_id} and hosted id ${current.id}; cannot adopt because ${why}; refresh with \`${sendOptions.conflictRemedy}\` and retry`
 }
 
+function adoptionCollisionRejection(
+  plan: TrackerTaskRowPlan,
+  hostedId: string,
+  adoptionCollision: AdoptionCollision,
+): TrackerPlanRejection | null {
+  const holder = adoptionCollision(plan, hostedId)
+  return (
+    holder && {
+      id: plan.row.record_id,
+      reason:
+        `hosted id ${hostedId} for ${plan.row.project} ${plan.row.key} ` +
+        `already belongs locally to ${holder.project} ${holder.key}`,
+    }
+  )
+}
+
 async function retryAbsentTrackerTaskChange(
   plan: TrackerTaskRowPlan,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
-  adoptionCollision?: AdoptionCollision,
+  adoptionCollision: AdoptionCollision,
 ): Promise<{ change?: TrackerHostedChange; rejection?: TrackerPlanRejection }> {
   const current = await hostedTaskByPlanKey(plan, sendOptions)
   if (!current) return { change: { ...taskRowHostedChange(plan.row), expected_revision: 0 } }
   const refusal = adoptionRefusal(plan, current, sendOptions)
   if (refusal) return { rejection: { id: plan.row.record_id, reason: refusal } }
-  const collision = adoptionCollision?.(plan, current.id)
-  if (collision)
-    return {
-      rejection: {
-        id: plan.row.record_id,
-        reason:
-          `hosted id ${current.id} for ${plan.row.project} ${plan.row.key} ` +
-          `already belongs locally to ${collision.project} ${collision.key}`,
-      },
-    }
+  const rejection = adoptionCollisionRejection(plan, current.id, adoptionCollision)
+  if (rejection) return { rejection }
   rebindPlan(plan, current.id)
   return { change: trackerChangeAgainstHosted(current, plan) }
 }
@@ -113,7 +122,7 @@ async function retryTrackerTaskChange(
   plan: TrackerTaskRowPlan,
   conflictCurrentRevision: string | null,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
-  adoptionCollision?: AdoptionCollision,
+  adoptionCollision: AdoptionCollision,
 ): Promise<{ change?: TrackerHostedChange; rejection?: TrackerPlanRejection }> {
   if (conflictCurrentRevision === null)
     return retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)
@@ -131,10 +140,10 @@ async function applyTrackerConflictRetry(input: {
   changed: TrackerTaskRowPlan[]
   taskChanges: TrackerHostedChange[]
   retried: Set<TrackerTaskRowPlan>
-  rejected: Array<{ id: string; status: 'rejected'; reason: string }>
+  rejected: TrackerRejectedOutcome[]
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>
   options?: HostedTaskWriteOptions
-  adoptionCollision?: AdoptionCollision
+  adoptionCollision: AdoptionCollision
 }) {
   const conflict = input.error instanceof HostedChangeStageError ? input.error.cause : input.error
   if (!isHostedRevisionConflictRefusal(conflict)) throw input.error
@@ -160,11 +169,7 @@ async function applyTrackerConflictRetry(input: {
   )
   if (retry.rejection) {
     input.taskChanges.splice(target.index, 1)
-    input.rejected.push({
-      id: retry.rejection.id,
-      status: 'rejected',
-      reason: retry.rejection.reason,
-    })
+    input.rejected.push({ ...retry.rejection, status: 'rejected' })
   } else input.taskChanges[target.index] = retry.change!
   input.retried.add(target.plan)
 }
@@ -172,12 +177,12 @@ async function applyTrackerConflictRetry(input: {
 async function sendTrackerTaskStage(
   changed: TrackerTaskRowPlan[],
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
+  adoptionCollision: AdoptionCollision,
   options?: HostedTaskWriteOptions,
-  adoptionCollision?: AdoptionCollision,
 ) {
   const taskChanges: TrackerHostedChange[] = []
   const retried = new Set<TrackerTaskRowPlan>()
-  const rejected: Array<{ id: string; status: 'rejected'; reason: string }> = []
+  const rejected: TrackerRejectedOutcome[] = []
   for (const plan of changed) {
     const prepared = await prepareTrackerTaskChange(plan, sendOptions, adoptionCollision)
     if (prepared.rejection) rejected.push({ ...prepared.rejection, status: 'rejected' })
@@ -206,7 +211,7 @@ async function sendTrackerTaskStage(
 async function prepareTrackerTaskChange(
   plan: TrackerTaskRowPlan,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
-  adoptionCollision?: AdoptionCollision,
+  adoptionCollision: AdoptionCollision,
 ): Promise<{
   change?: TrackerHostedChange
   rejection?: TrackerPlanRejection
@@ -225,21 +230,15 @@ async function prepareTrackerTaskChange(
 function rebindReportedAdoptions(
   outcomes: Awaited<ReturnType<typeof sendTrackerTaskStage>>,
   changed: TrackerTaskRowPlan[],
-  adoptionCollision?: AdoptionCollision,
+  adoptionCollision: AdoptionCollision,
 ) {
   for (const outcome of outcomes) {
     if (outcome.status === 'rejected' || !outcome.adoptedId) continue
     const plan = changed.find((candidate) => candidate.row.record_id === outcome.id)
     if (!plan) continue
-    const collision = adoptionCollision?.(plan, outcome.adoptedId)
-    if (collision) {
-      Object.assign(outcome, {
-        status: 'rejected',
-        reason:
-          `hosted id ${outcome.adoptedId} for ${plan.row.project} ${plan.row.key} ` +
-          `already belongs locally to ${collision.project} ${collision.key}`,
-      })
-    } else rebindPlan(plan, outcome.adoptedId)
+    const rejection = adoptionCollisionRejection(plan, outcome.adoptedId, adoptionCollision)
+    if (rejection) Object.assign(outcome, { status: 'rejected', reason: rejection.reason })
+    else rebindPlan(plan, outcome.adoptedId)
   }
 }
 
@@ -263,8 +262,8 @@ async function sendTrackerEvents(
 
 export async function sendTrackerPlans(
   plans: TrackerTaskRowPlan[],
+  adoptionCollision: AdoptionCollision,
   options?: HostedTaskWriteOptions,
-  adoptionCollision?: AdoptionCollision,
 ): Promise<HostedPlanResult> {
   const projects = [...new Set(plans.map((plan) => plan.row.project))]
   if (projects.length > 1)
@@ -281,7 +280,7 @@ export async function sendTrackerPlans(
     changed[0]!.row.project,
     options,
   )
-  const taskOutcomes = await sendTrackerTaskStage(changed, sendOptions, options, adoptionCollision)
+  const taskOutcomes = await sendTrackerTaskStage(changed, sendOptions, adoptionCollision, options)
   rebindReportedAdoptions(taskOutcomes, changed, adoptionCollision)
   const acceptedTaskIds = new Set(
     taskOutcomes
@@ -308,7 +307,7 @@ type CollectorPorts = {
   conn: Database
   planTask(task: TrackerTask): TrackerTaskRowPlan
   applyPlans(plans: TrackerTaskRowPlan[]): void
-  adoptionCollision?: AdoptionCollision
+  adoptionCollision: AdoptionCollision
   inScope(key: string): boolean
   prefix(key: string): string
 }
@@ -410,7 +409,7 @@ export async function applyHostedCollectorPass(input: {
   const retired = retirementPlans(input.source, input.prefixes, input.at, input.ports)
   const backfill = input.backfillTasks.map(input.ports.planTask)
   const plans = [...regular, ...deleted, ...retired, ...backfill]
-  const sent = await sendTrackerPlans(plans, input.options, input.ports.adoptionCollision)
+  const sent = await sendTrackerPlans(plans, input.ports.adoptionCollision, input.options)
   input.ports.applyPlans(sent.accepted)
   const accepted = new Set(sent.accepted)
   const acceptedRegular = regular.filter((plan) => accepted.has(plan))
