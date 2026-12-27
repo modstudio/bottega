@@ -502,7 +502,7 @@ describe('the live ask channel always answers', () => {
             (record_id,gate_execution_record_id,check_name,wall_ms,exit_code,unchecked_reason)
            VALUES (?,?,?,?,?,?)`,
         )
-        .run(newRecordId(), execution.record_id, 'scripts typecheck', 0, 0, 'no matching files')
+        .run(newRecordId(), execution.record_id, 'scripts typecheck', 0, 77, 'no matching files')
 
       const second = await connection.client.callTool({ name: 'run_check', arguments: {} })
       expect(second.isError).toBeUndefined()

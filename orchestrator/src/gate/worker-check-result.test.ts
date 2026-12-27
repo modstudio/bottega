@@ -173,13 +173,12 @@ test('a worker check with only unchecked rows is incomplete', () => {
   const insert = db().query(
     `INSERT INTO check_execution
       (record_id,gate_execution_record_id,check_name,wall_ms,exit_code,unchecked_reason)
-     VALUES (?,?,?,?,0,?)`,
+     VALUES (?,?,?,?,77,?)`,
   )
-  insert.run(newRecordId(), gateId, 'scripts', 0, 'no matching files')
-  insert.run(newRecordId(), gateId, 'biome', 0, 'no matching files')
+  insert.run(newRecordId(), gateId, 'scripts', 0, null)
 
   expect(recordedWorkerCheckResult(db(), runId, replyHead, null).verdict).toMatchObject({
     kind: 'incomplete',
-    uncheckedChecks: [{ check: 'biome' }, { check: 'scripts' }],
+    uncheckedChecks: [{ check: 'scripts', reason: 'no reason recorded' }],
   })
 })
