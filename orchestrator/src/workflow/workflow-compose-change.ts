@@ -14,6 +14,18 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 
+export function planTaskComposeOpensChange(input: {
+  workflow: string
+  mode: string
+  taskKey: string
+}): boolean {
+  return (
+    input.workflow === 'plan-task' &&
+    (input.mode === 'feature' || input.mode === 'fix') &&
+    Boolean(input.taskKey)
+  )
+}
+
 export async function planTaskComposeChange(input: {
   workflow: string
   mode: string
@@ -23,12 +35,7 @@ export async function planTaskComposeChange(input: {
   session: string | null | undefined
   database: Database
 }): Promise<string | null> {
-  if (
-    input.workflow !== 'plan-task' ||
-    (input.mode !== 'feature' && input.mode !== 'fix') ||
-    !input.taskKey
-  )
-    return null
+  if (!planTaskComposeOpensChange(input)) return null
   if (!input.session)
     throw new Error('plan-task change compose requires an active session identity')
   return applyRecordWriteAuthority(

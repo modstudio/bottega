@@ -4,8 +4,8 @@ import type {
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
-import { nextLifecycleAction } from './lifecycle-next.ts'
 import { resumeChange } from './change-resume.ts'
+import { nextLifecycleAction } from './lifecycle-next.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
 const change = (leaseUntil: string | null = null): LifecycleChangeRecord => ({
@@ -24,7 +24,10 @@ const change = (leaseUntil: string | null = null): LifecycleChangeRecord => ({
   updatedAt: new Date(0).toISOString(),
 })
 
-const attempt = (stage: LifecycleAttemptRecord['stage'], status: LifecycleAttemptRecord['status']) =>
+const attempt = (
+  stage: LifecycleAttemptRecord['stage'],
+  status: LifecycleAttemptRecord['status'],
+) =>
   ({
     id: crypto.randomUUID(),
     changeId: '',

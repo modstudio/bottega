@@ -2,13 +2,19 @@
 /** Finds and re-owns the one open cursor durably bound to a lifecycle change. */
 
 import type { Database } from 'bun:sqlite'
-import { db } from '../database/db.ts'
+import { db, nowIso, writeTransaction } from '../database/db.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import { taskFlowReadStore } from './task-flow-store.ts'
-import { reuseWorkflowCursor } from './workflow-compose-reuse.ts'
+import {
+  taskFlowWriteTarget,
+  writeHostedTaskFlow,
+} from '../record/record-task-flow-write-client.ts'
+import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
+import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 
 export type ResumedWorkflowCursor = {
   cursor: number
@@ -35,12 +41,40 @@ export async function rebindChangeWorkflowCursor(input: {
     )
   const row = matches[0] as SelectableCursorRow | undefined
   if (!row) return null
-  const rebound = await reuseWorkflowCursor(
-    row,
-    JSON.parse(row.args) as Record<string, string>,
-    { session: input.session, taskFlowClient: input.taskFlowClient },
+  const at = nowIso()
+  const payload: TaskFlowIntentInput<'stage-update'> = {
+    requestId: taskFlowRequestId('stage-update', [
+      row.record_id,
+      String(row.revision),
+      input.session,
+    ]),
+    stages: [
+      {
+        id: row.record_id,
+        expectedRevision: row.revision,
+        values: {
+          sessionId: cursorOwnerAfter('resume', row.session_id, input.session),
+          updatedAt: at,
+        },
+      },
+    ],
+  }
+  const hosted = await writeHostedTaskFlow(
+    'stage-update',
+    payload,
+    taskFlowWriteTarget(row.project, database),
+    input.taskFlowClient,
+  )
+  const result = writeTransaction(
+    () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
     database,
   )
+  const rebound: SelectableCursorRow = {
+    ...row,
+    session_id: input.session,
+    updated_at: at,
+    revision: result.revisions[row.record_id]!,
+  }
   const composition = await cursorComposition(rebound, database)
   return {
     cursor: rebound.id,

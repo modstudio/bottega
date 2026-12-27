@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
+import { expect, test } from 'bun:test'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
