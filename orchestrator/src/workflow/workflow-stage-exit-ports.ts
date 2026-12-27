@@ -12,6 +12,7 @@ import { type Project, projectByName } from '../project/project-read.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { openRunChainRoots } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { readHubTask } from './workflow-floor-task-read.ts'
 import type { StageExitFact } from './workflow-stage-exit.ts'
@@ -98,11 +99,29 @@ async function resourceFact(request: StageExitRequest, context: Context): Promis
       )
 }
 
-function implementFact(request: StageExitRequest, database: Database): StageExitFact {
+async function implementFact(
+  request: StageExitRequest,
+  database: Database,
+): Promise<StageExitFact> {
   const rows = database
-    .query<{ status: string }, [string]>('SELECT status FROM run WHERE cursor_record_id=?')
+    .query<{ root_id: string; status: string }, [string]>(
+      `SELECT root.record_id root_id,
+              COALESCE((SELECT latest.status FROM run latest
+                         WHERE latest.parent_run_record_id=root.record_id
+                         ORDER BY latest.turn DESC,latest.number DESC LIMIT 1),root.status) status
+         FROM run bound JOIN run root
+           ON root.record_id=COALESCE(bound.parent_run_record_id,bound.record_id)
+        WHERE bound.cursor_record_id=?
+        GROUP BY root.record_id`,
+    )
     .all(request.cursorRecordId)
-  return rows.length > 0 && rows.every((row) => TERMINAL_RUN_STATUS_SET.has(row.status))
+  const open = await openRunChainRoots(
+    database,
+    rows.map((row) => row.root_id),
+  )
+  return rows.length > 0 &&
+    open.size === 0 &&
+    rows.every((row) => TERMINAL_RUN_STATUS_SET.has(row.status))
     ? met('all bound runs are terminal with no open question')
     : unmet(
         'a bound run is live or has an open question',
@@ -213,7 +232,7 @@ async function gatherStageExit(
   if (request.stage === 'open') return openFact(request, context)
   if (request.stage === 'provision' || request.stage === 'clean')
     return resourceFact(request, context)
-  if (request.stage === 'implement') return implementFact(request, context.database)
+  if (request.stage === 'implement') return await implementFact(request, context.database)
   if (request.stage === 'close') return closeFact(request, context.project)
   const commit = request.worktree ? resolveCommitArgument(request.worktree, 'HEAD') : null
   if (!commit || !request.worktree)

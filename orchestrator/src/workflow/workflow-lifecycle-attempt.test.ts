@@ -3,6 +3,7 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { LIFECYCLE_STAGES, type LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import {
   productionStepCatalogue,
@@ -230,8 +231,33 @@ const live = {
   },
 }
 
-async function closeThroughCursor(encodedArguments: Record<string, string>, refusal?: 'throw') {
+async function closeThroughCursor(
+  encodedArguments: Record<string, string>,
+  refusal?: 'throw',
+  lifecycleStage: LifecycleStage = 'plan',
+) {
   const database = closeDatabase()
+  if (lifecycleStage !== 'plan') {
+    const current = productionStepCatalogue(database).definition
+    const catalogue = setStepCatalogueLocal(
+      {
+        ...current,
+        steps: current.steps.map((candidate) =>
+          candidate.slug === 'measured-design'
+            ? {
+                ...candidate,
+                lifecycle: lifecycleStage,
+                step: lifecycleStage === 'review' ? ('record' as const) : undefined,
+              }
+            : candidate,
+        ),
+      },
+      `${lifecycleStage} close fixture`,
+      'test',
+      database,
+    )
+    promoteStepCatalogueLocal(catalogue.n, `${lifecycleStage} close fixture`, 'test', database)
+  }
   const lifecycle = fixture([], refusal)
   const context = { session: 'owner' }
   const composition = await composeWorkflowWithCursor(
@@ -259,6 +285,9 @@ async function closeThroughCursor(encodedArguments: Record<string, string>, refu
         note: 'closed the measured step',
         evidence: { artifacts: [`doc:${artifactId}`] },
         lifecycleAttemptPorts: lifecycle.ports,
+        stageExitPorts: {
+          read: async ({ stage }) => ({ met: true, description: `${stage} met`, remedy: '' }),
+        },
         live,
       },
       database,
@@ -280,6 +309,14 @@ test('closeCursorResult writes the closing stage and sub-step for a bound cursor
     expect.objectContaining({ stage: 'plan', step: 'design', outputs: [`doc:${artifactId}`] }),
   )
 })
+
+for (const lifecycle of LIFECYCLE_STAGES) {
+  test(`closeCursorResult closes and records a met ${lifecycle} exit`, async () => {
+    const closed = await closeThroughCursor({ change: 'change-1' }, undefined, lifecycle)
+    expect(closed.result.finished).toBe(true)
+    expect(closed.writes).toContainEqual(expect.objectContaining({ stage: lifecycle, attempt: 1 }))
+  })
+}
 
 test('closeCursorResult writes no lifecycle attempt for an unbound cursor', async () => {
   const closed = await closeThroughCursor({})
