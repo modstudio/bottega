@@ -180,7 +180,6 @@ async function sendTrackerTaskStage(
   const rejected: Array<{ id: string; status: 'rejected'; reason: string }> = []
   for (const plan of changed) {
     const prepared = await prepareTrackerTaskChange(plan, sendOptions, adoptionCollision)
-    if (prepared.retried) retried.add(plan)
     if (prepared.rejection) rejected.push({ ...prepared.rejection, status: 'rejected' })
     else taskChanges.push(prepared.change!)
   }
@@ -211,19 +210,15 @@ async function prepareTrackerTaskChange(
 ): Promise<{
   change?: TrackerHostedChange
   rejection?: TrackerPlanRejection
-  retried: boolean
 }> {
   const change = trackerGuardedChange(plan)
-  if (isGuardedTrackerTaskChange(change)) return { change, retried: false }
+  if (isGuardedTrackerTaskChange(change)) return { change }
   try {
     await hostedGetTask(change.id, sendOptions)
-    return { change, retried: false }
+    return { change }
   } catch (error) {
     if (!isMissingHostedTask(error)) throw error
-    return {
-      ...(await retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)),
-      retried: true,
-    }
+    return retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)
   }
 }
 

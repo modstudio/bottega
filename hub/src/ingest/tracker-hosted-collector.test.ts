@@ -642,6 +642,32 @@ test('a rename already held under the hosted id retries as a guarded patch', asy
   })
 })
 
+test('a renamed task whose hosted row is deleted is rejected alone', async () => {
+  const deleted = changedTitlePlan('FIX-1', 'local one', 'collected one')
+  deleted.row.key = 'FIX-9'
+  const sibling = changedTitlePlan('FIX-2', 'local two', 'collected two')
+  const id = deleted.row.record_id
+  const record: FakeRecord = {
+    rows: new Map([
+      [id, { ...hostedTaskFromTaskRow(deleted.stored!, id), deleted_at: at, revision: 2 }],
+      [sibling.row.record_id, hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id)],
+    ]),
+    reads: [],
+    requests: [],
+    missingOnRead: new Set([id, 'FIX-1', 'FIX-9']),
+  }
+
+  const result = await sendTrackerPlans([deleted, sibling], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
+  expect(result.rejected).toEqual([{ id, reason: DELETED_ON_HOSTED_RECORD_REASON }])
+  expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
+})
+
 test('a status change sends its event under the adopted hosted task id', async () => {
   const { record, hostedId } = await collectMismatchedRow({
     task: { ...tasks[0]!, title: 'collected', status: 'active', category: 'active' },
