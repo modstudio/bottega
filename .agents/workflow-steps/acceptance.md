@@ -1,6 +1,8 @@
 ---
 title: "Check the task's acceptance criteria"
 stage: review
+lifecycle: review
+step: triage
 floor:
   - recorded-artifact
   - ruling

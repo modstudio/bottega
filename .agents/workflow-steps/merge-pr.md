@@ -1,6 +1,7 @@
 ---
 title: Merge the pull request
 stage: ship
+lifecycle: land
 floor:
   - command-exit
 outcomes:

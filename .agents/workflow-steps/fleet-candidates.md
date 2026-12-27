@@ -1,6 +1,8 @@
 ---
 title: Scout and trial OpenRouter candidates
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

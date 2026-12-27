@@ -1,6 +1,8 @@
 ---
 title: Frame the subject
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - recorded-artifact
 jobs: []

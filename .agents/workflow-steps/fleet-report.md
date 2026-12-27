@@ -1,6 +1,8 @@
 ---
 title: Report the recommendation
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - recorded-artifact
 jobs: []

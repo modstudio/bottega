@@ -1,6 +1,8 @@
 ---
 title: Value each agent by job
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

@@ -1,6 +1,8 @@
 ---
 title: Rule on every documentation deviation
 stage: docs
+lifecycle: review
+step: record
 floor:
   - ruling
 outcomes:

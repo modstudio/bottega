@@ -1,6 +1,7 @@
 ---
 title: Mark the task waiting for review
 stage: ship
+lifecycle: pull request
 floor:
   - "{{tracker.waitingReview.floor}}"
 outcomes:

@@ -1,6 +1,8 @@
 ---
 title: Apply accepted findings
 stage: review
+lifecycle: review
+step: apply
 floor:
   - command-exit
   - recorded-artifact

@@ -1,6 +1,7 @@
 ---
 title: Close the session workflow
 stage: plan
+lifecycle: close
 floor:
   - ruling
 outcomes:

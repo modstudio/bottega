@@ -1,6 +1,8 @@
 ---
 title: Survey prior art
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

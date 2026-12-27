@@ -94,6 +94,7 @@ test('a workflow without a key argument adopts --task and renders and closes its
         ...current.steps,
         {
           slug: 'bind-task',
+          lifecycle: 'implement',
           title: 'Bind task',
           body: 'Update with {{tracker.actions.update}}.',
           stage: 'plan',
@@ -105,6 +106,7 @@ test('a workflow without a key argument adopts --task and renders and closes its
         },
         {
           slug: 'read-bound-task',
+          lifecycle: 'implement',
           title: 'Read bound task',
           body: 'Read with {{tracker.actions.get}}.',
           stage: 'plan',
@@ -225,6 +227,7 @@ test('a prose KEY marker without a key-bound tracker action closes keylessly', a
         ...current.steps,
         {
           slug: 'prose-key-marker',
+          lifecycle: 'implement',
           title: 'Prose key marker',
           body: `Document ${KEYLESS_TRACKER_ACTION_KEY} as an example.`,
           stage: 'plan',
@@ -300,6 +303,7 @@ test('operator-ruling cursor refusals name the bound question remedy', async () 
         ...current.steps,
         {
           slug: 'operator-signoff',
+          lifecycle: 'implement',
           title: 'Operator signoff',
           body: 'Obtain operator signoff.',
           stage: 'plan',
@@ -433,6 +437,7 @@ test('next refuses an undeclared argument before storing it and a correct next s
         ...current.steps,
         {
           slug: 'argument-entry',
+          lifecycle: 'implement',
           title: 'Argument entry',
           body: 'Close with a declared argument.',
           stage: 'plan',
@@ -444,6 +449,7 @@ test('next refuses an undeclared argument before storing it and a correct next s
         },
         {
           slug: 'argument-rendered',
+          lifecycle: 'implement',
           title: 'Argument rendered',
           body: 'Rendered after valid next.',
           stage: 'plan',

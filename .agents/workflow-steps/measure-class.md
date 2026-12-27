@@ -1,6 +1,8 @@
 ---
 title: Measure the defect class
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - class-measured
 jobs: []

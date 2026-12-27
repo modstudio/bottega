@@ -19,6 +19,7 @@ import {
 
 const catalogue = [
   { slug: 'research', lifecycle: 'plan', step: 'research' },
+  { slug: 'cleanup', lifecycle: 'clean' },
   { slug: 'unbound' },
 ] as CatalogueStep[]
 const closed = (n: number, slug: string, skipped = false): ClosedStep => ({
@@ -63,6 +64,21 @@ test('measurement skips conditional closes and counts repeated identities and ga
     'cursor 2 4 research: plan/research -> missing',
   ])
   expect(measured.deficit).toBe(1)
+})
+
+test('measurement reports engine-owned stages without adding a deficit', () => {
+  expect(
+    measureWorkflowLifecycleAttempts({
+      cursor: 3,
+      encodedArguments: '{"change":"change-1"}',
+      closed: [closed(1, 'cleanup')],
+      attempts: [],
+      catalogue,
+    }),
+  ).toEqual({
+    lines: ['cursor 3 1 cleanup: clean -> engine-owned'],
+    deficit: 0,
+  })
 })
 
 test('command measurement reads a change-bound cursor through the workflow store', async () => {

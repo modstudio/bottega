@@ -1,6 +1,8 @@
 ---
 title: Apply the documentation dispositions
 stage: docs
+lifecycle: review
+step: record
 floor:
   - noted
 jobs: []

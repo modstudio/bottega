@@ -1,6 +1,7 @@
 ---
 title: Judge acceptance criteria after release
 stage: ship
+lifecycle: release
 floor:
   - recorded-artifact
 outcomes:

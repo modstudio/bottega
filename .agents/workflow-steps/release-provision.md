@@ -1,6 +1,7 @@
 ---
 title: Provision the release probe
 stage: implement
+lifecycle: provision
 floor:
   - recorded-artifact
 jobs: []

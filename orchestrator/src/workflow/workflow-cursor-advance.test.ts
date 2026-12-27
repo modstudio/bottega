@@ -74,6 +74,7 @@ function installConditionalFixture(
         ...current.steps,
         {
           slug: 'flow-choice',
+          lifecycle: 'implement',
           title: 'Choose the flow',
           stage: 'review',
           body: 'Choose the recorded outcome.',
@@ -324,6 +325,7 @@ describe('conditional workflow cursor advance', () => {
 
 const flowStep = (slug: string, extra: Record<string, unknown> = {}) => ({
   slug,
+  lifecycle: 'implement' as const,
   title: slug,
   stage: 'review' as const,
   body: `${slug} body.`,

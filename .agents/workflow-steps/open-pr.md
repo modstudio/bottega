@@ -1,6 +1,7 @@
 ---
 title: Open the pull request
 stage: ship
+lifecycle: pull request
 floor:
   - command-exit
   - recorded-artifact

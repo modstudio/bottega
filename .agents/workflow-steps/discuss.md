@@ -1,6 +1,8 @@
 ---
 title: Discuss the findings
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - recorded-artifact
 jobs: []

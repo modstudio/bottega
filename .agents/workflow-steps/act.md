@@ -1,6 +1,7 @@
 ---
 title: Perform the confirmed operation
 stage: implement
+lifecycle: implement
 floor:
   - recorded-artifact
 jobs: []

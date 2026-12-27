@@ -1,6 +1,7 @@
 ---
 title: Ship
 stage: ship
+lifecycle: land
 floor:
   - command-exit
   - recorded-artifact

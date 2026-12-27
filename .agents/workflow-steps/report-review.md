@@ -1,6 +1,8 @@
 ---
 title: Report the review
 stage: review
+lifecycle: review
+step: record
 floor:
   - recorded-artifact
 jobs: []

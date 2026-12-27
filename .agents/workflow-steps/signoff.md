@@ -1,6 +1,8 @@
 ---
 title: Approve the plan
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - ruling
 jobs: []

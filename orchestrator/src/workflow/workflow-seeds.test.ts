@@ -181,7 +181,7 @@ describe('workflow projection and seeds', () => {
   test('fresh stores seed current revisions as production version 1', () => {
     const d = database()
     const catalogue = productionStepCatalogue(d)
-    expect(catalogue.reason).toBe('seed r7')
+    expect(catalogue.reason).toBe('seed r8')
     expect(validateStepCatalogue(catalogue.definition)).toEqual([])
     expect(catalogue.definition.steps.map(({ slug }) => slug)).toEqual([
       'diagnose',
@@ -201,7 +201,7 @@ describe('workflow projection and seeds', () => {
         /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
       )
     }
-    for (const [slug, revision] of [['fix-defect', 5]] as const) {
+    for (const [slug, revision] of [['fix-defect', 6]] as const) {
       const version = showResolvedWorkflow(slug, 1, null, d)
       expect(version.status).toBe('production')
       expect(version.author).toBe('seed')
@@ -252,7 +252,7 @@ describe('workflow projection and seeds', () => {
     expect(showStepCatalogue(1, d).status).toBe('retired')
     const advanced = showStepCatalogue(2, d)
     expect(advanced.status).toBe('production')
-    expect(advanced.reason).toBe('seed r7')
+    expect(advanced.reason).toBe('seed r8')
     expect(advanced.definition.steps.find(({ slug }) => slug === 'ship')?.body).toContain(
       '`ship-task` workflow',
     )
@@ -350,7 +350,7 @@ describe('workflow projection and seeds', () => {
     makeLegacy(d, 'fix-defect', 1)
     seedWorkflows(d)
     expect(showResolvedWorkflow('fix-defect', 2, null, d).status).toBe('production')
-    for (const [slug, prior, next, revision] of [['fix-defect', 1, 2, 5]] as const) {
+    for (const [slug, prior, next, revision] of [['fix-defect', 1, 2, 6]] as const) {
       expect(showResolvedWorkflow(slug, prior, null, d).status).toBe('retired')
       expect(showResolvedWorkflow(slug, next, null, d).reason).toBe(`seed r${revision}`)
       expect(
@@ -411,7 +411,7 @@ describe('workflow projection and seeds', () => {
     })
     expect(resolvedWorkflowVersions('fix-defect', null, d).map(({ n }) => n)).toEqual([1, 2, 3])
     expect(showResolvedWorkflow('fix-defect', 2, null, d).author).toBe('architect')
-    expect(showResolvedWorkflow('fix-defect', 3, null, d).reason).toBe('seed r5')
+    expect(showResolvedWorkflow('fix-defect', 3, null, d).reason).toBe('seed r6')
     expect(
       listResolvedWorkflows(null, d).filter(
         ({ slug }) => slug === 'fix-defect' || slug === 'filed-issue',

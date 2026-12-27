@@ -1,6 +1,8 @@
 ---
 title: Confirm the restatement
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - ruling
 jobs: []

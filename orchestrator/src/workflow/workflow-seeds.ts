@@ -65,7 +65,7 @@ function seedWorkflowEvent(
 function seedCatalogue(d: Database, now: string): void {
   const seeded = catalogueDefinition(),
     seededDefinition = JSON.stringify(seeded),
-    revision = 7,
+    revision = 8,
     reason = `seed r${revision}`
   requireValidSeedCatalogue(seeded)
   let catalogue = d

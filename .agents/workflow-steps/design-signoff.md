@@ -1,6 +1,8 @@
 ---
 title: The user signs off the design
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - ruling
 outcomes:

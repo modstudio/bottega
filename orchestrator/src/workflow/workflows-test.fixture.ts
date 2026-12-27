@@ -32,6 +32,7 @@ export const promotePlanTaskFixture = (d: Database) => {
         ...current.steps,
         {
           slug: 'injection-search',
+          lifecycle: 'implement',
           stage: 'plan',
           title: 'Search',
           body: 'Search with {{tracker.actions.search}}.',
@@ -43,6 +44,7 @@ export const promotePlanTaskFixture = (d: Database) => {
         },
         {
           slug: 'injection-start',
+          lifecycle: 'implement',
           stage: 'plan',
           title: 'Start',
           body: 'Move to {{tracker.states.active}} with {{tracker.actions.status}} after {{tracker.actions.get}}.',

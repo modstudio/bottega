@@ -1,28 +1,26 @@
 // concern: workflows
-/** Validates optional lifecycle bindings on stored catalogue steps. */
+/** Validates required lifecycle bindings on stored catalogue steps. */
 
 import {
-  LIFECYCLE_PLAN_STEPS,
-  LIFECYCLE_REVIEW_STEPS,
   LIFECYCLE_STAGES,
+  LIFECYCLE_STEP_SETS,
+  type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 
 export function lifecycleBindingErrors(item: Record<string, unknown>): string[] {
   const errors: string[] = []
   const slug = String(item.slug ?? '')
-  if (
-    item.lifecycle !== undefined &&
-    !(LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle)
-  )
+  if (item.lifecycle === undefined)
     errors.push(
-      `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of LIFECYCLE_STAGES or remove the field`,
+      `step "${slug}" is missing lifecycle; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
     )
-  const allowed =
-    item.lifecycle === 'plan'
-      ? LIFECYCLE_PLAN_STEPS
-      : item.lifecycle === 'review'
-        ? LIFECYCLE_REVIEW_STEPS
-        : null
+  else if (!(LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle))
+    errors.push(
+      `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
+    )
+  const allowed = (LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle)
+    ? (LIFECYCLE_STEP_SETS[item.lifecycle as LifecycleStage] ?? null)
+    : null
   if (allowed && item.step === undefined)
     errors.push(
       `step "${slug}" with lifecycle ${item.lifecycle} requires step; set step to one of ${allowed.join(' | ')}`,

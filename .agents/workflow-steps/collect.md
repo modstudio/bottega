@@ -1,6 +1,8 @@
 ---
 title: Gather signal
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

@@ -1,6 +1,8 @@
 ---
 title: Record the finished review
 stage: review
+lifecycle: review
+step: record
 floor:
   - command-exit
 jobs: []

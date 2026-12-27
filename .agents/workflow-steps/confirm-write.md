@@ -1,6 +1,7 @@
 ---
 title: Confirm every write
 stage: implement
+lifecycle: implement
 floor:
   - ruling
 jobs: []

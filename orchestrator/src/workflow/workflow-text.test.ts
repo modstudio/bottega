@@ -61,6 +61,7 @@ const database = testDatabaseFixture((d) => {
         ...current.steps,
         ...['source', 'consumer', 'final'].map((slug) => ({
           slug: `text-${slug}`,
+          lifecycle: 'implement',
           title: `Text ${slug}`,
           body: `Text ${slug}.`,
           floor: ['recorded-artifact'],

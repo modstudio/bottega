@@ -32,6 +32,7 @@ const catalogue = (
   steps: [
     {
       slug: 'check',
+      lifecycle: 'implement',
       title: 'Check',
       body,
       floor: ['recorded-artifact'],

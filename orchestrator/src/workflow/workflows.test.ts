@@ -25,6 +25,11 @@ import {
 } from './workflows.ts'
 import { promotePlanTaskFixture, releaseFixture, validWorkflow } from './workflows-test.fixture.ts'
 
+const implementationStep = <T extends object>(step: T) => ({
+  lifecycle: 'implement' as const,
+  ...step,
+})
+
 describe('workflow definition validation', () => {
   test('accepts catalogue references and rejects inline or missing steps', () => {
     const d = database()
@@ -279,12 +284,11 @@ describe('workflow versions and project composition', () => {
 
   test('separate ship-to and tracker needs do not require a tracker review state', () => {
     const d = database()
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
-          {
+          ...productionStepCatalogue(d).definition.steps,
+          implementationStep({
             slug: 'only-ship-to',
             stage: 'ship',
             title: 'Only ship-to',
@@ -294,8 +298,8 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'auto',
             needs: ['ship-to'],
-          },
-          {
+          }),
+          implementationStep({
             slug: 'only-tracker',
             stage: 'ship',
             title: 'Only tracker',
@@ -305,7 +309,7 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'auto',
             needs: ['tracker'],
-          },
+          }),
         ],
       },
       'separate ship-to and tracker fixtures',
@@ -621,12 +625,11 @@ describe('workflow versions and project composition', () => {
       JSON.stringify({ trunk: 'develop', docs: { protocol: 'orch-docs' } }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
-          {
+          ...productionStepCatalogue(d).definition.steps,
+          implementationStep({
             slug: 'land',
             stage: 'ship',
             title: 'Land',
@@ -636,7 +639,7 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'ask',
             needs: ['trunk'],
-          },
+          }),
         ],
       },
       'trunk fixture',
@@ -673,12 +676,11 @@ describe('workflow versions and project composition', () => {
       JSON.stringify({ release: releaseFixture, docs: { protocol: 'orch-docs' } }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
-          {
+          ...productionStepCatalogue(d).definition.steps,
+          implementationStep({
             slug: 'release-facts',
             stage: 'ship',
             title: 'Release facts',
@@ -688,7 +690,7 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'ask',
             needs: ['release'],
-          },
+          }),
         ],
       },
       'release facts fixture',
@@ -735,12 +737,11 @@ describe('workflow versions and project composition', () => {
       }),
       'fixture',
     )
-    const current = productionStepCatalogue(d).definition
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
-          {
+          ...productionStepCatalogue(d).definition.steps,
+          implementationStep({
             slug: 'dedupe',
             stage: 'plan',
             title: 'Dedupe',
@@ -750,7 +751,7 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'ask',
             needs: ['tracker'],
-          },
+          }),
         ],
       },
       'dedupe fixture',
@@ -850,13 +851,12 @@ describe('workflow versions and project composition', () => {
     )
   })
   test('an unresolved declared argument placeholder names the late-argument remedy', () => {
-    const d = database(),
-      current = productionStepCatalogue(d).definition
+    const d = database()
     const catalogue = setStepCatalogueLocal(
       {
         steps: [
-          ...current.steps,
-          {
+          ...productionStepCatalogue(d).definition.steps,
+          implementationStep({
             slug: 'late-argument',
             stage: 'plan',
             title: 'Late argument',
@@ -866,7 +866,7 @@ describe('workflow versions and project composition', () => {
             actions: [],
             autonomy: 'auto',
             needs: [],
-          },
+          }),
         ],
       },
       'late argument fixture',

@@ -1,6 +1,8 @@
 ---
 title: Fix the diff under review
 stage: review
+lifecycle: review
+step: lenses
 floor:
   - recorded-artifact
 jobs: []

@@ -15,6 +15,7 @@ const catalogue: StepCatalogueDefinition = {
   steps: [
     {
       slug: 'collect',
+      lifecycle: 'implement',
       title: 'Collect signals',
       body: 'Collect signals.',
       floor: ['recorded-artifact'],

@@ -1,6 +1,8 @@
 ---
 title: Collect and verify the evidence
 stage: plan
+lifecycle: plan
+step: research
 floor:
   - recorded-artifact
 jobs: []

@@ -22,14 +22,14 @@ import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 const change = { id: 'change-1', epoch: 7 } as LifecycleChangeRecord
 const artifactId = '00000000-0000-7000-8000-000000000001'
 
-function fixture(existing: LifecycleAttemptRecord[] = [], fail = false) {
+function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw') {
   const writes: unknown[] = []
   const failures: string[] = []
   const ports: WorkflowLifecycleAttemptPorts = {
     getChange: async () => change,
     attempts: async () => existing,
     write: async (input) => {
-      if (fail) throw new Error('record unavailable')
+      if (refusal === 'throw') throw new Error('record unavailable')
       writes.push(input)
     },
     recordFailure: (_changeId, cause) => failures.push(cause),
@@ -108,7 +108,7 @@ test('malformed stored arguments do not fail a completed close', async () => {
 })
 
 test('a failed attempt write reports and records without failing the close', async () => {
-  const f = fixture([], true)
+  const f = fixture([], 'throw')
   expect(
     await writeClosedStepLifecycleAttempt({
       encodedArguments: '{"change":"change-1"}',
@@ -122,6 +122,23 @@ test('a failed attempt write reports and records without failing the close', asy
     'Warning: step closed, but lifecycle attempt measurement failed for change change-1: record unavailable',
   )
   expect(f.failures).toEqual(['record unavailable'])
+})
+
+test('engine-owned lifecycle stages do not write workflow attempts', async () => {
+  for (const lifecycle of ['provision', 'clean'] as const) {
+    const f = fixture()
+    expect(
+      await writeClosedStepLifecycleAttempt({
+        encodedArguments: '{"change":"change-1"}',
+        step: { ...step, lifecycle, step: undefined },
+        session: 'owner',
+        outputs: [],
+        ports: f.ports,
+        now: '2026-12-25T00:00:00.000Z',
+      }),
+    ).toBeNull()
+    expect(f.writes).toEqual([])
+  }
 })
 
 test('attempt numbers advance only from prior attempts of the same stage', async () => {
@@ -213,9 +230,9 @@ const live = {
   },
 }
 
-async function closeThroughCursor(encodedArguments: Record<string, string>) {
+async function closeThroughCursor(encodedArguments: Record<string, string>, refusal?: 'throw') {
   const database = closeDatabase()
-  const lifecycle = fixture()
+  const lifecycle = fixture([], refusal)
   const context = { session: 'owner' }
   const composition = await composeWorkflowWithCursor(
     'lifecycle-close',
@@ -244,7 +261,7 @@ async function closeThroughCursor(encodedArguments: Record<string, string>) {
     },
     database,
   )
-  return { result, writes: lifecycle.writes }
+  return { result, writes: lifecycle.writes, failures: lifecycle.failures }
 }
 
 test('closeCursorResult writes the closing stage and sub-step for a bound cursor', async () => {
@@ -257,4 +274,12 @@ test('closeCursorResult writes the closing stage and sub-step for a bound cursor
 test('closeCursorResult writes no lifecycle attempt for an unbound cursor', async () => {
   const closed = await closeThroughCursor({})
   expect(closed.writes).toEqual([])
+})
+
+test('closeCursorResult warns when the lifecycle write rejects', async () => {
+  const closed = await closeThroughCursor({ change: 'change-1' }, 'throw')
+  expect(closed.result.text).toContain(
+    'Warning: step closed, but lifecycle attempt measurement failed for change change-1: record unavailable',
+  )
+  expect(closed.failures).toEqual(['record unavailable'])
 })

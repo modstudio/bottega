@@ -1,6 +1,8 @@
 ---
 title: Refresh the planning environment
 stage: plan
+lifecycle: plan
+step: requirements
 floor:
   - command-exit
 jobs: []

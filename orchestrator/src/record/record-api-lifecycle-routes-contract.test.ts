@@ -208,6 +208,26 @@ test('lifecycle writes expose every route and stale fencing returns the show rem
   }
 })
 
+test('lifecycle attempt writes validate a step against its stage closed set', async () => {
+  const request = (stage: string, step: string | null) =>
+    app().app.request(`/v1/lifecycle/changes/${changeId}/attempts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: 'session',
+        epoch: 1,
+        stage,
+        step,
+        attempt: 1,
+        status: 'done',
+      }),
+    })
+
+  expect((await request('plan', 'lenses')).status).toBe(422)
+  expect((await request('review', 'lenses')).status).toBe(409)
+  expect((await request('plan', null)).status).toBe(409)
+})
+
 test('an unseen lifecycle resource observation returns a coded not-found refusal', async () => {
   const fixture = app(false, undefined, { kind: 'not-found' })
   const response = await fixture.app.request(

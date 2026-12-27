@@ -1,6 +1,7 @@
 ---
 title: Verify the release writing probe
 stage: review
+lifecycle: release
 floor:
   - command-exit
 jobs: []

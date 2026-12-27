@@ -1,6 +1,8 @@
 ---
 title: Select work
 stage: plan
+lifecycle: plan
+step: signoff
 floor:
   - ruling
 operatorRuling: true

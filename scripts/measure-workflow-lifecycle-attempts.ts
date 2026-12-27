@@ -14,6 +14,7 @@ import type { WorkflowLifecycleAttemptPorts } from '../orchestrator/src/workflow
 import { productionWorkflowLifecycleAttemptPorts } from '../orchestrator/src/workflow/workflow-lifecycle-attempt-ports.ts'
 import { workflowReadSpaceFor } from '../orchestrator/src/workflow/workflow-read-space.ts'
 import type { LifecycleAttemptRecord } from '../shared/lifecycle-contract.ts'
+import { isEngineOwnedLifecycleStage } from '../shared/lifecycle-stages.ts'
 
 export type LifecycleAttemptCoverage = {
   lines: string[]
@@ -43,6 +44,10 @@ export function measureWorkflowLifecycleAttempts(input: {
       continue
     }
     const subStep = step.step ?? null
+    if (isEngineOwnedLifecycleStage(stage)) {
+      lines.push(`cursor ${input.cursor} ${closed.n} ${closed.slug}: ${stage} -> engine-owned`)
+      continue
+    }
     const identity = `${stage}\u0000${subStep ?? ''}`
     const ordinal = (seen.get(identity) ?? 0) + 1
     seen.set(identity, ordinal)

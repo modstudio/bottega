@@ -1,6 +1,7 @@
 ---
 title: Run the project gate
 stage: ship
+lifecycle: gate
 floor:
   - command-exit
 commandEvidence: gate

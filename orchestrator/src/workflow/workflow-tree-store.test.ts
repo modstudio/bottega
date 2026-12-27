@@ -626,6 +626,7 @@ describe('importWorkflowTree', () => {
       path: '.agents/workflow-steps/tree-step.md',
       body: `---\n${Bun.YAML.stringify({
         title: 'Tree step',
+        lifecycle: 'implement',
         stage: 'implement',
         floor: ['command-exit'],
         jobs: [],

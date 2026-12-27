@@ -21,7 +21,11 @@ import {
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import {
+  LIFECYCLE_STAGE_STATUSES,
+  LIFECYCLE_STAGES,
+  lifecycleSubStepsFor,
+} from '../../../shared/lifecycle-stages.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
@@ -101,22 +105,33 @@ const lease = z.object({
   machine: z.string().min(1),
   ttlSeconds: z.number().int().min(1).max(LIFECYCLE_LEASE_MAX_SECONDS),
 })
-const attempt = z.object({
-  session: z.string().min(1),
-  epoch: z.number().int().nonnegative(),
-  stage: z.enum(LIFECYCLE_STAGES),
-  step: z.string().nullable().optional(),
-  attempt: z.number().int().min(1),
-  status: z.enum(LIFECYCLE_STAGE_STATUSES),
-  outputs: z.unknown().optional(),
-  error: z.string().nullable().optional(),
-  remedy: z.string().nullable().optional(),
-  idempotencyKey: z.string().nullable().optional(),
-  waitName: z.string().nullable().optional(),
-  waitPayload: z.unknown().optional(),
-  startedAt: z.iso.datetime().nullable().optional(),
-  endedAt: z.iso.datetime().nullable().optional(),
-})
+const attempt = z
+  .object({
+    session: z.string().min(1),
+    epoch: z.number().int().nonnegative(),
+    stage: z.enum(LIFECYCLE_STAGES),
+    step: z.string().nullable().optional(),
+    attempt: z.number().int().min(1),
+    status: z.enum(LIFECYCLE_STAGE_STATUSES),
+    outputs: z.unknown().optional(),
+    error: z.string().nullable().optional(),
+    remedy: z.string().nullable().optional(),
+    idempotencyKey: z.string().nullable().optional(),
+    waitName: z.string().nullable().optional(),
+    waitPayload: z.unknown().optional(),
+    startedAt: z.iso.datetime().nullable().optional(),
+    endedAt: z.iso.datetime().nullable().optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.step === null || value.step === undefined) return
+    const allowed = lifecycleSubStepsFor(value.stage)
+    if (!allowed?.some((candidate) => candidate === value.step))
+      context.addIssue({
+        code: 'custom',
+        path: ['step'],
+        message: `step does not belong to lifecycle stage ${value.stage}`,
+      })
+  })
 const resourceIntent = z
   .object({
     session: z.string().min(1),
