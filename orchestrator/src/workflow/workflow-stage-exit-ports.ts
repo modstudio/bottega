@@ -116,7 +116,7 @@ export function updateExitMet(
   return landedCommit !== null && checkoutContainsCommit
 }
 
-export function closeExitMet(statusCategory: string): boolean {
+export function closeExitMet(statusCategory: string | null): boolean {
   return statusCategory === 'done'
 }
 
