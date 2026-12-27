@@ -2,6 +2,7 @@
 /** Knows dispatch command preflight and run dispatch. Must not know transports, routing by value, worktrees, the CLI, or reviews. */
 import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { TypedQuestionAnswer } from '../../../shared/typed-question/client.ts'
 import type { TypedQuestion } from '../../../shared/typed-question/registry.ts'
 import {
@@ -239,7 +240,7 @@ export async function taskKeyForDispatch(
   const changeKey = await lookup(input.project, input.change)
   if (!changeKey) {
     throw new Error(
-      `lifecycle change ${input.change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
+      `lifecycle change ${input.change} was not found; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'change', 'show', '<task-key>'] })}`,
     )
   }
   if (input.key && input.key !== changeKey) {
@@ -255,6 +256,39 @@ function flagsWithTaskKey(flags: DispatchFlags, key: string | undefined): Dispat
     has: (name) => (name === 'key' ? key !== undefined : flags.has(name)),
     flag: (name) => (name === 'key' ? key : flags.flag(name)),
     values: flags.values,
+  }
+}
+
+async function prepareDispatchContext(
+  flags: DispatchFlags,
+  presentation: DispatchPresentation,
+  binding: { cursorRecordId: string; stepSlug: string } | undefined,
+  requested: ReturnType<typeof job>,
+) {
+  const requestedCwd = existingRequestedCwd(flags.flag('cwd'))
+  const explicitRepo = flags.flag('repo')
+  const { callerCwd, launchCwd, notice } = presentation.resolveCallerCheckout(
+    requestedCwd,
+    explicitRepo,
+  )
+  reportCallerCheckoutNotice(notice, flags.has('porcelain'), presentation.error)
+  const project = assertDispatchableProject(explicitRepo, callerCwd, Boolean(requestedCwd))
+  const projectName = project?.name ?? null
+  const key = await taskKeyForDispatch(
+    { project: projectName, key: flags.flag('key'), change: flags.flag('change') },
+    presentation.lookupChangeTaskKey,
+  )
+  const resolvedFlags = flagsWithTaskKey(flags, key)
+  const cursor = await cursorForJob(resolvedFlags, presentation, binding, projectName, requested)
+  return {
+    callerCwd,
+    launchCwd,
+    explicitRepo,
+    requestedCwd,
+    project,
+    projectName,
+    resolvedFlags,
+    cursor,
   }
 }
 
@@ -815,7 +849,6 @@ export async function dispatchCommand(
     resolveTaskBranchForDispatch,
     checkoutHasUncommittedWork,
     implicitReviewWarning,
-    resolveCallerCheckout,
     resolveDispatchOptions,
     recordRunWarning,
     detach,
@@ -830,42 +863,25 @@ export async function dispatchCommand(
   const reviewRole = reviewRoleForDispatch(requested.findings, has('supplementary'))
   const { agent, agentExplicit, transport, transportExplicit, avoid, distinctModels } = resolved
   const probeOverrides = probeLaunchOverrides(flags, resolved, Boolean(requested.findings))
-  const requestedCwd = existingRequestedCwd(flag('cwd'))
-  const explicitRepo = flag('repo')
-  const { callerCwd, launchCwd, notice } = resolveCallerCheckout(requestedCwd, explicitRepo)
-  reportCallerCheckoutNotice(notice, porcelain, error)
-  const dispatchProject = assertDispatchableProject(explicitRepo, callerCwd, Boolean(requestedCwd))
-  const dispatchProjectName = dispatchProject?.name ?? null
-  const key = await taskKeyForDispatch(
-    { project: dispatchProjectName, key: flag('key'), change: flag('change') },
-    presentation.lookupChangeTaskKey,
-  )
-  const resolvedFlags = flagsWithTaskKey(flags, key)
-  flag = resolvedFlags.flag
-  const cursor = await cursorForJob(
-    resolvedFlags,
-    presentation,
-    binding,
-    dispatchProjectName,
-    requested,
-  )
+  const context = await prepareDispatchContext(flags, presentation, binding, requested)
+  flag = context.resolvedFlags.flag
   // Check project-required inputs before reading the prompt so a missing key does not pay for stdin.
   const { base, reviewRef, resolvedReviewTarget, seed } = prepareDispatchTarget({
-    flags: resolvedFlags,
+    flags: context.resolvedFlags,
     presentation,
     jobName,
-    callerCwd,
-    explicitRepo,
-    callerChoseCwd: Boolean(requestedCwd),
+    callerCwd: context.callerCwd,
+    explicitRepo: context.explicitRepo,
+    callerChoseCwd: Boolean(context.requestedCwd),
   })
   reportDefaultSeed(flag('seed'), seed, porcelain, error)
-  const taskKeyWarning = await taskWarningFor(resolvedFlags, presentation, dispatchProject)
+  const taskKeyWarning = await taskWarningFor(context.resolvedFlags, presentation, context.project)
   const lens = flag('lens')
   reportLensDispatchNotices({
     jobName,
     lens,
-    project: dispatchProjectName,
-    stack: dispatchProject?.stack ?? null,
+    project: context.projectName,
+    stack: context.project?.stack ?? null,
     report: error,
   })
   assertExecutionRequirement({
@@ -873,11 +889,11 @@ export async function dispatchCommand(
     explicit: has('requires-execution'),
     jobName,
     lens,
-    project: dispatchProjectName,
+    project: context.projectName,
   })
-  if (requested.needs.readsRepo) warnCallerDrift(callerCwd, base)
+  if (requested.needs.readsRepo) warnCallerDrift(context.callerCwd, base)
   warnTaskBranchBypass(
-    callerCwd,
+    context.callerCwd,
     taskBranchBypassWarningKey(base, Boolean(requested.needs.writesRepo), flag('key')),
     base,
   )
@@ -889,10 +905,10 @@ export async function dispatchCommand(
       writesRepo: Boolean(requested.needs.writesRepo),
       key: flag('key'),
     },
-    (key, branch, report) => resolveTaskBranchForDispatch(callerCwd, key, branch, report),
+    (key, branch, report) => resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
   )
   if (requested.findings && requested.needs.readsRepo && !reviewRef) {
-    error(`! ${implicitReviewWarning(callerCwd)}`)
+    error(`! ${implicitReviewWarning(context.callerCwd)}`)
   }
   const schema = flag('schema')
   // An unpinned run may route to Codex, so its schema has to be suitable
@@ -903,18 +919,18 @@ export async function dispatchCommand(
   const timeoutMinutes = validatedTimeoutMinutes(flags, requested, jobName)
   reportGeneralDispatchWarnings({
     porcelain,
-    project: dispatchProjectName,
+    project: context.projectName,
     carries: has('carry'),
     readsRepo: Boolean(requested.needs.readsRepo),
-    checkoutHasUncommittedWork: () => checkoutHasUncommittedWork(callerCwd),
+    checkoutHasUncommittedWork: () => checkoutHasUncommittedWork(context.callerCwd),
     error,
   })
   const { prompt, lensInputs } = await composePromptForDispatch(
     presentation,
-    dispatchProject,
+    context.project,
     requested,
     lens,
-    callerCwd,
+    context.callerCwd,
     resolvedReviewTarget?.branch ?? null,
     jobName,
     Boolean(flag('continue')),
@@ -949,7 +965,7 @@ export async function dispatchCommand(
   const detachByDefault = !has('follow')
   if (has('detach') || detachByDefault) {
     const id = await detach(jobName, prompt, false, {
-      ...cursorRunOptions(cursor, { agent, agentExplicit }),
+      ...cursorRunOptions(context.cursor, { agent, agentExplicit }),
       schema,
       label: flag('label'),
       lens,
@@ -961,7 +977,7 @@ export async function dispatchCommand(
       probeReaderSuites: probeOverrides.readerSuites,
       seed,
       key: flag('key'),
-      repo: dispatchProjectName ?? undefined,
+      repo: context.projectName ?? undefined,
       base,
       avoid,
       distinctModels,
@@ -970,15 +986,15 @@ export async function dispatchCommand(
       noWaitCapacity: has('no-wait-capacity'),
       carry: has('carry'),
       ...reviewDetachFields(reviewRef, resolvedReviewTarget),
-      cwd: callerCwd,
-      launchCwd,
+      cwd: context.callerCwd,
+      launchCwd: context.launchCwd,
       deliverables,
       timeoutMinutes,
       keepTree,
       resolvedTaskBranch,
       lensInputs,
     })
-    recordDispatchWarnings(id, [taskKeyWarning, cursor.warning], recordRunWarning)
+    recordDispatchWarnings(id, [taskKeyWarning, context.cursor.warning], recordRunWarning)
     presentation.detachedResult(id, json)
     if (!has('quiet') && !porcelain) {
       error(detachedRunCollectRemedy(id, presentation.runNumber))
@@ -1012,7 +1028,7 @@ export async function dispatchCommand(
    * genuinely stuck run still returns control rather than hanging for ever.
    */
   const id = await detach(jobName, prompt, true, {
-    ...cursorRunOptions(cursor, { agent, agentExplicit, schema, lens }),
+    ...cursorRunOptions(context.cursor, { agent, agentExplicit, schema, lens }),
     reviewRole,
     label: flag('label'),
     mcp: resolved.mcp,
@@ -1022,7 +1038,7 @@ export async function dispatchCommand(
     probeReaderSuites: probeOverrides.readerSuites,
     seed,
     key: flag('key'),
-    repo: dispatchProjectName ?? undefined,
+    repo: context.projectName ?? undefined,
     base,
     avoid,
     distinctModels,
@@ -1030,14 +1046,14 @@ export async function dispatchCommand(
     noFailover: has('no-failover'),
     carry: has('carry'),
     ...reviewDetachFields(reviewRef, resolvedReviewTarget),
-    cwd: callerCwd,
-    launchCwd,
+    cwd: context.callerCwd,
+    launchCwd: context.launchCwd,
     deliverables,
     timeoutMinutes,
     keepTree,
     resolvedTaskBranch,
     lensInputs,
   })
-  recordDispatchWarnings(id, [taskKeyWarning, cursor.warning], recordRunWarning)
+  recordDispatchWarnings(id, [taskKeyWarning, context.cursor.warning], recordRunWarning)
   await follow(id, has('quiet'))
 }

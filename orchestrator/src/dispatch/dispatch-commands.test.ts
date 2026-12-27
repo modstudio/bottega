@@ -465,7 +465,7 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
 test('an unknown lifecycle change refuses with the inspection remedy', async () => {
   const change = newRecordId()
   await expect(
-    taskKeyForDispatch({ project: 'bottega', key: undefined, change }, async () => null),
+    taskKeyForDispatch({ project: PLATFORM_SLUG, key: undefined, change }, async () => null),
   ).rejects.toThrow(
     `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
   )
@@ -474,10 +474,10 @@ test('an unknown lifecycle change refuses with the inspection remedy', async () 
 test('a lifecycle change and explicit key must name the same task', async () => {
   const change = newRecordId()
   await expect(
-    taskKeyForDispatch({ project: 'bottega', key: 'DEV-3008', change }, async () => 'DEV-3009'),
+    taskKeyForDispatch({ project: PLATFORM_SLUG, key: 'DEV-3008', change }, async () => 'DEV-3009'),
   ).rejects.toThrow(`--change ${change} names task DEV-3009, but --key names task DEV-3008`)
   await expect(
-    taskKeyForDispatch({ project: 'bottega', key: 'DEV-3009', change }, async () => 'DEV-3009'),
+    taskKeyForDispatch({ project: PLATFORM_SLUG, key: 'DEV-3009', change }, async () => 'DEV-3009'),
   ).resolves.toBe('DEV-3009')
 })
 
