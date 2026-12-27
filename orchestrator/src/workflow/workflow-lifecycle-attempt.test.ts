@@ -230,10 +230,7 @@ const live = {
   },
 }
 
-async function closeThroughCursor(
-  encodedArguments: Record<string, string>,
-  refusal?: 'throw',
-) {
+async function closeThroughCursor(encodedArguments: Record<string, string>, refusal?: 'throw') {
   const database = closeDatabase()
   const lifecycle = fixture([], refusal)
   const context = { session: 'owner' }

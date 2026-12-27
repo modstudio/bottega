@@ -3,7 +3,7 @@
 
 import {
   LIFECYCLE_STAGES,
-  lifecycleSubStepsFor,
+  LIFECYCLE_STEP_SETS,
   type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 
@@ -19,7 +19,7 @@ export function lifecycleBindingErrors(item: Record<string, unknown>): string[] 
       `step "${slug}" has unknown lifecycle "${String(item.lifecycle)}"; set lifecycle to one of ${LIFECYCLE_STAGES.join(' | ')}`,
     )
   const allowed = (LIFECYCLE_STAGES as readonly unknown[]).includes(item.lifecycle)
-    ? lifecycleSubStepsFor(item.lifecycle as LifecycleStage)
+    ? (LIFECYCLE_STEP_SETS[item.lifecycle as LifecycleStage] ?? null)
     : null
   if (allowed && item.step === undefined)
     errors.push(
