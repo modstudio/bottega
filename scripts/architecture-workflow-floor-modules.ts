@@ -706,7 +706,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../project/projects.ts',
     './workflow-artifact-evidence.ts',
     './workflow-checkout-refusal.ts',
-    './workflow-command-identity.ts',
+    './workflow-floor.ts',
     './workflow-floor-evidence-replay.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-note-evidence.ts', [
