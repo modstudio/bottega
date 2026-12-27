@@ -405,7 +405,7 @@ async function closeFloorsForStep(
       closed,
       advance,
       floors: [],
-      floor: { action: 'allow', enforcement: 'floors', refs: [] } as const,
+      floor: { action: 'allow' as const, enforcement: 'floors' as const, refs: [] },
       outputs: bound.outputs,
       selfRulingPlan: undefined,
       selfRulingQuestionNumber: bound.selfRulingQuestionNumber,
@@ -778,7 +778,6 @@ async function nextWorkflowStepImpl(
     context.taskFlowClient,
     context.session,
     stageExitPorts,
-    lifecycleAttemptPorts,
   )
   refuseFinishWithLiveWriter(d, row, close.advance.ordinal === null, context.session)
   const closesText = close.advance.ordinal === null || step.needs.includes('workflow-text')

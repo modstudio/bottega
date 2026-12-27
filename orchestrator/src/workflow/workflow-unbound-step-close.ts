@@ -7,7 +7,12 @@ import { maximumQuestionNumber } from '../question-store/question-store-read.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
-import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
+import {
+  allowedCloseFloor,
+  decideCloseFloors,
+  type Floor,
+  type FloorDecision,
+} from './workflow-floor.ts'
 import { applyFloorDecision } from './workflow-floor-apply.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { selfRulingRefusal } from './workflow-self-ruling.ts'
@@ -18,7 +23,7 @@ import type {
 
 export async function closeUnboundStep(input: {
   row: SelectableCursorRow
-  currentStep: CatalogueStep
+  currentStep: CatalogueStep & { resolvedAutonomy: { value: CatalogueStep['autonomy'] } }
   evidence: WorkflowEvidenceInput
   ports: FloorEvidencePorts
   selfRuling?: WorkflowSelfRulingInput
@@ -28,7 +33,12 @@ export async function closeUnboundStep(input: {
   database: Database
   client?: WorkflowCursorContext['taskFlowClient']
   session?: string | null
-}) {
+}): Promise<{
+  floors: Floor[]
+  floor: Extract<FloorDecision, { action: 'allow' }>
+  selfRulingPlan?: Parameters<typeof recordWorkflowSelfRuling>[0]
+  selfRulingQuestionNumber?: number
+}> {
   const floors = decideCloseFloors(input.currentStep, input.outcome, input.requireRuling)
   let selfRulingPlan: Parameters<typeof recordWorkflowSelfRuling>[0] | undefined
   let selfRulingQuestionNumber: number | undefined

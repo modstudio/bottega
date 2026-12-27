@@ -18,17 +18,17 @@ export async function renderStageAdvanceResult(input: {
   composition: ReturnType<typeof composeWorkflow>
   closed: CursorTrailEntry[]
   advance: ReturnType<typeof decideConditionalAdvance>
-  step: CatalogueStep
-  notices: Array<string | null>
+  step: CatalogueStep & { n: number }
+  notices: Array<string | null | undefined>
   selfRuling?: WorkflowSelfRulingInput
   selfRulingQuestionNumber?: number
   database: Database
   client?: WorkflowCursorContext['taskFlowClient']
   live?: Parameters<typeof renderPersistedWorkflowAdvanceResult>[0]['live']
   takeoverNotice: string | null
-  taskLinkNotice: string | null
-  keptTextNotice: string | null
-  claimWarning: string | null
+  taskLinkNotice?: string | null
+  keptTextNotice: string
+  claimWarning?: string | null
 }) {
   const rendered = await renderPersistedWorkflowAdvanceResult({
     row: input.row,
@@ -39,7 +39,7 @@ export async function renderStageAdvanceResult(input: {
     notices: input.notices,
     slug: input.row.workflow_slug,
     project: input.row.project,
-    mode: input.row.mode_slug,
+    mode: input.row.mode_slug ?? 'default',
     selfRuling: input.selfRuling,
     d: input.database,
     client: input.client,
@@ -53,7 +53,7 @@ export async function renderStageAdvanceResult(input: {
       rendered,
       taskLinkNotice: input.taskLinkNotice,
       keptTextNotice: input.keptTextNotice,
-      claimWarning: input.claimWarning,
+      claimWarning: input.claimWarning ?? null,
     }),
     selfRulingQuestionNumber: input.selfRulingQuestionNumber,
     cursorNumber: input.row.id,
