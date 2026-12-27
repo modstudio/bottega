@@ -48,10 +48,8 @@ import { applyFloorDecision } from './workflow-floor-apply.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { handoffSourceRefusal, handoffTargetRefusal } from './workflow-handoff-refusal.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
-import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
-import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
-import { closeBoundStage } from './workflow-stage-exit-close.ts'
+import { closeBoundStage, writeBoundStageAttempt } from './workflow-stage-exit-close.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import {
@@ -301,15 +299,15 @@ async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   const row = input.row
   const validated = await validateHandoff(input, d)
   if (input.sourceClose)
-    await writeClosedStepLifecycleAttempt({
-      encodedArguments: row.args,
-      step: input.sourceClose.step,
-      session: input.context.session,
-      outputs: input.sourceClose.outputs,
-      now: nowIso(),
-      ports: input.lifecycleAttemptPorts ?? productionWorkflowLifecycleAttemptPorts(row.project, d),
-      strict: true,
-    })
+    await writeBoundStageAttempt(
+      row.args,
+      input.sourceClose.step,
+      input.context.session,
+      input.sourceClose.outputs,
+      row.project,
+      d,
+      input.lifecycleAttemptPorts,
+    )
   const payload = await handoffPayload(input, d, validated)
   const hosted = await writeHostedTaskFlow(
     'handoff',

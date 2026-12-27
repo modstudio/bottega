@@ -432,7 +432,7 @@ fork a workflow into a new draft version
 
 **Synopsis:** `bottega workflow handoff <workflow> --cursor <value> [--mode <value>] [--project <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--task <value>] [--arg <value>] [--reason <value>] [--json]`
 
-close into a named workflow; change-bound sources require their stage exit fact, with retry, resume, answer or compensate as the remedy
+close into a named workflow; change-bound sources require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
 
 ### Options
 
@@ -548,7 +548,7 @@ list workflow definitions
 
 **Synopsis:** `bottega workflow next [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--note <value>] [--outcome <value>] [--question <value>] [--self-ruling <value>] [--basis <value>] [--ruling <value>] [--review <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--class <value>] [--task <value>] [--defer <value>] [--satisfies <value>] [--arg <value>] [--json]`
 
-close and advance; change-bound steps require their stage exit fact, with retry, resume, answer or compensate as the remedy
+close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
 
 ### Options
 

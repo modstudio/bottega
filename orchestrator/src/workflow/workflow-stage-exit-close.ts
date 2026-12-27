@@ -8,6 +8,7 @@ import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { answeredRulingStageExitRemedy, gatherRuling } from './workflow-floor-evidence.ts'
+import { decideCloseFloors } from './workflow-floor.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
@@ -15,11 +16,12 @@ import {
   recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
+import { selfRulingRefusal } from './workflow-self-ruling.ts'
 import { decideStageExit, stageExitRefusal } from './workflow-stage-exit.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
 import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 
-export async function closeBoundStage(input: {
+type BoundStageCloseInput = {
   row: {
     args: string
     project: string
@@ -39,7 +41,39 @@ export async function closeBoundStage(input: {
   arguments: Record<string, string>
   database: Database
   ports?: StageExitPorts
-}): Promise<{ outputs: string[]; selfRulingQuestionNumber?: number } | null> {
+}
+
+function prepareBoundSelfRuling(input: BoundStageCloseInput) {
+  const floors = decideCloseFloors(input.currentStep, input.outcome, input.requireRuling)
+  if (!input.selfRuling) return { floors, plan: undefined }
+  const refusal = selfRulingRefusal(
+    input.currentStep.resolvedAutonomy.value,
+    floors,
+    input.selfRuling.basis.trim(),
+    input.row.ordinal + 1,
+    input.row.step_slug,
+  )
+  if (refusal) throw new Error(refusal)
+  return {
+    floors,
+    plan: {
+      cursorId: input.row.record_id,
+      projectId: projectByName(input.row.project, input.database)?.recordId ?? null,
+      workflowKey: input.row.workflow_key,
+      workflowTaskRecordId: input.row.task_record_id,
+      cursorOrdinal: input.row.ordinal,
+      stepSlug: input.row.step_slug,
+      stepTitle: input.currentStep.title,
+      resolvedAutonomy: input.currentStep.resolvedAutonomy.value,
+      floors,
+      selfRuling: input.selfRuling,
+    },
+  }
+}
+
+export async function closeBoundStage(
+  input: BoundStageCloseInput,
+): Promise<{ outputs: string[]; selfRulingQuestionNumber?: number } | null> {
   const changeId = workflowCursorBoundChange(input.row.args)
   if (!changeId) return null
   const stage = input.currentStep.lifecycle
@@ -56,65 +90,55 @@ export async function closeBoundStage(input: {
           input.row.step_slug,
           input.database,
         )
-  const selfRuling = input.selfRuling
-    ? await recordWorkflowSelfRuling(
-        {
-          cursorId: input.row.record_id,
-          projectId: projectByName(input.row.project, input.database)?.recordId ?? null,
-          workflowKey: input.row.workflow_key,
-          workflowTaskRecordId: input.row.task_record_id,
-          cursorOrdinal: input.row.ordinal,
-          stepSlug: input.row.step_slug,
-          stepTitle: input.currentStep.title,
-          resolvedAutonomy: input.currentStep.resolvedAutonomy.value,
-          floors: [{ kind: 'ruling', operatorRuling: input.currentStep.operatorRuling ?? false }],
-          selfRuling: input.selfRuling,
-        },
-        input.database,
-      )
-    : undefined
-  const rulingId = citedRuling?.answered ? citedRuling.id : selfRuling?.questionId
-  const evidenceOutputs = [
+  const selfRuling = prepareBoundSelfRuling(input)
+  const citedRulingId = citedRuling?.answered ? citedRuling.id : undefined
+  const decisionOutputs = [
     ...(input.evidence.artifacts ?? []),
-    ...(rulingId === undefined ? [] : [`ruling:${rulingId}`]),
+    ...(citedRulingId === undefined ? [] : [`ruling:${citedRulingId}`]),
+    ...(input.selfRuling ? ['ruling:planned-self-ruling'] : []),
   ]
-  const outputs = [...evidenceOutputs, ...(input.outcome ? [`outcome:${input.outcome}`] : [])]
   const requiresRuling =
     input.currentStep.step === 'signoff' ||
     input.currentStep.operatorRuling === true ||
     (input.outcome !== undefined && input.currentStep.rulingOutcomes?.includes(input.outcome)) ||
     input.requireRuling
   const leavesStage = input.nextStep?.lifecycle !== stage
-  const fact = leavesStage
-    ? await (
-        input.ports ?? productionWorkflowStageExitPorts(input.row.project, input.database)
-      ).read({
-        stage,
-        changeId,
-        project: input.row.project,
-        cursorRecordId: input.row.record_id,
-        session: input.session ?? null,
-        workflowKey: input.row.workflow_key,
-        branch: input.arguments.branch ?? null,
-        worktree: input.arguments.worktree ?? null,
-        outputs: evidenceOutputs,
-        answeredRuling: rulingId !== undefined,
-        requiresRuling,
-        rulingRemedy: answeredRulingStageExitRemedy,
-      })
-    : undefined
+  const fact =
+    leavesStage && stage !== 'plan'
+      ? await (
+          input.ports ?? productionWorkflowStageExitPorts(input.row.project, input.database)
+        ).read({
+          stage,
+          changeId,
+          project: input.row.project,
+          cursorRecordId: input.row.record_id,
+          session: input.session ?? null,
+          workflowKey: input.row.workflow_key,
+          branch: input.arguments.branch ?? null,
+          worktree: input.arguments.worktree ?? null,
+        })
+      : undefined
   const decision = decideStageExit({
     stage,
     leavesStage,
-    outputs: evidenceOutputs,
-    answeredRuling: rulingId !== undefined,
+    outputs: decisionOutputs,
+    answeredRuling: citedRulingId !== undefined || input.selfRuling !== undefined,
     requiresRuling,
     rulingRemedy: answeredRulingStageExitRemedy,
     deferred: input.evidence.defer !== undefined,
     fact,
   })
   if (decision.action === 'refuse') throw new Error(stageExitRefusal(decision))
-  return { outputs, selfRulingQuestionNumber: selfRuling?.questionId }
+  const recordedSelfRuling = selfRuling.plan
+    ? await recordWorkflowSelfRuling(selfRuling.plan, input.database)
+    : undefined
+  const rulingId = citedRulingId ?? recordedSelfRuling?.questionId
+  const outputs = [
+    ...(input.evidence.artifacts ?? []),
+    ...(rulingId === undefined ? [] : [`ruling:${rulingId}`]),
+    ...(input.outcome ? [`outcome:${input.outcome}`] : []),
+  ]
+  return { outputs, selfRulingQuestionNumber: recordedSelfRuling?.questionId }
 }
 
 export async function writeBoundStageAttempt(

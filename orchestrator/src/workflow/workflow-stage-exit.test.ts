@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { decideStageExit } from './workflow-stage-exit.ts'
 
 describe('decideStageExit', () => {
-  for (const stage of LIFECYCLE_STAGES) {
+  for (const stage of ['open', 'review', 'close'] as const) {
     test(`${stage} uses its gathered exit fact when leaving the stage`, () => {
       expect(
         decideStageExit({
@@ -31,6 +30,19 @@ describe('decideStageExit', () => {
       ).toMatchObject({ action: 'refuse', code: 'workflow.stage-exit-unmet' })
     })
   }
+
+  test('plan is decided from agent-written output even when leaving the stage', () => {
+    const base = {
+      stage: 'plan' as const,
+      leavesStage: true,
+      answeredRuling: false,
+      requiresRuling: false,
+      rulingRemedy: 'answer, then retry',
+      deferred: false,
+    }
+    expect(decideStageExit({ ...base, outputs: [] }).action).toBe('refuse')
+    expect(decideStageExit({ ...base, outputs: ['doc:plan'] })).toEqual({ action: 'allow' })
+  })
 
   test('an intra-stage judgment closes only with an output', () => {
     const base = {

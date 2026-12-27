@@ -199,6 +199,26 @@ export function newestSuccessfulProvenReleaseCommit(
   return newestSuccessfulRelease(project, rung, database)?.candidate_commit ?? null
 }
 
+/** Whether a successful release row proves this candidate live at the rung. */
+export function releaseRungProvesCandidateLive(
+  project: string,
+  rung: string,
+  candidateCommit: string,
+  database: Database = writableDb(),
+): boolean {
+  return Boolean(
+    database
+      .query<{ present: number }, [string, string, string]>(
+        `SELECT 1 present FROM release_ledger
+          WHERE project_record_id=(SELECT record_id FROM project WHERE name=?)
+            AND rung=? AND candidate_commit=?
+            AND exit_code=0 AND live_matches_candidate=1
+          LIMIT 1`,
+      )
+      .get(project, rung, candidateCommit),
+  )
+}
+
 function liveReadingRefusal(
   failure: LiveReadingFailure,
   purpose: string,

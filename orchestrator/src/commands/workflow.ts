@@ -366,7 +366,7 @@ function registerWorkflowAdvancement({
       workflow
         .command('handoff <workflow>')
         .description(
-          'close into a named workflow; change-bound sources require their stage exit fact, with retry, resume, answer or compensate as the remedy',
+          'close into a named workflow; change-bound sources require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
         )
         .requiredOption('--cursor <value>', 'select this workflow cursor')
         .option('--mode <value>', 'select the target workflow mode')
@@ -408,7 +408,7 @@ function registerWorkflowAdvancement({
     workflow
       .command('next [workflow]')
       .description(
-        'close and advance; change-bound steps require their stage exit fact, with retry, resume, answer or compensate as the remedy',
+        'close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
       )
       .option('--cursor <value>', 'select this workflow cursor')
       .option('--mode <value>', 'select this workflow mode')

@@ -300,14 +300,6 @@ export async function admissionDecision(
   return admissionDecisionWithPolicy(change, database, await activeReviewFunnelPolicy(), surface)
 }
 
-/** Read review admission for a workflow stage through the admission module's single policy path. */
-export async function workflowStageAdmission(
-  change: PullRequestChange,
-  database: Database,
-): Promise<PullRequestAdmission> {
-  return admissionDecision(change, database)
-}
-
 export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAdmission): string {
   return renderRefusalLine(
     refusal(

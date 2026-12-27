@@ -35,7 +35,7 @@ export function decideStageExit(input: {
       code: 'workflow.stage-exit-unmet',
       message: `the step has no answered ruling among its outputs; ${input.rulingRemedy}`,
     }
-  if (!input.leavesStage) {
+  if (!input.leavesStage || input.stage === 'plan') {
     const met = input.outputs.length > 0
     return met
       ? { action: 'allow' }

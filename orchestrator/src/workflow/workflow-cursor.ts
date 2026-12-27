@@ -428,7 +428,7 @@ async function closeFloorsForStep(
     closed,
     advance,
     ...unbound,
-    outputs: evidence.artifacts ?? [],
+    outputs: [],
   }
 }
 

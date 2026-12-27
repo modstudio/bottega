@@ -37,7 +37,7 @@ export async function writeClosedStepLifecycleAttempt(input: {
 }): Promise<string | null> {
   const changeId = workflowCursorBoundChange(input.encodedArguments)
   if (!changeId || !input.step.lifecycle) return null
-  if (!input.strict && isEngineOwnedLifecycleStage(input.step.lifecycle)) return null
+  if (isEngineOwnedLifecycleStage(input.step.lifecycle)) return null
   try {
     if (!input.session) throw new Error('the cursor has no owner session')
     const [change, attempts] = await Promise.all([

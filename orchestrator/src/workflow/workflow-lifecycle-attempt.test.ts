@@ -5,7 +5,7 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { LIFECYCLE_STAGES, type LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import {
   productionStepCatalogue,
@@ -314,13 +314,21 @@ test('closeCursorResult writes the closing stage and sub-step for a bound cursor
   )
 })
 
-for (const lifecycle of LIFECYCLE_STAGES) {
+for (const lifecycle of ['open', 'review', 'close'] as const) {
   test(`closeCursorResult closes and records a met ${lifecycle} exit`, async () => {
     const closed = await closeThroughCursor({ change: 'change-1' }, undefined, lifecycle)
     expect(closed.result.finished).toBe(true)
     expect(closed.writes).toContainEqual(expect.objectContaining({ stage: lifecycle, attempt: 1 }))
   })
 }
+
+test('a bound close checks but does not write an engine-owned lifecycle stage', async () => {
+  for (const lifecycle of ['provision', 'clean'] as const) {
+    const closed = await closeThroughCursor({ change: 'change-1' }, undefined, lifecycle)
+    expect(closed.result.finished).toBe(true)
+    expect(closed.writes).toEqual([])
+  }
+})
 
 test('closeCursorResult writes no lifecycle attempt for an unbound cursor', async () => {
   const closed = await closeThroughCursor({})
@@ -411,7 +419,12 @@ async function closePathFixture(input: {
     await bindCursorArguments({ cursorRecordId, change: 'change-1' }, database)
   }
   const lifecycle = fixture()
-  const close = (evidence: WorkflowEvidenceInput = {}, outcome?: string, stageMet = true) =>
+  const close = (
+    evidence: WorkflowEvidenceInput = {},
+    outcome?: string,
+    stageMet = true,
+    selfRuling?: { ruling: string; basis: string; channel: 'cli' },
+  ) =>
     closeCursorResult(
       {
         action: 'next',
@@ -424,6 +437,7 @@ async function closePathFixture(input: {
         note: 'closed the step',
         evidence,
         outcome,
+        selfRuling,
         lifecycleAttemptPorts: lifecycle.ports,
         stageExitPorts: {
           read: async ({ stage }) => ({
@@ -504,6 +518,23 @@ test('--defer is refused on a bound cursor', async () => {
   await expect(f.close({ defer: 'later' })).rejects.toThrow(
     'a change-bound step closes on its stage exit fact; drop --defer',
   )
+})
+
+test('a refused bound close does not persist its planned self-ruling', async () => {
+  const f = await closePathFixture({
+    slug: 'bound-refused-self-ruling',
+    steps: [closePathStep('ruling-step', { floor: ['ruling'] })],
+  })
+  await expect(
+    f.close({ defer: 'later' }, undefined, true, {
+      ruling: 'proceed',
+      basis: 'specification line 1',
+      channel: 'cli',
+    }),
+  ).rejects.toThrow('drop --defer')
+  expect(
+    f.database.query<{ count: number }, []>('SELECT count(*) count FROM question').get()!.count,
+  ).toBe(0)
 })
 
 test('--outcome selects the conditional advance and is recorded on a bound attempt', async () => {

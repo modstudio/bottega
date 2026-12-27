@@ -114,7 +114,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-floor-evidence.ts',
     './workflow-handoff-refusal.ts',
     './workflow-lifecycle-attempt.ts',
-    './workflow-lifecycle-attempt-ports.ts',
     './workflow-production-floor-ports.ts',
     './workflow-stage-exit-close.ts',
     './workflow-stage-exit-ports.ts',

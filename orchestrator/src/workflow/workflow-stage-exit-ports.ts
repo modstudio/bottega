@@ -9,13 +9,15 @@ import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
-import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
+import { admissionDecision, resolvePullRequestChange } from '../pull-request/pr-admission.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
 import { changedPaths, requiredRungDecision } from '../release/release-required.ts'
+import { releaseRungProvesCandidateLive } from '../release/release-service.ts'
 import { openRunChainRoots } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import { checkoutLanding } from './workflow-checkout-landing.ts'
 import { readHubTask } from './workflow-floor-task-read.ts'
 import type { StageExitFact } from './workflow-stage-exit.ts'
 
@@ -28,10 +30,6 @@ type StageExitRequest = {
   workflowKey: string
   branch: string | null
   worktree: string | null
-  outputs: readonly string[]
-  answeredRuling: boolean
-  requiresRuling: boolean
-  rulingRemedy: string
 }
 
 export type StageExitPorts = { read(request: StageExitRequest): Promise<StageExitFact> }
@@ -76,17 +74,50 @@ export function resourcesReconciled(
   return resources.every((row) => row.observed === 'absent' || claimed.has(row.id))
 }
 
-function agentWrittenFact(request: StageExitRequest): StageExitFact {
-  return request.outputs.length > 0 && (!request.requiresRuling || request.answeredRuling)
-    ? met('agent-written stage output is recorded')
-    : unmet(
-        request.requiresRuling
-          ? 'no answered ruling is recorded among the stage outputs'
-          : 'no agent-written stage output is recorded',
-        request.requiresRuling
-          ? request.rulingRemedy
-          : 'pass --artifact or an answered --ruling, then retry workflow next',
-      )
+export function implementExitMet(
+  runs: readonly { rootId: string; status: string }[],
+  openRootIds: ReadonlySet<string>,
+): boolean {
+  return (
+    runs.length > 0 &&
+    openRootIds.size === 0 &&
+    runs.every((row) => TERMINAL_RUN_STATUS_SET.has(row.status))
+  )
+}
+
+export function reviewExitMet(decision: { kind: string; complete?: boolean }): boolean {
+  return decision.kind === 'measured' && decision.complete === true
+}
+
+export function gateExitMet(gateNumber: number | null): boolean {
+  return gateNumber !== null
+}
+
+export function pullRequestExitMet(state: string | undefined, ciRecorded: boolean): boolean {
+  return state === 'OPEN' && ciRecorded
+}
+
+export function landExitMet(
+  landedCommit: string | null,
+  landingBranch: string | null,
+  commitOnLandingBranch: boolean,
+): boolean {
+  return landedCommit !== null && Boolean(landingBranch) && commitOnLandingBranch
+}
+
+export function releaseExitMet(required: readonly string[], proved: ReadonlySet<string>): boolean {
+  return required.every((rung) => proved.has(rung))
+}
+
+export function updateExitMet(
+  landedCommit: string | null,
+  checkoutContainsCommit: boolean,
+): boolean {
+  return landedCommit !== null && checkoutContainsCommit
+}
+
+export function closeExitMet(statusCategory: string): boolean {
+  return statusCategory === 'done'
 }
 
 async function openFact(request: StageExitRequest, context: Context): Promise<StageExitFact> {
@@ -130,8 +161,8 @@ async function implementFact(
   database: Database,
 ): Promise<StageExitFact> {
   const rows = database
-    .query<{ root_id: string; status: string }, [string]>(
-      `SELECT root.record_id root_id,
+    .query<{ rootId: string; status: string }, [string]>(
+      `SELECT root.record_id rootId,
               COALESCE((SELECT latest.status FROM run latest
                          WHERE latest.parent_run_record_id=root.record_id
                          ORDER BY latest.turn DESC,latest.number DESC LIMIT 1),root.status) status
@@ -143,11 +174,9 @@ async function implementFact(
     .all(request.cursorRecordId)
   const open = await openRunChainRoots(
     database,
-    rows.map((row) => row.root_id),
+    rows.map((row) => row.rootId),
   )
-  return rows.length > 0 &&
-    open.size === 0 &&
-    rows.every((row) => TERMINAL_RUN_STATUS_SET.has(row.status))
+  return implementExitMet(rows, open)
     ? met('all bound runs are terminal with no open question')
     : unmet(
         'a bound run is live or has an open question',
@@ -157,7 +186,7 @@ async function implementFact(
 
 function gateFact(request: StageExitRequest, database: Database, commit: string): StageExitFact {
   const gate = passingGateForCommit(commit, request.worktree!, database)
-  return gate.gateNumber === null
+  return !gateExitMet(gate.gateNumber)
     ? unmet(
         `no passing gate for ${commit}`,
         `run gate run in ${request.worktree}, then workflow next again`,
@@ -170,7 +199,7 @@ async function reviewFact(
   database: Database,
   commit: string,
 ): Promise<StageExitFact> {
-  const decision = await workflowStageAdmission(
+  const decision = await admissionDecision(
     resolvePullRequestChange(
       request.worktree!,
       commit,
@@ -180,7 +209,7 @@ async function reviewFact(
     ),
     database,
   )
-  return decision.kind === 'measured' && decision.complete
+  return reviewExitMet(decision)
     ? met(`review admission holds for ${commit}`)
     : unmet(
         `review admission does not hold for ${commit}`,
@@ -197,31 +226,34 @@ function pullRequestFact(
     ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests
     : []
   const pullRequest = rows.find((row) => row.headRefOid === commit) ?? rows[0]
-  if (request.stage === 'pull request') {
-    const ci = pullRequest
-      ? context.database
-          .query<{ present: number }, [string, number, string]>(
-            `SELECT 1 present FROM pull_request_ci
-              WHERE project_record_id=? AND pr_number=? AND head_commit=? LIMIT 1`,
-          )
-          .get(context.project.recordId, pullRequest.number, commit)
-      : null
-    return pullRequest?.state === 'OPEN' && ci !== null
-      ? met(`pull request #${pullRequest.number} is open and CI is recorded`)
-      : unmet(
-          'the head pull request is not open with CI recorded',
-          'open or repair the pull request and record CI, then retry workflow next',
+  const ci = pullRequest
+    ? context.database
+        .query<{ present: number }, [string, number, string]>(
+          `SELECT 1 present FROM pull_request_ci
+            WHERE project_record_id=? AND pr_number=? AND head_commit=?
+              AND record_kind='attempt' LIMIT 1`,
         )
-  }
-  const merged = rows.find((row) => row.state === 'MERGED' && row.mergeCommit?.oid)
+        .get(context.project.recordId, pullRequest.number, commit)
+    : null
+  return pullRequestExitMet(pullRequest?.state, ci !== null)
+    ? met(`pull request #${pullRequest!.number} is open and CI is recorded`)
+    : unmet(
+        'the head pull request is not open with CI recorded',
+        'open or repair the pull request and record CI, then retry workflow next',
+      )
+}
+
+function landFact(request: StageExitRequest, context: Context): StageExitFact {
+  const landedCommit = checkoutLanding(request.project, request.branch, context.database).commit
   const landing = context.project.settings.trunk?.trim()
-  const landed = Boolean(
-    merged?.mergeCommit?.oid &&
+  const onLanding = Boolean(
+    landedCommit &&
       landing &&
-      isAncestorOrThrow(request.worktree!, merged.mergeCommit.oid, `origin/${landing}`),
+      request.worktree &&
+      isAncestorOrThrow(request.worktree, landedCommit, `origin/${landing}`),
   )
-  return landed
-    ? met(`pull request #${merged!.number} is merged on ${landing}`)
+  return landExitMet(landedCommit, landing ?? null, onLanding)
+    ? met(`${landedCommit} is merged on ${landing}`)
     : unmet(
         'no merge proof is on the landing branch',
         'retry or compensate the merge step, then workflow next',
@@ -229,12 +261,7 @@ function pullRequestFact(
 }
 
 function releaseFact(request: StageExitRequest, context: Context): StageExitFact {
-  const merged = request.branch
-    ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests.find(
-        (row) => row.state === 'MERGED' && row.mergeCommit?.oid,
-      )
-    : undefined
-  const mergeCommit = merged?.mergeCommit?.oid
+  const mergeCommit = checkoutLanding(request.project, request.branch, context.database).commit
   if (!mergeCommit)
     return unmet(
       'the change has no merge commit for release proof',
@@ -250,17 +277,13 @@ function releaseFact(request: StageExitRequest, context: Context): StageExitFact
       `required release rungs could not be established: ${decision.error}`,
       'repair the release declaration, then retry workflow next',
     )
-  const missing = decision.required.filter(
-    (rung) =>
-      !context.database
-        .query<{ present: number }, [string, string, string]>(
-          `SELECT 1 present FROM release_ledger
-            WHERE project_record_id=? AND rung=? AND candidate_commit=?
-              AND live_matches_candidate=1 LIMIT 1`,
-        )
-        .get(context.project.recordId, rung, mergeCommit),
+  const proved = new Set(
+    decision.required.filter((rung) =>
+      releaseRungProvesCandidateLive(request.project, rung, mergeCommit, context.database),
+    ),
   )
-  return missing.length === 0
+  const missing = decision.required.filter((rung) => !proved.has(rung))
+  return releaseExitMet(decision.required, proved)
     ? met(`every required or reached release rung proves ${mergeCommit} live`)
     : unmet(
         `release rungs lack live proof for ${mergeCommit}: ${missing.join(', ')}`,
@@ -269,18 +292,14 @@ function releaseFact(request: StageExitRequest, context: Context): StageExitFact
 }
 
 function updateFact(request: StageExitRequest, context: Context): StageExitFact {
-  const merged = request.branch
-    ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests.find(
-        (row) => row.state === 'MERGED' && row.mergeCommit?.oid,
-      )
-    : undefined
-  const mergeCommit = merged?.mergeCommit?.oid
+  const mergeCommit = checkoutLanding(request.project, request.branch, context.database).commit
   if (!mergeCommit)
     return unmet(
       'the change has no merge commit for update proof',
       'complete or compensate landing, then retry workflow next',
     )
-  return isAncestorOrThrow(context.project.path, mergeCommit, 'HEAD')
+  const containsCommit = isAncestorOrThrow(context.project.path, mergeCommit, 'HEAD')
+  return updateExitMet(mergeCommit, containsCommit)
     ? met(`the registered checkout contains ${mergeCommit}`)
     : unmet(
         `the registered checkout does not contain ${mergeCommit}`,
@@ -290,7 +309,7 @@ function updateFact(request: StageExitRequest, context: Context): StageExitFact 
 
 async function closeFact(request: StageExitRequest, project: Project): Promise<StageExitFact> {
   const task = await readHubTask(request.workflowKey, project.path)
-  return task.statusCategory === 'done'
+  return closeExitMet(task.statusCategory)
     ? met(`${request.workflowKey} is done`)
     : unmet(
         `${request.workflowKey} is not done in its tracker`,
@@ -302,7 +321,8 @@ async function gatherStageExit(
   request: StageExitRequest,
   context: Context,
 ): Promise<StageExitFact> {
-  if (request.stage === 'plan') return agentWrittenFact(request)
+  if (request.stage === 'plan')
+    throw new Error('plan exits are decided from the close outputs before fact gathering')
   if (request.stage === 'open') return openFact(request, context)
   if (request.stage === 'provision' || request.stage === 'clean')
     return resourceFact(request, context, request.stage)
@@ -318,8 +338,8 @@ async function gatherStageExit(
     )
   if (request.stage === 'gate') return gateFact(request, context.database, commit)
   if (request.stage === 'review') return reviewFact(request, context.database, commit)
-  if (request.stage === 'pull request' || request.stage === 'land')
-    return pullRequestFact(request, context, commit)
+  if (request.stage === 'pull request') return pullRequestFact(request, context, commit)
+  if (request.stage === 'land') return landFact(request, context)
   throw new Error(`unhandled lifecycle stage ${request.stage}`)
 }
 
