@@ -64,6 +64,37 @@ test('change list presents unfiltered and failed-after-land pages with continuat
   )
 })
 
+test('change list presents JSON rows and a JSON continuation command', async () => {
+  const output: string[] = []
+  const row = {
+    id: change.id,
+    taskKey: change.taskKey,
+    currentStage: change.currentStage,
+    outcome: change.outcome,
+    failedForwardStages: [{ stage: attempt.stage, error: attempt.error, remedy: attempt.remedy }],
+  }
+  await listChanges(
+    { json: true },
+    {
+      currentProject: () => 'alpha',
+      registeredProject: () => true,
+      project: async () => ({ id: 'project-id', destinationSpaceId: 'space-id' }) as never,
+      service: {
+        listWithForwardFailures: async () => ({ items: [row], nextCursor: change.id }),
+      } as unknown as ReturnType<typeof lifecycleService>,
+      present: (line) => output.push(line),
+    },
+  )
+  const presented = JSON.parse(output.join('\n')) as {
+    changes: unknown[]
+    nextCursor: string | null
+    nextCommand: string | null
+  }
+  expect(presented.changes).toEqual([row])
+  expect(presented.nextCursor).toBe(change.id)
+  expect(presented.nextCommand).toEndWith('--json')
+})
+
 test('change list propagates record unavailability without printing an empty list', async () => {
   const output: string[] = []
   const service = {
