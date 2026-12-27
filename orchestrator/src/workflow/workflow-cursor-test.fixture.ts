@@ -26,8 +26,10 @@ import {
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-evidence.ts'
+import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { seedWorkflows } from './workflow-seeds.ts'
 import type { WorkflowSelfRulingInput } from './workflow-self-ruling-mutation.ts'
+import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
 import { installWorkflowStoreFixture } from './workflow-store.fixture.ts'
 import type { TaskCursorClaimPorts } from './workflow-task-claim.ts'
 import { attachWorkflowTextByHandle } from './workflow-text.ts'
@@ -286,6 +288,8 @@ export async function selectAndNextWorkflowStep(
   outcome?: string,
   live?: LiveCursorAutonomy,
   resolveChange?: WorkflowChangeTreeResolver,
+  stageExitPorts?: StageExitPorts,
+  lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<string> {
   const key = workflowKeyOf(callArgs)
   const row = (await selectWorkflowCursorForClose(
@@ -313,6 +317,8 @@ export async function selectAndNextWorkflowStep(
       outcome,
       live,
       resolveChange,
+      stageExitPorts,
+      lifecycleAttemptPorts,
     )
   ).text
 }

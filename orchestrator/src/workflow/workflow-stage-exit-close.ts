@@ -74,11 +74,16 @@ export async function closeBoundStage(input: {
       )
     : undefined
   const rulingId = citedRuling?.answered ? citedRuling.id : selfRuling?.questionId
-  const outputs = [
+  const evidenceOutputs = [
     ...(input.evidence.artifacts ?? []),
     ...(rulingId === undefined ? [] : [`ruling:${rulingId}`]),
-    ...(input.outcome ? [`outcome:${input.outcome}`] : []),
   ]
+  const outputs = [...evidenceOutputs, ...(input.outcome ? [`outcome:${input.outcome}`] : [])]
+  const requiresRuling =
+    input.currentStep.step === 'signoff' ||
+    input.currentStep.operatorRuling === true ||
+    (input.outcome !== undefined && input.currentStep.rulingOutcomes?.includes(input.outcome)) ||
+    input.requireRuling
   const leavesStage = input.nextStep?.lifecycle !== stage
   const fact = leavesStage
     ? await (
@@ -92,16 +97,17 @@ export async function closeBoundStage(input: {
         workflowKey: input.row.workflow_key,
         branch: input.arguments.branch ?? null,
         worktree: input.arguments.worktree ?? null,
-        outputs,
+        outputs: evidenceOutputs,
         answeredRuling: rulingId !== undefined,
+        requiresRuling,
       })
     : undefined
   const decision = decideStageExit({
     stage,
     leavesStage,
-    outputs,
+    outputs: evidenceOutputs,
     answeredRuling: rulingId !== undefined,
-    requireRuling: input.requireRuling,
+    requiresRuling,
     deferred: input.evidence.defer !== undefined,
     fact,
   })

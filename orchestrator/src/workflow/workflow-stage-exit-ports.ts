@@ -2,6 +2,7 @@
 /** Gathers existing adapter facts for a change-bound stage exit. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import { targetedTaskBranchPullRequests } from '../branch/merged-pull-request.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
@@ -30,6 +31,7 @@ type StageExitRequest = {
   worktree: string | null
   outputs: readonly string[]
   answeredRuling: boolean
+  requiresRuling: boolean
 }
 
 export type StageExitPorts = { read(request: StageExitRequest): Promise<StageExitFact> }
@@ -49,22 +51,48 @@ const unmet = (description: string, remedy: string): StageExitFact => ({
 })
 const met = (description: string): StageExitFact => ({ met: true, description, remedy: '' })
 
+export function changeLeaseHeld(
+  change: { ownerSession: string | null; leaseUntil: string | null },
+  session: string | null,
+  now: number,
+): boolean {
+  return (
+    change.ownerSession === session &&
+    change.leaseUntil !== null &&
+    Date.parse(change.leaseUntil) > now
+  )
+}
+
+export function resourcesReconciled(
+  stage: 'provision' | 'clean',
+  resources: readonly { id: string; observed: string | null }[],
+  claims: readonly { resourceId: string; clearedAt: string | null }[] = [],
+): boolean {
+  if (stage === 'provision')
+    return resources.length > 0 && resources.every((row) => row.observed === 'present')
+  const claimed = new Set(
+    claims.filter((claim) => claim.clearedAt === null).map((claim) => claim.resourceId),
+  )
+  return resources.every((row) => row.observed === 'absent' || claimed.has(row.id))
+}
+
 function agentWrittenFact(request: StageExitRequest): StageExitFact {
-  return request.outputs.length > 0 || request.answeredRuling
+  return request.outputs.length > 0 && (!request.requiresRuling || request.answeredRuling)
     ? met('agent-written stage output is recorded')
     : unmet(
-        'no agent-written stage output is recorded',
-        'pass --artifact or an answered --ruling, then retry workflow next',
+        request.requiresRuling
+          ? 'no answered ruling is recorded among the stage outputs'
+          : 'no agent-written stage output is recorded',
+        request.requiresRuling
+          ? `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next`
+          : 'pass --artifact or an answered --ruling, then retry workflow next',
       )
 }
 
 async function openFact(request: StageExitRequest, context: Context): Promise<StageExitFact> {
   const { destination, service } = await context.binding()
   const change = await service.get(request.changeId, destination)
-  const held =
-    change.ownerSession === request.session &&
-    change.leaseUntil !== null &&
-    Date.parse(change.leaseUntil) > Date.now()
+  const held = changeLeaseHeld(change, request.session, Date.now())
   return held
     ? met('the change lease is live for this session')
     : unmet(
@@ -76,23 +104,15 @@ async function openFact(request: StageExitRequest, context: Context): Promise<St
 async function resourceFact(request: StageExitRequest, context: Context): Promise<StageExitFact> {
   const { destination, service } = await context.binding()
   const resources = await service.resources({ changeId: request.changeId }, destination)
-  const claimed =
+  const claims =
     request.stage === 'clean'
-      ? new Set(
-          (
-            await Promise.all(
-              resources.map((resource) => service.claims({ resourceId: resource.id }, destination)),
-            )
+      ? (
+          await Promise.all(
+            resources.map((resource) => service.claims({ resourceId: resource.id }, destination)),
           )
-            .flat()
-            .filter((claim) => claim.clearedAt === null)
-            .map((claim) => claim.resourceId),
-        )
-      : new Set<string>()
-  const reconciled =
-    request.stage === 'provision'
-      ? resources.length > 0 && resources.every((row) => row.observed === 'present')
-      : resources.every((row) => row.observed === 'absent' || claimed.has(row.id))
+        ).flat()
+      : []
+  const reconciled = resourcesReconciled(request.stage, resources, claims)
   return reconciled
     ? met(`${request.stage} resources are reconciled`)
     : unmet(
@@ -244,6 +264,26 @@ function releaseFact(request: StageExitRequest, context: Context): StageExitFact
       )
 }
 
+function updateFact(request: StageExitRequest, context: Context): StageExitFact {
+  const merged = request.branch
+    ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests.find(
+        (row) => row.state === 'MERGED' && row.mergeCommit?.oid,
+      )
+    : undefined
+  const mergeCommit = merged?.mergeCommit?.oid
+  if (!mergeCommit)
+    return unmet(
+      'the change has no merge commit for update proof',
+      'complete or compensate landing, then retry workflow next',
+    )
+  return isAncestorOrThrow(context.project.path, mergeCommit, 'HEAD')
+    ? met(`the registered checkout contains ${mergeCommit}`)
+    : unmet(
+        `the registered checkout does not contain ${mergeCommit}`,
+        'run machine update, then retry workflow next',
+      )
+}
+
 async function closeFact(request: StageExitRequest, project: Project): Promise<StageExitFact> {
   const task = await readHubTask(request.workflowKey, project.path)
   return task.statusCategory === 'done'
@@ -264,6 +304,8 @@ async function gatherStageExit(
     return resourceFact(request, context)
   if (request.stage === 'implement') return await implementFact(request, context.database)
   if (request.stage === 'close') return closeFact(request, context.project)
+  if (request.stage === 'release') return releaseFact(request, context)
+  if (request.stage === 'update') return updateFact(request, context)
   const commit = request.worktree ? resolveCommitArgument(request.worktree, 'HEAD') : null
   if (!commit || !request.worktree)
     return unmet(
@@ -274,13 +316,7 @@ async function gatherStageExit(
   if (request.stage === 'review') return reviewFact(request, context.database, commit)
   if (request.stage === 'pull request' || request.stage === 'land')
     return pullRequestFact(request, context, commit)
-  if (request.stage === 'release') return releaseFact(request, context)
-  return isAncestorOrThrow(context.project.path, commit, 'HEAD')
-    ? met(`the registered checkout contains ${commit}`)
-    : unmet(
-        `the registered checkout does not contain ${commit}`,
-        'run machine update, then retry workflow next',
-      )
+  throw new Error(`unhandled lifecycle stage ${request.stage}`)
 }
 
 export function productionWorkflowStageExitPorts(

@@ -12,6 +12,7 @@ import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { bindCursorArguments } from './workflow-cursor-binding.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { selectAndNextWorkflowStep as nextWorkflowStep } from './workflow-cursor-test.fixture.ts'
+import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { seedWorkflows } from './workflow-seeds.ts'
 import { installWorkflowStoreFixture } from './workflow-store.fixture.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
@@ -41,6 +42,13 @@ const testPorts = {
     url: 'https://github.com/acme/app/pull/1',
   }),
   resolveTreeCommit: () => 'abc',
+}
+
+const lifecycleAttemptPorts: WorkflowLifecycleAttemptPorts = {
+  getChange: async (id) => ({ id, epoch: 1 }) as never,
+  attempts: async () => [],
+  write: async () => {},
+  recordFailure: () => {},
 }
 
 const database = testDatabaseFixture((d) => {
@@ -374,6 +382,7 @@ async function closeStep(
   extra: { review?: string } = {},
   callArgs: Record<string, string> = args,
   resolveChange?: () => Promise<{ branch: string | null; worktree: string | null } | null>,
+  lifecyclePorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<string> {
   const probe = d
     .query<{ number: number }, [string]>(
@@ -400,6 +409,8 @@ async function closeStep(
     outcome,
     undefined,
     resolveChange,
+    undefined,
+    lifecyclePorts,
   )
 }
 
@@ -536,7 +547,16 @@ describe('ruling outcomes and bounded re-entry', () => {
     await bindCursorArguments({ cursorRecordId: cursor.record_id, change: 'change-1422' }, d)
 
     await expect(
-      closeStep(d, 'render-failure-after-close', undefined, undefined, {}, args, async () => null),
+      closeStep(
+        d,
+        'render-failure-after-close',
+        undefined,
+        undefined,
+        {},
+        args,
+        async () => null,
+        lifecycleAttemptPorts,
+      ),
     ).rejects.toThrow(
       'Step 1 repro-first closed. Step 2 repro-second is now active.\n' +
         'missing required arguments: branch, worktree\n' +

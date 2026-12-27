@@ -1,6 +1,7 @@
 // concern: workflows
 /** Pure ruling for closing one change-bound workflow step. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 
 export type StageExitFact = {
@@ -18,7 +19,7 @@ export function decideStageExit(input: {
   leavesStage: boolean
   outputs: readonly string[]
   answeredRuling: boolean
-  requireRuling: boolean
+  requiresRuling: boolean
   deferred: boolean
   fact?: StageExitFact
 }): StageExitDecision {
@@ -28,16 +29,21 @@ export function decideStageExit(input: {
       code: 'workflow.stage-exit-unmet',
       message: 'a change-bound step closes on its stage exit fact; drop --defer',
     }
+  if (input.requiresRuling && !input.answeredRuling)
+    return {
+      action: 'refuse',
+      code: 'workflow.stage-exit-unmet',
+      message: `the step has no answered ruling among its outputs; answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next`,
+    }
   if (!input.leavesStage) {
-    const met = input.requireRuling ? input.answeredRuling : input.outputs.length > 0
+    const met = input.outputs.length > 0
     return met
       ? { action: 'allow' }
       : {
           action: 'refuse',
           code: 'workflow.stage-exit-unmet',
-          message: input.requireRuling
-            ? `plan or review judgment has no answered ruling among its outputs; answer the question, then retry workflow next`
-            : `plan or review step has no agent-written output; pass --artifact <id>, then retry workflow next`,
+          message:
+            'plan or review step has no agent-written output; pass --artifact <id>, then retry workflow next',
         }
   }
   if (input.fact?.met) return { action: 'allow' }

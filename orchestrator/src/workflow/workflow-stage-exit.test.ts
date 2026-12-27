@@ -11,7 +11,7 @@ describe('decideStageExit', () => {
           leavesStage: true,
           outputs: [],
           answeredRuling: false,
-          requireRuling: false,
+          requiresRuling: false,
           deferred: false,
           fact: { met: true, description: `${stage} met`, remedy: 'retry' },
         }),
@@ -22,7 +22,7 @@ describe('decideStageExit', () => {
           leavesStage: true,
           outputs: [],
           answeredRuling: false,
-          requireRuling: false,
+          requiresRuling: false,
           deferred: false,
           fact: { met: false, description: `${stage} missing`, remedy: 'retry workflow next' },
         }),
@@ -35,10 +35,28 @@ describe('decideStageExit', () => {
       stage: 'plan' as const,
       leavesStage: false,
       answeredRuling: false,
-      requireRuling: false,
+      requiresRuling: false,
       deferred: false,
     }
     expect(decideStageExit({ ...base, outputs: [] }).action).toBe('refuse')
     expect(decideStageExit({ ...base, outputs: ['doc:one'] })).toEqual({ action: 'allow' })
+  })
+
+  test('a required ruling applies both within and when leaving the stage', () => {
+    for (const leavesStage of [false, true]) {
+      const base = {
+        stage: 'review' as const,
+        leavesStage,
+        outputs: ['doc:one'],
+        requiresRuling: true,
+        deferred: false,
+        fact: { met: true, description: 'review admitted', remedy: '' },
+      }
+      expect(decideStageExit({ ...base, answeredRuling: false })).toMatchObject({
+        action: 'refuse',
+        code: 'workflow.stage-exit-unmet',
+      })
+      expect(decideStageExit({ ...base, answeredRuling: true })).toEqual({ action: 'allow' })
+    }
   })
 })
