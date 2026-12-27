@@ -50,6 +50,7 @@ type DisposalPlan = Omit<BranchDisposalResult, 'project'> & {
   reason: string
   note: string
   disposedAt: string
+  existingRecord?: boolean
 }
 
 type ExpiredArchive = {
@@ -65,6 +66,11 @@ type ExistingDisposal = {
   archive_expires_at: string
 }
 
+type DisposalRecordIdentity = Pick<
+  DisposalPlan,
+  'recordId' | 'archiveRef' | 'archiveExpiresAt' | 'existingRecord'
+>
+
 function existingBranchDisposal(input: {
   projectRecordId: string
   branch: string
@@ -78,6 +84,31 @@ function existingBranchDisposal(input: {
       )
       .get(input.projectRecordId, input.branch, input.tip) ?? null
   )
+}
+
+function disposalRecordIdentity(input: {
+  projectRecordId: string
+  branch: string
+  tip: string
+  disposedAt: string
+}): DisposalRecordIdentity {
+  const existing = existingBranchDisposal(input)
+  if (existing)
+    return {
+      recordId: existing.record_id,
+      archiveRef: existing.archive_ref,
+      archiveExpiresAt: existing.archive_expires_at,
+      existingRecord: true,
+    }
+  const recordId = newRecordId()
+  return {
+    recordId,
+    archiveRef: `refs/orch/archive/branch-disposal/${recordId}`,
+    archiveExpiresAt: new Date(
+      Date.parse(input.disposedAt) + BRANCH_DISPOSAL_ARCHIVE_RETENTION_MS,
+    ).toISOString(),
+    existingRecord: false,
+  }
 }
 
 function pruneExpiredArchive(
@@ -361,19 +392,18 @@ async function planBranchDisposal(
         taskStatus,
       }),
     )
-  const recordId = newRecordId()
-  const archiveRef = `refs/orch/archive/branch-disposal/${recordId}`
   const disposedAt = nowIso()
-  const archiveExpiresAt = new Date(
-    Date.parse(disposedAt) + BRANCH_DISPOSAL_ARCHIVE_RETENTION_MS,
-  ).toISOString()
+  const identity = disposalRecordIdentity({
+    projectRecordId: project.recordId,
+    branch,
+    tip: row.tip,
+    disposedAt,
+  })
   return {
-    recordId,
+    ...identity,
     projectName,
     branch,
     tip: row.tip,
-    archiveRef,
-    archiveExpiresAt,
     actor,
     project,
     taskKey,
@@ -384,25 +414,35 @@ async function planBranchDisposal(
 }
 
 function recordDisposal(plan: DisposalPlan, database = writableDb()): void {
-  database
-    .query(
-      `INSERT INTO branch_disposal
+  if (plan.existingRecord) {
+    database
+      .query(
+        `UPDATE branch_disposal
+            SET task_key=?,reason=?,note=?,actor_session=?,disposed_at=?
+          WHERE record_id=?`,
+      )
+      .run(plan.taskKey, plan.reason, plan.note, plan.actor, plan.disposedAt, plan.recordId)
+  } else {
+    database
+      .query(
+        `INSERT INTO branch_disposal
               (record_id,project_record_id,branch,tip,task_key,reason,note,archive_ref,archive_expires_at,actor_session,disposed_at)
              VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .run(
-      plan.recordId,
-      plan.project.recordId,
-      plan.branch,
-      plan.tip,
-      plan.taskKey,
-      plan.reason,
-      plan.note,
-      plan.archiveRef,
-      plan.archiveExpiresAt,
-      plan.actor,
-      plan.disposedAt,
-    )
+      )
+      .run(
+        plan.recordId,
+        plan.project.recordId,
+        plan.branch,
+        plan.tip,
+        plan.taskKey,
+        plan.reason,
+        plan.note,
+        plan.archiveRef,
+        plan.archiveExpiresAt,
+        plan.actor,
+        plan.disposedAt,
+      )
+  }
   const payload = stringifyOutboxPayload('branch_disposal', {
     id: plan.recordId,
     spaceId: PLATFORM_SPACE_ID,
@@ -435,6 +475,27 @@ function recordDisposal(plan: DisposalPlan, database = writableDb()): void {
 export type BranchDisposalDependencies = HostedChangeBranchDependencies & {
   settle?: typeof settleDeletedBranch
   record?: typeof recordDisposal
+}
+
+function archiveRefDisposalCommand(plan: DisposalPlan): {
+  archiveRefCreated: boolean
+  command: string
+} {
+  const create = `create ${plan.archiveRef} ${plan.tip}`
+  if (!plan.existingRecord) return { archiveRefCreated: true, command: create }
+  const archiveRef = observeGitRef(plan.project.path, plan.archiveRef)
+  if (archiveRef.outcome === 'failed') throw new Error(archiveRef.detail)
+  if (archiveRef.outcome === 'absent') return { archiveRefCreated: true, command: create }
+  return {
+    archiveRefCreated: false,
+    command: `verify ${plan.archiveRef} ${plan.tip}`,
+  }
+}
+
+function archiveRefRollbackCommand(plan: DisposalPlan, archiveRefCreated: boolean): string {
+  return archiveRefCreated
+    ? `delete ${plan.archiveRef} ${plan.tip}`
+    : `verify ${plan.archiveRef} ${plan.tip}`
 }
 
 /** Archive a branch tip through the durable branch-disposal record without deleting the branch. */
@@ -535,11 +596,12 @@ export async function disposeBranch(
         `branch ${plan.branch} moved while disposal was being ruled; inspect it and retry`,
       )
     assertBranchRefMayBeDeleted(plan.project.path, plan.branch)
+    const archiveRef = archiveRefDisposalCommand(plan)
     // branch-ref-guard: assertBranchRefMayBeDeleted
     git(
       plan.project.path,
       ['update-ref', '--stdin'],
-      `start\ncreate ${plan.archiveRef} ${plan.tip}\ndelete refs/heads/${plan.branch} ${plan.tip}\nprepare\ncommit\n`,
+      `start\n${archiveRef.command}\ndelete refs/heads/${plan.branch} ${plan.tip}\nprepare\ncommit\n`,
     )
     try {
       const database = writableDb()
@@ -559,7 +621,10 @@ export async function disposeBranch(
         git(
           plan.project.path,
           ['update-ref', '--stdin'],
-          `start\ncreate refs/heads/${plan.branch} ${plan.tip}\ndelete ${plan.archiveRef} ${plan.tip}\nprepare\ncommit\n`,
+          `start\ncreate refs/heads/${plan.branch} ${plan.tip}\n${archiveRefRollbackCommand(
+            plan,
+            archiveRef.archiveRefCreated,
+          )}\nprepare\ncommit\n`,
         )
       } catch (restoreCause) {
         const original = cause instanceof Error ? cause.message : String(cause)

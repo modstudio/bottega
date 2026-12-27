@@ -381,6 +381,122 @@ test('hosted change tree branch is archived and disposed', async () => {
   })
 })
 
+test('disposal reuses a change-release row and its archive ref', async () => {
+  await withHostedBranch('change-release-disposal', {}, async (fixture) => {
+    const archived = archiveBranchDisposal({
+      projectName: fixture.project,
+      branch: fixture.branch,
+      tip: fixture.tip,
+      taskKey: 'DEV-3027',
+      reason: 'change-release',
+      note: 'change tree release',
+    })
+
+    const disposed = await disposeBranch(
+      {
+        target: `${fixture.project}:${fixture.branch}`,
+        reason: 'throwaway',
+        note: 'change clean stage disposal',
+        operator: true,
+      },
+      fixture.dependencies,
+    )
+
+    expect(() => git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toThrow()
+    expect(disposed.recordId).toBe(archived.recordId)
+    expect(disposed.archiveRef).toBe(archived.archiveRef)
+    expect(git(fixture.repository, 'rev-parse', disposed.archiveRef)).toBe(fixture.tip)
+    expect(
+      db()
+        .query(
+          `SELECT count(*) count,record_id recordId,archive_ref archiveRef,reason,note
+             FROM branch_disposal
+            WHERE project_record_id=? AND branch=? AND tip=?`,
+        )
+        .get(fixture.projectId, fixture.branch, fixture.tip),
+    ).toEqual({
+      count: 1,
+      recordId: archived.recordId,
+      archiveRef: archived.archiveRef,
+      reason: 'throwaway',
+      note: 'change clean stage disposal',
+    })
+    expect(
+      db()
+        .query("SELECT count(*) count FROM outbox WHERE kind='branch_disposal' AND row_id=?")
+        .get(archived.recordId),
+    ).toEqual({ count: 2 })
+  })
+})
+
+test('disposal recreates a missing archive ref for a change-release row', async () => {
+  await withHostedBranch('change-release-missing-ref', {}, async (fixture) => {
+    const archived = archiveBranchDisposal({
+      projectName: fixture.project,
+      branch: fixture.branch,
+      tip: fixture.tip,
+      taskKey: 'DEV-3027',
+      reason: 'change-release',
+      note: 'change tree release',
+    })
+    git(fixture.repository, 'update-ref', '-d', archived.archiveRef)
+
+    const disposed = await disposeBranch(
+      {
+        target: `${fixture.project}:${fixture.branch}`,
+        reason: 'throwaway',
+        note: 'replace missing release archive',
+        operator: true,
+      },
+      fixture.dependencies,
+    )
+
+    expect(disposed.recordId).toBe(archived.recordId)
+    expect(disposed.archiveRef).toBe(archived.archiveRef)
+    expect(git(fixture.repository, 'rev-parse', disposed.archiveRef)).toBe(fixture.tip)
+    expect(() => git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toThrow()
+  })
+})
+
+test('failed settlement preserves an existing change-release row and archive ref', async () => {
+  await withHostedBranch('change-release-rollback', {}, async (fixture) => {
+    const archived = archiveBranchDisposal({
+      projectName: fixture.project,
+      branch: fixture.branch,
+      tip: fixture.tip,
+      taskKey: 'DEV-3027',
+      reason: 'change-release',
+      note: 'change tree release',
+    })
+    const original = db()
+      .query('SELECT * FROM branch_disposal WHERE record_id=?')
+      .get(archived.recordId)
+
+    await expect(
+      disposeBranch(
+        {
+          target: `${fixture.project}:${fixture.branch}`,
+          reason: 'throwaway',
+          note: 'settlement must complete',
+          operator: true,
+        },
+        {
+          ...fixture.dependencies,
+          settle: () => {
+            throw new Error('settlement failed')
+          },
+        },
+      ),
+    ).rejects.toThrow('settlement failed')
+
+    expect(git(fixture.repository, 'rev-parse', `refs/heads/${fixture.branch}`)).toBe(fixture.tip)
+    expect(git(fixture.repository, 'rev-parse', archived.archiveRef)).toBe(fixture.tip)
+    expect(
+      db().query('SELECT * FROM branch_disposal WHERE record_id=?').get(archived.recordId),
+    ).toEqual(original)
+  })
+})
+
 test('hosted change tree branch for a done task needs no operator override', async () => {
   await withHostedBranch('change-tree-done-task', {}, async (fixture) => {
     const restore = installDoneTask(fixture.project)
