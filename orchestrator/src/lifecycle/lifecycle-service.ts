@@ -56,6 +56,10 @@ const claimMethods = (client: RecordLifecycleClient) => ({
 const lifecycleMethods = (client: RecordLifecycleClient) => ({
   open: client.openLifecycleChange,
   list: client.listLifecycleChanges,
+  listWithForwardFailures: (
+    input: Parameters<RecordLifecycleClient['listLifecycleChanges']>[0],
+    destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+  ) => listChangesWithForwardFailures(client, input, destination),
   stageFailures: client.listLifecycleStageFailures,
   get: client.getLifecycleChange,
   takeLease: client.takeLifecycleLease,
@@ -149,10 +153,6 @@ export function lifecycleService(client: RecordLifecycleClient) {
     ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
     ...claimMethods(client),
     next: nextLifecycleAction,
-    listWithForwardFailures: (
-      input: Parameters<RecordLifecycleClient['listLifecycleChanges']>[0],
-      destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
-    ) => listChangesWithForwardFailures(client, input, destination),
     openForTask: (
       input: { projectId: string; taskKey: string },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
