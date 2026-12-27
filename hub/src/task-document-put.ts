@@ -12,6 +12,7 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
+import { roleHolder } from './task-document-role.ts'
 import type { TaskDocument } from './task-document-types.ts'
 import type { TaskScope } from './task-identity.ts'
 import type { HostedTaskWriteOptions } from './task-write-destination.ts'
@@ -39,7 +40,7 @@ export async function putTaskDocument(
       `task doc put writes ${TASK_DOCUMENT_TYPES.join(', ')}, not '${role}'; write a handoff with \`${PLATFORM_SLUG} task doc new ${key} --role handoff --title <title> --body-file <path>\``,
     )
   const documents = await listTaskDocuments(key, scope, options.hosted)
-  const holder = documents.find((document) => document.role === role)
+  const holder = roleHolder(documents, role)
   if (!holder) {
     if (expectedVersion !== undefined)
       throw new Error(

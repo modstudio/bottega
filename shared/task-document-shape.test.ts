@@ -2,9 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   refusedTaskDocument,
   TASK_DOCUMENT_MAX,
-  TASK_DOCUMENT_TYPES,
   taskDocumentRefusal,
-  taskDocumentTitle,
   taskDocumentViolations,
 } from './task-document-shape.ts'
 import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.ts'
@@ -43,8 +41,8 @@ test('a body is bounded and holds no section another surface owns', () => {
 })
 
 test('a typed document is titled by its type when the write names title or role', () => {
-  for (const role of TASK_DOCUMENT_TYPES)
-    expect(codes({ role, titled: true, title: taskDocumentTitle(role) })).toEqual([])
+  for (const title of ['Requirements', 'Plan', 'Research', 'Acceptance'])
+    expect(codes({ role: title.toLowerCase(), titled: true, title })).toEqual([])
   for (const title of ['DEV-1 Plan', 'plan', 'Findings', FILED_ISSUE_REPORT_TITLE])
     expect(codes({ role: 'plan', titled: true, title })).toEqual(['task.document-type'])
   expect(codes({ role: 'plan', title: 'DEV-1 Plan', body: 'revised' })).toEqual([])

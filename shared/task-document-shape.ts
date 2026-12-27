@@ -75,7 +75,7 @@ function typeRule({ type, declaredType }: TaskDocumentWrite): string | null {
 /** A tracker write names no role, so only a Bottega document is held to its type's title. */
 function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
   if (!titled || !isTaskDocumentType(role) || title === taskDocumentTitle(role)) return null
-  return `a ${role} document is titled '${taskDocumentTitle(role)}'`
+  return `the ${role} document is titled '${taskDocumentTitle(role)}'`
 }
 
 function bodyRule(body: string | undefined): string | null {
