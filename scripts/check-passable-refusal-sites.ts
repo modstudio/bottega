@@ -7,10 +7,7 @@ import { join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { productionPassableRefusalCodes } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
 import { gitAt } from '../shared/git.ts'
-import {
-  refusalPassReachFacts,
-  refusalSourceFiles,
-} from './check-refusal-remedy.ts'
+import { refusalPassReachFacts, refusalSourceFiles } from './check-refusal-remedy.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_FILE = 'scripts/quality/passable-refusal-sites.json'

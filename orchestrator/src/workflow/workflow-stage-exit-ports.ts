@@ -18,10 +18,7 @@ import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
-import {
-  decideMergeProof,
-  type MergeProofInput,
-} from '../pull-request/merge-decision.ts'
+import { decideMergeProof, type MergeProofInput } from '../pull-request/merge-decision.ts'
 import { mergeProjectConfiguration } from '../pull-request/merge-project-configuration.ts'
 import {
   collectMergeProofFacts,
