@@ -7,6 +7,7 @@ import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
   isGuardedTrackerTaskChange,
+  trackerChangeAgainstHosted,
   trackerChangeFromHosted,
   trackerGuardedChange,
 } from './tracker-guarded-change.ts'
@@ -474,4 +475,24 @@ test('every first and retry shape carries the guard required by its record state
       'precondition-required',
     )
   }
+})
+
+test('a rebound rename already held by the record is guarded from hosted values', () => {
+  const renamed = plan({ ...original, key: 'FIX-RENAMED', title: 'after' }, {
+    effectiveKey: 'FIX-RENAMED',
+  })
+  const hosted = {
+    ...hostedTaskFromTaskRow(renamed.stored!, '01990000-0000-7000-8000-000000002999'),
+    id: '01990000-0000-7000-8000-000000002999',
+    key: 'FIX-RENAMED',
+    body: 'hosted body',
+  }
+  renamed.row.record_id = hosted.id
+  const change = trackerChangeAgainstHosted(hosted, renamed)
+  const parsed = parseHostedPushItem(change)
+  if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+
+  expect(change).toMatchObject({ fields: ['title'], from: { title: 'before' } })
+  expect(decidePushGuards(parsed.input, hosted).kind).not.toBe('precondition-required')
+  expect(change.fields).not.toContain('body')
 })

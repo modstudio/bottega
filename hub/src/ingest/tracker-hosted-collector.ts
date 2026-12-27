@@ -13,6 +13,7 @@ import {
 import {
   type GuardedTrackerTaskChange,
   isGuardedTrackerTaskChange,
+  trackerChangeAgainstHosted,
   trackerChangeFromHosted,
   trackerGuardedChange,
 } from './tracker-guarded-change.ts'
@@ -24,7 +25,8 @@ import {
   trackerTaskFromRow,
 } from './tracker-row-plan.ts'
 
-type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: string[] }
+export type TrackerPlanRejection = { id: string; reason: string }
+type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: TrackerPlanRejection[] }
 type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
 type AdoptionCollision = (
   plan: TrackerTaskRowPlan,
@@ -80,34 +82,30 @@ function adoptionRefusal(
     hostedProject !== plan.row.project
       ? `the hosted task belongs to project ${hostedProject}`
       : `the hosted task has local source`
-  return new Error(
-    `task ${current.key} has local id ${plan.row.record_id} and hosted id ${current.id}; cannot adopt because ${why}; refresh with \`${sendOptions.conflictRemedy}\` and retry`,
-  )
+  return `task ${current.key} has local id ${plan.row.record_id} and hosted id ${current.id}; cannot adopt because ${why}; refresh with \`${sendOptions.conflictRemedy}\` and retry`
 }
 
 async function retryAbsentTrackerTaskChange(
   plan: TrackerTaskRowPlan,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
   adoptionCollision?: AdoptionCollision,
-): Promise<{ change?: TrackerHostedChange; rejection?: string }> {
+): Promise<{ change?: TrackerHostedChange; rejection?: TrackerPlanRejection }> {
   const current = await hostedTaskByPlanKey(plan, sendOptions)
   if (!current) return { change: { ...taskRowHostedChange(plan.row), expected_revision: 0 } }
   const refusal = adoptionRefusal(plan, current, sendOptions)
-  if (refusal) throw refusal
+  if (refusal) return { rejection: { id: plan.row.record_id, reason: refusal } }
   const collision = adoptionCollision?.(plan, current.id)
   if (collision)
     return {
-      rejection:
-        `${plan.row.record_id}: hosted id ${current.id} for ${plan.row.project} ${plan.row.key} ` +
-        `already belongs locally to ${collision.project} ${collision.key}`,
+      rejection: {
+        id: plan.row.record_id,
+        reason:
+          `hosted id ${current.id} for ${plan.row.project} ${plan.row.key} ` +
+          `already belongs locally to ${collision.project} ${collision.key}`,
+      },
     }
   rebindPlan(plan, current.id)
-  const rebound = trackerGuardedChange(plan)
-  return {
-    change: isGuardedTrackerTaskChange(rebound)
-      ? trackerChangeFromHosted(rebound, current, plan)
-      : rebound,
-  }
+  return { change: trackerChangeAgainstHosted(current, plan) }
 }
 
 async function retryTrackerTaskChange(
@@ -116,7 +114,7 @@ async function retryTrackerTaskChange(
   conflictCurrentRevision: string | null,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
   adoptionCollision?: AdoptionCollision,
-): Promise<{ change?: TrackerHostedChange; rejection?: string }> {
+): Promise<{ change?: TrackerHostedChange; rejection?: TrackerPlanRejection }> {
   if (conflictCurrentRevision === null)
     return retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)
   try {
@@ -162,11 +160,10 @@ async function applyTrackerConflictRetry(input: {
   )
   if (retry.rejection) {
     input.taskChanges.splice(target.index, 1)
-    const separator = retry.rejection.indexOf(': ')
     input.rejected.push({
-      id: retry.rejection.slice(0, separator),
+      id: retry.rejection.id,
       status: 'rejected',
-      reason: retry.rejection.slice(separator + 2),
+      reason: retry.rejection.reason,
     })
   } else input.taskChanges[target.index] = retry.change!
   input.retried.add(target.plan)
@@ -178,9 +175,27 @@ async function sendTrackerTaskStage(
   options?: HostedTaskWriteOptions,
   adoptionCollision?: AdoptionCollision,
 ) {
-  const taskChanges = changed.map(trackerGuardedChange)
+  const taskChanges: TrackerHostedChange[] = []
   const retried = new Set<TrackerTaskRowPlan>()
   const rejected: Array<{ id: string; status: 'rejected'; reason: string }> = []
+  for (const plan of changed) {
+    const change = trackerGuardedChange(plan)
+    if (isGuardedTrackerTaskChange(change)) {
+      taskChanges.push(change)
+      continue
+    }
+    try {
+      await hostedGetTask(change.id, sendOptions)
+      taskChanges.push(change)
+    } catch (error) {
+      if (!isMissingHostedTask(error)) throw error
+      const retry = await retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)
+      retried.add(plan)
+      if (retry.rejection)
+        rejected.push({ ...retry.rejection, status: 'rejected' })
+      else taskChanges.push(retry.change!)
+    }
+  }
   while (true) {
     if (!taskChanges.length) return rejected
     try {
@@ -225,7 +240,7 @@ function rebindReportedAdoptions(
 async function sendTrackerEvents(
   events: TrackerTaskRowPlan[],
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
-  rejected: string[],
+  rejected: TrackerPlanRejection[],
 ) {
   const accepted = new Set<string>()
   if (!events.length) return accepted
@@ -234,7 +249,7 @@ async function sendTrackerEvents(
     sendOptions,
   )
   for (const outcome of outcomes!) {
-    if (outcome.status === 'rejected') rejected.push(`${outcome.id}: ${outcome.reason}`)
+    if (outcome.status === 'rejected') rejected.push({ id: outcome.id, reason: outcome.reason })
     else accepted.add(outcome.id)
   }
   return accepted
@@ -272,7 +287,7 @@ export async function sendTrackerPlans(
   )
   const rejected = taskOutcomes
     .filter((outcome) => outcome.status === 'rejected')
-    .map((outcome) => `${outcome.id}: ${outcome.reason}`)
+    .map((outcome) => ({ id: outcome.id, reason: outcome.reason }))
   const acceptedEventIds = await sendTrackerEvents(events, sendOptions, rejected)
   const accepted = plans.filter(
     (plan) =>

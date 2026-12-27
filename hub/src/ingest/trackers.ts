@@ -267,7 +267,11 @@ export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): vo
   if (plan.stored?.source === 'local') return
   const row = plan.row
   if (plan.stored && plan.stored.record_id !== row.record_id) {
-    const adoption = { project: row.project, key: row.key, id: row.record_id }
+    const adoption = {
+      project: plan.stored.project,
+      key: plan.stored.key,
+      id: row.record_id,
+    }
     if (persistTrackerTaskAdoptionOn(conn, adoption) > 0) return
   }
   conn
@@ -310,7 +314,10 @@ export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): vo
       row.retired_reason,
     )
   if (plan.stored)
-    trackerLabelAfterCollisionCheck(conn, plan.task, plan.stored as TrackerIdentityRow)
+    trackerLabelAfterCollisionCheck(conn, plan.task, {
+      ...plan.stored,
+      record_id: row.record_id,
+    } as TrackerIdentityRow)
   const childResolution = reconcileParentRecordId(conn, row.key, row.project)
   if (childResolution.ambiguous && !plan.ambiguousParentKeys.includes(row.key))
     plan.ambiguousParentKeys.push(row.key)
@@ -554,10 +561,16 @@ export async function observeTrackerTask(
   const hosted = hostedWriteMode(options?.baseUrl ?? resolveHostedUrl()) === 'hosted-configured'
   if (hosted) {
     const plan = planTrackerTaskOn(db(), task, at)
-    const sent = await sendTrackerPlans([plan], options)
+    const sent = await sendTrackerPlans([plan], options, (candidate, id) =>
+      trackerTaskAdoptionCollisionOn(db(), {
+        project: candidate.stored?.project ?? candidate.row.project,
+        key: candidate.stored?.key ?? candidate.row.key,
+        id,
+      }),
+    )
     if (sent.rejected.length)
       throw new Error(
-        `hosted tracker changes were refused: ${sent.rejected.join('; ')}; ` +
+        `hosted tracker changes were refused: ${sent.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}; ` +
           `refresh the task with \`${hostedTaskChangeSendOptions(task.key, task.project, options).conflictRemedy}\` and retry`,
       )
     options?.afterTrackerSend?.()
@@ -826,11 +839,12 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
         for (const plan of plans) applyTrackerPlanOn(conn, plan)
       }),
     adoptionCollision: (plan: TrackerTaskRowPlan, id: string) => {
-      return trackerTaskAdoptionCollisionOn(db(), {
-        project: plan.row.project,
-        key: plan.row.key,
+      const collision = trackerTaskAdoptionCollisionOn(db(), {
+        project: plan.stored?.project ?? plan.row.project,
+        key: plan.stored?.key ?? plan.row.key,
         id,
       })
+      return collision
     },
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
@@ -968,7 +982,9 @@ export async function collectTrackerSource(
       unreportedParents: unreportedParentCount(unique.values()),
       ...ambiguousParentSummary(observations, backfill.ambiguousParentKeys),
       ...(applied?.rejected.length
-        ? { error: `hosted tracker changes were refused: ${applied.rejected.join('; ')}` }
+        ? {
+            error: `hosted tracker changes were refused: ${applied.rejected.map(({ id, reason }) => `${id}: ${reason}`).join('; ')}`,
+          }
         : {}),
     },
     filled: backfill.filled,

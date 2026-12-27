@@ -115,22 +115,33 @@ export function trackerChangeFromHosted(
   plan: TrackerTaskRowPlan,
 ): HostedPushChange {
   if (change.expected_revision === 0) {
-    const decision = trackerFieldDecision(current, change.row, 'hosted')
-    if (decision.kind === 'whole-row') return taskRowHostedChange(plan.row)
-    return {
-      table: HOSTED_TASK_TABLE,
-      id: change.id,
-      op: 'upsert',
-      row: change.row,
-      fields: decision.fields,
-      from: Object.fromEntries(decision.fields.map((field) => [field, current[field]])) as Partial<
-        Record<GuardedField, unknown>
-      >,
-    }
+    return trackerChangeAgainstHosted(current, plan)
   }
   return {
     ...change,
     from: Object.fromEntries(change.fields.map((field) => [field, current[field]])) as Partial<
+      Record<GuardedField, unknown>
+    >,
+  }
+}
+
+export function trackerChangeAgainstHosted(
+  current: PushedTask,
+  plan: TrackerTaskRowPlan,
+): HostedPushChange {
+  const after = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
+  const decision = trackerFieldDecision(current, after, 'hosted')
+  if (decision.kind === 'whole-row') return taskRowHostedChange(plan.row)
+  const fields = plan.stored
+    ? guardedFields(hostedTaskFromTaskRow(plan.stored, plan.row.record_id), after, 'local')
+    : decision.fields
+  return {
+    table: HOSTED_TASK_TABLE,
+    id: plan.row.record_id,
+    op: 'upsert',
+    row: after,
+    fields,
+    from: Object.fromEntries(fields.map((field) => [field, current[field]])) as Partial<
       Record<GuardedField, unknown>
     >,
   }

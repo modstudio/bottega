@@ -17,7 +17,7 @@ import { type HostedPushChange, type PushedTask, parseHostedPushItem } from '../
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
 import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
-import { applyTrackerPlanOn, planTrackerTaskOn } from './trackers.ts'
+import { applyTrackerPlanOn, observeTrackerTask, planTrackerTaskOn } from './trackers.ts'
 
 declareFixtureProjectSpace('fixture', 'fixture-space')
 
@@ -81,7 +81,7 @@ test('a rejected planned row stays local-unapplied while an accepted sibling app
 
   expect(applied).toEqual(['FIX-2'])
   expect(result.rejected).toHaveLength(1)
-  expect(result.rejected[0]).toContain('fixture conflict')
+  expect(result.rejected[0]?.reason).toContain('fixture conflict')
 })
 
 test('an unchanged plan sends no request (mutation: dropping the change filter fails)', async () => {
@@ -487,7 +487,9 @@ test('a conflicting new-task insert missing on re-read gets the deleted-row reje
   expect(record.reads).toEqual([deleted.row.record_id])
   expect(record.requests).toHaveLength(2)
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
-  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(result.rejected).toEqual([
+    { id: deleted.row.record_id, reason: DELETED_ON_HOSTED_RECORD_REASON },
+  ])
   expect(record.rows.get(deleted.row.record_id)).toMatchObject({
     deleted_at: at,
     title: 'hosted deleted',
@@ -575,7 +577,9 @@ test('a conflicting row missing on re-read falls back to the deleted-row rejecti
   expect(record.reads).toEqual([deleted.row.record_id])
   expect(record.requests).toHaveLength(2)
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
-  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(result.rejected).toEqual([
+    { id: deleted.row.record_id, reason: DELETED_ON_HOSTED_RECORD_REASON },
+  ])
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
@@ -606,15 +610,18 @@ test('a second conflict for one collector row stops with its identity and remedy
 
 async function collectMismatchedRow(input: {
   task?: TrackerTask
+  storedTask?: TrackerTask
+  hostedKey?: string
   hosted?: PushedTask
   sibling?: TrackerTask
 }) {
   const task = input.task ?? { ...tasks[0]!, title: 'collected' }
+  const storedTask = input.storedTask ?? task
   const localId = '01990000-0000-7000-8000-000000002590'
   const initial = trackerTaskRowPlan({
-    task: { ...task, title: 'local', status: 'open', category: 'open' },
+    task: { ...storedTask, title: 'local', status: 'open', category: 'open' },
     stored: null,
-    effectiveKey: task.key,
+    effectiveKey: storedTask.key,
     parentRecordId: null,
     at,
     projectRecordId: '01990000-0000-7000-8000-000000002583',
@@ -627,7 +634,7 @@ async function collectMismatchedRow(input: {
         `INSERT INTO task_comment(record_id,task_key,task_record_id,body,created_at)
          VALUES (?,?,?,?,?)`,
       )
-      .run('01990000-0000-7000-8000-000000002591', task.key, localId, 'child', at)
+      .run('01990000-0000-7000-8000-000000002591', storedTask.key, localId, 'child', at)
   })
   const hostedId = '01990000-0000-7000-8000-000000002592'
   const hosted =
@@ -635,6 +642,7 @@ async function collectMismatchedRow(input: {
     ({
       ...hostedTaskFromTaskRow(initial.row, hostedId),
       id: hostedId,
+      ...(input.hostedKey ? { key: input.hostedKey } : {}),
       body: 'hosted body',
       source: 'mcp',
       revision: 2,
@@ -714,6 +722,48 @@ test('an absent local id adopts the hosted key id and lands its sibling as guard
   expect(db().query('SELECT 1 FROM task WHERE record_id=?').get(localId)).toBeNull()
 })
 
+test('adopting a hosted id while renaming rekeys the stored row and its comment', async () => {
+  const original = { ...tasks[0]!, key: 'FIX-OLD', title: 'local' }
+  const renamed = { ...original, key: 'FIX-NEW', title: 'collected' }
+  const { result, localId, hostedId } = await collectMismatchedRow({
+    task: renamed,
+    storedTask: original,
+  })
+
+  expect(result.rejected).toEqual([])
+  expect(
+    db().query<{ record_id: string; key: string }, []>('SELECT record_id,key FROM task').all(),
+  ).toEqual([{ record_id: hostedId, key: 'FIX-NEW' }])
+  expect(
+    db()
+      .query<{ task_record_id: string }, []>('SELECT task_record_id FROM task_comment')
+      .get(),
+  ).toEqual({ task_record_id: hostedId })
+  expect(db().query('SELECT 1 FROM task WHERE record_id=?').get(localId)).toBeNull()
+})
+
+test('a rename already held under the hosted id retries as a guarded patch', async () => {
+  const original = { ...tasks[0]!, key: 'FIX-OLD', title: 'local' }
+  const renamed = { ...original, key: 'FIX-NEW', title: 'collected' }
+  const { result, record, hostedId } = await collectMismatchedRow({
+    task: renamed,
+    storedTask: original,
+    hostedKey: renamed.key,
+  })
+
+  expect(result.rejected).toEqual([])
+  expect(record.requests.at(-1)?.[0]).toMatchObject({
+    id: hostedId,
+    fields: ['title'],
+    from: { title: 'local' },
+  })
+  expect(record.rows.get(hostedId)).toMatchObject({
+    key: renamed.key,
+    title: 'collected',
+    body: 'hosted body',
+  })
+})
+
 test('a status change sends its event under the adopted hosted task id', async () => {
   const { record, hostedId } = await collectMismatchedRow({
     task: { ...tasks[0]!, title: 'collected', status: 'active', category: 'active' },
@@ -750,7 +800,7 @@ test('an absent id and key retries as an insert at revision zero under the plann
 })
 
 for (const mismatch of ['project', 'source'] as const) {
-  test(`a hosted key with another ${mismatch} stops without changing local state`, async () => {
+  test(`a hosted key with another ${mismatch} rejects only its row`, async () => {
     const task = { ...tasks[0]!, title: 'collected' }
     const localId = '01990000-0000-7000-8000-000000002590'
     const hostedId = '01990000-0000-7000-8000-000000002592'
@@ -778,28 +828,39 @@ for (const mismatch of ['project', 'source'] as const) {
       requests: [],
       readTask: hostedReadTask,
     }
+    const sibling = changedTitlePlan('FIX-2', 'sibling local', 'sibling collected')
+    record.rows.set(
+      sibling.row.record_id,
+      hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id),
+    )
     const before = db().query('SELECT * FROM task').all()
 
-    await expect(
-      sendTrackerPlans(
-        [planTrackerTaskOn(db(), task, '2026-11-22T13:00:00.000Z')],
-        {
-          baseUrl: 'https://hub.example.test',
-          token: 'test',
-          fetch: fakeRecordFetch(record),
-        },
-        (plan, id) => {
-          const holder = db()
-            .query<{ project: string; key: string }, [string]>(
-              'SELECT project,key FROM task WHERE record_id=?',
-            )
-            .get(id)
-          return holder && (holder.project !== plan.row.project || holder.key !== plan.row.key)
-            ? holder
-            : null
-        },
-      ),
-    ).rejects.toThrow(`local id ${localId} and hosted id ${hostedId}`)
+    const result = await sendTrackerPlans(
+      [planTrackerTaskOn(db(), task, '2026-11-22T13:00:00.000Z'), sibling],
+      {
+        baseUrl: 'https://hub.example.test',
+        token: 'test',
+        fetch: fakeRecordFetch(record),
+      },
+      (plan, id) => {
+        const holder = db()
+          .query<{ project: string; key: string }, [string]>(
+            'SELECT project,key FROM task WHERE record_id=?',
+          )
+          .get(id)
+        return holder && (holder.project !== plan.row.project || holder.key !== plan.row.key)
+          ? holder
+          : null
+      },
+    )
+    expect(result.rejected).toEqual([
+      {
+        id: localId,
+        reason: expect.stringContaining(`local id ${localId} and hosted id ${hostedId}`),
+      },
+    ])
+    expect(result.accepted).toEqual([sibling])
+    expect(record.rows.get(sibling.row.record_id)?.title).toBe('sibling collected')
     expect(db().query('SELECT * FROM task').all()).toEqual(before)
   })
 }
@@ -875,8 +936,62 @@ test('a hosted-id collision rejects only that adoption and lands its sibling', a
   )
 
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
-  expect(result.rejected[0]).toContain(`hosted id ${hostedId}`)
+  expect(result.rejected[0]?.reason).toContain(`hosted id ${hostedId}`)
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
+})
+
+test('observeTrackerTask refuses a hosted-id collision without changing local state', async () => {
+  const target = { ...tasks[0]!, title: 'local' }
+  const localId = '01990000-0000-7000-8000-000000002596'
+  const hostedId = '01990000-0000-7000-8000-000000002597'
+  const targetSeed = trackerTaskRowPlan({
+    task: target,
+    stored: null,
+    effectiveKey: target.key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+  targetSeed.row.record_id = localId
+  const holderSeed = trackerTaskRowPlan({
+    task: { ...tasks[1]!, title: 'holder' },
+    stored: null,
+    effectiveKey: tasks[1]!.key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+  holderSeed.row.record_id = hostedId
+  writeTransaction((conn) => {
+    applyTrackerPlanOn(conn, targetSeed)
+    applyTrackerPlanOn(conn, holderSeed)
+  })
+  const record: FakeRecord = {
+    rows: new Map([
+      [
+        hostedId,
+        {
+          ...hostedTaskFromTaskRow(targetSeed.row, hostedId),
+          id: hostedId,
+          source: 'mcp',
+          revision: 2,
+        } as PushedTask,
+      ],
+    ]),
+    reads: [],
+    requests: [],
+    readTask: hostedReadTask,
+  }
+  const before = db().query('SELECT * FROM task ORDER BY key').all()
+
+  await expect(
+    observeTrackerTask({ ...target, title: 'collected' }, '2026-11-22T13:00:00.000Z', [], {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    }),
+  ).rejects.toThrow(`hosted id ${hostedId}`)
+  expect(db().query('SELECT * FROM task ORDER BY key').all()).toEqual(before)
 })
 
 test('collector patch preserves a concurrent hosted field it did not touch', async () => {
