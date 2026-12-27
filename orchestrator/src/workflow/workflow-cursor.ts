@@ -41,7 +41,7 @@ import { cursorName } from './workflow-cursor-format.ts'
 import {
   abandonWorkflowCursor,
   closeOpenWorkflowQuestion,
-  releaseFinishedCursor,
+  releaseClosedCursor,
 } from './workflow-cursor-mutation.ts'
 import {
   refuseMissingAbandonReason,
@@ -594,7 +594,7 @@ export async function writeFinishingWorkflowAdvance(input: {
     payload,
     hosted,
   })
-  return releaseFinishedCursor(row, input.callerSession, database)
+  return releaseClosedCursor(row, input.callerSession, 'finish', database)
 }
 
 async function selectClosingTaskFlow(

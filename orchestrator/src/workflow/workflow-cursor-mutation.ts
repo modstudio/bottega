@@ -118,21 +118,8 @@ export async function abandonWorkflowCursor(
         .join('\n'),
     }
   }, d)
-  const text = [result.text, await releaseCursorContext(row, d)].filter(Boolean).join('\n')
-  try {
-    await followTaskCursorClaim({
-      project: row.project,
-      taskKey: row.workflow_key || null,
-      session: context.session,
-      verb: 'abandon',
-      database: d,
-    })
-    return text
-  } catch (error) {
-    return row.workflow_key
-      ? `${text}\n${taskClaimReleaseWarning(row.project, row.workflow_key, error)}`
-      : text
-  }
+  const warnings = await releaseClosedCursor(row, context.session, 'abandon', d)
+  return [result.text, warnings].filter(Boolean).join('\n')
 }
 
 /** Removes a closed cursor's temporary context; a failure warns and leaves the close standing. */
@@ -154,10 +141,11 @@ async function releaseCursorContext(
   }
 }
 
-/** Releases what a finished cursor held: its temporary context and its task claim. */
-export async function releaseFinishedCursor(
+/** Releases what a closed cursor held: its temporary context and its task claim. */
+export async function releaseClosedCursor(
   row: SelectableCursorRow,
   callerSession: string | null | undefined,
+  verb: 'finish' | 'abandon',
   database: Database,
 ): Promise<string | null> {
   const contextWarning = await releaseCursorContext(row, database)
@@ -167,7 +155,7 @@ export async function releaseFinishedCursor(
       project: row.project,
       taskKey: row.workflow_key || null,
       session: callerSession,
-      verb: 'finish',
+      verb,
       database,
     })
   } catch (error) {

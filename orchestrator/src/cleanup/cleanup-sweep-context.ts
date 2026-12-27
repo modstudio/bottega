@@ -159,11 +159,19 @@ async function sweepClosedCursorHolder(
   input: Parameters<typeof sweepSessionContext>[0],
   database: Database,
   holder: Awaited<ReturnType<typeof scopeContextHolders>>[number],
+  notOwned: { count: number },
 ): Promise<boolean> {
   if (holder.items.every(survivesBulkRemoval)) return false
   try {
     const stage = await taskFlowReadStore(database).stageByRecordId(holder.holderId)
     if (!stage || !isClosedStageState(stage.state)) return false
+    if (
+      contextItemReadSourceFor(database) === 'hosted' &&
+      !ownsCursor(database, stage.session_id, holder.updatedAt)
+    ) {
+      notOwned.count++
+      return false
+    }
     const { removed } = await removeCursorContextForLifecycle({
       cursorRecordId: holder.holderId,
       project: stage.project,
@@ -182,6 +190,13 @@ async function sweepClosedCursorHolder(
   }
 }
 
+/** A hosted space lists other installs' cursors; only a locally known owner is this install's. */
+function ownsCursor(database: Database, session: string | null, updatedAt: string): boolean {
+  if (!session) return false
+  return gatherOwnerActivity(database, { ownerSessionId: session, holderActivityAt: updatedAt })
+    .localOwnerEvidence
+}
+
 /** Removes the temporary context of cursors already finished, abandoned or expired. */
 export async function sweepCursorContext(
   input: Parameters<typeof sweepSessionContext>[0],
@@ -191,7 +206,12 @@ export async function sweepCursorContext(
   const holders = await readCursorHolders(database, input.presentation)
   if (!holders) return true
   let failed = false
+  const notOwned = { count: 0 }
   for (const holder of holders)
-    if (await sweepClosedCursorHolder(input, database, holder)) failed = true
+    if (await sweepClosedCursorHolder(input, database, holder, notOwned)) failed = true
+  if (notOwned.count)
+    input.presentation.log(
+      `cursor context: kept ${notOwned.count} holder${notOwned.count === 1 ? '' : 's'} not owned by this install`,
+    )
   return failed
 }
