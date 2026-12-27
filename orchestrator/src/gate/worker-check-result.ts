@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { checkProof } from '../../../shared/check-execution.ts'
+import { uncheckedChecksForGateExecution } from './worker-check-omissions.ts'
 import {
   decideWorkerCheckVerdict,
   type WorkerCheckCandidate,
@@ -54,6 +55,14 @@ function failingLegs(database: Database, executionRecordId: string): string[] {
     .map((row) => row.check_name)
 }
 
+function checkCount(database: Database, executionRecordId: string): number {
+  return database
+    .query<{ count: number }, [string]>(
+      'SELECT COUNT(*) AS count FROM check_execution WHERE gate_execution_record_id=?',
+    )
+    .get(executionRecordId)!.count
+}
+
 function workerCheckCandidate(
   database: Database,
   row: FinishedWorkerCheckExecution | null,
@@ -72,6 +81,8 @@ function workerCheckCandidate(
         : (row.output_tail ?? ''),
       legs,
     ),
+    checkCount: checkCount(database, row.record_id),
+    uncheckedChecks: uncheckedChecksForGateExecution(row.record_id, database),
   }
 }
 

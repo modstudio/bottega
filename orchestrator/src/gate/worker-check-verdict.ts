@@ -19,11 +19,24 @@ export type WorkerCheckCandidate = {
   exitCode: number | null
   timedOut: boolean | null
   failures: readonly WorkerCheckFailure[]
+  checkCount: number
+  uncheckedChecks: readonly { check: string; reason: string }[]
 }
 
 export type WorkerCheckVerdict =
   | { kind: 'none' }
-  | { kind: 'passed'; replyHead: string; number: number }
+  | {
+      kind: 'passed'
+      replyHead: string
+      number: number
+      uncheckedChecks: readonly { check: string; reason: string }[]
+    }
+  | {
+      kind: 'incomplete'
+      replyHead: string
+      number: number
+      uncheckedChecks: readonly { check: string; reason: string }[]
+    }
   | {
       kind: 'failed'
       replyHead: string
@@ -42,14 +55,27 @@ export function decideWorkerCheckVerdict(
     latest !== null &&
     (latest.headCommit === replyHead || (replyTree !== null && latest.treeId === replyTree))
   if (!latest || !matchesReply) return { kind: 'none' }
-  return latest.exitCode === 0 && latest.timedOut === false
-    ? { kind: 'passed', replyHead, number: latest.number }
-    : {
-        kind: 'failed',
-        replyHead,
-        number: latest.number,
-        failures: latest.failures,
-      }
+  if (latest.exitCode === 0 && latest.timedOut === false) {
+    return latest.checkCount > 0 && latest.checkCount === latest.uncheckedChecks.length
+      ? {
+          kind: 'incomplete',
+          replyHead,
+          number: latest.number,
+          uncheckedChecks: latest.uncheckedChecks,
+        }
+      : {
+          kind: 'passed',
+          replyHead,
+          number: latest.number,
+          uncheckedChecks: latest.uncheckedChecks,
+        }
+  }
+  return {
+    kind: 'failed',
+    replyHead,
+    number: latest.number,
+    failures: latest.failures,
+  }
 }
 
 function shortSha(commit: string): string {
@@ -60,11 +86,23 @@ function failureNames(verdict: Extract<WorkerCheckVerdict, { kind: 'failed' }>):
   return verdict.failures.map((failure) => failure.leg).join(', ') || 'unknown failure'
 }
 
+function uncheckedSummary(
+  verdict: Extract<WorkerCheckVerdict, { kind: 'passed' | 'incomplete' }>,
+): string {
+  const count = verdict.uncheckedChecks.length
+  const names = verdict.uncheckedChecks.map((check) => check.check).join(', ')
+  return `${count} ${count === 1 ? 'check' : 'checks'} not run: ${names}`
+}
+
 /** Render the recorded verdict before any worker-authored narrative. */
 export function workerCheckVerdictLine(verdict: WorkerCheckVerdict): string {
   if (verdict.kind === 'none') return 'worker check: none at this HEAD'
-  if (verdict.kind === 'passed')
-    return `worker check: passed at ${shortSha(verdict.replyHead)} (gate ${verdict.number})`
+  if (verdict.kind === 'passed') {
+    const omissions = verdict.uncheckedChecks.length ? `, ${uncheckedSummary(verdict)}` : ''
+    return `worker check: passed at ${shortSha(verdict.replyHead)} (gate ${verdict.number})${omissions}`
+  }
+  if (verdict.kind === 'incomplete')
+    return `worker check: no checks ran at ${shortSha(verdict.replyHead)} (gate ${verdict.number}), ${uncheckedSummary(verdict)}`
   return (
     `worker check: FAILED at ${shortSha(verdict.replyHead)} (gate ${verdict.number}): ` +
     failureNames(verdict)

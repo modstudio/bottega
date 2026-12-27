@@ -4,6 +4,7 @@ import {
   type WorkerCheckCandidate,
   workerCheckFailures,
   workerCheckRefusalText,
+  workerCheckVerdictLine,
 } from './worker-check-verdict.ts'
 
 const head = '1234567890abcdef1234567890abcdef12345678'
@@ -16,6 +17,8 @@ function check(overrides: Partial<WorkerCheckCandidate> = {}): WorkerCheckCandid
     exitCode: 0,
     timedOut: false,
     failures: [],
+    checkCount: 0,
+    uncheckedChecks: [],
     ...overrides,
   }
 }
@@ -50,6 +53,44 @@ describe('worker check verdict at the reply HEAD', () => {
     const verdict = decideWorkerCheckVerdict(head, null, check())
     expect(workerCheckRefusalText(verdict)).toBeNull()
     expect(verdict.kind).toBe('passed')
+  })
+
+  test('a passing check counts and names checks that did not run', () => {
+    const verdict = decideWorkerCheckVerdict(
+      head,
+      null,
+      check({
+        checkCount: 3,
+        uncheckedChecks: [
+          { check: 'biome', reason: 'no matching files' },
+          { check: 'scripts', reason: 'no matching files' },
+        ],
+      }),
+    )
+
+    expect(workerCheckVerdictLine(verdict)).toBe(
+      'worker check: passed at 1234567890ab (gate 41), 2 checks not run: biome, scripts',
+    )
+  })
+
+  test('a check with rows but no executed check is not a pass', () => {
+    const verdict = decideWorkerCheckVerdict(
+      head,
+      null,
+      check({
+        checkCount: 2,
+        uncheckedChecks: [
+          { check: 'biome', reason: 'no matching files' },
+          { check: 'scripts', reason: 'no matching files' },
+        ],
+      }),
+    )
+
+    expect(verdict.kind).toBe('incomplete')
+    expect(workerCheckVerdictLine(verdict)).toBe(
+      'worker check: no checks ran at 1234567890ab (gate 41), 2 checks not run: biome, scripts',
+    )
+    expect(workerCheckRefusalText(verdict)).toBeNull()
   })
 
   test('passes with none when the only check is at another HEAD', () => {
