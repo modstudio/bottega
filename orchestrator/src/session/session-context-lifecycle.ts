@@ -16,7 +16,12 @@ export type SessionContextLifecycleReport = {
   errors: SessionErrorLine[]
 }
 
-/** The commands that move a session's ruling to a task and then delete the session copy. */
+/** Copies a session's ruling to a task; any session may run it. */
+function copyRulingCommand(item: Awaited<ReturnType<typeof sessionContextItems>>[number]): string {
+  return `${PLATFORM_SLUG} agent context set --task <KEY> --kind ${item.kind} --id ${item.id} --source ${JSON.stringify(item.source)} ${JSON.stringify(item.body)}`
+}
+
+/** The owning session's commands: copy the ruling to a task, then delete the session copy. */
 function moveRulingRemedy(
   session: string,
   item: Awaited<ReturnType<typeof sessionContextItems>>[number],
@@ -27,7 +32,7 @@ function moveRulingRemedy(
     reason: '"moved to <KEY>"',
     followedBy: `agent context drop --session ${session} --id ${item.id}`,
   })
-  return `${PLATFORM_SLUG} agent context set --task <KEY> --kind ${item.kind} --id ${item.id} --source ${JSON.stringify(item.source)} ${JSON.stringify(item.body)} && ${drop}`
+  return `${copyRulingCommand(item)} && ${drop}`
 }
 
 function refusedContextProcess(
@@ -137,7 +142,7 @@ export async function consumeSessionContext(input: {
       lines.push(`dropped context ${drop.item.holder}/${drop.item.id} (${drop.item.kind})`)
     else if (drop.outcome === 'kept')
       lines.push(
-        `kept context ${drop.item.holder}/${drop.item.id} (${drop.item.kind}); move it to a task with: ${moveRulingRemedy(input.session, drop.item)}`,
+        `kept context ${drop.item.holder}/${drop.item.id} (${drop.item.kind}); copy it to a task with: ${copyRulingCommand(drop.item)}`,
       )
     else if (drop.outcome === 'already-absent')
       lines.push(`context already absent ${drop.item.holder}/${drop.item.id} (${drop.item.kind})`)

@@ -133,7 +133,8 @@ test('resume consume keeps a session ruling and prints how to move it', async ()
   const { lines } = await consumeSessionContext({ session, reason: 'consumed', database: db() })
 
   expect(lines.at(-1)).toContain(`kept context session:${session}/ruling (ruling)`)
-  expect(lines.at(-1)).toContain('--override context.ruling-drop --reason "moved to <KEY>"')
+  expect(lines.at(-1)).toContain('agent context set --task <KEY> --kind ruling')
+  expect(lines.at(-1)).not.toContain('context drop')
   expect(await sessionContextItems(session, db())).toHaveLength(1)
 })
 
