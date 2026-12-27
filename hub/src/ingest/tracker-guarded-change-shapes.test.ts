@@ -478,9 +478,12 @@ test('every first and retry shape carries the guard required by its record state
 })
 
 test('a rebound rename already held by the record is guarded from hosted values', () => {
-  const renamed = plan({ ...original, key: 'FIX-RENAMED', title: 'after' }, {
-    effectiveKey: 'FIX-RENAMED',
-  })
+  const renamed = plan(
+    { ...original, key: 'FIX-RENAMED', title: 'after' },
+    {
+      effectiveKey: 'FIX-RENAMED',
+    },
+  )
   const hosted = {
     ...hostedTaskFromTaskRow(renamed.stored!, '01990000-0000-7000-8000-000000002999'),
     id: '01990000-0000-7000-8000-000000002999',
@@ -493,6 +496,8 @@ test('a rebound rename already held by the record is guarded from hosted values'
   if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
 
   expect(change).toMatchObject({ fields: ['title'], from: { title: 'before' } })
+  expect(isGuardedTrackerTaskChange(change)).toBe(true)
+  if (!isGuardedTrackerTaskChange(change)) throw new Error('rebound rename was not guarded')
   expect(decidePushGuards(parsed.input, hosted).kind).not.toBe('precondition-required')
   expect(change.fields).not.toContain('body')
 })

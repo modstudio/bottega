@@ -25,7 +25,7 @@ import {
   trackerTaskFromRow,
 } from './tracker-row-plan.ts'
 
-export type TrackerPlanRejection = { id: string; reason: string }
+type TrackerPlanRejection = { id: string; reason: string }
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: TrackerPlanRejection[] }
 type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
 type AdoptionCollision = (
@@ -179,22 +179,10 @@ async function sendTrackerTaskStage(
   const retried = new Set<TrackerTaskRowPlan>()
   const rejected: Array<{ id: string; status: 'rejected'; reason: string }> = []
   for (const plan of changed) {
-    const change = trackerGuardedChange(plan)
-    if (isGuardedTrackerTaskChange(change)) {
-      taskChanges.push(change)
-      continue
-    }
-    try {
-      await hostedGetTask(change.id, sendOptions)
-      taskChanges.push(change)
-    } catch (error) {
-      if (!isMissingHostedTask(error)) throw error
-      const retry = await retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)
-      retried.add(plan)
-      if (retry.rejection)
-        rejected.push({ ...retry.rejection, status: 'rejected' })
-      else taskChanges.push(retry.change!)
-    }
+    const prepared = await prepareTrackerTaskChange(plan, sendOptions, adoptionCollision)
+    if (prepared.retried) retried.add(plan)
+    if (prepared.rejection) rejected.push({ ...prepared.rejection, status: 'rejected' })
+    else taskChanges.push(prepared.change!)
   }
   while (true) {
     if (!taskChanges.length) return rejected
@@ -212,6 +200,29 @@ async function sendTrackerTaskStage(
         options,
         adoptionCollision,
       })
+    }
+  }
+}
+
+async function prepareTrackerTaskChange(
+  plan: TrackerTaskRowPlan,
+  sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
+  adoptionCollision?: AdoptionCollision,
+): Promise<{
+  change?: TrackerHostedChange
+  rejection?: TrackerPlanRejection
+  retried: boolean
+}> {
+  const change = trackerGuardedChange(plan)
+  if (isGuardedTrackerTaskChange(change)) return { change, retried: false }
+  try {
+    await hostedGetTask(change.id, sendOptions)
+    return { change, retried: false }
+  } catch (error) {
+    if (!isMissingHostedTask(error)) throw error
+    return {
+      ...(await retryAbsentTrackerTaskChange(plan, sendOptions, adoptionCollision)),
+      retried: true,
     }
   }
 }
