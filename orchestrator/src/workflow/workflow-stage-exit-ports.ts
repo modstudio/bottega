@@ -4,8 +4,11 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
-import type { RefusalRemedy } from '../../../shared/refusal.ts'
-import { targetedTaskBranchPullRequests } from '../branch/merged-pull-request.ts'
+import { renderRemedy } from '../../../shared/refusal.ts'
+import {
+  GH_TARGETED_MERGED_PR_LIMIT,
+  targetedTaskBranchPullRequests,
+} from '../branch/merged-pull-request.ts'
 import {
   type GitHubTokenEnvironment,
   githubTokenEnvironmentForRepository,
@@ -18,10 +21,12 @@ import { type Project, projectByName } from '../project/project-read.ts'
 import {
   decideMergeProof,
   type MergeProofInput,
-  type PullRequestCheck,
 } from '../pull-request/merge-decision.ts'
-import { mergeProjectConfigurationRefusal } from '../pull-request/merge-project-configuration.ts'
-import { collectMergeProofFacts } from '../pull-request/merge-proof-facts.ts'
+import { mergeProjectConfiguration } from '../pull-request/merge-project-configuration.ts'
+import {
+  collectMergeProofFacts,
+  type MergeProofSourceAdapter,
+} from '../pull-request/merge-proof-facts.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { pullRequestLandingState } from '../pull-request/pr-merge-landing-state.ts'
 import { readPullRequestChecks } from '../pull-request/pull-request-checks.ts'
@@ -59,15 +64,8 @@ type Context = {
   }>
 }
 
-export type PullRequestExitAdapter = {
+export type PullRequestExitAdapter = MergeProofSourceAdapter & {
   pullRequests(project: Project, branch: string): ReturnType<typeof targetedTaskBranchPullRequests>
-  checks(cwd: string, number: number): PullRequestCheck[]
-  passingGate(commit: string, cwd: string, database: Database): number | null
-  landingState(
-    cwd: string,
-    headCommit: string,
-    landingBranch: string,
-  ): { remoteLandingTip: string; mergeBase: string }
 }
 
 const productionPullRequestExitAdapter = (
@@ -117,10 +115,6 @@ export function reviewExitMet(decision: { kind: string; complete?: boolean }): b
 
 export function gateExitMet(gateNumber: number | null): boolean {
   return gateNumber !== null
-}
-
-function pullRequestProofHolds(proof: ReturnType<typeof decideMergeProof>): boolean {
-  return proof.admitted
 }
 
 export function landExitMet(
@@ -244,38 +238,31 @@ async function reviewFact(
 }
 
 function stageExitProofFact(
-  state: string | undefined,
   number: number,
   commit: string,
   input: MergeProofInput,
+  landingBranch: string,
 ): StageExitFact {
-  if (state !== 'OPEN') {
-    return unmet(
-      `pull request #${number} is ${state ?? 'missing'}, not open at ${commit}`,
-      `run gh pr reopen ${number}, then retry workflow next`,
-    )
-  }
   const proof = decideMergeProof(input)
-  if (pullRequestProofHolds(proof)) {
+  if (proof.admitted) {
     return met(`pull request #${number} is open and merge proof holds for ${commit}`)
   }
-  if (proof.admitted) throw new Error('an admitted pull request proof was not accepted')
-  let remedy = 'synchronize the branch tree to the pull request head, then retry workflow next'
-  if (input.currentHeadCommit === input.headCommit) {
-    if (input.kind === 'required-checks') {
+  let remedy: string
+  switch (proof.reason) {
+    case 'head-changed':
+      remedy = 'synchronize the branch tree to the pull request head, then retry workflow next'
+      break
+    case 'checks-unproven':
       remedy = `make every named check pass on ${commit}, then retry workflow next`
-    } else if (!input.gate.recorded) {
+      break
+    case 'gate-unrecorded':
       remedy = `run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
-    } else {
-      remedy = `bring the branch up to origin/${input.landingBranch}, run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
-    }
+      break
+    case 'landing-moved':
+      remedy = `bring the branch up to origin/${landingBranch}, run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
+      break
   }
   return unmet(proof.condition, remedy)
-}
-
-function configurationRemedy(remedy: RefusalRemedy | undefined): string {
-  if (!remedy) throw new Error('merge project configuration refusal has no remedy')
-  return remedy.kind === 'command' ? remedy.argv.join(' ') : remedy.text
 }
 
 export function pullRequestFact(
@@ -284,20 +271,39 @@ export function pullRequestFact(
   commit: string,
   adapter: PullRequestExitAdapter,
 ): StageExitFact {
-  const landingBranch = context.project.settings.trunk?.trim()
-  const release = context.project.settings.release
-  if (!landingBranch || !release) {
-    const refusal = mergeProjectConfigurationRefusal(context.project.name)
-    return unmet(refusal.condition, configurationRemedy(refusal.remedies[0]))
+  const configuration = mergeProjectConfiguration(context.project)
+  if ('refusal' in configuration) {
+    const remedy = configuration.refusal.remedies[0]
+    if (!remedy) throw new Error('merge project configuration refusal has no remedy')
+    return unmet(configuration.refusal.condition, renderRemedy(remedy))
   }
-  const rows = request.branch
-    ? adapter.pullRequests(context.project, request.branch).pullRequests
-    : []
-  const pullRequest = rows.find((row) => row.headRefOid === commit) ?? rows[0]
+  const { landingBranch, release } = configuration
+  const listing = request.branch
+    ? adapter.pullRequests(context.project, request.branch)
+    : { pullRequests: [], truncated: false }
+  const matchingPullRequest = listing.pullRequests.find((row) => row.headRefOid === commit)
+  if (listing.truncated && !matchingPullRequest) {
+    return unmet(
+      `the pull request listing was truncated at ${GH_TARGETED_MERGED_PR_LIMIT} rows and the head pull request for ${commit} could not be seen`,
+      `raise GH_TARGETED_MERGED_PR_LIMIT above ${GH_TARGETED_MERGED_PR_LIMIT} or reduce the matching pull request history, then retry workflow next`,
+    )
+  }
+  const pullRequest = matchingPullRequest ?? listing.pullRequests[0]
   if (!pullRequest) {
     return unmet(
       `no pull request is recorded for ${request.branch ?? 'the change branch'} at ${commit}`,
       'open the pull request, then retry workflow next',
+    )
+  }
+  if (pullRequest.state === 'MERGED') {
+    return met(
+      `pull request #${pullRequest.number} is merged at ${commit}; the land stage verifies the landing`,
+    )
+  }
+  if (pullRequest.state !== 'OPEN') {
+    return unmet(
+      `pull request #${pullRequest.number} is ${pullRequest.state}, not open at ${commit}`,
+      `run gh pr reopen ${pullRequest.number}, then retry workflow next`,
     )
   }
   const proof = collectMergeProofFacts(
@@ -317,7 +323,7 @@ export function pullRequestFact(
         adapter.landingState(request.worktree!, headCommit, branch),
     },
   )
-  return stageExitProofFact(pullRequest.state, pullRequest.number, commit, proof)
+  return stageExitProofFact(pullRequest.number, commit, proof, landingBranch)
 }
 
 function landFact(request: StageExitRequest, context: Context): StageExitFact {

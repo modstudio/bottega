@@ -192,12 +192,17 @@ export const pullRequestModuleSpecs = [
   },
   {
     file: 'orchestrator/src/pull-request/merge-proof-facts.ts',
-    allowed: ['./merge-decision.ts'],
-    typeOnlyAllowed: ['./merge-decision.ts'],
+    allowed: ['bun:sqlite', './merge-decision.ts'],
+    typeOnlyAllowed: ['bun:sqlite', './merge-decision.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/merge-project-configuration.ts',
-    allowed: ['../../../shared/brand.ts', '../../../shared/refusal.ts'],
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      '../project/project-settings.ts',
+    ],
+    typeOnlyAllowed: ['../project/project-settings.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/pr-merge-landing-state.ts',

@@ -1,7 +1,18 @@
 // concern: pull-request merge proof facts
 /** Composes the merge proof from release policy and adapter facts. */
 
+import type { Database } from 'bun:sqlite'
 import type { MergeProofInput, PullRequestCheck } from './merge-decision.ts'
+
+export type MergeProofSourceAdapter = {
+  checks(cwd: string, number: number): PullRequestCheck[]
+  passingGate(headCommit: string, cwd: string, database: Database): number | null
+  landingState(
+    cwd: string,
+    headCommit: string,
+    landingBranch: string,
+  ): { remoteLandingTip: string; mergeBase: string }
+}
 
 export type MergeProofFactsAdapter = {
   checks(number: number): PullRequestCheck[]

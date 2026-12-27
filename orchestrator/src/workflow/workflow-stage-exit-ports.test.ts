@@ -205,6 +205,9 @@ describe('pull request stage exit port', () => {
       commit,
       fake,
     )
+  const expectStageRemedy = (result: { remedy: string }) => {
+    expect(result.remedy).not.toContain(`${PLATFORM_SLUG} pr merge`)
+  }
 
   test('an open head with every required check passing meets the exit', () => {
     expect(fact(['ci'], adapter())).toMatchObject({ met: true })
@@ -229,23 +232,52 @@ describe('pull request stage exit port', () => {
     )
     expect(result).toMatchObject({ met: false })
     expect(result.description).toContain(`ci: ${state}`)
-    expect(result.description).not.toContain(`${PLATFORM_SLUG} pr merge`)
+    expect(result.remedy).toContain(`make every named check pass on ${commit}`)
+    expectStageRemedy(result)
   })
 
-  test.each(['MERGED', 'CLOSED'] as const)(
-    'a %s pull request leaves the exit unmet with the reopen remedy',
-    (state) => {
-      const result = fact(
-        ['ci'],
-        adapter({
-          pullRequests: () => ({ pullRequests: [pullRequest(commit, state)], truncated: false }),
-        }),
-      )
-      expect(result).toMatchObject({ met: false })
-      expect(result.description).toContain(`is ${state}, not open`)
-      expect(result.remedy).toContain('gh pr reopen 42')
-    },
-  )
+  test('a merged pull request meets the exit for the land stage to verify', () => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        pullRequests: () => ({ pullRequests: [pullRequest(commit, 'MERGED')], truncated: false }),
+        checks: () => {
+          throw new Error('merged pull requests do not need check proof')
+        },
+      }),
+    )
+    expect(result).toEqual({
+      met: true,
+      description: `pull request #42 is merged at ${commit}; the land stage verifies the landing`,
+      remedy: '',
+    })
+  })
+
+  test('a closed pull request leaves the exit unmet with the reopen remedy', () => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        pullRequests: () => ({ pullRequests: [pullRequest(commit, 'CLOSED')], truncated: false }),
+      }),
+    )
+    expect(result).toMatchObject({ met: false })
+    expect(result.description).toContain('is CLOSED, not open')
+    expect(result.remedy).toContain('gh pr reopen 42')
+    expectStageRemedy(result)
+  })
+
+  test('a truncated listing does not report an unseen head pull request as absent', () => {
+    const result = fact(
+      ['ci'],
+      adapter({
+        pullRequests: () => ({ pullRequests: [pullRequest('other-head')], truncated: true }),
+      }),
+    )
+    expect(result).toMatchObject({ met: false })
+    expect(result.description).toContain('listing was truncated at 100 rows')
+    expect(result.description).toContain(`head pull request for ${commit} could not be seen`)
+    expectStageRemedy(result)
+  })
 
   test('a moved pull request head leaves the exit unmet', () => {
     const result = fact(
@@ -256,6 +288,8 @@ describe('pull request stage exit port', () => {
     )
     expect(result).toMatchObject({ met: false })
     expect(result.description).toContain(`head changed from ${commit} to moved-sha`)
+    expect(result.remedy).toContain('synchronize the branch tree')
+    expectStageRemedy(result)
   })
 
   test('a project without required checks uses the passing gate at the head', () => {
@@ -263,6 +297,23 @@ describe('pull request stage exit port', () => {
     const missing = fact([], adapter())
     expect(missing).toMatchObject({ met: false })
     expect(missing.description).toContain(`no passing local gate is recorded`)
+    expect(missing.remedy).toContain(`${PLATFORM_SLUG} gate run`)
+    expectStageRemedy(missing)
+  })
+
+  test('a moved landing branch requires a fresh gate without naming pr merge', () => {
+    const result = fact(
+      [],
+      adapter({
+        passingGate: () => 17,
+        landingState: () => ({ remoteLandingTip: 'new-base', mergeBase: 'base' }),
+      }),
+    )
+    expect(result).toMatchObject({ met: false })
+    expect(result.description).toContain('landing branch main moved to new-base')
+    expect(result.remedy).toContain(`bring the branch up to origin/main`)
+    expect(result.remedy).toContain(`${PLATFORM_SLUG} gate run`)
+    expectStageRemedy(result)
   })
 
   test.each([
@@ -304,6 +355,7 @@ describe('pull request stage exit port', () => {
         description: 'project fixture has no landing branch and release policy',
         remedy: `${PLATFORM_SLUG} project set fixture --settings '<settings with trunk and release>'`,
       })
+      expectStageRemedy(result)
     },
   )
 })

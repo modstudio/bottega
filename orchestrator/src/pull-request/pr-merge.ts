@@ -31,7 +31,7 @@ import {
 } from './merge-decision.ts'
 import type { FailedMergeGroupRun } from './merge-group-run.ts'
 import { decideMergePolicyRefusal } from './merge-policy-decision.ts'
-import { mergeProjectConfigurationRefusal } from './merge-project-configuration.ts'
+import { mergeProjectConfiguration } from './merge-project-configuration.ts'
 import { collectMergeProofFacts } from './merge-proof-facts.ts'
 import {
   type MergeQueueState,
@@ -941,11 +941,9 @@ export async function mergePullRequest(
       `cannot resolve a project for ${cwd}; run ${PLATFORM_SLUG} pr merge from a registered checkout`,
     )
   }
-  const landingBranch = project.settings.trunk?.trim()
-  const release = project.settings.release
-  if (!landingBranch || !release) {
-    throw new Error(renderRefusal(mergeProjectConfigurationRefusal(project.name)))
-  }
+  const configuration = mergeProjectConfiguration(project)
+  if ('refusal' in configuration) throw new Error(renderRefusal(configuration.refusal))
+  const { landingBranch, release } = configuration
   const selectedAdapter = adapter ?? {
     ...cliPullRequestMergeAdapter,
     githubEnvironment: await githubTokenEnvironmentForRepository(cwd, project),

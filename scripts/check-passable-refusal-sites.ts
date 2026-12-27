@@ -5,20 +5,17 @@
 import { readFileSync } from 'node:fs'
 import { join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PASSABLE_REFUSAL_CODES } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
+import { productionPassableRefusalCodes } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
 import { gitAt } from '../shared/git.ts'
-import { moduleCandidates, refusalSourceFiles } from './check-refusal-remedy.ts'
+import {
+  refusalPassReachFacts,
+  refusalSourceFiles,
+} from './check-refusal-remedy.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_FILE = 'scripts/quality/passable-refusal-sites.json'
 
 export type PassableRefusalSource = { file: string; text: string }
-
-function imports(file: string, source: string): string[] {
-  return [...source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)].flatMap((match) =>
-    moduleCandidates(file, match[1]!),
-  )
-}
 
 function containsCode(source: string, code: string): boolean {
   return [`'${code}'`, `"${code}"`, `\`${code}\``].some((literal) => source.includes(literal))
@@ -28,15 +25,19 @@ function containsCode(source: string, code: string): boolean {
 export function passableRefusalSiteFailures(
   sources: readonly PassableRefusalSource[],
   baseline: readonly string[],
-  codes: readonly string[] = PASSABLE_REFUSAL_CODES.filter((code) => !code.startsWith('hook.')),
+  codes: readonly string[] = productionPassableRefusalCodes(),
 ): string[] {
   const files = new Map(sources.map(({ file, text }) => [normalize(file), text]))
+  const reachFacts = new Map(
+    sources.map(({ file, text }) => [normalize(file), refusalPassReachFacts(file, text)]),
+  )
   const reached = new Set(
     codes.filter((code) =>
       [...files].some(([file, source]) => {
-        if (!/passRefusal\s*\(|\.pass\s*\(/.test(source)) return false
+        const facts = reachFacts.get(file)!
+        if (!facts.callsPass) return false
         if (containsCode(source, code)) return true
-        return imports(file, source).some((dependency) => {
+        return facts.imports.some((dependency) => {
           const imported = files.get(dependency)
           return imported !== undefined && containsCode(imported, code)
         })

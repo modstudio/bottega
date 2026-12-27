@@ -77,9 +77,9 @@ describe('required-check merge proof', () => {
         ],
       }),
     )
-    expect(decision).toEqual({
+    expect(decision).toMatchObject({
       admitted: false,
-      condition: expect.any(String),
+      reason: 'checks-unproven',
       refusal: expect.stringContaining(`lint: ${check.state} (https://checks.example/lint)`),
     })
   })
@@ -87,7 +87,9 @@ describe('required-check merge proof', () => {
   test('a missing required check is named', () => {
     expect(decideMergeProof(input({ checks: [passing('test')] }))).toEqual({
       admitted: false,
-      condition: expect.any(String),
+      reason: 'checks-unproven',
+      condition:
+        'required checks do not prove pull request #42 head head-commit: lint: missing (no link returned)',
       refusal: expect.stringContaining('lint: missing'),
     })
   })
@@ -107,10 +109,20 @@ describe('required-check merge proof', () => {
         ],
       }),
     )
-    expect(decision).toEqual({
+    expect(decision).toMatchObject({
       admitted: false,
-      condition: expect.any(String),
+      reason: 'checks-unproven',
       refusal: expect.stringContaining('test: FAILURE (https://checks.example/test-failure)'),
+    })
+  })
+
+  test('a moved head carries the head-changed reason and condition', () => {
+    expect(decideMergeProof(input({ currentHeadCommit: 'moved-head' }))).toEqual({
+      admitted: false,
+      reason: 'head-changed',
+      condition:
+        'pull request #42 head changed from head-commit to moved-head while proof was checked',
+      refusal: expect.stringContaining(`${PLATFORM_SLUG} pr merge 42`),
     })
   })
 })
@@ -136,7 +148,8 @@ describe('local-gate merge proof', () => {
     const decision = decideMergeProof(local({ gate: { recorded: false } }))
     expect(decision).toEqual({
       admitted: false,
-      condition: expect.any(String),
+      reason: 'gate-unrecorded',
+      condition: 'no passing local gate is recorded for pull request #42 head head-commit',
       refusal: expect.stringContaining(`${PLATFORM_SLUG} gate run`),
     })
   })
@@ -153,7 +166,9 @@ describe('local-gate merge proof', () => {
     )
     expect(decision).toEqual({
       admitted: false,
-      condition: expect.any(String),
+      reason: 'landing-moved',
+      condition:
+        'the registered landing branch main moved to new-base past merge base base-commit for head head-commit',
       refusal: expect.stringContaining(
         `bring the branch up to origin/main, run ${PLATFORM_SLUG} gate run`,
       ),

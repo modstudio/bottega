@@ -50,7 +50,12 @@ export type MergeAdmissionInput =
 export type MergeDecision = { admitted: true } | { admitted: false; refusal: string }
 export type MergeProofDecision =
   | { admitted: true }
-  | { admitted: false; condition: string; refusal: string }
+  | {
+      admitted: false
+      reason: 'head-changed' | 'checks-unproven' | 'gate-unrecorded' | 'landing-moved'
+      condition: string
+      refusal: string
+    }
 
 const rerun = (number: number) => `${PLATFORM_SLUG} pr merge ${number}`
 
@@ -88,13 +93,18 @@ export function decideMergeAdmission(input: MergeAdmissionInput): MergeDecision 
   return { admitted: true }
 }
 
-function refusedProof(condition: string, remedy: string): MergeProofDecision {
-  return { admitted: false, condition, refusal: `${condition}; cleared by: ${remedy}` }
+function refusedProof(
+  reason: Extract<MergeProofDecision, { admitted: false }>['reason'],
+  condition: string,
+  remedy: string,
+): MergeProofDecision {
+  return { admitted: false, reason, condition, refusal: `${condition}; cleared by: ${remedy}` }
 }
 
 export function decideMergeProof(input: MergeProofInput): MergeProofDecision {
   if (input.currentHeadCommit !== input.headCommit) {
     return refusedProof(
+      'head-changed',
       `pull request #${input.number} head changed from ${input.headCommit} to ${input.currentHeadCommit} while proof was checked`,
       rerun(input.number),
     )
@@ -109,6 +119,7 @@ export function decideMergeProof(input: MergeProofInput): MergeProofDecision {
     })
     if (unproven.length > 0) {
       return refusedProof(
+        'checks-unproven',
         `required checks do not prove pull request #${input.number} head ${input.headCommit}: ${unproven.join('; ')}`,
         `make every named check pass on ${input.headCommit}, then ${rerun(input.number)}`,
       )
@@ -118,12 +129,14 @@ export function decideMergeProof(input: MergeProofInput): MergeProofDecision {
 
   if (!input.gate.recorded) {
     return refusedProof(
+      'gate-unrecorded',
       `no passing local gate is recorded for pull request #${input.number} head ${input.headCommit}`,
       `run ${PLATFORM_SLUG} gate run in the branch's tree, then ${rerun(input.number)}`,
     )
   }
   if (!input.mergeQueue && input.gate.remoteLandingTip !== input.gate.mergeBase) {
     return refusedProof(
+      'landing-moved',
       `the registered landing branch ${input.landingBranch} moved to ${input.gate.remoteLandingTip} past merge base ${input.gate.mergeBase} for head ${input.headCommit}`,
       `bring the branch up to origin/${input.landingBranch}, run ${PLATFORM_SLUG} gate run in the branch's tree, push it, then ${rerun(input.number)}`,
     )
