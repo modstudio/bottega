@@ -1,8 +1,8 @@
 // concern: workflow command-exit floor
 /** Decides command-result evidence by each cited command's latest recorded run. */
 
-import { readLeadingOverrideFlags } from '../../../shared/override-vocabulary.ts'
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
+import { bottegaCommandArgv } from './workflow-bottega-command.ts'
 import type { CommandEvidence } from './workflow-floor-kinds.ts'
 
 type CommandExitEvidence = {
@@ -26,8 +26,7 @@ type LatestCommandResult = {
 
 function execIdentity(entry: NonNullable<ValidatedArtifactEvidence['exec']>): string {
   if (entry.argv === null) return `withheld:${entry.recordId}`
-  const leadingOverrideWords = readLeadingOverrideFlags(entry.argv.slice(1)).length
-  return JSON.stringify([entry.argv[0], ...entry.argv.slice(1 + leadingOverrideWords)])
+  return JSON.stringify(bottegaCommandArgv(entry.argv, entry.commandIdentity) ?? entry.argv)
 }
 
 function latestArtifactResults(artifacts: ValidatedArtifactEvidence[]): LatestCommandResult[] {
@@ -83,16 +82,19 @@ export function commandExitFloorMet(input: {
   const artifacts = latestArtifactResults(evidence.artifacts ?? [])
   const artifactsOk =
     artifacts.length > 0 &&
-    artifacts.every((result) => result.exitCode === expectedExitCode) &&
-    artifacts.some((result) => (artifactMet ? artifactMet(result.entry) : result.eligible))
+    artifacts.some(
+      (result) =>
+        result.exitCode === expectedExitCode &&
+        (artifactMet ? artifactMet(result.entry) : result.eligible),
+    )
   const artifactOnlyOk =
     artifactMet !== undefined &&
     (evidence.artifacts ?? []).some((entry) => !entry.exec && !entry.probe && artifactMet(entry))
 
   const citedFailure =
-    (gateCited && gate?.exitCode !== expectedExitCode) ||
-    (runCited && run?.exitCode !== expectedExitCode) ||
-    artifacts.some((result) => result.exitCode !== expectedExitCode)
+    (gateCited && gate?.exitCode !== 0 && gate?.exitCode !== expectedExitCode) ||
+    (runCited && run?.exitCode !== 0 && run?.exitCode !== expectedExitCode) ||
+    artifacts.some((result) => result.exitCode !== 0 && result.exitCode !== expectedExitCode)
   if (citedFailure) return false
   if (commandEvidence === 'gate') return gateOk
   if (commandEvidence === 'pull-request') return artifactsOk || artifactOnlyOk

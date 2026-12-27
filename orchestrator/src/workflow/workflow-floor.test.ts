@@ -390,6 +390,136 @@ test('a failed exec cited with a passing terminal run leaves command-exit unmet'
   ).toBe('refuse')
 })
 
+test('a passing run followed by a failing run of the same argv leaves command-exit unmet', () => {
+  expect(
+    decide({
+      floors: [commandExit],
+      evidence: {
+        artifacts: [
+          passingExecArtifact,
+          {
+            ...passingExecArtifact,
+            artifact: { ref: 'exec:later', exists: true },
+            exec: { ...passingExecArtifact.exec, id: 5, recordId: 'later', exitCode: 1 },
+          },
+        ],
+      },
+    }).action,
+  ).toBe('refuse')
+})
+
+test('a failing run followed by a passing run of the same argv meets command-exit', () => {
+  expect(
+    decide({
+      floors: [commandExit],
+      evidence: {
+        artifacts: [
+          {
+            ...passingExecArtifact,
+            exec: { ...passingExecArtifact.exec, exitCode: 1 },
+          },
+          {
+            ...passingExecArtifact,
+            artifact: { ref: 'exec:later', exists: true },
+            exec: { ...passingExecArtifact.exec, id: 5, recordId: 'later' },
+          },
+        ],
+      },
+    }).action,
+  ).toBe('allow')
+})
+
+test('exit zero companions do not refuse a nonzero expected exit', () => {
+  const nonzeroFloor = { ...commandExit, expectedExitCode: 20 }
+  const expectedExec = {
+    ...passingExecArtifact,
+    artifact: { ref: 'exec:expected', exists: true },
+    exec: {
+      ...passingExecArtifact.exec,
+      id: 5,
+      recordId: 'expected',
+      argv: ['merge-pr'],
+      exitCode: 20,
+    },
+  }
+  expect(
+    decide({
+      floors: [nonzeroFloor],
+      evidence: { artifacts: [passingExecArtifact, expectedExec] },
+    }).action,
+  ).toBe('allow')
+  expect(decide({ floors: [nonzeroFloor], evidence: passingExec }).action).toBe('refuse')
+})
+
+test('registered bottega paths and the command name share one latest-run identity', () => {
+  const commandIdentity = (
+    resolvedCandidate: string,
+    mainCheckoutExecutable: string,
+    installedExecutable: string,
+  ) => ({ resolvedCandidate, mainCheckoutExecutable, installedExecutable })
+  const main = '/main/bin/bottega'
+  const installed = '/installed/bottega'
+  const exec = (
+    id: number,
+    argv: string[],
+    identity: ReturnType<typeof commandIdentity> | undefined,
+    exitCode: number,
+  ) => ({
+    ...passingExecArtifact,
+    artifact: { ref: `exec:${id}`, exists: true },
+    exec: {
+      ...passingExecArtifact.exec,
+      id,
+      recordId: `record-${id}`,
+      argv,
+      commandIdentity: identity,
+      exitCode,
+    },
+  })
+  expect(
+    decide({
+      floors: [commandExit],
+      evidence: {
+        artifacts: [
+          exec(4, [main, '--override', 'code', 'pr', 'create'], commandIdentity(main, main, installed), 1),
+          exec(5, [installed, 'pr', 'create'], commandIdentity(installed, main, installed), 1),
+          exec(6, [PLATFORM_SLUG, 'pr', 'create'], undefined, 0),
+        ],
+      },
+    }).action,
+  ).toBe('allow')
+})
+
+test('leading override-shaped argv remains part of another program command identity', () => {
+  expect(
+    decide({
+      floors: [commandExit],
+      evidence: {
+        artifacts: [
+          {
+            ...passingExecArtifact,
+            exec: {
+              ...passingExecArtifact.exec,
+              argv: ['other', '--override', 'code', 'pr', 'create'],
+              exitCode: 1,
+            },
+          },
+          {
+            ...passingExecArtifact,
+            artifact: { ref: 'exec:later', exists: true },
+            exec: {
+              ...passingExecArtifact.exec,
+              id: 5,
+              recordId: 'later',
+              argv: ['other', 'pr', 'create'],
+            },
+          },
+        ],
+      },
+    }).action,
+  ).toBe('refuse')
+})
+
 test('an incidental failed exec does not prevent deferral of command-exit', () => {
   expect(
     decide({
