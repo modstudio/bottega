@@ -473,7 +473,10 @@ function answeredRuling(database: Database): number {
 }
 
 test('an unmet leaving fact refuses without an attempt and leaves the bound cursor running', async () => {
-  const f = await closePathFixture({ slug: 'bound-unmet-exit', steps: [closePathStep('exit')] })
+  const f = await closePathFixture({
+    slug: 'bound-unmet-exit',
+    steps: [closePathStep('exit', { lifecycle: 'review', step: 'apply' })],
+  })
   await expect(f.close({}, undefined, false)).rejects.toThrow(overrideRemedy(stageExitCode).text)
   expect(f.lifecycle.writes).toEqual([])
   expect(
@@ -484,7 +487,10 @@ test('an unmet leaving fact refuses without an attempt and leaves the bound curs
 })
 
 test('an ambient override passes an unmet stage exit and records the workflow-step subject', async () => {
-  const f = await closePathFixture({ slug: 'bound-passed-exit', steps: [closePathStep('exit')] })
+  const f = await closePathFixture({
+    slug: 'bound-passed-exit',
+    steps: [closePathStep('exit', { lifecycle: 'review', step: 'apply' })],
+  })
   try {
     installResolvedOverrideRequest({
       code: stageExitCode,
@@ -546,6 +552,33 @@ for (const [kind, extra] of [
     expect((await f.close({ ...artifact, ruling })).stepSlug).toBe('after-judgment')
   })
 }
+
+test('an ambient stage-fact override does not pass a missing ruling', async () => {
+  const f = await closePathFixture({
+    slug: 'bound-missing-ruling-override',
+    steps: [
+      closePathStep('judgment', { operatorRuling: true, floor: ['ruling'] }),
+      closePathStep('after-judgment'),
+    ],
+  })
+  try {
+    installResolvedOverrideRequest({
+      code: stageExitCode,
+      reason: 'the stage fact does not apply to this change',
+      type: 'bypass',
+      rulingId: null,
+    })
+    await expect(f.close({ artifacts: [`doc:${artifactId}`] })).rejects.toThrow(
+      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await)`,
+    )
+  } finally {
+    installResolvedOverrideRequest(null)
+  }
+  expect(
+    f.database.query<{ count: number }, []>('SELECT count(*) count FROM refusal_override').get()!
+      .count,
+  ).toBe(0)
+})
 
 test('--defer is refused on a bound cursor', async () => {
   const f = await closePathFixture({ slug: 'bound-defer', steps: [closePathStep('defer-step')] })

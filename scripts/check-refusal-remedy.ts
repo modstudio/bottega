@@ -124,7 +124,7 @@ function importBinding(source: ts.SourceFile, local: string): ImportBinding | nu
   return null
 }
 
-function moduleCandidates(importer: string, specifier: string): string[] {
+export function moduleCandidates(importer: string, specifier: string): string[] {
   if (!specifier.startsWith('.')) return []
   const target = normalize(join(dirname(importer), specifier))
   return [target, `${target}.ts`, join(target, 'index.ts')]

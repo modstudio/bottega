@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import type { Project } from '../project/project-read.ts'
 import { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
@@ -149,7 +150,10 @@ describe('stage exit fact judgments', () => {
 describe('pull request stage exit port', () => {
   const commit = 'head-sha'
   const database = testDatabaseFixture(() => {})
-  const project = (requiredChecks: string[]): Project => ({
+  const project = (
+    requiredChecks: string[],
+    settings: Partial<Project['settings']> = {},
+  ): Project => ({
     recordId: 'project-record',
     name: 'fixture',
     path: '/fixture',
@@ -159,6 +163,7 @@ describe('pull request stage exit port', () => {
     settings: {
       trunk: 'main',
       release: { rungs: [], mergeMethod: 'squash', requiredChecks },
+      ...settings,
     },
   })
   const request = {
@@ -171,9 +176,9 @@ describe('pull request stage exit port', () => {
     branch: 'DEV-1-work',
     worktree: '/fixture',
   }
-  const pullRequest = (headRefOid = commit) => ({
+  const pullRequest = (headRefOid = commit, state: 'OPEN' | 'CLOSED' | 'MERGED' = 'OPEN') => ({
     number: 42,
-    state: 'OPEN' as const,
+    state,
     headRefName: 'DEV-1-work',
     headRefOid,
     title: 'Change',
@@ -224,7 +229,23 @@ describe('pull request stage exit port', () => {
     )
     expect(result).toMatchObject({ met: false })
     expect(result.description).toContain(`ci: ${state}`)
+    expect(result.description).not.toContain(`${PLATFORM_SLUG} pr merge`)
   })
+
+  test.each(['MERGED', 'CLOSED'] as const)(
+    'a %s pull request leaves the exit unmet with the reopen remedy',
+    (state) => {
+      const result = fact(
+        ['ci'],
+        adapter({
+          pullRequests: () => ({ pullRequests: [pullRequest(commit, state)], truncated: false }),
+        }),
+      )
+      expect(result).toMatchObject({ met: false })
+      expect(result.description).toContain(`is ${state}, not open`)
+      expect(result.remedy).toContain('gh pr reopen 42')
+    },
+  )
 
   test('a moved pull request head leaves the exit unmet', () => {
     const result = fact(
@@ -243,4 +264,46 @@ describe('pull request stage exit port', () => {
     expect(missing).toMatchObject({ met: false })
     expect(missing.description).toContain(`no passing local gate is recorded`)
   })
+
+  test.each([
+    ['landing branch', { trunk: ' ' }],
+    ['release policy', { release: undefined }],
+  ] as const)(
+    'an unconfigured project with no %s gathers no forge or git facts',
+    (_label, settings) => {
+      let reads = 0
+      const fake = adapter({
+        pullRequests: () => {
+          reads += 1
+          return { pullRequests: [pullRequest()], truncated: false }
+        },
+        checks: () => {
+          reads += 1
+          return []
+        },
+        landingState: () => {
+          reads += 1
+          return { remoteLandingTip: '', mergeBase: '' }
+        },
+      })
+      const result = pullRequestFact(
+        request,
+        {
+          database: database(),
+          project: project(['ci'], settings),
+          binding: async () => {
+            throw new Error('not used by the pull request fact')
+          },
+        },
+        commit,
+        fake,
+      )
+      expect(reads).toBe(0)
+      expect(result).toEqual({
+        met: false,
+        description: 'project fixture has no landing branch and release policy',
+        remedy: `${PLATFORM_SLUG} project set fixture --settings '<settings with trunk and release>'`,
+      })
+    },
+  )
 })

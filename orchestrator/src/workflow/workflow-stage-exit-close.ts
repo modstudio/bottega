@@ -79,6 +79,7 @@ function passStageExitRefusal(
   database: Database,
 ): void {
   if (decision.action !== 'refuse') return
+  if (decision.branch !== 'stage-fact') throw new Error(stageExitRefusal(decision))
   const subject = { kind: 'workflow-step', id: `${row.record_id}/${row.step_slug}` }
   if (passRefusal('workflow.stage-exit-unmet', subject, database)) return
   throw new Error(

@@ -4,11 +4,8 @@ import {
   passableRefusalSiteFailures,
 } from './check-passable-refusal-sites.ts'
 
-const policy = (codes: string[]) =>
-  `const NON_HOOK_PASSABLE_CODES = [${codes.map((code) => `'${code}'`).join(', ')}] as const`
-
 test('reports a passable code with no pass site', () => {
-  expect(passableRefusalSiteFailures(policy(['example.unpassed']), [], [])).toEqual([
+  expect(passableRefusalSiteFailures([], [], ['example.unpassed'])).toEqual([
     expect.stringContaining('example.unpassed: passable refusal has no production pass site'),
   ])
 })
@@ -16,7 +13,6 @@ test('reports a passable code with no pass site', () => {
 test('accepts a code reached through one relative import hop', () => {
   expect(
     passableRefusalSiteFailures(
-      policy(['example.reached']),
       [
         {
           file: 'orchestrator/src/example/site.ts',
@@ -28,6 +24,7 @@ test('accepts a code reached through one relative import hop', () => {
         },
       ],
       [],
+      ['example.reached'],
     ),
   ).toEqual([])
 })
@@ -35,13 +32,13 @@ test('accepts a code reached through one relative import hop', () => {
 test('reports a baseline entry once its pass site is reached', () => {
   expect(
     passableRefusalSiteFailures(
-      policy(['example.reached']),
       [
         {
           file: 'orchestrator/src/example/site.ts',
           text: "passRefusal('example.reached', subject)",
         },
       ],
+      ['example.reached'],
       ['example.reached'],
     ),
   ).toEqual([expect.stringContaining('stale passable-refusal-site baseline entry')])

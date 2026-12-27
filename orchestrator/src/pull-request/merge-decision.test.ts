@@ -79,6 +79,7 @@ describe('required-check merge proof', () => {
     )
     expect(decision).toEqual({
       admitted: false,
+      condition: expect.any(String),
       refusal: expect.stringContaining(`lint: ${check.state} (https://checks.example/lint)`),
     })
   })
@@ -86,6 +87,7 @@ describe('required-check merge proof', () => {
   test('a missing required check is named', () => {
     expect(decideMergeProof(input({ checks: [passing('test')] }))).toEqual({
       admitted: false,
+      condition: expect.any(String),
       refusal: expect.stringContaining('lint: missing'),
     })
   })
@@ -107,6 +109,7 @@ describe('required-check merge proof', () => {
     )
     expect(decision).toEqual({
       admitted: false,
+      condition: expect.any(String),
       refusal: expect.stringContaining('test: FAILURE (https://checks.example/test-failure)'),
     })
   })
@@ -133,6 +136,7 @@ describe('local-gate merge proof', () => {
     const decision = decideMergeProof(local({ gate: { recorded: false } }))
     expect(decision).toEqual({
       admitted: false,
+      condition: expect.any(String),
       refusal: expect.stringContaining(`${PLATFORM_SLUG} gate run`),
     })
   })
@@ -149,6 +153,7 @@ describe('local-gate merge proof', () => {
     )
     expect(decision).toEqual({
       admitted: false,
+      condition: expect.any(String),
       refusal: expect.stringContaining(
         `bring the branch up to origin/main, run ${PLATFORM_SLUG} gate run`,
       ),

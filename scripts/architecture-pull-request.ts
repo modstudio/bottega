@@ -191,6 +191,15 @@ export const pullRequestModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/pull-request/merge-proof-facts.ts',
+    allowed: ['./merge-decision.ts'],
+    typeOnlyAllowed: ['./merge-decision.ts'],
+  },
+  {
+    file: 'orchestrator/src/pull-request/merge-project-configuration.ts',
+    allowed: ['../../../shared/brand.ts', '../../../shared/refusal.ts'],
+  },
+  {
     file: 'orchestrator/src/pull-request/pr-merge-landing-state.ts',
     allowed: ['../lineage/lineage-git.ts', './pr-merge-command.ts'],
   },

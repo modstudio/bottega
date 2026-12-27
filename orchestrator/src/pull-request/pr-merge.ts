@@ -27,9 +27,10 @@ import {
   decideMergeProof,
   decidePullRequestIdentity,
   type MergeDecision,
-  type MergeProofInput,
   type PullRequestCheck,
 } from './merge-decision.ts'
+import { collectMergeProofFacts } from './merge-proof-facts.ts'
+import { mergeProjectConfigurationRefusal } from './merge-project-configuration.ts'
 import type { FailedMergeGroupRun } from './merge-group-run.ts'
 import { decideMergePolicyRefusal } from './merge-policy-decision.ts'
 import {
@@ -372,48 +373,22 @@ function collectMergeProof(
   cwd: string,
   adapter: PullRequestMergeAdapter,
   database: Database,
-): MergeProofInput {
-  if (requiredChecks.length > 0) {
-    const checks = adapter.checks(cwd, pullRequest.number)
-    const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-    return {
-      kind: 'required-checks',
+): ReturnType<typeof collectMergeProofFacts> {
+  return collectMergeProofFacts(
+    {
       number: pullRequest.number,
       headCommit: pullRequest.headCommit,
-      currentHeadCommit,
-      requiredChecks,
-      checks,
-    }
-  }
-  const passingGateNumber = passingGateForCommit(pullRequest.headCommit, cwd, database).gateNumber
-  if (passingGateNumber === null) {
-    const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-    return {
-      kind: 'local-gate',
-      number: pullRequest.number,
-      headCommit: pullRequest.headCommit,
-      currentHeadCommit,
       landingBranch,
+      requiredChecks,
       mergeQueue,
-      gate: { recorded: false },
-    }
-  }
-  const landingState = mergeQueue
-    ? { remoteLandingTip: '', mergeBase: '' }
-    : adapter.landingState(cwd, pullRequest.headCommit, landingBranch)
-  const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-  return {
-    kind: 'local-gate',
-    number: pullRequest.number,
-    headCommit: pullRequest.headCommit,
-    currentHeadCommit,
-    landingBranch,
-    mergeQueue,
-    gate: {
-      recorded: true,
-      ...landingState,
     },
-  }
+    {
+      checks: (number) => adapter.checks(cwd, number),
+      currentHeadCommit: (number) => adapter.view(cwd, String(number)).headCommit,
+      passingGate: (headCommit) => passingGateForCommit(headCommit, cwd, database).gateNumber,
+      landingState: (headCommit, branch) => adapter.landingState(cwd, headCommit, branch),
+    },
+  )
 }
 
 function readCheckRollup(
@@ -969,18 +944,7 @@ export async function mergePullRequest(
   const landingBranch = project.settings.trunk?.trim()
   const release = project.settings.release
   if (!landingBranch || !release) {
-    throw new Error(
-      renderRefusal(
-        refusal(
-          'pull-request.merge-project-unconfigured',
-          `project ${project.name} has no landing branch and release policy`,
-          {
-            kind: 'edit',
-            text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
-          },
-        ),
-      ),
-    )
+    throw new Error(renderRefusal(mergeProjectConfigurationRefusal(project.name)))
   }
   const selectedAdapter = adapter ?? {
     ...cliPullRequestMergeAdapter,

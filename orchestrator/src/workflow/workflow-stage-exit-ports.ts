@@ -4,7 +4,12 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import type { RefusalRemedy } from '../../../shared/refusal.ts'
 import { targetedTaskBranchPullRequests } from '../branch/merged-pull-request.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
 import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
@@ -12,10 +17,11 @@ import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
 import {
   decideMergeProof,
-  type MergeDecision,
   type MergeProofInput,
   type PullRequestCheck,
 } from '../pull-request/merge-decision.ts'
+import { collectMergeProofFacts } from '../pull-request/merge-proof-facts.ts'
+import { mergeProjectConfigurationRefusal } from '../pull-request/merge-project-configuration.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { pullRequestLandingState } from '../pull-request/pr-merge-landing-state.ts'
 import { readPullRequestChecks } from '../pull-request/pull-request-checks.ts'
@@ -64,12 +70,15 @@ export type PullRequestExitAdapter = {
   ): { remoteLandingTip: string; mergeBase: string }
 }
 
-const productionPullRequestExitAdapter: PullRequestExitAdapter = {
-  pullRequests: targetedTaskBranchPullRequests,
-  checks: readPullRequestChecks,
+const productionPullRequestExitAdapter = (
+  githubEnvironment: GitHubTokenEnvironment,
+): PullRequestExitAdapter => ({
+  pullRequests: (project, branch) =>
+    targetedTaskBranchPullRequests(project, branch, githubEnvironment),
+  checks: (cwd, number) => readPullRequestChecks(cwd, number, githubEnvironment),
   passingGate: (commit, cwd, database) => passingGateForCommit(commit, cwd, database).gateNumber,
   landingState: pullRequestLandingState,
-}
+})
 
 const unmet = (description: string, remedy: string): StageExitFact => ({
   met: false,
@@ -110,8 +119,8 @@ export function gateExitMet(gateNumber: number | null): boolean {
   return gateNumber !== null
 }
 
-function pullRequestExitMet(state: string | undefined, proof: MergeDecision): boolean {
-  return state === 'OPEN' && proof.admitted
+function pullRequestProofHolds(proof: ReturnType<typeof decideMergeProof>): boolean {
+  return proof.admitted
 }
 
 export function landExitMet(
@@ -247,7 +256,7 @@ function stageExitProofFact(
     )
   }
   const proof = decideMergeProof(input)
-  if (pullRequestExitMet(state, proof)) {
+  if (pullRequestProofHolds(proof)) {
     return met(`pull request #${number} is open and merge proof holds for ${commit}`)
   }
   if (proof.admitted) throw new Error('an admitted pull request proof was not accepted')
@@ -261,15 +270,26 @@ function stageExitProofFact(
       remedy = `bring the branch up to origin/${input.landingBranch}, run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
     }
   }
-  return unmet(proof.refusal, remedy)
+  return unmet(proof.condition, remedy)
+}
+
+function configurationRemedy(remedy: RefusalRemedy | undefined): string {
+  if (!remedy) throw new Error('merge project configuration refusal has no remedy')
+  return remedy.kind === 'command' ? remedy.argv.join(' ') : remedy.text
 }
 
 export function pullRequestFact(
   request: StageExitRequest,
   context: Context,
   commit: string,
-  adapter: PullRequestExitAdapter = productionPullRequestExitAdapter,
+  adapter: PullRequestExitAdapter,
 ): StageExitFact {
+  const landingBranch = context.project.settings.trunk?.trim()
+  const release = context.project.settings.release
+  if (!landingBranch || !release) {
+    const refusal = mergeProjectConfigurationRefusal(context.project.name)
+    return unmet(refusal.condition, configurationRemedy(refusal.remedies[0]))
+  }
   const rows = request.branch
     ? adapter.pullRequests(context.project, request.branch).pullRequests
     : []
@@ -280,36 +300,23 @@ export function pullRequestFact(
       'open the pull request, then retry workflow next',
     )
   }
-  const release = context.project.settings.release
-  const requiredChecks = release?.requiredChecks ?? []
-  let proof: MergeProofInput
-  if (requiredChecks.length > 0) {
-    proof = {
-      kind: 'required-checks',
+  const proof = collectMergeProofFacts(
+    {
       number: pullRequest.number,
       headCommit: commit,
-      currentHeadCommit: pullRequest.headRefOid,
-      requiredChecks,
-      checks: adapter.checks(context.project.path, pullRequest.number),
-    }
-  } else {
-    const landingBranch = context.project.settings.trunk?.trim() ?? ''
-    const mergeQueue = release?.mergeQueue ?? false
-    const gateNumber = adapter.passingGate(commit, request.worktree!, context.database)
-    const landingState =
-      gateNumber !== null && !mergeQueue
-        ? adapter.landingState(request.worktree!, commit, landingBranch)
-        : { remoteLandingTip: '', mergeBase: '' }
-    proof = {
-      kind: 'local-gate',
-      number: pullRequest.number,
-      headCommit: commit,
-      currentHeadCommit: pullRequest.headRefOid,
       landingBranch,
-      mergeQueue,
-      gate: gateNumber === null ? { recorded: false } : { recorded: true, ...landingState },
-    }
-  }
+      requiredChecks: release.requiredChecks,
+      mergeQueue: release.mergeQueue ?? false,
+    },
+    {
+      checks: (number) => adapter.checks(context.project.path, number),
+      currentHeadCommit: () => pullRequest.headRefOid,
+      passingGate: (headCommit) =>
+        adapter.passingGate(headCommit, request.worktree!, context.database),
+      landingState: (headCommit, branch) =>
+        adapter.landingState(request.worktree!, headCommit, branch),
+    },
+  )
   return stageExitProofFact(pullRequest.state, pullRequest.number, commit, proof)
 }
 
@@ -408,7 +415,18 @@ async function gatherStageExit(
     )
   if (request.stage === 'gate') return gateFact(request, context.database, commit)
   if (request.stage === 'review') return reviewFact(request, context.database, commit)
-  if (request.stage === 'pull request') return pullRequestFact(request, context, commit)
+  if (request.stage === 'pull request') {
+    const githubEnvironment = await githubTokenEnvironmentForRepository(
+      context.project.path,
+      context.project,
+    )
+    return pullRequestFact(
+      request,
+      context,
+      commit,
+      productionPullRequestExitAdapter(githubEnvironment),
+    )
+  }
   if (request.stage === 'land') return landFact(request, context)
   throw new Error(`unhandled lifecycle stage ${request.stage}`)
 }

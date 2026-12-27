@@ -3,29 +3,21 @@
 /** Refuses passable override codes that no production pass site can reach. */
 
 import { readFileSync } from 'node:fs'
-import { dirname, join, normalize } from 'node:path'
+import { join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Glob } from 'bun'
+import { PASSABLE_REFUSAL_CODES } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
 import { gitAt } from '../shared/git.ts'
+import { moduleCandidates, refusalSourceFiles } from './check-refusal-remedy.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
-const POLICY_FILE = 'orchestrator/src/refusal-override/refusal-override-policy.ts'
 const BASELINE_FILE = 'scripts/quality/passable-refusal-sites.json'
 
 export type PassableRefusalSource = { file: string; text: string }
 
-function policyCodes(policy: string): string[] {
-  const start = policy.indexOf('NON_HOOK_PASSABLE_CODES')
-  const end = policy.indexOf(']', start)
-  if (start < 0 || end < 0) throw new Error(`${POLICY_FILE} has no NON_HOOK_PASSABLE_CODES array`)
-  return [...policy.slice(start, end).matchAll(/'([a-z-]+\.[a-z-]+)'/g)].map((match) => match[1]!)
-}
-
 function imports(file: string, source: string): string[] {
-  return [...source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)].flatMap((match) => {
-    const dependency = normalize(join(dirname(file), match[1]!))
-    return [dependency, `${dependency}.ts`, `${dependency}.tsx`, join(dependency, 'index.ts')]
-  })
+  return [...source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)].flatMap((match) =>
+    moduleCandidates(file, match[1]!),
+  )
 }
 
 function containsCode(source: string, code: string): boolean {
@@ -34,11 +26,10 @@ function containsCode(source: string, code: string): boolean {
 
 /** Every passable code whose missing or stale pass-site status breaks the shrink-only baseline. */
 export function passableRefusalSiteFailures(
-  policy: string,
   sources: readonly PassableRefusalSource[],
   baseline: readonly string[],
+  codes: readonly string[] = PASSABLE_REFUSAL_CODES.filter((code) => !code.startsWith('hook.')),
 ): string[] {
-  const codes = policyCodes(policy)
   const files = new Map(sources.map(({ file, text }) => [normalize(file), text]))
   const reached = new Set(
     codes.filter((code) =>
@@ -83,14 +74,11 @@ export function passableRefusalBaselineGrowth(
 }
 
 function productionSources(): PassableRefusalSource[] {
-  return [...new Glob('{orchestrator,hub,shared}/**/*.ts').scanSync(ROOT)]
+  return refusalSourceFiles()
     .filter(
-      (file) =>
-        !file.endsWith('.test.ts') &&
-        !file.includes('/node_modules/') &&
-        !file.includes('/refusal-override/'),
+      (file) => /^(orchestrator|hub|shared)\//.test(file) && !file.includes('/refusal-override/'),
     )
-    .map((file) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') }))
+    .map((file) => ({ file, text: readFileSync(resolve(ROOT, file), 'utf8') }))
 }
 
 function baseBaseline(argv: readonly string[]): string[] | null {
@@ -111,11 +99,7 @@ function main(): boolean {
     const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8')) as string[]
     const base = baseBaseline(process.argv.slice(2))
     const failures = [
-      ...passableRefusalSiteFailures(
-        readFileSync(join(ROOT, POLICY_FILE), 'utf8'),
-        productionSources(),
-        baseline,
-      ),
+      ...passableRefusalSiteFailures(productionSources(), baseline),
       ...(base ? passableRefusalBaselineGrowth(baseline, base) : []),
     ]
     for (const failure of failures) console.error(failure)
