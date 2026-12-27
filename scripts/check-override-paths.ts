@@ -78,15 +78,11 @@ type OverridePathFindings = {
 
 /** The one module that runs the admission sequence; the bare admission decision is called nowhere else, so a verb cannot skip the triage pass the sequence carries. */
 const ADMISSION_MODULE = 'orchestrator/src/pull-request/pr-admission.ts'
-const ADMISSION_READERS: ReadonlySet<string> = new Set([
-  ADMISSION_MODULE,
-  'orchestrator/src/workflow/workflow-stage-exit-ports.ts',
-])
 const ADMISSION_DECISION = 'admissionDecision'
 
 /** A call of the bare admission decision outside the admission module: a second path that decides admission without the triage pass. */
 function admissionFindings(file: string, text: string): OverridePathFinding[] {
-  if (ADMISSION_READERS.has(file) || !text.includes(ADMISSION_DECISION)) return []
+  if (file === ADMISSION_MODULE || !text.includes(ADMISSION_DECISION)) return []
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const found: OverridePathFinding[] = []
   const visit = (node: ts.Node): void => {

@@ -9,7 +9,7 @@ import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
-import { admissionDecision, resolvePullRequestChange } from '../pull-request/pr-admission.ts'
+import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
@@ -199,7 +199,7 @@ async function reviewFact(
   database: Database,
   commit: string,
 ): Promise<StageExitFact> {
-  const decision = await admissionDecision(
+  const decision = await workflowStageAdmission(
     resolvePullRequestChange(
       request.worktree!,
       commit,
