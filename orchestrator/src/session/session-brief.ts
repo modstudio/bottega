@@ -5,7 +5,10 @@ import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { StoredContextItem } from '../../../shared/context-item-vocabulary.ts'
+import {
+  type StoredContextItem,
+  survivesBulkRemoval,
+} from '../../../shared/context-item-vocabulary.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
 import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
@@ -225,7 +228,7 @@ const OMITTED_ATTACHMENT_REFERENCE = '[attachment reference omitted]'
 
 function briefPrompt(input: SessionBriefInputs): string {
   const prompt = `Write the compact markdown body of a resume brief for architect session ${input.session.session}.
-Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared, but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning "NEXT ACTION:". If no next action is recoverable, write exactly "NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}". Do not emit YAML frontmatter or a scratch path.
+Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared (a ruling among them stays stored: list it as kept), but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning "NEXT ACTION:". If no next action is recoverable, write exactly "NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}". Do not emit YAML frontmatter or a scratch path.
 
 OPEN CURSORS
 ${JSON.stringify(input.cursors)}
@@ -294,7 +297,7 @@ function resumeBody(
   written: string,
 ): string {
   const cleared = input.cleared.length
-    ? `\n\nStale context excluded from this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}`).join('\n')}`
+    ? `\n\nStale context excluded from this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}${survivesBulkRemoval(item) ? ' (ruling kept in the store)' : ''}`).join('\n')}`
     : ''
   return `---
 status: open
@@ -309,7 +312,10 @@ ${summary}${cleared}
 }
 
 function staleContextAddresses(input: SessionBriefInputs): string {
-  return input.cleared.map(({ holder, id }) => `${holder}/${id}`).join(', ')
+  return input.cleared
+    .filter((item) => !survivesBulkRemoval(item))
+    .map(({ holder, id }) => `${holder}/${id}`)
+    .join(', ')
 }
 
 async function assertBriefMayBeReplaced(input: {

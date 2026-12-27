@@ -1,7 +1,10 @@
 // concern: context-health
 /** Pure policy for judging stored architect context from already gathered facts. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type ContextItemKind, survivesTaskClear } from '../../../shared/context-item-vocabulary.ts'
+import {
+  type ContextItemKind,
+  survivesBulkRemoval,
+} from '../../../shared/context-item-vocabulary.ts'
 import { isFinishedTaskStatus } from '../../../shared/tracker-status-category.ts'
 import { contextCursorWarning } from '../doc/context-cursor-warning-decision.ts'
 import { CONTEXT_ITEM_MAX_CHARS } from '../doc/doc-context-write.ts'
@@ -178,7 +181,9 @@ function compactionBriefs(briefs: ContextHealthFacts['briefs']) {
 
 /** A ruling outlives its task by design, so on a finished one it is neither residue nor unreached. */
 function withoutKeptRulings(items: ContextHealthItem[]): ContextHealthItem[] {
-  return items.filter((item) => !(survivesTaskClear(item) && isFinishedTaskStatus(item.taskStatus)))
+  return items.filter(
+    (item) => !(survivesBulkRemoval(item) && isFinishedTaskStatus(item.taskStatus)),
+  )
 }
 
 function doneResidue(items: ContextHealthItem[]): ContextHealthItem[] {

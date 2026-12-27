@@ -514,7 +514,8 @@ function registerContextTools(server: McpServer): void {
   server.registerTool(
     'drop_context_item',
     {
-      description: 'Remove one context item.',
+      description:
+        'Remove one context item. A ruling is refused (context.ruling-drop) until an override with a reason is recorded; the refusal names the grant.',
       inputSchema: z.object({
         ...holder,
         id: z

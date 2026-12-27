@@ -1,9 +1,9 @@
 // concern: session state sweep
-/** Runs both session-owned cleanup passes from the machine sweep. */
+/** Runs the session and cursor cleanup passes from the machine sweep. */
 
 import type { Database } from 'bun:sqlite'
 import type { CleanupPresentation } from './cleanup.ts'
-import { sweepSessionContext } from './cleanup-sweep-context.ts'
+import { sweepCursorContext, sweepSessionContext } from './cleanup-sweep-context.ts'
 import { sweepSessionCursors } from './cleanup-sweep-explore.ts'
 import { sweepSessionCloseOutRecords } from './cleanup-sweep-session-close-out.ts'
 
@@ -34,5 +34,11 @@ export async function sweepSessionState(input: {
     database: input.database,
     now: input.now,
   })
-  return contextFailed || closeOutFailed || cursorFailed
+  const cursorContextFailed = await sweepCursorContext({
+    enabled: input.project === null,
+    dryRun: input.dryRun,
+    presentation: input.presentation,
+    database: input.database,
+  })
+  return contextFailed || cursorContextFailed || closeOutFailed || cursorFailed
 }

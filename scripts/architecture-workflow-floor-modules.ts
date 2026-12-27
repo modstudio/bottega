@@ -840,6 +840,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-self-ruling.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-mutation.ts', [
+    '../../../shared/brand.ts',
+    '../doc/context-service.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/machine-identity.ts',

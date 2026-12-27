@@ -24,6 +24,7 @@ const NON_HOOK_PASSABLE_CODES = [
   'workflow.floor-unmet',
   'workflow.stage-exit-unmet',
   'change.lease-held',
+  'context.ruling-drop',
   'task.possible-duplicate',
   'task.title-shape',
   'task.description-shape',

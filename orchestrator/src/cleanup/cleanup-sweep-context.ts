@@ -1,14 +1,20 @@
 // concern: cleanup sweep session context
-/** Expires context items after their session owner has been gone for the shared owner window. */
+/** Expires a gone session's temporary context items, and those of closed workflow cursors. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { survivesBulkRemoval } from '../../../shared/context-item-vocabulary.ts'
 import { db, writableDb } from '../database/db.ts'
 import { contextItemReadSourceFor } from '../doc/context-item-store.ts'
 import {
   dropSessionContextItemsForLifecycle,
+  removeCursorContextForLifecycle,
+  scopeContextHolders,
   sessionContextHolders,
   sessionResumeBriefState,
 } from '../doc/context-service.ts'
+import { isClosedStageState } from '../record/record-task-flow-contract.ts'
+import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import { ownerIsGone, UNJUDGED_OWNER_WINDOW_MS } from './cleanup-sweep-decisions.ts'
 import { gatherOwnerActivity } from './owner-activity.ts'
@@ -67,6 +73,7 @@ export async function sweepSessionContext(input: {
   let failed = false
   let notOwned = 0
   let resumeUnreadable = 0
+  const keptRulings: KeptRulings = { count: 0, sessions: [] }
   const readSource = contextItemReadSourceFor(database)
   const holders = await readSessionHolders(database, input.presentation)
   if (!holders) return true
@@ -93,15 +100,26 @@ export async function sweepSessionContext(input: {
       hasUnconsumedResumeBrief: resumeBrief !== 'absent',
     })
     if (decision === 'not-owned-by-this-install') continue
-    if (decision === 'drop' && (await dropSweptHolder(input, holder))) failed = true
+    if (decision === 'drop' && (await dropSweptHolder(input, holder, keptRulings))) failed = true
   }
   reportKeptHolders(input.presentation, notOwned, resumeUnreadable)
+  reportKeptRulings(input.presentation, keptRulings)
   return failed
+}
+
+type KeptRulings = { count: number; sessions: string[] }
+
+function reportKeptRulings(presentation: CleanupPresentation, kept: KeptRulings): void {
+  if (!kept.count) return
+  presentation.log(
+    `session context: kept ${kept.count} ruling${kept.count === 1 ? '' : 's'} on gone sessions; show each with ${PLATFORM_SLUG} agent context show --json --session <id> for ${kept.sessions.join(', ')}`,
+  )
 }
 
 async function dropSweptHolder(
   input: Parameters<typeof sweepSessionContext>[0],
   holder: Awaited<ReturnType<typeof sessionContextHolders>>[number],
+  keptRulings: KeptRulings,
 ): Promise<boolean> {
   let failed = false
   for (const drop of await dropSessionContextItemsForLifecycle({
@@ -111,7 +129,10 @@ async function dropSweptHolder(
     dryRun: input.dryRun,
   })) {
     const label = `${holder.holder}/${drop.item.id} (${drop.item.kind})`
-    if (drop.outcome === 'would-drop') input.presentation.log(`would drop context ${label}`)
+    if (drop.outcome === 'kept') {
+      keptRulings.count++
+      if (!keptRulings.sessions.includes(holder.session)) keptRulings.sessions.push(holder.session)
+    } else if (drop.outcome === 'would-drop') input.presentation.log(`would drop context ${label}`)
     else if (drop.outcome === 'dropped') input.presentation.log(`dropped context ${label}`)
     else if (drop.outcome === 'already-absent')
       input.presentation.log(`context already absent ${label}`)
@@ -120,5 +141,57 @@ async function dropSweptHolder(
       input.presentation.error(`context drop failed ${label}: ${drop.error}`)
     }
   }
+  return failed
+}
+
+async function readCursorHolders(database: Database, presentation: CleanupPresentation) {
+  try {
+    return await scopeContextHolders('cursor', database)
+  } catch (error) {
+    presentation.error(
+      `cursor context unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return null
+  }
+}
+
+async function sweepClosedCursorHolder(
+  input: Parameters<typeof sweepSessionContext>[0],
+  database: Database,
+  holder: Awaited<ReturnType<typeof scopeContextHolders>>[number],
+): Promise<boolean> {
+  if (holder.items.every(survivesBulkRemoval)) return false
+  try {
+    const stage = await taskFlowReadStore(database).stageByRecordId(holder.holderId)
+    if (!stage || !isClosedStageState(stage.state)) return false
+    const { removed } = await removeCursorContextForLifecycle({
+      cursorRecordId: holder.holderId,
+      project: stage.project,
+      dryRun: input.dryRun,
+      database,
+    })
+    input.presentation.log(
+      `${input.dryRun ? 'would drop' : 'dropped'} ${removed} context item${removed === 1 ? '' : 's'} on ${holder.holder}`,
+    )
+    return false
+  } catch (error) {
+    input.presentation.error(
+      `context drop failed ${holder.holder}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return true
+  }
+}
+
+/** Removes the temporary context of cursors already finished, abandoned or expired. */
+export async function sweepCursorContext(
+  input: Parameters<typeof sweepSessionContext>[0],
+): Promise<boolean> {
+  if (!input.enabled) return false
+  const database = input.database ?? (input.dryRun ? db() : writableDb())
+  const holders = await readCursorHolders(database, input.presentation)
+  if (!holders) return true
+  let failed = false
+  for (const holder of holders)
+    if (await sweepClosedCursorHolder(input, database, holder)) failed = true
   return failed
 }
