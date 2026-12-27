@@ -46,6 +46,7 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
     openLifecycleChange: async () => change(1),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
+    listLifecycleStageFailures: async () => [],
     getLifecycleChange: async () => change(1),
     listLifecycleAttempts: async () => ({
       items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
