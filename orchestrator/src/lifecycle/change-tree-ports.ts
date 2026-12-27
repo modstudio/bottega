@@ -81,7 +81,7 @@ export function changeTreeCreatePorts(input: {
               recipePath: input.tool.recipePath,
               recipeInferred: input.tool.recipeInferred,
               repoRoot: input.repoRoot,
-              baseRef: base,
+              baseRef: existingBranch ? identity.branch : base,
               projectName: input.projectName,
             }).recipe,
           ).relativePaths
