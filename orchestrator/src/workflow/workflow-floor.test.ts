@@ -505,6 +505,32 @@ test('pull-request evidence accepts a link with the cursor head and base', () =>
   ).toBe('refuse')
 })
 
+test('pull-request evidence rejects an accepted link cited with a failed command', () => {
+  expect(
+    decide({
+      floors: [pullRequestExit, pullRequestArtifact],
+      evidence: {
+        artifacts: [
+          {
+            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
+            pullRequest: {
+              url: 'https://github.com/acme/app/pull/7',
+              repository: 'acme/app',
+              projectRepository: 'acme/app',
+              state: 'OPEN',
+              head: 'DEV-977-work',
+              base: 'main',
+              cursorBranch: 'DEV-977-work',
+              trunk: 'main',
+            },
+          },
+          { ...passingExecArtifact, exec: { ...passingExecArtifact.exec, exitCode: 1 } },
+        ],
+      },
+    }).action,
+  ).toBe('refuse')
+})
+
 test('pull-request evidence binds commands to the recorded change and links to the project repository and state', () => {
   const exec = {
     kind: 'exec' as const,

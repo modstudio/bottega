@@ -85,6 +85,11 @@ export function commandExitFloorMet(input: {
     artifacts.length > 0 &&
     artifacts.every((result) => result.exitCode === expectedExitCode) &&
     artifacts.some((result) => (artifactMet ? artifactMet(result.entry) : result.eligible))
+  const artifactOnlyOk =
+    artifactMet !== undefined &&
+    (evidence.artifacts ?? []).some(
+      (entry) => !entry.exec && !entry.probe && artifactMet(entry),
+    )
 
   const citedFailure =
     (gateCited && gate?.exitCode !== expectedExitCode) ||
@@ -92,6 +97,6 @@ export function commandExitFloorMet(input: {
     artifacts.some((result) => result.exitCode !== expectedExitCode)
   if (citedFailure) return false
   if (commandEvidence === 'gate') return gateOk
-  if (commandEvidence === 'pull-request') return artifactsOk
+  if (commandEvidence === 'pull-request') return artifactsOk || artifactOnlyOk
   return gateOk || runOk || artifactsOk
 }
