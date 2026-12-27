@@ -87,31 +87,37 @@ test('an unexpectedly fenced retake names change resume as the remedy', async ()
 test.each([
   ['this session', 'session'],
   ['another session', 'prior-session'],
-] as const)('an expired lease owned by %s is retaken and the command proceeds', async (_label, owner) => {
-  const calls: unknown[] = []
-  let proceeded = false
-  await renewBoundCursorLease({
-    row: row({ change: change.id }),
-    session: 'session',
-    machine: 'machine',
-    database: {} as Database,
-    destination,
-    lifecycle: client(
-      async () => {
-        throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
-      },
-      { ...change, ownerSession: owner, leaseUntil: new Date(Date.now() - 60_000).toISOString() },
-      async (_id, input) => {
-        calls.push(input)
-        return { epoch: change.epoch + 1, leaseUntil: new Date(Date.now() + 900_000).toISOString() }
-      },
-    ),
-  })
-  proceeded = true
+] as const)(
+  'an expired lease owned by %s is retaken and the command proceeds',
+  async (_label, owner) => {
+    const calls: unknown[] = []
+    let proceeded = false
+    await renewBoundCursorLease({
+      row: row({ change: change.id }),
+      session: 'session',
+      machine: 'machine',
+      database: {} as Database,
+      destination,
+      lifecycle: client(
+        async () => {
+          throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+        },
+        { ...change, ownerSession: owner, leaseUntil: new Date(Date.now() - 60_000).toISOString() },
+        async (_id, input) => {
+          calls.push(input)
+          return {
+            epoch: change.epoch + 1,
+            leaseUntil: new Date(Date.now() + 900_000).toISOString(),
+          }
+        },
+      ),
+    })
+    proceeded = true
 
-  expect(proceeded).toBe(true)
-  expect(calls).toEqual([{ session: 'session', machine: 'machine', ttlSeconds: 900 }])
-})
+    expect(proceeded).toBe(true)
+    expect(calls).toEqual([{ session: 'session', machine: 'machine', ttlSeconds: 900 }])
+  },
+)
 
 test('a live foreign lease refuses a targeted command with change.lease-held', async () => {
   const leaseUntil = new Date(Date.now() + 60_000).toISOString()

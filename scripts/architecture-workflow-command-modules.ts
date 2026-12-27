@@ -373,6 +373,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../lifecycle/lifecycle-lease-refusal.ts',
+    '../record/machine-identity.ts',
     '../record/record-api-client.ts',
     '../record/record-api-client-lifecycle.ts',
     '../record/record-api-client-paths.ts',
