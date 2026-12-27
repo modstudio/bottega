@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test'
 import type { TrackerTask } from '../../../shared/trackers.ts'
+import { decidePushGuards } from '../hosted-push-decision.ts'
 import { taskRowHostedChange } from '../outbox-row.ts'
-import type { PushedTask } from '../push-contract.ts'
+import { type HostedPushChange, type PushedTask, parseHostedPushItem } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
   isGuardedTrackerTaskChange,
+  trackerChangeAgainstHosted,
   trackerChangeFromHosted,
   trackerGuardedChange,
 } from './tracker-guarded-change.ts'
@@ -268,6 +270,12 @@ function handlingClasses(field: keyof PushedTask, fields: readonly string[]): bo
   return [carriedByGuardedField, allowedToRide, namedExemption, namedAsNotCarried]
 }
 
+function recordGuardDecision(change: HostedPushChange, current: PushedTask | undefined) {
+  const parsed = parseHostedPushItem(change)
+  if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+  return decidePushGuards(parsed.input, current).kind
+}
+
 test('every initial tracker plan shape is guarded or a named whole-row exemption', () => {
   const shapes = initialShapes()
   const unguarded: string[] = []
@@ -279,6 +287,10 @@ test('every initial tracker plan shape is guarded or a named whole-row exemption
     const change = trackerGuardedChange(shape.plan)
     if (!isGuardedTrackerTaskChange(change) && !isNamedExemption(change, shape.plan))
       unguarded.push(shape.name)
+    const current = shape.plan.stored
+      ? hostedTaskFromTaskRow(shape.plan.stored, shape.plan.row.record_id)
+      : undefined
+    expect(recordGuardDecision(change, current), shape.name).not.toBe('precondition-required')
   }
   expect(unguarded).toEqual([])
   const deletion = shapes.find((shape) => shape.name === 'deleted by tracker')
@@ -430,5 +442,31 @@ test('every insert retry shape is guarded or a named whole-row exemption', () =>
       change.op === 'upsert' &&
       (current.key !== change.row.key || current.project !== change.row.project)
     expect(isGuardedTrackerTaskChange(change) || exempt, difference).toBe(true)
+    expect(recordGuardDecision(change, current), difference).not.toBe('precondition-required')
   }
+})
+
+test('a rebound rename already held by the record is guarded from hosted values', () => {
+  const renamed = plan(
+    { ...original, key: 'FIX-RENAMED', title: 'after' },
+    {
+      effectiveKey: 'FIX-RENAMED',
+    },
+  )
+  const hosted = {
+    ...hostedTaskFromTaskRow(renamed.stored!, '01990000-0000-7000-8000-000000002999'),
+    id: '01990000-0000-7000-8000-000000002999',
+    key: 'FIX-RENAMED',
+    body: 'hosted body',
+  }
+  renamed.row.record_id = hosted.id
+  const change = trackerChangeAgainstHosted(hosted, renamed)
+  const parsed = parseHostedPushItem(change)
+  if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+
+  expect(change).toMatchObject({ fields: ['title'], from: { title: 'before' } })
+  expect(isGuardedTrackerTaskChange(change)).toBe(true)
+  if (!isGuardedTrackerTaskChange(change)) throw new Error('rebound rename was not guarded')
+  expect(decidePushGuards(parsed.input, hosted).kind).not.toBe('precondition-required')
+  expect(change.fields).not.toContain('body')
 })

@@ -92,7 +92,7 @@ export function recordTrackerReadState(
 
 export function trackerReadPassComplete(
   fetchedComplete: boolean,
-  rejectedChanges: readonly string[],
+  rejectedChanges: readonly { id: string; reason: string }[],
 ): boolean {
   return fetchedComplete && rejectedChanges.length === 0
 }

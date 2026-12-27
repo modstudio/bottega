@@ -1,7 +1,15 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import type { TrackerTask } from '../../../shared/trackers.ts'
+import { declareFixtureProjectSpace } from '../../test/fixture-project-space.ts'
+import { resetFixtureStore } from '../../test/run-fixtures.ts'
+import { db } from '../db.ts'
+import { projectRecordIdFor } from '../project-record-id.ts'
 import type { TaskRow } from '../task-row.ts'
 import { retireTrackerRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
+import { writeTrackerCache } from './trackers.ts'
+
+declareFixtureProjectSpace('fixture', 'fixture-space')
+beforeEach(resetFixtureStore)
 
 const at = '2026-11-22T12:00:00.000Z'
 const projectRecordId = '01990000-0000-7000-8000-000000002583'
@@ -89,4 +97,28 @@ describe('tracker row plan', () => {
       retired_reason: 'out of scope',
     })
   })
+
+  for (const externalId of ['tracker-1', null]) {
+    test(`signed-out and hosted paths derive the same task id with external id ${externalId}`, () => {
+      const incoming: TrackerTask = {
+        ...task,
+        externalId,
+        key: 'FIX-1',
+      }
+      writeTrackerCache([incoming], at, [])
+      const local = db()
+        .query<{ record_id: string }, [string]>('SELECT record_id FROM task WHERE key=?')
+        .get(incoming.key)!
+      const hosted = trackerTaskRowPlan({
+        task: incoming,
+        stored: null,
+        effectiveKey: incoming.key,
+        parentRecordId: null,
+        at,
+        projectRecordId: projectRecordIdFor(incoming.project),
+      })
+
+      expect(local.record_id).toBe(hosted.row.record_id)
+    })
+  }
 })

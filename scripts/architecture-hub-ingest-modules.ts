@@ -93,6 +93,7 @@ export const hubIngestModuleSpecs = [
       '../project-record-id.ts',
       '../projects.ts',
       '../push-contract.ts',
+      '../task-adoption.ts',
       '../task-cache.ts',
       '../task-hosted-row.ts',
       '../task-identity.ts',

@@ -4,18 +4,29 @@ import type { MirrorAdoption } from './hosted-tasks.ts'
 
 const COLLISION_COUNT_KEY = 'task.adoption_collisions'
 
+export function taskAdoptionCollisionOn(
+  transaction: Database,
+  adoption: Extract<MirrorAdoption, { table: 'task' }>,
+): { project: string; key: string } | null {
+  const existing = transaction
+    .query<{ project: string; key: string }, [string]>(
+      `SELECT project,key FROM task WHERE record_id=?`,
+    )
+    .get(adoption.id)
+  return existing && (existing.project !== adoption.project || existing.key !== adoption.key)
+    ? existing
+    : null
+}
+
 export function persistTaskAdoptionsOn(
   transaction: Database,
   adoptions: readonly Extract<MirrorAdoption, { table: 'task' }>[],
 ): number {
   let collisions = 0
-  const holder = transaction.query<{ project: string; key: string }, [string]>(
-    `SELECT project,key FROM task WHERE record_id=?`,
-  )
   const update = transaction.query(`UPDATE task SET record_id=? WHERE project=? AND key=?`)
   for (const adoption of adoptions) {
-    const existing = holder.get(adoption.id)
-    if (existing && (existing.project !== adoption.project || existing.key !== adoption.key)) {
+    const existing = taskAdoptionCollisionOn(transaction, adoption)
+    if (existing) {
       collisions++
       console.error(
         `hub: task adoption skipped: hosted id ${adoption.id} for ${adoption.project} ${adoption.key} ` +

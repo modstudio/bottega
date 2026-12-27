@@ -3,14 +3,23 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrackerTask } from '../../../shared/trackers.ts'
 import { declareFixtureProjectSpace } from '../../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
+import {
+  type FakeTrackerRecord as FakeRecord,
+  fakeTrackerRecordFetch as fakeRecordFetch,
+  hostedTrackerReadTask as hostedReadTask,
+} from '../../test/tracker-fake-record.ts'
 import { db, writeTransaction } from '../db.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from '../hosted-delete.ts'
-import { decidePushGuards, decideTaskUpsert } from '../hosted-push-decision.ts'
-import { type HostedPushChange, type PushedTask, parseHostedPushItem } from '../push-contract.ts'
+import type { PushedTask } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
 import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
-import { applyTrackerPlanOn, planTrackerTaskOn } from './trackers.ts'
+import {
+  applyTrackerPlanOn,
+  observeTrackerTask,
+  planAdoptionCollision,
+  planTrackerTaskOn,
+} from './trackers.ts'
 
 declareFixtureProjectSpace('fixture', 'fixture-space')
 
@@ -67,6 +76,7 @@ test('a rejected planned row stays local-unapplied while an accepted sibling app
           projectRecordId: '01990000-0000-7000-8000-000000002583',
         }),
       applyPlans: (plans) => applied.push(...plans.map((plan) => plan.row.key)),
+      adoptionCollision: planAdoptionCollision,
       inScope: () => true,
       prefix: (key) => key.split('-')[0]!,
     },
@@ -74,7 +84,7 @@ test('a rejected planned row stays local-unapplied while an accepted sibling app
 
   expect(applied).toEqual(['FIX-2'])
   expect(result.rejected).toHaveLength(1)
-  expect(result.rejected[0]).toContain('fixture conflict')
+  expect(result.rejected[0]?.reason).toContain('fixture conflict')
 })
 
 test('an unchanged plan sends no request (mutation: dropping the change filter fails)', async () => {
@@ -118,6 +128,7 @@ test('an unchanged plan sends no request (mutation: dropping the change filter f
           projectRecordId: '01990000-0000-7000-8000-000000002583',
         }),
       applyPlans: () => {},
+      adoptionCollision: planAdoptionCollision,
       inScope: () => true,
       prefix: (key) => key.split('-')[0]!,
     },
@@ -176,6 +187,7 @@ test('an event rejection applies neither row and the next pass resends both stag
             projectRecordId: '01990000-0000-7000-8000-000000002583',
           }),
         applyPlans: (plans) => applied.push(...plans),
+        adoptionCollision: planAdoptionCollision,
         inScope: () => true,
         prefix: (key) => key.split('-')[0]!,
       },
@@ -212,7 +224,7 @@ test('sendTrackerPlans refuses a batch spanning two projects', async () => {
     at,
     projectRecordId: '01990000-0000-7000-8000-000000002584',
   })
-  await expect(sendTrackerPlans([first, second])).rejects.toThrow(
+  await expect(sendTrackerPlans([first, second], planAdoptionCollision)).rejects.toThrow(
     'tracker plan batch spans more than one project: fixture and other',
   )
 })
@@ -248,103 +260,6 @@ function newTaskPlan(key = 'FIX-1', title = 'collected'): TrackerTaskRowPlan {
   })
 }
 
-type FakeRecord = {
-  rows: Map<string, PushedTask>
-  reads: string[]
-  requests: HostedPushChange[][]
-  missingOnRead?: Set<string>
-  readTask?: (task: PushedTask) => PushedTask
-  beforeGuard?: (request: number, rows: Map<string, PushedTask>) => void
-}
-
-function hostedReadTask(task: PushedTask): PushedTask {
-  const { projectId, ...hosted } = task
-  return {
-    ...hosted,
-    project_id: projectId,
-    space_id: '01990000-0000-7000-8000-000000000001',
-    revision: 2,
-    created_at: '2026-11-20T10:00:00.000Z',
-    first_seen: '2026-11-20T10:00:00.000Z',
-    last_seen: '2026-11-22T14:00:00.000Z',
-    updated_at: '2026-11-22T12:00:00Z',
-  } as PushedTask
-}
-
-function guardConflict(
-  change: HostedPushChange,
-  current: PushedTask | undefined,
-  index: number,
-): Response | null {
-  const parsed = parseHostedPushItem(change)
-  if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
-  const decision = decidePushGuards(parsed.input, current)
-  if (decision.kind === 'ok') return null
-  return Response.json(
-    {
-      error: `${change.table} ${change.id} changed`,
-      code: 'revision-conflict',
-      reason: 'stale-revision',
-      condition: 'fixture conflict',
-      currentRevision: String(current?.revision ?? 1),
-      index,
-      table: change.table,
-      id: change.id,
-      ...(decision.kind === 'field-conflict'
-        ? { field: decision.field, currentValue: decision.currentValue }
-        : {}),
-    },
-    { status: 409 },
-  )
-}
-
-function fakeRecordFetch(record: FakeRecord) {
-  return async (input: string, init?: RequestInit) => {
-    const url = new URL(input)
-    if (init?.method === 'GET') return fakeRecordRead(record, url)
-    const changes = JSON.parse(String(init?.body)) as HostedPushChange[]
-    record.requests.push(changes)
-    record.beforeGuard?.(record.requests.length, record.rows)
-    return fakeRecordWrite(record, changes)
-  }
-}
-
-function fakeRecordRead(record: FakeRecord, url: URL): Response {
-  const id = decodeURIComponent(url.pathname.split('/').at(-1)!)
-  record.reads.push(id)
-  if (record.missingOnRead?.has(id))
-    return Response.json({ error: 'task not found' }, { status: 404 })
-  const task = record.rows.get(id)
-  return Response.json({
-    task: task && record.readTask ? record.readTask(task) : task,
-    comments: [],
-    documents: [],
-  })
-}
-
-function applyFakeRecordChange(next: Map<string, PushedTask>, change: HostedPushChange) {
-  if (change.table !== 'hub_task' || change.op !== 'upsert')
-    return { id: change.id, status: 'applied' as const }
-  const decision = decideTaskUpsert(next.get(change.id) ?? null, change.row, change.fields ?? null)
-  if (decision.kind === 'reject')
-    return { id: change.id, status: 'rejected' as const, reason: decision.reason }
-  if (decision.kind === 'insert' || decision.kind === 'replace') next.set(change.id, decision.row)
-  if (decision.kind === 'patch')
-    next.set(change.id, { ...next.get(change.id)!, ...decision.values })
-  return { id: change.id, status: 'applied' as const }
-}
-
-function fakeRecordWrite(record: FakeRecord, changes: HostedPushChange[]): Response {
-  for (const [index, change] of changes.entries()) {
-    const conflict = guardConflict(change, record.rows.get(change.id), index)
-    if (conflict) return conflict
-  }
-  const next = new Map(record.rows)
-  const outcomes = changes.map((change) => applyFakeRecordChange(next, change))
-  record.rows = next
-  return Response.json(outcomes)
-}
-
 test('collector sends content fields and stored values without reading a fresh batch', async () => {
   const plan = changedTitlePlan('FIX-1', 'before', 'after')
   const record: FakeRecord = {
@@ -353,7 +268,7 @@ test('collector sends content fields and stored values without reading a fresh b
     requests: [],
   }
 
-  await sendTrackerPlans([plan], {
+  await sendTrackerPlans([plan], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -377,7 +292,7 @@ test('a new-task insert that already exists is re-read and lands as a guarded pa
     readTask: hostedReadTask,
   }
 
-  await sendTrackerPlans([plan], {
+  await sendTrackerPlans([plan], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -404,7 +319,7 @@ test('a key rename on an insert retry keeps the whole-row exemption', async () =
     readTask: hostedReadTask,
   }
 
-  await sendTrackerPlans([plan], {
+  await sendTrackerPlans([plan], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -427,7 +342,7 @@ test('a new-task insert that already matches retries as insert-if-absent', async
     readTask: hostedReadTask,
   }
 
-  await sendTrackerPlans([plan], {
+  await sendTrackerPlans([plan], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -451,7 +366,7 @@ test('a conflicting new-task insert missing on re-read gets the deleted-row reje
     missingOnRead: new Set([deleted.row.record_id]),
   }
 
-  const result = await sendTrackerPlans([deleted, sibling], {
+  const result = await sendTrackerPlans([deleted, sibling], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -460,7 +375,9 @@ test('a conflicting new-task insert missing on re-read gets the deleted-row reje
   expect(record.reads).toEqual([deleted.row.record_id])
   expect(record.requests).toHaveLength(2)
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
-  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(result.rejected).toEqual([
+    { id: deleted.row.record_id, reason: DELETED_ON_HOSTED_RECORD_REASON },
+  ])
   expect(record.rows.get(deleted.row.record_id)).toMatchObject({
     deleted_at: at,
     title: 'hosted deleted',
@@ -483,7 +400,7 @@ test('a second conflict for a new-task insert stops with its identity and remedy
   }
 
   await expect(
-    sendTrackerPlans([plan], {
+    sendTrackerPlans([plan], planAdoptionCollision, {
       baseUrl: 'https://hub.example.test',
       token: 'test',
       fetch: fakeRecordFetch(record),
@@ -507,7 +424,7 @@ test('two stale collector rows are each re-read once and both land', async () =>
   )
   const record: FakeRecord = { rows, reads: [], requests: [] }
 
-  await sendTrackerPlans(plans, {
+  await sendTrackerPlans(plans, planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -539,7 +456,7 @@ test('a conflicting row missing on re-read falls back to the deleted-row rejecti
     missingOnRead: new Set([deleted.row.record_id]),
   }
 
-  const result = await sendTrackerPlans([deleted, sibling], {
+  const result = await sendTrackerPlans([deleted, sibling], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -548,7 +465,9 @@ test('a conflicting row missing on re-read falls back to the deleted-row rejecti
   expect(record.reads).toEqual([deleted.row.record_id])
   expect(record.requests).toHaveLength(2)
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
-  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(result.rejected).toEqual([
+    { id: deleted.row.record_id, reason: DELETED_ON_HOSTED_RECORD_REASON },
+  ])
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
@@ -566,7 +485,7 @@ test('a second conflict for one collector row stops with its identity and remedy
   }
 
   await expect(
-    sendTrackerPlans([plan], {
+    sendTrackerPlans([plan], planAdoptionCollision, {
       baseUrl: 'https://hub.example.test',
       token: 'test',
       fetch: fakeRecordFetch(record),
@@ -575,6 +494,410 @@ test('a second conflict for one collector row stops with its identity and remedy
     `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
   )
   expect(record.reads).toEqual([plan.row.record_id])
+})
+
+async function collectMismatchedRow(input: {
+  task?: TrackerTask
+  storedTask?: TrackerTask
+  hostedKey?: string
+  hosted?: PushedTask
+  sibling?: TrackerTask
+}) {
+  const task = input.task ?? { ...tasks[0]!, title: 'collected' }
+  const storedTask = input.storedTask ?? task
+  const localId = '01990000-0000-7000-8000-000000002590'
+  const initial = trackerTaskRowPlan({
+    task: { ...storedTask, title: 'local', status: 'open', category: 'open' },
+    stored: null,
+    effectiveKey: storedTask.key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+  initial.row.record_id = localId
+  writeTransaction((conn) => {
+    applyTrackerPlanOn(conn, initial)
+    conn
+      .query(
+        `INSERT INTO task_comment(record_id,task_key,task_record_id,body,created_at)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run('01990000-0000-7000-8000-000000002591', storedTask.key, localId, 'child', at)
+  })
+  const hostedId = '01990000-0000-7000-8000-000000002592'
+  const hosted =
+    input.hosted ??
+    ({
+      ...hostedTaskFromTaskRow(initial.row, hostedId),
+      id: hostedId,
+      ...(input.hostedKey ? { key: input.hostedKey } : {}),
+      body: 'hosted body',
+      source: 'mcp',
+      revision: 2,
+    } as PushedTask)
+  const record: FakeRecord = {
+    rows: new Map([[hostedId, hosted]]),
+    reads: [],
+    requests: [],
+    readTask: hostedReadTask,
+  }
+  const result = await applyHostedCollectorPass({
+    source: {
+      project: 'fixture',
+      supportsUpdatedSince: false,
+      fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
+    },
+    tasks: input.sibling ? [task, input.sibling] : [task],
+    deletedKeys: [],
+    backfillTasks: [],
+    prefixes: [],
+    at: '2026-11-22T13:00:00.000Z',
+    options: {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    },
+    ports: {
+      conn: db(),
+      planTask: (candidate) => planTrackerTaskOn(db(), candidate, '2026-11-22T13:00:00.000Z'),
+      applyPlans: (plans) =>
+        writeTransaction((conn) => {
+          for (const plan of plans) applyTrackerPlanOn(conn, plan)
+        }),
+      adoptionCollision: planAdoptionCollision,
+      inScope: () => true,
+      prefix: (key) => key.split('-')[0]!,
+    },
+  })
+  return { result, record, localId, hostedId }
+}
+
+test('an absent local id adopts the hosted key id and lands its sibling as guarded changes', async () => {
+  const sibling = { ...tasks[1]!, title: 'sibling' }
+  const { result, record, localId, hostedId } = await collectMismatchedRow({ sibling })
+
+  expect(result.rejected).toEqual([])
+  expect(record.reads).toEqual([tasks[0]!.key])
+  expect(record.requests).toHaveLength(2)
+  expect(record.requests[1]![0]).toMatchObject({
+    id: hostedId,
+    fields: ['title'],
+    from: { title: 'local' },
+  })
+  expect(record.rows.get(hostedId)).toMatchObject({ title: 'collected', body: 'hosted body' })
+  expect(record.rows.get(record.requests[0]![1]!.id)?.title).toBe('sibling')
+  expect(
+    db()
+      .query<{ record_id: string }, [string]>('SELECT record_id FROM task WHERE key=?')
+      .get('FIX-1'),
+  ).toEqual({ record_id: hostedId })
+  expect(
+    db()
+      .query<{ task_record_id: string }, [string]>(
+        'SELECT task_record_id FROM task_comment WHERE task_key=?',
+      )
+      .get('FIX-1'),
+  ).toEqual({ task_record_id: hostedId })
+  expect(db().query('SELECT 1 FROM task WHERE record_id=?').get(localId)).toBeNull()
+})
+
+test('adopting a hosted id while renaming rekeys the stored row and its comment', async () => {
+  const original = { ...tasks[0]!, key: 'FIX-OLD', title: 'local' }
+  const renamed = { ...original, key: 'FIX-NEW', title: 'collected' }
+  const { result, localId, hostedId } = await collectMismatchedRow({
+    task: renamed,
+    storedTask: original,
+  })
+
+  expect(result.rejected).toEqual([])
+  expect(
+    db().query<{ record_id: string; key: string }, []>('SELECT record_id,key FROM task').all(),
+  ).toEqual([{ record_id: hostedId, key: 'FIX-NEW' }])
+  expect(
+    db().query<{ task_record_id: string }, []>('SELECT task_record_id FROM task_comment').get(),
+  ).toEqual({ task_record_id: hostedId })
+  expect(db().query('SELECT 1 FROM task WHERE record_id=?').get(localId)).toBeNull()
+})
+
+test('a rename already held under the hosted id retries as a guarded patch', async () => {
+  const original = { ...tasks[0]!, key: 'FIX-OLD', title: 'local' }
+  const renamed = { ...original, key: 'FIX-NEW', title: 'collected' }
+  const { result, record, hostedId } = await collectMismatchedRow({
+    task: renamed,
+    storedTask: original,
+    hostedKey: renamed.key,
+  })
+
+  expect(result.rejected).toEqual([])
+  expect(record.requests.at(-1)?.[0]).toMatchObject({
+    id: hostedId,
+    fields: ['title'],
+    from: { title: 'local' },
+  })
+  expect(record.rows.get(hostedId)).toMatchObject({
+    key: renamed.key,
+    title: 'collected',
+    body: 'hosted body',
+  })
+})
+
+test('a renamed task whose hosted row is deleted is rejected alone', async () => {
+  const deleted = changedTitlePlan('FIX-1', 'local one', 'collected one')
+  deleted.row.key = 'FIX-9'
+  const sibling = changedTitlePlan('FIX-2', 'local two', 'collected two')
+  const id = deleted.row.record_id
+  const record: FakeRecord = {
+    rows: new Map([
+      [id, { ...hostedTaskFromTaskRow(deleted.stored!, id), deleted_at: at, revision: 2 }],
+      [sibling.row.record_id, hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id)],
+    ]),
+    reads: [],
+    requests: [],
+    missingOnRead: new Set([id, 'FIX-1', 'FIX-9']),
+  }
+
+  const result = await sendTrackerPlans([deleted, sibling], planAdoptionCollision, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
+  expect(result.rejected).toEqual([{ id, reason: DELETED_ON_HOSTED_RECORD_REASON }])
+  expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
+})
+
+test('a status change sends its event under the adopted hosted task id', async () => {
+  const { record, hostedId } = await collectMismatchedRow({
+    task: { ...tasks[0]!, title: 'collected', status: 'active', category: 'active' },
+  })
+
+  expect(record.requests).toHaveLength(3)
+  expect(record.requests[2]![0]).toMatchObject({
+    table: 'hub_task_status_event',
+    row: { task_id: hostedId },
+  })
+  expect(
+    db()
+      .query<{ task_record_id: string }, []>('SELECT task_record_id FROM task_status_event')
+      .get(),
+  ).toEqual({ task_record_id: hostedId })
+})
+
+test('an absent id and key retries as an insert at revision zero under the planned id', async () => {
+  const plan = changedTitlePlan('FIX-1', 'local', 'collected')
+  const record: FakeRecord = { rows: new Map(), reads: [], requests: [] }
+
+  await sendTrackerPlans([plan], planAdoptionCollision, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.reads).toEqual(['FIX-1'])
+  expect(record.requests[1]![0]).toMatchObject({
+    id: plan.row.record_id,
+    expected_revision: 0,
+  })
+  expect(record.rows.get(plan.row.record_id)?.title).toBe('collected')
+})
+
+for (const mismatch of ['project', 'source'] as const) {
+  test(`a hosted key with another ${mismatch} rejects only its row`, async () => {
+    const task = { ...tasks[0]!, title: 'collected' }
+    const localId = '01990000-0000-7000-8000-000000002590'
+    const hostedId = '01990000-0000-7000-8000-000000002592'
+    const seed = trackerTaskRowPlan({
+      task: { ...task, title: 'local' },
+      stored: null,
+      effectiveKey: task.key,
+      parentRecordId: null,
+      at,
+      projectRecordId: '01990000-0000-7000-8000-000000002583',
+    })
+    seed.row.record_id = localId
+    writeTransaction((conn) => applyTrackerPlanOn(conn, seed))
+    const hosted = {
+      ...hostedTaskFromTaskRow(seed.row, hostedId),
+      id: hostedId,
+      revision: 2,
+      ...(mismatch === 'project'
+        ? { project: 'other', project_name: 'other' }
+        : { source: 'local' as const }),
+    }
+    const record: FakeRecord = {
+      rows: new Map([[hostedId, hosted]]),
+      reads: [],
+      requests: [],
+      readTask: hostedReadTask,
+    }
+    const sibling = changedTitlePlan('FIX-2', 'sibling local', 'sibling collected')
+    record.rows.set(
+      sibling.row.record_id,
+      hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id),
+    )
+    const before = db().query('SELECT * FROM task').all()
+
+    const result = await sendTrackerPlans(
+      [planTrackerTaskOn(db(), task, '2026-11-22T13:00:00.000Z'), sibling],
+      planAdoptionCollision,
+      {
+        baseUrl: 'https://hub.example.test',
+        token: 'test',
+        fetch: fakeRecordFetch(record),
+      },
+    )
+    expect(result.rejected).toEqual([
+      {
+        id: localId,
+        reason: expect.stringContaining(`local id ${localId} and hosted id ${hostedId}`),
+      },
+    ])
+    expect(result.accepted).toEqual([sibling])
+    expect(record.rows.get(sibling.row.record_id)?.title).toBe('sibling collected')
+    expect(db().query('SELECT * FROM task').all()).toEqual(before)
+  })
+}
+
+test('an adopted task outcome rebinds the plan before returning it', async () => {
+  const plan = changedTitlePlan('FIX-1', 'before', 'after')
+  plan.row.status = 'active'
+  plan.row.status_category = 'active'
+  plan.event = {
+    record_id: '01990000-0000-7000-8000-000000002594',
+    task_key: plan.row.key,
+    task_record_id: plan.row.record_id,
+    at,
+    from_status: 'open',
+    to_status: 'active',
+    actor_user_id: null,
+    actor_name: null,
+    agent: null,
+    run_id: null,
+    project_name: plan.row.project,
+    project_record_id: plan.row.project_record_id ?? null,
+  }
+  const adoptedId = '01990000-0000-7000-8000-000000002593'
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)]]),
+    reads: [],
+    requests: [],
+    outcomes: (changes) =>
+      changes.map((change) => ({ id: change.id, status: 'applied', adoptedId })),
+  }
+
+  const result = await sendTrackerPlans([plan], planAdoptionCollision, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(result.accepted).toHaveLength(1)
+  expect(plan.row.record_id).toBe(adoptedId)
+  expect(plan.event?.task_record_id).toBe(adoptedId)
+  expect(record.requests[1]![0]).toMatchObject({ row: { task_id: adoptedId } })
+})
+
+test('a renamed plan collides with another local task that holds the hosted id under its new key', () => {
+  const holder = newTaskPlan('FIX-9', 'another task')
+  writeTransaction((conn) => applyTrackerPlanOn(conn, holder))
+  const renamed = changedTitlePlan('FIX-1', 'local', 'collected')
+  renamed.row.key = 'FIX-9'
+
+  expect(planAdoptionCollision(renamed, holder.row.record_id)).toEqual({
+    project: 'fixture',
+    key: 'FIX-9',
+  })
+})
+
+test('a hosted-id collision rejects only that adoption and lands its sibling', async () => {
+  const adopted = changedTitlePlan('FIX-1', 'local one', 'collected one')
+  const sibling = changedTitlePlan('FIX-2', 'local two', 'collected two')
+  const hostedId = '01990000-0000-7000-8000-000000002595'
+  const record: FakeRecord = {
+    rows: new Map([
+      [
+        hostedId,
+        {
+          ...hostedTaskFromTaskRow(adopted.stored!, hostedId),
+          id: hostedId,
+          revision: 2,
+        },
+      ],
+      [sibling.row.record_id, hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id)],
+    ]),
+    reads: [],
+    requests: [],
+    readTask: hostedReadTask,
+  }
+
+  const result = await sendTrackerPlans(
+    [adopted, sibling],
+    (_plan, id) => (id === hostedId ? { project: 'other', key: 'OTHER-1' } : null),
+    {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    },
+  )
+
+  expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
+  expect(result.rejected[0]?.reason).toContain(`hosted id ${hostedId}`)
+  expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
+})
+
+test('observeTrackerTask refuses a hosted-id collision without changing local state', async () => {
+  const target = { ...tasks[0]!, title: 'local' }
+  const localId = '01990000-0000-7000-8000-000000002596'
+  const hostedId = '01990000-0000-7000-8000-000000002597'
+  const targetSeed = trackerTaskRowPlan({
+    task: target,
+    stored: null,
+    effectiveKey: target.key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+  targetSeed.row.record_id = localId
+  const holderSeed = trackerTaskRowPlan({
+    task: { ...tasks[1]!, title: 'holder' },
+    stored: null,
+    effectiveKey: tasks[1]!.key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+  holderSeed.row.record_id = hostedId
+  writeTransaction((conn) => {
+    applyTrackerPlanOn(conn, targetSeed)
+    applyTrackerPlanOn(conn, holderSeed)
+  })
+  const record: FakeRecord = {
+    rows: new Map([
+      [
+        hostedId,
+        {
+          ...hostedTaskFromTaskRow(targetSeed.row, hostedId),
+          id: hostedId,
+          source: 'mcp',
+          revision: 2,
+        } as PushedTask,
+      ],
+    ]),
+    reads: [],
+    requests: [],
+    readTask: hostedReadTask,
+  }
+  const before = db().query('SELECT * FROM task ORDER BY key').all()
+
+  await expect(
+    observeTrackerTask({ ...target, title: 'collected' }, '2026-11-22T13:00:00.000Z', [], {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    }),
+  ).rejects.toThrow(`hosted id ${hostedId}`)
+  expect(db().query('SELECT * FROM task ORDER BY key').all()).toEqual(before)
 })
 
 test('collector patch preserves a concurrent hosted field it did not touch', async () => {
@@ -586,7 +909,7 @@ test('collector patch preserves a concurrent hosted field it did not touch', asy
     requests: [],
   }
 
-  await sendTrackerPlans([plan], {
+  await sendTrackerPlans([plan], planAdoptionCollision, {
     baseUrl: 'https://hub.example.test',
     token: 'test',
     fetch: fakeRecordFetch(record),
@@ -635,6 +958,7 @@ test('a collector transport failure leaves local tracker state and outbox unchan
         applyPlans: () => {
           throw new Error('local apply ran before transport completed')
         },
+        adoptionCollision: planAdoptionCollision,
         inScope: () => true,
         prefix: (key) => key.split('-')[0]!,
       },
@@ -711,6 +1035,7 @@ test('one hosted pass sends and applies deletion, retirement, and backfill rows'
         writeTransaction((conn) => {
           for (const plan of plans) applyTrackerPlanOn(conn, plan)
         }),
+      adoptionCollision: planAdoptionCollision,
       inScope: (key) => key.startsWith('FIX-'),
       prefix: (key) => key.split('-')[0]!,
     },
