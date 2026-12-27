@@ -73,10 +73,23 @@ async function openFact(request: StageExitRequest, context: Context): Promise<St
 async function resourceFact(request: StageExitRequest, context: Context): Promise<StageExitFact> {
   const { destination, service } = await context.binding()
   const resources = await service.resources({ changeId: request.changeId }, destination)
+  const claimed =
+    request.stage === 'clean'
+      ? new Set(
+          (
+            await Promise.all(
+              resources.map((resource) => service.claims({ resourceId: resource.id }, destination)),
+            )
+          )
+            .flat()
+            .filter((claim) => claim.clearedAt === null)
+            .map((claim) => claim.resourceId),
+        )
+      : new Set<string>()
   const reconciled =
     request.stage === 'provision'
       ? resources.length > 0 && resources.every((row) => row.observed === 'present')
-      : resources.every((row) => row.observed === 'absent')
+      : resources.every((row) => row.observed === 'absent' || claimed.has(row.id))
   return reconciled
     ? met(`${request.stage} resources are reconciled`)
     : unmet(

@@ -408,7 +408,7 @@ async function closeFloorsForStep(
       floor: { action: 'allow', enforcement: 'floors', refs: [] } as const,
       outputs: bound.outputs,
       selfRulingPlan: undefined,
-      selfRulingQuestionNumber: undefined,
+      selfRulingQuestionNumber: bound.selfRulingQuestionNumber,
     }
   }
   const unbound = await closeUnboundStep({

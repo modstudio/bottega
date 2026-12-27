@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { nowIso } from '../database/db.ts'
+import { projectByName } from '../project/projects.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
@@ -10,7 +11,10 @@ import { gatherRuling } from './workflow-floor-evidence.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
-import type { WorkflowSelfRulingInput } from './workflow-self-ruling-mutation.ts'
+import {
+  recordWorkflowSelfRuling,
+  type WorkflowSelfRulingInput,
+} from './workflow-self-ruling-mutation.ts'
 import { decideStageExit, stageExitRefusal } from './workflow-stage-exit.ts'
 import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
 import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
@@ -23,8 +27,9 @@ export async function closeBoundStage(input: {
     ordinal: number
     step_slug: string
     workflow_key: string
+    task_record_id: string | null
   }
-  currentStep: CatalogueStep
+  currentStep: CatalogueStep & { resolvedAutonomy: { value: CatalogueStep['autonomy'] } }
   nextStep: CatalogueStep | null
   requireRuling: boolean
   evidence: WorkflowEvidenceInput
@@ -34,16 +39,14 @@ export async function closeBoundStage(input: {
   arguments: Record<string, string>
   database: Database
   ports?: StageExitPorts
-}): Promise<{ outputs: string[] } | null> {
+}): Promise<{ outputs: string[]; selfRulingQuestionNumber?: number } | null> {
   const changeId = workflowCursorBoundChange(input.row.args)
   if (!changeId) return null
   const stage = input.currentStep.lifecycle
   if (!stage) throw new Error(`change-bound step ${input.currentStep.slug} has no lifecycle stage`)
-  if (input.selfRuling)
-    throw new Error(
-      'a change-bound self-ruling must be answered before the step closes; use workflow await and question answer, then retry workflow next',
-    )
-  const ruling =
+  if (input.selfRuling && input.evidence.ruling !== undefined)
+    throw new Error('--self-ruling and --ruling are mutually exclusive')
+  const citedRuling =
     input.evidence.ruling === undefined
       ? undefined
       : await gatherRuling(
@@ -53,9 +56,27 @@ export async function closeBoundStage(input: {
           input.row.step_slug,
           input.database,
         )
+  const selfRuling = input.selfRuling
+    ? await recordWorkflowSelfRuling(
+        {
+          cursorId: input.row.record_id,
+          projectId: projectByName(input.row.project, input.database)?.recordId ?? null,
+          workflowKey: input.row.workflow_key,
+          workflowTaskRecordId: input.row.task_record_id,
+          cursorOrdinal: input.row.ordinal,
+          stepSlug: input.row.step_slug,
+          stepTitle: input.currentStep.title,
+          resolvedAutonomy: input.currentStep.resolvedAutonomy.value,
+          floors: [{ kind: 'ruling', operatorRuling: input.currentStep.operatorRuling ?? false }],
+          selfRuling: input.selfRuling,
+        },
+        input.database,
+      )
+    : undefined
+  const rulingId = citedRuling?.answered ? citedRuling.id : selfRuling?.questionId
   const outputs = [
     ...(input.evidence.artifacts ?? []),
-    ...(ruling?.answered ? [`ruling:${ruling.id}`] : []),
+    ...(rulingId === undefined ? [] : [`ruling:${rulingId}`]),
     ...(input.outcome ? [`outcome:${input.outcome}`] : []),
   ]
   const leavesStage = input.nextStep?.lifecycle !== stage
@@ -72,20 +93,20 @@ export async function closeBoundStage(input: {
         branch: input.arguments.branch ?? null,
         worktree: input.arguments.worktree ?? null,
         outputs,
-        answeredRuling: ruling?.answered === true,
+        answeredRuling: rulingId !== undefined,
       })
     : undefined
   const decision = decideStageExit({
     stage,
     leavesStage,
     outputs,
-    answeredRuling: ruling?.answered === true,
+    answeredRuling: rulingId !== undefined,
     requireRuling: input.requireRuling,
     deferred: input.evidence.defer !== undefined,
     fact,
   })
   if (decision.action === 'refuse') throw new Error(stageExitRefusal(decision))
-  return { outputs }
+  return { outputs, selfRulingQuestionNumber: selfRuling?.questionId }
 }
 
 export async function writeBoundStageAttempt(

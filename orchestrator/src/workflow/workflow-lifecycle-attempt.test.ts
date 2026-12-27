@@ -249,17 +249,17 @@ async function closeThroughCursor(encodedArguments: Record<string, string>, refu
   try {
     result = await closeCursorResult(
       {
-      action: 'next',
-      project: 'fixture',
-      workflow: 'lifecycle-close',
-      mode: 'default',
-      cursor: composition.cursor!.id,
-      args: encodedArguments,
-      context,
-      note: 'closed the measured step',
-      evidence: { artifacts: [`doc:${artifactId}`] },
-      lifecycleAttemptPorts: lifecycle.ports,
-      live,
+        action: 'next',
+        project: 'fixture',
+        workflow: 'lifecycle-close',
+        mode: 'default',
+        cursor: composition.cursor!.id,
+        args: encodedArguments,
+        context,
+        note: 'closed the measured step',
+        evidence: { artifacts: [`doc:${artifactId}`] },
+        lifecycleAttemptPorts: lifecycle.ports,
+        live,
       },
       database,
     )
@@ -267,7 +267,9 @@ async function closeThroughCursor(encodedArguments: Record<string, string>, refu
     const state = database
       .query<{ state: string }, []>('SELECT state FROM workflow_cursor')
       .get()?.state
-    throw new Error(`${error instanceof Error ? error.message : String(error)}; cursor state ${state}`)
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}; cursor state ${state}`,
+    )
   }
   return { result, writes: lifecycle.writes, failures: lifecycle.failures }
 }

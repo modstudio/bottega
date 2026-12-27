@@ -10,6 +10,7 @@ import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
+import { bindCursorArguments } from './workflow-cursor-binding.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { workflowCursorHandoffLinks } from './workflow-cursor-list.ts'
 import { resolveWorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -186,6 +187,54 @@ test('handoff refuses an unmet source floor before writing and succeeds with its
     handed_off_from_record_id: fixture.row.record_id,
     state: 'running',
   })
+})
+
+test('change-bound handoff checks the source stage exit and writes its attempt before handoff', async () => {
+  const fixture = await refusalFixture()
+  await bindCursorArguments(
+    { cursorRecordId: fixture.row.record_id, change: 'change-handoff' },
+    fixture.d,
+  )
+  fixture.row = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', fixture.cursor))!
+  const writes: Array<{ stage: string; outputs: string[] }> = []
+  const result = await handoffCall(fixture, {
+    stageExitPorts: {
+      read: async ({ stage }) => ({ met: true, description: `${stage} admitted`, remedy: '' }),
+    },
+    lifecycleAttemptPorts: {
+      getChange: async () => ({ epoch: 4 }) as never,
+      attempts: async () => [],
+      write: async (attempt) => writes.push(attempt),
+      recordFailure: () => {},
+    },
+  })()
+
+  expect(writes).toEqual([expect.objectContaining({ stage: 'review', outputs: [], attempt: 1 })])
+  expect(await taskFlowReadStore(fixture.d).stageByHandle('fixture', result.cursor)).toMatchObject({
+    handed_off_from_record_id: fixture.row.record_id,
+  })
+})
+
+test('change-bound handoff leaves both cursors unchanged when the source stage exit is unmet', async () => {
+  const fixture = await refusalFixture()
+  await bindCursorArguments(
+    { cursorRecordId: fixture.row.record_id, change: 'change-handoff' },
+    fixture.d,
+  )
+  fixture.row = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', fixture.cursor))!
+  await expectRefusalUnchanged(
+    fixture,
+    handoffCall(fixture, {
+      stageExitPorts: {
+        read: async () => ({
+          met: false,
+          description: 'review admission is missing',
+          remedy: 'complete review, then retry workflow handoff',
+        }),
+      },
+    }),
+    'review exit is unmet: review admission is missing',
+  )
 })
 
 test('handoff closes the old stage, opens and links the successor, moves context, and renews the same claim', async () => {

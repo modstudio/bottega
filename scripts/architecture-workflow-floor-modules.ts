@@ -56,6 +56,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/brand.ts',
     'bun:sqlite',
     '../database/db.ts',
+    '../project/projects.ts',
     './workflow-arguments.ts',
     './workflow-cursor-format.ts',
     './workflow-cursor-trail.ts',
@@ -231,6 +232,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-stage-exit-close.ts', [
     'bun:sqlite',
     '../database/db.ts',
+    '../project/projects.ts',
     './step-catalogue-definition.ts',
     './workflow-cursor-change-arguments.ts',
     './workflow-evidence-input.ts',
