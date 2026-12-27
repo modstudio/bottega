@@ -5,7 +5,7 @@ import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.t
 import { tryWriteContention } from '../database/db.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import type { WorktreeTool } from '../project/projects.ts'
+import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { trackedWorktreeAddOptions } from '../recipe/tracked-worktree-add.ts'
 import {
@@ -29,7 +29,7 @@ export function changeTreeCreatePorts(input: {
   projectName: string
   repoRoot: string
   runId: string
-  tool: WorktreeTool | null
+  tool: ResolvedWorktreeTool | null
   change: LifecycleChangeRecord
   ownerSession: string
   destination: Parameters<LifecycleService['attempts']>[1]

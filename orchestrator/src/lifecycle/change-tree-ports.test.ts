@@ -2,19 +2,21 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitAt } from '../../../shared/git.ts'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import type { WorktreeTool } from '../project/projects.ts'
-import type { LifecycleService } from './lifecycle-service.ts'
 import { changeTreeCreatePorts } from './change-tree-ports.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 test('change tree add reads relativePaths from the tracked recipe at base', () => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'change-tree-ports-relative-paths-'))
   try {
     expect(gitAt(repoRoot, ['init']).code).toBe(0)
-    const recipePath = '.bottega/worktree.jsonc'
-    mkdirSync(join(repoRoot, '.bottega'))
+    const recipeDirectory = `.${PLATFORM_SLUG}`
+    const recipePath = `${recipeDirectory}/worktree.jsonc`
+    mkdirSync(join(repoRoot, recipeDirectory))
     writeFileSync(
       join(repoRoot, recipePath),
       JSON.stringify({ worktree: { create: [], relativePaths: true } }),

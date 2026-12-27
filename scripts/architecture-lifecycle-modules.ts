@@ -298,6 +298,8 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/project/project-lock.ts',
       'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/recipe/tracked-worktree-add.ts',
       'orchestrator/src/worktree/worktree-create.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
       'orchestrator/src/worktree/worktree-types.ts',
