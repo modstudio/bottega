@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../../shared/hosted-hub-tables.ts'
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
-import { newRecordId } from '../../../shared/record/schema.ts'
 import type { ToolCaller } from '../../../shared/tracker-list-scope.ts'
 import {
   type AssigneeRef,
@@ -42,7 +41,11 @@ import {
   trackerReadPassComplete,
 } from './tracker-read-state.ts'
 import { finishTrackerResults, type TrackerResult } from './tracker-result.ts'
-import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
+import {
+  type TrackerTaskRowPlan,
+  trackerTaskRecordId,
+  trackerTaskRowPlan,
+} from './tracker-row-plan.ts'
 
 export type { TrackerTask } from '../../../shared/trackers.ts'
 
@@ -258,6 +261,17 @@ export function planTrackerTaskOn(
 export function applyTrackerPlanOn(conn: Database, plan: TrackerTaskRowPlan): void {
   if (plan.stored?.source === 'local') return
   const row = plan.row
+  if (plan.stored && plan.stored.record_id !== row.record_id) {
+    const holder = conn
+      .query<{ project: string; key: string }, [string]>(
+        'SELECT project,key FROM task WHERE record_id=?',
+      )
+      .get(row.record_id)
+    if (holder && (holder.project !== row.project || holder.key !== row.key)) return
+    conn
+      .query('UPDATE task SET record_id=? WHERE project=? AND key=?')
+      .run(row.record_id, row.project, row.key)
+  }
   conn
     .query(
       `INSERT INTO task
@@ -368,6 +382,7 @@ function insertTrackerTask(
   times: TrackerObservationTimes,
   parentRecordId: string | null,
 ) {
+  const projectRecordId = projectRecordIdFor(t.project)
   conn
     .query(
       `INSERT INTO task (record_id, external_id, key, project, project_record_id, title, status, status_category,
@@ -375,11 +390,11 @@ function insertTrackerTask(
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'mcp', ?, ?, ?, ?)`,
     )
     .run(
-      newRecordId(),
+      trackerTaskRecordId(projectRecordId, t.externalId, t.key),
       t.externalId,
       t.key,
       t.project,
-      projectRecordIdFor(t.project),
+      projectRecordId,
       t.title,
       t.status,
       t.category,
@@ -812,6 +827,16 @@ function hostedCollectorPorts(prefixes: readonly string[], at: string) {
       writeTransaction((conn) => {
         for (const plan of plans) applyTrackerPlanOn(conn, plan)
       }),
+    adoptionCollision: (plan: TrackerTaskRowPlan, id: string) => {
+      const holder = db()
+        .query<{ project: string; key: string }, [string]>(
+          'SELECT project,key FROM task WHERE record_id=?',
+        )
+        .get(id)
+      return holder && (holder.project !== plan.row.project || holder.key !== plan.row.key)
+        ? holder
+        : null
+    },
     inScope: (key: string) => trackerKeyInScope(key, prefixes),
     prefix: trackerKeyPrefix,
   }

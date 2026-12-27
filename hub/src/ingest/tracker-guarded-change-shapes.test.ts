@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { TrackerTask } from '../../../shared/trackers.ts'
+import { decidePushGuards } from '../hosted-push-decision.ts'
 import { taskRowHostedChange } from '../outbox-row.ts'
-import type { PushedTask } from '../push-contract.ts'
+import { type PushedTask, parseHostedPushItem } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
@@ -430,5 +431,47 @@ test('every insert retry shape is guarded or a named whole-row exemption', () =>
       change.op === 'upsert' &&
       (current.key !== change.row.key || current.project !== change.row.project)
     expect(isGuardedTrackerTaskChange(change) || exempt, difference).toBe(true)
+  }
+})
+
+test('every first and retry shape carries the guard required by its record state', () => {
+  for (const shape of initialShapes().filter((candidate) => candidate.sent)) {
+    const change = trackerGuardedChange(shape.plan)
+    const parsed = parseHostedPushItem(change)
+    if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+    const current = shape.plan.stored
+      ? hostedTaskFromTaskRow(shape.plan.stored, shape.plan.row.record_id)
+      : undefined
+    expect(decidePushGuards(parsed.input, current).kind, shape.name).not.toBe(
+      'precondition-required',
+    )
+  }
+
+  const candidate = trackerTaskRowPlan({
+    task: original,
+    stored: null,
+    effectiveKey: original.key,
+    parentRecordId: parentA,
+    at: observedAt,
+    projectRecordId,
+  })
+  const initial = trackerGuardedChange(candidate)
+  if (!isGuardedTrackerTaskChange(initial)) throw new Error('new task was not guarded')
+  for (const difference of [
+    'identical',
+    'title',
+    'parent_id',
+    'key',
+    'project',
+    'next_document_number',
+    'closed_at',
+  ]) {
+    const current = retryCurrent(initial.row, difference)
+    const retry = trackerChangeFromHosted(initial, current, candidate)
+    const parsed = parseHostedPushItem(retry)
+    if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+    expect(decidePushGuards(parsed.input, current).kind, difference).not.toBe(
+      'precondition-required',
+    )
   }
 })

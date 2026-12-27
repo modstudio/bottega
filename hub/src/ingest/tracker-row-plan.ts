@@ -15,6 +15,17 @@ export type TrackerTaskRowPlan = {
   ambiguousParentKeys: string[]
 }
 
+export function rebindTrackerTaskRowPlan(
+  plan: TrackerTaskRowPlan,
+  recordId: string,
+): TrackerTaskRowPlan {
+  return {
+    ...plan,
+    row: { ...plan.row, record_id: recordId },
+    event: plan.event ? { ...plan.event, task_record_id: recordId } : null,
+  }
+}
+
 function uuidBytes(uuid: string): Uint8Array {
   return Uint8Array.from(Buffer.from(uuid.replaceAll('-', ''), 'hex'))
 }
@@ -36,6 +47,14 @@ function trackerNameId(time: string | null, name: string): string {
   bytes[8] = (bytes[8]! & 0x3f) | 0x80
   const hex = bytes.toString('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export function trackerTaskRecordId(
+  projectRecordId: string | null,
+  externalId: string | null,
+  effectiveKey: string,
+): string {
+  return trackerNameId(null, `${projectRecordId}\0${externalId ?? `key:${effectiveKey}`}`)
 }
 
 export function trackerTaskFromRow(row: TaskRow): TrackerTask {
@@ -78,8 +97,7 @@ export function trackerTaskRowPlan(input: {
   const changed = locallyOwned ? false : trackerTaskDiffers(task, stored ?? undefined, effectiveKey)
   const times = trackerObservationTimes(task, stored ?? undefined, at, effectiveKey)
   const recordId =
-    stored?.record_id ??
-    trackerNameId(null, `${projectRecordId}\0${task.externalId ?? `key:${effectiveKey}`}`)
+    stored?.record_id ?? trackerTaskRecordId(projectRecordId, task.externalId, effectiveKey)
   const row: TaskRow = {
     record_id: recordId,
     external_id: task.externalId ?? stored?.external_id ?? null,
