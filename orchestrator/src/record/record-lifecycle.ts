@@ -13,6 +13,7 @@ import {
   type LifecycleResourceIntentWrite,
   type LifecycleResourceObservationWrite,
   type LifecycleResourceRecord,
+  type LifecycleStageFailureCount,
   type LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
@@ -146,8 +147,7 @@ export async function listLifecycleChanges(
         AND (${input.failedAfterLand ?? false}=false OR EXISTS (
           SELECT 1 FROM lifecycle_stage_attempt latest
           WHERE latest.change_id=lifecycle_change.id
-            AND (latest.stage=${FORWARD_LIFECYCLE_STAGES[0]} OR latest.stage=${FORWARD_LIFECYCLE_STAGES[1]}
-              OR latest.stage=${FORWARD_LIFECYCLE_STAGES[2]} OR latest.stage=${FORWARD_LIFECYCLE_STAGES[3]})
+            AND latest.stage=ANY(${FORWARD_LIFECYCLE_STAGES})
             AND latest.attempt=(SELECT MAX(candidate.attempt) FROM lifecycle_stage_attempt candidate
               WHERE candidate.change_id=latest.change_id AND candidate.stage=latest.stage)
             AND latest.status='failed'
@@ -158,8 +158,6 @@ export async function listLifecycleChanges(
   })
 }
 
-export type LifecycleStageFailureCount = { stage: LifecycleStage; failed: number }
-
 export async function listLifecycleStageFailures(
   input: LifecycleTenant & { projectId: string; since: string },
 ): Promise<LifecycleStageFailureCount[]> {
@@ -167,7 +165,7 @@ export async function listLifecycleStageFailures(
     const rows = await tx`
       SELECT stage,count(*)::integer AS failed FROM lifecycle_stage_attempt
       WHERE space_id=${input.spaceId}::uuid AND project_id=${input.projectId}::uuid
-        AND status='failed' AND started_at>=${input.since}::timestamptz
+        AND status='failed' AND updated_at>=${input.since}::timestamptz
       GROUP BY stage ORDER BY stage
     `
     return rows.map((row: Record<string, unknown>) => ({

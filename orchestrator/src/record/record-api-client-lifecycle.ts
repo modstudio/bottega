@@ -9,6 +9,7 @@ import type {
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleStageFailureCount,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -18,7 +19,6 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import { responseRecord } from './record-api-client-response.ts'
-import type { LifecycleStageFailureCount } from './record-lifecycle.ts'
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 

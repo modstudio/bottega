@@ -350,17 +350,36 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       taskKey: 'DEV-PRE-PIVOT',
       mode: 'default',
     })
-    succeeds(
-      'postgres',
-      'postgres',
-      `INSERT INTO lifecycle_stage_attempt
-        (id,space_id,project_id,change_id,stage,attempt,status,epoch,started_at,created_at,updated_at)
-       VALUES
-        ('01990000-0000-7000-8000-000000029081','${SPACE_A}','${PROJECT_A}','${failed.id}','release',1,'failed',0,now(),now(),now()),
-        ('01990000-0000-7000-8000-000000029082','${SPACE_A}','${PROJECT_A}','${recovered.id}','release',1,'failed',0,now(),now(),now()),
-        ('01990000-0000-7000-8000-000000029083','${SPACE_A}','${PROJECT_A}','${recovered.id}','release',2,'done',0,now(),now(),now()),
-        ('01990000-0000-7000-8000-000000029084','${SPACE_A}','${PROJECT_A}','${prePivot.id}','gate',1,'failed',0,now(),now(),now());`,
-    )
+    for (const [change, attempts] of [
+      [failed, [{ stage: 'release', attempt: 1, status: 'failed' }]],
+      [
+        recovered,
+        [
+          { stage: 'release', attempt: 1, status: 'failed' },
+          { stage: 'release', attempt: 2, status: 'done' },
+        ],
+      ],
+      [prePivot, [{ stage: 'gate', attempt: 1, status: 'failed' }]],
+    ] as const) {
+      const session = `stage-failure-${change.taskKey}`
+      const lease = await takeLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session,
+        machine: MACHINE,
+        ttlSeconds: 30,
+      })
+      for (const attempt of attempts)
+        expect(
+          await writeLifecycleAttempt({
+            ...tenant,
+            changeId: change.id,
+            session,
+            epoch: lease!.epoch,
+            ...attempt,
+          }),
+        ).not.toBeNull()
+    }
     const listed = await listLifecycleChanges({
       ...tenant,
       projectId: PROJECT_A,

@@ -3,7 +3,7 @@
 
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { FORWARD_LIFECYCLE_STAGES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
 import { nowIso, sessionId } from '../database/db.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
@@ -42,10 +42,19 @@ export async function listChanges(
     throw new Error(
       `the current directory is not inside a registered project; pass --project <name> or run ${PLATFORM_SLUG} project add <path> and retry`,
     )
-  const project = await ports.project(projectName)
+  let project: Awaited<ReturnType<ChangeListPorts['project']>>
+  try {
+    project = await ports.project(projectName)
+  } catch (error) {
+    if (error instanceof Error && error.message === `no project ${projectName}`)
+      throw new Error(
+        `no project ${projectName}; run ${PLATFORM_SLUG} project list to choose a registered project and retry`,
+      )
+    throw error
+  }
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const destination = { destinationSpaceId: project.destinationSpaceId }
-  const page = await ports.service.list(
+  const page = await ports.service.listWithForwardFailures(
     {
       projectId: project.id,
       after: options.after,
@@ -53,28 +62,7 @@ export async function listChanges(
     },
     destination,
   )
-  const rows = await Promise.all(
-    page.items.map(async (change) => {
-      const attempts = await ports.service.attempts({ changeId: change.id }, destination)
-      const latest = new Map<string, (typeof attempts)[number]>()
-      for (const attempt of attempts) {
-        const prior = latest.get(attempt.stage)
-        if (!prior || attempt.attempt > prior.attempt) latest.set(attempt.stage, attempt)
-      }
-      return {
-        id: change.id,
-        taskKey: change.taskKey,
-        currentStage: change.currentStage,
-        outcome: change.outcome,
-        failedForwardStages: FORWARD_LIFECYCLE_STAGES.flatMap((stage) => {
-          const attempt = latest.get(stage)
-          return attempt?.status === 'failed'
-            ? [{ stage, error: attempt.error, remedy: attempt.remedy }]
-            : []
-        }),
-      }
-    }),
-  )
+  const rows = page.items
   const optionWords = [
     `${PLATFORM_SLUG} change list --project ${projectName}`,
     options.failedAfterLand ? '--failed-after-land' : null,

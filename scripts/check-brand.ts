@@ -49,9 +49,6 @@ const ALLOWED = new Set([
   'hub/bin/install-launchd.sh',
   // This policy test intentionally uses a project whose name happens to match the platform slug.
   'orchestrator/src/run/run-mcp-attachment.test.ts',
-  // These characterisation names must preserve the externally filed repository issue identity.
-  'orchestrator/src/pull-request/pr-post-landing.test.ts',
-  'orchestrator/src/release/release-required-lineage-git.test.ts',
   // The architecture manifest must name the platform-derived release entry by its exact path.
   'scripts/architecture-release.ts',
   // The generated release-rung snapshot preserves externally registered probe URLs verbatim.

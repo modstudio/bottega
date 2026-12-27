@@ -214,6 +214,13 @@ test('lifecycle change filtering and stage-failure windows are validated at the 
   expect(
     (await fixture.app.request(`/v1/lifecycle/stage-failures?projectId=${projectId}`)).status,
   ).toBe(400)
+  const invalidProject = await fixture.app.request(
+    `/v1/lifecycle/stage-failures?projectId=not-a-uuid&since=${encodeURIComponent(new Date().toISOString())}`,
+  )
+  expect(invalidProject.status).toBe(400)
+  expect(await invalidProject.json()).toEqual({
+    error: 'projectId is required and must be a UUID',
+  })
   expect(
     (
       await fixture.app.request(
@@ -227,6 +234,14 @@ test('lifecycle change filtering and stage-failure windows are validated at the 
   )
   expect(counted.status).toBe(200)
   expect(await counted.json()).toEqual([{ stage: 'release', failed: 2 }])
+  const boundary = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()
+  expect(
+    (
+      await fixture.app.request(
+        `/v1/lifecycle/stage-failures?projectId=${projectId}&since=${encodeURIComponent(boundary)}`,
+      )
+    ).status,
+  ).toBe(200)
 })
 
 test('lifecycle writes expose every route and classify take separately from fenced writes', async () => {

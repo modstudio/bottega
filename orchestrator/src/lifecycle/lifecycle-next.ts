@@ -6,6 +6,7 @@ import type {
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import {
+  FORWARD_LIFECYCLE_STAGES,
   LIFECYCLE_STAGE_CLASS,
   LIFECYCLE_STAGES,
   type LifecycleStage,
@@ -38,6 +39,16 @@ export function latestAttemptByStage(attempts: readonly LifecycleAttemptRecord[]
     if (!prior || attempt.attempt > prior.attempt) latest.set(attempt.stage, attempt)
   }
   return latest
+}
+
+export function latestFailedForwardAttempts(
+  attempts: readonly LifecycleAttemptRecord[],
+): LifecycleAttemptRecord[] {
+  const latest = latestAttemptByStage(attempts)
+  return FORWARD_LIFECYCLE_STAGES.flatMap((stage) => {
+    const attempt = latest.get(stage)
+    return attempt?.status === 'failed' ? [attempt] : []
+  })
 }
 
 export function nextAttemptNumber(

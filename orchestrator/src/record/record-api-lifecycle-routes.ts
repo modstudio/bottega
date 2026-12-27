@@ -14,6 +14,7 @@ import type {
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleStageFailureCount,
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
@@ -34,11 +35,7 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import type {
-  LifecycleClaimWriteResult,
-  LifecycleResourceWriteResult,
-  LifecycleStageFailureCount,
-} from './record-lifecycle.ts'
+import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
@@ -346,16 +343,23 @@ function registerLifecycleStageFailureRoute(
   app.get('/v1/lifecycle/stage-failures', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
-    const query = z
-      .object({ projectId: id, since: z.iso.datetime() })
-      .safeParse(context.req.query())
-    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000
-    if (!query.success || Date.parse(query.data.since) < ninetyDaysAgo)
+    const projectId = id.safeParse(context.req.query('projectId'))
+    if (!projectId.success)
+      return context.json({ error: 'projectId is required and must be a UUID' }, 400)
+    const since = z.iso.datetime().safeParse(context.req.query('since'))
+    const oldestAllowed = Date.now() - 90 * 24 * 60 * 60 * 1000 - 5 * 60 * 1000
+    if (!since.success || Date.parse(since.data) < oldestAllowed)
       return context.json(
         { error: 'since is required and must be an ISO timestamp no more than 90 days ago' },
         400,
       )
-    return context.json(await deps.listLifecycleStageFailures({ ...tenant, ...query.data }))
+    return context.json(
+      await deps.listLifecycleStageFailures({
+        ...tenant,
+        projectId: projectId.data,
+        since: since.data,
+      }),
+    )
   })
 }
 

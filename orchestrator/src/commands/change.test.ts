@@ -25,11 +25,23 @@ test('change list presents unfiltered and failed-after-land pages with continuat
   const inputs: unknown[] = []
   const output: string[] = []
   const service = {
-    list: async (input: unknown) => {
+    listWithForwardFailures: async (input: unknown) => {
       inputs.push(input)
-      return { items: [change], nextCursor: change.id }
+      return {
+        items: [
+          {
+            id: change.id,
+            taskKey: change.taskKey,
+            currentStage: change.currentStage,
+            outcome: change.outcome,
+            failedForwardStages: [
+              { stage: attempt.stage, error: attempt.error, remedy: attempt.remedy },
+            ],
+          },
+        ],
+        nextCursor: change.id,
+      }
     },
-    attempts: async () => [attempt],
   } as unknown as ReturnType<typeof lifecycleService>
   const ports = {
     currentProject: () => 'alpha',
@@ -54,7 +66,7 @@ test('change list presents unfiltered and failed-after-land pages with continuat
 test('change list propagates record unavailability without printing an empty list', async () => {
   const output: string[] = []
   const service = {
-    list: async () => {
+    listWithForwardFailures: async () => {
       throw new Error(`record unavailable; run ${PLATFORM_SLUG} record doctor`)
     },
   } as unknown as ReturnType<typeof lifecycleService>
@@ -70,4 +82,20 @@ test('change list propagates record unavailability without printing an empty lis
     ),
   ).rejects.toThrow(`record unavailable; run ${PLATFORM_SLUG} record doctor`)
   expect(output).toEqual([])
+})
+
+test('change list gives unknown projects the documented project-list remedy', async () => {
+  await expect(
+    listChanges(
+      { project: 'missing' },
+      {
+        currentProject: () => null,
+        project: async () => {
+          throw new Error('no project missing')
+        },
+        service: {} as ReturnType<typeof lifecycleService>,
+        present: () => undefined,
+      },
+    ),
+  ).rejects.toThrow(`no project missing; run ${PLATFORM_SLUG} project list`)
 })

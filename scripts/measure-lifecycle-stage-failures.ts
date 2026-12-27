@@ -4,7 +4,7 @@ import { runtimeConfigProject } from '../orchestrator/src/config-store/runtime.t
 import { lifecycleService } from '../orchestrator/src/lifecycle/lifecycle-service.ts'
 import { projects } from '../orchestrator/src/project/project-read.ts'
 import { recordApiClient } from '../orchestrator/src/record/record-api-client.ts'
-import type { LifecycleStageFailureCount } from '../orchestrator/src/record/record-lifecycle.ts'
+import type { LifecycleStageFailureCount } from '../shared/lifecycle-contract.ts'
 
 export function formatLifecycleStageFailures(
   rows: readonly { project: string; failures: readonly LifecycleStageFailureCount[] }[],
@@ -50,11 +50,10 @@ async function measureLifecycleStageFailures(
   const rows = await Promise.all(
     registered.map(async (project) => {
       const config = await runtimeConfigProject({ project: project.name })
-      if (!config.id) return { project: project.name, failures: [] }
       return {
         project: project.name,
         failures: await service.stageFailures(
-          { projectId: config.id, since },
+          { projectId: project.recordId!, since },
           { destinationSpaceId: config.destinationSpaceId },
         ),
       }

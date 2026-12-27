@@ -55,6 +55,8 @@ export type LifecycleAttemptRecord = {
   updatedAt: string
 }
 
+export type LifecycleStageFailureCount = { stage: LifecycleStage; failed: number }
+
 export type LifecycleAttemptWrite = {
   changeId: string
   session: string
