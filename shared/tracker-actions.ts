@@ -71,7 +71,7 @@ const trackerProtocolActions: Record<
     update: { agent: `${PLATFORM_SLUG} task set {key}` },
     status: { agent: `${PLATFORM_SLUG} task set {key} --status` },
     comment: { agent: `${PLATFORM_SLUG} task comment {key}` },
-    document: { agent: `${PLATFORM_SLUG} task doc new {key}` },
+    document: { agent: `${PLATFORM_SLUG} task doc put {key}` },
     'document-read': { agent: `${PLATFORM_SLUG} task doc show` },
     'document-update': { agent: `${PLATFORM_SLUG} task doc set` },
   },

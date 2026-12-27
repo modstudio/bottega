@@ -1,0 +1,82 @@
+/** Hub task document module allowlists, split from the hub manifest to respect its ceiling. */
+export const hubTaskDocumentModuleSpecs = [
+  {
+    file: 'hub/src/task-document.ts',
+    allowed: [
+      '../../shared/task-shape.ts',
+      './write-gate.ts',
+      '../../shared/hosted-hub-tables.ts',
+      '../../shared/brand.ts',
+      '../../shared/record-id.ts',
+      'bun:sqlite',
+      'node:crypto',
+      '../../shared/record/schema.ts',
+      '../../shared/task-source.ts',
+      './db.ts',
+      './hosted-local-apply.ts',
+      './hosted-change-sender.ts',
+      './push-contract.ts',
+      './task-client.ts',
+      './task-document-demotion.ts',
+      './task-document-hosted.ts',
+      './task-document-label.ts',
+      './task-document-role.ts',
+      './task-document-shape-check.ts',
+      './task-document-types.ts',
+      './identity/identity.ts',
+      './task-identity.ts',
+      './task-write-destination.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-document-put.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './task-document.ts',
+      './task-document-role.ts',
+      './task-document-types.ts',
+      './task-identity.ts',
+      './task-write-destination.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-document-hosted.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/record-id.ts',
+      './db.ts',
+      './projects.ts',
+      './task-hosted-record.ts',
+      './task-document-label.ts',
+      './task-document-types.ts',
+      './task-identity.ts',
+      './task-write-destination.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-document-types.ts',
+    allowed: ['./task-document-role.ts'],
+  },
+  {
+    file: 'hub/src/task-document-demotion.ts',
+    allowed: ['../../shared/hosted-hub-tables.ts', 'bun:sqlite', './outbox.ts'],
+  },
+  {
+    file: 'hub/src/task-document-role.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './task-document-label.ts',
+    ],
+  },
+  { file: 'hub/src/task-document-label.ts', allowed: ['../../shared/brand.ts'] },
+  {
+    file: 'hub/src/task-document-shape-check.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
+      './refusal-pass-port.ts',
+    ],
+  },
+]

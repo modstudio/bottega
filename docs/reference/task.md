@@ -13,6 +13,7 @@ tasks and task documents
 - [bottega task doc help](#bottega-task-doc-help)
 - [bottega task doc list](#bottega-task-doc-list)
 - [bottega task doc new](#bottega-task-doc-new)
+- [bottega task doc put](#bottega-task-doc-put)
 - [bottega task doc rm](#bottega-task-doc-rm)
 - [bottega task doc set](#bottega-task-doc-set)
 - [bottega task doc show](#bottega-task-doc-show)
@@ -127,6 +128,7 @@ manage documents attached to tasks
 - [bottega task doc help](./task.md#bottega-task-doc-help)
 - [bottega task doc list](./task.md#bottega-task-doc-list)
 - [bottega task doc new](./task.md#bottega-task-doc-new)
+- [bottega task doc put](./task.md#bottega-task-doc-put)
 - [bottega task doc rm](./task.md#bottega-task-doc-rm)
 - [bottega task doc set](./task.md#bottega-task-doc-set)
 - [bottega task doc show](./task.md#bottega-task-doc-show)
@@ -160,13 +162,31 @@ list documents attached to a task
 
 **Synopsis:** `bottega task doc new <key> [--project <X>] [--title <text>] [--role <role>] [--body <text>] [--body-file <path>]`
 
-create a document attached to a task
+create a handoff or filed issue report document on a task
 
 ### Options
 
 - `--project <X>`: resolve the task in this project
 - `--title <text>`: set the document title
-- `--role <role>`: the document's type, required: requirements, plan, research, handoff (handoff is the system's)
+- `--role <role>`: handoff, which is the system's; requirements, plan, research, acceptance are written with put
+- `--body <text>`: use this text as the task body
+- `--body-file <path>`: read the task body from this file
+
+### Related
+
+- [bottega task doc](./task.md#bottega-task-doc)
+
+## bottega task doc put
+
+**Synopsis:** `bottega task doc put <key> [--project <X>] [--role <role>] [--version <token>] [--body <text>] [--body-file <path>]`
+
+write a task's document of one type: create it, or revise the one it has
+
+### Options
+
+- `--project <X>`: resolve the task in this project
+- `--role <role>`: the document's type, required: requirements, plan, research, acceptance
+- `--version <token>`: the current version, required to revise
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 
@@ -198,7 +218,7 @@ change fields on a task document
 
 - `--project <X>`: resolve the document in this project
 - `--title <text>`: replace the document title
-- `--role <role>`: replace the document role: requirements, plan, research, handoff
+- `--role <role>`: replace the document role: requirements, plan, research, acceptance, handoff
 - `--no-role`: clear the document role
 - `--version <token>`: require this current document version
 - `--body <text>`: use this text as the task body

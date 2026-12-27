@@ -129,7 +129,7 @@ describe('task documents', () => {
       title: 'Document service lifecycle',
     })
     const document = await createTaskDocument(
-      { task: task.key, title: 'Notes', body: 'first body', role: 'plan' },
+      { task: task.key, title: 'Plan', body: 'first body', role: 'plan' },
       {},
     )
     expect(document.body).toBe('first body')
@@ -159,11 +159,11 @@ describe('task documents', () => {
     })
     const create = (title: string, role: string) =>
       createTaskDocument({ task: task.key, title, role }, {})
-    const first = await create('One', 'requirements')
-    const second = await create('Two', 'plan')
-    const third = await create('Three', 'research')
+    const first = await create('Requirements', 'requirements')
+    const second = await create('Plan', 'plan')
+    const third = await create('Research', 'research')
     await deleteTaskDocument(second.id)
-    const fourth = await create('Four', 'plan')
+    const fourth = await create('Plan', 'plan')
 
     expect([first.number, third.number, fourth.number]).toEqual([1, 3, 4])
     expect([first.label, third.label, fourth.label]).toEqual([
@@ -180,7 +180,7 @@ describe('task documents', () => {
     )
 
     const document = await createTaskDocument(
-      { task: 'BET-1214', title: 'After deleted history', role: 'plan' },
+      { task: 'BET-1214', title: 'Plan', role: 'plan' },
       { recordId: taskRecordId },
     )
     expect(document.number).toBe(9)
@@ -192,7 +192,7 @@ describe('task documents', () => {
       { task: task.key, title: 'Current handoff', role: 'handoff' },
       {},
     )
-    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
+    const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research|acceptance> --title <type> --version ${holder.version}\` and retry`
 
     const createError = await createTaskDocument(
       { task: task.key, title: 'Duplicate handoff', role: 'handoff' },
@@ -200,7 +200,7 @@ describe('task documents', () => {
     ).catch((error: unknown) => error)
     expect((createError as Error).message).toBe(refusal)
 
-    const other = await createTaskDocument({ task: task.key, title: 'Other', role: 'plan' }, {})
+    const other = await createTaskDocument({ task: task.key, title: 'Plan', role: 'plan' }, {})
     expect(other.number).toBe(2)
     const updateError = await updateTaskDocument(other.id, { role: 'handoff' }).catch(
       (error: unknown) => error,
@@ -221,11 +221,11 @@ describe('task documents', () => {
       'task.document-type',
     )
     await expect(
-      createTaskDocument({ task: task.key, title: 'P', role: 'plan', body: '## Status' }, {}),
+      createTaskDocument({ task: task.key, title: 'Plan', role: 'plan', body: '## Status' }, {}),
     ).rejects.toThrow('task.document-shape')
     expect(await listTaskDocuments(task.key)).toEqual([])
 
-    const plan = await createTaskDocument({ task: task.key, title: 'P', role: 'plan' }, {})
+    const plan = await createTaskDocument({ task: task.key, title: 'Plan', role: 'plan' }, {})
     const legacyBody = '## Status\n\nold'
     writeTransaction((conn) =>
       conn
@@ -497,7 +497,7 @@ describe('task documents', () => {
     const id = seed('GAM-71', 'gamma')
     await expect(
       createTaskDocument(
-        { task: 'GAM-71', title: 'Cannot create offline', role: 'plan' },
+        { task: 'GAM-71', title: 'Plan', role: 'plan' },
         { recordId: id },
         {
           hosted: {

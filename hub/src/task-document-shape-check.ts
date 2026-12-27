@@ -2,14 +2,23 @@
 /** The refusal a task document write earns in a hub verb, judged over only the fields it changes. Knows the shape policy, the override pass and the command that rewrites the write; must not know a store or a surface. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
+  isTaskDocumentType,
   refusedTaskDocument,
+  TASK_DOCUMENT_TYPES,
   type TaskDocumentViolation,
   type TaskDocumentWrite,
   taskDocumentRefusal,
+  taskDocumentTitle,
 } from '../../shared/task-document-shape.ts'
 import { refusalPass } from './refusal-pass-port.ts'
 
-const ROLE_ARGUMENT = '--role <requirements|plan|research>'
+const ROLE_ARGUMENT = `--role <${TASK_DOCUMENT_TYPES.join('|')}>`
+
+/** The arguments that give a set a type and the title that goes with it. */
+const typeArguments = (role: string | null): string =>
+  isTaskDocumentType(role)
+    ? `--role ${role} --title ${taskDocumentTitle(role)}`
+    : `${ROLE_ARGUMENT} --title <type>`
 
 function assertShape(
   write: TaskDocumentWrite,
@@ -26,13 +35,13 @@ export function assertNewDocumentShape(
   role: string | null,
 ): void {
   assertShape(
-    { title: input.title, role, type: role, body: input.body ?? '' },
+    { title: input.title, role, titled: true, type: role, body: input.body ?? '' },
     () =>
-      `${PLATFORM_SLUG} task doc new ${key} --title "<title>" ${ROLE_ARGUMENT} --body-file <path>`,
+      `${PLATFORM_SLUG} task doc put ${key} ${isTaskDocumentType(role) ? `--role ${role}` : ROLE_ARGUMENT} --body-file <path>`,
   )
 }
 
-/** A title or body sent unchanged is not judged; a role is judged whenever the write names one. */
+/** A title or body sent unchanged is not judged; a role, and the title under it, are judged whenever the write names one. */
 export function assertChangedDocumentShape(
   before: { label: string; title: string; role: string | null; body: string; version: string },
   changes: { title?: string; body?: string; role?: string | null },
@@ -42,10 +51,13 @@ export function assertChangedDocumentShape(
     {
       title: changes.title ?? before.title,
       role,
+      titled:
+        changes.role !== undefined ||
+        (changes.title !== undefined && changes.title !== before.title),
       type: changes.role,
       body: changes.body === before.body ? undefined : changes.body,
     },
     (violation) =>
-      `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? ROLE_ARGUMENT : '--body-file <path>'} --version ${before.version}`,
+      `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? typeArguments(role) : '--body-file <path>'} --version ${before.version}`,
   )
 }

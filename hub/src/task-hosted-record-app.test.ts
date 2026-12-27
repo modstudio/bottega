@@ -29,6 +29,7 @@ import {
 import { hostedGetTask } from './task-client.ts'
 import { taskBodyVersion } from './task-detail.ts'
 import { createTaskDocument, getLocalTaskDocument, updateTaskDocument } from './task-document.ts'
+import { putTaskDocument } from './task-document-put.ts'
 
 const shaped = (text: string) => `## Objective\n\n${text}\n\n## Acceptance criteria\n\n- [ ] Done.`
 const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
@@ -371,7 +372,7 @@ test('hosted role writes refuse another holder before posting a document or chan
     { project: 'gamma' },
     options,
   )
-  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research> --version ${holder.version}\` and retry`
+  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research|acceptance> --title <type> --version ${holder.version}\` and retry`
 
   const createError = await createTaskDocument(
     { task: task.key, title: 'Duplicate handoff', role: 'handoff' },
@@ -387,7 +388,7 @@ test('hosted role writes refuse another holder before posting a document or chan
   ).toHaveLength(1)
 
   const other = await createTaskDocument(
-    { task: task.key, title: 'Other', role: 'plan' },
+    { task: task.key, title: 'Plan', role: 'plan' },
     { project: 'gamma' },
     options,
   )
@@ -410,6 +411,34 @@ test('hosted role writes refuse another holder before posting a document or chan
     { ...options, scope: { project: 'gamma' } },
   ).finally(() => installRefusalPass(null))
   expect(cleared.role).toBeNull()
+})
+
+test('hosted put creates an acceptance document and revises that one', async () => {
+  const options = { hosted: hosted() }
+  const task = await recordCreate(
+    { body: SHAPED, project: 'gamma', title: 'Acceptance put revision' },
+    { ...options, skipDuplicateCheck: true },
+  )
+  const put = (body: string, expectedVersion?: string) =>
+    putTaskDocument(
+      { task: task.key, role: 'acceptance', body, expectedVersion },
+      { project: 'gamma' },
+      options,
+    )
+
+  const first = await put('one')
+  await expect(put('two')).rejects.toThrow(`--version ${first.document.version}`)
+  const revised = await put('two', first.document.version)
+
+  expect([first.created, revised.created]).toEqual([true, false])
+  expect(
+    (await hostedGetTask(task.key, options.hosted)).documents.map(({ id, role, title, body }) => [
+      id,
+      role,
+      title,
+      body,
+    ]),
+  ).toEqual([[first.document.id, 'acceptance', 'Acceptance', 'two']])
 })
 
 test('hosted document create demotes a role holder left stale by a hosted clear', async () => {

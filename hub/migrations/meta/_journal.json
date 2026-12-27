@@ -386,6 +386,13 @@
       "when": 1796299200000,
       "tag": "0054_task_document_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796385600000,
+      "tag": "0055_task_document_acceptance",
+      "breakpoints": true
     }
   ]
 }

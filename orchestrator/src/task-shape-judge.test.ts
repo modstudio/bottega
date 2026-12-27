@@ -110,7 +110,7 @@ test('a tracker document is typed by its title and bounded by the document rules
       content: '## Status',
     })
     expect(refused.counted).toEqual(['task.document-type', 'task.document-shape'])
-    expect(refused.findings.join('\n')).toContain('Requirements, Plan or Research')
+    expect(refused.findings.join('\n')).toContain('Requirements, Plan, Research or Acceptance')
     expect(judge(create, { task_id: 'STAR-1', content: 'x' }).counted).toEqual([
       'task.document-type',
     ])
