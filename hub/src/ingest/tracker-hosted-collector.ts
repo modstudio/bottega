@@ -25,7 +25,7 @@ import {
   trackerTaskFromRow,
 } from './tracker-row-plan.ts'
 
-export type TrackerPlanRejection = { id: string; reason: string }
+type TrackerPlanRejection = { id: string; reason: string }
 type TrackerRejectedOutcome = TrackerPlanRejection & { status: 'rejected' }
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: TrackerPlanRejection[] }
 type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
