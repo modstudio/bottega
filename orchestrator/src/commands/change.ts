@@ -5,9 +5,17 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
+import { nowIso, sessionId } from '../database/db.ts'
+import { resumeChange } from '../lifecycle/change-resume.ts'
+import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt } from '../project/projects.ts'
+import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
+import { rebindChangeWorkflowCursor } from '../workflow/workflow-change-resume.ts'
+import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { log } from './support.ts'
 
 type ChangeShowPorts = {
@@ -107,8 +115,65 @@ async function showChange(
   ports.present(lines.join('\n'))
 }
 
+async function resumeChangeCommand(taskKey: string): Promise<string> {
+  const projectName = projectAt(process.cwd())?.name
+  if (!projectName)
+    throw new Error(
+      `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
+    )
+  const project = await runtimeConfigProject({ project: projectName })
+  if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
+  const session = sessionId()
+  if (!session) throw new Error('change resume requires an active session identity')
+  const client = recordApiClient()
+  try {
+    const result = await resumeChange({
+      projectId: project.id,
+      taskKey,
+      session,
+      machine: machineId(),
+      ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS,
+      now: nowIso(),
+      destination: { destinationSpaceId: project.destinationSpaceId },
+      lifecycle: lifecycleService(client),
+      rebind: (changeId) =>
+        rebindChangeWorkflowCursor({
+          project: projectName,
+          changeId,
+          session,
+          taskFlowClient: client,
+        }),
+    })
+    const actionStage = 'stage' in result.action ? result.action.stage : null
+    const lines = [
+      `resumed ${taskKey} change ${result.changeId} at epoch ${result.epoch}; lease until ${result.leaseUntil}`,
+      `next lifecycle action: ${result.action.action}${actionStage ? ` ${actionStage}` : ''}`,
+      result.cursor
+        ? `cursor ${result.cursor.cursor}: step ${result.cursor.step}; lifecycle stage ${result.cursor.lifecycleStage ?? 'none'}`
+        : 'no open workflow cursor is bound to this change',
+    ]
+    if (result.stageMismatch)
+      lines.push(
+        `cursor lifecycle stage does not match ${actionStage}; run ${PLATFORM_SLUG} workflow repin${workflowCursorReference(result.cursor!.cursor, projectName).cli} --reason "align with resumed change"`,
+      )
+    return lines.join('\n')
+  } catch (error) {
+    if (error instanceof LifecycleLeaseHeldError) throw lifecycleLeaseHeldRefusal(taskKey, error)
+    throw error
+  }
+}
+
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
+  change
+    .command('resume <task-key>')
+    .description('take a change lease and rebind its open workflow cursor')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUse this when continuing a change in a new session. It takes or renews the fenced lease, rebinds the open cursor without moving it, and prints both the cursor and lifecycle positions. It refuses while another session's lease is live; wait for the printed expiry or message the named holder through the board. It refuses without an active session or reachable hosted record; establish the session or run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change resume DEV-3011`,
+    )
+    .action(async (taskKey) => log(await resumeChangeCommand(taskKey)))
   change
     .command('reconcile [task-key-or-change-id]')
     .description("reconcile this machine's change trees")

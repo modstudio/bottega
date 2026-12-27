@@ -421,19 +421,42 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-resume.ts',
+    allowed: [
+      'orchestrator/src/lifecycle/lifecycle-next.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/lifecycle-lease-refusal.ts',
+    allowed: [
+      'shared/refusal.ts',
+      'orchestrator/src/refusal-error.ts',
+      'orchestrator/src/refusal-override/refusal-override-policy.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
       'commander',
       'shared/brand.ts',
       'shared/lifecycle-stages.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/lifecycle/change-resume.ts',
+      'orchestrator/src/lifecycle/lifecycle-lease-refusal.ts',
       'orchestrator/src/config-store/runtime.ts',
       'orchestrator/src/lifecycle/reconciler-adapter.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+      'orchestrator/src/record/machine-identity.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/commands/support.ts',
+      'orchestrator/src/workflow/workflow-change-resume.ts',
+      'orchestrator/src/workflow/workflow-cursor-format.ts',
     ],
   },
 ]

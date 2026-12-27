@@ -16,6 +16,7 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { handoffTargetArguments, handoffWorkflow } from './workflow-handoff.ts'
+import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
@@ -48,6 +49,7 @@ export async function handoffCommand(
     options.hubTaskLookup,
     row,
   )
+  await renewBoundCursorLease({ row, session: context.session, database })
   const live = await resolveWorkflowLiveAutonomy(
     {
       slug: argv[2]!,

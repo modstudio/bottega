@@ -12,6 +12,7 @@ import {
   selectWorkflowCursorByHandle,
 } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
+import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 
 export type StepActionTarget = {
   cursor: number
@@ -34,6 +35,11 @@ export async function stepActionTarget(
     cliWorkflowCursorContext().session,
     database,
   )
+  await renewBoundCursorLease({
+    row,
+    session: cliWorkflowCursorContext().session,
+    database,
+  })
   const step = (await cursorComposition(row, database)).steps[row.ordinal]
   if (!step) {
     throw new Error(`cursor ${cursor} composition has no step at ordinal ${row.ordinal}`)

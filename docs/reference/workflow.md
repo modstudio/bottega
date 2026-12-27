@@ -548,7 +548,7 @@ list workflow definitions
 
 **Synopsis:** `bottega workflow next [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--note <value>] [--outcome <value>] [--question <value>] [--self-ruling <value>] [--basis <value>] [--ruling <value>] [--review <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--class <value>] [--task <value>] [--defer <value>] [--satisfies <value>] [--arg <value>] [--json]`
 
-close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
+renew a bound change lease, then close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
 
 ### Options
 

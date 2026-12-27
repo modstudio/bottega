@@ -41,9 +41,11 @@ import {
   readCommitsPastLanding,
   workflowComposeBranchRefusal,
 } from './workflow-compose-branch.ts'
+import { planTaskComposeChange } from './workflow-compose-change.ts'
 import { decidePlanTaskNoteProvenance } from './workflow-compose-note-provenance.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
+import { changeBoundCursorArguments } from './workflow-cursor-binding.ts'
 import {
   findWorkflowCursor,
   type SelectableCursorRow,
@@ -534,8 +536,25 @@ export async function insertWorkflowCursor(
   })
   if (refusal) throw new Error(refusal)
   await assertPlanTaskNoteProvenance(composition, listNotes)
+  const changeId = await planTaskComposeChange({
+    workflow: composition.workflow.slug,
+    mode: composition.mode!.slug,
+    project: composition.project,
+    projectId: database
+      .query<{ record_id: string }, [string]>('SELECT record_id FROM project WHERE name=?')
+      .get(composition.project)!.record_id,
+    taskKey: workflowKeyOf(composition.arguments),
+    session: context.session,
+    database,
+  })
+  const boundComposition = changeId
+    ? {
+        ...composition,
+        arguments: changeBoundCursorArguments(composition.arguments, changeId),
+      }
+    : composition
   const facts = await readComposeFacts(
-    composition,
+    boundComposition,
     context,
     autonomy,
     database,
@@ -544,16 +563,16 @@ export async function insertWorkflowCursor(
   )
   const target = taskFlowWriteTarget(composition.project, database)
   try {
-    const payload = composeIntent(composition, context, facts, inheritance)
+    const payload = composeIntent(boundComposition, context, facts, inheritance)
     const hosted = await writeHostedTaskFlow('compose', payload, target, context.taskFlowClient)
-    return applyHostedCompose(hosted, payload, facts, composition, database)
+    return applyHostedCompose(hosted, payload, facts, boundComposition, database)
   } catch (error) {
     if (!(error instanceof DocRevisionConflictError) || error.reason !== 'already-exists')
       throw error
     return recoverComposeConflict(
       error,
       facts,
-      composition,
+      boundComposition,
       context,
       database,
       autonomy,

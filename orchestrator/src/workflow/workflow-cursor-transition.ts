@@ -57,6 +57,7 @@ export const cursorOwnerVerbs = [
   'handoff',
   'rule',
   'abandon',
+  'resume',
 ] as const
 export type CursorOwnerVerb = (typeof cursorOwnerVerbs)[number]
 declare const cursorOwnerBrand: unique symbol
@@ -76,7 +77,7 @@ export function cursorOwnerAfter(
   storedSession: string | null,
   callerSession: string | null | undefined,
 ): CursorOwner | null {
-  if (verb === 'advance' || verb === 'compose' || verb === 'handoff')
+  if (verb === 'advance' || verb === 'compose' || verb === 'handoff' || verb === 'resume')
     return storedCursorOwner(callerSession ?? storedSession)
   return storedCursorOwner(storedSession ?? callerSession ?? null)
 }

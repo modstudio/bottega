@@ -9,6 +9,7 @@ import {
   selectWorkflowCursorByHandle,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
+import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 
 export async function cursorCommandTarget(
   argv: string[],
@@ -41,6 +42,7 @@ export async function cursorCommandTarget(
       database,
       context.taskFlowClient,
     )
+    await renewBoundCursorLease({ row, session: context.session, database })
     if (hasStep && (!suppliedStep || (!suppliedWorkflow && suppliedStep === row.workflow_slug)))
       step = row.step_slug
     return { project: row.project, workflow: row.workflow_slug, step, selectedRow: row }

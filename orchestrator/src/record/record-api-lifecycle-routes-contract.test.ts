@@ -163,6 +163,31 @@ test('child resource intents require a non-empty name at the route edge', async 
   })
 })
 
+test('a held lease take names its holder and expiry without changing fenced writes', async () => {
+  const response = await app(true).app.request(`/v1/lifecycle/changes/${changeId}/lease`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 'other-session', machine: 'machine', ttlSeconds: 30 }),
+  })
+  expect(response.status).toBe(409)
+  expect(await response.json()).toEqual({
+    error: 'lifecycle lease is held by another session',
+    code: 'lifecycle_lease_held',
+    ownerSession: change.ownerSession,
+    leaseUntil: change.leaseUntil,
+  })
+
+  const renewal = await app(true).app.request(
+    `/v1/lifecycle/changes/${changeId}/lease/renew`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ session: 'other-session', epoch: 0, ttlSeconds: 30 }),
+    },
+  )
+  expect((await renewal.json()) as object).toMatchObject({ code: 'lifecycle_write_fenced' })
+})
+
 test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   const fixture = app()
   expect(fixture.app.routes.map(({ method, path }) => `${method} ${path}`)).toEqual(

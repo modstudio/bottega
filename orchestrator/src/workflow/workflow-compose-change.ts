@@ -1,0 +1,69 @@
+// concern: workflow compose lifecycle binding
+/** Opens the hosted lifecycle change that feature and fix plan-task cursors carry. */
+
+import type { Database } from 'bun:sqlite'
+import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
+import {
+  resolveTaskFlowDestination,
+  taskFlowWriteTarget,
+} from '../record/record-task-flow-write-client.ts'
+import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
+
+export async function planTaskComposeChange(input: {
+  workflow: string
+  mode: string
+  project: string
+  projectId: string
+  taskKey: string
+  session: string | null | undefined
+  database: Database
+}): Promise<string | null> {
+  if (
+    input.workflow !== 'plan-task' ||
+    (input.mode !== 'feature' && input.mode !== 'fix') ||
+    !input.taskKey
+  )
+    return null
+  if (!input.session)
+    throw new Error('plan-task change compose requires an active session identity')
+  return applyRecordWriteAuthority(
+    {
+      local: () => null,
+      hosted: async () => {
+        const client = recordApiClient()
+        const destination = await resolveTaskFlowDestination(
+          taskFlowWriteTarget(input.project, input.database),
+          client,
+        )
+        try {
+          const change = await lifecycleService(client).openOrReuse(
+            {
+              projectId: input.projectId,
+              taskKey: input.taskKey,
+              mode: 'default',
+              session: input.session!,
+              machine: machineId(),
+              ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS,
+            },
+            destination,
+            (changes) =>
+              changes
+                .filter((candidate) => candidate.outcome === null)
+                .sort((left, right) => right.attempt - left.attempt)[0] ?? null,
+          )
+          return change.id
+        } catch (error) {
+          if (error instanceof LifecycleLeaseHeldError)
+            throw lifecycleLeaseHeldRefusal(input.taskKey, error)
+          throw error
+        }
+      },
+    },
+    input.database,
+  )
+}
