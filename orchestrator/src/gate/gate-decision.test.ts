@@ -484,6 +484,7 @@ test('passing worker check names and lists every omitted check', () => {
       elapsedMs: 25,
       output: 'all selected checks passed',
       purpose: 'worker-check',
+      checkCount: 3,
       uncheckedChecks: [
         { check: 'typecheck', reason: 'no matching files' },
         { check: 'biome', reason: 'no files to check' },
@@ -505,12 +506,32 @@ test('passing worker check with omissions never formats without the not-run bloc
       elapsedMs: 25,
       output: 'passed',
       purpose: 'worker-check',
+      checkCount: 2,
       uncheckedChecks: [{ check: 'biome', reason: 'no files to check' }],
     }),
   )
 
   expect(formatted).toStartWith('Worker check passed, 1 check not run\n')
   expect(formatted).toContain('not run:\n- biome (no files to check)')
+})
+
+test('worker check with only unrun rows says that no checks ran', () => {
+  const formatted = formatGateResult(
+    shapeGateResult({
+      exitCode: 0,
+      timedOut: false,
+      elapsedMs: 25,
+      output: 'passed',
+      purpose: 'worker-check',
+      checkCount: 2,
+      uncheckedChecks: [
+        { check: 'biome', reason: 'no files to check' },
+        { check: 'typecheck', reason: 'no matching files' },
+      ],
+    }),
+  )
+
+  expect(formatted).toStartWith('Worker check: no checks ran, 2 checks not run\n')
 })
 
 test('worker check without omissions and landing gate with omissions retain plain gate output', () => {

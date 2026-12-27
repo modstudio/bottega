@@ -44,6 +44,15 @@ export type WorkerCheckVerdict =
       failures: readonly WorkerCheckFailure[]
     }
 
+/** Classify persisted per-check evidence without treating a rowless gate as incomplete. */
+export function workerCheckRunCoverage(
+  checkCount: number,
+  uncheckedCheckCount: number,
+): 'no-rows' | 'none-ran' | 'some-ran' {
+  if (checkCount === 0) return 'no-rows'
+  return checkCount === uncheckedCheckCount ? 'none-ran' : 'some-ran'
+}
+
 /** Decide the recorded worker-check verdict for the commit the worker replied from. */
 export function decideWorkerCheckVerdict(
   replyHead: string | null,
@@ -56,7 +65,7 @@ export function decideWorkerCheckVerdict(
     (latest.headCommit === replyHead || (replyTree !== null && latest.treeId === replyTree))
   if (!latest || !matchesReply) return { kind: 'none' }
   if (latest.exitCode === 0 && latest.timedOut === false) {
-    return latest.checkCount > 0 && latest.checkCount === latest.uncheckedChecks.length
+    return workerCheckRunCoverage(latest.checkCount, latest.uncheckedChecks.length) === 'none-ran'
       ? {
           kind: 'incomplete',
           replyHead,

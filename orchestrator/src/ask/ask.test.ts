@@ -506,7 +506,7 @@ describe('the live ask channel always answers', () => {
 
       const second = await connection.client.callTool({ name: 'run_check', arguments: {} })
       expect(second.isError).toBeUndefined()
-      expect(resultText(second)).toContain('Worker check passed, 1 check not run')
+      expect(resultText(second)).toContain('Worker check: no checks ran, 1 check not run')
       expect(resultText(second)).toContain('not run:\n- scripts typecheck (no matching files)')
       expect(resultText(second)).toContain('passed')
       expect(

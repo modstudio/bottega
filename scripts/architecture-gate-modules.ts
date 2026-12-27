@@ -35,7 +35,10 @@ export const gateModules: GateModule[] = [
     '../gate/gate-decision.ts',
     '../run/run-test-outcome.ts',
   ]),
-  module('orchestrator/src/gate/gate-decision.ts', ['../../../shared/brand.ts']),
+  module('orchestrator/src/gate/gate-decision.ts', [
+    '../../../shared/brand.ts',
+    './worker-check-verdict.ts',
+  ]),
   module('orchestrator/src/gate/gate-checkout.ts', [
     '../../../shared/brand.ts',
     '../../../shared/git-path-list.ts',
@@ -129,7 +132,10 @@ export const gateModules: GateModule[] = [
     '../project/projects.ts',
     './worker-check-omissions.ts',
   ]),
-  module('orchestrator/src/gate/worker-check-omissions.ts', ['bun:sqlite']),
+  module('orchestrator/src/gate/worker-check-omissions.ts', [
+    'bun:sqlite',
+    '../../../shared/check-execution.ts',
+  ]),
   module('orchestrator/src/gate/worker-check-result.ts', [
     'bun:sqlite',
     'node:fs',
