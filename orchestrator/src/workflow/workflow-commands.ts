@@ -332,6 +332,7 @@ export async function execCommand(
       project: execProject.name,
       session: cliWorkflowCursorContext().session,
       database: db(),
+      notice: presentation.error,
     })
   const result = await recordWorkflowExec(command, {
     cwd,
@@ -392,6 +393,7 @@ export async function probeCommand(
       project: probeProject.name,
       session: cliWorkflowCursorContext().session,
       database: db(),
+      notice: presentation.error,
     })
   const result = await recordWorkflowProbe(command, { cwd, runner: options.probeRunner })
   print(

@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
@@ -35,10 +36,15 @@ const row = (args: Record<string, string>) =>
 function client(
   renew: RecordLifecycleClient['renewLifecycleLease'],
   current: LifecycleChangeRecord = change,
+  take: RecordLifecycleClient['takeLifecycleLease'] = async () => ({
+    epoch: current.epoch + 1,
+    leaseUntil: new Date(Date.now() + 900_000).toISOString(),
+  }),
 ): RecordLifecycleClient {
   return {
     getLifecycleChange: async () => current,
     renewLifecycleLease: renew,
+    takeLifecycleLease: take,
   } as unknown as RecordLifecycleClient
 }
 
@@ -57,18 +63,102 @@ test('bound workflow commands renew with the stored change epoch', async () => {
   expect(calls).toEqual([{ session: 'session', epoch: 7, ttlSeconds: 900 }])
 })
 
-test('a refused renewal names change resume as the remedy', async () => {
+test('an unexpectedly fenced retake names change resume as the remedy', async () => {
   await expect(
     renewBoundCursorLease({
       row: row({ change: change.id }),
       session: 'session',
       database: {} as Database,
       destination,
-      lifecycle: client(async () => {
-        throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
-      }),
+      machine: 'machine',
+      lifecycle: client(
+        async () => {
+          throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+        },
+        change,
+        async () => {
+          throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+        },
+      ),
     }),
   ).rejects.toThrow(`${PLATFORM_SLUG} change resume DEV-3011`)
+})
+
+test.each([
+  ['this session', 'session'],
+  ['another session', 'prior-session'],
+] as const)('an expired lease owned by %s is retaken and the command proceeds', async (_label, owner) => {
+  const calls: unknown[] = []
+  let proceeded = false
+  await renewBoundCursorLease({
+    row: row({ change: change.id }),
+    session: 'session',
+    machine: 'machine',
+    database: {} as Database,
+    destination,
+    lifecycle: client(
+      async () => {
+        throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+      },
+      { ...change, ownerSession: owner, leaseUntil: new Date(Date.now() - 60_000).toISOString() },
+      async (_id, input) => {
+        calls.push(input)
+        return { epoch: change.epoch + 1, leaseUntil: new Date(Date.now() + 900_000).toISOString() }
+      },
+    ),
+  })
+  proceeded = true
+
+  expect(proceeded).toBe(true)
+  expect(calls).toEqual([{ session: 'session', machine: 'machine', ttlSeconds: 900 }])
+})
+
+test('a live foreign lease refuses a targeted command with change.lease-held', async () => {
+  const leaseUntil = new Date(Date.now() + 60_000).toISOString()
+  await expect(
+    renewBoundCursorLease({
+      row: row({ change: change.id }),
+      session: 'session',
+      machine: 'machine',
+      database: {} as Database,
+      destination,
+      lifecycle: client(
+        async () => {
+          throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+        },
+        { ...change, ownerSession: 'foreign-session', leaseUntil },
+      ),
+    }),
+  ).rejects.toMatchObject({ refusalDetail: { code: 'change.lease-held' } })
+})
+
+test('exec-style renewal notices a foreign-held cursor and allows the command to run', async () => {
+  const notices: string[] = []
+  let ran = false
+  const leaseUntil = new Date(Date.now() + 60_000).toISOString()
+  await renewBoundCursorLease({
+    row: row({ change: change.id }),
+    session: 'session',
+    machine: 'machine',
+    database: {} as Database,
+    destination,
+    heldNotice: (line) => notices.push(line),
+    lifecycle: client(
+      async () => {
+        throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+      },
+      { ...change, ownerSession: 'foreign-session', leaseUntil },
+      async () => {
+        throw new LifecycleLeaseHeldError('foreign-session', leaseUntil)
+      },
+    ),
+  })
+  ran = true
+
+  expect(ran).toBe(true)
+  expect(notices).toEqual([
+    `change DEV-3011 is held by session foreign-session until ${leaseUntil}; run ${PLATFORM_SLUG} change resume DEV-3011`,
+  ])
 })
 
 test('an unbound cursor makes no lifecycle call', async () => {
