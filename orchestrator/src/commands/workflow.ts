@@ -408,7 +408,7 @@ function registerWorkflowAdvancement({
     workflow
       .command('next [workflow]')
       .description(
-        'close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
+        'renew a bound change lease, then close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy',
       )
       .option('--cursor <value>', 'select this workflow cursor')
       .option('--mode <value>', 'select this workflow mode')

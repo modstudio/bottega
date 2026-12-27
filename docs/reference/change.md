@@ -7,6 +7,7 @@ hosted lifecycle changes
 - [bottega change](#bottega-change)
 - [bottega change help](#bottega-change-help)
 - [bottega change reconcile](#bottega-change-reconcile)
+- [bottega change resume](#bottega-change-resume)
 - [bottega change show](#bottega-change-show)
 
 ## bottega change
@@ -19,6 +20,7 @@ hosted lifecycle changes
 
 - [bottega change help](./change.md#bottega-change-help)
 - [bottega change reconcile](./change.md#bottega-change-reconcile)
+- [bottega change resume](./change.md#bottega-change-resume)
 - [bottega change show](./change.md#bottega-change-show)
 
 ## bottega change help
@@ -36,6 +38,16 @@ display help for command
 **Synopsis:** `bottega change reconcile [task-key-or-change-id]`
 
 reconcile this machine's change trees
+
+### Related
+
+- [bottega change](./change.md#bottega-change)
+
+## bottega change resume
+
+**Synopsis:** `bottega change resume <task-key>`
+
+take a change lease and rebind its open workflow cursor
 
 ### Related
 

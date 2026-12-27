@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -18,6 +19,7 @@ import {
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
+import { cursorCommandTarget } from './workflow-cursor-command-target.ts'
 import {
   workflowCommandPresentation as presentation,
   publishCursorWorkflowFixture as publishCursorWorkflow,
@@ -41,6 +43,39 @@ afterEach(() => {
   else process.env.BOTTEGA_RECORD_API_URL = previousRecordUrl
   if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
   else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+})
+
+test('mode-less step command without a cursor makes no lifecycle call', async () => {
+  const slug = 'mode-less-step-no-lifecycle'
+  const project = 'mode-less-step-no-lifecycle-project'
+  const step = productionStepCatalogue().definition.steps.find(({ slug }) => slug === 'verify')!
+  registerCurrentWorkflowProject(project)
+  publishCursorWorkflow(slug, [
+    { slug: 'only', title: 'Only', entry: 'Use the only mode?', steps: [step.slug] },
+  ])
+  let lifecycleCalls = 0
+
+  const target = await cursorCommandTarget(
+    ['workflow', 'step', slug, step.slug, '--project', project],
+    undefined,
+    {
+      session: 'session',
+      lifecycleClient: new Proxy(
+        {},
+        {
+          get: () => () => {
+            lifecycleCalls += 1
+            throw new Error('unexpected lifecycle call')
+          },
+        },
+      ) as never,
+    },
+    `${PLATFORM_SLUG} workflow step`,
+    true,
+  )
+
+  expect(target.selectedRow).toBeUndefined()
+  expect(lifecycleCalls).toBe(0)
 })
 
 test('next by cursor alone reads the authoritative row and links the hosted task', async () => {

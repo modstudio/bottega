@@ -63,6 +63,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'change',
   'change help',
   'change reconcile',
+  'change resume',
   'change show',
   'config',
   'config check',

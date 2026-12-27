@@ -6,6 +6,8 @@ import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { db, sessionId } from '../database/db.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import {
   isClosedStageState,
@@ -30,6 +32,7 @@ import {
 } from './workflow-cursor-format.ts'
 import { workflowCursorProject } from './workflow-cursor-project.ts'
 import { hasClosedStep } from './workflow-cursor-trail.ts'
+import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 import { resolveWorkflowMode, showResolvedWorkflow } from './workflows.ts'
 
@@ -49,6 +52,8 @@ export type WorkflowCursorContext = {
   taskStatusCategory?: string | null
   taskFlowRead?: TaskFlowReadStatus
   taskFlowClient?: RecordTaskFlowClient
+  lifecycleClient?: RecordLifecycleClient
+  lifecycleDestination?: RecordWriteDestination
 }
 
 const MCP_INSTANCE = randomUUID()
@@ -155,21 +160,48 @@ export const resolveMcpCursorContext = (
 export async function resolveMcpSelectedCursorContext(
   project: string | undefined,
   workflow: string | undefined,
-  _mode: string | undefined,
+  requestedMode: string | undefined,
   args: Record<string, string>,
   cursor: number | undefined,
   lookup?: HubTaskLookup,
 ): Promise<{ context: WorkflowCursorContext; selectedRow?: SelectableCursorRow }> {
-  const selectedRow =
+  const baseContext = mcpWorkflowCursorContext()
+  let selectedRow =
     cursor === undefined
       ? undefined
-      : await selectWorkflowCursorByHandle({ project, workflow }, cursor, null, db())
+      : ((await selectWorkflowCommandCursor({ project, workflow }, cursor, baseContext, db())) ??
+        undefined)
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
-  return {
-    context: await resolveMcpCursorContext(resolvedProject, args, lookup, selectedRow),
+  const context = await resolveWorkflowCursorContext(
+    resolvedProject,
+    args,
+    baseContext,
+    lookup,
     selectedRow,
+  )
+  if (!selectedRow && workflow) {
+    const mode = await resolveOptionalWorkflowCursorMode({
+      slug: workflow,
+      project: resolvedProject,
+      requested: requestedMode,
+      args,
+      context,
+      caller: 'MCP workflow command',
+      remedy: 'pass mode',
+    })
+    if (mode) {
+      const key = workflowKeyOf(args)
+      selectedRow =
+        (await selectWorkflowCommandCursor(
+          { project: resolvedProject, workflow, mode, ...(key ? { key } : {}) },
+          undefined,
+          context,
+          db(),
+        )) ?? undefined
+    }
   }
+  return { context, selectedRow }
 }
 
 export function workflowCursorProjectScope(
@@ -285,23 +317,31 @@ export async function selectByHandle(
   return row
 }
 
-/** Selects a cursor handle using only the identity shared by CLI and MCP surfaces. */
-export async function selectWorkflowCursorByHandle(
-  identity: Pick<WorkflowCursorSelector, 'project' | 'workflow'>,
-  cursor: number,
-  ownerSession: string | null | undefined,
+/** Selects and renews the cursor targeted by a mutating workflow command. */
+export async function selectWorkflowCommandCursor(
+  identity: WorkflowCursorSelector,
+  cursor: number | undefined,
+  context: WorkflowCursorContext,
   database: Database,
-  client?: RecordTaskFlowClient,
-): Promise<SelectableCursorRow> {
-  return (await selectWorkflowCursor(
+): Promise<SelectableCursorRow | null> {
+  const row = await selectWorkflowCursor(
     identity,
     cursor,
-    ownerSession,
+    context.session,
     database,
-    undefined,
-    undefined,
-    client,
-  ))!
+    context.taskRecordId,
+    context.taskStatusCategory,
+    context.taskFlowClient,
+  )
+  if (row)
+    await renewBoundCursorLease({
+      row,
+      session: context.session,
+      database,
+      lifecycle: context.lifecycleClient,
+      destination: context.lifecycleDestination,
+    })
+  return row
 }
 
 /** Selects the cursor a close targets while leaving terminal-state refusal to the close service. */
@@ -452,4 +492,32 @@ export async function resolveWorkflowCursorMode(
     `${caller} cannot resolve a default mode for workflow "${slug}"; ` +
       `modes: ${definition.modes.map(({ slug: modeSlug }) => modeSlug).join(', ')}; ${remedy}`,
   )
+}
+
+/** Resolves a mode only for speculative command-cursor lookup, which must preserve later refusals. */
+export async function resolveOptionalWorkflowCursorMode(input: {
+  slug: string
+  project: string
+  requested: string | undefined
+  args: Record<string, string>
+  context: WorkflowCursorContext
+  caller: string
+  remedy: string
+  database?: Database
+}): Promise<string | undefined> {
+  if (input.requested) return input.requested
+  try {
+    return await resolveWorkflowCursorMode(
+      input.slug,
+      input.project,
+      input.requested,
+      input.args,
+      input.context,
+      input.caller,
+      input.remedy,
+      input.database,
+    )
+  } catch {
+    return undefined
+  }
 }

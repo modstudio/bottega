@@ -12,7 +12,7 @@ import { resolveWorkflowLiveAutonomy } from './workflow-cursor-live-autonomy.ts'
 import {
   cliWorkflowCursorContext,
   resolveWorkflowCursorContext,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { handoffTargetArguments, handoffWorkflow } from './workflow-handoff.ts'
@@ -39,12 +39,13 @@ export async function handoffCommand(
   const project =
     flagValue(argv, 'project') ?? projectAt(resolve(options.cwd ?? process.cwd()))?.name
   if (!project) throw new Error('--project is required')
-  const row = await selectWorkflowCursorByHandle({ project }, cursor, undefined, database)
+  const baseContext = options.context ?? cliWorkflowCursorContext()
+  const row = (await selectWorkflowCommandCursor({ project }, cursor, baseContext, database))!
   const args = workflowArgs(argv)
   const context = await resolveWorkflowCursorContext(
     project,
     handoffTargetArguments(row, args),
-    options.context ?? cliWorkflowCursorContext(),
+    baseContext,
     options.hubTaskLookup,
     row,
   )

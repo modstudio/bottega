@@ -13,6 +13,7 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 })
 
 export const workflowFloorModules: WorkflowFloorModule[] = [
+  module('orchestrator/src/workflow/workflow-change-lease.ts', []),
   module('orchestrator/src/workflow/workflow-built-ins.ts', [
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-stages.ts',
@@ -120,6 +121,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/record-remedies.ts',
     '../database/db.ts',
     '../record/record-api-client.ts',
+    '../record/record-api-client-lifecycle.ts',
+    '../record/record-api-client-paths.ts',
     '../record/record-api-client-task-flow.ts',
     '../record/record-task-flow-contract.ts',
     '../record/record-task-flow-write-client.ts',
@@ -132,6 +135,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',
     './workflow-lifecycle-attempt.ts',
+    './workflow-lease-renewal.ts',
     './task-flow.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
@@ -262,6 +266,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../release/release-service.ts',
     '../run/question-open.ts',
     '../run/run-status.ts',
+    './workflow-change-lease.ts',
     './workflow-checkout-landing.ts',
     './workflow-floor-task-read.ts',
     './workflow-stage-exit.ts',

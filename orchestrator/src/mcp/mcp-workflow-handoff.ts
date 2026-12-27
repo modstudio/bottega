@@ -6,8 +6,9 @@ import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import type { CommitCountPort } from '../workflow/workflow-compose-branch.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
 import {
-  resolveMcpSelectedCursorContext,
-  selectWorkflowCursorByHandle,
+  mcpWorkflowCursorContext,
+  resolveWorkflowCursorContext,
+  selectWorkflowCommandCursor,
 } from '../workflow/workflow-cursor-selection.ts'
 import { handoffWorkflow } from '../workflow/workflow-handoff.ts'
 import { productionWorkflowLifecycleAttemptPorts } from '../workflow/workflow-lifecycle-attempt-ports.ts'
@@ -44,14 +45,14 @@ export function registerWorkflowHandoffTool(
       }),
     },
     async ({ workflow, cursor, project, reason, mode, args = {}, gate, run, artifact, task }) => {
-      const row = await selectWorkflowCursorByHandle({ project }, cursor, undefined, db())
-      const { context } = await resolveMcpSelectedCursorContext(
+      const baseContext = mcpWorkflowCursorContext()
+      const row = (await selectWorkflowCommandCursor({ project }, cursor, baseContext, db()))!
+      const context = await resolveWorkflowCursorContext(
         project,
-        row.workflow_slug,
-        row.mode_slug,
         { ...args, key: row.workflow_key },
-        cursor,
+        baseContext,
         ports.hubTaskLookup,
+        row,
       )
       const live = await resolveWorkflowLiveAutonomy({
         slug: workflow,

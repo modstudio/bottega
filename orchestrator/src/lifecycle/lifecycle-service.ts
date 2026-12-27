@@ -72,6 +72,27 @@ async function recordedTreeBranches(
   )
 }
 
+export function selectLatestOpenChange(
+  changes: readonly LifecycleChangeRecord[],
+): LifecycleChangeRecord | null {
+  return (
+    changes
+      .filter((change) => change.outcome === null)
+      .sort((left, right) => right.attempt - left.attempt)[0] ?? null
+  )
+}
+
+async function openChangeForTask(
+  client: RecordLifecycleClient,
+  input: { projectId: string; taskKey: string },
+  destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+): Promise<LifecycleChangeRecord | null> {
+  const changes = await readAll((after) =>
+    client.listLifecycleChanges({ ...input, after }, destination),
+  )
+  return selectLatestOpenChange(changes)
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     ...lifecycleMethods(client),
@@ -85,6 +106,10 @@ export function lifecycleService(client: RecordLifecycleClient) {
     ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
     ...claimMethods(client),
     next: nextLifecycleAction,
+    openForTask: (
+      input: { projectId: string; taskKey: string },
+      destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+    ) => openChangeForTask(client, input, destination),
     async openOrReuse(
       input: {
         projectId: string

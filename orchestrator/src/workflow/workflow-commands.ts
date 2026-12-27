@@ -56,6 +56,7 @@ import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { parseWorkflowEvidencePayload, RECORD_EVIDENCE_FLAG } from './workflow-evidence-payload.ts'
 import { workflowExecCheckoutRefusal, workflowExecCommandCwd } from './workflow-exec-checkout.ts'
+import { renewSessionBoundCursorLeases } from './workflow-lease-renewal.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import {
@@ -268,7 +269,15 @@ export async function attachCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow attach`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow attach`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   const args = workflowArgs(argv)
   context = await resolveWorkflowCursorContext(
     project,
@@ -325,6 +334,14 @@ export async function execCommand(
   const registeredProject = projects().some(
     (project) => cwd === project.path || cwd.startsWith(`${project.path}/`),
   )
+  const execProject = projectAt(cwd)
+  if (execProject)
+    await renewSessionBoundCursorLeases({
+      project: execProject.name,
+      session: cliWorkflowCursorContext().session,
+      database: db(),
+      notice: presentation.error,
+    })
   const result = await recordWorkflowExec(command, {
     cwd,
     registeredProject,
@@ -378,6 +395,14 @@ export async function probeCommand(
     )
   const command = argv.slice(3)
   const cwd = resolve(process.cwd(), options.cwd ?? process.cwd())
+  const probeProject = projectAt(cwd)
+  if (probeProject)
+    await renewSessionBoundCursorLeases({
+      project: probeProject.name,
+      session: cliWorkflowCursorContext().session,
+      database: db(),
+      notice: presentation.error,
+    })
   const result = await recordWorkflowProbe(command, { cwd, runner: options.probeRunner })
   print(
     probePrintRecord(result),
@@ -483,7 +508,15 @@ export async function ruleCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow rule`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow rule`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,
@@ -537,7 +570,15 @@ export async function abandonCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow abandon`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow abandon`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,
@@ -620,6 +661,8 @@ export async function stepCommand(
     context,
     `${PLATFORM_SLUG} workflow step`,
     true,
+    undefined,
+    options.hubTaskLookup,
   )
   const { project, workflow: slug, selectedRow } = target
   context = await resolveWorkflowCursorContext(
@@ -698,7 +741,15 @@ export async function nextCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow next`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow next`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   const evidence = evidenceFromArgv(argv)
   context = await resolveWorkflowCursorContext(
     project,
@@ -771,7 +822,15 @@ export async function awaitCommand(
     project,
     workflow: slug,
     selectedRow,
-  } = await cursorCommandTarget(argv, cursor, context, `${PLATFORM_SLUG} workflow await`)
+  } = await cursorCommandTarget(
+    argv,
+    cursor,
+    context,
+    `${PLATFORM_SLUG} workflow await`,
+    false,
+    undefined,
+    options.hubTaskLookup,
+  )
   context = await resolveWorkflowCursorContext(
     project,
     args,

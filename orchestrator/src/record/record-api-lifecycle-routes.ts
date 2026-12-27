@@ -180,6 +180,17 @@ const conflict = (context: Context<Environment>, change: LifecycleChangeRecord |
     409,
   )
 
+const leaseHeld = (context: Context<Environment>, change: LifecycleChangeRecord | null) =>
+  context.json(
+    {
+      error: 'lifecycle lease is held by another session',
+      code: 'lifecycle_lease_held',
+      ownerSession: change?.ownerSession ?? null,
+      leaseUntil: change?.leaseUntil ?? null,
+    },
+    409,
+  )
+
 const resourceConflict = (
   context: Context<Environment>,
   result: Exclude<LifecycleResourceWriteResult, { kind: 'ok' }>,
@@ -359,7 +370,7 @@ function registerLifecycleMutationRoutes(
     try {
       const result = await deps.takeLifecycleLease({ ...tenant, id: changeId.data, ...body.data })
       if (!result)
-        return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
+        return leaseHeld(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
     } catch (error) {
       return helpers.writeError(context, error)

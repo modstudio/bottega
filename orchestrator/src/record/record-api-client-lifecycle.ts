@@ -17,8 +17,31 @@ import {
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
+import { responseRecord } from './record-api-client-response.ts'
 
 type Page<T> = { items: T[]; nextCursor: string | null }
+
+export class LifecycleLeaseHeldError extends Error {
+  readonly ownerSession: string
+  readonly leaseUntil: string
+
+  constructor(ownerSession: string, leaseUntil: string) {
+    super(`lifecycle lease is held by session ${ownerSession} until ${leaseUntil}`)
+    this.ownerSession = ownerSession
+    this.leaseUntil = leaseUntil
+  }
+}
+
+function heldLease(body: unknown): never {
+  const record = responseRecord(body)
+  if (
+    record.code !== 'lifecycle_lease_held' ||
+    typeof record.ownerSession !== 'string' ||
+    typeof record.leaseUntil !== 'string'
+  )
+    throw new Error('record API returned an invalid lifecycle lease conflict')
+  throw new LifecycleLeaseHeldError(record.ownerSession, record.leaseUntil)
+}
 
 export type RecordLifecycleClient = {
   openLifecycleChange(
@@ -96,6 +119,16 @@ const destination = (value: RecordWriteDestination) => ({
   destinationSpaceId: value.destinationSpaceId,
 })
 
+const takeLease =
+  (request: RecordClientRequest): RecordLifecycleClient['takeLifecycleLease'] =>
+  (id, input, target) =>
+    request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/lease`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      acceptedError: { status: 409, schema: heldLease },
+      ...destination(target),
+    })
+
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
     openLifecycleChange: (input, target) =>
@@ -139,12 +172,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         destination(target),
       )
     },
-    takeLifecycleLease: (id, input, target) =>
-      request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/lease`, {
-        method: 'POST',
-        body: JSON.stringify(input),
-        ...destination(target),
-      }),
+    takeLifecycleLease: takeLease(request),
     renewLifecycleLease: (id, input, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/lease/renew`, {
         method: 'POST',

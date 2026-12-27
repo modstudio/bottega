@@ -4,11 +4,29 @@
 import type { Database } from 'bun:sqlite'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
+import { workflowArgs } from './workflow-command-arguments.ts'
+import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import {
+  resolveOptionalWorkflowCursorMode,
+  resolveWorkflowCursorContext,
   type SelectableCursorRow,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
+import type { HubTaskLookup } from './workflow-task-reference.ts'
+
+function commandPositionals(
+  argv: string[],
+  hasStep: boolean,
+): { suppliedWorkflow?: string; suppliedStep?: string } {
+  const tail = argv.slice(2)
+  const flagIndex = tail.findIndex((value) => value.startsWith('--'))
+  const positionals = flagIndex < 0 ? tail : tail.slice(0, flagIndex)
+  if (!hasStep) return { suppliedWorkflow: positionals[0] }
+  if (positionals.length > 1)
+    return { suppliedWorkflow: positionals[0], suppliedStep: positionals[1] }
+  return { suppliedStep: positionals[0] }
+}
 
 export async function cursorCommandTarget(
   argv: string[],
@@ -17,6 +35,7 @@ export async function cursorCommandTarget(
   caller: string,
   hasStep = false,
   database: Database = db(),
+  lookup?: HubTaskLookup,
 ): Promise<{
   project: string
   workflow: string
@@ -24,23 +43,15 @@ export async function cursorCommandTarget(
   selectedRow?: SelectableCursorRow
 }> {
   const project = flagValue(argv, 'project')
-  const tail = argv.slice(2)
-  const flagIndex = tail.findIndex((value) => value.startsWith('--'))
-  const positionals = flagIndex < 0 ? tail : tail.slice(0, flagIndex)
-  const [suppliedWorkflow, suppliedStep] = hasStep
-    ? positionals.length > 1
-      ? positionals
-      : [undefined, positionals[0]]
-    : [positionals[0], undefined]
+  const { suppliedWorkflow, suppliedStep } = commandPositionals(argv, hasStep)
   let step = suppliedStep
   if (cursor !== undefined) {
-    const row = await selectWorkflowCursorByHandle(
+    const row = (await selectWorkflowCommandCursor(
       { project, workflow: suppliedWorkflow },
       cursor,
-      context.session,
+      context,
       database,
-      context.taskFlowClient,
-    )
+    ))!
     if (hasStep && (!suppliedStep || (!suppliedWorkflow && suppliedStep === row.workflow_slug)))
       step = row.step_slug
     return { project: row.project, workflow: row.workflow_slug, step, selectedRow: row }
@@ -48,5 +59,26 @@ export async function cursorCommandTarget(
   if (!project) throw new Error('--project is required without --cursor')
   if (!suppliedWorkflow) throw new Error('workflow slug is required without --cursor')
   if (hasStep && !step) throw new Error(`${caller} requires a step slug or position`)
-  return { project, workflow: suppliedWorkflow, step }
+  const args = workflowArgs(argv)
+  const resolvedContext = await resolveWorkflowCursorContext(project, args, context, lookup)
+  const mode = await resolveOptionalWorkflowCursorMode({
+    slug: suppliedWorkflow,
+    project,
+    requested: flagValue(argv, 'mode'),
+    args,
+    context: resolvedContext,
+    caller,
+    remedy: 'pass --mode <slug>',
+    database,
+  })
+  const key = workflowKeyOf(args)
+  const selectedRow = mode
+    ? ((await selectWorkflowCommandCursor(
+        { project, workflow: suppliedWorkflow, mode, ...(key ? { key } : {}) },
+        undefined,
+        resolvedContext,
+        database,
+      )) ?? undefined)
+    : undefined
+  return { project, workflow: suppliedWorkflow, step, selectedRow }
 }

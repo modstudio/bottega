@@ -29,7 +29,7 @@ import { abandonCursorAfterClaimFailure } from './workflow-cursor-mutation.ts'
 import {
   cliWorkflowCursorContext,
   resolveWorkflowCursorContext,
-  selectWorkflowCursorByHandle,
+  selectWorkflowCommandCursor,
 } from './workflow-cursor-selection.ts'
 import type { ClosedStep } from './workflow-cursor-trail.ts'
 import type { HubTaskReference } from './workflow-task-reference.ts'
@@ -181,12 +181,12 @@ export async function startWorkflowChild(
   database: Database = db(),
   ports: WorkflowChildServicePorts = {},
 ) {
-  const epic = await selectWorkflowCursorByHandle(
+  const epic = (await selectWorkflowCommandCursor(
     { project: input.project, workflow: 'plan-task' },
     input.cursor,
-    undefined,
+    { session: input.callerSession },
     database,
-  )
+  ))!
   if (epic.workflow_slug !== 'plan-task' || epic.step_slug !== 'start')
     throw new Error(`cursor ${input.cursor} is not an epic plan-task cursor at start`)
   const tasks = await readProjectTaskList(input.project)

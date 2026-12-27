@@ -1,3 +1,4 @@
+import type { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -12,7 +13,7 @@ import {
   decideCursorBranchBinding,
 } from './workflow-cursor-binding.ts'
 import { listWorkflowCursors } from './workflow-cursor-list.ts'
-import { selectWorkflowCursorByHandle } from './workflow-cursor-selection.ts'
+import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import { cursorComposition, getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { closeStep, context, installEvidence, testPorts } from './workflow-cursor-test.fixture.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
@@ -35,6 +36,13 @@ const lifecycleAttemptPorts: WorkflowLifecycleAttemptPorts = {
   write: async () => {},
   recordFailure: () => {},
 }
+
+const selectWorkflowCursorByHandle = async (
+  identity: { project?: string; workflow?: string },
+  cursor: number,
+  session: string | null | undefined,
+  database: Database,
+) => (await selectWorkflowCursor(identity, cursor, session, database))!
 
 test('a switched cursor stores only its change identity for a tree', () => {
   const args = changeBoundCursorArguments(
