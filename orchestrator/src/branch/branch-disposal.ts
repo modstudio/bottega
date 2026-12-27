@@ -10,11 +10,9 @@ import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database
 import { observeGitRef, targetGitEnvironment } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectByName } from '../project/projects.ts'
-import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { insertOutboxRow } from '../record/outbox-enqueue.ts'
 import { stringifyOutboxPayload } from '../record/outbox-sanitize.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import {
   BRANCH_DISPOSAL_REASONS,
   type BranchDisposalReason,
@@ -22,9 +20,14 @@ import {
   disposalTaskState,
   type OperatorBranchDisposalReason,
 } from './branch-disposal-decision.ts'
+import {
+  type HostedChangeBranchDependencies,
+  hostedChangeBranchMinted,
+} from './branch-disposal-hosted.ts'
+import { localBranchDisposalFacts } from './branch-disposal-local-facts.ts'
 import { assertBranchRefMayBeCreated, assertBranchRefMayBeDeleted } from './branch-ref-guard.ts'
 import { settleDeletedBranch } from './branch-settlement.ts'
-import { branchesReport, localBranchDisposalFacts, UNKEYED_BRANCH_GROUP } from './branches.ts'
+import { branchesReport, UNKEYED_BRANCH_GROUP } from './branches.ts'
 import { taskKeyToken } from './other-branch-state.ts'
 import { taskBranchContentLanded } from './task-branch.ts'
 import { observeTaskStatus, type TaskStatusObservation } from './task-status-observation.ts'
@@ -242,49 +245,6 @@ export function composeBranchDisposalRefusal(input: {
   return `${prefix}cleared by: ${PLATFORM_SLUG} tree branch prune --project ${project} --key <KEY>`
 }
 
-type BranchDisposalRecordClient = Pick<
-  RecordApiClient,
-  'whoami' | 'listLifecycleChanges' | 'listLifecycleResources'
->
-
-async function hostedChangeNamesBranch(input: {
-  client: BranchDisposalRecordClient
-  destinationSpaceId: string
-  projectId: string
-  taskKey: string
-  branch: string
-  machine: string
-}): Promise<boolean> {
-  let changeCursor: string | undefined
-  do {
-    const changes = await input.client.listLifecycleChanges(
-      { projectId: input.projectId, taskKey: input.taskKey, after: changeCursor },
-      { destinationSpaceId: input.destinationSpaceId },
-    )
-    for (const change of changes.items) {
-      let resourceCursor: string | undefined
-      do {
-        const resources = await input.client.listLifecycleResources(
-          { changeId: change.id, after: resourceCursor },
-          { destinationSpaceId: input.destinationSpaceId },
-        )
-        if (
-          resources.items.some(
-            (resource) =>
-              resource.kind === 'tree' &&
-              resource.branch === input.branch &&
-              resource.machine === input.machine,
-          )
-        )
-          return true
-        resourceCursor = resources.nextCursor ?? undefined
-      } while (resourceCursor)
-    }
-    changeCursor = changes.nextCursor ?? undefined
-  } while (changeCursor)
-  return false
-}
-
 function hostedChangeReadRefusal(cause: unknown): string {
   return renderRefusal(
     refusal(
@@ -293,6 +253,21 @@ function hostedChangeReadRefusal(cause: unknown): string {
       { kind: 'command', argv: [PLATFORM_SLUG, 'record', 'doctor'] },
     ),
   )
+}
+
+async function hostedBranchMinted(
+  input: {
+    project: NonNullable<ReturnType<typeof projectByName>>
+    taskKey: string
+    branch: string
+  },
+  dependencies: HostedChangeBranchDependencies,
+): Promise<boolean> {
+  try {
+    return await hostedChangeBranchMinted(input, dependencies)
+  } catch (cause) {
+    throw new Error(hostedChangeReadRefusal(cause))
+  }
 }
 
 async function planBranchDisposal(
@@ -332,24 +307,11 @@ async function planBranchDisposal(
   const row = runRow ?? localBranchDisposalFacts(project, branch)
   if (!row) throw new Error(`branch ${branch} disappeared while checking disposal eligibility`)
   let hostedMinted = false
-  if (!runRow && observedTaskKey) {
-    try {
-      const client = dependencies.client ?? recordApiClient()
-      const destinationSpaceId = await (
-        dependencies.destination ?? requireProjectRecordDestination
-      )(project.name, project.settings, client)
-      hostedMinted = await hostedChangeNamesBranch({
-        client,
-        destinationSpaceId,
-        projectId: project.recordId,
-        taskKey: observedTaskKey,
-        branch,
-        machine: machineId(),
-      })
-    } catch (cause) {
-      throw new Error(hostedChangeReadRefusal(cause))
-    }
-  }
+  if (!runRow && observedTaskKey)
+    hostedMinted = await hostedBranchMinted(
+      { project, taskKey: observedTaskKey, branch },
+      dependencies,
+    )
   const probeOnly = runRow?.probeOnly ?? false
   const systemJobMinted = runRow?.systemJobMinted ?? false
   const contentLanded = observeSystemJobContentLanded(project, runRow)
@@ -448,11 +410,9 @@ function recordDisposal(plan: DisposalPlan, database = writableDb()): void {
   })
 }
 
-export type BranchDisposalDependencies = {
+export type BranchDisposalDependencies = HostedChangeBranchDependencies & {
   settle?: typeof settleDeletedBranch
   record?: typeof recordDisposal
-  client?: BranchDisposalRecordClient
-  destination?: typeof requireProjectRecordDestination
 }
 
 /** Archive a branch tip through the durable branch-disposal record without deleting the branch. */

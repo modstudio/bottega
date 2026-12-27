@@ -214,27 +214,6 @@ function checkedOutBranches(project: Project): Set<string> {
   return new Set(checkedOutBranchPaths(project).keys())
 }
 
-export function localBranchDisposalFacts(
-  project: Project,
-  branch: string,
-): { tip: string; commitsNotOnTrunk: number; checkedOut: boolean } | null {
-  const detail = localBranchDetails(project).get(branch)
-  const trunk = project.settings.trunk?.trim() ?? ''
-  if (!detail || !trunk) return null
-  const ancestry = isAncestor.bind(null, project.path)
-  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args), ancestry)
-  const commitsNotOnTrunk = Number(
-    git(project.path, 'rev-list', '--count', detail.tip, '--not', trunkTip),
-  )
-  if (!Number.isSafeInteger(commitsNotOnTrunk) || commitsNotOnTrunk < 0)
-    throw new Error(`git rev-list returned an invalid commit count for ${branch}`)
-  return {
-    tip: detail.tip,
-    commitsNotOnTrunk,
-    checkedOut: checkedOutBranches(project).has(branch),
-  }
-}
-
 function repairBranchLandings(input: {
   project: Project
   minted: ReadonlyMap<string, ReadonlyMap<string, RunRow[]>>

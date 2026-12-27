@@ -15,8 +15,8 @@ import {
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
-import { executeForcedReclaim } from '../lifecycle/reconciler-adapter.ts'
 import type { LifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { executeForcedReclaim } from '../lifecycle/reconciler-adapter.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
   archiveBranchDisposal,
@@ -386,7 +386,7 @@ test('hosted change branch proof requires this machine and exact branch', async 
   }
 })
 
-test('hosted change read failure refuses with the record remedy', async () => {
+test('hosted change read failure names record doctor as its clearing remedy', async () => {
   await withHostedBranch(
     'change-tree-read-failure',
     { failure: 'record service offline' },

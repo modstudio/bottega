@@ -1,5 +1,23 @@
 export const branchModuleSpecs = [
   {
+    file: 'orchestrator/src/branch/branch-disposal-hosted.ts',
+    allowed: [
+      '../project/projects.ts',
+      '../record/machine-identity.ts',
+      '../record/record-api-client.ts',
+      '../record/record-project-destination-client.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/branch/branch-disposal-local-facts.ts',
+    allowed: [
+      '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
+      '../project/projects.ts',
+      './branch-trunk-tip.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/branch/branch-landing-records.ts',
     allowed: ['bun:sqlite', '../database/db.ts', './branch-state.ts'],
   },
