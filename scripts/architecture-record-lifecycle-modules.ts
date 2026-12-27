@@ -35,6 +35,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/record/record-api-client-paths.ts',
+      'orchestrator/src/record/record-api-client-response.ts',
     ],
   },
   {

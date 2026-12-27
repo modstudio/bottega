@@ -252,6 +252,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../project/declared-record-space.ts',
     '../project/project-read.ts',
     '../record/record-api-client-response.ts',
+    '../record/record-api-client-paths.ts',
     '../record/record-api-client-task-flow.ts',
     '../record/record-api-client.ts',
     '../record/record-task-flow-contract.ts',
@@ -291,6 +292,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-cursor-selection.ts',
     './workflow-cursor-serve.ts',
     './workflow-cursor-format.ts',
+    './workflow-lease-renewal.ts',
     './step-catalogue-definition.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-action-commands.ts', [
@@ -377,8 +379,8 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-api-client-response.ts',
     '../record/record-lifecycle.ts',
     '../record/record-task-flow-write-client.ts',
+    './task-flow-store-types.ts',
     './workflow-cursor-change-arguments.ts',
-    './workflow-cursor-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-project.ts', [
     'bun:sqlite',

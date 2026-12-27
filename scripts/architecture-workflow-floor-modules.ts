@@ -132,6 +132,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',
     './workflow-lifecycle-attempt.ts',
+    './workflow-lease-renewal.ts',
     './task-flow.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',

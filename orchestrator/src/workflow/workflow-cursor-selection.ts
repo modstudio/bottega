@@ -30,6 +30,7 @@ import {
 } from './workflow-cursor-format.ts'
 import { workflowCursorProject } from './workflow-cursor-project.ts'
 import { hasClosedStep } from './workflow-cursor-trail.ts'
+import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 import { resolveWorkflowMode, showResolvedWorkflow } from './workflows.ts'
 
@@ -166,10 +167,10 @@ export async function resolveMcpSelectedCursorContext(
       : await selectWorkflowCursorByHandle({ project, workflow }, cursor, null, db())
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
-  return {
-    context: await resolveMcpCursorContext(resolvedProject, args, lookup, selectedRow),
-    selectedRow,
-  }
+  const context = await resolveMcpCursorContext(resolvedProject, args, lookup, selectedRow)
+  if (selectedRow)
+    await renewBoundCursorLease({ row: selectedRow, session: context.session, database: db() })
+  return { context, selectedRow }
 }
 
 export function workflowCursorProjectScope(

@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
@@ -38,7 +39,7 @@ function client(
   return {
     getLifecycleChange: async () => current,
     renewLifecycleLease: renew,
-  } as RecordLifecycleClient
+  } as unknown as RecordLifecycleClient
 }
 
 test('bound workflow commands renew with the stored change epoch', async () => {
@@ -67,7 +68,7 @@ test('a refused renewal names change resume as the remedy', async () => {
         throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
       }),
     }),
-  ).rejects.toThrow('bottega change resume DEV-3011')
+  ).rejects.toThrow(`${PLATFORM_SLUG} change resume DEV-3011`)
 })
 
 test('an unbound cursor makes no lifecycle call', async () => {

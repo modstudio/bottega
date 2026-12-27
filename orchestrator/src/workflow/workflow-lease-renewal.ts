@@ -14,11 +14,11 @@ import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
 } from '../record/record-task-flow-write-client.ts'
+import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
-import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 
 export async function renewBoundCursorLease(input: {
-  row: SelectableCursorRow
+  row: TaskFlowStageCursorRow
   session: string | null | undefined
   database: Database
   lifecycle?: RecordLifecycleClient

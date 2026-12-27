@@ -46,7 +46,7 @@ const attempt = (
     endedAt: null,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
-  }) as LifecycleAttemptRecord
+  }) as unknown as LifecycleAttemptRecord
 
 function fixture(input: {
   change?: LifecycleChangeRecord

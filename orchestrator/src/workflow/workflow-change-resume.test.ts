@@ -28,7 +28,11 @@ test('change resume rebinds the matching open cursor to the caller session', asy
     database: d,
   })
 
-  expect(result).toMatchObject({ cursor: opened.cursor!.id, step: 'rebase', lifecycleStage: 'review' })
+  expect(result).toMatchObject({
+    cursor: opened.cursor!.id,
+    step: 'rebase',
+    lifecycleStage: 'review',
+  })
   expect(
     d
       .query<{ session_id: string }, [number]>(
