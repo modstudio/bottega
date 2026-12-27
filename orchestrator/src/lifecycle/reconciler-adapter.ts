@@ -408,7 +408,9 @@ function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds
     ? processClaims(row.tree.path, row.children ?? [], row.tree.machine)
     : { ids: [], durationMs: 0 }
   const branch = row.tree.branch
-  const tip = branch ? branchTip(row.projectPath, branch) : null
+  const branchPresent = Boolean(
+    branch && (row.tree.observed !== 'absent' || branchTip(row.projectPath, branch)),
+  )
   return {
     present: present !== null,
     lockReason: present?.lockReason ?? null,
@@ -418,8 +420,11 @@ function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds
             .split('\0')
             .filter(Boolean)
         : [],
-    landed: Boolean(tip && isAncestorOrThrow(row.projectPath, tip, `origin/${row.landingBranch}`)),
-    unpushed: branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
+    landed: Boolean(
+      branchPresent && isAncestorOrThrow(row.projectPath, branch!, `origin/${row.landingBranch}`),
+    ),
+    unpushed:
+      branchPresent && branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
     cwdScanMs: processes.durationMs,
     processIds: processes.ids,
   }
