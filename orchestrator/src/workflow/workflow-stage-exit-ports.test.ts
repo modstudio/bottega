@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   changeLeaseHeld,
   closeExitMet,
+  foreignChangeLeaseHeld,
   gateExitMet,
   implementExitMet,
   landExitMet,
@@ -37,6 +38,37 @@ describe('changeLeaseHeld', () => {
         now,
       ),
     ).toBe(false)
+  })
+})
+
+describe('foreignChangeLeaseHeld', () => {
+  const now = Date.parse('2026-12-27T03:00:00.000Z')
+
+  test('is true only for another session with a future expiry', () => {
+    expect(
+      foreignChangeLeaseHeld(
+        { ownerSession: 'holder', leaseUntil: '2026-12-27T04:00:00.000Z' },
+        'caller',
+        now,
+      ),
+    ).toBe(true)
+    expect(
+      foreignChangeLeaseHeld(
+        { ownerSession: 'caller', leaseUntil: '2026-12-27T04:00:00.000Z' },
+        'caller',
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      foreignChangeLeaseHeld(
+        { ownerSession: 'holder', leaseUntil: '2026-12-27T02:00:00.000Z' },
+        'caller',
+        now,
+      ),
+    ).toBe(false)
+    expect(foreignChangeLeaseHeld({ ownerSession: null, leaseUntil: null }, 'caller', now)).toBe(
+      false,
+    )
   })
 })
 

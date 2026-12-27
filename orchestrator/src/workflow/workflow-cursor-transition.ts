@@ -60,6 +60,12 @@ export const cursorOwnerVerbs = [
   'resume',
 ] as const
 export type CursorOwnerVerb = (typeof cursorOwnerVerbs)[number]
+export const cursorOwnerReplacingVerbs: ReadonlySet<CursorOwnerVerb> = new Set([
+  'advance',
+  'compose',
+  'handoff',
+  'resume',
+])
 declare const cursorOwnerBrand: unique symbol
 export type CursorOwner = string & { readonly [cursorOwnerBrand]: true }
 
@@ -77,8 +83,7 @@ export function cursorOwnerAfter(
   storedSession: string | null,
   callerSession: string | null | undefined,
 ): CursorOwner | null {
-  if (verb === 'advance' || verb === 'compose' || verb === 'handoff' || verb === 'resume')
-    return storedCursorOwner(callerSession ?? storedSession)
+  if (cursorOwnerReplacingVerbs.has(verb)) return storedCursorOwner(callerSession ?? storedSession)
   return storedCursorOwner(storedSession ?? callerSession ?? null)
 }
 

@@ -3,10 +3,12 @@
 
 import type { Database } from 'bun:sqlite'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
-import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { lifecycleService, selectLatestOpenChange } from '../lifecycle/lifecycle-service.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
+import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
 import {
   resolveTaskFlowDestination,
@@ -34,6 +36,8 @@ export async function planTaskComposeChange(input: {
   taskKey: string
   session: string | null | undefined
   database: Database
+  lifecycle?: RecordLifecycleClient
+  destination?: RecordWriteDestination
 }): Promise<string | null> {
   if (!planTaskComposeOpensChange(input)) return null
   if (!input.session)
@@ -42,11 +46,13 @@ export async function planTaskComposeChange(input: {
     {
       local: () => null,
       hosted: async () => {
-        const client = recordApiClient()
-        const destination = await resolveTaskFlowDestination(
-          taskFlowWriteTarget(input.project, input.database),
-          client,
-        )
+        const client = input.lifecycle ?? recordApiClient()
+        const destination =
+          input.destination ??
+          (await resolveTaskFlowDestination(
+            taskFlowWriteTarget(input.project, input.database),
+            recordApiClient(),
+          ))
         try {
           const change = await lifecycleService(client).openOrReuse(
             {
@@ -58,10 +64,7 @@ export async function planTaskComposeChange(input: {
               ttlSeconds: LIFECYCLE_LEASE_MAX_SECONDS,
             },
             destination,
-            (changes) =>
-              changes
-                .filter((candidate) => candidate.outcome === null)
-                .sort((left, right) => right.attempt - left.attempt)[0] ?? null,
+            selectLatestOpenChange,
           )
           return change.id
         } catch (error) {

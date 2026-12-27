@@ -1,6 +1,7 @@
 // concern: lifecycle change resume
 /** Takes a change lease, rebinds its cursor, and reports the authoritative resume position. */
 
+import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { LifecycleAction } from './lifecycle-next.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
@@ -9,6 +10,7 @@ export type ChangeResumeResult = {
   epoch: number
   leaseUntil: string
   action: LifecycleAction
+  actionStage: LifecycleStage | null
   cursor: { cursor: number; step: string; lifecycleStage: string | null } | null
   stageMismatch: boolean
 }
@@ -56,6 +58,7 @@ export async function resumeChange(input: {
     epoch: lease.epoch,
     leaseUntil: lease.leaseUntil,
     action,
+    actionStage,
     cursor,
     stageMismatch: cursor !== null && actionStage !== null && cursor.lifecycleStage !== actionStage,
   }

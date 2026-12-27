@@ -546,6 +546,8 @@ export async function insertWorkflowCursor(
     taskKey: workflowKeyOf(composition.arguments),
     session: context.session,
     database,
+    lifecycle: context.lifecycleClient,
+    destination: context.lifecycleDestination,
   })
   const boundComposition = changeId
     ? {

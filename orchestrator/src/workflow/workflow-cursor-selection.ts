@@ -6,6 +6,8 @@ import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { db, sessionId } from '../database/db.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import {
   isClosedStageState,
@@ -50,6 +52,8 @@ export type WorkflowCursorContext = {
   taskStatusCategory?: string | null
   taskFlowRead?: TaskFlowReadStatus
   taskFlowClient?: RecordTaskFlowClient
+  lifecycleClient?: RecordLifecycleClient
+  lifecycleDestination?: RecordWriteDestination
 }
 
 const MCP_INSTANCE = randomUUID()
@@ -80,7 +84,7 @@ export async function findWorkflowCursor(
   cursor?: number,
 ): Promise<SelectableCursorRow | null> {
   const key = workflowKeyOf(args)
-  return selectWorkflowCursor(
+  const row = await selectWorkflowCursor(
     { project, workflow, mode, ...(key ? { key } : {}) },
     cursor,
     context.session,
@@ -89,6 +93,8 @@ export async function findWorkflowCursor(
     context.taskStatusCategory,
     context.taskFlowClient,
   )
+  if (row) await renewBoundCursorLease({ row, session: context.session, database })
+  return row
 }
 
 export async function resolveWorkflowCursorContext(
@@ -161,15 +167,20 @@ export async function resolveMcpSelectedCursorContext(
   cursor: number | undefined,
   lookup?: HubTaskLookup,
 ): Promise<{ context: WorkflowCursorContext; selectedRow?: SelectableCursorRow }> {
+  const baseContext = mcpWorkflowCursorContext()
   const selectedRow =
     cursor === undefined
       ? undefined
-      : await selectWorkflowCursorByHandle({ project, workflow }, cursor, null, db())
+      : await selectWorkflowCursorByHandle({ project, workflow }, cursor, baseContext.session, db())
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
-  const context = await resolveMcpCursorContext(resolvedProject, args, lookup, selectedRow)
-  if (selectedRow)
-    await renewBoundCursorLease({ row: selectedRow, session: context.session, database: db() })
+  const context = await resolveWorkflowCursorContext(
+    resolvedProject,
+    args,
+    baseContext,
+    lookup,
+    selectedRow,
+  )
   return { context, selectedRow }
 }
 
@@ -294,7 +305,7 @@ export async function selectWorkflowCursorByHandle(
   database: Database,
   client?: RecordTaskFlowClient,
 ): Promise<SelectableCursorRow> {
-  return (await selectWorkflowCursor(
+  const row = (await selectWorkflowCursor(
     identity,
     cursor,
     ownerSession,
@@ -303,6 +314,8 @@ export async function selectWorkflowCursorByHandle(
     undefined,
     client,
   ))!
+  await renewBoundCursorLease({ row, session: ownerSession, database })
+  return row
 }
 
 /** Selects the cursor a close targets while leaving terminal-state refusal to the close service. */

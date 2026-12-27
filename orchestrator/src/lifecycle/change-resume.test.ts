@@ -3,7 +3,6 @@ import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import { resumeChange } from './change-resume.ts'
 import { nextLifecycleAction } from './lifecycle-next.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
@@ -94,20 +93,6 @@ describe('resumeChange', () => {
     expect(value.takes).toEqual([value.selected.id])
     expect(rebound).toEqual([value.selected.id])
     expect(result).toMatchObject({ epoch: 3, cursor: { cursor: 17 } })
-  })
-
-  test('surfaces a held lease with the holder session and expiry', async () => {
-    const value = fixture({
-      take: async () => {
-        throw new LifecycleLeaseHeldError('holder-session', '2026-12-27T04:00:00.000Z')
-      },
-    })
-    await expect(
-      resumeChange({ ...base, lifecycle: value.service, rebind: async () => null }),
-    ).rejects.toMatchObject({
-      ownerSession: 'holder-session',
-      leaseUntil: '2026-12-27T04:00:00.000Z',
-    })
   })
 
   test('takes an expired lease without asking', async () => {

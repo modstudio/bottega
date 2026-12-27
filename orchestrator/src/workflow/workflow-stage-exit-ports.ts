@@ -17,7 +17,11 @@ import { changedPaths, requiredRungDecision } from '../release/release-required.
 import { releaseRungProvesCandidateLive } from '../release/release-service.ts'
 import { openRunChainRoots } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import { changeLeaseHeld } from './workflow-change-lease.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
+
+export { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
+
 import { readHubTask } from './workflow-floor-task-read.ts'
 import type { StageExitFact } from './workflow-stage-exit.ts'
 
@@ -48,18 +52,6 @@ const unmet = (description: string, remedy: string): StageExitFact => ({
   remedy,
 })
 const met = (description: string): StageExitFact => ({ met: true, description, remedy: '' })
-
-export function changeLeaseHeld(
-  change: { ownerSession: string | null; leaseUntil: string | null },
-  session: string | null,
-  now: number,
-): boolean {
-  return (
-    change.ownerSession === session &&
-    change.leaseUntil !== null &&
-    Date.parse(change.leaseUntil) > now
-  )
-}
 
 export function resourcesReconciled(
   stage: 'provision' | 'clean',

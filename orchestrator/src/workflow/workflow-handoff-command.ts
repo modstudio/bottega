@@ -16,7 +16,6 @@ import {
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { handoffTargetArguments, handoffWorkflow } from './workflow-handoff.ts'
-import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import { resolveOfferedArtifacts } from './workflow-offered-artifacts.ts'
 import { productionWorkflowFloorPorts } from './workflow-production-floor-ports.ts'
@@ -40,16 +39,16 @@ export async function handoffCommand(
   const project =
     flagValue(argv, 'project') ?? projectAt(resolve(options.cwd ?? process.cwd()))?.name
   if (!project) throw new Error('--project is required')
-  const row = await selectWorkflowCursorByHandle({ project }, cursor, undefined, database)
+  const baseContext = options.context ?? cliWorkflowCursorContext()
+  const row = await selectWorkflowCursorByHandle({ project }, cursor, baseContext.session, database)
   const args = workflowArgs(argv)
   const context = await resolveWorkflowCursorContext(
     project,
     handoffTargetArguments(row, args),
-    options.context ?? cliWorkflowCursorContext(),
+    baseContext,
     options.hubTaskLookup,
     row,
   )
-  await renewBoundCursorLease({ row, session: context.session, database })
   const live = await resolveWorkflowLiveAutonomy(
     {
       slug: argv[2]!,

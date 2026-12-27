@@ -144,17 +144,16 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
           taskFlowClient: client,
         }),
     })
-    const actionStage = 'stage' in result.action ? result.action.stage : null
     const lines = [
       `resumed ${taskKey} change ${result.changeId} at epoch ${result.epoch}; lease until ${result.leaseUntil}`,
-      `next lifecycle action: ${result.action.action}${actionStage ? ` ${actionStage}` : ''}`,
+      `next lifecycle action: ${result.action.action}${result.actionStage ? ` ${result.actionStage}` : ''}`,
       result.cursor
         ? `cursor ${result.cursor.cursor}: step ${result.cursor.step}; lifecycle stage ${result.cursor.lifecycleStage ?? 'none'}`
         : 'no open workflow cursor is bound to this change',
     ]
     if (result.stageMismatch)
       lines.push(
-        `cursor lifecycle stage does not match ${actionStage}; run ${PLATFORM_SLUG} workflow repin${workflowCursorReference(result.cursor!.cursor, projectName).cli} --reason "align with resumed change"`,
+        `cursor lifecycle stage does not match ${result.actionStage}; run ${PLATFORM_SLUG} workflow repin${workflowCursorReference(result.cursor!.cursor, projectName).cli} --reason "align with resumed change"`,
       )
     return lines.join('\n')
   } catch (error) {

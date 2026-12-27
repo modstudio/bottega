@@ -184,7 +184,7 @@ export async function startWorkflowChild(
   const epic = await selectWorkflowCursorByHandle(
     { project: input.project, workflow: 'plan-task' },
     input.cursor,
-    undefined,
+    input.callerSession,
     database,
   )
   if (epic.workflow_slug !== 'plan-task' || epic.step_slug !== 'start')

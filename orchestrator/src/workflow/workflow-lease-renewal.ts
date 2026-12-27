@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -17,6 +18,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
+import { foreignChangeLeaseHeld } from './workflow-change-lease.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 
 function handleHeldLease(
@@ -26,7 +28,7 @@ function handleHeldLease(
 ): void {
   const refusal = lifecycleLeaseHeldRefusal(taskKey, error)
   if (!notice) throw refusal
-  notice(`${refusal.refusalDetail.condition}; run ${PLATFORM_SLUG} change resume ${taskKey}`)
+  notice(renderRefusalLine(refusal.refusalDetail))
 }
 
 async function retakeBoundCursorLease(input: {
@@ -99,12 +101,7 @@ export async function renewBoundCursorLease(input: {
     if (!(error instanceof RecordApiRequestError) || error.code !== 'lifecycle_write_fenced')
       throw error
     const current = await client.getLifecycleChange(changeId, destination)
-    if (
-      current.ownerSession &&
-      current.ownerSession !== input.session &&
-      current.leaseUntil &&
-      Date.parse(current.leaseUntil) > Date.now()
-    ) {
+    if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
         current.taskKey,
         new LifecycleLeaseHeldError(current.ownerSession, current.leaseUntil),

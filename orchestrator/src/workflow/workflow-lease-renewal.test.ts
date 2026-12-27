@@ -2,6 +2,8 @@ import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { renderRefusalLine } from '../../../shared/refusal.ts'
+import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
@@ -163,7 +165,12 @@ test('exec-style renewal notices a foreign-held cursor and allows the command to
 
   expect(ran).toBe(true)
   expect(notices).toEqual([
-    `change DEV-3011 is held by session foreign-session until ${leaseUntil}; run ${PLATFORM_SLUG} change resume DEV-3011`,
+    renderRefusalLine(
+      lifecycleLeaseHeldRefusal(
+        'DEV-3011',
+        new LifecycleLeaseHeldError('foreign-session', leaseUntil),
+      ).refusalDetail,
+    ),
   ])
 })
 
