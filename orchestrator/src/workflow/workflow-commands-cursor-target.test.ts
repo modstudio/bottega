@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -17,8 +18,8 @@ import {
 } from '../record/record-task-flow-contract.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
-import { cursorCommandTarget } from './workflow-cursor-command-target.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
+import { cursorCommandTarget } from './workflow-cursor-command-target.ts'
 import {
   workflowCommandPresentation as presentation,
   publishCursorWorkflowFixture as publishCursorWorkflow,
@@ -49,7 +50,9 @@ test('mode-less step command without a cursor makes no lifecycle call', async ()
   const project = 'mode-less-step-no-lifecycle-project'
   const step = productionStepCatalogue().definition.steps.find(({ slug }) => slug === 'verify')!
   registerCurrentWorkflowProject(project)
-  publishCursorWorkflow(slug, [{ slug: 'only', title: 'Only', steps: [step.slug] }])
+  publishCursorWorkflow(slug, [
+    { slug: 'only', title: 'Only', entry: 'Use the only mode?', steps: [step.slug] },
+  ])
   let lifecycleCalls = 0
 
   const target = await cursorCommandTarget(
@@ -67,7 +70,7 @@ test('mode-less step command without a cursor makes no lifecycle call', async ()
         },
       ) as never,
     },
-    'bottega workflow step',
+    `${PLATFORM_SLUG} workflow step`,
     true,
   )
 

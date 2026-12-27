@@ -7,13 +7,26 @@ import { db } from '../database/db.ts'
 import { workflowArgs } from './workflow-command-arguments.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import {
-  resolveWorkflowCursorContext,
   resolveOptionalWorkflowCursorMode,
+  resolveWorkflowCursorContext,
   type SelectableCursorRow,
   selectWorkflowCommandCursor,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import type { HubTaskLookup } from './workflow-task-reference.ts'
+
+function commandPositionals(
+  argv: string[],
+  hasStep: boolean,
+): { suppliedWorkflow?: string; suppliedStep?: string } {
+  const tail = argv.slice(2)
+  const flagIndex = tail.findIndex((value) => value.startsWith('--'))
+  const positionals = flagIndex < 0 ? tail : tail.slice(0, flagIndex)
+  if (!hasStep) return { suppliedWorkflow: positionals[0] }
+  if (positionals.length > 1)
+    return { suppliedWorkflow: positionals[0], suppliedStep: positionals[1] }
+  return { suppliedStep: positionals[0] }
+}
 
 export async function cursorCommandTarget(
   argv: string[],
@@ -30,14 +43,7 @@ export async function cursorCommandTarget(
   selectedRow?: SelectableCursorRow
 }> {
   const project = flagValue(argv, 'project')
-  const tail = argv.slice(2)
-  const flagIndex = tail.findIndex((value) => value.startsWith('--'))
-  const positionals = flagIndex < 0 ? tail : tail.slice(0, flagIndex)
-  const [suppliedWorkflow, suppliedStep] = hasStep
-    ? positionals.length > 1
-      ? positionals
-      : [undefined, positionals[0]]
-    : [positionals[0], undefined]
+  const { suppliedWorkflow, suppliedStep } = commandPositionals(argv, hasStep)
   let step = suppliedStep
   if (cursor !== undefined) {
     const row = (await selectWorkflowCommandCursor(
