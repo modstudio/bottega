@@ -110,7 +110,7 @@ export function gateExitMet(gateNumber: number | null): boolean {
   return gateNumber !== null
 }
 
-export function pullRequestExitMet(state: string | undefined, proof: MergeDecision): boolean {
+function pullRequestExitMet(state: string | undefined, proof: MergeDecision): boolean {
   return state === 'OPEN' && proof.admitted
 }
 
@@ -238,7 +238,7 @@ function stageExitProofFact(
   state: string | undefined,
   number: number,
   commit: string,
-  proof: MergeDecision,
+  input: MergeProofInput,
 ): StageExitFact {
   if (state !== 'OPEN') {
     return unmet(
@@ -246,17 +246,22 @@ function stageExitProofFact(
       `run gh pr reopen ${number}, then retry workflow next`,
     )
   }
+  const proof = decideMergeProof(input)
   if (pullRequestExitMet(state, proof)) {
     return met(`pull request #${number} is open and merge proof holds for ${commit}`)
   }
-  const [description, clearing = 'repair the pull request proof'] = proof.refusal.split(
-    '; cleared by: ',
-    2,
-  )
-  return unmet(
-    description,
-    clearing.replace(`then ${PLATFORM_SLUG} pr merge ${number}`, 'then retry workflow next'),
-  )
+  if (proof.admitted) throw new Error('an admitted pull request proof was not accepted')
+  let remedy = 'synchronize the branch tree to the pull request head, then retry workflow next'
+  if (input.currentHeadCommit === input.headCommit) {
+    if (input.kind === 'required-checks') {
+      remedy = `make every named check pass on ${commit}, then retry workflow next`
+    } else if (!input.gate.recorded) {
+      remedy = `run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
+    } else {
+      remedy = `bring the branch up to origin/${input.landingBranch}, run ${PLATFORM_SLUG} gate run in the branch's tree, then retry workflow next`
+    }
+  }
+  return unmet(proof.refusal, remedy)
 }
 
 export function pullRequestFact(
@@ -305,7 +310,7 @@ export function pullRequestFact(
       gate: gateNumber === null ? { recorded: false } : { recorded: true, ...landingState },
     }
   }
-  return stageExitProofFact(pullRequest.state, pullRequest.number, commit, decideMergeProof(proof))
+  return stageExitProofFact(pullRequest.state, pullRequest.number, commit, proof)
 }
 
 function landFact(request: StageExitRequest, context: Context): StageExitFact {

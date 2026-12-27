@@ -3,7 +3,11 @@
 
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import type { PullRequestCheck } from './merge-decision.ts'
-import { parsePullRequestCommand, runPullRequestCommand } from './pr-merge-command.ts'
+import {
+  parsePullRequestCommand,
+  pullRequestCommandFailure,
+  runPullRequestCommand,
+} from './pr-merge-command.ts'
 
 export function readPullRequestChecks(
   cwd: string,
@@ -16,8 +20,9 @@ export function readPullRequestChecks(
     githubEnvironment,
   )
   if (![0, 1, 8].includes(result.exitCode)) {
-    throw new Error(
-      `pull-request check lookup failed: ${result.stderr || `exit ${result.exitCode}`}`,
+    throw pullRequestCommandFailure(
+      'pull-request check lookup',
+      result.stderr || `exit ${result.exitCode}`,
     )
   }
   const values = parsePullRequestCommand<unknown>(result.stdout, 'pull-request check lookup')

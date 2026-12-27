@@ -73,6 +73,19 @@ function prepareBoundSelfRuling(input: BoundStageCloseInput) {
   }
 }
 
+function passStageExitRefusal(
+  decision: ReturnType<typeof decideStageExit>,
+  row: BoundStageCloseInput['row'],
+  database: Database,
+): void {
+  if (decision.action !== 'refuse') return
+  const subject = { kind: 'workflow-step', id: `${row.record_id}/${row.step_slug}` }
+  if (passRefusal('workflow.stage-exit-unmet', subject, database)) return
+  throw new Error(
+    `${stageExitRefusal(decision)}\n${overrideRemedy('workflow.stage-exit-unmet', subject).text}`,
+  )
+}
+
 export async function closeBoundStage(
   input: BoundStageCloseInput,
 ): Promise<{ outputs: string[]; selfRulingQuestionNumber?: number } | null> {
@@ -130,17 +143,7 @@ export async function closeBoundStage(
     deferred: input.evidence.defer !== undefined,
     fact,
   })
-  if (decision.action === 'refuse') {
-    const subject = {
-      kind: 'workflow-step',
-      id: `${input.row.record_id}/${input.row.step_slug}`,
-    }
-    if (!passRefusal('workflow.stage-exit-unmet', subject, input.database)) {
-      throw new Error(
-        `${stageExitRefusal(decision)}\n${overrideRemedy('workflow.stage-exit-unmet', subject).text}`,
-      )
-    }
-  }
+  passStageExitRefusal(decision, input.row, input.database)
   const recordedSelfRuling = selfRuling.plan
     ? await recordWorkflowSelfRuling(selfRuling.plan, input.database)
     : undefined

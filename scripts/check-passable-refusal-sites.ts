@@ -99,7 +99,7 @@ function baseBaseline(argv: readonly string[]): string[] | null {
   const commit = gitAt(ROOT, ['rev-parse', '--verify', `${base}^{commit}`])
   if (commit.code !== 0) throw new Error(`cannot resolve base ${base}`)
   const revision = `${commit.stdout.trim()}:${BASELINE_FILE}`
-  if (gitAt(ROOT, ['cat-file', '-e', revision]).code !== 0) return []
+  if (gitAt(ROOT, ['cat-file', '-e', revision]).code !== 0) return null
   const shown = gitAt(ROOT, ['show', revision])
   if (shown.code !== 0) throw new Error(`cannot read ${revision}`)
   return JSON.parse(shown.stdout) as string[]
