@@ -342,8 +342,10 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
     '../cli/args.ts',
     '../database/db.ts',
+    './workflow-command-arguments.ts',
+    './workflow-cursor-arguments.ts',
     './workflow-cursor-selection.ts',
-    './workflow-lease-renewal.ts',
+    './workflow-task-reference.ts',
   ]),
   module('orchestrator/src/workflow/workflow-change-resume.ts', [
     'bun:sqlite',
@@ -365,6 +367,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/machine-identity.ts',
     '../record/record-api-client.ts',
     '../record/record-api-client-lifecycle.ts',
+    '../record/record-api-client-paths.ts',
     '../record/record-lifecycle.ts',
     '../record/record-task-flow-write-client.ts',
     '../record/record-write-authority.ts',
@@ -372,6 +375,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     '../lifecycle/lifecycle-lease-refusal.ts',
     '../record/machine-identity.ts',
     '../record/record-api-client.ts',
@@ -382,6 +386,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-write-client.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
+    './workflow-change-lease.ts',
     './workflow-cursor-change-arguments.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-project.ts', [

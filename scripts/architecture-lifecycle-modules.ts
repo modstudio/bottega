@@ -423,6 +423,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-resume.ts',
     allowed: [
+      'shared/lifecycle-stages.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
     ],

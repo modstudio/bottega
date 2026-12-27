@@ -315,25 +315,6 @@ export async function selectByHandle(
   return row
 }
 
-/** Selects a cursor handle using only the identity shared by CLI and MCP surfaces. */
-export async function selectWorkflowCursorByHandle(
-  identity: Pick<WorkflowCursorSelector, 'project' | 'workflow'>,
-  cursor: number,
-  ownerSession: string | null | undefined,
-  database: Database,
-  client?: RecordTaskFlowClient,
-): Promise<SelectableCursorRow> {
-  return (await selectWorkflowCursor(
-    identity,
-    cursor,
-    ownerSession,
-    database,
-    undefined,
-    undefined,
-    client,
-  ))!
-}
-
 /** Selects and renews the cursor targeted by a mutating workflow command. */
 export async function selectWorkflowCommandCursor(
   identity: WorkflowCursorSelector,
@@ -350,7 +331,14 @@ export async function selectWorkflowCommandCursor(
     context.taskStatusCategory,
     context.taskFlowClient,
   )
-  if (row) await renewBoundCursorLease({ row, session: context.session, database })
+  if (row)
+    await renewBoundCursorLease({
+      row,
+      session: context.session,
+      database,
+      lifecycle: context.lifecycleClient,
+      destination: context.lifecycleDestination,
+    })
   return row
 }
 

@@ -11,6 +11,7 @@ import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.t
 import { planTaskComposeChange, planTaskComposeOpensChange } from './workflow-compose-change.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import { insertWorkflowCursor } from './workflow-cursor-compose.ts'
+import { selectWorkflowCommandCursor } from './workflow-cursor-selection.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { composeWorkflow } from './workflows.ts'
 
@@ -60,12 +61,14 @@ function change(taskKey = 'DEV-3011'): LifecycleChangeRecord {
 
 function lifecycleFixture(
   selected: LifecycleChangeRecord,
-  options: { held?: boolean; opens?: string[] } = {},
+  options: { held?: boolean; opens?: string[]; renews?: unknown[] } = {},
 ): RecordLifecycleClient {
   return {
     listLifecycleChanges: async () => ({ items: [], nextCursor: null }),
     listLifecycleResources: async () => ({ items: [], nextCursor: null }),
-    openLifecycleChange: async (input) => {
+    openLifecycleChange: async (
+      input: Parameters<RecordLifecycleClient['openLifecycleChange']>[0],
+    ) => {
       options.opens?.push(input.taskKey)
       return selected
     },
@@ -73,6 +76,14 @@ function lifecycleFixture(
       if (options.held)
         throw new LifecycleLeaseHeldError('holder-session', '2026-12-27T04:00:00.000Z')
       return { epoch: 1, leaseUntil: '2026-12-27T04:00:00.000Z' }
+    },
+    getLifecycleChange: async () => selected,
+    renewLifecycleLease: async (
+      _id: string,
+      input: Parameters<RecordLifecycleClient['renewLifecycleLease']>[1],
+    ) => {
+      options.renews?.push(input)
+      return { leaseUntil: '2026-12-27T04:15:00.000Z' }
     },
   } as unknown as RecordLifecycleClient
 }
@@ -162,6 +173,7 @@ test('a held compose take surfaces change.lease-held with its holder', async () 
 test('a composed feature cursor stores its lifecycle change binding', async () => {
   const d = hostedDatabase()
   const selected = change()
+  const renews: unknown[] = []
   const client = {
     ...createMemoryRecordApiClient({ taskFlowStages: [] }),
     whoami: async () => ({
@@ -184,15 +196,16 @@ test('a composed feature cursor stores its lifecycle change binding', async () =
     { key: selected.taskKey },
     d,
   )
+  const context = {
+    session: 'session',
+    taskRecordId: crypto.randomUUID(),
+    taskFlowClient: client,
+    lifecycleClient: lifecycleFixture(selected, { renews }),
+    lifecycleDestination: destination,
+  }
   const row = await insertWorkflowCursor(
     composition,
-    {
-      session: 'session',
-      taskRecordId: crypto.randomUUID(),
-      taskFlowClient: client,
-      lifecycleClient: lifecycleFixture(selected),
-      lifecycleDestination: destination,
-    },
+    context,
     d,
     undefined,
     () => 0,
@@ -201,4 +214,13 @@ test('a composed feature cursor stores its lifecycle change binding', async () =
     async () => [],
   )
   expect(workflowCursorBoundChange(row.args)).toBe(selected.id)
+  expect(
+    await selectWorkflowCommandCursor(
+      { project: 'fixture', workflow: 'plan-task', mode: 'feature', key: selected.taskKey },
+      undefined,
+      context,
+      d,
+    ),
+  ).toMatchObject({ id: row.id })
+  expect(renews).toEqual([{ session: 'session', epoch: 0, ttlSeconds: 900 }])
 })

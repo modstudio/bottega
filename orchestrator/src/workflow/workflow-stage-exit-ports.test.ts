@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
 import {
-  changeLeaseHeld,
   closeExitMet,
-  foreignChangeLeaseHeld,
   gateExitMet,
   implementExitMet,
   landExitMet,

@@ -20,8 +20,6 @@ import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { changeLeaseHeld } from './workflow-change-lease.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
 
-export { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
-
 import { readHubTask } from './workflow-floor-task-read.ts'
 import type { StageExitFact } from './workflow-stage-exit.ts'
 
