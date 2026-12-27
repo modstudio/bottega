@@ -22,6 +22,7 @@ const NON_HOOK_PASSABLE_CODES = [
   'session.adopt-owner-unproven',
   'session.heartbeat-unarmed',
   'workflow.floor-unmet',
+  'workflow.stage-exit-unmet',
   'task.possible-duplicate',
   'task.title-shape',
   'task.description-shape',

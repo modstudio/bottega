@@ -2,7 +2,7 @@
 /** Selects, validates and closes a workflow cursor. */
 
 import type { Database } from 'bun:sqlite'
-import { db, nowIso } from '../database/db.ts'
+import { db } from '../database/db.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import { abandonSelectedWorkflowCursorForClose, nextWorkflowStep } from './workflow-cursor.ts'
 import { cursorName } from './workflow-cursor-format.ts'
@@ -21,12 +21,13 @@ import {
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
-import { writeClosedStepLifecycleAttempt } from './workflow-lifecycle-attempt.ts'
 import { productionWorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt-ports.ts'
 import {
   assertWorkflowSelfRulingProse,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
+import type { StageExitPorts } from './workflow-stage-exit-ports.ts'
+import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 
 type CloseTarget = {
   project?: string
@@ -45,6 +46,7 @@ export type WorkflowCursorCloseInput =
       evidence?: WorkflowEvidenceInput
       floorPorts?: FloorEvidencePorts
       lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts
+      stageExitPorts?: StageExitPorts
       selfRuling?: WorkflowSelfRulingInput
       outcome?: string
       live?: LiveCursorAutonomy
@@ -107,7 +109,7 @@ export async function closeCursorResult(
   await readThroughWorkflowCursorContext(row.project, input.context, database)
 
   if (input.action === 'next') {
-    const { closedStep, ...result } = await nextWorkflowStep(
+    const { closedStep: _closedStep, ...result } = await nextWorkflowStep(
       row,
       row.project,
       input.args,
@@ -119,18 +121,11 @@ export async function closeCursorResult(
       input.selfRuling,
       input.outcome,
       input.live,
+      undefined,
+      input.stageExitPorts ?? productionWorkflowStageExitPorts(row.project, database),
+      input.lifecycleAttemptPorts ?? productionWorkflowLifecycleAttemptPorts(row.project, database),
     )
-    const warning = await writeClosedStepLifecycleAttempt({
-      encodedArguments: row.args,
-      step: closedStep,
-      session: input.context.session,
-      outputs: input.evidence?.artifacts ?? [],
-      now: nowIso(),
-      ports:
-        input.lifecycleAttemptPorts ??
-        productionWorkflowLifecycleAttemptPorts(row.project, database),
-    })
-    return warning ? { ...result, text: `${result.text}\n${warning}` } : result
+    return result
   }
   return {
     text: await abandonSelectedWorkflowCursorForClose(

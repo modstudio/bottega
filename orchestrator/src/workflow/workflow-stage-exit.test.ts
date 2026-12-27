@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test'
+import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { decideStageExit } from './workflow-stage-exit.ts'
+
+describe('decideStageExit', () => {
+  for (const stage of LIFECYCLE_STAGES) {
+    test(`${stage} uses its gathered exit fact when leaving the stage`, () => {
+      expect(
+        decideStageExit({
+          stage,
+          leavesStage: true,
+          outputs: [],
+          answeredRuling: false,
+          requireRuling: false,
+          deferred: false,
+          fact: { met: true, description: `${stage} met`, remedy: 'retry' },
+        }),
+      ).toEqual({ action: 'allow' })
+      expect(
+        decideStageExit({
+          stage,
+          leavesStage: true,
+          outputs: [],
+          answeredRuling: false,
+          requireRuling: false,
+          deferred: false,
+          fact: { met: false, description: `${stage} missing`, remedy: 'retry workflow next' },
+        }),
+      ).toMatchObject({ action: 'refuse', code: 'workflow.stage-exit-unmet' })
+    })
+  }
+
+  test('an intra-stage judgment closes only with an output', () => {
+    const base = {
+      stage: 'plan' as const,
+      leavesStage: false,
+      answeredRuling: false,
+      requireRuling: false,
+      deferred: false,
+    }
+    expect(decideStageExit({ ...base, outputs: [] }).action).toBe('refuse')
+    expect(decideStageExit({ ...base, outputs: ['doc:one'] })).toEqual({ action: 'allow' })
+  })
+})
