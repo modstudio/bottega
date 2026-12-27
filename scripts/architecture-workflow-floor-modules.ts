@@ -255,6 +255,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../pull-request/pr-admission.ts',
     '../record/record-api-client.ts',
     '../record/record-project-destination-client.ts',
+    '../release/release-entry-closure.ts',
+    '../release/release-required.ts',
     '../run/question-open.ts',
     '../run/run-status.ts',
     './workflow-floor-task-read.ts',

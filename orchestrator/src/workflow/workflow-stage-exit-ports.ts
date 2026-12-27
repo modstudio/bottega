@@ -12,6 +12,8 @@ import { type Project, projectByName } from '../project/project-read.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
+import { changedPaths, requiredRungDecision } from '../release/release-required.ts'
 import { openRunChainRoots } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { readHubTask } from './workflow-floor-task-read.ts'
@@ -202,16 +204,44 @@ function pullRequestFact(
       )
 }
 
-function releaseFact(context: Context): StageExitFact {
-  const proved = context.database
-    .query<{ present: number }, [string]>(
-      `SELECT 1 present FROM release_ledger
-        WHERE project_record_id=? AND live_matches_candidate=1 LIMIT 1`,
+function releaseFact(request: StageExitRequest, context: Context): StageExitFact {
+  const merged = request.branch
+    ? targetedTaskBranchPullRequests(context.project, request.branch).pullRequests.find(
+        (row) => row.state === 'MERGED' && row.mergeCommit?.oid,
+      )
+    : undefined
+  const mergeCommit = merged?.mergeCommit?.oid
+  if (!mergeCommit)
+    return unmet(
+      'the change has no merge commit for release proof',
+      'complete or compensate landing, then retry workflow next',
     )
-    .get(context.project.recordId)
-  return proved
-    ? met('the reached release rung has matching live proof')
-    : unmet('no release live proof is recorded', 'retry the release step, then workflow next')
+  const decision = requiredRungDecision(
+    context.project,
+    () => changedPaths(context.project, mergeCommit),
+    (entries) => entryClosureAtCommit(context.project, mergeCommit, entries),
+  )
+  if (!decision.decided)
+    return unmet(
+      `required release rungs could not be established: ${decision.error}`,
+      'repair the release declaration, then retry workflow next',
+    )
+  const missing = decision.required.filter(
+    (rung) =>
+      !context.database
+        .query<{ present: number }, [string, string, string]>(
+          `SELECT 1 present FROM release_ledger
+            WHERE project_record_id=? AND rung=? AND candidate_commit=?
+              AND live_matches_candidate=1 LIMIT 1`,
+        )
+        .get(context.project.recordId, rung, mergeCommit),
+  )
+  return missing.length === 0
+    ? met(`every required or reached release rung proves ${mergeCommit} live`)
+    : unmet(
+        `release rungs lack live proof for ${mergeCommit}: ${missing.join(', ')}`,
+        'retry each named release rung, then workflow next',
+      )
 }
 
 async function closeFact(request: StageExitRequest, project: Project): Promise<StageExitFact> {
@@ -244,7 +274,7 @@ async function gatherStageExit(
   if (request.stage === 'review') return reviewFact(request, context.database, commit)
   if (request.stage === 'pull request' || request.stage === 'land')
     return pullRequestFact(request, context, commit)
-  if (request.stage === 'release') return releaseFact(context)
+  if (request.stage === 'release') return releaseFact(request, context)
   return isAncestorOrThrow(context.project.path, commit, 'HEAD')
     ? met(`the registered checkout contains ${commit}`)
     : unmet(
