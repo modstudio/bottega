@@ -118,6 +118,7 @@ describe('a keyed run-start dispatch under a held cursor writes its current step
           harnessCursorAdapter,
           lookupTaskKey: async () => ({ state: 'found' }),
           lookupChangeTaskKey: async () => 'DEV-unused',
+          conflictingChangeTaskKeyRefusal: () => 'unused',
           recordRunWarning: () => {},
           earlierReviewRejections: noEarlierReviewRejections,
           reviewLensInputs: noLensInputs,
@@ -253,6 +254,7 @@ describe('an unkeyed dispatch carries cursor binding separately from spec proven
       harnessCursorAdapter,
       lookupTaskKey: async () => ({ state: 'found' as const }),
       lookupChangeTaskKey: async () => 'DEV-unused',
+      conflictingChangeTaskKeyRefusal: () => 'unused',
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
       reviewLensInputs: noLensInputs,
@@ -354,6 +356,7 @@ test('a keyed refusal passed through the entry detaches and records its warning 
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
       lookupChangeTaskKey: async () => 'DEV-unused',
+      conflictingChangeTaskKeyRefusal: () => 'unused',
       recordRunWarning: (recordedRunId, warning) =>
         warnings.push({ runId: recordedRunId, warning }),
       earlierReviewRejections: noEarlierReviewRejections,
@@ -445,6 +448,7 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
       lookupChangeTaskKey: async (_project, id) => (id === change ? 'DEV-3009' : 'DEV-unused'),
+      conflictingChangeTaskKeyRefusal: () => 'unused',
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
       reviewLensInputs: noLensInputs,
@@ -464,11 +468,23 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
 
 test('a lifecycle change and explicit key must name the same task', async () => {
   const change = newRecordId()
+  const conflictRefusal = (id: string, changeKey: string, key: string) =>
+    `--change ${id} names task ${changeKey}, but --key names task ${key}; cleared by: drop --key, or pass --key ${changeKey}`
   await expect(
-    taskKeyForDispatch({ project: PLATFORM_SLUG, key: 'DEV-3008', change }, async () => 'DEV-3009'),
-  ).rejects.toThrow(`--change ${change} names task DEV-3009, but --key names task DEV-3008`)
+    taskKeyForDispatch(
+      { project: PLATFORM_SLUG, key: 'DEV-3008', change },
+      async () => 'DEV-3009',
+      conflictRefusal,
+    ),
+  ).rejects.toThrow(
+    `--change ${change} names task DEV-3009, but --key names task DEV-3008; cleared by: drop --key, or pass --key DEV-3009`,
+  )
   await expect(
-    taskKeyForDispatch({ project: PLATFORM_SLUG, key: 'DEV-3009', change }, async () => 'DEV-3009'),
+    taskKeyForDispatch(
+      { project: PLATFORM_SLUG, key: 'DEV-3009', change },
+      async () => 'DEV-3009',
+      conflictRefusal,
+    ),
   ).resolves.toBe('DEV-3009')
 })
 

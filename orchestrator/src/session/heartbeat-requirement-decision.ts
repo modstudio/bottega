@@ -1,5 +1,5 @@
 // concern: session heartbeat requirement
-/** Decides whether a session may dispatch or close out without an armed heartbeat. */
+/** Decides whether a session may close out without an armed heartbeat. */
 
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'

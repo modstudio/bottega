@@ -206,6 +206,7 @@ type DispatchPresentation = {
   }
   lookupTaskKey: TaskKeyLookup
   lookupChangeTaskKey: ChangeTaskKeyLookup
+  conflictingChangeTaskKeyRefusal(change: string, changeKey: string, key: string): string
   recordRunWarning(runId: string, warning: string): void
   earlierReviewRejections(
     project: string,
@@ -231,6 +232,7 @@ type DispatchPresentation = {
 export async function taskKeyForDispatch(
   input: { project: string | null; key: string | undefined; change: string | undefined },
   lookup: ChangeTaskKeyLookup,
+  conflictRefusal: (change: string, changeKey: string, key: string) => string,
 ): Promise<string | undefined> {
   if (!input.change) return input.key
   if (!input.project) {
@@ -238,9 +240,7 @@ export async function taskKeyForDispatch(
   }
   const changeKey = await lookup(input.project, input.change)
   if (input.key && input.key !== changeKey) {
-    throw new Error(
-      `--change ${input.change} names task ${changeKey}, but --key names task ${input.key}`,
-    )
+    throw new Error(conflictRefusal(input.change, changeKey, input.key))
   }
   return changeKey
 }
@@ -271,6 +271,7 @@ async function prepareDispatchContext(
   const key = await taskKeyForDispatch(
     { project: projectName, key: flags.flag('key'), change: flags.flag('change') },
     presentation.lookupChangeTaskKey,
+    presentation.conflictingChangeTaskKeyRefusal,
   )
   const resolvedFlags = flagsWithTaskKey(flags, key)
   const cursor = await cursorForJob(resolvedFlags, presentation, binding, projectName, requested)

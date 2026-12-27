@@ -1,17 +1,26 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { addAgent, refreshAgents } from '../agent/agent-registry.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
 import * as taskBranch from '../branch/task-branch.ts'
 import * as taskBranchReuse from '../branch/task-branch-reuse.ts'
+import * as runtimeConfig from '../config-store/runtime.ts'
 import { db } from '../database/db.ts'
+import { upsertProject } from '../project/projects.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
 import {
   callerCheckoutDecision,
+  conflictingLifecycleChangeRefusal,
   decidePreDetachSelection,
   detachSpecWithRoutedSelection,
   dispatchLaunchCwdDecision,
+  doCommand,
   resolveCallerCheckoutDecision,
   resolveTaskBranchForDispatch,
   routeConstraints,
@@ -26,6 +35,54 @@ test('unknown lifecycle change refusal is cleared by task change inspection', ()
   expect(unknownLifecycleChangeRefusal(change)).toBe(
     `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
   )
+})
+
+test('conflicting lifecycle change refusal names both ways to clear it', () => {
+  const change = newRecordId()
+  expect(conflictingLifecycleChangeRefusal(change, 'DEV-3009', 'DEV-3008')).toBe(
+    `--change ${change} names task DEV-3009, but --key names task DEV-3008; cleared by: drop --key, or pass --key DEV-3009`,
+  )
+})
+
+test('an unknown lifecycle change refuses before a run is reserved', async () => {
+  const project = `unknown-change-${newRecordId()}`
+  const change = newRecordId()
+  const before = db().query('SELECT COUNT(*) count FROM run').get() as { count: number }
+  upsertProject({
+    recordId: newRecordId(),
+    name: project,
+    path: import.meta.dir,
+    settings: { space: 'space-a' },
+  })
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    getLifecycleChange: async () => {
+      throw new RecordApiRequestError('lifecycle change was not found', 'refused', 404)
+    },
+  })
+  const configProject = spyOn(runtimeConfig, 'runtimeConfigProject').mockResolvedValue({
+    id: newRecordId(),
+    spaceId: 'space-a',
+    destinationSpaceId: 'space-a',
+  })
+
+  try {
+    await expect(
+      doCommand(['do', 'understand', '--repo', project, '--change', change, 'Survey this task.'], {
+        cwd: () => import.meta.dir,
+        error: () => {},
+        printRunId: () => {
+          throw new Error('unexpected run reservation')
+        },
+      }),
+    ).rejects.toThrow(
+      `lifecycle change ${change} was not found; cleared by: ${PLATFORM_SLUG} change show <task-key>`,
+    )
+    expect(db().query('SELECT COUNT(*) count FROM run').get()).toEqual(before)
+  } finally {
+    configProject.mockRestore()
+    installRecordApiClient(null)
+  }
 })
 
 test('task branch gate refuses an architect tree, attaches a worker tree, and creates with no tree', async () => {

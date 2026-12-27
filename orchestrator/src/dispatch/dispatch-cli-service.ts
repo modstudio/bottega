@@ -138,6 +138,14 @@ export function unknownLifecycleChangeRefusal(change: string): string {
   return `lifecycle change ${change} was not found; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'change', 'show', '<task-key>'] })}`
 }
 
+export function conflictingLifecycleChangeRefusal(
+  change: string,
+  changeKey: string,
+  key: string,
+): string {
+  return `--change ${change} names task ${changeKey}, but --key names task ${key}; ${renderRemedyLine({ kind: 'edit', text: `drop --key, or pass --key ${changeKey}` })}`
+}
+
 async function lookupChangeTaskKey(project: string, change: string): Promise<string> {
   const target = await runtimeConfigProject({ project })
   if (!target.id) throw new Error(projectRecordIdentityRefusal(project))
@@ -769,6 +777,7 @@ export async function doCommand(
       harnessCursorAdapter,
       lookupTaskKey,
       lookupChangeTaskKey,
+      conflictingChangeTaskKeyRefusal: conflictingLifecycleChangeRefusal,
       recordRunWarning,
       earlierReviewRejections,
       reviewLensInputs,
