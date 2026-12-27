@@ -564,7 +564,6 @@ function assertHeartbeatAllowsCloseOut(
   const decision = heartbeatRequirementDecision(
     gatherHeartbeatRequirementInput(
       session,
-      'close-out',
       inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,
     ),
   )

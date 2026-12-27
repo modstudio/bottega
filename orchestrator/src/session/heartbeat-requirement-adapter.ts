@@ -9,14 +9,12 @@ import {
 
 export function gatherHeartbeatRequirementInput(
   sessionId: string | null,
-  point: HeartbeatRequirementInput['point'],
   liveWork: boolean,
 ): HeartbeatRequirementInput {
   const heartbeatSession = heartbeatRequiredSessionId(sessionId)
   return {
     sessionId: heartbeatSession,
     armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
-    point,
     liveWork,
     armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
   }

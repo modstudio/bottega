@@ -1,5 +1,5 @@
 // concern: session heartbeat requirement
-/** Decides whether a session may dispatch or close out without an armed heartbeat. */
+/** Decides whether a session may close out without an armed heartbeat. */
 
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
@@ -12,7 +12,6 @@ export type HeartbeatRequirementDecision = { kind: 'allow' } | { kind: 'refuse';
 export type HeartbeatRequirementInput = {
   sessionId: string | null
   armed: boolean | null
-  point: 'dispatch' | 'close-out'
   liveWork: boolean
   armCommand: string
 }
@@ -29,7 +28,7 @@ export function heartbeatRequirementDecision(
   if (sessionId === null || input.armed !== false) {
     return { kind: 'allow' }
   }
-  if (input.point === 'close-out' && !input.liveWork) return { kind: 'allow' }
+  if (!input.liveWork) return { kind: 'allow' }
   return {
     kind: 'refuse',
     message: renderRefusal(

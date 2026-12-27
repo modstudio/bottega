@@ -44,28 +44,17 @@ afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
-test('detach refuses an unarmed session before reserving a run row', async () => {
+test('detach dispatches without an armed heartbeat', async () => {
   delete process.env.BOTTEGA_DEPTH
   process.env.CLAUDE_CODE_SESSION_ID = 'dispatch-heartbeat-session'
   process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
-  const prompt = 'unarmed heartbeat dispatch refusal fixture'
+  const prompt = 'unarmed heartbeat dispatch fixture'
 
-  await expect(detach('implement', prompt, { cwd: dir })).rejects.toThrow(
-    'no heartbeat is armed for session dispatch-heartbeat-session',
+  await expect(detach('summarize', prompt, { cwd: '/unregistered' })).rejects.toThrow(
+    RUN_REFERENCE_REFUSAL,
   )
 
   expect(db().query('SELECT 1 FROM run WHERE prompt_head=?').get(prompt)).toBeNull()
-})
-
-test('a live heartbeat admits every dispatch of a fan-out', async () => {
-  process.env.CLAUDE_CODE_SESSION_ID = 'dispatch-live-session'
-  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = '1 /tmp/orch-heartbeat.sh dispatch-live-session'
-
-  for (const prompt of ['first live admission', 'second live admission']) {
-    await expect(detach('summarize', prompt, { cwd: '/unregistered' })).rejects.toThrow(
-      RUN_REFERENCE_REFUSAL,
-    )
-  }
 })
 
 test('detach refuses at install level record before reserving or spawning', async () => {

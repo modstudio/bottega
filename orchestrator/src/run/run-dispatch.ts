@@ -42,13 +42,7 @@ import { job, resolveJobTimeoutMs } from '../jobs/jobs.ts'
 import { effectiveMcpRequest, type McpRequest, storedMcpRequest } from '../mcp/mcp-preflight.ts'
 import { projectByName } from '../project/projects.ts'
 import { signedInRecordUserId } from '../record/record-attribution.ts'
-import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import type { DetachSpec } from '../route/failover.ts'
-import { gatherHeartbeatRequirementInput } from '../session/heartbeat-requirement-adapter.ts'
-import {
-  HEARTBEAT_REQUIRED_REFUSAL_CODE,
-  heartbeatRequirementDecision,
-} from '../session/heartbeat-requirement-decision.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
 import { clearQuestionDeliveryPendingForRuns } from './question-delivery-pending.ts'
@@ -130,21 +124,6 @@ function refuseLiveRetryOwner(spec: DetachSpec): void {
     `run ${liveOwner.number} (${liveOwner.status}) is alive on the original chain or retained branch/tree; ` +
       `wait for it or ${PLATFORM_SLUG} run abandon ${spec.resume.parent}`,
   )
-}
-
-function assertHeartbeatAllowsDispatch(): void {
-  const input = gatherHeartbeatRequirementInput(sessionId(), 'dispatch', false)
-  const decision = heartbeatRequirementDecision(input)
-  if (decision.kind === 'allow') return
-  if (
-    passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, {
-      kind: 'session',
-      id: input.sessionId!,
-    })
-  ) {
-    return
-  }
-  throw new Error(decision.message)
 }
 
 function detachedProject(cwd: string, spec: DetachSpec) {
@@ -303,7 +282,6 @@ export async function detach(
   const decision = installLevelDispatchDecision(level, jobName)
   if (decision.kind === 'refuse') throw new Error(decision.message)
   assertDispatchDatabase(spec.resume !== undefined)
-  assertHeartbeatAllowsDispatch()
   return detachResolved(
     jobName,
     prompt,

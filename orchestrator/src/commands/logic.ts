@@ -43,7 +43,6 @@ import {
 import {
   collect,
   describedCommand,
-  HEARTBEAT_UNARMED_ENTRY,
   log,
   productArgv,
   rawArgv,
@@ -759,7 +758,7 @@ function registerDoCommand(program: Command): void {
     'do <job> [prompt...]',
     `dispatch a job to a routed agent${unboundEntryHelp('start')}
 
-Refuses before reserving a run when the calling session has no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${HEARTBEAT_UNARMED_ENTRY}.`,
+With --change, reads the task key from that hosted lifecycle change before reserving a run. An unknown change is cleared by ${PLATFORM_SLUG} change show <task-key>; an unreachable record names its own remedy. When --key is also given, it must name the same task.`,
   )
   for (const option of ORCH_DO_OPTIONS) {
     if ('name' in option && option.name === 'deliverable')
