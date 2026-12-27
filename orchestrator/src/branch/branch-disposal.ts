@@ -20,6 +20,10 @@ import {
   disposalTaskState,
   type OperatorBranchDisposalReason,
 } from './branch-disposal-decision.ts'
+import {
+  type HostedChangeBranchDependencies,
+  hostedChangeBranchMinted,
+} from './branch-disposal-hosted.ts'
 import { assertBranchRefMayBeCreated, assertBranchRefMayBeDeleted } from './branch-ref-guard.ts'
 import { settleDeletedBranch } from './branch-settlement.ts'
 import { branchesReport, UNKEYED_BRANCH_GROUP } from './branches.ts'
@@ -240,12 +244,59 @@ export function composeBranchDisposalRefusal(input: {
   return `${prefix}cleared by: ${PLATFORM_SLUG} tree branch prune --project ${project} --key <KEY>`
 }
 
-async function planBranchDisposal(input: {
-  target: string
-  reason: string
-  note: string
-  operator?: boolean
-}): Promise<DisposalPlan> {
+function hostedChangeReadRefusal(cause: unknown): string {
+  return renderRefusal(
+    refusal(
+      'branch.change-record-unreadable',
+      `refusing branch disposal: the hosted change record could not be read (${cause instanceof Error ? cause.message : String(cause)})`,
+      { kind: 'command', argv: [PLATFORM_SLUG, 'record', 'doctor'] },
+    ),
+  )
+}
+
+async function hostedBranchMinted(
+  input: {
+    project: NonNullable<ReturnType<typeof projectByName>>
+    taskKey: string
+    branch: string
+  },
+  dependencies: HostedChangeBranchDependencies,
+): Promise<boolean> {
+  try {
+    return await hostedChangeBranchMinted(input, dependencies)
+  } catch (cause) {
+    throw new Error(hostedChangeReadRefusal(cause))
+  }
+}
+
+function hasLiveBranchOwner(projectRecordId: string, branch: string): boolean {
+  return Boolean(
+    db()
+      .query(
+        `SELECT 1 FROM run
+          WHERE project_record_id=? AND status IN ('running','asking')
+            AND (branch=? OR minted_branch=? OR branch_kept=?)
+          LIMIT 1`,
+      )
+      .get(projectRecordId, branch, branch, branch),
+  )
+}
+
+function missingBranchReportRow(project: string, branch: string): never {
+  throw new Error(
+    `branch report has no row for ${branch}; inspect with ${PLATFORM_SLUG} tree branch --project ${project} --all-local`,
+  )
+}
+
+async function planBranchDisposal(
+  input: {
+    target: string
+    reason: string
+    note: string
+    operator?: boolean
+  },
+  dependencies: BranchDisposalDependencies,
+): Promise<DisposalPlan> {
   const separator = input.target.indexOf(':')
   if (separator < 1 || separator === input.target.length - 1)
     throw new Error('branch disposal target must be <project>:<branch>')
@@ -264,27 +315,38 @@ async function planBranchDisposal(input: {
   if (ref.outcome === 'absent') throw new Error(`branch ${branch} has no ref; nothing to dispose`)
   const observedTaskKey = taskKeyToken(branch, project.settings.keyPrefixes ?? [])
   const taskStatus = await observeTaskStatus(observedTaskKey, projectName)
-  const projectReport = branchesReport({ project: projectName, branch }).projects[0]!
+  const projectReport = branchesReport({ project: projectName, branch, allLocal: true })
+    .projects[0]!
   if (projectReport.error) throw new Error(projectReport.error)
   const keyGroup = projectReport.keys.find((group) =>
     group.branches.some((row) => row.branch === branch),
   )
-  const taskKey = keyGroup?.key === UNKEYED_BRANCH_GROUP ? null : (keyGroup?.key ?? null)
-  const row = keyGroup?.branches.find((candidate) => candidate.branch === branch)
-  const runMinted = row !== undefined
-  const probeOnly = row?.probeOnly ?? false
-  const systemJobMinted = row?.systemJobMinted ?? false
-  const contentLanded = observeSystemJobContentLanded(project, row)
+  const taskKey = keyGroup?.key === UNKEYED_BRANCH_GROUP ? null : (keyGroup?.key ?? observedTaskKey)
+  const runRow = keyGroup?.branches.find((candidate) => candidate.branch === branch)
+  const otherRow = projectReport.other?.find((candidate) => candidate.branch === branch)
+  const row: { tip: string; commitsNotOnTrunk: number; checkedOut: boolean } | undefined =
+    runRow ?? otherRow
+  if (!row) missingBranchReportRow(projectName, branch)
+  let hostedMinted = false
+  if (!runRow && observedTaskKey)
+    hostedMinted = await hostedBranchMinted(
+      { project, taskKey: observedTaskKey, branch },
+      dependencies,
+    )
+  const probeOnly = runRow?.probeOnly ?? false
+  const systemJobMinted = runRow?.systemJobMinted ?? false
+  const contentLanded = observeSystemJobContentLanded(project, runRow)
+  const liveRun = runRow?.liveRun ?? hasLiveBranchOwner(project.recordId, branch)
   const decision = decideBranchDisposal({
-    runMinted,
+    runMinted: runRow !== undefined || hostedMinted,
     probeOnly,
     systemJobMinted,
     contentLanded,
     refExists: true,
-    liveRun: row?.liveRun ?? false,
-    checkedOut: row?.checkedOut ?? false,
+    liveRun,
+    checkedOut: row.checkedOut,
     taskStatus: disposalTaskState(taskStatus),
-    uniqueWork: row ? row.commitsNotOnTrunk > 0 : false,
+    uniqueWork: row.commitsNotOnTrunk > 0,
     operator: input.operator ?? false,
     supersededTargetNamed:
       input.reason !== 'superseded' || /^superseded by\s+\S+/i.test(input.note.trim()),
@@ -299,7 +361,6 @@ async function planBranchDisposal(input: {
         taskStatus,
       }),
     )
-  if (!row) throw new Error(`branch ${branch} disappeared while checking disposal eligibility`)
   const recordId = newRecordId()
   const archiveRef = `refs/orch/archive/branch-disposal/${recordId}`
   const disposedAt = nowIso()
@@ -371,14 +432,9 @@ function recordDisposal(plan: DisposalPlan, database = writableDb()): void {
   })
 }
 
-export type BranchDisposalDependencies = {
-  settle: typeof settleDeletedBranch
-  record: typeof recordDisposal
-}
-
-const branchDisposalDependencies: BranchDisposalDependencies = {
-  settle: settleDeletedBranch,
-  record: recordDisposal,
+export type BranchDisposalDependencies = HostedChangeBranchDependencies & {
+  settle?: typeof settleDeletedBranch
+  record?: typeof recordDisposal
 }
 
 /** Archive a branch tip through the durable branch-disposal record without deleting the branch. */
@@ -465,9 +521,9 @@ export async function disposeBranch(
     note: string
     operator?: boolean
   },
-  dependencies: BranchDisposalDependencies = branchDisposalDependencies,
+  dependencies: BranchDisposalDependencies = {},
 ): Promise<BranchDisposalResult> {
-  const plan = await planBranchDisposal(input)
+  const plan = await planBranchDisposal(input, dependencies)
   withWorktreeCreateLock(plan.project.path, () => {
     const currentTip = git(plan.project.path, [
       'rev-parse',
@@ -487,12 +543,14 @@ export async function disposeBranch(
     )
     try {
       const database = writableDb()
+      const settle = dependencies.settle ?? settleDeletedBranch
+      const record = dependencies.record ?? recordDisposal
       writeTransaction(() => {
-        dependencies.settle(plan.project.name, plan.branch, {
+        settle(plan.project.name, plan.branch, {
           database,
           withinTransaction: true,
         })
-        dependencies.record(plan, database)
+        record(plan, database)
       }, database)
     } catch (cause) {
       try {

@@ -150,6 +150,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/branch/branch-disposal.ts#hostedChangeReadRefusal": {
+      "test": "orchestrator/src/branch/branch-disposal.test.ts: hosted change read failure names record doctor as its clearing remedy"
+    },
     "orchestrator/src/dispatch/dispatch-cli-service.ts#unknownLifecycleChangeRefusal": {
       "test": "orchestrator/src/dispatch/dispatch-cli-service.test.ts: unknown lifecycle change refusal is cleared by task change inspection"
     },

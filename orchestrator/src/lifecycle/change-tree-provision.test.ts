@@ -30,42 +30,45 @@ const tree: LifecycleResourceRecord = {
   updatedAt: '2026-12-16T00:00:00.000Z',
 }
 
-test('tracked change provisioning marks an adopted tree for the provisioning run', async () => {
+test('tracked change provisioning forwards whether the change minted its branch', async () => {
   const path = mkdtempSync(join(tmpdir(), 'change-tree-marker-'))
   try {
     expect(gitAt(path, ['init']).code).toBe(0)
-    const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
-    const worktree = {
-      path,
-      branch: tree.branch!,
-      base: 'base',
-      repoRoot: path,
-      source: 'recipe' as const,
-      mintedBranch: tree.branch!,
-    }
-    await provisionTrackedChangeTree({
-      worktree,
-      tree: { ...tree, path },
-      tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
-      runId,
-      changeId: tree.changeId,
-      epoch: 1,
-      ownerSession: 'session',
-      destination: { destinationSpaceId: 'space' },
-      service: compensationService([]),
-      record: () => {},
-      recordRecipeResource: () => {},
-      claimRecipePort: () => 24_800,
-      recipe: recipeSchema.parse({ create: [] }),
-      provision: (options) => {
-        expect(options.name).toBe(path.split('/').pop()!)
-        expect(options.branch).toBe(tree.branch!)
-        options.attribute(worktree)
-        return worktree
-      },
-    })
+    for (const mintedBranch of [tree.branch!, null]) {
+      const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+      const worktree = {
+        path,
+        branch: tree.branch!,
+        base: 'base',
+        repoRoot: path,
+        source: 'recipe' as const,
+        mintedBranch,
+      }
+      await provisionTrackedChangeTree({
+        worktree,
+        tree: { ...tree, path },
+        tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
+        runId,
+        changeId: tree.changeId,
+        epoch: 1,
+        ownerSession: 'session',
+        destination: { destinationSpaceId: 'space' },
+        service: compensationService([]),
+        record: () => {},
+        recordRecipeResource: () => {},
+        claimRecipePort: () => 24_800,
+        recipe: recipeSchema.parse({ create: [] }),
+        provision: (options) => {
+          expect(options.name).toBe(path.split('/').pop()!)
+          expect(options.branch).toBe(tree.branch!)
+          expect(options.mintedBranch).toBe(mintedBranch)
+          options.attribute(worktree)
+          return worktree
+        },
+      })
 
-    expect(readFileSync(join(path, '.orch-run'), 'utf8')).toStartWith(`${runId}\n${path}\n`)
+      expect(readFileSync(join(path, '.orch-run'), 'utf8')).toStartWith(`${runId}\n${path}\n`)
+    }
   } finally {
     rmSync(path, { recursive: true, force: true })
   }

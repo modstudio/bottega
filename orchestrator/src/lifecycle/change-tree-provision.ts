@@ -185,6 +185,7 @@ export async function provisionTrackedChangeTree(
         runId: input.runId,
         branch: input.worktree.branch,
         existingBranch: input.worktree.branch,
+        mintedBranch: input.worktree.mintedBranch,
         name: recipeTreeName(input.worktree.path),
         path: input.worktree.path,
         browserHost: recipeBrowserHost(),

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gitAt } from '../../../shared/git.ts'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
-import { changeRecipeDatabaseName } from './worktree-create.ts'
+import { addChangeWorktreeUnlocked, changeRecipeDatabaseName } from './worktree-create.ts'
 import { observedChangeWorktree } from './worktree-inventory.ts'
 
 test('change-owned creation adds the locked tree through the shared argv builder', () => {
@@ -27,6 +28,59 @@ test('change-owned creation adds the locked tree through the shared argv builder
     '/repo/.claude/worktrees/orch-change',
     'origin/main',
   ])
+})
+
+test('change worktree creation reports fresh and existing branch ownership', () => {
+  const path = mkdtempSync(join(tmpdir(), 'change-worktree-create-'))
+  try {
+    expect(gitAt(path, ['init']).code).toBe(0)
+    writeFileSync(join(path, 'state.txt'), 'base\n')
+    expect(gitAt(path, ['add', 'state.txt']).code).toBe(0)
+    expect(
+      gitAt(path, [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.com',
+        'commit',
+        '-m',
+        'base',
+      ]).code,
+    ).toBe(0)
+    const base = gitAt(path, ['rev-parse', 'HEAD']).stdout.trim()
+    const freshBranch = 'DEV-3027-fresh'
+    const fresh = addChangeWorktreeUnlocked({
+      repoRoot: path,
+      base,
+      existingBranch: false,
+      identity: {
+        path: join(path, 'trees', 'fresh'),
+        branch: freshBranch,
+        lockReason: 'change fresh e1',
+        changeId: crypto.randomUUID(),
+        taskKey: 'DEV-3027',
+      },
+    })
+    expect(fresh.mintedBranch).toBe(freshBranch)
+
+    const existingBranch = 'DEV-3027-existing'
+    expect(gitAt(path, ['branch', existingBranch, base]).code).toBe(0)
+    const existing = addChangeWorktreeUnlocked({
+      repoRoot: path,
+      base,
+      existingBranch: true,
+      identity: {
+        path: join(path, 'trees', 'existing'),
+        branch: existingBranch,
+        lockReason: 'change existing e1',
+        changeId: crypto.randomUUID(),
+        taskKey: 'DEV-3027',
+      },
+    })
+    expect(existing.mintedBranch).toBeNull()
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+  }
 })
 
 test('continuations reuse the change database identity', () => {

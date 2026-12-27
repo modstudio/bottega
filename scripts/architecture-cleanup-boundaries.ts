@@ -521,6 +521,7 @@ export const cleanupBoundarySpecs = [
       '../record/outbox-serialize.ts',
       '../run/synthetic-lifecycle-job.ts',
       './branch-disposal-decision.ts',
+      './branch-disposal-hosted.ts',
       './branch-settlement.ts',
       './branch-state.ts',
       './branch-trunk-tip.ts',
