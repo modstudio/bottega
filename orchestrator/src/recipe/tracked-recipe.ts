@@ -71,6 +71,7 @@ import type {
 } from './tracked-recipe-types.ts'
 import {
   buildTrackedWorktreeAddArgv,
+  trackedWorktreeAddOptions,
   type TrackedWorktreeAddInput,
 } from './tracked-worktree-add.ts'
 
@@ -807,7 +808,7 @@ export function createTrackedRecipe(
         base,
         detached: Boolean(input.detached),
         existingBranch: Boolean(input.existingBranch),
-        relativePaths: prepared.recipe.relativePaths,
+        ...trackedWorktreeAddOptions(prepared.recipe),
       }),
       input.repoRoot,
     )

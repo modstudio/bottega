@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitAt } from '../../../shared/git.ts'
@@ -78,6 +86,49 @@ test('change worktree creation reports fresh and existing branch ownership', () 
       },
     })
     expect(existing.mintedBranch).toBeNull()
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+  }
+})
+
+test('change worktree creation honors relative git metadata paths', () => {
+  const path = mkdtempSync(join(tmpdir(), 'change-worktree-relative-paths-'))
+  try {
+    expect(gitAt(path, ['init']).code).toBe(0)
+    writeFileSync(join(path, 'state.txt'), 'base\n')
+    expect(gitAt(path, ['add', 'state.txt']).code).toBe(0)
+    expect(
+      gitAt(path, [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.com',
+        'commit',
+        '-m',
+        'base',
+      ]).code,
+    ).toBe(0)
+    const base = gitAt(path, ['rev-parse', 'HEAD']).stdout.trim()
+    const add = (name: string, relativePaths?: boolean) =>
+      addChangeWorktreeUnlocked({
+        repoRoot: path,
+        base,
+        existingBranch: false,
+        relativePaths,
+        identity: {
+          path: join(path, 'trees', name),
+          branch: `DEV-3032-${name}`,
+          lockReason: `change ${name} e1`,
+          changeId: crypto.randomUUID(),
+          taskKey: 'DEV-3032',
+        },
+      })
+
+    const relative = add('relative', true)
+    const absolute = add('absolute')
+
+    expect(readFileSync(join(relative.path, '.git'), 'utf8')).toMatch(/^gitdir: \.\.\//)
+    expect(readFileSync(join(absolute.path, '.git'), 'utf8')).toMatch(/^gitdir: \//)
   } finally {
     rmSync(path, { recursive: true, force: true })
   }

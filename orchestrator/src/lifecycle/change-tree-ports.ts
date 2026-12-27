@@ -6,6 +6,8 @@ import { tryWriteContention } from '../database/db.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { WorktreeTool } from '../project/projects.ts'
+import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
+import { trackedWorktreeAddOptions } from '../recipe/tracked-worktree-add.ts'
 import {
   addChangeWorktreeUnlocked,
   type ClaimRecipePort,
@@ -73,11 +75,23 @@ export function changeTreeCreatePorts(input: {
         }
       }),
     add: ({ identity, base, existingBranch }) => {
+      const relativePaths = input.tool?.recipePath
+        ? trackedWorktreeAddOptions(
+            loadRecipeAtBase({
+              recipePath: input.tool.recipePath,
+              recipeInferred: input.tool.recipeInferred,
+              repoRoot: input.repoRoot,
+              baseRef: base,
+              projectName: input.projectName,
+            }).recipe,
+          ).relativePaths
+        : undefined
       input.state.worktree = addChangeWorktreeUnlocked({
         repoRoot: input.repoRoot,
         identity,
         base,
         existingBranch,
+        relativePaths,
       })
     },
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),

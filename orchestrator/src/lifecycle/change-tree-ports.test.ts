@@ -1,0 +1,81 @@
+import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { gitAt } from '../../../shared/git.ts'
+import type { WorktreeTool } from '../project/projects.ts'
+import type { LifecycleService } from './lifecycle-service.ts'
+import { changeTreeCreatePorts } from './change-tree-ports.ts'
+import { treeIdentity } from './tree-identity.ts'
+
+test('change tree add reads relativePaths from the tracked recipe at base', () => {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'change-tree-ports-relative-paths-'))
+  try {
+    expect(gitAt(repoRoot, ['init']).code).toBe(0)
+    const recipePath = '.bottega/worktree.jsonc'
+    mkdirSync(join(repoRoot, '.bottega'))
+    writeFileSync(
+      join(repoRoot, recipePath),
+      JSON.stringify({ worktree: { create: [], relativePaths: true } }),
+    )
+    expect(gitAt(repoRoot, ['add', recipePath]).code).toBe(0)
+    expect(
+      gitAt(repoRoot, [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.com',
+        'commit',
+        '-m',
+        'base',
+      ]).code,
+    ).toBe(0)
+    const base = gitAt(repoRoot, ['rev-parse', 'HEAD']).stdout.trim()
+    const change: LifecycleChangeRecord = {
+      id: crypto.randomUUID(),
+      projectId: crypto.randomUUID(),
+      taskKey: 'DEV-3032',
+      attempt: 1,
+      mode: 'default',
+      currentStage: null,
+      outcome: null,
+      ownerSession: 'session',
+      ownerMachine: 'machine',
+      leaseUntil: '2026-12-27T20:00:00.000Z',
+      epoch: 1,
+      createdAt: '2026-12-27T19:00:00.000Z',
+      updatedAt: '2026-12-27T19:00:00.000Z',
+    }
+    const identity = treeIdentity(change, {
+      path: repoRoot,
+      branchTemplate: '{key}-ports-{id}',
+    })
+    const state = { worktree: null }
+    const tool: WorktreeTool = { recipePath }
+    const service = {} as LifecycleService
+    const ports = changeTreeCreatePorts({
+      projectName: 'fixture',
+      repoRoot,
+      runId: 'run',
+      tool,
+      change,
+      ownerSession: 'session',
+      destination: {} as Parameters<LifecycleService['attempts']>[1],
+      service,
+      identity,
+      state,
+      resolveBase: async () => ({ base }),
+      fallbackBase: () => base,
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => 1,
+    })
+
+    ports.add({ identity, base, existingBranch: false })
+
+    expect(readFileSync(join(identity.path, '.git'), 'utf8')).toMatch(/^gitdir: \.\.\//)
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true })
+  }
+})
