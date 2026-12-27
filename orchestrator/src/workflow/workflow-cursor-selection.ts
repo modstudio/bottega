@@ -181,23 +181,25 @@ export async function resolveMcpSelectedCursorContext(
     selectedRow,
   )
   if (!selectedRow && workflow) {
-    const mode = await resolveWorkflowCursorMode(
-      workflow,
-      resolvedProject,
-      requestedMode,
+    const mode = await resolveOptionalWorkflowCursorMode({
+      slug: workflow,
+      project: resolvedProject,
+      requested: requestedMode,
       args,
       context,
-      'MCP workflow command',
-      'pass mode',
-    )
-    const key = workflowKeyOf(args)
-    selectedRow =
-      (await selectWorkflowCommandCursor(
-        { project: resolvedProject, workflow, mode, ...(key ? { key } : {}) },
-        undefined,
-        context,
-        db(),
-      )) ?? undefined
+      caller: 'MCP workflow command',
+      remedy: 'pass mode',
+    })
+    if (mode) {
+      const key = workflowKeyOf(args)
+      selectedRow =
+        (await selectWorkflowCommandCursor(
+          { project: resolvedProject, workflow, mode, ...(key ? { key } : {}) },
+          undefined,
+          context,
+          db(),
+        )) ?? undefined
+    }
   }
   return { context, selectedRow }
 }
@@ -490,4 +492,32 @@ export async function resolveWorkflowCursorMode(
     `${caller} cannot resolve a default mode for workflow "${slug}"; ` +
       `modes: ${definition.modes.map(({ slug: modeSlug }) => modeSlug).join(', ')}; ${remedy}`,
   )
+}
+
+/** Resolves a mode only for speculative command-cursor lookup, which must preserve later refusals. */
+export async function resolveOptionalWorkflowCursorMode(input: {
+  slug: string
+  project: string
+  requested: string | undefined
+  args: Record<string, string>
+  context: WorkflowCursorContext
+  caller: string
+  remedy: string
+  database?: Database
+}): Promise<string | undefined> {
+  if (input.requested) return input.requested
+  try {
+    return await resolveWorkflowCursorMode(
+      input.slug,
+      input.project,
+      input.requested,
+      input.args,
+      input.context,
+      input.caller,
+      input.remedy,
+      input.database,
+    )
+  } catch {
+    return undefined
+  }
 }

@@ -8,7 +8,7 @@ import { workflowArgs } from './workflow-command-arguments.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import {
   resolveWorkflowCursorContext,
-  resolveWorkflowCursorMode,
+  resolveOptionalWorkflowCursorMode,
   type SelectableCursorRow,
   selectWorkflowCommandCursor,
   type WorkflowCursorContext,
@@ -55,23 +55,24 @@ export async function cursorCommandTarget(
   if (hasStep && !step) throw new Error(`${caller} requires a step slug or position`)
   const args = workflowArgs(argv)
   const resolvedContext = await resolveWorkflowCursorContext(project, args, context, lookup)
-  const mode = await resolveWorkflowCursorMode(
-    suppliedWorkflow,
+  const mode = await resolveOptionalWorkflowCursorMode({
+    slug: suppliedWorkflow,
     project,
-    flagValue(argv, 'mode'),
+    requested: flagValue(argv, 'mode'),
     args,
-    resolvedContext,
+    context: resolvedContext,
     caller,
-    'pass --mode <slug>',
+    remedy: 'pass --mode <slug>',
     database,
-  )
+  })
   const key = workflowKeyOf(args)
-  const selectedRow =
-    (await selectWorkflowCommandCursor(
-      { project, workflow: suppliedWorkflow, mode, ...(key ? { key } : {}) },
-      undefined,
-      resolvedContext,
-      database,
-    )) ?? undefined
+  const selectedRow = mode
+    ? ((await selectWorkflowCommandCursor(
+        { project, workflow: suppliedWorkflow, mode, ...(key ? { key } : {}) },
+        undefined,
+        resolvedContext,
+        database,
+      )) ?? undefined)
+    : undefined
   return { project, workflow: suppliedWorkflow, step, selectedRow }
 }
