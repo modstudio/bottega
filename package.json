@@ -33,6 +33,7 @@
     "measure:proof-sites": "bun scripts/measure-proof-sites.ts",
     "measure:release-predicates": "bun scripts/measure-release-predicates.ts",
     "measure:workflow-lifecycle-attempts": "bun scripts/measure-workflow-lifecycle-attempts.ts",
+    "measure:lifecycle-stage-failures": "bun scripts/measure-lifecycle-stage-failures.ts",
     "report:state-classes": "bun scripts/check-identity-inventory.ts --report-state-classes",
     "release:binary": "bun scripts/build-binary.ts",
     "release:artifacts": "bun scripts/build-release-artifacts.ts",

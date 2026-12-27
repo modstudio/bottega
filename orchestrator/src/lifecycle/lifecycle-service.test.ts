@@ -46,6 +46,7 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
     openLifecycleChange: async () => change(1),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
+    listLifecycleStageFailures: async () => [],
     getLifecycleChange: async () => change(1),
     listLifecycleAttempts: async () => ({
       items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
@@ -153,6 +154,32 @@ describe('lifecycleService.attempts', () => {
       destination,
     )
     expect(attempts.map((attempt) => attempt.attempt)).toEqual([1, 2])
+  })
+})
+
+describe('lifecycleService.listWithForwardFailures', () => {
+  test('returns one bounded page and derives failures from each latest forward attempt', async () => {
+    const fixture = client([change(2)])
+    fixture.listLifecycleChanges = async () => ({ items: [change(2)], nextCursor: 'next-change' })
+    fixture.listLifecycleAttempts = async () => ({
+      items: [
+        { ...stageAttempt('release', 1), error: 'old failure' },
+        stageAttempt('release', 2),
+        { ...stageAttempt('clean', 1), error: 'clean failed', remedy: 'retry clean' },
+        stageAttempt('gate', 1),
+      ],
+      nextCursor: null,
+    })
+
+    const result = await lifecycleService(fixture).listWithForwardFailures(
+      { projectId: change(2).projectId, failedAfterLand: true },
+      destination,
+    )
+
+    expect(result.nextCursor).toBe('next-change')
+    expect(result.items[0]?.failedForwardStages).toEqual([
+      { stage: 'clean', error: 'clean failed', remedy: 'retry clean' },
+    ])
   })
 })
 

@@ -379,6 +379,7 @@ export const ROOT_TEST_FILES = [
   'scripts/measure-proof-sites.test.ts',
   'scripts/measure-release-predicates.test.ts',
   'scripts/measure-workflow-lifecycle-attempts.test.ts',
+  'scripts/measure-lifecycle-stage-failures.test.ts',
   'scripts/check-release-predicates.test.ts',
   'scripts/check-proof-sites.test.ts',
 ] as const

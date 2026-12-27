@@ -77,6 +77,7 @@
         "scripts/measure-proof-sites.ts!",
         "scripts/measure-release-predicates.ts!",
         "scripts/measure-workflow-lifecycle-attempts.ts!",
+        "scripts/measure-lifecycle-stage-failures.ts!",
         "scripts/probe-bounded-calls.ts!",
         "scripts/probe-startup-phases.ts!",
         "scripts/test-focused.ts!",

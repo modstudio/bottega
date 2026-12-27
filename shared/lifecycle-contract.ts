@@ -55,6 +55,20 @@ export type LifecycleAttemptRecord = {
   updatedAt: string
 }
 
+export type LifecycleStageFailureCount = { stage: LifecycleStage; failed: number }
+
+export const LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS = 90
+const LIFECYCLE_STAGE_FAILURE_CLOCK_ALLOWANCE_MS = 5 * 60 * 1000
+
+export function lifecycleStageFailureWindowAllowed(since: number, now: number): boolean {
+  return (
+    since >=
+    now -
+      LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS * 24 * 60 * 60 * 1000 -
+      LIFECYCLE_STAGE_FAILURE_CLOCK_ALLOWANCE_MS
+  )
+}
+
 export type LifecycleAttemptWrite = {
   changeId: string
   session: string

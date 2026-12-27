@@ -8,13 +8,28 @@ import type {
   RecordedChangeBranches,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
-import { latestAttemptByStage, nextLifecycleAction } from './lifecycle-next.ts'
+import {
+  latestAttemptByStage,
+  latestFailedForwardAttempts,
+  nextLifecycleAction,
+} from './lifecycle-next.ts'
 
 export type LifecycleShowResult = {
   change: LifecycleChangeRecord
   attempts: ReadonlyMap<LifecycleAttemptRecord['stage'], LifecycleAttemptRecord>
   resources: readonly import('../../../shared/lifecycle-contract.ts').LifecycleResourceRecord[]
 } | null
+
+export type LifecycleChangeListRow = Pick<
+  LifecycleChangeRecord,
+  'id' | 'taskKey' | 'currentStage' | 'outcome'
+> & {
+  failedForwardStages: {
+    stage: LifecycleAttemptRecord['stage']
+    error: string | null
+    remedy: string | null
+  }[]
+}
 
 async function readAll<T>(
   read: (after?: string) => Promise<{ items: T[]; nextCursor: string | null }>,
@@ -41,6 +56,11 @@ const claimMethods = (client: RecordLifecycleClient) => ({
 const lifecycleMethods = (client: RecordLifecycleClient) => ({
   open: client.openLifecycleChange,
   list: client.listLifecycleChanges,
+  listWithForwardFailures: (
+    input: Parameters<RecordLifecycleClient['listLifecycleChanges']>[0],
+    destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+  ) => listChangesWithForwardFailures(client, input, destination),
+  stageFailures: client.listLifecycleStageFailures,
   get: client.getLifecycleChange,
   takeLease: client.takeLifecycleLease,
   renewLease: client.renewLifecycleLease,
@@ -91,6 +111,33 @@ async function openChangeForTask(
     client.listLifecycleChanges({ ...input, after }, destination),
   )
   return selectLatestOpenChange(changes)
+}
+
+async function listChangesWithForwardFailures(
+  client: RecordLifecycleClient,
+  input: Parameters<RecordLifecycleClient['listLifecycleChanges']>[0],
+  destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+): Promise<{ items: LifecycleChangeListRow[]; nextCursor: string | null }> {
+  const page = await client.listLifecycleChanges(input, destination)
+  const items = await Promise.all(
+    page.items.map(async (change) => {
+      const attempts = await readAll((after) =>
+        client.listLifecycleAttempts({ changeId: change.id, after }, destination),
+      )
+      return {
+        id: change.id,
+        taskKey: change.taskKey,
+        currentStage: change.currentStage,
+        outcome: change.outcome,
+        failedForwardStages: latestFailedForwardAttempts(attempts).map((attempt) => ({
+          stage: attempt.stage,
+          error: attempt.error,
+          remedy: attempt.remedy,
+        })),
+      }
+    }),
+  )
+  return { items, nextCursor: page.nextCursor }
 }
 
 export function lifecycleService(client: RecordLifecycleClient) {

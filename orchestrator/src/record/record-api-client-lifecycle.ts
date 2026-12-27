@@ -9,6 +9,7 @@ import type {
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleStageFailureCount,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -49,9 +50,13 @@ export type RecordLifecycleClient = {
     destination: RecordWriteDestination,
   ): Promise<LifecycleChangeRecord>
   listLifecycleChanges(
-    input: { projectId: string; taskKey?: string; after?: string },
+    input: { projectId: string; taskKey?: string; after?: string; failedAfterLand?: boolean },
     destination: RecordWriteDestination,
   ): Promise<Page<LifecycleChangeRecord>>
+  listLifecycleStageFailures(
+    input: { projectId: string; since: string },
+    destination: RecordWriteDestination,
+  ): Promise<LifecycleStageFailureCount[]>
   getLifecycleChange(
     id: string,
     destination: RecordWriteDestination,
@@ -144,7 +149,12 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
       })
       if (input.taskKey) query.set('taskKey', input.taskKey)
       if (input.after) query.set('after', input.after)
+      if (input.failedAfterLand) query.set('failedAfterLand', 'true')
       return request(`/v1/lifecycle/changes?${query}`, destination(target))
+    },
+    listLifecycleStageFailures: (input, target) => {
+      const query = new URLSearchParams(input)
+      return request(`/v1/lifecycle/stage-failures?${query}`, destination(target))
     },
     getLifecycleChange: (id, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}`, destination(target)),

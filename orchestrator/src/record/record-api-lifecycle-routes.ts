@@ -14,12 +14,14 @@ import type {
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleStageFailureCount,
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
+  lifecycleStageFailureWindowAllowed,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_STAGE_STATUSES,
@@ -54,9 +56,13 @@ export type RecordLifecycleRouteDeps = {
       projectId: string
       taskKey?: string | null
       after?: string | null
+      failedAfterLand?: boolean
       limit: number
     },
   ): Promise<LifecycleChangeRecord[]>
+  listLifecycleStageFailures(
+    input: Tenant & { projectId: string; since: string },
+  ): Promise<LifecycleStageFailureCount[]>
   getLifecycleChange(input: Tenant & { id: string }): Promise<LifecycleChangeRecord | null>
   listLifecycleAttempts(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
@@ -251,7 +257,11 @@ function registerLifecycleReadRoutes(
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
     const query = page(LIFECYCLE_CHANGES_PAGE_LIMIT)
-      .extend({ projectId: id, taskKey: z.string().min(1).optional() })
+      .extend({
+        projectId: id,
+        taskKey: z.string().min(1).optional(),
+        failedAfterLand: z.stringbool().optional(),
+      })
       .safeParse(context.req.query())
     if (!query.success) return context.json({ error: 'invalid lifecycle change list query' }, 400)
     const items = await deps.listLifecycleChanges({
@@ -269,6 +279,7 @@ function registerLifecycleReadRoutes(
       ),
     )
   })
+  registerLifecycleStageFailureRoute(app, deps, helpers)
   app.get('/v1/lifecycle/changes/:id', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -321,6 +332,33 @@ function registerLifecycleReadRoutes(
         false,
         (value) => value,
       ),
+    )
+  })
+}
+
+function registerLifecycleStageFailureRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
+  app.get('/v1/lifecycle/stage-failures', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const projectId = id.safeParse(context.req.query('projectId'))
+    if (!projectId.success)
+      return context.json({ error: 'projectId is required and must be a UUID' }, 400)
+    const since = z.iso.datetime().safeParse(context.req.query('since'))
+    if (!since.success || !lifecycleStageFailureWindowAllowed(Date.parse(since.data), Date.now()))
+      return context.json(
+        { error: 'since is required and must be an ISO timestamp no more than 90 days ago' },
+        400,
+      )
+    return context.json(
+      await deps.listLifecycleStageFailures({
+        ...tenant,
+        projectId: projectId.data,
+        since: since.data,
+      }),
     )
   })
 }

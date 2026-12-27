@@ -34,3 +34,18 @@ test('main-checkout landing ancestry separates missing objects from unrelated hi
     removeGitRepository(repository)
   }
 })
+
+test('verifyMainCheckout refuses only untracked dirt; characterises note 3335', () => {
+  const repository = gitRepository('release-required-untracked-main-checkout')
+  const project = {
+    name: 'fixture',
+    path: repository,
+    settings: { trunk: 'main' },
+  } as Project
+  try {
+    writeFileSync(join(repository, 'untracked.txt'), 'untracked\n')
+    expect(() => verifyMainCheckout(project)).toThrow('registered main checkout is dirty; clean it')
+  } finally {
+    removeGitRepository(repository)
+  }
+})

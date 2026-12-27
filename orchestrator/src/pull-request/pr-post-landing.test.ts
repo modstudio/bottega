@@ -555,7 +555,7 @@ test('a move failure reports every rung and remedy, cleans up, and does not fenc
   expect(writableDb()).toBeDefined()
 })
 
-test('another-project move failure reports the plain git recovery', async () => {
+test('another-project move failure names merge --ff-only; characterises note 3335', async () => {
   const outcome = await complete({
     movesInstallation: false,
     post: {

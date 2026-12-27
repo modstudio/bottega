@@ -6,6 +6,7 @@ const unused = (): Promise<never> =>
 export const idleLifecycle = () => ({
   openLifecycleChange: unused,
   listLifecycleChanges: unused,
+  listLifecycleStageFailures: async () => [],
   getLifecycleChange: unused,
   listLifecycleAttempts: unused,
   listLifecycleResources: unused,
@@ -24,6 +25,7 @@ export const unusedLifecycle = (): Pick<
   RecordApiClient,
   | 'openLifecycleChange'
   | 'listLifecycleChanges'
+  | 'listLifecycleStageFailures'
   | 'getLifecycleChange'
   | 'listLifecycleAttempts'
   | 'listLifecycleResources'

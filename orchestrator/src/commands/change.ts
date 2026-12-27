@@ -9,7 +9,7 @@ import { nowIso, sessionId } from '../database/db.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { projectAt } from '../project/projects.ts'
+import { projectAt, projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
@@ -22,6 +22,77 @@ type ChangeShowPorts = {
   project(name: string): ReturnType<typeof runtimeConfigProject>
   service: ReturnType<typeof lifecycleService>
   present(value: string): void
+}
+
+type ChangeListOptions = {
+  project?: string
+  failedAfterLand?: boolean
+  after?: string
+  json?: boolean
+}
+
+type ChangeListPorts = ChangeShowPorts & {
+  currentProject(): string | null
+  registeredProject(name: string): boolean
+}
+
+function emptyChangeListMessage(options: ChangeListOptions, projectName: string): string {
+  if (options.failedAfterLand) return `No change failed after landing for ${projectName}.`
+  if (options.after) return `No more changes are recorded for ${projectName}.`
+  return `No changes are recorded for ${projectName}.`
+}
+
+export async function listChanges(
+  options: ChangeListOptions,
+  ports: ChangeListPorts,
+): Promise<void> {
+  const projectName = options.project ?? ports.currentProject()
+  if (!projectName)
+    throw new Error(
+      `the current directory is not inside a registered project; pass --project <name> or run ${PLATFORM_SLUG} project add <path> and retry`,
+    )
+  if (!ports.registeredProject(projectName))
+    throw new Error(
+      `no project ${projectName}; run ${PLATFORM_SLUG} project list to choose a registered project and retry`,
+    )
+  const project = await ports.project(projectName)
+  if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
+  const destination = { destinationSpaceId: project.destinationSpaceId }
+  const page = await ports.service.listWithForwardFailures(
+    {
+      projectId: project.id,
+      after: options.after,
+      failedAfterLand: options.failedAfterLand,
+    },
+    destination,
+  )
+  const rows = page.items
+  const optionWords = [
+    `${PLATFORM_SLUG} change list --project ${projectName}`,
+    options.failedAfterLand ? '--failed-after-land' : null,
+  ].filter(Boolean)
+  const nextCommand = page.nextCursor
+    ? `${optionWords.join(' ')} --after ${page.nextCursor}${options.json ? ' --json' : ''}`
+    : null
+  if (options.json) {
+    ports.present(
+      JSON.stringify({ changes: rows, nextCursor: page.nextCursor, nextCommand }, null, 2),
+    )
+    return
+  }
+  if (rows.length === 0) ports.present(emptyChangeListMessage(options, projectName))
+  for (const row of rows) {
+    const failed = row.failedForwardStages
+      .map(
+        (stage) =>
+          `${stage.stage} (error: ${stage.error ?? 'none'}; remedy: ${stage.remedy ?? 'none'})`,
+      )
+      .join(', ')
+    ports.present(
+      `${row.id} ${row.taskKey}; current stage: ${row.currentStage ?? 'none'}; outcome: ${row.outcome ?? 'none'}; failed forward stages: ${failed || 'none'}`,
+    )
+  }
+  if (nextCommand) ports.present(`More changes remain; run: ${nextCommand}`)
 }
 
 function changeView(
@@ -164,6 +235,27 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
 
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
+  change
+    .command('list')
+    .description('list one bounded page of hosted lifecycle changes')
+    .option('--project <name>', "list this registered project's changes")
+    .option('--failed-after-land', 'list only changes whose latest forward-stage attempt failed')
+    .option('--after <change-id>', 'start after this change id')
+    .option('--json', 'write the page as JSON')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUse this to find lifecycle changes, especially post-landing work that needs a remedy. It reads one bounded page; when more rows exist it prints the exact command for the next page. It refuses when the current directory is not inside a registered project; pass \`--project <name>\` or run \`${PLATFORM_SLUG} project add <path>\`. It refuses an unknown project; run \`${PLATFORM_SLUG} project list\`. It refuses a project without a hosted record identity; run \`${PLATFORM_SLUG} project push\`. It refuses an unreachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change list --failed-after-land`,
+    )
+    .action((options) =>
+      listChanges(options, {
+        currentProject: () => projectAt(process.cwd())?.name ?? null,
+        registeredProject: (name) => Boolean(projectByName(name)),
+        project: (name) => runtimeConfigProject({ project: name }),
+        service: lifecycleService(recordApiClient()),
+        present: log,
+      }),
+    )
   change
     .command('resume <task-key>')
     .description('take a change lease and rebind its open workflow cursor')
