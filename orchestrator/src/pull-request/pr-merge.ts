@@ -29,10 +29,10 @@ import {
   type MergeDecision,
   type PullRequestCheck,
 } from './merge-decision.ts'
-import { collectMergeProofFacts } from './merge-proof-facts.ts'
-import { mergeProjectConfigurationRefusal } from './merge-project-configuration.ts'
 import type { FailedMergeGroupRun } from './merge-group-run.ts'
 import { decideMergePolicyRefusal } from './merge-policy-decision.ts'
+import { mergeProjectConfigurationRefusal } from './merge-project-configuration.ts'
+import { collectMergeProofFacts } from './merge-proof-facts.ts'
 import {
   type MergeQueueState,
   type MergeQueueStep,

@@ -20,8 +20,8 @@ import {
   type MergeProofInput,
   type PullRequestCheck,
 } from '../pull-request/merge-decision.ts'
-import { collectMergeProofFacts } from '../pull-request/merge-proof-facts.ts'
 import { mergeProjectConfigurationRefusal } from '../pull-request/merge-project-configuration.ts'
+import { collectMergeProofFacts } from '../pull-request/merge-proof-facts.ts'
 import { resolvePullRequestChange, workflowStageAdmission } from '../pull-request/pr-admission.ts'
 import { pullRequestLandingState } from '../pull-request/pr-merge-landing-state.ts'
 import { readPullRequestChecks } from '../pull-request/pull-request-checks.ts'

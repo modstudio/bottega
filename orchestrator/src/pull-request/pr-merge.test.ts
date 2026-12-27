@@ -96,29 +96,28 @@ test.each([
   recordPassingGate()
   const evidence: string[] = []
   let releaseReached = false
-  expect(
-    async () =>
-      await mergePullRequest(
-        '42',
-        cwd,
-        adapter({
-          mergeCommit: () => {
-            throw failure
-          },
-          recordLandings: () => evidence.push('landing'),
-          recordCi: () => {
-            evidence.push('ci')
-            return undefined
-          },
-          releaseRequired: () => {
-            releaseReached = true
-            throw new Error('release must not run')
-          },
-        }),
-        undefined,
-        true,
-      ),
-  ).toThrow(
+  await expect(
+    mergePullRequest(
+      '42',
+      cwd,
+      adapter({
+        mergeCommit: () => {
+          throw failure
+        },
+        recordLandings: () => evidence.push('landing'),
+        recordCi: () => {
+          evidence.push('ci')
+          return undefined
+        },
+        releaseRequired: () => {
+          releaseReached = true
+          throw new Error('release must not run')
+        },
+      }),
+      undefined,
+      true,
+    ),
+  ).rejects.toThrow(
     `pull request #42 merged, but the merge commit could not be read: ${failure.message}; retry with: ${PLATFORM_SLUG} pr merge 42`,
   )
   expect(evidence).toEqual(['landing', 'ci'])
