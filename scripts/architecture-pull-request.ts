@@ -191,8 +191,27 @@ export const pullRequestModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/pull-request/merge-proof-facts.ts',
+    allowed: ['bun:sqlite', './merge-decision.ts'],
+    typeOnlyAllowed: ['bun:sqlite', './merge-decision.ts'],
+  },
+  {
+    file: 'orchestrator/src/pull-request/merge-project-configuration.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      '../project/project-settings.ts',
+    ],
+    typeOnlyAllowed: ['../project/project-settings.ts'],
+  },
+  {
     file: 'orchestrator/src/pull-request/pr-merge-landing-state.ts',
     allowed: ['../lineage/lineage-git.ts', './pr-merge-command.ts'],
+  },
+  {
+    file: 'orchestrator/src/pull-request/pull-request-checks.ts',
+    allowed: ['../config/github-token.ts', './merge-decision.ts', './pr-merge-command.ts'],
+    typeOnlyAllowed: ['../config/github-token.ts', './merge-decision.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/worker-session-guard.ts',

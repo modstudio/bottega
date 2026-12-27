@@ -184,7 +184,7 @@ function adapterFor(
   }
 }
 
-test("merge honors create's triage override for the same patch after a rebase", () => {
+test("merge honors create's triage override for the same patch after a rebase", async () => {
   registerProject()
   const database = db()
   const recorded = changeAt(recordedHead)
@@ -234,18 +234,18 @@ test("merge honors create's triage override for the same patch after a rebase", 
   database.query('DELETE FROM refusal_override WHERE record_id=?').run(ceilingOverrideId)
   const mergedHeads: string[] = []
 
-  expect(() =>
+  await expect(
     mergePullRequest('42', cwd, adapterFor(rebasedHead, mergedHeads, database), database),
-  ).toThrow('stop after admission')
+  ).rejects.toThrow('stop after admission')
   expect(mergedHeads).toEqual([rebasedHead])
 
-  expect(() =>
+  await expect(
     mergePullRequest('42', cwd, adapterFor(recordedHead, mergedHeads, database), database),
-  ).toThrow('stop after admission')
+  ).rejects.toThrow('stop after admission')
   expect(mergedHeads).toEqual([rebasedHead, recordedHead])
 
-  expect(() =>
+  await expect(
     mergePullRequest('42', cwd, adapterFor(changedHead, mergedHeads, database), database),
-  ).toThrow('review triage is incomplete')
+  ).rejects.toThrow('review triage is incomplete')
   expect(mergedHeads).toEqual([rebasedHead, recordedHead])
 })

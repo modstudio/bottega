@@ -21,7 +21,7 @@ export function refusal(
   }
 }
 
-function renderRemedy(remedy: RefusalRemedy): string {
+export function renderRemedy(remedy: RefusalRemedy): string {
   return remedy.kind === 'command' ? remedy.argv.join(' ') : remedy.text
 }
 

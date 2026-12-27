@@ -27,11 +27,12 @@ import {
   decideMergeProof,
   decidePullRequestIdentity,
   type MergeDecision,
-  type MergeProofInput,
   type PullRequestCheck,
 } from './merge-decision.ts'
 import type { FailedMergeGroupRun } from './merge-group-run.ts'
 import { decideMergePolicyRefusal } from './merge-policy-decision.ts'
+import { mergeProjectConfiguration } from './merge-project-configuration.ts'
+import { collectMergeProofFacts } from './merge-proof-facts.ts'
 import {
   type MergeQueueState,
   type MergeQueueStep,
@@ -85,6 +86,7 @@ import {
   preparePullRequestRelease,
   pullRequestReleaseDecisionAtHead,
 } from './pr-release-admission.ts'
+import { readPullRequestChecks } from './pull-request-checks.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
 
 export type { PullRequestMergeFacts } from './pr-merge-evidence.ts'
@@ -242,33 +244,7 @@ const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
   releasePreflight: runReleasePreflight,
   releaseDecision: pullRequestReleaseDecisionAtHead,
   checks(cwd, number) {
-    const result = run(
-      cwd,
-      ['gh', 'pr', 'checks', String(number), '--json', 'name,bucket,state,link'],
-      this.githubEnvironment ?? {},
-    )
-    if (![0, 1, 8].includes(result.exitCode)) {
-      throw new Error(
-        `pull-request check lookup failed: ${result.stderr || `exit ${result.exitCode}`}`,
-      )
-    }
-    const values = parsed<unknown>(result.stdout, 'pull-request check lookup')
-    if (!Array.isArray(values)) {
-      throw new Error('pull-request check lookup returned an unexpected JSON shape')
-    }
-    return values.map((value) => {
-      if (
-        typeof value !== 'object' ||
-        value === null ||
-        typeof value.name !== 'string' ||
-        !['pass', 'fail', 'pending', 'skipping', 'cancel'].includes(String(value.bucket)) ||
-        typeof value.state !== 'string' ||
-        typeof value.link !== 'string'
-      ) {
-        throw new Error('pull-request check lookup returned an unexpected JSON shape')
-      }
-      return value as PullRequestCheck
-    })
+    return readPullRequestChecks(cwd, number, this.githubEnvironment ?? {})
   },
   landingState(cwd, headCommit, landingBranch) {
     return pullRequestLandingState(cwd, headCommit, landingBranch)
@@ -397,48 +373,22 @@ function collectMergeProof(
   cwd: string,
   adapter: PullRequestMergeAdapter,
   database: Database,
-): MergeProofInput {
-  if (requiredChecks.length > 0) {
-    const checks = adapter.checks(cwd, pullRequest.number)
-    const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-    return {
-      kind: 'required-checks',
+): ReturnType<typeof collectMergeProofFacts> {
+  return collectMergeProofFacts(
+    {
       number: pullRequest.number,
       headCommit: pullRequest.headCommit,
-      currentHeadCommit,
-      requiredChecks,
-      checks,
-    }
-  }
-  const passingGateNumber = passingGateForCommit(pullRequest.headCommit, cwd, database).gateNumber
-  if (passingGateNumber === null) {
-    const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-    return {
-      kind: 'local-gate',
-      number: pullRequest.number,
-      headCommit: pullRequest.headCommit,
-      currentHeadCommit,
       landingBranch,
+      requiredChecks,
       mergeQueue,
-      gate: { recorded: false },
-    }
-  }
-  const landingState = mergeQueue
-    ? { remoteLandingTip: '', mergeBase: '' }
-    : adapter.landingState(cwd, pullRequest.headCommit, landingBranch)
-  const currentHeadCommit = adapter.view(cwd, String(pullRequest.number)).headCommit
-  return {
-    kind: 'local-gate',
-    number: pullRequest.number,
-    headCommit: pullRequest.headCommit,
-    currentHeadCommit,
-    landingBranch,
-    mergeQueue,
-    gate: {
-      recorded: true,
-      ...landingState,
     },
-  }
+    {
+      checks: (number) => adapter.checks(cwd, number),
+      currentHeadCommit: (number) => adapter.view(cwd, String(number)).headCommit,
+      passingGate: (headCommit) => passingGateForCommit(headCommit, cwd, database).gateNumber,
+      landingState: (headCommit, branch) => adapter.landingState(cwd, headCommit, branch),
+    },
+  )
 }
 
 function readCheckRollup(
@@ -991,22 +941,9 @@ export async function mergePullRequest(
       `cannot resolve a project for ${cwd}; run ${PLATFORM_SLUG} pr merge from a registered checkout`,
     )
   }
-  const landingBranch = project.settings.trunk?.trim()
-  const release = project.settings.release
-  if (!landingBranch || !release) {
-    throw new Error(
-      renderRefusal(
-        refusal(
-          'pull-request.merge-project-unconfigured',
-          `project ${project.name} has no landing branch and release policy`,
-          {
-            kind: 'edit',
-            text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
-          },
-        ),
-      ),
-    )
-  }
+  const configuration = mergeProjectConfiguration(project)
+  if ('refusal' in configuration) throw new Error(renderRefusal(configuration.refusal))
+  const { landingBranch, release } = configuration
   const selectedAdapter = adapter ?? {
     ...cliPullRequestMergeAdapter,
     githubEnvironment: await githubTokenEnvironmentForRepository(cwd, project),

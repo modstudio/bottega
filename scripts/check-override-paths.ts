@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
-import { PASSABLE_REFUSAL_CODES } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
+import { productionPassableRefusalCodes } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
 import {
   OVERRIDE_FLAGS,
   overrideFlagDeclaration,
@@ -308,10 +308,7 @@ function check(): boolean {
     refusalSourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
   )
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { count: number }
-  const findings = overridePathFindings(
-    files,
-    new Set<string>(PASSABLE_REFUSAL_CODES.filter((code) => !code.startsWith('hook.'))),
-  )
+  const findings = overridePathFindings(files, new Set<string>(productionPassableRefusalCodes()))
   // Hook codes carry the grant entry form (hookGrantCommand), which scripts/check-hook-refusals.ts checks.
   const violations = overridePathViolations(findings, baseline)
   const total =

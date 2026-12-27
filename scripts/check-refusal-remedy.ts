@@ -130,6 +130,48 @@ function moduleCandidates(importer: string, specifier: string): string[] {
   return [target, `${target}.ts`, join(target, 'index.ts')]
 }
 
+/** Pass calls and local modules reachable by one import hop from a source file. */
+export function refusalPassReachFacts(
+  file: string,
+  text: string,
+): { callsPass: boolean; imports: string[] } {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const candidates = new Set<string>()
+  let callsPass = false
+  const add = (specifier: string): void => {
+    for (const candidate of moduleCandidates(file, specifier)) candidates.add(candidate)
+  }
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      add(node.moduleSpecifier.text)
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      node.arguments[0] !== undefined &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      add(node.arguments[0].text)
+    }
+    if (ts.isCallExpression(node)) {
+      const expression = node.expression
+      if (
+        (ts.isIdentifier(expression) && expression.text === 'passRefusal') ||
+        (ts.isPropertyAccessExpression(expression) && expression.name.text === 'pass')
+      ) {
+        callsPass = true
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return { callsPass, imports: [...candidates] }
+}
+
 /** The kind of a helper this file imported by name, found in the exporting module and nowhere else. */
 function importedKind(name: ts.Identifier, helpers: RemedyHelpers): RemedyKind {
   const source = name.getSourceFile()

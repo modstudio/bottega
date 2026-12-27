@@ -6,7 +6,9 @@ import type {
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -26,6 +28,7 @@ import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 const change = { id: 'change-1', epoch: 7 } as LifecycleChangeRecord
 const artifactId = '00000000-0000-7000-8000-000000000001'
+const stageExitCode = 'workflow.stage-exit-unmet'
 
 function fixture(existing: LifecycleAttemptRecord[] = [], refusal?: 'throw') {
   const writes: unknown[] = []
@@ -470,13 +473,50 @@ function answeredRuling(database: Database): number {
 }
 
 test('an unmet leaving fact refuses without an attempt and leaves the bound cursor running', async () => {
-  const f = await closePathFixture({ slug: 'bound-unmet-exit', steps: [closePathStep('exit')] })
-  await expect(f.close({}, undefined, false)).rejects.toThrow('workflow.stage-exit-unmet')
+  const f = await closePathFixture({
+    slug: 'bound-unmet-exit',
+    steps: [closePathStep('exit', { lifecycle: 'review', step: 'apply' })],
+  })
+  await expect(f.close({}, undefined, false)).rejects.toThrow(overrideRemedy(stageExitCode).text)
   expect(f.lifecycle.writes).toEqual([])
   expect(
     f.database.query<{ state: string }, []>('SELECT state FROM workflow_cursor').get(),
   ).toEqual({
     state: 'running',
+  })
+})
+
+test('an ambient override passes an unmet stage exit and records the workflow-step subject', async () => {
+  const f = await closePathFixture({
+    slug: 'bound-passed-exit',
+    steps: [closePathStep('exit', { lifecycle: 'review', step: 'apply' })],
+  })
+  try {
+    installResolvedOverrideRequest({
+      code: stageExitCode,
+      reason: 'the stage fact does not apply to this change',
+      type: 'bypass',
+      rulingId: null,
+    })
+    expect((await f.close({}, undefined, false)).finished).toBe(true)
+  } finally {
+    installResolvedOverrideRequest(null)
+  }
+  const cursor = f.database
+    .query<{ record_id: string; step_slug: string }, []>(
+      'SELECT record_id,step_slug FROM workflow_cursor',
+    )
+    .get()!
+  expect(
+    f.database
+      .query<{ code: string; subject_kind: string; subject_id: string }, []>(
+        'SELECT code,subject_kind,subject_id FROM refusal_override',
+      )
+      .get(),
+  ).toEqual({
+    code: stageExitCode,
+    subject_kind: 'workflow-step',
+    subject_id: `${cursor.record_id}/${cursor.step_slug}`,
   })
 })
 
@@ -512,6 +552,33 @@ for (const [kind, extra] of [
     expect((await f.close({ ...artifact, ruling })).stepSlug).toBe('after-judgment')
   })
 }
+
+test('an ambient stage-fact override does not pass a missing ruling', async () => {
+  const f = await closePathFixture({
+    slug: 'bound-missing-ruling-override',
+    steps: [
+      closePathStep('judgment', { operatorRuling: true, floor: ['ruling'] }),
+      closePathStep('after-judgment'),
+    ],
+  })
+  try {
+    installResolvedOverrideRequest({
+      code: stageExitCode,
+      reason: 'the stage fact does not apply to this change',
+      type: 'bypass',
+      rulingId: null,
+    })
+    await expect(f.close({ artifacts: [`doc:${artifactId}`] })).rejects.toThrow(
+      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await)`,
+    )
+  } finally {
+    installResolvedOverrideRequest(null)
+  }
+  expect(
+    f.database.query<{ count: number }, []>('SELECT count(*) count FROM refusal_override').get()!
+      .count,
+  ).toBe(0)
+})
 
 test('--defer is refused on a bound cursor', async () => {
   const f = await closePathFixture({ slug: 'bound-defer', steps: [closePathStep('defer-step')] })

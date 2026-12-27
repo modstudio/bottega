@@ -59,6 +59,11 @@ export const PASSABLE_REFUSAL_CODES: readonly PassableRefusalCode[] = [
   ...HOOK_REFUSALS.map((entry) => entry.code as HookRefusalCode),
 ]
 
+/** Passable production refusal codes; hook codes have their own grant-form guard. */
+export function productionPassableRefusalCodes(): readonly (typeof NON_HOOK_PASSABLE_CODES)[number][] {
+  return NON_HOOK_PASSABLE_CODES
+}
+
 /** The codes only the user may pass by default: each guards another session's work, runs in flight, or a hosted migration. */
 const ASK_BY_DEFAULT: readonly PassableRefusalCode[] = [
   'session.adopt-owner-unproven',
