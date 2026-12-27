@@ -8,7 +8,7 @@ import {
 } from '../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
-import { TASK_DOCUMENT_RULES } from '../../shared/task-document-shape.ts'
+import { TASK_DOCUMENT_RULES, TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { TASK_COMMENT_MAX } from '../../shared/write-shape.ts'
@@ -35,6 +35,7 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
+import { assertNewVerbRole, putTaskDocument } from './task-document-put.ts'
 import { TASK_DOCUMENT_ROLES } from './task-document-role.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
@@ -557,17 +558,18 @@ function registerTaskDocumentReadCommands(document: Command): void {
   commonBody(
     document
       .command('new <key>')
-      .description('create a document attached to a task')
+      .description('create a handoff or filed issue report document on a task')
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'set the document title')
       .option(
         '--role <role>',
-        `the document's type, required: ${TASK_DOCUMENT_ROLES.join(', ')} (handoff is the system's)`,
+        `handoff, which is the system's; ${TASK_DOCUMENT_TYPES.join(', ')} are written with put`,
       )
       .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
   ).action(async (key, _options, command) => {
     open()
     const options = taskOptions(command)
+    assertNewVerbRole(key, options.role)
     const created = await createTaskDocument(
       {
         task: key,
@@ -609,6 +611,43 @@ function registerTaskDocumentReadCommands(document: Command): void {
 }
 
 function registerTaskDocumentWriteCommands(document: Command): void {
+  commonBody(
+    document
+      .command('put <key>')
+      .description("write a task's document of one type: create it, or revise the one it has")
+      .option('--project <X>', 'resolve the task in this project')
+      .option('--role <role>', `the document's type, required: ${TASK_DOCUMENT_TYPES.join(', ')}`)
+      .option('--version <token>', 'the current version, required to revise')
+      .addHelpText(
+        'after',
+        [
+          '',
+          'The title is the type name. Refusals and remedies:',
+          '  A missing or stale --version on an existing document: rerun with the version the refusal prints.',
+          '  A --version when the task has no document of the type: rerun without it.',
+          `  A role that is no document type: handoff is written with '${PLATFORM_SLUG} task doc new'.`,
+          '',
+          TASK_DOCUMENT_RULES,
+          '',
+          `Example: ${PLATFORM_SLUG} task doc put DEV-1 --role plan --body-file plan.md`,
+        ].join('\n'),
+      ),
+  ).action(async (key, _options, command) => {
+    open()
+    const options = taskOptions(command)
+    const body = taskBody(options)
+    if (body === undefined) throw new Error(`${PLATFORM_SLUG} task doc put requires --body-file`)
+    const { document: written, created } = await putTaskDocument(
+      {
+        task: key,
+        role: required(options, 'role'),
+        body,
+        ...(options.version !== undefined ? { expectedVersion: required(options, 'version') } : {}),
+      },
+      { project: options.project },
+    )
+    console.log(`${written.label} ${created ? 'created' : 'updated'}; version ${written.version}`)
+  })
   commonBody(
     document
       .command('set <reference>')

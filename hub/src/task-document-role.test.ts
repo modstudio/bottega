@@ -13,11 +13,11 @@ const documents: DocumentRoleCandidate[] = [
 
 test('document role refusal names another holder and its clearing command', () => {
   expect(documentRoleRefusal(documents, 'DEV-2563', 'handoff')).toBe(
-    `role 'handoff' on task DEV-2563 is held by DEV-2563/3 "Release notes"; edit that document with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --body-file <path> --version v3\`, or give it another role with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --role <requirements|plan|research> --version v3\` and retry`,
+    `role 'handoff' on task DEV-2563 is held by DEV-2563/3 "Release notes"; edit that document with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --body-file <path> --version v3\`, or give it another role with \`${PLATFORM_SLUG} task doc set DEV-2563/3 --role <requirements|plan|research|acceptance> --title <type> --version v3\` and retry`,
   )
   expect(documentRoleRefusal(documents, 'DEV-2563', 'handoff', 'holder')).toBeNull()
   expect(documentRole(null)).toBeNull()
   expect(() => documentRole('review')).toThrow(
-    "invalid document role 'review': expected requirements|plan|research|handoff",
+    "invalid document role 'review': expected requirements|plan|research|acceptance|handoff",
   )
 })

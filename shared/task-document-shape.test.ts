@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test'
 import {
   refusedTaskDocument,
   TASK_DOCUMENT_MAX,
+  TASK_DOCUMENT_TYPES,
   taskDocumentRefusal,
+  taskDocumentTitle,
   taskDocumentViolations,
 } from './task-document-shape.ts'
 import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.ts'
@@ -10,8 +12,8 @@ import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.t
 const codes = (write: Parameters<typeof taskDocumentViolations>[0]) =>
   taskDocumentViolations(write).map((found) => found.code)
 
-test('a document has one of three types, judged only when the write sets one', () => {
-  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan'])
+test('a document has one of four types, judged only when the write sets one', () => {
+  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan', 'DEV-1 Acceptance'])
     expect(codes({ type })).toEqual([])
   for (const type of [null, '', 'Findings', 'decisions'])
     expect(codes({ type })).toEqual(['task.document-type'])
@@ -40,12 +42,24 @@ test('a body is bounded and holds no section another surface owns', () => {
   }
 })
 
-test('handoff, acceptance and filed issue report documents are not judged', () => {
+test('a typed document is titled by its type when the write names title or role', () => {
+  for (const role of TASK_DOCUMENT_TYPES)
+    expect(codes({ role, titled: true, title: taskDocumentTitle(role) })).toEqual([])
+  for (const title of ['DEV-1 Plan', 'plan', 'Findings', FILED_ISSUE_REPORT_TITLE])
+    expect(codes({ role: 'plan', titled: true, title })).toEqual(['task.document-type'])
+  expect(codes({ role: 'plan', title: 'DEV-1 Plan', body: 'revised' })).toEqual([])
+  expect(codes({ role: 'handoff', titled: true, title: 'Notes' })).toEqual([])
+  expect(codes({ role: null, titled: true, title: 'Notes' })).toEqual([])
+})
+
+test('handoff and filed issue report documents are not judged', () => {
   const body = `## Status\n\n${'x'.repeat(TASK_DOCUMENT_MAX)}`
   expect(codes({ role: 'handoff', type: 'handoff', body })).toEqual([])
   expect(codes({ title: FILED_ISSUE_REPORT_TITLE, type: null, body })).toEqual([])
-  expect(codes({ title: 'DEV-1 Acceptance', type: null, body })).toEqual([])
-  expect(codes({ title: 'Acceptance', type: null })).toEqual(['task.document-type'])
+  expect(codes({ title: 'DEV-1 Acceptance', type: null, body })).toEqual([
+    'task.document-type',
+    'task.document-shape',
+  ])
 })
 
 test('a refusal names where long material goes, and a passed code is not refused', () => {

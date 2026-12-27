@@ -1,5 +1,6 @@
 // concern: task document shape
 /** The one policy for a task document: its types, its length, the sections it may not hold, which documents are exempt and how each break is refused. Pure; knows no store or verb, and reaches the override only through the port a caller passes. */
+import { PLATFORM_SLUG } from './brand.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 import {
   FILED_ISSUE_REPORT_TITLE,
@@ -9,10 +10,14 @@ import {
 
 export const TASK_DOCUMENT_MAX = 20_000
 /** The types a person or agent writes, as Bottega roles. */
-export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research'] as const
-const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(
-  (type) => `${type[0]!.toUpperCase()}${type.slice(1)}`,
-)
+export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research', 'acceptance'] as const
+type TaskDocumentType = (typeof TASK_DOCUMENT_TYPES)[number]
+export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
+  (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
+/** The one title a document of this type has. */
+export const taskDocumentTitle = (type: TaskDocumentType): string =>
+  `${type[0]!.toUpperCase()}${type.slice(1)}`
+const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(taskDocumentTitle)
 /** Sections a task description owns. */
 const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope']
 /** Sections stored context, rulings and comments own. */
@@ -27,16 +32,15 @@ const RECORD_SECTIONS = [
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
 /** A tracker title may lead with its task key, as workflow steps name documents. */
 const KEY_PREFIX = /^[A-Z][A-Z0-9]*-\d+ /
-/** The acceptance table a workflow keeps on its task. */
-const ACCEPTANCE_TITLE = new RegExp(`${KEY_PREFIX.source}Acceptance$`)
 
 /** The rules as the write verbs state them in their help. */
 export const TASK_DOCUMENT_RULES = [
   'Document rules:',
-  '  A document has one type, set by --role: requirements, plan or research; one of each per task.',
+  '  A document has one type, set by --role: requirements, plan, research or acceptance; one of each per task.',
+  `  A typed document is titled by its type (${TYPES.join(', ')}); '${PLATFORM_SLUG} task doc put' writes it.`,
   `  The body is at most ${TASK_DOCUMENT_MAX} characters.`,
   `  No level-2 heading named ${FORBIDDEN.join(', ')}.`,
-  `  Handoff and '<KEY> Acceptance' documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
+  `  Handoff documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
   `  For long material, ${LONG_MATERIAL_GUIDANCE}.`,
 ].join('\n')
 
@@ -48,6 +52,8 @@ export type TaskDocumentWrite = {
   title?: string
   /** The role the document has after the write, when the caller knows it. */
   role?: string | null
+  /** True when the write sets the title or the role, so the two must agree. */
+  titled?: boolean
   /** The type this write sets: a role, or a tracker's title. Undefined when not touched. */
   type?: string | null
   /** A tracker tool's own `type` argument, which may not name another type than `type`. */
@@ -66,6 +72,12 @@ function typeRule({ type, declaredType }: TaskDocumentWrite): string | null {
   return null
 }
 
+/** A tracker write names no role, so only a Bottega document is held to its type's title. */
+function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
+  if (!titled || !isTaskDocumentType(role) || title === taskDocumentTitle(role)) return null
+  return `a ${role} document is titled '${taskDocumentTitle(role)}'`
+}
+
 function bodyRule(body: string | undefined): string | null {
   if (body === undefined) return null
   if (body.length > TASK_DOCUMENT_MAX)
@@ -81,14 +93,14 @@ function bodyRule(body: string | undefined): string | null {
 
 function systemDocument({ role, title = '' }: TaskDocumentWrite): boolean {
   const name = title.trim()
-  return role === 'handoff' || name === FILED_ISSUE_REPORT_TITLE || ACCEPTANCE_TITLE.test(name)
+  return role === 'handoff' || name === FILED_ISSUE_REPORT_TITLE
 }
 
-/** Every rule broken by the fields a write touches; the system's documents break none. */
+/** Every rule broken by the fields a write touches; the system's documents break none, though no typed document takes their title. */
 export function taskDocumentViolations(write: TaskDocumentWrite): TaskDocumentViolation[] {
-  if (systemDocument(write)) return []
-  const type = typeRule(write)
-  const body = bodyRule(write.body)
+  const system = systemDocument(write)
+  const type = titleRule(write) ?? (system ? null : typeRule(write))
+  const body = system ? null : bodyRule(write.body)
   return [
     ...(type ? [{ code: 'task.document-type' as const, rule: type }] : []),
     ...(body ? [{ code: 'task.document-shape' as const, rule: body }] : []),

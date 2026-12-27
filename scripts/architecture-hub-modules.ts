@@ -1,12 +1,14 @@
 import { hubIngestModuleSpecs } from './architecture-hub-ingest-modules.ts'
 import { hubMcpModuleSpecs } from './architecture-hub-mcp-modules.ts'
 import { hubRefusalModuleSpecs } from './architecture-hub-refusal-modules.ts'
+import { hubTaskDocumentModuleSpecs } from './architecture-hub-task-document-modules.ts'
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
 
 export const hubModuleSpecs = [
   ...noteEvaluationModuleSpecs,
   ...hubMcpModuleSpecs,
   ...hubRefusalModuleSpecs,
+  ...hubTaskDocumentModuleSpecs,
   ...hubIngestModuleSpecs,
   {
     file: 'hub/src/orch-view.ts',
@@ -483,64 +485,6 @@ export const hubModuleSpecs = [
     ],
   },
   {
-    file: 'hub/src/task-document.ts',
-    allowed: [
-      '../../shared/task-shape.ts',
-      './write-gate.ts',
-      '../../shared/hosted-hub-tables.ts',
-      '../../shared/brand.ts',
-      '../../shared/record-id.ts',
-      'bun:sqlite',
-      'node:crypto',
-      '../../shared/record/schema.ts',
-      '../../shared/task-source.ts',
-      './db.ts',
-      './hosted-local-apply.ts',
-      './hosted-change-sender.ts',
-      './push-contract.ts',
-      './task-client.ts',
-      './task-document-demotion.ts',
-      './task-document-hosted.ts',
-      './task-document-label.ts',
-      './task-document-role.ts',
-      './task-document-shape-check.ts',
-      './task-document-types.ts',
-      './identity/identity.ts',
-      './task-identity.ts',
-      './task-write-destination.ts',
-    ],
-  },
-  {
-    file: 'hub/src/task-document-hosted.ts',
-    allowed: [
-      '../../shared/brand.ts',
-      '../../shared/record-id.ts',
-      './db.ts',
-      './projects.ts',
-      './task-hosted-record.ts',
-      './task-document-label.ts',
-      './task-document-types.ts',
-      './task-identity.ts',
-      './task-write-destination.ts',
-    ],
-  },
-  {
-    file: 'hub/src/task-document-types.ts',
-    allowed: ['./task-document-role.ts'],
-  },
-  {
-    file: 'hub/src/task-document-demotion.ts',
-    allowed: ['../../shared/hosted-hub-tables.ts', 'bun:sqlite', './outbox.ts'],
-  },
-  {
-    file: 'hub/src/task-document-role.ts',
-    allowed: [
-      '../../shared/brand.ts',
-      '../../shared/task-document-shape.ts',
-      './task-document-label.ts',
-    ],
-  },
-  {
     file: 'hub/src/hosted-change-sender.ts',
     allowed: [
       '../../shared/brand.ts',
@@ -619,7 +563,6 @@ export const hubModuleSpecs = [
     ],
   },
   { file: 'hub/src/task-types.ts', allowed: [] },
-  { file: 'hub/src/task-document-label.ts', allowed: ['../../shared/brand.ts'] },
   { file: 'hub/src/ingest/interval-replace.ts', allowed: [] },
   {
     file: 'hub/src/note-cli.ts',
@@ -853,14 +796,6 @@ export const hubModuleSpecs = [
     allowed: ['../../shared/brand.ts', '../../shared/task-shape.ts', './refusal-pass-port.ts'],
   },
   {
-    file: 'hub/src/task-document-shape-check.ts',
-    allowed: [
-      '../../shared/brand.ts',
-      '../../shared/task-document-shape.ts',
-      './refusal-pass-port.ts',
-    ],
-  },
-  {
     file: 'hub/src/task-shape-report.ts',
     allowed: [
       '../../shared/task-shape.ts',
@@ -909,6 +844,7 @@ export const hubModuleSpecs = [
       './task-close.ts',
       './task-closed-residue.ts',
       './task-document.ts',
+      './task-document-put.ts',
       './task-document-role.ts',
       './task-duplicate-refusal.ts',
       './task-hosted-cli.ts',

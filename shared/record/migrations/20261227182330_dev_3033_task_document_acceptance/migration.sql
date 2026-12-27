@@ -1,0 +1,1 @@
+ALTER TABLE "hub_task_document" DROP CONSTRAINT "hub_task_document_role_check", ADD CONSTRAINT "hub_task_document_role_check" CHECK ("role" IS NULL OR "role" IN ('requirements', 'plan', 'research', 'acceptance', 'handoff'));

@@ -466,6 +466,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'task doc help',
   'task doc list',
   'task doc new',
+  'task doc put',
   'task doc rm',
   'task doc set',
   'task doc show',
