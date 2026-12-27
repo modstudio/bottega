@@ -31,6 +31,7 @@ describe('import scanner', () => {
         namedImports: name === 're-export' ? [{ specifier: expected, name: 'value' }] : [],
         moduleImports: source.includes('import(') ? [expected] : [],
         unresolvedRelative: [],
+        unresolvedDynamic: [],
       })
     })
   }
@@ -39,6 +40,7 @@ describe('import scanner', () => {
     const scan = importSpecifiers('import(`./${moduleName}.ts`)')
     expect(scan.specifiers).toEqual([])
     expect(scan.unresolvedRelative).toHaveLength(1)
+    expect(scan.unresolvedDynamic).toHaveLength(1)
   })
 
   test('reports the exported names used by a named import', () => {

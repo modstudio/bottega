@@ -18,6 +18,7 @@ import { AGENTS } from '../src/agent/agent-registry.ts'
 import { db, runningOrchestratorRoot } from '../src/database/db.ts'
 import { questionsForRun } from '../src/question-store/question-store-read.ts'
 import { run } from '../src/run/run.ts'
+import { registerStandardRuntime } from '../src/runtime/runtime-registration.ts'
 import {
   outcomeFromTransport,
   type TransportName,
@@ -354,4 +355,7 @@ async function main(): Promise<void> {
   if (!requiredParityPassed(rows)) process.exitCode = 1
 }
 
-if (import.meta.main) await main()
+if (import.meta.main) {
+  registerStandardRuntime()
+  await main()
+}

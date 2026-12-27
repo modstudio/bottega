@@ -62,7 +62,6 @@
         "scripts/measure-release-predicates.ts!",
         "scripts/measure-workflow-lifecycle-attempts.ts!",
         "scripts/measure-lifecycle-stage-failures.ts!",
-        "scripts/script-runtime-registration.ts!",
         "scripts/test-focused.ts!",
         "scripts/test-preload.ts!",
         "scripts/**/*.test.ts",

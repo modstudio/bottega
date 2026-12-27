@@ -7,6 +7,18 @@ export type ImportScan = {
   /** Specifiers whose whole module this file reaches: namespace imports, dynamic imports and `export *` re-exports. */
   moduleImports: string[]
   unresolvedRelative: string[]
+  unresolvedDynamic: string[]
+}
+
+function emptyImportScan(): ImportScan {
+  return {
+    specifiers: [],
+    typeOnlySpecifiers: [],
+    namedImports: [],
+    moduleImports: [],
+    unresolvedRelative: [],
+    unresolvedDynamic: [],
+  }
 }
 
 function staticString(
@@ -103,7 +115,7 @@ function recordExportBindings(
   }
 }
 
-/** Resolve statically knowable module specifiers and expose unresolved relative calls. */
+/** Resolve statically knowable module specifiers and expose unresolved import calls. */
 export function importSpecifiers(source: string): ImportScan {
   const sourceFile = ts.createSourceFile(
     'source.tsx',
@@ -112,11 +124,7 @@ export function importSpecifiers(source: string): ImportScan {
     true,
     ts.ScriptKind.TSX,
   )
-  const specifiers: string[] = []
-  const typeOnlySpecifiers: string[] = []
-  const namedImports: { specifier: string; name: string }[] = []
-  const moduleImports: string[] = []
-  const unresolvedRelative: string[] = []
+  const scan = emptyImportScan()
   const createRequireNames = new Set(['createRequire'])
   const requireNames = new Set(['require'])
   const constants = new Map<string, ts.Expression>()
@@ -162,9 +170,9 @@ export function importSpecifiers(source: string): ImportScan {
 
   function record(argument: ts.Expression, call: ts.Node): void {
     const specifier = staticString(argument, constants)
-    if (specifier !== null) specifiers.push(specifier)
+    if (specifier !== null) scan.specifiers.push(specifier)
     else if (beginsRelative(argument, constants))
-      unresolvedRelative.push(location(sourceFile, call))
+      scan.unresolvedRelative.push(location(sourceFile, call))
   }
 
   function recordDeclaration(node: ts.ImportDeclaration | ts.ExportDeclaration): void {
@@ -172,11 +180,12 @@ export function importSpecifiers(source: string): ImportScan {
     const typeOnly = ts.isImportDeclaration(node)
       ? node.importClause?.isTypeOnly === true
       : node.isTypeOnly
-    ;(typeOnly ? typeOnlySpecifiers : specifiers).push(node.moduleSpecifier.text)
+    ;(typeOnly ? scan.typeOnlySpecifiers : scan.specifiers).push(node.moduleSpecifier.text)
     if (typeOnly) return
     if (ts.isImportDeclaration(node))
-      recordImportBindings(node, node.moduleSpecifier.text, namedImports, moduleImports)
-    else recordExportBindings(node, node.moduleSpecifier.text, namedImports, moduleImports)
+      recordImportBindings(node, node.moduleSpecifier.text, scan.namedImports, scan.moduleImports)
+    else
+      recordExportBindings(node, node.moduleSpecifier.text, scan.namedImports, scan.moduleImports)
   }
 
   function visit(node: ts.Node): void {
@@ -184,9 +193,12 @@ export function importSpecifiers(source: string): ImportScan {
       recordDeclaration(node)
     } else if (ts.isCallExpression(node) && node.arguments.length === 1) {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        if (staticString(node.arguments[0]!, constants) === null) {
+          scan.unresolvedDynamic.push(location(sourceFile, node))
+        }
         record(node.arguments[0]!, node)
         const specifier = staticString(node.arguments[0]!, constants)
-        if (specifier !== null) moduleImports.push(specifier)
+        if (specifier !== null) scan.moduleImports.push(specifier)
       } else if (ts.isIdentifier(node.expression) && requireNames.has(node.expression.text)) {
         record(node.arguments[0]!, node)
       } else if (
@@ -200,5 +212,5 @@ export function importSpecifiers(source: string): ImportScan {
     ts.forEachChild(node, visit)
   }
   visit(sourceFile)
-  return { specifiers, typeOnlySpecifiers, namedImports, moduleImports, unresolvedRelative }
+  return scan
 }
