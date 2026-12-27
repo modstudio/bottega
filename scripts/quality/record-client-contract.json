@@ -1306,6 +1306,7 @@
     "method": "GET",
     "path": "/v1/lifecycle/changes",
     "query": [
+      ["failedAfterLand", "true"],
       ["limit", "100"],
       ["projectId", "01990000-0000-7000-8000-000000000001"],
       ["taskKey", "DEV-1"]

@@ -234,7 +234,7 @@ test('lifecycle change filtering and stage-failure windows are validated at the 
   )
   expect(counted.status).toBe(200)
   expect(await counted.json()).toEqual([{ stage: 'release', failed: 2 }])
-  const boundary = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()
+  const boundary = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000 - 4 * 60 * 1000).toISOString()
   expect(
     (
       await fixture.app.request(

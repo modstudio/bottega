@@ -18,6 +18,7 @@ import type {
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
+  lifecycleStageFailureWindowAllowed,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -347,8 +348,10 @@ function registerLifecycleStageFailureRoute(
     if (!projectId.success)
       return context.json({ error: 'projectId is required and must be a UUID' }, 400)
     const since = z.iso.datetime().safeParse(context.req.query('since'))
-    const oldestAllowed = Date.now() - 90 * 24 * 60 * 60 * 1000 - 5 * 60 * 1000
-    if (!since.success || Date.parse(since.data) < oldestAllowed)
+    if (
+      !since.success ||
+      !lifecycleStageFailureWindowAllowed(Date.parse(since.data), Date.now())
+    )
       return context.json(
         { error: 'since is required and must be an ISO timestamp no more than 90 days ago' },
         400,

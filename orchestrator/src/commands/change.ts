@@ -9,7 +9,7 @@ import { nowIso, sessionId } from '../database/db.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { projectAt } from '../project/projects.ts'
+import { projectAt, projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
@@ -31,7 +31,10 @@ type ChangeListOptions = {
   json?: boolean
 }
 
-type ChangeListPorts = ChangeShowPorts & { currentProject(): string | null }
+type ChangeListPorts = ChangeShowPorts & {
+  currentProject(): string | null
+  registeredProject(name: string): boolean
+}
 
 export async function listChanges(
   options: ChangeListOptions,
@@ -42,16 +45,11 @@ export async function listChanges(
     throw new Error(
       `the current directory is not inside a registered project; pass --project <name> or run ${PLATFORM_SLUG} project add <path> and retry`,
     )
-  let project: Awaited<ReturnType<ChangeListPorts['project']>>
-  try {
-    project = await ports.project(projectName)
-  } catch (error) {
-    if (error instanceof Error && error.message === `no project ${projectName}`)
-      throw new Error(
-        `no project ${projectName}; run ${PLATFORM_SLUG} project list to choose a registered project and retry`,
-      )
-    throw error
-  }
+  if (!ports.registeredProject(projectName))
+    throw new Error(
+      `no project ${projectName}; run ${PLATFORM_SLUG} project list to choose a registered project and retry`,
+    )
+  const project = await ports.project(projectName)
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const destination = { destinationSpaceId: project.destinationSpaceId }
   const page = await ports.service.listWithForwardFailures(
@@ -76,7 +74,14 @@ export async function listChanges(
     )
     return
   }
-  if (rows.length === 0) ports.present(`No changes are recorded for ${projectName}.`)
+  if (rows.length === 0)
+    ports.present(
+      options.failedAfterLand
+        ? `No change failed after landing for ${projectName}.`
+        : options.after
+          ? `No more changes are recorded for ${projectName}.`
+          : `No changes are recorded for ${projectName}.`,
+    )
   for (const row of rows) {
     const failed = row.failedForwardStages
       .map(
@@ -241,11 +246,12 @@ export function registerChangeCommands(program: Command): void {
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nUse this to find lifecycle changes, especially post-landing work that needs a remedy. It reads one bounded page; when more rows exist it prints the exact command for the next page. It refuses an unknown project or unreachable hosted record; run \`${PLATFORM_SLUG} project list\` to choose a registered project, or \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change list --failed-after-land`,
+      `\nUse this to find lifecycle changes, especially post-landing work that needs a remedy. It reads one bounded page; when more rows exist it prints the exact command for the next page. It refuses when the current directory is not inside a registered project; pass \`--project <name>\` or run \`${PLATFORM_SLUG} project add <path>\`. It refuses an unknown project; run \`${PLATFORM_SLUG} project list\`. It refuses a project without a hosted record identity; run \`${PLATFORM_SLUG} project push\`. It refuses an unreachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change list --failed-after-land`,
     )
     .action((options) =>
       listChanges(options, {
         currentProject: () => projectAt(process.cwd())?.name ?? null,
+        registeredProject: (name) => Boolean(projectByName(name)),
         project: (name) => runtimeConfigProject({ project: name }),
         service: lifecycleService(recordApiClient()),
         present: log,

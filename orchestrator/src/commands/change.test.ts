@@ -45,6 +45,7 @@ test('change list presents unfiltered and failed-after-land pages with continuat
   } as unknown as ReturnType<typeof lifecycleService>
   const ports = {
     currentProject: () => 'alpha',
+    registeredProject: () => true,
     project: async () => ({ id: 'project-id', destinationSpaceId: 'space-id' }) as never,
     service,
     present: (line: string) => output.push(line),
@@ -75,6 +76,7 @@ test('change list propagates record unavailability without printing an empty lis
       {},
       {
         currentProject: () => 'alpha',
+        registeredProject: () => true,
         project: async () => ({ id: 'project-id', destinationSpaceId: 'space-id' }) as never,
         service,
         present: (line) => output.push(line),
@@ -90,12 +92,32 @@ test('change list gives unknown projects the documented project-list remedy', as
       { project: 'missing' },
       {
         currentProject: () => null,
-        project: async () => {
-          throw new Error('no project missing')
-        },
+        registeredProject: () => false,
+        project: async () => ({}) as never,
         service: {} as ReturnType<typeof lifecycleService>,
         present: () => undefined,
       },
     ),
   ).rejects.toThrow(`no project missing; run ${PLATFORM_SLUG} project list`)
+})
+
+test('change list describes an empty page by its filter', async () => {
+  const output: string[] = []
+  const ports = {
+    currentProject: () => 'alpha',
+    registeredProject: () => true,
+    project: async () => ({ id: 'project-id', destinationSpaceId: 'space-id' }) as never,
+    service: {
+      listWithForwardFailures: async () => ({ items: [], nextCursor: null }),
+    } as unknown as ReturnType<typeof lifecycleService>,
+    present: (line: string) => output.push(line),
+  }
+  await listChanges({ failedAfterLand: true }, ports)
+  await listChanges({ after: change.id }, ports)
+  await listChanges({}, ports)
+  expect(output).toEqual([
+    'No change failed after landing for alpha.',
+    'No more changes are recorded for alpha.',
+    'No changes are recorded for alpha.',
+  ])
 })

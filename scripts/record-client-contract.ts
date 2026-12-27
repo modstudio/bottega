@@ -446,7 +446,10 @@ const SAMPLE_ARGUMENTS = {
   listEntries: () => ['default', SAMPLE_DESTINATION],
   listHidden: () => [],
   listLifecycleAttempts: () => [{ changeId: SAMPLE_ID }, SAMPLE_DESTINATION],
-  listLifecycleChanges: () => [{ projectId: SAMPLE_ID, taskKey: 'DEV-1' }, SAMPLE_DESTINATION],
+  listLifecycleChanges: () => [
+    { projectId: SAMPLE_ID, taskKey: 'DEV-1', failedAfterLand: true },
+    SAMPLE_DESTINATION,
+  ],
   listLifecycleStageFailures: () => [
     { projectId: SAMPLE_ID, since: '2026-12-20T00:00:00.000Z' },
     SAMPLE_DESTINATION,

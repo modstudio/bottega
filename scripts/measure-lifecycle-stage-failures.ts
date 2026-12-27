@@ -4,7 +4,10 @@ import { runtimeConfigProject } from '../orchestrator/src/config-store/runtime.t
 import { lifecycleService } from '../orchestrator/src/lifecycle/lifecycle-service.ts'
 import { projects } from '../orchestrator/src/project/project-read.ts'
 import { recordApiClient } from '../orchestrator/src/record/record-api-client.ts'
-import type { LifecycleStageFailureCount } from '../shared/lifecycle-contract.ts'
+import {
+  LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS,
+  type LifecycleStageFailureCount,
+} from '../shared/lifecycle-contract.ts'
 
 export function formatLifecycleStageFailures(
   rows: readonly { project: string; failures: readonly LifecycleStageFailureCount[] }[],
@@ -21,17 +24,41 @@ export function formatLifecycleStageFailures(
   return lines
 }
 
-function options(args: readonly string[]): { days: number; project?: string } {
+function optionValue(args: readonly string[], index: number, message: string): string {
+  const value = args[index + 1]
+  if (!value || value.startsWith('--')) throw new Error(message)
+  return value
+}
+
+export function parseLifecycleStageFailureOptions(
+  args: readonly string[],
+): { days: number; project?: string } {
   let days = 7
   let project: string | undefined
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--days') days = Number(args[++index])
-    else if (args[index] === '--project') project = args[++index]
+    if (args[index] === '--days') {
+      days = Number(
+        optionValue(
+          args,
+          index,
+          `--days requires an integer from 1 through ${LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS}`,
+        ),
+      )
+      index += 1
+    } else if (args[index] === '--project') {
+      project = optionValue(
+        args,
+        index,
+        '--project requires a name; pass --project <name>',
+      )
+      index += 1
+    }
     else throw new Error(`unknown argument ${args[index]}`)
   }
-  if (!Number.isInteger(days) || days < 1 || days > 90)
-    throw new Error('--days must be an integer from 1 through 90')
-  if (project === '') throw new Error('--project requires a name')
+  if (!Number.isInteger(days) || days < 1 || days > LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS)
+    throw new Error(
+      `--days must be an integer from 1 through ${LIFECYCLE_STAGE_FAILURE_WINDOW_DAYS}`,
+    )
   return { days, project }
 }
 
@@ -39,7 +66,7 @@ async function measureLifecycleStageFailures(
   args: readonly string[],
   now = new Date(),
 ): Promise<string[]> {
-  const selected = options(args)
+  const selected = parseLifecycleStageFailureOptions(args)
   const registered = projects().filter(
     (project) => project.recordId && (!selected.project || project.name === selected.project),
   )
