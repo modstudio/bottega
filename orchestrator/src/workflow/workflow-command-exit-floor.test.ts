@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import { commandExitFloorMet } from './workflow-command-exit-floor.ts'
 
@@ -36,8 +37,8 @@ test('a failed command followed by a passing run of the same argv meets the floo
 test('leading override entry flags do not make a rerun a different command', () => {
   expect(
     met(
-      exec(1, ['bottega', 'pr', 'merge', '12'], 1),
-      exec(2, ['bottega', '--override', 'pr.code', '--reason=ruled', 'pr', 'merge', '12'], 0),
+      exec(1, [PLATFORM_SLUG, 'pr', 'merge', '12'], 1),
+      exec(2, [PLATFORM_SLUG, '--override', 'pr.code', '--reason=ruled', 'pr', 'merge', '12'], 0),
     ),
   ).toBe(true)
 })
