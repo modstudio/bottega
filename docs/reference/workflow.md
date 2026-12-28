@@ -47,6 +47,7 @@ workflows and their cursors
 - [bottega workflow start-child](#bottega-workflow-start-child)
 - [bottega workflow step](#bottega-workflow-step)
 - [bottega workflow text](#bottega-workflow-text)
+- [bottega workflow text restore](#bottega-workflow-text-restore)
 - [bottega workflow text show](#bottega-workflow-text-show)
 - [bottega workflow uncovered](#bottega-workflow-uncovered)
 - [bottega workflow versions](#bottega-workflow-versions)
@@ -786,12 +787,27 @@ render one workflow step by slug or position
 
 **Synopsis:** `bottega workflow text`
 
-read workflow text attachments
+read and restore workflow text attachments
 
 ### Related
 
 - [bottega workflow](./workflow.md#bottega-workflow)
+- [bottega workflow text restore](./workflow.md#bottega-workflow-text-restore)
 - [bottega workflow text show](./workflow.md#bottega-workflow-text-show)
+
+## bottega workflow text restore
+
+**Synopsis:** `bottega workflow text restore [--apply <list file>]`
+
+preview restoring step texts from their task document copies; --apply acts on a previewed list
+
+### Options
+
+- `--apply <list file>`: restore and remove exactly the entries of a previewed list
+
+### Related
+
+- [bottega workflow text](./workflow.md#bottega-workflow-text)
 
 ## bottega workflow text show
 

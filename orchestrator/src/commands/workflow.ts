@@ -4,7 +4,7 @@
 import { type Command, Option, type OptionValues } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
-import { db } from '../database/db.ts'
+import { db, writableDb } from '../database/db.ts'
 import { applyContextMoment, workflowNextGatherFailure } from '../doc/context-moment-adapter.ts'
 import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
@@ -18,6 +18,9 @@ import { RECORD_EVIDENCE_FLAG } from '../workflow/workflow-evidence-payload.ts'
 import { handoffCommand } from '../workflow/workflow-handoff-command.ts'
 import { registerWorkflowStepActionCommands } from '../workflow/workflow-step-action-commands.ts'
 import { showWorkflowTextCommand } from '../workflow/workflow-text-commands.ts'
+import { applyStepTextRestore, previewStepTextRestore } from '../workflow/workflow-text-restore.ts'
+import { taskVerbDocumentPorts } from '../workflow/workflow-text-restore-documents.ts'
+import { stepTextRecordPorts } from '../workflow/workflow-text-restore-record.ts'
 import {
   hydrateCommand,
   importCommand,
@@ -497,6 +500,37 @@ function registerWorkflowRulings({
     )
 }
 
+function registerWorkflowTextRestore(text: Command): void {
+  text
+    .command('restore')
+    .description(
+      'preview restoring step texts from their task document copies; --apply acts on a previewed list',
+    )
+    .option('--apply <list file>', 'restore and remove exactly the entries of a previewed list')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      [
+        '',
+        'The preview changes nothing in the record. It exports every task document beside a list file',
+        'under the state directory, and prints the list path, counts and why each copy is kept.',
+        'Applying removes a document only after its text reads back equal. Refusals:',
+        '  A document that changed since the preview is kept: preview again.',
+        '  An unreachable record stops the run: rerun when it is reachable.',
+        `Example: ${PLATFORM_SLUG} workflow text restore`,
+      ].join('\n'),
+    )
+    .action(async (options: { apply?: string }) => {
+      const database = options.apply ? writableDb() : db()
+      const ports = { documents: taskVerbDocumentPorts, record: stepTextRecordPorts(database) }
+      log(
+        options.apply
+          ? await applyStepTextRestore(options.apply, ports)
+          : await previewStepTextRestore(ports),
+      )
+    })
+}
+
 function registerWorkflowCursorAdmin({
   workflow,
   handlerOptions,
@@ -504,10 +538,11 @@ function registerWorkflowCursorAdmin({
 }: WorkflowRegistration): void {
   const text = workflow
     .command('text')
-    .description('read workflow text attachments')
+    .description('read and restore workflow text attachments')
     .action(() => {
-      throw new Error(`unknown: ${PLATFORM_SLUG} workflow text. Try show`)
+      throw new Error(`unknown: ${PLATFORM_SLUG} workflow text. Try show or restore`)
     })
+  registerWorkflowTextRestore(text)
   jsonOption(text.command('show <reference>').description('show a workflow text attachment'))
     .allowExcessArguments(false)
     .action(

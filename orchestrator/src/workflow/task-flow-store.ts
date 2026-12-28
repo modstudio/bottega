@@ -47,6 +47,7 @@ import type {
   TaskFlowTaskLinkStageRow,
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
+  TaskFlowTextCopyRow,
   TaskFlowTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
@@ -160,6 +161,7 @@ interface TaskFlowQueries {
   stageProject(recordId: string): string | null
   liveTextAttachment(recordId: string): { cursor: number; step_slug: string; body: string } | null
   copiedTextReference(recordId: string): string | null
+  textCopy(recordId: string): TaskFlowTextCopyRow | null
   openObligationRecordIds(stageRecordId: string): string[]
   openObligations(stageRecordId: string): TaskFlowOpenObligationRow[]
   obligationByRecordId(recordId: string): TaskFlowObligationRow | null

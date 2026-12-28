@@ -45,6 +45,7 @@ import type {
   TaskFlowTaskLinkStageRow,
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
+  TaskFlowTextCopyRow,
   TaskFlowTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
@@ -517,6 +518,17 @@ class SqliteTaskFlowStore {
           'SELECT task_document_reference FROM workflow_text_copy WHERE workflow_text_record_id=?',
         )
         .get(recordId)?.task_document_reference ?? null
+    )
+  }
+
+  textCopy(recordId: string): TaskFlowTextCopyRow | null {
+    return (
+      this.database
+        .query<TaskFlowTextCopyRow, [string]>(
+          `SELECT cursor_record_id,task_document_reference,copied_at
+           FROM workflow_text_copy WHERE workflow_text_record_id=?`,
+        )
+        .get(recordId) ?? null
     )
   }
 

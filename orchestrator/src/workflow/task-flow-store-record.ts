@@ -518,6 +518,16 @@ class RecordTaskFlowReadStore {
     const result = await this.readText(recordId)
     return result?.copy?.taskDocumentReference ?? null
   }
+  async textCopy(recordId: string) {
+    const copy = (await this.readText(recordId))?.copy
+    return copy
+      ? {
+          cursor_record_id: copy.stageRecordId,
+          task_document_reference: copy.taskDocumentReference,
+          copied_at: copy.copiedAt,
+        }
+      : null
+  }
   async openObligationRecordIds(stageRecordId: string) {
     return (await this.openObligations(stageRecordId)).map(({ id }) => id)
   }
