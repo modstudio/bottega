@@ -54,7 +54,7 @@ function addPooledRun(options: {
 test('an empty pool preserves the fixed pick result byte for byte', () => {
   const result = pick('verify-claim', undefined, 0, false)
   expect(JSON.stringify(result)).toBe(
-    '{"agent":"codex","reason":"mean; preference (only 0 judged in job-wide cell on model gpt-5.6-sol, need 5); cost policy (off): would pick codex — unproven, cost no accepted results, rate 1x/+5 (light)"}',
+    '{"agent":"codex","reason":"mean; preference (only 0 judged in job-wide cell on model gpt-6.2-sol, need 5); cost policy (off): would pick codex — unproven, cost no accepted results, rate 1x/+5 (light)"}',
   )
 })
 

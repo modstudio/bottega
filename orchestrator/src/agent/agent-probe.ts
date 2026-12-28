@@ -15,6 +15,7 @@ import { projectAt, projectsIncludingRetired } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
+import { declaredAbilities } from './agent-capability-probe-policy.ts'
 import { probeAgentCompacts } from './agent-compaction-probe.ts'
 import { runProbeTurn } from './agent-probe-turn.ts'
 import {
@@ -146,6 +147,7 @@ export function recordAgentProbe(name: string, result: RegistrationProbeResult):
       : {}),
     ...(writing.writesRepo !== null ? { writesRepo: writing.writesRepo } : {}),
     ...(resuming.resumable !== null ? { resumable: resuming.resumable } : {}),
+    ...declaredAbilities(row),
     ...(result.contextTokens !== null ? { contextTokens: result.contextTokens } : {}),
   }
   writableDb()

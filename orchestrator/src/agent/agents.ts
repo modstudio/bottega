@@ -417,7 +417,7 @@ export const BUILTIN_AGENTS: Record<string, Agent> = {
     // which the env_vars overlay and --strict-config were verified together.
     // https://developers.openai.com/codex/config-reference#mcp_serversidenv_vars
     minimumCliVersion: '0.153.4',
-    model: process.env.BOTTEGA_CODEX_MODEL ?? 'gpt-5.6-sol',
+    model: process.env.BOTTEGA_CODEX_MODEL ?? 'gpt-6.2-sol',
     billing: 'subscription',
     operatedBy: 'vendor',
     // writesRepo VERIFIED: `-s workspace-write` in a scratch git repo created

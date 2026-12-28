@@ -102,6 +102,18 @@ test('project server overlay takes the place of the mcp-run definition for the s
   expect(entries.join('\n')).not.toContain('.claude/mcp/mcp-run')
 })
 
+test(`only ${MCP_SERVER_NAME} is required of a run (catches a turn that silently omits it or fails on another server)`, () => {
+  const entries = serverEntries(
+    codexScopeArgs({ mcp: true, projectServers: { tracker: { command: '/project/server' } } }),
+  )
+  expect(
+    entries
+      .filter((entry) => entry.includes('required=true'))
+      .map((entry) => entry.match(/^mcp_servers\.([^=]+)/)![1]),
+  ).toEqual([MCP_SERVER_NAME])
+  expect(entries).toHaveLength(3)
+})
+
 test('neither withheld nor undeclared project servers recreate the retired mcp-run fallback', () => {
   const withheld = serverEntries(
     codexScopeArgs({
@@ -211,7 +223,7 @@ test(`${WORKER_MCP_SERVER_NAME} CLI definition matches the ACP command and args`
   expect(entry).toContain(`args=${JSON.stringify(['mcp', 'ask-server'])}`)
   expect(entry).toContain(`env_vars=${JSON.stringify(CODEX_ASK_ENV_VARS)}`)
   expect(serverEntries(codexScopeArgs({ mcp: true, mcpServer: 'orch' }))).toContain(
-    `mcp_servers.${MCP_SERVER_NAME}={command=${JSON.stringify(join(ROOT, `..`, `bin`, PLATFORM_SLUG))},args=["mcp","serve"],env_vars=${JSON.stringify(CODEX_ORCH_ENV_VARS)}}`,
+    `mcp_servers.${MCP_SERVER_NAME}={command=${JSON.stringify(join(ROOT, `..`, `bin`, PLATFORM_SLUG))},args=["mcp","serve"],env_vars=${JSON.stringify(CODEX_ORCH_ENV_VARS)},required=true}`,
   )
 })
 

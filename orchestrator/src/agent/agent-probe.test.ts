@@ -210,6 +210,23 @@ test('a CLI probe with no writing observation preserves an existing writing capa
   })
 })
 
+test.each([
+  { backend: 'vendor', transport: 'cli', declared: true },
+  { backend: 'vllm', transport: 'cli', declared: false },
+  { backend: 'vendor', transport: 'acp', declared: false },
+] as const)(
+  'a probe of an erased codex $backend $transport row leaves declared abilities $declared',
+  ({ backend, transport, declared }) => {
+    const name = `erased-${backend}-${transport}-fixture`
+    addAgent(name, { harness: 'codex', backend, transport, model: 'fixture' })
+    recordAgentProbe(name, result(null, null))
+    expect(JSON.parse(registeredCaps(name))).toMatchObject({
+      writesRepo: declared,
+      resumable: declared,
+    })
+  },
+)
+
 test('cache reuse requires observed ACP capabilities only when the declared jobs need them', () => {
   const previous = result(null)
   expect(registrationProbeCacheReusable('acp', previous, true, true, false)).toBe(false)

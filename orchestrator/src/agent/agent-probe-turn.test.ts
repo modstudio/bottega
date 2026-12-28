@@ -264,7 +264,7 @@ test('a probe turn gives a CLI harness the same MCP scope a run gets', async () 
     })
   const withMcp = started[0]!.projectServers as Record<string, unknown> | undefined
   expect(Object.keys(withMcp ?? {}).length).toBeGreaterThan(0)
-  expect(Object.keys(withMcp ?? {})).toContain('minted')
+  expect(withMcp?.minted).toMatchObject({ required: true })
   expect(started[1]!.projectServers).toBeUndefined()
   rmSync(scratch, { recursive: true, force: true })
 })
