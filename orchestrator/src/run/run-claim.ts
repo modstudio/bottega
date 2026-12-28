@@ -767,9 +767,8 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
           carried = finished.carried
           return finished.worktree
         }
-        const changeProject = changeTreeClaimProject(writesJob, callerProject)
         worktree = await chooseRunTree(
-          changeProject,
+          changeTreeClaimProject(writesJob, callerProject),
           launchKey,
           async (changeProject, changeLaunchKey) => {
             const claimedTree = await claimRunChangeTree({

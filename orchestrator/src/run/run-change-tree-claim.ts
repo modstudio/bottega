@@ -247,9 +247,7 @@ export async function claimRunChangeTree(
         ports: changeTreeCreatePorts({
           seed: input.seed,
           key: input.launchKey,
-          startMainStack: () => {
-            ensureProjectMainStack(input.project, 'worktree-create')
-          },
+          startMainStack: () => ensureProjectMainStack(input.project, 'worktree-create'),
           projectName: input.project.name,
           repoRoot: input.repoRoot,
           runId: input.runId,
