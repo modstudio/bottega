@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs'
 import { db } from '../database/db.ts'
 import { type HostLoadSample, sampleHostLoad } from '../host-load-sample.ts'
 import type { MainStackConsumer, WorktreeTool } from '../project/projects.ts'
-import { readSnapshot } from '../recipe/tracked-recipe.ts'
+import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import { ensureMainStackStarted } from '../resources/main-stack.ts'
 import { finishProvisioningMeasurement } from './provisioning-measurement.ts'
 import {
@@ -82,9 +82,8 @@ export function recordProvisioning(
   outcome: 'ok' | 'failed',
   worktree: Worktree | null,
 ): void {
-  const tracked = readSnapshot(options.runId).snapshot
   const provisions: readonly ProvisionEntry[] = options.writes
-    ? (tracked?.recipe?.provision ?? [])
+    ? recordedWriterProvisions(options.runId)
     : (options.tool?.readonly_provision ?? [])
   finishProvisioningMeasurement({
     runId: options.runId,

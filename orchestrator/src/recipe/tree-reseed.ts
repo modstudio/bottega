@@ -12,8 +12,8 @@ import { RefusalError } from '../refusal-error.ts'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
+import { readSnapshot } from './recipe-snapshot.ts'
 import { runStep } from './recipe-step.ts'
-import { readSnapshot } from './tracked-recipe.ts'
 import {
   refreshStepContext,
   refreshTarget,

@@ -196,6 +196,17 @@ test('a fresh run after an override change opens the next change instead of recr
       claimRecipePort: () => 41_000,
     })
 
+    expect(
+      db()
+        .query(
+          'SELECT provisioning_kind, provisioning_ms, provisioning_outcome FROM run WHERE record_id=?',
+        )
+        .get(runId),
+    ).toEqual({
+      provisioning_kind: 'writer',
+      provisioning_ms: expect.any(Number),
+      provisioning_outcome: 'ok',
+    })
     expect(claimed.changeId).toBe(second.id)
     expect(claimed.worktree.branch).toBe(secondIdentity.branch)
     expect(readFileSync(join(claimed.worktree.path, 'launch-values'), 'utf8')).toBe(

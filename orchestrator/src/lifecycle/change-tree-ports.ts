@@ -4,10 +4,13 @@
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { tryWriteContention } from '../database/db.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { sampleHostLoad } from '../host-load-sample.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
+import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import { trackedWorktreeAddOptions } from '../recipe/tracked-worktree-add.ts'
+import { finishProvisioningMeasurement } from '../worktree/provisioning-measurement.ts'
 import {
   addChangeWorktreeUnlocked,
   type ClaimRecipePort,
@@ -24,6 +27,24 @@ import type { LifecycleService } from './lifecycle-service.ts'
 import type { ChangeTreeIdentity } from './tree-identity.ts'
 
 export type ChangeTreeWorktreeState = { worktree: Worktree | null }
+
+function startProvisioningMeasurement(
+  runId: string,
+  state: ChangeTreeWorktreeState,
+): ReturnType<ChangeTreeCreatePorts['startProvisioningMeasurement']> {
+  const started = performance.now()
+  const hostLoad = sampleHostLoad()
+  return (outcome) =>
+    finishProvisioningMeasurement({
+      runId,
+      kind: 'writer',
+      outcome,
+      started,
+      hostLoad,
+      tree: state.worktree?.path ?? null,
+      provisions: recordedWriterProvisions(runId),
+    })
+}
 
 export function changeTreeCreatePorts(input: {
   seed: string | undefined
@@ -46,6 +67,7 @@ export function changeTreeCreatePorts(input: {
 }): ChangeTreeCreatePorts {
   const { change, service, destination } = input
   return {
+    startProvisioningMeasurement: () => startProvisioningMeasurement(input.runId, input.state),
     readAttempts: () => service.attempts({ changeId: change.id }, destination),
     writeAttempt: async (attempt) => {
       await service.writeAttempt(

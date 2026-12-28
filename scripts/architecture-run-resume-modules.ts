@@ -24,7 +24,7 @@ export const runResumeModuleSpecs = [
       'node:fs',
       '../database/db.ts',
       '../git/git-environment.ts',
-      '../recipe/tracked-recipe.ts',
+      '../recipe/recipe-snapshot.ts',
     ],
   },
   {

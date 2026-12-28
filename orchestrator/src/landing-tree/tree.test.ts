@@ -27,6 +27,7 @@ import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/chang
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
+import { LANDING_TREE_JOB } from './landing-tree.ts'
 import {
   landingTreeCursorBindingWarning,
   landingTreeSeedRequest,
@@ -422,6 +423,16 @@ test('tree open twice reuses the first override change and recorded branch', asy
     })
 
     const first = await openLandingTree(source, '--bundle=minimal')
+    expect(
+      db()
+        .query(`SELECT provisioning_kind, provisioning_ms, provisioning_outcome
+                FROM run WHERE project_record_id=? AND job=? AND worktree=?`)
+        .get(projectId, LANDING_TREE_JOB, first.path),
+    ).toEqual({
+      provisioning_kind: 'writer',
+      provisioning_ms: expect.any(Number),
+      provisioning_outcome: 'ok',
+    })
     expect(first.branch).toBe(runBranch)
     expect(readFileSync(join(first.path, 'launch-seed'), 'utf8')).toBe('--bundle=minimal')
     const second = await openLandingTree(source)
@@ -476,6 +487,7 @@ test('a createChangeTree failure tagged treeCreated releases the failed landing 
   } satisfies LifecycleResourceRecord
   let present = false
   const ports: ChangeTreeCreatePorts = {
+    startProvisioningMeasurement: () => () => {},
     readAttempts: async () => [],
     writeAttempt: async () => {},
     recordIntent: async () => resource,
