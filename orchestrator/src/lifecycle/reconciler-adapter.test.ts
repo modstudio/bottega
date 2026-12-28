@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -12,20 +12,29 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
+import { machineId } from '../record/machine-identity.ts'
+import * as processInventory from '../resources/process-inventory.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
   childOrphanReports,
   executeForcedReclaim,
-  filterProcessClaims,
   guardedPlainRemoval,
-  keepAttemptNumber,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
-  recordTeardownKeep,
+  reconcileMachineChangeTrees,
+  releaseChangeTreeByPath,
+  teardownRecordedChangeTree,
 } from './reconciler-adapter.ts'
+import { keepAttemptNumber, recordTeardownKeep } from './reconciler-teardown-keep.ts'
+import type { RunTreeHolderFact } from './run-tree-holder.ts'
+import { filterProcessClaims } from './tree-services.ts'
 
 test('process claims drop own groups and exclusions while retaining foreign holders', () => {
   expect(
@@ -206,6 +215,211 @@ const tree: LifecycleResourceRecord = {
   updatedAt: change.updatedAt,
 }
 
+async function withRequestedRelease(
+  run: (fixture: {
+    path: string
+    tree: () => LifecycleResourceRecord
+    interruptTeardown: (interrupt: boolean) => void
+  }) => Promise<void>,
+) {
+  const repository = gitRepository('requested-release')
+  const path = `${repository}-tree`
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  process.env.CLAUDE_CODE_SESSION_ID = 'requested-release-test'
+  const projectId = addProject(`requested-release-${crypto.randomUUID()}`, repository)
+  db()
+    .query('UPDATE project SET settings=? WHERE record_id=?')
+    .run(
+      JSON.stringify({
+        trunk: 'main',
+        space: 'space-a',
+        worktree: { create_through_change: true },
+      }),
+      projectId,
+    )
+  const changeRecord = { ...change, id: crypto.randomUUID(), projectId, outcome: null }
+  let treeRecord: LifecycleResourceRecord = {
+    ...tree,
+    id: '01a28041-4421-7695-a32d-19939cef0d68',
+    changeId: changeRecord.id,
+    machine: machineId(),
+    path,
+    desired: 'present',
+  }
+  let child: LifecycleResourceRecord = {
+    ...treeRecord,
+    id: 'ports-child',
+    parentId: treeRecord.id,
+    kind: 'ports',
+    path: null,
+    branch: null,
+  }
+  let interrupted = false
+  try {
+    git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
+    git(repository, 'worktree', 'add', '-b', treeRecord.branch!, path)
+    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${changeRecord.id} e2`, path)
+    installRecordApiClient({
+      ...createMemoryRecordApiClient(),
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'space-a',
+        personalSpaceId: 'space-a',
+        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+      }),
+      listLifecycleChanges: async ({ projectId: requested }) => ({
+        items: requested === projectId ? [changeRecord] : [],
+        nextCursor: null,
+      }),
+      listLifecycleResources: async () => ({ items: [treeRecord, child], nextCursor: null }),
+      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
+      takeLifecycleLease: async () => ({
+        epoch: changeRecord.epoch,
+        leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+      }),
+      releaseLifecycleLease: async () => ({ released: true }),
+      writeLifecycleResourceObservation: async (id, { desired, observed }) => {
+        if (id === child.id) {
+          if (interrupted) throw new Error('child observation interrupted')
+          child = { ...child, desired: desired ?? child.desired, observed }
+          return child
+        }
+        treeRecord = { ...treeRecord, desired: desired ?? treeRecord.desired, observed }
+        return treeRecord
+      },
+    })
+    await run({
+      path,
+      tree: () => treeRecord,
+      interruptTeardown: (interrupt) => {
+        interrupted = interrupt
+      },
+    })
+  } finally {
+    installRecordApiClient(createMemoryRecordApiClient())
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    db().query('DELETE FROM project WHERE record_id=?').run(projectId)
+    removeGitRepository(path)
+    removeGitRepository(repository)
+  }
+}
+
+const noTreeHolders = async () => () => []
+
+test('a process-held requested release records the desire and reconciles after the process leaves', async () => {
+  await withRequestedRelease(async (fixture) => {
+    const directories = new Map([[999999, realpathSync(fixture.path)]])
+    const cwd = spyOn(processInventory, 'processWorkingDirectories').mockImplementation(() => ({
+      values: directories,
+      error: null,
+    }))
+    try {
+      const released = await releaseChangeTreeByPath({
+        path: fixture.path,
+        authority: 'hold',
+        readTreeHolders: noTreeHolders,
+      })
+      expect(released).toMatchObject({
+        matched: true,
+        result: {
+          reports: [
+            expect.objectContaining({ kind: 'keep', reason: 'live claim: process 999999' }),
+          ],
+        },
+      })
+      expect(fixture.tree().desired).toBe('released')
+      directories.clear()
+      const retry = await reconcileMachineChangeTrees({
+        selector: change.taskKey,
+        readTreeHolders: noTreeHolders,
+      })
+      expect(retry.outcomes).toEqual({ released: 1 })
+      expect(fixture.tree().observed).toBe('absent')
+      expect(existsSync(fixture.path)).toBeFalse()
+    } finally {
+      cwd.mockRestore()
+    }
+  })
+})
+
+const namedHolders: RunTreeHolderFact[] = [
+  { kind: 'cursor-names-tree', cursorId: '12', workflow: 'ship-task', reference: ' --cursor 12' },
+  { kind: 'live-run', runId: 'run-live' },
+]
+
+test.each(namedHolders)(
+  'a requested release held by $kind leaves the recorded desire untouched',
+  async (holder) => {
+    await withRequestedRelease(async (fixture) => {
+      const released = await releaseChangeTreeByPath({
+        path: fixture.path,
+        holderId: 'closing-attempt',
+        authority: 'hold',
+        readTreeHolders: async () => () => [holder],
+      })
+      expect(released).toMatchObject({
+        matched: true,
+        result: {
+          reports: [
+            expect.objectContaining({ kind: 'keep', reason: expect.stringContaining(holder.kind) }),
+          ],
+        },
+      })
+      expect(fixture.tree().desired).toBe('present')
+    })
+  },
+)
+
+test.each([
+  ['after the first decision', 1],
+  ['while the children are torn down', 2],
+  ['just before the folder is removed', 3],
+])('a cursor opened %s keeps the tree', async (_moment, emptyReads) => {
+  await withRequestedRelease(async (fixture) => {
+    let reads = 0
+    await releaseChangeTreeByPath({
+      path: fixture.path,
+      authority: 'hold',
+      readTreeHolders: async () => {
+        reads += 1
+        const open = reads > emptyReads
+        return () => (open ? [namedHolders[0]!] : [])
+      },
+    })
+    expect(existsSync(fixture.path)).toBeTrue()
+    expect(fixture.tree().observed).toBe('present')
+  })
+})
+
+test('an interrupted teardown leaves the release selected by the next pass', async () => {
+  await withRequestedRelease(async (fixture) => {
+    fixture.interruptTeardown(true)
+    const released = await releaseChangeTreeByPath({
+      path: fixture.path,
+      authority: 'hold',
+      readTreeHolders: noTreeHolders,
+    })
+    expect(released).toMatchObject({
+      matched: true,
+      result: {
+        reports: [
+          expect.objectContaining({ kind: 'stop', reason: 'child observation interrupted' }),
+        ],
+      },
+    })
+    expect(fixture.tree().desired).toBe('released')
+    expect(existsSync(fixture.path)).toBeTrue()
+    fixture.interruptTeardown(false)
+    const retry = await reconcileMachineChangeTrees({
+      selector: change.taskKey,
+      readTreeHolders: noTreeHolders,
+    })
+    expect(retry.outcomes).toEqual({ released: 1 })
+    expect(existsSync(fixture.path)).toBeFalse()
+  })
+})
+
 test('the pass skips another live lease and reuses this session lease without bumping its epoch', () => {
   const leased = {
     ...change,
@@ -363,6 +577,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       service,
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
+      readTreeHolders: async () => () => [],
     })
 
     const disposal = db()
@@ -396,6 +611,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       service,
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
+      readTreeHolders: async () => () => [],
     })
     expect(secondMessage).toBe(message)
     expect(keepMessages).toHaveLength(1)
@@ -413,5 +629,45 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession
     removeGitRepository(worktreePath)
     removeGitRepository(repository)
+  }
+})
+
+test('a cursor opened after the first release decision stops teardown', async () => {
+  const repository = gitRepository('fresh-cursor')
+  const path = `${repository}-tree`
+  const branch = 'fresh-cursor'
+  try {
+    git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
+    git(repository, 'worktree', 'add', '-b', branch, path)
+    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} change e2`, path)
+    const result = await teardownRecordedChangeTree({
+      row: {
+        change,
+        tree: { ...tree, branch, path, machine: 'machine' },
+        projectName: 'fresh-cursor',
+        projectPath: repository,
+        landingBranch: 'main',
+        destination: { destinationSpaceId: 'space' },
+      },
+      service: { claims: async () => [] } as unknown as LifecycleService,
+      machine: 'machine',
+      ownerSession: 'fresh-cursor',
+      authority: 'hold',
+      decision: { kind: 'release' },
+      readTreeHolders: async () => () => [
+        {
+          kind: 'cursor-names-tree',
+          cursorId: '12',
+          workflow: 'ship-task',
+          reference: ' --cursor 12',
+        },
+      ],
+    })
+    expect(result).toMatchObject({ kind: 'kept', decision: { cause: 'cursor-names-tree' } })
+    expect(existsSync(path)).toBeTrue()
+    expect(git(repository, 'rev-parse', branch)).toBe(git(path, 'rev-parse', 'HEAD'))
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+    rmSync(repository, { recursive: true, force: true })
   }
 })

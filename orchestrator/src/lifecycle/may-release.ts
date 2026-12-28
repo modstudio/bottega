@@ -105,17 +105,20 @@ export function mayRelease(input: {
   changeKey: string
   machine: string
   liveClaims: readonly ReleaseClaim[]
-  runTreeHolders?: readonly RunTreeHolderFact[]
+  runTreeHolders: readonly RunTreeHolderFact[]
   observation: ReleaseObservation
 }): MayReleaseDecision {
   const { tree, observation } = input
-  if (tree.desired !== 'released')
+  if (tree.desired !== 'released') {
+    const holder = runTreeHolderDecision(input.runTreeHolders)
+    if (holder?.kind === 'keep' || holder?.kind === 'stop') return holder
     return {
       kind: 'keep',
       cause: 'wanted',
       reason: 'wanted: the change still desires this tree present',
       remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
     }
+  }
   if (tree.machine !== input.machine)
     return {
       kind: 'keep',
@@ -141,7 +144,7 @@ export function mayRelease(input: {
       remedy: 'the machine reconciler will retry after the named holder exits',
     }
   }
-  const holderDecision = runTreeHolderDecision(input.runTreeHolders ?? [])
+  const holderDecision = runTreeHolderDecision(input.runTreeHolders)
   if (holderDecision) return holderDecision
   if (!observation.present) return absentTreeDecision(tree, observation)
   const lockOwner = parseChangeTreeLockReason(observation.lockReason)

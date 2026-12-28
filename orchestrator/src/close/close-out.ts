@@ -11,7 +11,6 @@ import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { gitContext } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import {
   projectLockState,
   reclaimStaleProjectLock,
@@ -48,6 +47,7 @@ import {
   pointerMustClear,
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
+import { releaseChangeTreeByPath, unreadableCloseOutResult } from './change-tree-release.ts'
 import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
 import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
@@ -976,15 +976,31 @@ export async function closeOutRun(
   runId: string,
   options: CloseOutOptions,
 ): Promise<CloseOutResult> {
+  const root = conversationRootAndWorktree(runId)
+  const preparation = await prepareCloseOut(options.taskFlowClient).catch((cause: unknown) =>
+    unreadableCloseOutResult(root, cause),
+  )
+  if ('outcome' in preparation) {
+    if (!options.dryRun) persistCloseOutDetail(preparation, options.intent)
+    return preparation
+  }
+  const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
+  const naming = closeOutKeepTreeDecision(
+    root.rootRecordId,
+    root.worktree,
+    options.intent,
+    preparation.cursorWorktrees,
+  )
   const changeTree = await releaseChangeTreeBeforeCloseOut({
     runId,
-    dryRun: Boolean(options.dryRun),
+    ...options,
+    naming: naming.naming,
     release: options.releaseChangeTree,
   })
   if (changeTree) return changeTree
-  const preparation = await prepareCloseOut(options.taskFlowClient)
-  const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)
+  if (!preparedResult.preparedTreeNaming && naming.naming.action === 'proceed-named')
+    appendPreparedTreeNaming(preparedResult, naming.naming, !!options.dryRun)
   const result = await completePreparedTreeNaming(
     preparedResult,
     !!options.dryRun,

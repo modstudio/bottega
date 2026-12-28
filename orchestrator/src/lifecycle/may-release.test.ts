@@ -34,6 +34,7 @@ const decide = (overrides: Partial<Parameters<typeof mayRelease>[0]> = {}) =>
     changeKey: 'DEV-2909',
     machine: 'this-machine',
     liveClaims: [],
+    runTreeHolders: [],
     observation: observed,
     ...overrides,
   })

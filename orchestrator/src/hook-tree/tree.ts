@@ -6,11 +6,11 @@ import { existsSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
@@ -322,7 +322,7 @@ async function removeRecordedHookTree(
     throw await ordinaryRunOwnerRefusal(requestedPath, wanted, owners)
   const release: ClaimedTreeRelease =
     owners.length > 1
-      ? claimedTreeRelease(wanted, owners, await openCursorWorktrees())
+      ? claimedTreeRelease(wanted, owners, await openCursorWorktrees(), intent)
       : { kind: 'release', ownerRunId: owners[0]!.record_id, clearRunIds: [] }
   if (release.kind === 'hold') return { outcome: 'kept', reason: release.reason }
   writableDb()

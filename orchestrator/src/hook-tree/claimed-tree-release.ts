@@ -1,7 +1,7 @@
 // concern: claimed lifecycle tree release
 /** Gathers who claims a lifecycle tree, applies the claimant decision and clears the extra claims. */
 
-import { treeKeepNamers } from '../close/tree-keep.ts'
+import { closeOutKeepTreeDecision, treeKeepNamers } from '../close/tree-keep.ts'
 import { type CloseOutIntent, heldDecisionText } from '../close/tree-keep-decision.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { claimedTreeDecision } from '../lifecycle/run-tree-claimants.ts'
@@ -22,6 +22,7 @@ export function claimedTreeRelease(
   path: string,
   claimants: readonly Claimant[],
   cursorWorktrees: OpenCursorWorktree[],
+  intent: CloseOutIntent,
 ): ClaimedTreeRelease {
   const statuses = db()
     .query(
@@ -32,6 +33,10 @@ export function claimedTreeRelease(
     status: string
   }[]
   const jobs = new Map(claimants.map((claimant) => [claimant.record_id, claimant.job]))
+  const owner = claimants.find((claimant) => isSyntheticLifecycleJob(claimant.job))
+  const naming = owner
+    ? closeOutKeepTreeDecision(owner.record_id, path, intent, cursorWorktrees).naming
+    : null
   const decision = claimedTreeDecision({
     claimants: statuses.map((row) => ({
       runId: row.record_id,
@@ -39,6 +44,7 @@ export function claimedTreeRelease(
       lifecycle: isSyntheticLifecycleJob(jobs.get(row.record_id) ?? ''),
     })),
     namers: treeKeepNamers(path, null, cursorWorktrees),
+    passesCursor: naming?.action === 'proceed-named',
     closingRunId: null,
   })
   if (decision.kind === 'release') return decision

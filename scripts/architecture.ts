@@ -360,7 +360,7 @@ const declaredModules: ArchitectureModule[] = [
   module('orchestrator/src/close/reader-scratch-release.ts', []),
   module(
     'orchestrator/src/close/close-out-stop-release.ts',
-    '../cleanup/discard-worktree-absence.ts ../database/db.ts ../jobs/jobs.ts ../lifecycle/reconciler-adapter.ts ./close-out.ts'.split(
+    '../cleanup/discard-worktree-absence.ts ../database/db.ts ../jobs/jobs.ts ./change-tree-release.ts ./close-out.ts'.split(
       ' ',
     ),
   ),
@@ -631,7 +631,7 @@ const declaredModules: ArchitectureModule[] = [
     'node:crypto',
     'node:fs',
     'node:path',
-    ...'../close/close-out.ts ../lifecycle/reconciler-adapter.ts'.split(' '),
+    ...'../close/close-out.ts ../close/change-tree-release.ts'.split(' '),
     '../close/tree-keep.ts',
     '../database/db.ts',
     '../git/git-environment.ts',

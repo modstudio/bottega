@@ -274,7 +274,7 @@ export function registerChangeCommands(program: Command): void {
       `\nRun one release pass over this machine's change trees, or over one change when a task key or change id is given. It prints one line per change (released, keep or stop, with the reason and remedy) and a summary. A keep is a pending release, not a failure, and exits zero; a remedy that names this verb means run it again once the named holder is gone. It exits nonzero when any change stopped, such as a tree whose lock names an unknown owner; run \`${PLATFORM_SLUG} change show <task-key>\` to see that change. It refuses without a session identity or a reachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change reconcile DEV-2909`,
     )
     .action(async (selector) => {
-      const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+      const { reconcileMachineChangeTrees } = await import('../close/change-tree-release.ts')
       const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
       const result = await reconcileMachineChangeTrees(selector)
       for (const line of formatReconcilePass(result)) log(line)
@@ -310,7 +310,7 @@ export function registerTreeReclaimCommand(tree: Command): void {
     )
     .action(async (change) => {
       const message = await (
-        await import('../lifecycle/reconciler-adapter.ts')
+        await import('../close/change-tree-release.ts')
       ).reclaimMachineChangeTree(change)
       log(`reclaimed change tree for ${change}`)
       if (message) log(message)

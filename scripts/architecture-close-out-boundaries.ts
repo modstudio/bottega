@@ -32,7 +32,7 @@ export const closeOutBoundarySpecs = [
       '../cleanup/sweep-hold-end.ts',
       '../git/git-environment.ts',
       '../idle-kill.ts',
-      '../lifecycle/reconciler-adapter.ts',
+      './change-tree-release.ts',
       '../../../shared/process-identity.ts',
       '../../../shared/session-liveness.ts',
       '../project/project-lock.ts',

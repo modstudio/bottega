@@ -8,7 +8,7 @@ export async function changeTreeCloseOutCommand(
 ) {
   const [closeOut, lifecycle] = await Promise.all([
     import('../close/close-out-command.ts'),
-    import('../lifecycle/reconciler-adapter.ts'),
+    import('../close/change-tree-release.ts'),
   ])
   return closeOut.closeOutCommand(id, nonBlocking, target, json, lifecycle.releaseChangeTreeByPath)
 }

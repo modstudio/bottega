@@ -2,7 +2,12 @@
 /** Pure policy for trees named by open workflow cursors or live runs. */
 
 import { type MayReleaseDecision, runTreeHolderDecision } from '../lifecycle/may-release.ts'
-import { holdersForNamers, type RunTreeNamer } from '../lifecycle/run-tree-namers.ts'
+import {
+  holdersForNamers,
+  type NamedTreeRule,
+  passesNamedTree,
+  type RunTreeNamer,
+} from '../lifecycle/run-tree-namers.ts'
 
 export const CLOSE_OUT_INTENTS = [
   'terminal',
@@ -24,7 +29,7 @@ export type TreeKeepDecision =
   | { action: 'proceed-named'; namers: TreeNamer[] }
 
 export type CloseOutIntentAuthority = {
-  namedTree: 'hold' | 'proceed' | 'landed'
+  namedTree: NamedTreeRule
   explicitTreeRemoval: boolean
 }
 
@@ -49,9 +54,8 @@ export function decideTreeKeep(input: {
   landed?: boolean | null
 }): TreeKeepDecision {
   if (input.namers.length === 0) return { action: 'proceed' }
-  const authority = closeOutIntentAuthority(input.intent)
-  if (authority.namedTree === 'proceed') return { action: 'proceed-named', namers: input.namers }
-  if (authority.namedTree === 'landed' && input.landed === true)
+  const { namedTree } = closeOutIntentAuthority(input.intent)
+  if (passesNamedTree(namedTree, input.landed === true))
     return { action: 'proceed-named', namers: input.namers }
   return { action: 'hold', namers: input.namers }
 }

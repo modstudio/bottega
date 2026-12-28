@@ -95,71 +95,78 @@ test('cursor branch and worktree handles are trimmed and nullable', () => {
   })
 })
 
-test('a change-bound cursor follows the tree resource when its path changes', async () => {
-  const d = database()
-  const changeId = crypto.randomUUID()
-  const secondPage = crypto.randomUUID()
-  let path = '/trees/first'
-  const memory = createMemoryRecordApiClient()
-  const client = {
-    ...memory,
-    whoami: async () => ({
-      user: { id: 'fixture-user' },
-      activeSpaceId: 'fixture-space-id',
-      personalSpaceId: 'fixture-space-id',
-      memberships: [
-        {
-          space_id: 'fixture-space-id',
-          name: 'Fixture',
-          slug: 'fixture-space',
-          role: 'owner',
-          permission: 'write' as const,
-        },
-      ],
-    }),
-    listLifecycleResources: async (input: { after?: string }) =>
-      input.after
-        ? {
-            items: [
-              {
-                id: crypto.randomUUID(),
-                changeId,
-                parentId: null,
-                name: null,
-                machine: 'fixture-machine',
-                kind: 'tree' as const,
-                path,
-                branch: 'DEV-2908-work',
-                desired: 'present' as const,
-                observed: 'present' as const,
-                observedAt: '2026-12-16T00:00:00.000Z',
-                epoch: 1,
-                undo: null,
-                createdAt: '2026-12-16T00:00:00.000Z',
-                updatedAt: '2026-12-16T00:00:00.000Z',
-              },
-            ],
-            nextCursor: null,
-          }
-        : { items: [], nextCursor: secondPage },
-  }
-  const resolve = (project: string, change: string) =>
-    hostedChangeTreeResolver(project, change, d, client)
-  const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
-  expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
-    branch: 'DEV-2908-work',
-    worktree: '/trees/first',
-  })
-  path = '/trees/rebound'
-  expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
-    branch: 'DEV-2908-work',
-    worktree: '/trees/rebound',
-  })
-  expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual([
-    '/trees/rebound',
-    'DEV-2908-work',
-  ])
-})
+test.each([
+  ['present', true],
+  ['unknown', true],
+  ['absent', false],
+] as const)(
+  'a change-bound cursor resolves the worktree of an observed %s resource',
+  async (observed, claimsWorktree) => {
+    const d = database()
+    const changeId = crypto.randomUUID()
+    const secondPage = crypto.randomUUID()
+    let path = '/trees/first'
+    const memory = createMemoryRecordApiClient()
+    const client = {
+      ...memory,
+      whoami: async () => ({
+        user: { id: 'fixture-user' },
+        activeSpaceId: 'fixture-space-id',
+        personalSpaceId: 'fixture-space-id',
+        memberships: [
+          {
+            space_id: 'fixture-space-id',
+            name: 'Fixture',
+            slug: 'fixture-space',
+            role: 'owner',
+            permission: 'write' as const,
+          },
+        ],
+      }),
+      listLifecycleResources: async (input: { after?: string }) =>
+        input.after
+          ? {
+              items: [
+                {
+                  id: crypto.randomUUID(),
+                  changeId,
+                  parentId: null,
+                  name: null,
+                  machine: 'fixture-machine',
+                  kind: 'tree' as const,
+                  path,
+                  branch: 'DEV-2908-work',
+                  desired: 'released' as const,
+                  observed,
+                  observedAt: '2026-12-16T00:00:00.000Z',
+                  epoch: 1,
+                  undo: null,
+                  createdAt: '2026-12-16T00:00:00.000Z',
+                  updatedAt: '2026-12-16T00:00:00.000Z',
+                },
+              ],
+              nextCursor: null,
+            }
+          : { items: [], nextCursor: secondPage },
+    }
+    const resolve = (project: string, change: string) =>
+      hostedChangeTreeResolver(project, change, d, client)
+    const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
+    expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+      branch: 'DEV-2908-work',
+      worktree: claimsWorktree ? '/trees/first' : null,
+    })
+    path = '/trees/rebound'
+    expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+      branch: 'DEV-2908-work',
+      worktree: claimsWorktree ? '/trees/rebound' : null,
+    })
+    expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual([
+      ...(claimsWorktree ? ['/trees/rebound'] : []),
+      'DEV-2908-work',
+    ])
+  },
+)
 
 test('clears every open cursor worktree pointer at a removed path and records the change', async () => {
   const d = database()

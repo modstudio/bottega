@@ -1,8 +1,8 @@
 // concern: session change-tree release adapter
 /** Routes session close-out through the hosted change-tree reconciler. */
 
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 
 export const closeOutSessionChangeTree = (runId: string) =>
   closeOutRun(runId, { intent: 'requested', releaseChangeTree: releaseChangeTreeByPath })

@@ -32,3 +32,18 @@ export function holdersForNamers(
     holders.push({ kind: 'terminal-run-owner', runId: terminalOwnerRunId })
   return holders
 }
+
+/** Whether a release may pass a cursor that names its tree: never, always, or once landing is proven. */
+export type NamedTreeRule = 'hold' | 'proceed' | 'landed'
+
+export function passesNamedTree(rule: NamedTreeRule, landed: boolean): boolean {
+  return rule === 'proceed' || (rule === 'landed' && landed)
+}
+
+/** The holders a release answers to. One that passes a naming cursor still answers to a live run. */
+export function releaseHolders(
+  holders: readonly RunTreeHolderFact[],
+  passesCursor: boolean,
+): readonly RunTreeHolderFact[] {
+  return passesCursor ? holders.filter((fact) => fact.kind !== 'cursor-names-tree') : holders
+}

@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { discardWorktreeAbsence } from '../cleanup/discard-worktree-absence.ts'
 import { db } from '../database/db.ts'
 import { isReadOnlyRepositoryJob } from '../jobs/jobs.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
+import { releaseChangeTreeByPath } from './change-tree-release.ts'
 import { closeOutRun } from './close-out.ts'
 
 type StoppedReaderCloneReleaseOutcome =

@@ -7,6 +7,10 @@ import { stampEndedClaims } from '../board/board-claim-service.ts'
 import { boardMode } from '../board/board-mode.ts'
 import { reapBoardReach } from '../board/board-reach.ts'
 import { reapBoardMessagesForInstall } from '../board/board-service.ts'
+import {
+  releaseChangeTreeByPath as releaseChangeTree,
+  releaseSweptChangeTree,
+} from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { namedProjectTreePaths } from '../close/tree-keep.ts'
 import { pruneContentionRows, rollupContentionDays } from '../database/contention-retention.ts'
@@ -16,7 +20,6 @@ import { expireUnjudgedRun, unjudgedRuns } from '../evidence/unjudged-expiry.ts'
 import { shouldSweepHookTree } from '../hook-tree/hook-tree.ts'
 import { pruneHostedCallOutcomes } from '../hosted-call-outcome.ts'
 import { observeLandingTreeRelease } from '../landing-tree/release-observation.ts'
-import { releaseChangeTreeByPath as releaseChangeTree } from '../lifecycle/reconciler-adapter.ts'
 import { pruneMonitorRows } from '../monitor/monitor-retention.ts'
 import {
   isProjectRepository,
@@ -903,7 +906,7 @@ export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): P
         keep,
         keepHeld,
         addHeld: () => addHeld(p.name, path),
-        releaseRecordedChangeTree: releaseChangeTree,
+        releaseRecordedChangeTree: releaseSweptChangeTree,
       })
       cleanupFailed ||= candidate.failed
       if (candidate.action === 'continue') {

@@ -2,7 +2,7 @@
 /** Decides a tree several runs claim from the claimants' states, never from how many there are. */
 
 import { type MayReleaseDecision, runTreeHolderDecision } from './may-release.ts'
-import { holdersForNamers, type RunTreeNamer } from './run-tree-namers.ts'
+import { holdersForNamers, type RunTreeNamer, releaseHolders } from './run-tree-namers.ts'
 
 export type TreeClaimant = {
   runId: string
@@ -23,6 +23,7 @@ export type ClaimedTreeDecision =
 export function claimedTreeDecision(input: {
   claimants: readonly TreeClaimant[]
   namers: readonly RunTreeNamer[]
+  passesCursor: boolean
   closingRunId: string | null
 }): ClaimedTreeDecision {
   const named = new Set(
@@ -31,7 +32,9 @@ export function claimedTreeDecision(input: {
   const unnamedLive: RunTreeNamer[] = input.claimants
     .filter((claimant) => claimant.state === 'live' && !named.has(claimant.runId))
     .map((claimant) => ({ kind: 'live-run', recordId: claimant.runId }))
-  const decision = runTreeHolderDecision(holdersForNamers([...input.namers, ...unnamedLive], null))
+  const decision = runTreeHolderDecision(
+    releaseHolders(holdersForNamers([...input.namers, ...unnamedLive], null), input.passesCursor),
+  )
   if (decision?.kind === 'keep' || decision?.kind === 'stop') return { kind: 'hold', decision }
   const owners = input.claimants.filter((claimant) => claimant.lifecycle)
   const owner = owners.find((claimant) => claimant.runId === input.closingRunId) ?? owners[0]
