@@ -4,6 +4,7 @@
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
+import { postgresServerMessage, postgresSqlState } from '../../../shared/record/postgres-error.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
 import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
@@ -782,6 +783,11 @@ export async function retireDataKey(input: ConfigTenant & { dekId: string }) {
         404,
       )
     return { retired: Boolean(row.retired), waiting: Number(row.waiting) }
+  }).catch((error: unknown) => {
+    const message = postgresServerMessage(error)
+    if (postgresSqlState(error) === '42501' && message.startsWith('data key retirement requires'))
+      throw new ConfigServiceError(message, 403)
+    throw error
   })
 }
 

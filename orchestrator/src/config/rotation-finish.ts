@@ -5,12 +5,10 @@ import {
   type ConfigSecret,
   type DataKey,
 } from '../../../shared/config-client.ts'
-import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type { HostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import { type localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { openValue, sealValue } from '../../../shared/secret-envelope.ts'
 import type { TrustedKeys } from '../../../shared/trust-log-keys.ts'
-import { hostedTypedRotation } from '../config-store/hosted-typed-rotation.ts'
 import { type TypedRotation, typedRowsBehind } from '../config-store/typed-rotation.ts'
 import { planRotation } from './config-service-rotation-policy.ts'
 import { encoded, openDataKey } from './data-key-access.ts'
@@ -20,9 +18,8 @@ type FinishInput = {
   who: HostedConfigIdentity
   machine: Awaited<ReturnType<typeof localMachine>>
   trust: TrustedKeys
-  env: ConfigEnvironment
   retry: string
-  typed?: TypedRotation
+  typed: TypedRotation
 }
 
 function legacyLabel(row: ConfigSecret) {
@@ -95,9 +92,8 @@ async function retryLegacy(
 }
 
 export async function finishRotation(input: FinishInput, initial: DataKey, initialDek: Uint8Array) {
-  const { client, machine, who, trust } = input
+  const { client, machine, who, trust, typed } = input
   const destination = { destinationSpaceId: who.spaceId }
-  const typed = input.typed ?? hostedTypedRotation(client, input.env)
   let key = initial
   let dek = initialDek
   const completed: string[] = []

@@ -1,9 +1,26 @@
 import { expect, test } from 'bun:test'
+import { configClient } from '../../../shared/config-client.ts'
+import type { ConfigValue } from '../../../shared/config-store-read.ts'
+import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import {
+  generateDataKey,
+  generateMachineKeyPair,
+  openValue,
+  sealValue,
+} from '../../../shared/secret-envelope.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
+import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
+import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
-import { putConfigSecret, retireDataKey } from './record-config.ts'
-import { listConfigValues, putConfigValue } from './record-config-value.ts'
+import { finishRotation, rotationWarnings } from '../config/rotation-finish.ts'
+import { createConfigValueRecordClient } from '../config-store/record-client.ts'
+import { createConfigStore } from '../config-store/service.ts'
+import { typedRotation } from '../config-store/typed-rotation.ts'
+import * as recordConfig from './record-config.ts'
+import { type ConfigTenant, putConfigSecret, retireDataKey } from './record-config.ts'
+import * as typedRecord from './record-config-value.ts'
+import { getConfigValue, listConfigValues, putConfigValue } from './record-config-value.ts'
 
 test('retirement sees both tables across members while the save sees only the caller’s backlog', async () => {
   const spaceId = newRecordId()
@@ -31,8 +48,11 @@ test('retirement sees both tables across members while the save sees only the ca
       'INSERT INTO secret_dek (id,space_id,version,created_at) VALUES ($1,$3,1,now()),($2,$3,2,now())',
       [oldId, currentId, spaceId],
     )
+    await database.query('UPDATE membership SET config_access=true WHERE space_id=$1', [spaceId])
     await database.exec('SET ROLE record_actor')
 
+    const oldDek = generateDataKey()
+    const currentDek = generateDataKey()
     const secret = {
       scope: 'user' as const,
       environment: 'local',
@@ -41,7 +61,11 @@ test('retirement sees both tables across members while the save sees only the ca
       variable: 'FIXTURE_TOKEN',
       type: 'token' as const,
       hint: 'fixture-hint',
-      envelope: new Uint8Array([1]),
+      envelope: sealValue({
+        dek: oldDek,
+        plaintext: new TextEncoder().encode('test-vault-secret'),
+        valueContext: context(other, oldId, 1),
+      }),
       dekId: oldId,
       expectedRowVersion: null,
     }
@@ -77,16 +101,35 @@ test('retirement sees both tables across members while the save sees only the ca
     })
     expect(plain.behind).toBe(0)
     expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({ retired: false, waiting: 1 })
-    const updated = await putConfigValue({
-      ...other,
-      ...secret,
-      dekId: currentId,
-      expectedRowVersion: saved.rowVersion,
+    const deks = new Map([
+      [oldId, oldDek],
+      [currentId, currentDek],
+    ])
+    const revoker = await memberStore(tenant, currentId, deks)
+    expect(await revoker.finish()).toEqual([
+      '1 secrets of other members are still on the old key; each moves when its owner next saves a config value.',
+    ])
+    expect(revoker.opened).toEqual([])
+    expect((await getConfigValue({ ...other, ...secret }))?.rowVersion).toBe(1)
+
+    const owner = await memberStore(other, currentId, deks)
+    const write = await owner.store.setConfig({
+      path: 'fixture/service/url',
+      type: 'url',
+      value: 'https://example.test',
+      scope: 'personal',
+      project: { id: null, spaceId, destinationSpaceId: spaceId },
     })
-    expect(updated.behind).toBe(0)
-    expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({ retired: true, waiting: 0 })
+    expect(write.finish).toBeFunction()
+    expect(await write.finish?.('config set')).toEqual([])
+    const updated = await getConfigValue({ ...other, ...secret })
+    expect(updated).toMatchObject({ dekId: currentId, rowVersion: 2, hint: secret.hint })
+    expect(owner.opened).toEqual([oldId, currentId])
+    expect(
+      (await recordConfig.listDataKeys(tenant)).find(({ id }) => id === oldId)?.retiredAt,
+    ).toBeString()
     await expect(
-      putConfigValue({ ...other, ...secret, expectedRowVersion: updated.rowVersion }),
+      putConfigValue({ ...other, ...secret, expectedRowVersion: updated!.rowVersion }),
     ).rejects.toThrow('data key is absent or retired')
     await expect(
       putConfigSecret({ ...tenant, ...legacy, expectedRowVersion: older.rowVersion + 1 }),
@@ -109,3 +152,89 @@ test('retirement sees both tables across members while the save sees only the ca
     await database.close()
   }
 })
+
+function context(who: ConfigTenant, dekId: string, rowVersion: number) {
+  return {
+    spaceId: who.spaceId,
+    userId: who.userId,
+    keyName: 'fixture/token#live@local',
+    environment: 'local',
+    dekId,
+    rowVersion,
+  }
+}
+
+async function memberStore(
+  who: ConfigTenant,
+  currentId: string,
+  deks: ReadonlyMap<string, Uint8Array>,
+) {
+  const app = recordApiTestApp(
+    {
+      user: { id: who.userId, email: 'member@example.test' },
+      activeSpaceId: who.spaceId,
+      personalSpaceId: who.spaceId,
+      memberships: [
+        {
+          space_id: who.spaceId,
+          slug: 'mirror-test',
+          name: 'Mirror test',
+          role: 'member',
+          permission: 'write',
+        },
+      ],
+    },
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    { ...recordConfig, ...typedRecord, recordUrl: who.url },
+  )
+  const baseUrl = 'https://retirement.example.test'
+  const token = 'fixture-token'
+  const transport = (input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(app.request(new Request(input, init)))
+  const client = configClient({ BOTTEGA_RECORD_API_URL: baseUrl }, transport, token)
+  const record = createConfigValueRecordClient({ baseUrl, token, transport })
+  const pair = await generateMachineKeyPair()
+  const machine = { ...pair, keyId: await machineKeyId(pair.publicKey) }
+  const opened: string[] = []
+  const open = async ({ row }: { row: ConfigValue }) => {
+    opened.push(row.dekId!)
+    return new TextDecoder().decode(
+      openValue({
+        dek: deks.get(row.dekId!)!,
+        envelope: Buffer.from(row.envelope!, 'base64url'),
+        valueContext: context(who, row.dekId!, row.rowVersion),
+      }),
+    )
+  }
+  const finish = async (retry = 'machine config machine revoke') => {
+    const current = (await client.listDataKeys({ destinationSpaceId: who.spaceId })).find(
+      ({ id }) => id === currentId,
+    )!
+    const result = await finishRotation(
+      {
+        client,
+        who,
+        machine,
+        trust: {},
+        retry,
+        typed: typedRotation(record, open),
+      },
+      current,
+      deks.get(currentId)!,
+    )
+    return rotationWarnings(result, retry)
+  }
+  const store = createConfigStore({
+    record,
+    identity: async () => ({ userId: who.userId, personalSpaceId: who.spaceId }),
+    readCredentialPreferences: async () => [],
+    crypto: {
+      open,
+      seal: async () => {
+        throw new Error('plain save tried to seal')
+      },
+    },
+    finishAfterSave: (_spaceId, retry) => finish(retry),
+  })
+  return { finish, store, opened }
+}

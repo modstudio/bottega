@@ -6,7 +6,10 @@ import {
   ConfigValueRecordClientError,
 } from './record-client.ts'
 
-export function typedRowsBehind(rows: readonly ConfigValue[], currentId: string) {
+export function typedRowsBehind<Row extends Pick<ConfigValue, 'dekId'>>(
+  rows: readonly Row[],
+  currentId: string,
+) {
   return rows.filter((row) => row.dekId !== null && row.dekId !== currentId)
 }
 

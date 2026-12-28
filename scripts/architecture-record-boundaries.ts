@@ -442,6 +442,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
       '../../../shared/brand.ts',
       '../../../shared/machine-key-id.ts',
       '../../../shared/record-remedies.ts',
+      '../../../shared/record/postgres-error.ts',
       '../../../shared/record/schema.ts',
       '../../../shared/record/tenant.ts',
       '../../../shared/secret-envelope.ts',

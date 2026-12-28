@@ -44,12 +44,14 @@ import {
   generateMachineKeyPair,
   wrapDataKey,
 } from '../../../shared/secret-envelope.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import { pinTrustedMachine, unpinTrustedMachine } from '../../../shared/trust-list.ts'
 import {
   type TrustedKeys,
   trustedKeysForSpace,
   trustForSpace,
 } from '../../../shared/trust-log-keys.ts'
+import { hostedTypedRotation } from '../config-store/hosted-typed-rotation.ts'
 import type { TypedRotation } from '../config-store/typed-rotation.ts'
 import type { MachineNamePair } from '../record/machine-name.ts'
 import { claimCurrentMachineNames } from '../record/machine-name-command.ts'
@@ -227,7 +229,7 @@ export async function machineTrust(
   const [sender, recipient] = [trust[machine.keyId], trust[keyId]]
   if (!sender) throw new Error('machine is absent from the trust list after pinning')
   if (!recipient) throw new Error(trustRefusal.missingTrustLogKeyRefusal(keyId, selected.slug))
-  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${publicKey} --label ${JSON.stringify(label)} --space ${selected.slug} --yes\``
+  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${shellQuote(publicKey)} --label ${shellQuote(label)} --space ${shellQuote(selected.slug)} --yes\``
   try {
     const before = await client.currentDataKey(machine.keyId, destination)
     const {
@@ -318,7 +320,7 @@ async function rotateDataKey(
     userId: (await identity(client, env)).userId,
   }
   const result = await finishRotation(
-    { client, machine, who, trust, env, retry, typed },
+    { client, machine, who, trust, retry, typed: typed ?? hostedTypedRotation(client, env) },
     current,
     dek,
   )
@@ -468,7 +470,7 @@ export async function machineRevoke(
 }
 
 export function revokeRetry(keyId: string, space?: string) {
-  return `\`${PLATFORM_SLUG} machine config machine revoke ${keyId}${space ? ` --space ${space}` : ''}\``
+  return `\`${PLATFORM_SLUG} machine config machine revoke ${keyId}${space ? ` --space ${shellQuote(space)}` : ''}\``
 }
 
 type NamedSpace = { destination: WriteDestination; slug: string; spaceId: string }

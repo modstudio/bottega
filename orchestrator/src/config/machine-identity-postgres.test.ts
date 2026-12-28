@@ -56,6 +56,7 @@ const scenarios = [
   { name: 'rechecks a write that lands during retirement', stop: 'late-write' },
   { name: 'keeps the concurrent change when a re-seal conflicts', stop: 'conflict' },
   { name: 'retries after an interruption between typed rows', stop: 'typed-interrupt' },
+  { name: 'repairs a typed row on an already retired data key', stop: 'already-retired' },
 ] as const
 
 type RevokeScenario = (typeof scenarios)[number]
@@ -124,6 +125,11 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
         ],
       )
     }
+    if (stop === 'already-retired')
+      await database.query(
+        `UPDATE machine_public_key SET revoked_at=now() - interval '1 day' WHERE key_id=$1 AND space_id=$2`,
+        [retiredId, target],
+      )
     await database.exec('SET ROLE record_actor')
     const seeded = await seedSpaceKeys({
       url,
@@ -140,6 +146,11 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
     })
     const { original } = seeded
     let insertLate = seeded.insertLate
+    if (stop === 'already-retired') {
+      await recordConfig.tenant({ url, userId, spaceId: target }, async (tx) => {
+        await tx`UPDATE secret_dek SET retired_at=now() WHERE id=${original.get(target)!}::uuid`
+      })
+    }
     const asAuth = async <T>(work: () => Promise<T>) => {
       await database.exec('SET ROLE record_auth')
       try {
@@ -265,22 +276,15 @@ async function seedSpaceKeys(input: {
       await appendMachineTrustLogEntry({ ...tenant, expectedHead, entry })
       expectedHead = trustLogEntryHash(entry)
     }
-    const dekId = newRecordId()
-    const dek = generateDataKey()
     const noLocalWrap = spaceId === target && stop === 'missing-wrap'
-    const wrap = await wrapDataKey({
-      dek,
-      wrapContext: { spaceId, dekId, dekVersion: 1 },
-      senderPrivateKey: local.privateKey,
-      senderPublicKey: local.publicKey,
-      recipientPublicKey: noLocalWrap ? retired.publicKey : local.publicKey,
-    })
-    await recordConfig.createDataKey({
-      ...tenant,
-      dekId,
-      version: 1,
-      wraps: [{ recipientKeyId: noLocalWrap ? retiredId : localId, senderKeyId: localId, ...wrap }],
-    })
+    const { dekId, dek } = await seedDataKey(
+      tenant,
+      1,
+      local,
+      localId,
+      noLocalWrap ? retired.publicKey : local.publicKey,
+      noLocalWrap ? retiredId : localId,
+    )
     await recordConfig.putConfigSecret({
       ...tenant,
       key: 'TOKEN',
@@ -301,15 +305,53 @@ async function seedSpaceKeys(input: {
         },
       }),
     })
-    if (spaceId === targetSpace) {
-      await seedTyped(tenant, dekId, dek, 'fixture/token', 'user')
-      await seedTyped(tenant, dekId, dek, 'fixture/token', 'space')
-      if (stop === 'late-write')
-        insertLate = () => seedTyped(tenant, dekId, dek, 'fixture/late/token', 'space')
-    }
+    if (spaceId === targetSpace)
+      insertLate = await seedTargetKeys(tenant, dekId, dek, stop, local, localId)
     original.set(spaceId, dekId)
   }
   return { original, insertLate }
+}
+
+async function seedTargetKeys(
+  tenant: recordConfig.ConfigTenant,
+  dekId: string,
+  dek: Uint8Array,
+  stop: RevokeScenario['stop'],
+  local: Awaited<ReturnType<typeof generateMachineKeyPair>>,
+  localId: string,
+) {
+  await seedTyped(tenant, dekId, dek, 'fixture/token', 'user')
+  await seedTyped(tenant, dekId, dek, 'fixture/token', 'space')
+  if (stop === 'already-retired')
+    await seedDataKey(tenant, 2, local, localId, local.publicKey, localId)
+  if (stop === 'late-write')
+    return () => seedTyped(tenant, dekId, dek, 'fixture/late/token', 'space')
+}
+
+async function seedDataKey(
+  tenant: recordConfig.ConfigTenant,
+  version: number,
+  sender: Awaited<ReturnType<typeof generateMachineKeyPair>>,
+  senderKeyId: string,
+  recipientPublicKey: Uint8Array,
+  recipientKeyId: string,
+) {
+  const dekId = newRecordId()
+  const dek = generateDataKey()
+  const wrap = await wrapDataKey({
+    dek,
+    wrapContext: { spaceId: tenant.spaceId, dekId, dekVersion: version },
+    senderPrivateKey: sender.privateKey,
+    senderPublicKey: sender.publicKey,
+    recipientPublicKey,
+  })
+  await recordConfig.createDataKey({
+    ...tenant,
+    dekId,
+    version,
+    wraps: [{ recipientKeyId, senderKeyId, ...wrap }],
+  })
+  return { dek, dekId }
 }
 
 async function seedTyped(
@@ -330,6 +372,7 @@ async function seedTyped(
     dekId,
     hint: 'fixture-hint',
     expectedRowVersion: null,
+    reachSpaceIds: scope === 'user' ? [tenant.spaceId] : null,
     envelope: sealValue({
       dek,
       plaintext: new TextEncoder().encode(scope),
@@ -382,19 +425,8 @@ async function verifyTypedRotation(input: {
   publicKey: string
   request: (request: Request) => Promise<Response>
 }) {
-  const {
-    stop,
-    client,
-    calls,
-    first,
-    target,
-    targetSpace,
-    localId,
-    retiredId,
-    original,
-    publicKey,
-    request,
-  } = input
+  const { stop, client, calls, first, target, localId, retiredId, original, publicKey, request } =
+    input
   const values = createConfigValueRecordClient({
     baseUrl: 'https://revoke.example.test',
     token: 'fixture-token',
@@ -421,6 +453,13 @@ async function verifyTypedRotation(input: {
     const result = await machineRevoke(retiredId, client, 'target', typed)
     expect(result.resealed).toContain('space:local:fixture/late/token#live')
     expect(result.warnings).toBeUndefined()
+  } else if (stop === 'already-retired') {
+    const destination = { destinationSpaceId: target }
+    const before = await client.currentDataKey(localId, destination)
+    const result = await machineRevoke(retiredId, client, 'target', typed)
+    expect(result.resealed).toContain('user:local:fixture/token#live')
+    expect((await client.currentDataKey(localId, destination)).id).toBe(before.id)
+    expect((await machineRevoke(retiredId, client, 'target', typed)).resealed).toEqual([])
   } else if (stop === 'conflict' || stop === 'typed-interrupt') {
     if (stop === 'typed-interrupt') {
       await expect(machineRevoke(retiredId, client, 'target', typed)).rejects.toThrow(
@@ -444,26 +483,33 @@ async function verifyTypedRotation(input: {
       typed,
     })
   }
-  if (stop !== 'missing-wrap') {
-    const destination = { destinationSpaceId: targetSpace }
-    const current = await client.currentDataKey(localId, destination)
-    const rows = await values.list({}, destination)
-    expect(rows).toHaveLength(stop === 'late-write' ? 3 : 2)
-    expect(
-      (await client.listDataKeys(destination)).find(({ id }) => id === original.get(targetSpace))
-        ?.retiredAt,
-    ).toBeString()
-    for (const row of rows) {
-      expect(row).toMatchObject({
-        dekId: current.id,
-        rowVersion: 2,
-        hint: stop === 'conflict' && row.scope === 'user' ? 'concurrent-hint' : 'fixture-hint',
-        mode: 'live',
-      })
-      expect(await open({ row: await values.get(row, destination), spaceId: targetSpace })).toBe(
-        row.scope,
-      )
-    }
+  if (stop !== 'missing-wrap') await verifyRotatedRows(input, values, open)
+}
+
+async function verifyRotatedRows(
+  { client, localId, targetSpace, stop, original }: Parameters<typeof verifyTypedRotation>[0],
+  values: ReturnType<typeof createConfigValueRecordClient>,
+  open: ReturnType<typeof createHostedConfigValueOpener>,
+) {
+  const destination = { destinationSpaceId: targetSpace }
+  const current = await client.currentDataKey(localId, destination)
+  const rows = await values.list({}, destination)
+  expect(rows).toHaveLength(stop === 'late-write' ? 3 : 2)
+  expect(
+    (await client.listDataKeys(destination)).find(({ id }) => id === original.get(targetSpace))
+      ?.retiredAt,
+  ).toBeString()
+  for (const row of rows) {
+    expect(row).toMatchObject({
+      dekId: current.id,
+      rowVersion: 2,
+      hint: stop === 'conflict' && row.scope === 'user' ? 'concurrent-hint' : 'fixture-hint',
+      mode: 'live',
+      reachSpaceIds: row.scope === 'user' ? [targetSpace] : null,
+    })
+    expect(await open({ row: await values.get(row, destination), spaceId: targetSpace })).toBe(
+      row.scope,
+    )
   }
 }
 

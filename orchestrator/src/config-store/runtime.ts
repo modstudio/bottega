@@ -59,7 +59,6 @@ function configStoreFor(hosted: ReturnType<typeof configClient>) {
           machine,
           who: { spaceId, userId },
           trust,
-          env: process.env,
           retry,
           typed: typedRotation(read.record, crypto.open),
         },

@@ -22,7 +22,7 @@ import {
   verifyTrustLog,
 } from '../../../shared/trust-log.ts'
 import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
-import type { TypedRotation } from '../config-store/typed-rotation.ts'
+import { type TypedRotation, typedRowsBehind } from '../config-store/typed-rotation.ts'
 import { configHome } from './config-entry-policy.ts'
 import { planRotation } from './config-service-rotation-policy.ts'
 import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
@@ -526,7 +526,7 @@ test('machine trust rotation keeps a selected-space user secret bound to its use
   ).toBe('resume-me')
 })
 
-test('rotation plan retires an unreferenced old key and does so on a converged rerun', () => {
+test('rotation selects older secret rows and asks about already-retired keys', () => {
   const current = {
     id: 'current',
     version: 3,
@@ -534,13 +534,23 @@ test('rotation plan retires an unreferenced old key and does so on a converged r
     createdAt: '2026-09-18T12:00:00.000Z',
     wraps: [],
   }
+  const legacy = {
+    key: 'TOKEN',
+    scope: 'space' as const,
+    environment: 'default',
+    rowVersion: 1,
+    updatedAt: current.createdAt,
+    dekId: 'already-retired',
+  }
+  const upToDate = { ...legacy, dekId: current.id }
   expect(
-    planRotation([], current, [
+    planRotation([legacy, upToDate], current, [
       { ...current, id: 'unused-old', version: 1 },
       { ...current, id: 'already-retired', version: 2, retiredAt: '2026-09-18T13:00:00.000Z' },
       current,
     ]),
-  ).toEqual({ reseal: [], retireDekIds: ['already-retired', 'unused-old'] })
+  ).toEqual({ reseal: [legacy], retireDekIds: ['already-retired', 'unused-old'] })
+  expect(typedRowsBehind([legacy, upToDate, { dekId: null }], current.id)).toEqual([legacy])
 })
 
 test('entry writes and deletes name their destination space and pass explicit row versions without a prior read', async () => {
