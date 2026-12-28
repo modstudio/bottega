@@ -8,7 +8,7 @@ export type StoredSshHost = Omit<SignedSshHostEntry, 'signature'> & { signature:
 export type RecordSshHostClient = {
   listSshHosts?(cursor?: string): Promise<{ hosts: StoredSshHost[]; nextCursor: string | null }>
   writeSshHost?(entry: StoredSshHost): Promise<{ ok: true }>
-  removeSshHost?(id: string): Promise<{ ok: true }>
+  removeSshHost?(id: string, destinationSpaceId: string): Promise<{ ok: true }>
 }
 
 export function recordSshHostClient(request: RecordClientRequest): RecordSshHostClient {
@@ -16,8 +16,16 @@ export function recordSshHostClient(request: RecordClientRequest): RecordSshHost
     listSshHosts: (cursor) =>
       request(`/v1/ssh/hosts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     writeSshHost: (entry) =>
-      request('/v1/ssh/hosts', { method: 'PUT', body: JSON.stringify(entry) }),
-    removeSshHost: (id) =>
-      request('/v1/ssh/hosts', { method: 'DELETE', body: JSON.stringify({ id }) }),
+      request('/v1/ssh/hosts', {
+        method: 'PUT',
+        body: JSON.stringify(entry),
+        destinationSpaceId: entry.spaceId,
+      }),
+    removeSshHost: (id, destinationSpaceId) =>
+      request('/v1/ssh/hosts', {
+        method: 'DELETE',
+        body: JSON.stringify({ id }),
+        destinationSpaceId,
+      }),
   }
 }

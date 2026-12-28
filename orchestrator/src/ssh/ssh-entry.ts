@@ -49,21 +49,23 @@ const SSH_ENTRY_VERSION = 1
 const dcbor = { dcbor: true, rejectDuplicateKeys: true, preferMap: true } as const
 
 function addressMap(address: SshAddress): Map<number, unknown> {
-  return new Map([
+  const fields: Array<[number, unknown]> = [
     [1, address.network],
     [2, address.host],
     [3, address.port],
-  ])
+  ]
+  return new Map(fields)
 }
 
 function loginMap(login: SshLogin): Map<number, unknown> {
-  return new Map([
+  const fields: Array<[number, unknown]> = [
     [1, login.kind],
     [2, login.user],
     [3, login.default],
     [4, login.allowedMachineIds],
     [5, login.approval],
-  ])
+  ]
+  return new Map(fields)
 }
 
 /** Encode every security-relevant field under a host-specific domain and version. */

@@ -3,6 +3,7 @@
 
 import { userInfo } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { ConfigClient } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
@@ -13,6 +14,7 @@ import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
 import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
@@ -22,7 +24,8 @@ import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.
 export type SshPublishResult = { status: 'published' | 'unchanged'; name: string }
 
 type PublishDependencies = {
-  client: Pick<RecordApiClient, 'listSshHosts' | 'readTrustLog' | 'whoami' | 'writeSshHost'>
+  client: Pick<RecordApiClient, 'listSshHosts' | 'whoami' | 'writeSshHost'>
+  trustClient: Pick<ConfigClient, 'readTrustLog'>
   env: Record<string, string | undefined>
   now(): number
   user(): string
@@ -34,6 +37,7 @@ type PublishDependencies = {
 function dependencies(): PublishDependencies {
   return {
     client: recordApiClient(),
+    trustClient: hostedConfigClient(),
     env: process.env,
     now: Date.now,
     user: () => userInfo().username,
@@ -75,7 +79,7 @@ async function publishingAuthority(deps: PublishDependencies) {
       }),
     )
   }
-  const trust = await verifiedTrustLogForSpace(deps.client, identity.personalSpaceId, deps.env)
+  const trust = await verifiedTrustLogForSpace(deps.trustClient, identity.personalSpaceId, deps.env)
   if (!trust.state) {
     throw new RefusalError(
       refusal(
@@ -119,10 +123,11 @@ export async function publishCurrentMachineSshHost(
 ): Promise<SshPublishResult> {
   const { signer, signing, spaceId } = await publishingAuthority(deps)
 
-  const existing = (await listAcceptedSshHosts(deps.client, deps.env)).find(
+  const existing = (await listAcceptedSshHosts(deps.client, deps.env, deps.trustClient)).find(
     (host) => host.machineId === machineId() && host.status === 'accepted',
   )
-  const provider = readMachineValue('machine.network.provider', deps.env)
+  const providerValue = readMachineValue('machine.network.provider', deps.env)
+  const provider = providerValue === 'tailscale' ? 'tailscale' : ''
   const provided = providerAddress(provider, deps.providerAddress(provider))
   const addresses = [
     ...(provided ? [provided] : []),

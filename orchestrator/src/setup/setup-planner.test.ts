@@ -21,13 +21,7 @@ test('install verification follows environment migration and machine value chang
       'machine:global-use': 'on',
       'machine:level': 'full',
     }).map((action) => action.kind),
-  ).toEqual([
-    'migrate-environment',
-    'set-global-use',
-    'set-machine-level',
-    'install-verify',
-    'publish-ssh-host',
-  ])
+  ).toEqual(['migrate-environment', 'set-global-use', 'set-machine-level', 'install-verify'])
 })
 
 test('declared SSH tunnels plan reconciliation only for declarations or owned residue', () => {

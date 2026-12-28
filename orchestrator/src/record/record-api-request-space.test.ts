@@ -414,6 +414,8 @@ const recordTenantRoutes = new Set(
 PUT /v1/subjects
 PUT /v1/space-agents
 DELETE /v1/space-agents
+PUT /v1/ssh/hosts
+DELETE /v1/ssh/hosts
 POST /v1/subjects/:id/rename
 POST /v1/subjects/:id/define
 POST /v1/subjects/reorder

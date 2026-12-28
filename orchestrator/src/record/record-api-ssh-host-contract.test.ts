@@ -38,7 +38,10 @@ function appWith(
     context.set('identity', identity)
     await next()
   })
-  registerRecordSshHostRoutes(app, dependencies)
+  registerRecordSshHostRoutes(app, dependencies, {
+    scope: () => ({}),
+    noSpace: () => new Response('no space', { status: 409 }),
+  })
   return app
 }
 

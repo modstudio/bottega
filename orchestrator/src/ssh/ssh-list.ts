@@ -2,11 +2,13 @@
 /** Reads every page and verified trust state before presenting accepted signed entries. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { ConfigClient } from '../../../shared/config-client.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { collidingSshHostIds, decideSshHostEntry, type SignedSshHostEntry } from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
 
@@ -41,8 +43,9 @@ const signedEntry = (host: StoredSshHost): SignedSshHostEntry => ({
 })
 
 export async function listAcceptedSshHosts(
-  client: Pick<RecordApiClient, 'listSshHosts' | 'readTrustLog' | 'whoami'> = recordApiClient(),
+  client: Pick<RecordApiClient, 'listSshHosts' | 'whoami'> = recordApiClient(),
   env: Record<string, string | undefined> = process.env,
+  trustClient: Pick<ConfigClient, 'readTrustLog'> = hostedConfigClient(env),
 ): Promise<ListedSshHost[]> {
   const identity = await client.whoami()
   if (!identity.personalSpaceId) {
@@ -55,7 +58,7 @@ export async function listAcceptedSshHosts(
   }
   const [hosts, trust] = await Promise.all([
     readEveryHost(client),
-    verifiedTrustLogForSpace(client, identity.personalSpaceId, env),
+    verifiedTrustLogForSpace(trustClient, identity.personalSpaceId, env),
   ])
   if (!trust.state) {
     throw new RefusalError(

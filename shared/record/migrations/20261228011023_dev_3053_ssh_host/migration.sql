@@ -17,6 +17,7 @@ CREATE TABLE "ssh_host" (
 );
 --> statement-breakpoint
 ALTER TABLE "ssh_host" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "ssh_host" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "ssh_host" ADD CONSTRAINT "ssh_host_space_id_space_id_fkey" FOREIGN KEY ("space_id") REFERENCES "space"("id");--> statement-breakpoint
 ALTER TABLE "ssh_host" ADD CONSTRAINT "ssh_host_machine_id_machine_id_fkey" FOREIGN KEY ("machine_id") REFERENCES "machine"("id");--> statement-breakpoint
 CREATE POLICY "ssh_host_space_select" ON "ssh_host" AS PERMISSIVE FOR SELECT TO public USING ("ssh_host"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid OR "ssh_host"."space_id" = ANY(

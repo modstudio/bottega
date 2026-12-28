@@ -595,7 +595,6 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...(machineLevel ? [machineLevel] : []),
     ...plannedHarnessInstalls(plan, answers),
     { kind: 'install-verify' },
-    { kind: 'publish-ssh-host' },
     ...plannedScheduleActions(plan, selectedLevel),
     ...registrations,
     ...migrations,

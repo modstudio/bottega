@@ -471,7 +471,7 @@ function applySetupPlan(
     assertMcpRegistrationWriteAllowed()
   }
   return applySetupActions(
-    actions,
+    [...actions, { kind: 'publish-ssh-host' }],
     setupProjectService(),
     setupEnvironmentService,
     undefined,

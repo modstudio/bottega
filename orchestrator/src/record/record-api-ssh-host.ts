@@ -1,7 +1,7 @@
 // concern: record API SSH host routes
 /** Validates and presents signed SSH host entries; database work belongs to the service. */
 
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -71,8 +71,13 @@ export type RecordSshHostRouteDeps = {
 export function registerRecordSshHostRoutes(
   app: Hono<Environment>,
   deps: RecordSshHostRouteDeps,
+  ports: {
+    scope(context: Context<Environment>): unknown | null
+    noSpace(context: Context<Environment>): Response
+  },
 ): void {
   app.get('/v1/ssh/hosts', async (context) => {
+    if (!ports.scope(context)) return ports.noSpace(context)
     if (!deps.listSshHosts) return context.json({ error: 'SSH host listing is not available' }, 501)
     const query = z.object({ cursor: z.string().uuid().optional() }).safeParse(context.req.query())
     if (!query.success) return context.json({ error: 'invalid SSH host cursor' }, 400)
@@ -86,6 +91,7 @@ export function registerRecordSshHostRoutes(
     )
   })
   app.put('/v1/ssh/hosts', async (context) => {
+    if (!ports.scope(context)) return ports.noSpace(context)
     if (!deps.writeSshHost) return context.json({ error: 'SSH host writing is not available' }, 501)
     const entry = recordSshHostSchema.safeParse(await context.req.json().catch(() => null))
     if (!entry.success) return context.json({ error: 'invalid SSH host entry' }, 400)
@@ -101,6 +107,7 @@ export function registerRecordSshHostRoutes(
     }
   })
   app.delete('/v1/ssh/hosts', async (context) => {
+    if (!ports.scope(context)) return ports.noSpace(context)
     if (!deps.removeSshHost)
       return context.json({ error: 'SSH host removal is not available' }, 501)
     const body = z

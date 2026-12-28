@@ -1,7 +1,7 @@
 // concern: record-api-session-routes
 /** Composes authenticated record routes that do not use the active-space scope helper. */
 
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import {
   type RecordInvitationRouteDeps,
   registerRecordInvitationRoute,
@@ -32,9 +32,13 @@ export type RecordSessionRouteDeps = RecordMachineRouteDeps &
 export function registerRecordSessionRoutes(
   app: Hono<ApiEnvironment>,
   deps: RecordSessionRouteDeps,
+  sshPorts: {
+    scope(context: Context<ApiEnvironment>): unknown | null
+    noSpace(context: Context<ApiEnvironment>): Response
+  },
 ): void {
   registerRecordMachineRoutes(app, deps)
-  registerRecordSshHostRoutes(app, deps)
+  registerRecordSshHostRoutes(app, deps, sshPorts)
   registerRecordInvitationRoute(app, deps)
   registerRecordSyncRoute(app, deps)
   registerRecordRoutingEvidenceRoute(app, deps)
