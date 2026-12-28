@@ -23,6 +23,85 @@ export type TaskPageDoc = {
 
 export type TaskPageSection = { id: string; label: string }
 
+/** A value the open document held before a change replaced it. */
+export type TaskPageVersion = {
+  version: string
+  title: string
+  body: string
+  /** When it was replaced, as the page words it. */
+  replaced: string
+  author: string | null
+}
+
+export type TaskPageVersions = {
+  items: TaskPageVersion[]
+  loading: boolean
+  error: string | null
+  /** Present while older versions remain to be read. */
+  more?: () => void
+}
+
+function VersionList({
+  versions,
+  current,
+  onOpenVersion,
+}: {
+  versions: TaskPageVersions
+  current: string | null
+  onOpenVersion: (version: string) => void
+}) {
+  return (
+    <RailSection label="Previous versions" count={versions.items.length} defaultOpen>
+      <ContentsList
+        label=""
+        items={versions.items.map((item) => ({
+          id: item.version,
+          current: item.version === current,
+          onSelect: () => onOpenVersion(item.version),
+          label: (
+            <span className={taskRailStyles().doc()}>
+              <span className={taskRailStyles().docTitle()}>{item.replaced}</span>
+              <span className={taskRailStyles().docUpdated()}>{item.author ?? 'unknown'}</span>
+            </span>
+          ),
+        }))}
+      />
+      {versions.error ? <p className={taskRailStyles().nothing()}>{versions.error}</p> : null}
+      {versions.loading ? <p className={taskRailStyles().nothing()}>Loading...</p> : null}
+      {!versions.items.length && !versions.loading && !versions.error ? (
+        <p className={taskRailStyles().nothing()}>No previous versions.</p>
+      ) : null}
+      {versions.more ? (
+        <button type="button" className={taskRailStyles().back()} onClick={versions.more}>
+          Show older versions
+        </button>
+      ) : null}
+    </RailSection>
+  )
+}
+
+/** The open page's facts, and under a document that keeps them its previous versions. */
+export function TaskDetails({
+  facts,
+  versions,
+  openVersion = null,
+  onOpenVersion = () => {},
+}: {
+  facts: TaskPageFact[]
+  versions?: TaskPageVersions
+  openVersion?: string | null
+  onOpenVersion?: (version: string) => void
+}) {
+  return (
+    <div className={taskRailStyles().contents()}>
+      <TaskFacts facts={facts} />
+      {versions ? (
+        <VersionList versions={versions} current={openVersion} onOpenVersion={onOpenVersion} />
+      ) : null}
+    </div>
+  )
+}
+
 export function TaskFacts({ facts }: { facts: TaskPageFact[] }) {
   return (
     <dl className={taskRailStyles().facts()}>
@@ -142,6 +221,9 @@ export function TaskRail({
   docs,
   details,
   onOpenDoc,
+  versions,
+  openVersion,
+  onOpenVersion,
 }: {
   doc: TaskPageDoc | null
   body: string
@@ -150,6 +232,10 @@ export function TaskRail({
   docs: TaskPageDoc[]
   details: TaskPageFact[]
   onOpenDoc: (id: string | null) => void
+  /** The open document's previous versions; absent where it keeps none. */
+  versions?: TaskPageVersions
+  openVersion?: string | null
+  onOpenVersion?: (version: string) => void
 }) {
   return (
     <div className={taskRailStyles().rail()}>
@@ -188,7 +274,14 @@ export function TaskRail({
           {
             value: 'details',
             label: 'Details',
-            content: <TaskFacts facts={doc ? doc.facts : details} />,
+            content: (
+              <TaskDetails
+                facts={doc ? doc.facts : details}
+                versions={doc ? versions : undefined}
+                openVersion={openVersion}
+                onOpenVersion={onOpenVersion}
+              />
+            ),
           },
         ]}
       />

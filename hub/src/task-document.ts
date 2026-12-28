@@ -10,11 +10,13 @@ import { db, nowIso, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
 import { taskDocumentIdentityByNumber } from './identity/identity.ts'
+import { keepLocalPreviousVersion } from './local-task-document-revision.ts'
 import type { HostedPushChange, PushedDocument } from './push-contract.ts'
 import { hostedCreateDocument, hostedGetTask } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
 import { resolveHostedTaskDocument, resolveHostedTaskDocuments } from './task-document-hosted.ts'
 import { formatTaskDocumentLabel, parseTaskDocumentLabel } from './task-document-label.ts'
+import { keepsPreviousVersion } from './task-document-revision.ts'
 import {
   type DocumentRoleCandidate,
   documentRole,
@@ -30,6 +32,7 @@ import {
   taskByRecordId,
   taskRecordId,
 } from './task-identity.ts'
+import { machineAttribution } from './task-machine-attribution.ts'
 import {
   type HostedTaskWriteOptions,
   hostedTaskChangeSendOptions,
@@ -119,7 +122,8 @@ function taskDocumentFields(changes: {
   return [
     ...(changes.title !== undefined ? ['title'] : []),
     ...(changes.role !== undefined ? ['role'] : []),
-    ...(changes.body !== undefined ? ['body', 'version'] : []),
+    ...(changes.body !== undefined ? ['body'] : []),
+    'version',
   ]
 }
 
@@ -289,9 +293,19 @@ export async function createTaskDocument(
     : createHostedTaskDocument(task, input, options.hosted)
 }
 
-function assertBodyUpdateVersion(body: string | undefined, expectedVersion: string | undefined) {
-  if (body !== undefined && !expectedVersion)
-    throw new Error(`a body update requires --version from \`${PLATFORM_SLUG} task doc show\``)
+function requiredVersion(expectedVersion: string | undefined): string {
+  if (!expectedVersion)
+    throw new Error(`a document update requires --version from \`${PLATFORM_SLUG} task doc show\``)
+  return expectedVersion
+}
+
+/** The replacing author's name, or null when this machine cannot say who it is. */
+async function replacingAuthor(): Promise<string | null> {
+  try {
+    return (await machineAttribution()).actorName
+  } catch {
+    return null
+  }
 }
 
 function applyHostedDocumentUpdateLocally(document: TaskDocument): boolean {
@@ -345,13 +359,8 @@ async function updateHostedTaskDocument(
   hosted?: HostedTaskWriteOptions,
 ): Promise<TaskDocument> {
   const id = current.id
-  const expectedVersion = changes.expectedVersion
-  assertBodyUpdateVersion(changes.body, expectedVersion)
+  const expectedVersion = requiredVersion(changes.expectedVersion)
   const at = nowIso()
-  if (!expectedVersion)
-    throw new Error(
-      `a hosted document update requires --version from \`${PLATFORM_SLUG} task doc show\``,
-    )
   const role = changes.role === undefined ? current.role : documentRole(changes.role)
   const writeOptions = hostedTaskChangeSendOptions(current.task_key, project, hosted)
   if (changes.role !== undefined && role)
@@ -366,7 +375,7 @@ async function updateHostedTaskDocument(
     role,
     title: changes.title ?? current.title,
     body: changes.body ?? current.body,
-    version: changes.body === undefined ? current.version : documentVersion(),
+    version: documentVersion(),
     created_at: current.created_at,
     updated_at: at,
     deleted_at: null,
@@ -393,9 +402,12 @@ async function updateHostedTaskDocument(
 export async function updateTaskDocument(
   value: string,
   changes: DocumentChanges,
-  options: { hosted?: HostedTaskWriteOptions; scope?: TaskScope } = {},
+  options: {
+    hosted?: HostedTaskWriteOptions
+    scope?: TaskScope
+    author?: () => Promise<string | null>
+  } = {},
 ): Promise<TaskDocument> {
-  const expectedVersion = changes.expectedVersion
   const hostedContext = await resolveHostedTaskDocument(value, options.scope, options.hosted)
   const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
   assertChangedDocumentShape(before, changes)
@@ -417,7 +429,19 @@ export async function updateTaskDocument(
   if (task.source !== 'local') throw new Error(`task ${current.task_key} is not local`)
   // Refuses a write the project's mode forbids.
   void taskWriteMode(task.project, options.hosted)
-  assertBodyUpdateVersion(changes.body, expectedVersion)
+  const expectedVersion = requiredVersion(changes.expectedVersion)
+  const author = await (options.author ?? replacingAuthor)()
+  writeLocalDocumentUpdate(id, changes, expectedVersion, author)
+  return getLocalTaskDocument(id)
+}
+
+/** One transaction: the version check, the kept previous values and the write. */
+function writeLocalDocumentUpdate(
+  id: string,
+  changes: DocumentChanges,
+  expectedVersion: string,
+  author: string | null,
+) {
   const at = nowIso()
   writeTransaction((conn) => {
     const row = conn
@@ -427,37 +451,23 @@ export async function updateTaskDocument(
       )
       .get(id)
     if (!row) throw new Error(`no task document ${id}`)
-    const nextRole = changes.role === undefined ? row.role : documentRole(changes.role)
-    if (changes.role !== undefined && nextRole)
-      assertLocalRoleAvailable(conn, row.task_record_id, row.task_key, nextRole, id)
-    if (changes.body !== undefined) {
-      const result = conn
-        .query(
-          `UPDATE task_document
-              SET title = ?, role = ?, body = ?, version = ?, updated_at = ?
-            WHERE record_id = ? AND version = ?`,
-        )
-        .run(
-          changes.title ?? row.title,
-          nextRole,
-          changes.body,
-          documentVersion(),
-          at,
-          id,
-          expectedVersion ?? row.version,
-        )
-      if (result.changes !== 1) {
-        throw new Error(
-          `task document ${id} changed since version ${expectedVersion}; read it again`,
-        )
-      }
-      return
+    if (row.version !== expectedVersion)
+      throw new Error(`task document ${id} changed since version ${expectedVersion}; read it again`)
+    const next = {
+      role: changes.role === undefined ? row.role : documentRole(changes.role),
+      title: changes.title ?? row.title,
+      body: changes.body ?? row.body,
     }
+    if (changes.role !== undefined && next.role)
+      assertLocalRoleAvailable(conn, row.task_record_id, row.task_key, next.role, id)
+    if (keepsPreviousVersion(row, next)) keepLocalPreviousVersion(conn, row, { author, at })
     conn
-      .query(`UPDATE task_document SET title = ?, role = ?, updated_at = ? WHERE record_id = ?`)
-      .run(changes.title ?? row.title, nextRole, at, id)
+      .query(
+        `UPDATE task_document SET title = ?, role = ?, body = ?, version = ?, updated_at = ?
+          WHERE record_id = ?`,
+      )
+      .run(next.title, next.role, next.body, documentVersion(), at, id)
   })
-  return getLocalTaskDocument(id)
 }
 
 export async function deleteTaskDocument(

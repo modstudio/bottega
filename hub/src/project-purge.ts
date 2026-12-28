@@ -37,6 +37,11 @@ const LOCAL_PROJECT_PURGE_PLAN = [
       'task_record_id IN (SELECT record_id FROM task WHERE project_record_id=?1 OR (project_record_id IS NULL AND project=?2))',
   },
   {
+    table: 'task_document_revision',
+    predicate:
+      'task_record_id IN (SELECT record_id FROM task WHERE project_record_id=?1 OR (project_record_id IS NULL AND project=?2))',
+  },
+  {
     table: 'task_status_event',
     predicate:
       'task_record_id IN (SELECT record_id FROM task WHERE project_record_id=?1 OR (project_record_id IS NULL AND project=?2))',

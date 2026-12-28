@@ -202,16 +202,21 @@ describe('task documents', () => {
 
     const other = await createTaskDocument({ task: task.key, title: 'Plan', role: 'plan' }, {})
     expect(other.number).toBe(2)
-    const updateError = await updateTaskDocument(other.id, { role: 'handoff' }).catch(
-      (error: unknown) => error,
-    )
+    const updateError = await updateTaskDocument(other.id, {
+      role: 'handoff',
+      expectedVersion: other.version,
+    }).catch((error: unknown) => error)
     expect((updateError as Error).message).toBe(refusal)
     expect(await getTaskDocument(other.id)).toEqual(other)
 
-    expect((await updateTaskDocument(holder.id, { role: 'handoff' })).role).toBe('handoff')
-    await expect(updateTaskDocument(holder.id, { role: null })).rejects.toThrow(
-      'task.document-type',
-    )
+    const kept = await updateTaskDocument(holder.id, {
+      role: 'handoff',
+      expectedVersion: holder.version,
+    })
+    expect(kept.role).toBe('handoff')
+    await expect(
+      updateTaskDocument(holder.id, { role: null, expectedVersion: kept.version }),
+    ).rejects.toThrow('task.document-type')
     expect((await getTaskDocument(holder.id)).role).toBe('handoff')
   })
 
@@ -282,7 +287,10 @@ describe('task documents', () => {
 
     expect(updated.role).toBeNull()
     expect(stub.requests.at(-1)?.body).toEqual([
-      expect.objectContaining({ fields: ['role'], expected_revision: hostedDocument.version }),
+      expect.objectContaining({
+        fields: ['role', 'version'],
+        expected_revision: hostedDocument.version,
+      }),
     ])
     expect(mirroredDocumentRows()).toEqual([])
   })
@@ -442,7 +450,7 @@ describe('task documents', () => {
     expect(Date.parse(mirrored.updated_at)).toBeGreaterThan(Date.parse(mirrored.created_at))
   })
 
-  test("a hosted title-only update keeps the mirror's version", async () => {
+  test('a hosted title-only update mints a new version in the mirror', async () => {
     const taskKey = 'SHOP-2561'
     const taskRecordId = seed(taskKey, 'workshop')
     const documentId = Bun.randomUUIDv7()
@@ -490,7 +498,8 @@ describe('task documents', () => {
     )
 
     expect(updated.title).toBe('Renamed')
-    expect((await getTaskDocument(documentId)).version).toBe(document.version)
+    expect((await getTaskDocument(documentId)).version).toBe(updated.version)
+    expect(updated.version).not.toBe(document.version)
   })
 
   test('document creation still needs the hosted record while offline', async () => {

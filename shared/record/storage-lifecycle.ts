@@ -50,6 +50,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'hub_task',
       HOSTED_COMMENT_TABLE,
       HOSTED_DOCUMENT_TABLE,
+      'hub_task_document_revision',
       HOSTED_STATUS_EVENT_TABLE,
       'invitation',
       'landing',

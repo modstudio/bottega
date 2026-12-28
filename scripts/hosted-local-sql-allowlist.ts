@@ -83,7 +83,7 @@ const B2_LOCAL_ONLY_SITES: readonly B2ReasonedSite[] = [
     ['assertLocalRoleAvailable', 1],
     ['createLocalTaskDocument', 3],
     ['applyHostedDocumentUpdateLocally', 2],
-    ['updateTaskDocument', 3],
+    ['writeLocalDocumentUpdate', 2],
     ['deleteTaskDocument', 3],
   ].map(([functionName, expectedSites]) => ({
     file: 'hub/src/task-document.ts',

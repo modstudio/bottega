@@ -21,10 +21,12 @@ import { TaskFrame } from './task-frame.tsx'
 import { taskPageStyles } from './task-page.styles.ts'
 import {
   TaskContents,
-  TaskFacts,
+  TaskDetails,
   type TaskPageDoc,
   type TaskPageFact,
   type TaskPageSection,
+  type TaskPageVersion,
+  type TaskPageVersions,
   TaskRail,
 } from './task-rail.tsx'
 
@@ -203,6 +205,8 @@ type TaskPageProps = {
   /** The task document shown in place of the task, chosen by the screen. */
   openDoc: string | null
   onOpenDoc: (id: string | null) => void
+  /** The open document's previous versions; absent where it keeps none. */
+  versions?: TaskPageVersions
   history: ReactNode
   /** Decisions and working state, shown between the description and the history. */
   state?: ReactNode
@@ -216,15 +220,51 @@ type TaskPageProps = {
   onClose: () => void
 }
 
+/** The previous version chosen on the open document; another document starts at its current one. */
+function useOpenVersion(versions: TaskPageVersions | undefined, openDoc: string | null) {
+  const [chosen, setChosen] = useState<{ doc: string; version: string } | null>(null)
+  const version = chosen && chosen.doc === openDoc ? chosen.version : null
+  return {
+    shown: versions?.items.find((item) => item.version === version) ?? null,
+    open: (next: string | null) =>
+      setChosen(next !== null && openDoc !== null ? { doc: openDoc, version: next } : null),
+  }
+}
+
+/** A previous version, read-only, with the way back to the current document. */
+function PreviousBody({ version, onBack }: { version: TaskPageVersion; onBack: () => void }) {
+  return (
+    <>
+      <button type="button" className={taskPageStyles().back()} onClick={onBack}>
+        <ArrowLeft size={14} />
+        Back to current version
+      </button>
+      <ReadingBody body={version.body} />
+    </>
+  )
+}
+
+function versionKeyLine(version: TaskPageVersion) {
+  return [
+    {
+      key: 'version',
+      content: `Previous version, replaced ${version.replaced} by ${version.author ?? 'unknown'}`,
+    },
+  ]
+}
+
 /** The parts of the page every layout shares, built once for the current task or document. */
 function usePageParts(props: TaskPageProps, framed: boolean) {
   const { docs, openDoc, title, body, keyLine, save, onOpenDoc, onClose } = props
   const doc = docs.find((candidate) => candidate.id === openDoc) ?? null
   const edit = useDraft(title, body)
   const editing = edit.editing && !doc
-  const shownTitle = doc ? doc.title : title
+  const version = useOpenVersion(props.versions, doc?.id ?? null)
+  const previous = version.shown
+  const shownTitle = previous?.title ?? (doc ? doc.title : title)
   return {
     doc,
+    version,
     edit,
     editing,
     shownTitle,
@@ -238,7 +278,7 @@ function usePageParts(props: TaskPageProps, framed: boolean) {
       <EditorBand toolbar={edit.rich.toolbar} mode={edit.mode} onModeChange={edit.setMode} />
     ) : (
       <>
-        <KeyLine items={doc ? doc.keyLine : keyLine} />
+        <KeyLine items={previous ? versionKeyLine(previous) : doc ? doc.keyLine : keyLine} />
         {doc ? null : props.figures}
       </>
     ),
@@ -259,7 +299,13 @@ function usePageParts(props: TaskPageProps, framed: boolean) {
         onClose={framed ? undefined : onClose}
       />
     ),
-    main: editing ? <EditingBody edit={edit} /> : <ReadingBody body={doc ? doc.body : body} />,
+    main: editing ? (
+      <EditingBody edit={edit} />
+    ) : previous ? (
+      <PreviousBody version={previous} onBack={() => version.open(null)} />
+    ) : (
+      <ReadingBody body={doc ? doc.body : body} />
+    ),
     history: doc ? null : (
       <>
         {editing ? null : props.state}
@@ -326,7 +372,17 @@ function usePhoneTabs({
         onHeading={toSection}
       />
     ),
-    details: doc ? <TaskFacts facts={doc.facts} /> : <TaskFacts facts={props.details} />,
+    details: (
+      <TaskDetails
+        facts={doc ? doc.facts : props.details}
+        versions={doc ? props.versions : undefined}
+        openVersion={parts.version.shown?.version ?? null}
+        onOpenVersion={(next) => {
+          onTab('task')
+          parts.version.open(next)
+        }}
+      />
+    ),
   }
 }
 
@@ -415,6 +471,9 @@ export function TaskPage(props: TaskPageProps) {
                 body={props.body}
                 sections={props.sections}
                 relations={props.relations}
+                versions={props.versions}
+                openVersion={parts.version.shown?.version ?? null}
+                onOpenVersion={parts.version.open}
               />
             }
           />

@@ -22,6 +22,7 @@ import {
   unsubscribeHostedReportSubscription,
   updateHostedReportSubscription,
 } from '../../hosted-reports.ts'
+import { listHostedPreviousVersions } from '../../hosted-task-document-revision.ts'
 import {
   hostedBoard,
   hostedFlightDone,
@@ -600,6 +601,24 @@ const recordCoreRouter = t.router({
       )
       if (!detail) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
       return detail
+    }),
+  documentVersions: t.procedure
+    .input(
+      z.object({
+        id: z.uuid(),
+        spaceId: spaceId.optional(),
+        cursor: z.string().min(1).max(100).nullish(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const { identity } = await hostedIdentity(ctx)
+      return listHostedPreviousVersions(
+        recordDatabase(ctx),
+        identity,
+        input.id,
+        input.cursor ? { cursor: input.cursor } : {},
+        input.spaceId ?? identity.spaceId,
+      )
     }),
   routing: t.procedure.input(machineInput).query(async ({ ctx, input }) => {
     const snapshots = await recordClient(ctx).snapshots()

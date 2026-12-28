@@ -561,6 +561,12 @@ export const STATE_CLASSES: readonly StateClassDeclaration[] = [
   hosted('hub', 'task', 'hub_task', 'Local task write source'),
   hosted('hub', 'task_comment', 'hub_task_comment', 'Local task comment write source'),
   hosted('hub', 'task_document', 'hub_task_document', 'Local task document write source'),
+  hosted(
+    'hub',
+    'task_document_revision',
+    'hub_task_document_revision',
+    'Previous document versions of a local-only install',
+  ),
   machine('hub', 'transcript_fingerprint', 'Local transcript collection cursor', PORTABLE_RULING),
   machine('hub', 'task_identity_claim', 'Local task identity cache', PORTABLE_RULING),
   machine(

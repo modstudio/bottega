@@ -37,11 +37,18 @@ import {
   updateTaskDocument,
 } from './task-document.ts'
 import { assertNewVerbRole, assertSetVerbRole, putTaskDocument } from './task-document-put.ts'
+import { getTaskDocumentVersion, listTaskDocumentVersions } from './task-document-versions.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
 import { machineAttribution } from './task-machine-attribution.ts'
-import { printShownTask, printShownTaskDocument, printTaskRow } from './task-print.ts'
+import {
+  printPreviousTaskDocument,
+  printShownTask,
+  printShownTaskDocument,
+  printTaskDocumentVersions,
+  printTaskRow,
+} from './task-print.ts'
 import {
   readsClosedDescriptions,
   readTaskShapeDescriptions,
@@ -64,6 +71,7 @@ type TaskOptions = {
   body?: string
   bodyFile?: string
   confirm?: string
+  cursor?: string
   dryRun?: boolean
   force?: boolean
   fresh?: boolean
@@ -601,14 +609,107 @@ function registerTaskDocumentReadCommands(document: Command): void {
     .command('show <reference>')
     .description('show a task document')
     .option('--project <X>', 'resolve the document in this project')
+    .option('--version <token>', 'show this previous version')
     .option('--json', 'write the document as JSON')
+    .addHelpText(
+      'after',
+      `\nAn unknown --version is refused; list them with '${PLATFORM_SLUG} task doc versions <reference>'.`,
+    )
     .action(async (reference, _options, command) => {
       open()
       const options = taskOptions(command)
+      if (options.version !== undefined) {
+        const { document: current, previous } = await getTaskDocumentVersion(
+          reference,
+          required(options, 'version'),
+          { scope: { project: options.project } },
+        )
+        if (options.json) console.log(JSON.stringify(previous))
+        else printPreviousTaskDocument(current, previous)
+        return
+      }
       const item = await getTaskDocument(reference, { project: options.project })
       if (options.json) console.log(JSON.stringify(item))
       else printShownTaskDocument(item)
     })
+}
+
+function registerTaskDocumentVersionCommands(document: Command): void {
+  document
+    .command('versions <reference>')
+    .description('list the previous versions of a Requirements or Plan document, newest first')
+    .option('--project <X>', 'resolve the document in this project')
+    .option('--cursor <cursor>', 'continue with older versions')
+    .option('--json', 'write the versions as JSON')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Each line is the version token, when it was replaced, who replaced it and its title.',
+        `Read one with '${PLATFORM_SLUG} task doc show <reference> --version <token>'.`,
+        '',
+        `Example: ${PLATFORM_SLUG} task doc versions DEV-1/2`,
+      ].join('\n'),
+    )
+    .action(async (reference, _options, command) => {
+      open()
+      const options = taskOptions(command)
+      const { document: current, ...page } = await listTaskDocumentVersions(
+        reference,
+        options.cursor === undefined ? {} : { cursor: required(options, 'cursor') },
+        { scope: { project: options.project } },
+      )
+      if (options.json) console.log(JSON.stringify(page))
+      else printTaskDocumentVersions(current.label, page)
+    })
+}
+
+function registerTaskDocumentSetCommand(document: Command): void {
+  commonBody(
+    document
+      .command('set <reference>')
+      .description('change fields on a task document')
+      .option('--project <X>', 'resolve the document in this project')
+      .option('--title <text>', 'replace the document title')
+      .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_TYPES.join(', ')}`)
+      .addOption(new PresenceOption('--no-role', 'clear the document role'))
+      .option('--version <token>', 'the current document version, required')
+      .addHelpText(
+        'after',
+        [
+          '',
+          'Every change needs --version. Refusals and remedies:',
+          `  A missing or stale --version: read it with '${PLATFORM_SLUG} task doc show <reference>' and rerun.`,
+          '',
+          TASK_DOCUMENT_RULES,
+          '',
+          `Example: ${PLATFORM_SLUG} task doc set DEV-1/2 --title Plan --version <token>`,
+        ].join('\n'),
+      ),
+  ).action(async (reference, _options, command) => {
+    open()
+    const options = taskOptions(command)
+    if (options.role !== undefined && options.noRole)
+      throw new Error('--role and --no-role are mutually exclusive')
+    assertSetVerbRole(reference, options.role)
+    const body = taskBody(options)
+    const changes = {
+      ...(options.title !== undefined ? { title: required(options, 'title') } : {}),
+      ...(options.role !== undefined
+        ? { role: required(options, 'role') }
+        : options.noRole
+          ? { role: null }
+          : {}),
+      ...(body !== undefined ? { body } : {}),
+      ...(options.version !== undefined ? { expectedVersion: required(options, 'version') } : {}),
+    }
+    if (!Object.keys(changes).length)
+      throw new Error(`${PLATFORM_SLUG} task doc set requires a field to change`)
+    const updated = await updateTaskDocument(reference, changes, {
+      scope: { project: options.project },
+    })
+    console.log(`${updated.label} updated; version ${updated.version}`)
+  })
 }
 
 function registerTaskDocumentWriteCommands(document: Command): void {
@@ -649,40 +750,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
     )
     console.log(`${written.label} ${created ? 'created' : 'updated'}; version ${written.version}`)
   })
-  commonBody(
-    document
-      .command('set <reference>')
-      .description('change fields on a task document')
-      .option('--project <X>', 'resolve the document in this project')
-      .option('--title <text>', 'replace the document title')
-      .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_TYPES.join(', ')}`)
-      .addOption(new PresenceOption('--no-role', 'clear the document role'))
-      .option('--version <token>', 'require this current document version')
-      .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
-  ).action(async (reference, _options, command) => {
-    open()
-    const options = taskOptions(command)
-    if (options.role !== undefined && options.noRole)
-      throw new Error('--role and --no-role are mutually exclusive')
-    assertSetVerbRole(reference, options.role)
-    const body = taskBody(options)
-    const changes = {
-      ...(options.title !== undefined ? { title: required(options, 'title') } : {}),
-      ...(options.role !== undefined
-        ? { role: required(options, 'role') }
-        : options.noRole
-          ? { role: null }
-          : {}),
-      ...(body !== undefined ? { body } : {}),
-      ...(options.version !== undefined ? { expectedVersion: required(options, 'version') } : {}),
-    }
-    if (!Object.keys(changes).length)
-      throw new Error(`${PLATFORM_SLUG} task doc set requires a field to change`)
-    const updated = await updateTaskDocument(reference, changes, {
-      scope: { project: options.project },
-    })
-    console.log(`${updated.label} updated; version ${updated.version}`)
-  })
+  registerTaskDocumentSetCommand(document)
   document
     .command('rm <reference>')
     .description('remove a task document')
@@ -707,5 +775,6 @@ export function registerTaskCommands(program: Command): void {
     .description('manage documents attached to tasks')
     .alias('document')
   registerTaskDocumentReadCommands(document)
+  registerTaskDocumentVersionCommands(document)
   registerTaskDocumentWriteCommands(document)
 }

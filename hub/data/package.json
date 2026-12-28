@@ -23,6 +23,7 @@
     "./hosted-organization": "./src/hosted-organization.ts",
     "./operator-waiting": "./src/operator-waiting.ts",
     "./record-request": "./src/record-request.ts",
+    "./use-document-versions": "./src/use-document-versions.ts",
     "./use-health": "./src/use-health.ts",
     "./use-machine-permission": "./src/use-machine-permission.ts",
     "./use-board": "./src/use-board.ts",
