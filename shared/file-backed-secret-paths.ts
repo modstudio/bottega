@@ -1,4 +1,15 @@
-import { readFileSync, type Stats, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  chmodSync,
+  linkSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  type Stats,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   type ConfigEnvironment,
   machineKeyFilePath,
@@ -7,7 +18,11 @@ import {
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { refusal, renderRefusal } from './refusal.ts'
-import { hubLoginTokenDirectory, recordSessionDirectory } from './state-directory.ts'
+import {
+  ensureOwnedPrivateDirectory,
+  hubLoginTokenDirectory,
+  recordSessionDirectory,
+} from './state-directory.ts'
 
 /** Every path that may hold a secret in a file; directories are denied whole, staging included. */
 export function fileBackedSecretPaths(environment: ConfigEnvironment): string[] {
@@ -45,4 +60,17 @@ export function readOwnerOnlySecretFile(path: string, noun: string): string | nu
     )
   }
   return readFileSync(path, 'utf8')
+}
+
+export function writeOwnerOnlySecretFile(path: string, value: string, exclusive = false): void {
+  const directory = ensureOwnedPrivateDirectory(dirname(path), 'secret')
+  const temporary = join(directory, `.secret-${randomUUID()}`)
+  try {
+    writeFileSync(temporary, value, { mode: 0o600, flag: 'wx' })
+    chmodSync(temporary, 0o600)
+    if (exclusive) linkSync(temporary, path)
+    else renameSync(temporary, path)
+  } finally {
+    rmSync(temporary, { force: true })
+  }
 }

@@ -167,7 +167,7 @@ export function claudeMcpPlacementPath(env: StateEnvironment): string {
 }
 
 /** Create a 0700 directory, refusing a symlink, a non-directory or one this user does not own. */
-function ensureOwnedPrivateDirectory(directory: string, noun: string): string {
+export function ensureOwnedPrivateDirectory(directory: string, noun: string): string {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const pathStat = lstatSync(directory)
   if (pathStat.isSymbolicLink() || !pathStat.isDirectory()) {
@@ -190,11 +190,6 @@ function ensureOwnedPrivateDirectory(directory: string, noun: string): string {
     closeSync(descriptor)
   }
   return directory
-}
-
-/** Ensure the file-backed record-session directory exists and belongs to this user. */
-export function ensureRecordSessionDirectory(env: StateEnvironment): string {
-  return ensureOwnedPrivateDirectory(recordSessionDirectory(env), 'record session')
 }
 
 /** Ensure the sandbox-denied login-token directory exists with private permissions. */

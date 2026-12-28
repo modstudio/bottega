@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue, readMachineValueWithSource } from '../../../shared/machine-config.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { currentRecordWriteDecision } from '../record/record-write-authority.ts'
 import {
@@ -28,10 +28,10 @@ import {
   setupEnvironmentService,
   withMigratedProcessEnvironment,
 } from './setup-environment-runtime.ts'
-import { readSetupMachineLevel, type SetupFacts } from './setup-facts.ts'
+import { readSetupMachineLevel } from './setup-facts.ts'
 import type { SetupCommandResult } from './setup-mcp.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
-import { plannedKeystoreAction, type SetupAction } from './setup-planner.ts'
+import type { SetupAction } from './setup-planner.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 
 const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
@@ -334,35 +334,6 @@ test('reports passing and failing probes without refusing setup', async () => {
   expect(results[0]?.message).toContain(
     `failing: failed (connection refused); fix: from /project, run ${PLATFORM_SLUG} agent probe failing`,
   )
-})
-
-test('applies the file keystore choice and a repeated setup plans no change', async () => {
-  const configHome = mkdtempSync(join(tmpdir(), 'setup-keystore-'))
-  temporary.push(configHome)
-  process.env.BOTTEGA_CONFIG_HOME = configHome
-
-  const results = await applySetupActions(
-    [{ kind: 'set-keystore', from: 'keychain', to: 'file' }],
-    { add: async () => {}, fillAbsent: async () => {} },
-    undefined,
-    setupEnvironmentService,
-  )
-
-  expect(results[0]?.status).toBe('applied')
-  expect(results[0]?.message).toContain('file keystore chosen because no usable keychain was found')
-  expect(results[0]?.message).toContain(
-    `${PLATFORM_SLUG} machine config machine init --space <slug>`,
-  )
-  expect(readMachineValue('machine.keystore')).toBe('file')
-  expect(
-    plannedKeystoreAction({
-      os: { platform: 'linux', arch: 'x64', wsl: false },
-      keystore: {
-        ...readMachineValueWithSource('machine.keystore'),
-        keychainUsable: false,
-      },
-    } as SetupFacts),
-  ).toBeNull()
 })
 
 test('writes an inferred recipe before filling its absent register pointer and never overwrites', async () => {

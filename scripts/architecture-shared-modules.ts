@@ -135,6 +135,7 @@ export const sharedModules: ArchitectureModule[] = [
     './brand.ts',
     './config-directory.ts',
     './file-backed-secret-paths.ts',
+    './key-store-constants.ts',
     './key-store.ts',
     './keychain.ts',
     './refusal.ts',

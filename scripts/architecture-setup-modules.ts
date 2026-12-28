@@ -77,6 +77,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/machine-config.ts',
       '../../../shared/record-api-url.ts',
       '../../../shared/config-directory.ts',
+      '../config/keystore-switch.ts',
       '../agent/agent-auth.ts',
       '../agent/cli-version.ts',
       '../agent/model-host.ts',

@@ -177,14 +177,19 @@ test('classifies injected Linux keychain probe failures without parsing messages
   temporary.push(root)
   const env = { BOTTEGA_CONFIG_HOME: root }
 
-  for (const kind of ['libsecret-missing', 'no-unlocked-collection', 'no-session-bus'] as const) {
+  for (const kind of ['libsecret-missing', 'no-session-bus'] as const) {
     expect(
-      gatherKeystoreSetupFact(env, 'linux', () => ({ usable: false, kind })).keychainUsable,
+      gatherKeystoreSetupFact({ ...env, BOTTEGA_STATE_HOME: root }, 'linux', () => ({
+        usable: false,
+        kind,
+      })).keychainUsable,
     ).toBe(false)
   }
-  expect(
-    gatherKeystoreSetupFact(env, 'linux', () => ({ usable: false, kind: 'other' })).keychainUsable,
-  ).toBeNull()
+  for (const kind of ['no-unlocked-collection', 'other'] as const) {
+    expect(() => gatherKeystoreSetupFact(env, 'linux', () => ({ usable: false, kind }))).toThrow(
+      'cannot read the keychain keystore',
+    )
+  }
 })
 
 test('gathers prerequisite facts on Linux only, whatever the installation kind', () => {

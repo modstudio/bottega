@@ -5,7 +5,7 @@ import { which } from 'bun'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { type InstallationKind, installationIdentity } from '../../../shared/install-root.ts'
 import { KEYSTORE_DEFAULT, type Keystore } from '../../../shared/key-store-constants.ts'
-import { probeMachineKeychain, type UsableKeychainProbeResult } from '../../../shared/keychain.ts'
+import { keychainPlatform, type UsableKeychainProbeResult } from '../../../shared/keychain.ts'
 import {
   type MachineLevel,
   type MachineValueSource,
@@ -21,6 +21,7 @@ import {
   cliVersionAt,
 } from '../agent/cli-version.ts'
 import { localReachable } from '../agent/model-host.ts'
+import { probeSetupKeychain, setupKeychainNeedsFile } from '../config/keystore-switch.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
@@ -237,24 +238,20 @@ function readSetupGlobalUse(): 'on' | 'off' | null {
 
 export function gatherKeystoreSetupFact(
   environment: ConfigEnvironment = process.env,
-  platform: NodeJS.Platform = process.platform,
-  probe: () => UsableKeychainProbeResult = probeMachineKeychain,
+  platform: string = keychainPlatform(),
+  probe: () => UsableKeychainProbeResult = () => probeSetupKeychain(environment),
 ): SetupFacts['keystore'] {
   const resolved = readMachineValueWithSource('machine.keystore', environment)
   const selected = { ...resolved, value: resolved.value as Keystore }
-  if (platform !== 'linux' || selected.source.kind !== 'default') {
-    return { ...selected, keychainUsable: null }
-  }
-  const result = probe()
-  if (result.usable) return { ...selected, keychainUsable: true }
+  if (selected.value === 'file') return { ...selected, keychainUsable: null }
   return {
     ...selected,
-    keychainUsable:
-      result.kind === 'libsecret-missing' ||
-      result.kind === 'no-unlocked-collection' ||
-      result.kind === 'no-session-bus'
-        ? false
-        : null,
+    keychainUsable: !setupKeychainNeedsFile(
+      environment,
+      platform,
+      selected.source.kind === 'default',
+      probe(),
+    ),
   }
 }
 

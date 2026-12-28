@@ -52,7 +52,7 @@ check declared provider credentials; use --all before credential cleanup
 
 **Synopsis:** `bottega config delete <name> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--expect <rowVersion>]`
 
-delete one setting or typed value
+delete one setting or typed value. Deleting machine.keystore copies and verifies credentials before selecting keychain.
 
 ### Options
 
@@ -150,7 +150,7 @@ Options are documented by `--help`.
 
 **Synopsis:** `bottega config set <name> [value] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>] [--expect <rowVersion>] [--json]`
 
-set a setting from its positional value, or a typed value from stdin
+set a setting from its positional value, or a typed value from stdin. Setting machine.keystore copies and verifies credentials before switching.
 
 ### Options
 

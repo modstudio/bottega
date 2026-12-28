@@ -1,15 +1,12 @@
 // concern: hosted record machine API key storage
 /** Stores the machine credential minted by approval. Must not know record routes or join phases. */
 
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { PLATFORM_NAME } from './brand.ts'
-import {
-  type ConfigEnvironment,
-  recordMachineKeyFilePath,
-  resolveConfigRoot,
-} from './config-directory.ts'
-import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import { type ConfigEnvironment, recordMachineKeyFilePath } from './config-directory.ts'
+import { readOwnerOnlySecretFile, writeOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
+import type { Keystore } from './key-store-constants.ts'
 import {
   deleteKeychainItem,
   readKeychainItem,
@@ -21,17 +18,15 @@ import { refusal, renderRefusal } from './refusal.ts'
 const SERVICE = `${PLATFORM_NAME}-record-machine-key`
 const ACCOUNT = 'machine'
 
-function useFile(environment: ConfigEnvironment): boolean {
-  return decideKeyStore(environment) === 'file'
-}
-
 export function readRecordMachineKey(
   environment: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
+  store?: Keystore,
 ): string | null {
-  const value = useFile(environment)
-    ? readOwnerOnlySecretFile(recordMachineKeyFilePath(environment), 'record machine key')
-    : readKeychainItem(SERVICE, ACCOUNT, runner)
+  const value =
+    (store ?? decideKeyStore(environment)) === 'file'
+      ? readOwnerOnlySecretFile(recordMachineKeyFilePath(environment), 'record machine key')
+      : readKeychainItem(SERVICE, ACCOUNT, runner, store !== undefined)
   return value?.trim() || null
 }
 
@@ -62,23 +57,30 @@ export function writeRecordMachineKey(
         ),
       ),
     )
-  if (!useFile(environment)) {
-    writeKeychainItem(SERVICE, ACCOUNT, key, runner)
-    return
-  }
-  const directory = resolveConfigRoot(environment)
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
-  const path = recordMachineKeyFilePath(environment)
-  writeFileSync(path, key, { mode: 0o600, flag: 'wx' })
-  chmodSync(path, 0o600)
+  const store = decideKeyStore(environment)
+  if (store === 'file') writeOwnerOnlySecretFile(recordMachineKeyFilePath(environment), key, true)
+  else writeKeychainItem(SERVICE, ACCOUNT, key, runner)
 }
 
 export function clearRecordMachineKey(
   environment: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
 ): void {
-  if (useFile(environment)) rmSync(recordMachineKeyFilePath(environment), { force: true })
-  else deleteKeychainItem(SERVICE, ACCOUNT, runner)
+  writeRecordMachineKeyToStore(null, decideKeyStore(environment), environment, runner)
+}
+
+export function writeRecordMachineKeyToStore(
+  key: string | null,
+  store: Keystore,
+  environment: ConfigEnvironment,
+  runner?: SecurityRunner,
+): void {
+  if (store === 'file') {
+    const path = recordMachineKeyFilePath(environment)
+    if (key === null) rmSync(path, { force: true })
+    else writeOwnerOnlySecretFile(path, key)
+  } else if (key === null) deleteKeychainItem(SERVICE, ACCOUNT, runner)
+  else writeKeychainItem(SERVICE, ACCOUNT, key, runner)
 }
 
 export function replaceRecordMachineKey(
