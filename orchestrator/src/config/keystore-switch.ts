@@ -42,6 +42,7 @@ import {
   readRecordSessionStamp,
   writeRecordSessionToStore,
 } from '../../../shared/record-session.ts'
+import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 
 const SETTING = 'machine.keystore'
 type Operation =
@@ -49,6 +50,7 @@ type Operation =
   | { kind: 'delete' }
   | { kind: 'setup'; value: 'file' }
 type Status = 'copied' | 'already there' | 'absent' | 'removed'
+type Undo = { name: string; restore: () => void }
 type Value = string | { privateKey: Uint8Array }
 type Snapshot = {
   name: string
@@ -121,24 +123,86 @@ function credentials(env: ConfigEnvironment) {
   ]
 }
 
-function unreadable(store: Keystore, platform: string, item?: string): Error {
+function refused(value: Refusal, cause?: unknown): Error {
+  const condition =
+    cause === undefined ? value.condition : `${value.condition}: ${errorMessage(cause)}`
+  return new Error(
+    renderRefusal({ ...value, condition }),
+    cause === undefined ? undefined : { cause },
+  )
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function operationFailure(value: Refusal, cause: unknown): Error {
+  if (cause instanceof SecretStoreError && cause.kind !== 'other') {
+    // These classified adapter errors contain fixed Bottega text and an inline remedy.
+    const [condition, remedy] = cause.message.split('; ', 2)
+    if (remedy) {
+      return new Error(
+        renderRefusal({
+          ...value,
+          condition: `${value.condition}: ${condition} (${cause.kind})`,
+          remedies: [{ kind: 'edit', text: remedy }],
+        }),
+        { cause },
+      )
+    }
+  }
+  if (
+    cause instanceof Error &&
+    !/^(?:security |Bun\.secrets )/.test(cause.message) &&
+    /\nrefusal: [\w.-]+\ncleared by: /.test(cause.message)
+  )
+    return cause
+  return refused(value, cause)
+}
+
+function keychainCause(error: unknown): unknown {
+  if (!(error instanceof Error)) return error
+  // Read and delete diagnostics can contain arbitrary stderr, including during write verification.
+  const failure =
+    /^(security (?:find|delete)-generic-password|Bun\.secrets (?:get|delete)) failed with exit code (-?\d+)(?=:|$)/.exec(
+      error.message,
+    )
+  if (!failure) return error
+  const kind = error instanceof SecretStoreError ? error.kind : 'other'
+  return new Error(`${failure[1]} failed with exit code ${failure[2]} (${kind})`)
+}
+
+function unreadable(store: Keystore, platform: string, item?: string, cause?: unknown): Error {
   const remedy =
     store === 'file'
       ? 'restore access to the owner-only files and retry'
       : platform === 'darwin'
         ? 'run security unlock-keychain in this same session and retry'
         : 'start and unlock the Secret Service keyring in this session and retry'
-  return new Error(`cannot read ${item ? `${item} from ` : ''}the ${store} keystore; ${remedy}`)
+  return operationFailure(
+    refusal(
+      'keystore-switch.unreadable-store',
+      `cannot read ${item ? `${item} from ` : ''}the ${store} keystore`,
+      { kind: 'edit', text: remedy },
+    ),
+    cause,
+  )
 }
 
-export function probeSetupKeychain(env: ConfigEnvironment): UsableKeychainProbeResult {
+type SetupProbe = UsableKeychainProbeResult & { cause?: unknown }
+
+export function probeSetupKeychain(env: ConfigEnvironment): SetupProbe {
   try {
     const probe = probeMachineKeychain()
     if (!probe.usable) return probe
     for (const item of credentials(env)) item.read('keychain')
     return { usable: true }
   } catch (error) {
-    return { usable: false, kind: error instanceof SecretStoreError ? error.kind : 'other' }
+    return {
+      usable: false,
+      kind: error instanceof SecretStoreError ? error.kind : 'other',
+      cause: keychainCause(error),
+    }
   }
 }
 
@@ -146,7 +210,7 @@ export function setupKeychainNeedsFile(
   env: ConfigEnvironment,
   platform: string,
   useDefault: boolean,
-  probe: UsableKeychainProbeResult,
+  probe: SetupProbe,
 ): boolean {
   if (probe.usable) return false
   if (
@@ -156,7 +220,12 @@ export function setupKeychainNeedsFile(
     readRecordSessionStamp(env) === null
   )
     return true
-  throw unreadable('keychain', platform)
+  throw unreadable(
+    'keychain',
+    platform,
+    undefined,
+    probe.cause ?? `keychain read probe failed (${probe.kind})`,
+  )
 }
 
 function same(left: Value | null, right: Value | null): boolean {
@@ -173,41 +242,85 @@ function state(source: Value | null, destination: Value | null): Status {
 function readItem<T>(name: string, store: Keystore, read: () => T): T {
   try {
     return read()
-  } catch {
-    throw unreadable(store, keychainPlatform(), name)
+  } catch (error) {
+    throw unreadable(
+      store,
+      keychainPlatform(),
+      name,
+      store === 'keychain' ? keychainCause(error) : error,
+    )
   }
 }
 
 function storeItem(item: Snapshot, value: Value | null, destination: Keystore): void {
   try {
     item.write(value)
-  } catch {
-    throw new Error(
-      `could not write ${item.name} to the ${destination} keystore; restore write access and retry`,
+  } catch (error) {
+    throw operationFailure(
+      refusal(
+        'keystore-switch.write-failed',
+        `could not write ${item.name} to the ${destination} keystore`,
+        { kind: 'edit', text: 'restore write access to the destination keystore and retry' },
+      ),
+      destination === 'keychain' ? keychainCause(error) : error,
     )
   }
 }
 
 function verify(item: Snapshot, value: Value | null, destination: Keystore): void {
   if (!same(readItem(item.name, destination, item.readBack), value)) {
-    throw new Error(
-      `could not verify ${item.name} in the ${destination} keystore; check storage access and retry`,
+    throw refused(
+      refusal(
+        'keystore-switch.verification-failed',
+        `could not verify ${item.name} in the ${destination} keystore`,
+        { kind: 'edit', text: 'check storage access and retry' },
+      ),
     )
   }
 }
 
-function restore(actions: Array<() => void>, error: unknown): never {
+function readSetting<T>(read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    throw operationFailure(
+      refusal('keystore-switch.setting-read-failed', 'could not read the keystore setting', {
+        kind: 'edit',
+        text: 'make machine.toml readable and set machine.keystore to file or keychain, then retry',
+      }),
+      error,
+    )
+  }
+}
+
+function currentSelection(env: ConfigEnvironment): string {
+  try {
+    return `${readMachineValueWithSource(SETTING, env).value} keystore is selected now`
+  } catch (error) {
+    return `could not determine the selected keystore: ${errorMessage(error)}`
+  }
+}
+
+function restore(actions: Undo[], error: unknown, env: ConfigEnvironment): never {
   const failures: string[] = []
   for (const undo of actions.reverse()) {
     try {
-      undo()
+      undo.restore()
     } catch (failure) {
-      failures.push(failure instanceof Error ? failure.message : 'rollback step failed')
+      failures.push(`could not restore ${undo.name}: ${errorMessage(failure)}`)
     }
   }
   if (failures.length) {
-    throw new Error(
-      `${error instanceof Error ? error.message : 'keystore switch failed'}. Rollback incomplete. ${failures.join('. ')}`,
+    throw refused(
+      refusal(
+        'keystore-switch.rollback-incomplete',
+        `Rollback incomplete. ${currentSelection(env)}.\n${failures.join('\n')}\nSwitch failed`,
+        {
+          kind: 'edit',
+          text: 'follow the remedies above, restore the listed items and check machine.keystore before retrying',
+        },
+      ),
+      error,
     )
   }
   throw error
@@ -217,18 +330,26 @@ function saveSetting(value: Keystore | undefined, env: ConfigEnvironment): void 
   try {
     if (value === undefined) deleteMachineValue(SETTING, env)
     else setMachineValue(SETTING, value, env)
-  } catch {
-    throw new Error(
-      'could not save the keystore setting; restore write access to machine.toml and retry',
+  } catch (error) {
+    throw operationFailure(
+      refusal('keystore-switch.setting-write-failed', 'could not save the keystore setting', {
+        kind: 'edit',
+        text: 'restore write access to machine.toml and retry',
+      }),
+      error,
     )
   }
 }
 
-function writeInitialItem(item: Snapshot, destination: Keystore, undo: Array<() => void>): void {
-  undo.push(() => {
-    // A competing identity write can win after the snapshot. Only remove the key we copied.
-    if (item.identity && !same(readItem(item.name, destination, item.readBack), item.source)) return
-    storeItem(item, item.destination, destination)
+function writeInitialItem(item: Snapshot, destination: Keystore, undo: Undo[]): void {
+  undo.push({
+    name: item.name,
+    restore: () => {
+      // A competing identity write can win after the snapshot. Only remove the key we copied.
+      if (item.identity && !same(readItem(item.name, destination, item.readBack), item.source))
+        return
+      storeItem(item, item.destination, destination)
+    },
   })
   storeItem(item, item.source, destination)
 }
@@ -237,14 +358,14 @@ function refreshTokens(
   items: Snapshot[],
   source: Keystore,
   destination: Keystore,
-  undo: Array<() => void>,
+  undo: Undo[],
   statuses: Map<Snapshot, Status>,
 ): void {
   for (const item of items.filter((entry) => !entry.identity)) {
     const latest = readItem(item.name, source, item.refresh)
     if (same(latest, item.source)) continue
     if (same(item.source, item.destination))
-      undo.push(() => storeItem(item, item.destination, destination))
+      undo.push({ name: item.name, restore: () => storeItem(item, item.destination, destination) })
     storeItem(item, latest, destination)
     verify(item, latest, destination)
     statuses.set(item, latest === null ? 'removed' : 'copied')
@@ -254,9 +375,14 @@ function refreshTokens(
 function refreshStamp(env: ConfigEnvironment): void {
   try {
     markRecordIdentityChanged(env)
-  } catch {
-    throw new Error(
-      'could not refresh the record session stamp; restore write access to the record session directory and retry',
+  } catch (error) {
+    throw operationFailure(
+      refusal(
+        'keystore-switch.stamp-refresh-failed',
+        'could not refresh the record session stamp',
+        { kind: 'edit', text: 'restore write access to the record session directory and retry' },
+      ),
+      error,
     )
   }
 }
@@ -265,10 +391,10 @@ function migrate(
   items: Snapshot[],
   source: Keystore,
   destination: Keystore,
-  persist: (undo: Array<() => void>) => void,
+  persist: (undo: Undo[]) => void,
   env: ConfigEnvironment,
 ): string {
-  const undo: Array<() => void> = []
+  const undo: Undo[] = []
   const statuses = new Map<Snapshot, Status>()
   try {
     for (const item of items) {
@@ -283,29 +409,46 @@ function migrate(
     refreshStamp(env)
     return items.map((item) => `${item.name}: ${statuses.get(item)}`).join(', ')
   } catch (error) {
-    restore(undo, error)
+    restore(undo, error, env)
   }
 }
 
 export function switchKeystore(operation: Operation, env: ConfigEnvironment = process.env) {
   if (env[KEYSTORE_ENV] !== undefined)
-    throw new Error(`unset ${KEYSTORE_ENV} and retry the keystore switch`)
-  const selected = readMachineValueWithSource(SETTING, env)
+    throw refused(
+      refusal(
+        'keystore-switch.environment-override',
+        `${KEYSTORE_ENV} overrides the keystore setting`,
+        { kind: 'edit', text: `unset ${KEYSTORE_ENV} and retry the keystore switch` },
+      ),
+    )
+  const selected = readSetting(() => readMachineValueWithSource(SETTING, env))
   const source = selected.value as Keystore
   const target = operation.kind === 'delete' ? KEYSTORE_DEFAULT : operation.value
   const destination = KEYSTORE_VALUES.find((value) => value === target)
-  if (!destination) throw new Error(`key ${SETTING} must be one of ${KEYSTORE_VALUES.join(', ')}`)
+  if (!destination)
+    throw refused(
+      refusal(
+        'keystore-switch.invalid-destination',
+        `key ${SETTING} must be one of ${KEYSTORE_VALUES.join(', ')}`,
+        { kind: 'edit', text: `choose ${KEYSTORE_VALUES.join(' or ')} and retry` },
+      ),
+    )
   if (source === destination) return { value: source, message: `${source} keystore already in use` }
 
   try {
     reclaimAbandonedSecretStaging(env)
-  } catch {
-    throw new Error(
-      'could not prepare secret staging directories; restore owner-only access and retry',
+  } catch (error) {
+    throw operationFailure(
+      refusal('keystore-switch.staging-failed', 'could not prepare secret staging directories', {
+        kind: 'edit',
+        text: 'restore owner-only access to the staging directories and retry',
+      }),
+      error,
     )
   }
 
-  const recorded = readMachineFileValue(SETTING, env) as Keystore | undefined
+  const recorded = readSetting(() => readMachineFileValue(SETTING, env)) as Keystore | undefined
   const fallback =
     operation.kind === 'setup' &&
     source === 'keychain' &&
@@ -323,7 +466,7 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
     destination,
     (undo) => {
       saveSetting(operation.kind === 'delete' ? undefined : destination, env)
-      undo.push(() => saveSetting(recorded, env))
+      undo.push({ name: SETTING, restore: () => saveSetting(recorded, env) })
     },
     env,
   )
@@ -346,8 +489,15 @@ function snapshots(env: ConfigEnvironment, source: Keystore, destination: Keysto
   if (result.every((item) => item.source === null)) return result
   for (const item of result) {
     if (item.identity && item.destination !== null && !same(item.source, item.destination)) {
-      throw new Error(
-        `the destination contains a different ${item.name}; select a store with the same identity or restore the source identity from its backup`,
+      throw refused(
+        refusal(
+          'keystore-switch.different-identity',
+          `the destination contains a different ${item.name}`,
+          {
+            kind: 'edit',
+            text: 'select a store with the same identity or restore the source identity from its backup',
+          },
+        ),
       )
     }
   }

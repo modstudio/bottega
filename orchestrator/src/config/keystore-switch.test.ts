@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import {
   configSecretStagingDirectory,
@@ -94,6 +104,22 @@ afterEach(() => {
 
 const select = (store: Keystore) => setMachineValue('machine.keystore', store, env)
 const move = (store: Keystore) => switchKeystore({ kind: 'set', value: store }, env)
+function refusedSwitch(store: Keystore): Error {
+  try {
+    move(store)
+  } catch (error) {
+    if (error instanceof Error) return error
+    throw error
+  }
+  throw new Error('expected the keystore switch to refuse')
+}
+
+function expectNoSecrets(error: Error): void {
+  const diagnostic = inspect(error, { depth: null })
+  expect(diagnostic).not.toContain(session)
+  expect(diagnostic).not.toContain(recordKey)
+}
+
 const tokens = (store: Keystore) => [
   readRecordSessionFromStore(store, env),
   readRecordMachineKey(env, undefined, store),
@@ -173,13 +199,123 @@ for (const source of ['keychain', 'file'] as const) {
     writeTokens(source)
     writeRecordSessionToStore('old-session', destination, env)
     mkdirSync(recordSessionStampPath(env))
-    expect(() => move(destination)).toThrow('could not refresh the record session stamp')
+    const error = refusedSwitch(destination)
+    expect(error.message).toContain('refusal: keystore-switch.stamp-refresh-failed')
+    expect(error.message).toContain((error.cause as Error).message)
+    expectNoSecrets(error)
     expect(readMachineValue('machine.keystore', env)).toBe(source)
     expect(tokens(source)).toEqual([session, recordKey])
     expect(tokens(destination)).toEqual(['old-session', null])
     expect(readMachineKey(env, undefined, destination)).toBeNull()
   })
 }
+
+test('switches to files under a symlinked config root', async () => {
+  const actualConfig = join(root, 'actual-config')
+  mkdirSync(actualConfig, { mode: 0o700 })
+  symlinkSync(actualConfig, env.BOTTEGA_CONFIG_HOME)
+  const machine = await generateMachineKeyPair()
+  const signing = generateMachineSigningKeyPair()
+  writeMachineKey(machine, env)
+  writeMachineSigningKey(signing, env)
+  writeTokens('keychain')
+
+  expect(move('file').value).toBe('file')
+  expect(readMachineValue('machine.keystore', env)).toBe('file')
+  expect(readMachineKey(env)?.privateKey).toEqual(machine.privateKey)
+  expect(readMachineSigningKey(env)?.privateKey).toEqual(signing.privateKey)
+  expect(tokens('file')).toEqual([session, recordKey])
+  for (const path of ['machine-key', 'machine-signing-key', 'record-machine-key'])
+    expect(statSync(join(actualConfig, path)).mode & 0o777).toBe(0o600)
+})
+
+test('keeps the specific remedy for a source file with wide permissions', async () => {
+  select('file')
+  writeMachineKey(await generateMachineKeyPair(), env)
+  const path = machineKeyFilePath(env)
+  chmodSync(path, 0o644)
+
+  const error = refusedSwitch('keychain')
+  expect(error.message).toContain('refusal: secret-file.permissions-too-wide')
+  expect(error.message).toContain(`chmod 600 ${path}`)
+  expect(error.message).not.toContain('restore access to the owner-only files')
+  expect(readMachineValue('machine.keystore', env)).toBe('file')
+})
+
+test('reports the staging cause and refuses a staging directory symlink', () => {
+  const staging = configSecretStagingDirectory(env)
+  mkdirSync(env.BOTTEGA_CONFIG_HOME)
+  symlinkSync(root, staging)
+
+  const error = refusedSwitch('file')
+  expect(error.message).toContain('refusal: keystore-switch.staging-failed')
+  expect(error.cause).toBeInstanceOf(Error)
+  expect(error.message).toContain(`config secret staging path is not a directory: ${staging}`)
+})
+
+test('reports keychain read diagnostics with stdout and stderr excluded from the cause', () => {
+  globals[runnerKey] = () => result(70, recordKey, `failure detail ${session}`)
+  const error = refusedSwitch('file')
+
+  expect(error.message).toContain('refusal: keystore-switch.unreadable-store')
+  expect(error.message).toContain('security find-generic-password failed with exit code 70 (other)')
+  expect(error.cause).toBeInstanceOf(Error)
+  expectNoSecrets(error)
+})
+
+test('keeps the remedy for a classified Linux keychain failure', () => {
+  globals[platformKey] = 'linux'
+  globals[runnerKey] = () => result(70, '', `Cannot autolaunch D-Bus without X11: ${session}`)
+  const error = refusedSwitch('file')
+
+  expect(error.message).toContain('refusal: keystore-switch.unreadable-store')
+  expect(error.message).toContain('no-session-bus')
+  expect(error.message).toContain('cleared by: run inside a user D-Bus session')
+  expectNoSecrets(error)
+})
+
+test('sanitizes a keychain read failure during write verification', () => {
+  select('file')
+  writeTokens('file')
+  let failNextRead = false
+  globals[runnerKey] = (argv, stdin) => {
+    if (failNextRead) {
+      failNextRead = false
+      return result(70, '', session)
+    }
+    if (stdin) failNextRead = true
+    return runner(argv, stdin)
+  }
+
+  const error = refusedSwitch('keychain')
+  expect(error.message).toContain('refusal: keystore-switch.write-failed')
+  expect(error.message).toContain('security find-generic-password failed with exit code 70 (other)')
+  expectNoSecrets(error)
+  expect(readMachineValue('machine.keystore', env)).toBe('file')
+  expect(tokens('keychain')).toEqual([null, null])
+})
+
+test('reports every incomplete rollback item and the selection without raw keychain stderr', () => {
+  select('file')
+  writeTokens('file')
+  mkdirSync(recordSessionStampPath(env))
+  globals[runnerKey] = (argv, stdin) =>
+    argv[1] === 'delete-generic-password'
+      ? result(70, '', `${session} ${recordKey}`)
+      : runner(argv, stdin)
+
+  const error = refusedSwitch('keychain')
+  expect(error.message).toContain('refusal: keystore-switch.rollback-incomplete')
+  expect(error.message).toContain('file keystore is selected now')
+  expect(error.message).toContain('could not restore record session token')
+  expect(error.message).toContain('could not restore record machine key')
+  expect(error.message).toContain(
+    'security delete-generic-password failed with exit code 70 (other)',
+  )
+  expect(error.cause).toBeInstanceOf(Error)
+  expectNoSecrets(error)
+  expect(readMachineValue('machine.keystore', env)).toBe('file')
+})
 
 test('refuses a locked macOS keychain through config set, config delete and setup', async () => {
   globals[runnerKey] = () => result(70, '', session)
@@ -254,18 +390,17 @@ for (const phase of ['write', 'read-back'] as const) {
         return result(0, 'mismatched-read')
       return runner(argv, stdin)
     }
-    let message = ''
-    try {
-      move('keychain')
-    } catch (error) {
-      message = (error as Error).message
-    }
-    expect(message).toContain(
+    const error = refusedSwitch('keychain')
+    expect(error.message).toContain(
       phase === 'write'
-        ? 'could not write record machine key'
-        : 'could not verify record machine key',
+        ? 'refusal: keystore-switch.write-failed'
+        : 'refusal: keystore-switch.verification-failed',
     )
-    expect(message).not.toContain(recordKey)
+    if (phase === 'write') {
+      expect((error.cause as Error).message).toContain('exit code 70: ***')
+      expect(error.message).toContain('exit code 70: ***')
+    }
+    expectNoSecrets(error)
     expect(readMachineValue('machine.keystore', env)).toBe('file')
     expect(readMachineKey(env, undefined, 'keychain')).toBeNull()
     expect(tokens('file')).toEqual([session, recordKey])
@@ -281,7 +416,10 @@ test('rolls back a completed copy if the machine setting cannot be written', () 
     if (!stdin) mkdirSync(path, { recursive: true })
     return runner(argv, stdin)
   }
-  expect(() => move('file')).toThrow('could not save the keystore setting')
+  const error = refusedSwitch('file')
+  expect(error.message).toContain('refusal: machine-config.unreadable')
+  expect(error.message).toContain(`make ${path} a readable file`)
+  expectNoSecrets(error)
   rmSync(path, { recursive: true })
   globals[runnerKey] = runner
   expect(readMachineValue('machine.keystore', env)).toBe('keychain')

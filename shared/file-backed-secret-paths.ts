@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   linkSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -93,7 +94,7 @@ export function writeConfigSecretFile(
   environment: ConfigEnvironment,
   exclusive = false,
 ): void {
-  ensureOwnedPrivateDirectory(dirname(path), 'config secret')
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   writeOwnerOnlySecretFile(path, value, configSecretStagingDirectory(environment), exclusive)
 }
 

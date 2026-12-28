@@ -95,6 +95,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/machine-signing-key.ts',
     '../../../shared/record-machine-key.ts',
     '../../../shared/record-session.ts',
+    '../../../shared/refusal.ts',
   ]),
   module('orchestrator/src/config/machine-settings.ts', [
     '../../../shared/brand.ts',
