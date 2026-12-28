@@ -6,7 +6,7 @@ import type { StoredSshHost } from './record-api-client-ssh-host.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import { registerRecordSshHostRoutes, SSH_HOSTS_PAGE_SIZE } from './record-api-ssh-host.ts'
 import type { RecordIdentity } from './record-auth.ts'
-import { listHostedSshHosts, writeHostedSshHost } from './record-ssh-host.ts'
+import { listHostedSshHosts, removeHostedSshHost, writeHostedSshHost } from './record-ssh-host.ts'
 
 const contractRoutes = ['GET /v1/ssh/hosts', 'PUT /v1/ssh/hosts', 'DELETE /v1/ssh/hosts'] as const
 
@@ -177,6 +177,9 @@ postgres('hosted SSH host row policy', () => {
             entry: pgEntry({ id, spaceId }),
           }),
         ).rejects.toThrow('personal space')
+        await expect(
+          removeHostedSshHost({ url: actorUrl!, identity: pgIdentity, id: id! }),
+        ).rejects.toThrow('was not found')
       }
       await writeHostedSshHost({ url: actorUrl!, identity: pgIdentity, entry: pgEntry() })
       await expect(
