@@ -17,10 +17,14 @@ export function quarantinedOutboxLines(
 export function blockedOutboxLines(
   rows: Awaited<ReturnType<typeof syncRecord>>['blocked'],
 ): string[] {
-  return rows.map(
-    (row) =>
-      `blocked ${row.id}\t${row.kind}\t${row.reason ?? `retired parent ${row.parentRecordId}`}`,
-  )
+  return rows.map((row) => {
+    const reason = row.reason ?? `retired parent ${row.parentRecordId}`
+    const remedy =
+      row.cause === 'run-never-sent'
+        ? `; run ${PLATFORM_SLUG} record outbox retire orch:${row.id} --reason <text>`
+        : ''
+    return `blocked ${row.id}\t${row.kind}\t${reason}${remedy}`
+  })
 }
 
 export function readOnlyDeferredLines(

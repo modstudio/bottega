@@ -7,7 +7,7 @@ import {
   SLOW_STATEMENT_BUCKET_PREDICATE,
   slowStatementBucketStart,
 } from '../database/slow-statements.ts'
-import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
+import { runReferenceBlockReason } from '../run/synthetic-lifecycle-job.ts'
 import { machineId } from './machine-identity.ts'
 
 import { insertOutboxRow, refreshPendingOutboxRow } from './outbox-enqueue.ts'
@@ -161,6 +161,10 @@ function buildLandingTriageSnapshotRecordPayload(row: LocalRow, machineId: strin
 }
 
 function buildContentionRecordPayload(row: LocalRow, machineId: string, at: string) {
+  const blockedRun = runReferenceBlockReason(
+    row.run_record_id as string | null,
+    row.run_job as string | null,
+  )
   return {
     id: row.record_id,
     spaceId: PLATFORM_SPACE_ID,
@@ -175,7 +179,7 @@ function buildContentionRecordPayload(row: LocalRow, machineId: string, at: stri
     occurrences: row.occurrences,
     cause: row.cause,
     hostLoad: json(row.host_load),
-    runId: isSyntheticLifecycleJob(row.run_job as string | null) ? null : row.run_record_id,
+    runId: blockedRun ? null : row.run_record_id,
     landingId: row.landing_record_id,
     createdAt: row.at,
     updatedAt: at,

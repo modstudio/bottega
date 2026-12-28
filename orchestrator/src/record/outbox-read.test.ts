@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
-import { CONTENTION_RUN_JOB_SQL, QUARANTINED_CONTENTION_SQL } from './outbox-contention-repair.ts'
+import { QUARANTINED_CONTENTION_SQL } from './outbox-contention-repair.ts'
 import { PENDING_OUTBOX_ROWS_WITH_PAYLOAD_SQL } from './outbox-dependency.ts'
 import { PENDING_PAYLOADS_OF_KIND_SQL } from './outbox-enqueue.ts'
 import { QUARANTINED_OUTBOX_ROWS_SQL, quarantinedOutboxRows } from './outbox-quarantine.ts'
@@ -68,9 +68,6 @@ test('outbox reads use selective indexes', () => {
   )
   expect(queryPlan(database, QUARANTINED_CONTENTION_SQL)).toEqual(
     expect.arrayContaining([expect.stringContaining('outbox_quarantined_live')]),
-  )
-  expect(queryPlan(database, CONTENTION_RUN_JOB_SQL, ['run-id'])).toEqual(
-    expect.arrayContaining([expect.stringMatching(/SEARCH run USING INDEX .*\(record_id=\?\)/)]),
   )
   database.close()
 })

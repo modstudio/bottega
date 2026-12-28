@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
+import { runReferenceBlockReason } from '../run/synthetic-lifecycle-job.ts'
 import { isReleasedOutboxPayload } from './outbox-prune-payload.ts'
 import { PENDING_OUTBOX_PREDICATE_SQL } from './outbox-read.ts'
 import { evidenceReferences } from './record-evidence-references.ts'
@@ -73,11 +73,13 @@ function localParentDependency(database: Database, parent: ParentRef, planned: b
           )
           .get(parent.recordId)
       : null
-  if (isSyntheticLifecycleJob(run?.job ?? null)) {
+  const reason = runReferenceBlockReason(parent.recordId, run?.job ?? null)
+  if (reason !== null) {
     return {
       disposition: 'blocked' as const,
       parentRecordId: parent.recordId,
-      reason: `run ${parent.recordId} is never sent to the hosted record`,
+      cause: 'run-never-sent' as const,
+      reason,
     }
   }
   if (planned) return { disposition: 'ready' as const }
@@ -226,6 +228,7 @@ function outboxDependencyState(
   disposition: 'ready' | 'deferred' | 'blocked'
   parentRecordId?: string
   reason?: string
+  cause?: BlockedOutboxRow['cause']
   quarantinedParents?: { id: number; kind: string; quarantinedAt: string }[]
   deferredParent?: DeferredParent
 } {
@@ -280,6 +283,7 @@ function blockedByRetiredParent(
     kind: row.kind,
     parentRecordId: dependency.parentRecordId!,
     ...(dependency.reason ? { reason: dependency.reason } : {}),
+    ...(dependency.cause ? { cause: dependency.cause } : {}),
   }
 }
 
@@ -319,6 +323,7 @@ export function deferOutboxRow(
       kind: row.kind,
       parentRecordId: dependency.parentRecordId!,
       ...(dependency.reason ? { reason: dependency.reason } : {}),
+      ...(dependency.cause ? { cause: dependency.cause } : {}),
     })
   }
   return true

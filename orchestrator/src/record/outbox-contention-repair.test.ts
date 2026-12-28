@@ -134,7 +134,7 @@ test('sync repairs pending waits and retries only waits quarantined for their sy
       outbox_id: quarantined,
       disposition: 'retry',
       error: refused(synthetic),
-      reason: expect.stringContaining('never sent'),
+      reason: `run ${synthetic} is never sent to the hosted record`,
     },
   ]
   expect(audit.all()).toEqual(expectedAudit)
@@ -153,7 +153,13 @@ test('sync blocks other evidence that names a local synthetic run', async () => 
     pushed: 0,
     failed: 0,
     blocked: [
-      { id, kind: 'score', parentRecordId: runId, reason: expect.stringContaining('never sent') },
+      {
+        id,
+        kind: 'score',
+        parentRecordId: runId,
+        cause: 'run-never-sent',
+        reason: expect.stringContaining('never sent'),
+      },
     ],
   })
   expect(received).toEqual([])
