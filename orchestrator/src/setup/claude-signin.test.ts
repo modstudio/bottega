@@ -337,11 +337,11 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
 
 test.each([
   'case $- in',
-  '  case "$-" in *i*) ;; *) return;; esac',
+  'case "$-" in *i*) ;; *) return;; esac',
   '[ -z "$PS1" ] && return',
   '[[ -z ${PS1-} ]] && return 0',
   '[[ $- != *i* ]] && return',
-  '\t[ "$-" != *"i"* ] && return;',
+  '[ "$-" != *"i"* ] && return;',
   '[[ $- == *i* ]] || return',
   '[ -n "$PS1" ] || return',
   'test -z "$PS1" && return',
@@ -356,6 +356,7 @@ test.each([
   '[ -z "$PS1" ] && PS1=x',
   '[[ $- == *i* ]] && return',
   '[[ $- != *i* ]] || return',
+  '  [ -z "$PS1" ] && return',
 ])('does not take %p for an interactive guard', (line) => {
   expect(interactiveGuardOffset(`${line}\n`)).toBeNull()
 })

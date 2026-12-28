@@ -232,7 +232,7 @@ const TEST_OPEN = String.raw`(?:\[\[?|test)[ \t]+`
 const TEST_CLOSE = String.raw`(?:[ \t]+\]\]?)?[ \t]*`
 const RETURNS = String.raw`[ \t]*return(?![\w-])`
 const INTERACTIVE_GUARD = new RegExp(
-  `^[ \\t]*(?:${[
+  `^(?:${[
     String.raw`case[ \t]+${SHELL_FLAGS}[ \t]+in(?![\w-])`,
     String.raw`${TEST_OPEN}(?:-z[ \t]+${SHELL_PROMPT}|${SHELL_FLAGS}[ \t]+!=[ \t]+${INTERACTIVE_PATTERN})${TEST_CLOSE}&&${RETURNS}`,
     String.raw`${TEST_OPEN}(?:-n[ \t]+${SHELL_PROMPT}|${SHELL_FLAGS}[ \t]+==?[ \t]+${INTERACTIVE_PATTERN})${TEST_CLOSE}\|\|${RETURNS}`,
@@ -240,7 +240,7 @@ const INTERACTIVE_GUARD = new RegExp(
   'm',
 )
 
-/** Offset of the first line that returns early from a non-interactive shell. */
+/** Offset of the first unindented early return; an indented match sits inside a function or branch. */
 export function interactiveGuardOffset(text: string): number | null {
   return INTERACTIVE_GUARD.exec(text)?.index ?? null
 }
