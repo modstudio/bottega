@@ -216,6 +216,13 @@ describe('current machine SSH host publication', () => {
       `${PLATFORM_SLUG} machine rename --short-name <name>`,
     )
     expect(writes).toHaveLength(0)
+
+    const cleared = fixture({ name: 'machine-new' })
+    await expect(publishCurrentMachineSshHost(cleared.deps)).resolves.toMatchObject({
+      status: 'published',
+      name: 'machine-new',
+    })
+    expect(cleared.writes).toHaveLength(1)
   })
 
   test('server without the SSH host route reports the route failure and never writes', async () => {

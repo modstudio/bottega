@@ -64,11 +64,11 @@ import {
 import { type RecordPortClient, recordPortClient } from './record-api-client-port.ts'
 import { RecordApiRequestError, responseRecord } from './record-api-client-response.ts'
 import { recordSnapshotClient } from './record-api-client-snapshots.ts'
-import { type RecordSshHostClient, recordSshHostClient } from './record-api-client-ssh-host.ts'
 import {
   type RecordSpaceAgentClient,
   recordSpaceAgentClient,
 } from './record-api-client-space-agents.ts'
+import { type RecordSshHostClient, recordSshHostClient } from './record-api-client-ssh-host.ts'
 import type { RecordDocRevision } from './record-doc-mapping.ts'
 
 export { recordAuthRefusal, recordAuthToken } from './record-api-client-error.ts'

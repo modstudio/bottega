@@ -13,7 +13,7 @@ import {
 } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 
-export type { SshAddress, SshLogin, UnsignedSshHostEntry }
+export type { SshLogin, UnsignedSshHostEntry }
 export type SignedSshHostEntry = UnsignedSshHostEntry & { signature: Uint8Array }
 export type SshTrustState = TrustState
 

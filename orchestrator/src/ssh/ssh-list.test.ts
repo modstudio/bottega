@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
-import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import { signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import {
   formatSshHostList,
