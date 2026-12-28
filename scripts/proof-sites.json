@@ -13,6 +13,18 @@
       }
     },
     {
+      "id": "workflow-floor-kind-evidence-completeness",
+      "file": "orchestrator/src/workflow/workflow-floor.ts",
+      "symbol": "floorIsMet",
+      "shape": "vacuous-truth",
+      "status": "migrated",
+      "note": "every floor kind has missing-evidence and partial-evidence refusal cases, or states why it needs no additional evidence",
+      "proof": {
+        "file": "orchestrator/src/workflow/workflow-floor-evidence-completeness.test.ts",
+        "test": "every floor kind refuses missing or partial evidence unless its reason states that it needs none"
+      }
+    },
+    {
       "id": "artifact-freshness-untimed-notice",
       "file": "orchestrator/src/workflow/workflow-floor-artifact-freshness.ts",
       "symbol": "untimedArtifactReason",
