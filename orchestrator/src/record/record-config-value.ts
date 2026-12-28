@@ -1,13 +1,13 @@
 // concern: record-config-value
 /** Owns tenant-bound config_value persistence. Plaintext secret values never reach this adapter. */
 
-import { lockWritableDataKey } from './record-config-dek-write.ts'
 import type { SQL } from 'bun'
 import type { ConfigType } from '../../../shared/config-store.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { type ConfigScope, type ConfigTenant, tenant } from './record-config.ts'
+import { lockWritableDataKey } from './record-config-dek-write.ts'
 import { ConfigServiceError } from './record-config-error.ts'
 
 export type ConfigValueRecord = {

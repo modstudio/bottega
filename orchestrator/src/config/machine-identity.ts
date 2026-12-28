@@ -21,7 +21,7 @@ import {
   hostedIdentity,
   missingHostedDataKeyWrapError,
 } from '../../../shared/hosted-secret-opening.ts'
-import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
+import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import {
   readMachineKey,
@@ -42,7 +42,6 @@ import {
 import {
   generateDataKey,
   generateMachineKeyPair,
-  sealValue,
   wrapDataKey,
 } from '../../../shared/secret-envelope.ts'
 import { pinTrustedMachine, unpinTrustedMachine } from '../../../shared/trust-list.ts'
@@ -51,9 +50,10 @@ import {
   trustedKeysForSpace,
   trustForSpace,
 } from '../../../shared/trust-log-keys.ts'
+import type { TypedRotation } from '../config-store/typed-rotation.ts'
 import type { MachineNamePair } from '../record/machine-name.ts'
 import { claimCurrentMachineNames } from '../record/machine-name-command.ts'
-import { planRotation, shouldRotateAfterRevocation } from './config-service-rotation-policy.ts'
+import { shouldRotateAfterRevocation } from './config-service-rotation-policy.ts'
 import {
   bytes,
   claimMachineKey,
@@ -67,6 +67,7 @@ import {
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
 import { machineCredentialSpace } from './machine-command-space.ts'
 import * as trustRefusal from './machine-trust-refusal.ts'
+import { finishRotation, rotationWarnings } from './rotation-finish.ts'
 import { appendTrustLogRevoke } from './trust-log-revoke.ts'
 
 async function identity(client: ConfigClient, env: ConfigEnvironment = process.env) {
@@ -205,6 +206,7 @@ export async function machineTrust(
   selected: { spaceId: string; slug: string },
   client = hostedConfigClient(),
   env: ConfigEnvironment = process.env,
+  typed?: TypedRotation,
 ) {
   const destination = { destinationSpaceId: selected.spaceId }
   const publicBytes = bytes(publicKey)
@@ -225,12 +227,15 @@ export async function machineTrust(
   const [sender, recipient] = [trust[machine.keyId], trust[keyId]]
   if (!sender) throw new Error('machine is absent from the trust list after pinning')
   if (!recipient) throw new Error(trustRefusal.missingTrustLogKeyRefusal(keyId, selected.slug))
+  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${publicKey} --label ${JSON.stringify(label)} --space ${selected.slug} --yes\``
   try {
     const before = await client.currentDataKey(machine.keyId, destination)
     const {
       key: current,
       dek,
       rotated,
+      visible,
+      waiting,
     } = await rotateAfterLatestRevocation(
       client,
       machine,
@@ -239,8 +244,13 @@ export async function machineTrust(
       selected.spaceId,
       destination,
       env,
+      retry,
+      typed,
     )
-    if (rotated) return 1
+    if (rotated) {
+      for (const line of rotationWarnings({ visible, waiting }, retry)) console.error(line)
+      return 1
+    }
     const wrapped = await wrapDataKey({
       dek,
       wrapContext: { spaceId: selected.spaceId, dekId: current.id, dekVersion: current.version },
@@ -260,6 +270,7 @@ export async function machineTrust(
       ],
       destination,
     )
+    for (const line of rotationWarnings({ visible, waiting }, retry)) console.error(line)
     return result.added
   } catch (error) {
     if (!isNotFound(error)) throw error
@@ -276,8 +287,10 @@ async function rotateDataKey(
   selectedSpaceId?: string,
   destination: ConfigDestination = {},
   env: ConfigEnvironment = process.env,
+  retry = `\`${PLATFORM_SLUG} machine approve <code>\``,
+  typed?: TypedRotation,
   selectedIdentity?: HostedConfigIdentity,
-): Promise<{ key: DataKey; dek: Uint8Array; completed: string[]; rotated: boolean }> {
+) {
   const rotationDestination: WriteDestination = {
     ...destination,
     destinationSpaceId: selectedSpaceId ?? (await identity(client, env)).spaceId,
@@ -300,57 +313,16 @@ async function rotateDataKey(
   } else {
     dek = await unwrap(client, current, machine, trust, selectedSpaceId)
   }
-  const rows = await client.listSecrets(null, rotationDestination)
-  const plan = planRotation(rows, current, await client.listDataKeys(rotationDestination))
-  const completed: string[] = []
-  try {
-    const who = selectedIdentity ?? (await identity(client, env))
-    for (const row of plan.reseal) {
-      const plaintext = await openHostedSecretRow(
-        client,
-        row,
-        { ...rotationDestination, projectId: row.projectId ?? null },
-        machine,
-        selectedIdentity,
-      )
-      const envelope = sealValue({
-        dek,
-        plaintext,
-        valueContext: {
-          spaceId: rotationDestination.destinationSpaceId,
-          userId: row.scope === 'user' ? who.userId : null,
-          keyName: row.key,
-          environment: row.environment,
-          dekId: current.id,
-          rowVersion: row.rowVersion + 1,
-        },
-      })
-      await client.putSecret(
-        row.key,
-        {
-          scope: row.scope,
-          environment: row.environment,
-          projectId: row.projectId ?? null,
-          provider: row.provider ?? null,
-          name: row.name ?? null,
-          type: row.type ?? null,
-          hint: row.hint ?? null,
-          mode: row.mode ?? null,
-          dekId: current.id,
-          envelope: encoded(envelope),
-          expectedRowVersion: row.rowVersion,
-        },
-        { ...rotationDestination, projectId: row.projectId ?? null },
-      )
-      completed.push(`${row.scope}:${row.environment}:${row.key}`)
-    }
-    for (const oldId of plan.retireDekIds) await client.retireDataKey(oldId, rotationDestination)
-    return { key: current, dek, completed, rotated: rotate }
-  } catch (error) {
-    throw new Error(
-      `rotation stopped after re-sealing rows [${completed.join(', ')}]: ${error instanceof Error ? error.message : String(error)}`,
-    )
+  const who = selectedIdentity ?? {
+    spaceId: rotationDestination.destinationSpaceId,
+    userId: (await identity(client, env)).userId,
   }
+  const result = await finishRotation(
+    { client, machine, who, trust, env, retry, typed },
+    current,
+    dek,
+  )
+  return { ...result, key: current, dek, rotated: rotate }
 }
 
 async function rotateAfterLatestRevocation(
@@ -358,9 +330,11 @@ async function rotateAfterLatestRevocation(
   machine: Awaited<ReturnType<typeof localMachine>>,
   current: DataKey,
   remote: readonly { revokedAt: string | null }[],
-  selectedSpaceId?: string,
-  destination: ConfigDestination = {},
-  env: ConfigEnvironment = process.env,
+  selectedSpaceId: string,
+  destination: ConfigDestination,
+  env: ConfigEnvironment,
+  retry: string,
+  typed?: TypedRotation,
 ) {
   return rotateDataKey(
     client,
@@ -375,6 +349,8 @@ async function rotateAfterLatestRevocation(
     selectedSpaceId,
     destination,
     env,
+    retry,
+    typed,
   )
 }
 
@@ -445,7 +421,8 @@ export async function machineRevoke(
   keyId: string,
   client = hostedConfigClient(),
   requested?: string,
-): Promise<{ resealed: string[]; credentialDeleted: boolean }> {
+  typed?: TypedRotation,
+) {
   const machine = await localMachine()
   if (keyId === machine.keyId)
     throw new Error('cannot revoke this machine own key; revoke it from another trusted machine')
@@ -477,9 +454,21 @@ export async function machineRevoke(
     who.spaceId,
     destination,
     process.env,
+    revokeRetry(keyId, requested),
+    typed,
     who,
   )
-  return { resealed: result.completed, credentialDeleted }
+  return {
+    resealed: result.completed,
+    credentialDeleted,
+    ...((result.visible || result.waiting) && {
+      warnings: rotationWarnings(result, revokeRetry(keyId, requested)),
+    }),
+  }
+}
+
+export function revokeRetry(keyId: string, space?: string) {
+  return `\`${PLATFORM_SLUG} machine config machine revoke ${keyId}${space ? ` --space ${space}` : ''}\``
 }
 
 type NamedSpace = { destination: WriteDestination; slug: string; spaceId: string }

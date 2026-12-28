@@ -22,6 +22,7 @@ import {
   verifyTrustLog,
 } from '../../../shared/trust-log.ts'
 import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
+import type { TypedRotation } from '../config-store/typed-rotation.ts'
 import { configHome } from './config-entry-policy.ts'
 import { planRotation } from './config-service-rotation-policy.ts'
 import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
@@ -355,9 +356,13 @@ test('hosted autonomy get reports the machine value that outranks it locally', a
     outrankingMachineValue: 'autonomous',
   })
 })
+const emptyTyped: TypedRotation = { list: async () => [], reseal: async () => false }
+
 test('machine revoke rotates through the shared rotation operation', async () => {
   const fixture = await rotationFixture(roots, null)
-  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+  await expect(
+    machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped),
+  ).resolves.toEqual({
     resealed: [],
     credentialDeleted: true,
   })
@@ -367,7 +372,9 @@ test('machine revoke rotates through the shared rotation operation', async () =>
 
 test('machine revoke reports a missing machine credential after deleting the revoked key id', async () => {
   const fixture = await rotationFixture(roots, null, false, false, false, false, false, false)
-  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+  await expect(
+    machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped),
+  ).resolves.toEqual({
     resealed: [],
     credentialDeleted: false,
   })
@@ -376,7 +383,7 @@ test('machine revoke reports a missing machine credential after deleting the rev
 
 test('machine revoke appends and remembers a verified trust log revocation before record revoke', async () => {
   const fixture = await rotationFixture(roots, null, false, false, false, true)
-  await machineRevoke(fixture.otherKeyId, fixture.client)
+  await machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped)
 
   const appended = fixture.appendedTrustLogEntry()
   expect(decodeTrustLogEntry(appended!).body).toEqual({ kind: 'revoke', keyId: fixture.otherKeyId })
@@ -399,7 +406,7 @@ test('machine revoke converges the trust log when the record already shows the k
     false,
     true,
   )
-  await machineRevoke(fixture.otherKeyId, fixture.client)
+  await machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped)
 
   expect(decodeTrustLogEntry(fixture.appendedTrustLogEntry()!).body).toEqual({
     kind: 'revoke',
@@ -409,7 +416,9 @@ test('machine revoke converges the trust log when the record already shows the k
 
 test('machine revoke resumes re-sealing older rows without creating another data key', async () => {
   const fixture = await rotationFixture(roots, '2025-06-01T00:00:00.000Z', true)
-  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+  await expect(
+    machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped),
+  ).resolves.toEqual({
     resealed: ['space:default:TOKEN'],
     credentialDeleted: true,
   })
@@ -423,7 +432,7 @@ test('machine revoke resumes re-sealing older rows without creating another data
 
 test('rotation reads and writes space and project-bound rows in their own slots', async () => {
   const fixture = await rotationFixture(roots, '2025-06-01T00:00:00.000Z', true, true)
-  await machineRevoke(fixture.otherKeyId, fixture.client)
+  await machineRevoke(fixture.otherKeyId, fixture.client, undefined, emptyTyped)
 
   expect(fixture.secrets()).toEqual([
     expect.objectContaining({ projectId: null, dekId: fixture.current().id, rowVersion: 2 }),
@@ -443,6 +452,8 @@ test('machine trust after a newer revocation rotates once and does not duplicate
     'recipient',
     { spaceId: fixture.spaceId, slug: 'fixture' },
     fixture.client,
+    process.env,
+    emptyTyped,
   )
   expect(fixture.created).toHaveLength(1)
   expect(fixture.current().version).toBe(2)
@@ -477,6 +488,8 @@ test('machine trust rotation keeps a selected-space user secret bound to its use
     'recipient',
     { spaceId: fixture.spaceId, slug: 'fixture' },
     fixture.client,
+    process.env,
+    emptyTyped,
   )
   const row = fixture.secrets()[0]!
   const machine = readMachineKey()!
@@ -527,7 +540,7 @@ test('rotation plan retires an unreferenced old key and does so on a converged r
       { ...current, id: 'already-retired', version: 2, retiredAt: '2026-09-18T13:00:00.000Z' },
       current,
     ]),
-  ).toEqual({ reseal: [], retireDekIds: ['unused-old'] })
+  ).toEqual({ reseal: [], retireDekIds: ['already-retired', 'unused-old'] })
 })
 
 test('entry writes and deletes name their destination space and pass explicit row versions without a prior read', async () => {

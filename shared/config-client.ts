@@ -507,10 +507,13 @@ function configKeyClient(request: Request, query: Query) {
         body: JSON.stringify({ wraps }),
       }),
     retireDataKey: (dekId: string, destination: ConfigDestination = {}) =>
-      request<{ retired: boolean; waiting?: number }>(`/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`, {
-        ...destination,
-        method: 'POST',
-      }),
+      request<{ retired: boolean; waiting?: number }>(
+        `/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`,
+        {
+          ...destination,
+          method: 'POST',
+        },
+      ),
     listMachineKeys: (destination: ConfigDestination = {}) =>
       request<{ items: WireMachineKey[] }>('/v1/config/machine-keys', destination).then((x) =>
         x.items.map(machineKey),

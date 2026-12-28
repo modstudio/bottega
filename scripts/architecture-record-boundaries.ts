@@ -448,6 +448,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
       '../../../shared/personal-item-space.ts',
       '../../../shared/record-paging-contract.ts',
       './record-config-access-removal.ts',
+      './record-config-dek-write.ts',
       './record-config-error.ts',
       './record-credential-secret.ts',
       './record-pool.ts',

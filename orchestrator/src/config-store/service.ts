@@ -75,6 +75,7 @@ export type ConfigStoreCrypto = {
 }
 export type ConfigStoreDeps = {
   record: ConfigValueRecordClient
+  finishAfterSave?: (spaceId: string, retry: string) => Promise<string[]>
   crypto: ConfigStoreCrypto
   identity(): Promise<{ userId: string; personalSpaceId: string | null }>
   readCredentialPreferences: ConfigStoreReadDeps['readCredentialPreferences']
@@ -180,7 +181,10 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
   }
 }
 
-async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Promise<ListedConfig> {
+async function setConfigValue(
+  deps: ConfigStoreDeps,
+  input: SetConfigInput,
+): Promise<ListedConfig & { finish?: (retry: string) => Promise<string[]> }> {
   const reachable = await checkConfigValueWrite(deps, input)
   const destinationSpaceId = input.project.destinationSpaceId
   const variable = configVariable(input.path)
@@ -237,8 +241,14 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
       },
     )
   }
-  const { envelope: _envelope, ...listed } = written
-  return { ...listed, ownerSpaceId: destinationSpaceId }
+  const { envelope: _envelope, behind, ...listed } = written
+  const finish = deps.finishAfterSave
+  return {
+    ...listed,
+    ownerSpaceId: destinationSpaceId,
+    ...(finish &&
+      (behind ?? 0) > 0 && { finish: (retry: string) => finish(destinationSpaceId, retry) }),
+  }
 }
 
 async function checkConfigValueWrite(deps: ConfigStoreDeps, input: SetConfigInput) {

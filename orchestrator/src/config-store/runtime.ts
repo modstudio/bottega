@@ -9,6 +9,7 @@ import {
   ConfigValueMissingError,
   createHostedConfigStoreReadDeps,
 } from '../../../shared/config-store-read.ts'
+import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import {
   RECORD_SIGN_IN_REMEDY,
   recordSpaceMembershipRefusal,
@@ -20,7 +21,10 @@ import {
 } from '../../../shared/record-space-membership.ts'
 import { recordWriteSpace, requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
+import { openDataKey } from '../config/data-key-access.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
+import { finishRotation, rotationWarnings } from '../config/rotation-finish.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName, projects } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
@@ -33,14 +37,37 @@ import {
   createConfigStore,
   createHostedConfigStoreCrypto,
 } from './service.ts'
+import { typedRotation } from './typed-rotation.ts'
 
 function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
   if (!token) throw new Error(RECORD_SIGN_IN_REMEDY)
   const read = createHostedConfigStoreReadDeps(hosted, token, createConfigValueRecordClient)
+  const crypto = createHostedConfigStoreCrypto(hosted)
   return createConfigStore({
     ...read,
-    crypto: createHostedConfigStoreCrypto(hosted),
+    crypto,
+    async finishAfterSave(spaceId, retry) {
+      const machine = await localMachine()
+      const { userId } = await read.identity()
+      const trust = await trustedKeysForSpace(hosted, spaceId)
+      const key = await hosted.currentDataKey(machine.keyId, { destinationSpaceId: spaceId })
+      const dek = await openDataKey(key, spaceId, machine, trust)
+      const result = await finishRotation(
+        {
+          client: hosted,
+          machine,
+          who: { spaceId, userId },
+          trust,
+          env: process.env,
+          retry,
+          typed: typedRotation(read.record, crypto.open),
+        },
+        key,
+        dek,
+      )
+      return rotationWarnings(result, retry)
+    },
   })
 }
 

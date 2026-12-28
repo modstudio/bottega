@@ -23,7 +23,7 @@ export function planRotation(
   return {
     reseal,
     retireDekIds: keys
-      .filter((key) => key.version < current.version && !key.retiredAt)
+      .filter((key) => key.version < current.version)
       .map((key) => key.id)
       .sort(),
   }

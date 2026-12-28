@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ConfigClient, configClient } from '../../../shared/config-client.ts'
+import { createHostedConfigValueOpener } from '../../../shared/config-store-read.ts'
 import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
@@ -20,7 +21,10 @@ import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted
 import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
+import { createConfigValueRecordClient } from '../config-store/record-client.ts'
+import { type TypedRotation, typedRotation } from '../config-store/typed-rotation.ts'
 import * as recordConfig from '../record/record-config.ts'
+import * as typedRecord from '../record/record-config-value.ts'
 import {
   deleteMachineCredential,
   listMachineCredentials,
@@ -35,7 +39,7 @@ import {
   machineRevokeTrustLogFixture,
   trustLogFixtureSigningKey,
 } from './config-service-trust-log.fixture.ts'
-import { machineRevoke } from './machine-identity.ts'
+import { machineRevoke, machineTrust } from './machine-identity.ts'
 
 function restoreEnvironment(previous: Record<string, string | undefined>): void {
   for (const [name, value] of Object.entries(previous)) {
@@ -48,6 +52,10 @@ const scenarios = [
   { name: 'leaves the other space intact and re-seals the target legacy secret', stop: null },
   { name: 'refuses without a current data-key wrap before making any write', stop: 'missing-wrap' },
   { name: 'resumes an interrupted re-seal in the target space only', stop: 'reseal' },
+  { name: 're-seals on approval after a revocation', stop: 'approve' },
+  { name: 'rechecks a write that lands during retirement', stop: 'late-write' },
+  { name: 'keeps the concurrent change when a re-seal conflicts', stop: 'conflict' },
+  { name: 'retries after an interruption between typed rows', stop: 'typed-interrupt' },
 ] as const
 
 type RevokeScenario = (typeof scenarios)[number]
@@ -72,6 +80,7 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
     const retired = await generateMachineKeyPair()
     const localId = await machineKeyId(local.publicKey)
     const retiredId = await machineKeyId(retired.publicKey)
+    const targetSpace = stop === 'approve' ? first : target
     const signing = trustLogFixtureSigningKey(31)
     writeMachineKey(local)
     writeMachineSigningKey(signing, process.env)
@@ -102,62 +111,35 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
         [newRecordId(), machineCredentialName(retiredId), userId, JSON.stringify({ spaceId })],
       )
     }
-    await database.exec('SET ROLE record_actor')
-    const original = new Map<string, string>()
-    for (const spaceId of [first, target]) {
-      const tenant = { url, userId, spaceId, spaceIds: [first, target] }
-      const entries = machineRevokeTrustLogFixture(
-        true,
-        spaceId,
-        [localId, local.publicKey, signing.publicKey, 'current'],
-        [retiredId, retired.publicKey, trustLogFixtureSigningKey(32).publicKey, 'retiring'],
-        signing.privateKey,
-      )
-      let expectedHead: Uint8Array | null = null
-      for (const entry of entries) {
-        await appendMachineTrustLogEntry({ ...tenant, expectedHead, entry })
-        expectedHead = trustLogEntryHash(entry)
-      }
-      const dekId = newRecordId()
-      const dek = generateDataKey()
-      const noLocalWrap = spaceId === target && stop === 'missing-wrap'
-      const wrap = await wrapDataKey({
-        dek,
-        wrapContext: { spaceId, dekId, dekVersion: 1 },
-        senderPrivateKey: local.privateKey,
-        senderPublicKey: local.publicKey,
-        recipientPublicKey: noLocalWrap ? retired.publicKey : local.publicKey,
-      })
-      await recordConfig.createDataKey({
-        ...tenant,
-        dekId,
-        version: 1,
-        wraps: [
-          { recipientKeyId: noLocalWrap ? retiredId : localId, senderKeyId: localId, ...wrap },
+    if (stop === 'approve') {
+      const revoked = await generateMachineKeyPair()
+      await database.query(
+        "INSERT INTO machine_public_key (id,space_id,user_id,key_id,public_key,label,created_at,revoked_at) VALUES ($1,$2,$3,$4,$5,'revoked',now(),now()+interval '1 day')",
+        [
+          newRecordId(),
+          targetSpace,
+          userId,
+          await machineKeyId(revoked.publicKey),
+          revoked.publicKey,
         ],
-      })
-      await recordConfig.putConfigSecret({
-        ...tenant,
-        key: 'TOKEN',
-        scope: 'space',
-        environment: 'default',
-        dekId,
-        expectedRowVersion: null,
-        envelope: sealValue({
-          dek,
-          plaintext: new TextEncoder().encode(spaceId),
-          valueContext: {
-            spaceId,
-            userId: null,
-            keyName: 'TOKEN',
-            environment: 'default',
-            dekId,
-            rowVersion: 1,
-          },
-        }),
-      })
-      original.set(spaceId, dekId)
+      )
     }
+    await database.exec('SET ROLE record_actor')
+    const seeded = await seedSpaceKeys({
+      url,
+      userId,
+      first,
+      target,
+      targetSpace,
+      stop,
+      local,
+      localId,
+      retired,
+      retiredId,
+      signing,
+    })
+    const { original } = seeded
+    let insertLate = seeded.insertLate
     const asAuth = async <T>(work: () => Promise<T>) => {
       await database.exec('SET ROLE record_auth')
       try {
@@ -185,6 +167,7 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
       { ...idleSubjectDeps(), ...idleRecordApiDeps() },
       {
         ...recordConfig,
+        ...typedRecord,
         recordUrl: url,
         listMachineKeys,
         appendMachineTrustLogEntry,
@@ -207,6 +190,10 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
           method: request.method,
           space: request.headers.get('x-record-space'),
         })
+        if (path.endsWith('/retire') && insertLate) {
+          await insertLate()
+          insertLate = undefined
+        }
         if (interruptReseal && request.method === 'PUT' && path === '/v1/config/secrets/TOKEN') {
           interruptReseal = false
           return Response.json({ error: 'fixture interrupted the re-seal' }, { status: 500 })
@@ -215,7 +202,19 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
       },
       'fixture-token',
     )
-    await verifyNamedRevoke({ client, calls, stop, first, target, localId, retiredId, original })
+    await verifyTypedRotation({
+      stop,
+      client,
+      calls,
+      first,
+      target,
+      targetSpace,
+      localId,
+      retiredId,
+      original,
+      publicKey: Buffer.from(retired.publicKey).toString('base64url'),
+      request: (request) => Promise.resolve(app.request(request)),
+    })
   } finally {
     restoreEnvironment(previous)
     restore()
@@ -223,6 +222,250 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+async function seedSpaceKeys(input: {
+  url: string
+  userId: string
+  first: string
+  target: string
+  targetSpace: string
+  stop: RevokeScenario['stop']
+  local: Awaited<ReturnType<typeof generateMachineKeyPair>>
+  localId: string
+  retired: Awaited<ReturnType<typeof generateMachineKeyPair>>
+  retiredId: string
+  signing: ReturnType<typeof trustLogFixtureSigningKey>
+}) {
+  const {
+    url,
+    userId,
+    first,
+    target,
+    targetSpace,
+    stop,
+    local,
+    localId,
+    retired,
+    retiredId,
+    signing,
+  } = input
+  let insertLate: (() => Promise<unknown>) | undefined
+  const original = new Map<string, string>()
+  for (const spaceId of [first, target]) {
+    const tenant = { url, userId, spaceId, spaceIds: [first, target] }
+    const entries = machineRevokeTrustLogFixture(
+      true,
+      spaceId,
+      [localId, local.publicKey, signing.publicKey, 'current'],
+      [retiredId, retired.publicKey, trustLogFixtureSigningKey(32).publicKey, 'retiring'],
+      signing.privateKey,
+    )
+    let expectedHead: Uint8Array | null = null
+    for (const entry of entries) {
+      await appendMachineTrustLogEntry({ ...tenant, expectedHead, entry })
+      expectedHead = trustLogEntryHash(entry)
+    }
+    const dekId = newRecordId()
+    const dek = generateDataKey()
+    const noLocalWrap = spaceId === target && stop === 'missing-wrap'
+    const wrap = await wrapDataKey({
+      dek,
+      wrapContext: { spaceId, dekId, dekVersion: 1 },
+      senderPrivateKey: local.privateKey,
+      senderPublicKey: local.publicKey,
+      recipientPublicKey: noLocalWrap ? retired.publicKey : local.publicKey,
+    })
+    await recordConfig.createDataKey({
+      ...tenant,
+      dekId,
+      version: 1,
+      wraps: [{ recipientKeyId: noLocalWrap ? retiredId : localId, senderKeyId: localId, ...wrap }],
+    })
+    await recordConfig.putConfigSecret({
+      ...tenant,
+      key: 'TOKEN',
+      scope: 'space',
+      environment: 'default',
+      dekId,
+      expectedRowVersion: null,
+      envelope: sealValue({
+        dek,
+        plaintext: new TextEncoder().encode(spaceId),
+        valueContext: {
+          spaceId,
+          userId: null,
+          keyName: 'TOKEN',
+          environment: 'default',
+          dekId,
+          rowVersion: 1,
+        },
+      }),
+    })
+    if (spaceId === targetSpace) {
+      await seedTyped(tenant, dekId, dek, 'fixture/token', 'user')
+      await seedTyped(tenant, dekId, dek, 'fixture/token', 'space')
+      if (stop === 'late-write')
+        insertLate = () => seedTyped(tenant, dekId, dek, 'fixture/late/token', 'space')
+    }
+    original.set(spaceId, dekId)
+  }
+  return { original, insertLate }
+}
+
+async function seedTyped(
+  tenant: recordConfig.ConfigTenant,
+  dekId: string,
+  dek: Uint8Array,
+  path: string,
+  scope: 'user' | 'space',
+) {
+  return typedRecord.putConfigValue({
+    ...tenant,
+    scope,
+    path,
+    variable: path.replaceAll('/', '_').toUpperCase(),
+    type: 'token',
+    environment: 'local',
+    mode: 'live',
+    dekId,
+    hint: 'fixture-hint',
+    expectedRowVersion: null,
+    envelope: sealValue({
+      dek,
+      plaintext: new TextEncoder().encode(scope),
+      valueContext: {
+        spaceId: tenant.spaceId,
+        userId: scope === 'user' ? tenant.userId : null,
+        keyName: `${path}#live@local`,
+        environment: 'local',
+        dekId,
+        rowVersion: 1,
+      },
+    }),
+  })
+}
+
+function typedTransport(
+  stop: RevokeScenario['stop'],
+  request: (request: Request) => Promise<Response>,
+) {
+  let writes = 0
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const incoming = new Request(input, init)
+    if (incoming.method !== 'PUT') return request(incoming)
+    writes++
+    if (stop === 'typed-interrupt' && writes === 2)
+      return Response.json({ error: 'typed write interrupted' }, { status: 500 })
+    if (stop === 'conflict' && writes === 1) {
+      const competing = (await incoming.clone().json()) as Record<string, unknown>
+      const write = await request(
+        new Request(incoming, {
+          body: JSON.stringify({ ...competing, hint: 'concurrent-hint' }),
+        }),
+      )
+      expect(write.status).toBe(200)
+    }
+    return request(incoming)
+  }
+}
+
+async function verifyTypedRotation(input: {
+  stop: RevokeScenario['stop']
+  client: ConfigClient
+  calls: RecordCall[]
+  first: string
+  target: string
+  targetSpace: string
+  localId: string
+  retiredId: string
+  original: ReadonlyMap<string, string>
+  publicKey: string
+  request: (request: Request) => Promise<Response>
+}) {
+  const {
+    stop,
+    client,
+    calls,
+    first,
+    target,
+    targetSpace,
+    localId,
+    retiredId,
+    original,
+    publicKey,
+    request,
+  } = input
+  const values = createConfigValueRecordClient({
+    baseUrl: 'https://revoke.example.test',
+    token: 'fixture-token',
+    transport: typedTransport(stop, request),
+  })
+  const open = createHostedConfigValueOpener(client)
+  const typed = typedRotation(values, open)
+  if (stop === 'approve') {
+    expect(
+      await machineTrust(
+        retiredId,
+        publicKey,
+        'recipient',
+        { spaceId: first, slug: 'mirror-test' },
+        client,
+        process.env,
+        typed,
+      ),
+    ).toBe(1)
+    const current = await client.currentDataKey(retiredId, { destinationSpaceId: first })
+    expect(current.version).toBe(2)
+    expect(current.wraps).toHaveLength(1)
+  } else if (stop === 'late-write') {
+    const result = await machineRevoke(retiredId, client, 'target', typed)
+    expect(result.resealed).toContain('space:local:fixture/late/token#live')
+    expect(result.warnings).toBeUndefined()
+  } else if (stop === 'conflict' || stop === 'typed-interrupt') {
+    if (stop === 'typed-interrupt') {
+      await expect(machineRevoke(retiredId, client, 'target', typed)).rejects.toThrow(
+        'typed write interrupted',
+      )
+      const rows = await values.list({}, { destinationSpaceId: target })
+      expect(rows.map(({ rowVersion }) => rowVersion).sort()).toEqual([1, 2])
+      expect((await client.listDataKeys({ destinationSpaceId: target }))[0]?.retiredAt).toBeNull()
+    }
+    await machineRevoke(retiredId, client, 'target', typed)
+  } else {
+    await verifyNamedRevoke({
+      client,
+      calls,
+      stop,
+      first,
+      target,
+      localId,
+      retiredId,
+      original,
+      typed,
+    })
+  }
+  if (stop !== 'missing-wrap') {
+    const destination = { destinationSpaceId: targetSpace }
+    const current = await client.currentDataKey(localId, destination)
+    const rows = await values.list({}, destination)
+    expect(rows).toHaveLength(stop === 'late-write' ? 3 : 2)
+    expect(
+      (await client.listDataKeys(destination)).find(({ id }) => id === original.get(targetSpace))
+        ?.retiredAt,
+    ).toBeString()
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        dekId: current.id,
+        rowVersion: 2,
+        hint: stop === 'conflict' && row.scope === 'user' ? 'concurrent-hint' : 'fixture-hint',
+        mode: 'live',
+      })
+      expect(await open({ row: await values.get(row, destination), spaceId: targetSpace })).toBe(
+        row.scope,
+      )
+    }
+  }
+}
 
 async function verifyNamedRevoke(input: {
   client: ConfigClient
@@ -233,21 +476,22 @@ async function verifyNamedRevoke(input: {
   localId: string
   retiredId: string
   original: ReadonlyMap<string, string>
+  typed: TypedRotation
 }): Promise<void> {
-  const { client, calls, stop, first, target, localId, retiredId, original } = input
+  const { client, calls, stop, first, target, localId, retiredId, original, typed } = input
   const firstDestination = { destinationSpaceId: first }
   const targetDestination = { destinationSpaceId: target }
   const firstLog = await client.readTrustLog(firstDestination)
   calls.length = 0
   if (stop === 'missing-wrap') {
-    await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
+    await expect(machineRevoke(retiredId, client, 'target', typed)).rejects.toThrow(
       'this machine has no data-key wrap in record space target',
     )
     expect(calls.filter(({ method }) => method !== 'GET')).toEqual([])
     return
   }
   if (stop === 'reseal') {
-    await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
+    await expect(machineRevoke(retiredId, client, 'target', typed)).rejects.toThrow(
       'fixture interrupted the re-seal',
     )
     const keys = await client.listMachineKeys(targetDestination)
@@ -257,8 +501,12 @@ async function verifyNamedRevoke(input: {
     expect(pending.rowVersion).toBe(1)
     expect((await client.currentDataKey(localId, targetDestination)).version).toBe(2)
   }
-  expect(await machineRevoke(retiredId, client, 'target')).toEqual({
-    resealed: ['space:default:TOKEN'],
+  expect(await machineRevoke(retiredId, client, 'target', typed)).toEqual({
+    resealed: [
+      'space:default:TOKEN',
+      'user:local:fixture/token#live',
+      'space:local:fixture/token#live',
+    ],
     credentialDeleted: stop !== 'reseal',
   })
   const destinationCalls = calls.filter(({ path }) => path !== '/v1/whoami')

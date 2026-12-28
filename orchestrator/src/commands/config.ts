@@ -139,6 +139,7 @@ function registerMachineTrustCommands(machine: Command): void {
     .action(async (keyId) => {
       const { machineRevoke } = await import('../config/machine-identity.ts')
       const result = await machineRevoke(keyId, undefined, requestedSpace())
+      for (const line of result.warnings ?? []) console.error(line)
       if (!result.credentialDeleted) console.error(`no machine credential was found for ${keyId}`)
       log(
         `revoked ${keyId}; re-sealed ${result.resealed.length} row(s)${result.resealed.length ? `: ${result.resealed.join(', ')}` : ''}`,

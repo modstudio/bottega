@@ -11,10 +11,12 @@ import {
   type ConfigType,
   parseConfigPath,
 } from '../../../shared/config-store.ts'
+import { configSetRemedy } from '../../../shared/config-store-read.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
@@ -407,6 +409,22 @@ async function setSettingName(
     )
 }
 
+function retryConfigSave(path: string, type: ConfigType, options: SetConfigOptions) {
+  const command = [configSetRemedy(path, type)]
+  for (const [flag, value] of [
+    ['space', options.space],
+    ['project', options.project],
+    ['reach', options.reach],
+    ['mode', options.mode === 'default' ? undefined : options.mode],
+    ['from-env', options.fromEnv],
+  ]) {
+    if (value) command.push(`--${flag}`, shellQuote(value))
+  }
+  if (options.account) command.push('--account')
+  if (options.shared) command.push('--shared')
+  return command.join(' ')
+}
+
 async function setValuePath(
   route: Extract<ReturnType<typeof routeConfigName>, { kind: 'value' }>,
   value: string | undefined,
@@ -436,6 +454,14 @@ async function setValuePath(
     environment: options.env,
   })
   ports.present(JSON.stringify(presentConfigValue(row)))
+  if (row.finish) {
+    const retry = retryConfigSave(route.path, type, options)
+    try {
+      for (const warning of await row.finish(retry)) ports.warn(warning)
+    } catch {
+      ports.warn(`saved ${route.path}; re-sealing stopped, run ${retry} again`)
+    }
+  }
 }
 
 function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): void {

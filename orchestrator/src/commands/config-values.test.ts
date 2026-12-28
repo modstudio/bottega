@@ -233,6 +233,29 @@ async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
   )
 }
 
+test('config set presents the save before a failed finish and warns without failing', async () => {
+  const state = fixture()
+  const store = state.ports.store()
+  state.ports.store = () => ({
+    ...store,
+    async setConfig(input) {
+      const saved = await store.setConfig(input)
+      return {
+        ...saved,
+        finish: async () => {
+          expect(state.output.map((line) => JSON.parse(line).path)).toEqual(['fixture/url'])
+          throw new Error('finish unavailable')
+        },
+      }
+    },
+  })
+  await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)
+  expect(state.warnings).toEqual([
+    `saved fixture/url; re-sealing stopped, run ${PLATFORM_SLUG} config set fixture/url --type url again`,
+  ])
+  expect(state.refused()).toBeFalse()
+})
+
 test('config verbs pass parsed inputs and present service results without secret argv', async () => {
   const state = fixture()
   await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)

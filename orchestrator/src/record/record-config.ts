@@ -1,7 +1,6 @@
 // concern: record-config
 /** Owns tenant-bound hosted config, ciphertext, DEK, wrap, and machine-key operations. */
 
-import { lockWritableDataKey } from './record-config-dek-write.ts'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
@@ -16,6 +15,7 @@ import {
   sealClaimChallenge,
 } from '../../../shared/secret-envelope.ts'
 import { assertConfigAccessRemovalSafe } from './record-config-access-removal.ts'
+import { lockWritableDataKey } from './record-config-dek-write.ts'
 import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
