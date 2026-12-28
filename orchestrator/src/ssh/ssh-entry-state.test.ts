@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { readRememberedSshHosts } from './ssh-entry-state.ts'
 
 test('malformed remembered host state is refused instead of disabling rollback checks', () => {
-  const root = mkdtempSync(join(tmpdir(), 'bottega-ssh-state-'))
+  const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-ssh-state-`))
   try {
     mkdirSync(join(root, 'ssh'))
     writeFileSync(

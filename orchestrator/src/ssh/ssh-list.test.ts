@@ -8,8 +8,8 @@ import { signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import {
   formatSshHostList,
   listAcceptedSshHosts,
-  sshListCommand,
   type SshListPorts,
+  sshListCommand,
 } from './ssh-list.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000000001'
@@ -122,7 +122,11 @@ describe('SSH host listing', () => {
         client(async () => ({ hosts: [host()], nextCursor: null })),
         {},
         { readTrustLog: async () => [] },
-        ports({ trustState: async () => { throw new Error('trust log unavailable') } }),
+        ports({
+          trustState: async () => {
+            throw new Error('trust log unavailable')
+          },
+        }),
       ),
     ).rejects.toThrow('trust log unavailable')
   })
@@ -139,7 +143,13 @@ describe('SSH host listing', () => {
     const lines: string[] = []
     let exitCode = 0
     await sshListCommand(
-      { json: false, log: (line) => lines.push(line), setExitCode: (value) => { exitCode = value } },
+      {
+        json: false,
+        log: (line) => lines.push(line),
+        setExitCode: (value) => {
+          exitCode = value
+        },
+      },
       async () => [good, bad],
     )
     expect(lines[0]).toContain('machine-one')
@@ -160,10 +170,33 @@ describe('SSH host listing', () => {
       client(async () => ({ hosts: [good, bad], nextCursor: null })),
       {},
       { readTrustLog: async () => [] },
-      ports({ writeState: (value) => { written = value } }),
+      ports({
+        writeState: (value) => {
+          written = value
+        },
+      }),
     )
     expect(listed.map(({ status }) => status)).toEqual(['accepted', 'refused'])
     expect(Object.keys(written ?? {})).toEqual([good.id])
+  })
+
+  test('a machine row without a short name is a clear refused entry', async () => {
+    const missingName = { ...host(), name: '' }
+    const listed = await listAcceptedSshHosts(
+      client(async () => ({ hosts: [missingName], nextCursor: null })),
+      {},
+      { readTrustLog: async () => [] },
+      ports(),
+    )
+    expect(listed).toEqual([
+      {
+        id: missingName.id,
+        machineId: missingName.machineId,
+        name: missingName.machineId,
+        status: 'refused',
+        reason: 'invalid-entry',
+      },
+    ])
   })
 
   test('signing in clears the personal-space refusal and command remedy', async () => {

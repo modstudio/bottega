@@ -6,28 +6,30 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
-  readMachineSigningKey,
   type MachineSigningKeyPair,
+  readMachineSigningKey,
 } from '../../../shared/machine-signing-key.ts'
 import { refusal } from '../../../shared/refusal.ts'
-import { bytesEqual } from '../../../shared/trust-log.ts'
+import {
+  serializedSshHostEntrySchema,
+  unsignedSshHostEntrySchema,
+} from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
+import { bytesEqual } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
+import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
 import {
   decideSshHostEntry,
-  serializedSshHostEntrySchema,
   type SshLogin,
   signSshHostEntry,
   sshHostEntryContentHash,
   type UnsignedSshHostEntry,
-  unsignedSshHostEntrySchema,
 } from './ssh-entry.ts'
 import { readEverySshHost } from './ssh-list.ts'
 import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.ts'
@@ -179,11 +181,7 @@ export async function publishCurrentMachineSshHost(
     (host) => host.machineId === identity.id,
   )
   const existing = existingRaw
-    ? verifiedOwnEntry(
-        existingRaw,
-        [identity.shortName, ...identity.formerShortNames],
-        trustState,
-      )
+    ? verifiedOwnEntry(existingRaw, [identity.shortName, ...identity.formerShortNames], trustState)
     : null
   const droppedUnverifiedLogins = Boolean(existingRaw && !existing)
   const providerValue = deps.machineValue('machine.network.provider')

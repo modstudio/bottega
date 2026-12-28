@@ -4,10 +4,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
-import {
-  publishCurrentMachineSshHost,
-  type PublishDependencies,
-} from './ssh-publish.ts'
+import { type PublishDependencies, publishCurrentMachineSshHost } from './ssh-publish.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000000001'
 const machineId = '01990000-0000-7000-8000-000000000201'
@@ -68,16 +65,18 @@ function stored(entry: UnsignedSshHostEntry): StoredSshHost {
   return { ...signed, signature: Buffer.from(signed.signature).toString('base64url') }
 }
 
-function fixture(options: {
-  existing?: StoredSshHost
-  now?: number
-  trusted?: boolean
-  provider?: '' | 'tailscale'
-  providerAddress?: string | null
-  listError?: Error
-  name?: string
-  former?: string[]
-} = {}): { deps: PublishDependencies; writes: StoredSshHost[] } {
+function fixture(
+  options: {
+    existing?: StoredSshHost
+    now?: number
+    trusted?: boolean
+    provider?: '' | 'tailscale'
+    providerAddress?: string | null
+    listError?: Error
+    name?: string
+    former?: string[]
+  } = {},
+): { deps: PublishDependencies; writes: StoredSshHost[] } {
   const writes: StoredSshHost[] = []
   const provider = options.provider ?? ''
   return {

@@ -3,7 +3,7 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { serializedSshHostEntrySchema } from '../ssh/ssh-entry.ts'
+import { serializedSshHostEntrySchema } from '../../../shared/ssh-host-entry.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }

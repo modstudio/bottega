@@ -53,7 +53,7 @@ ALTER TABLE "ssh_host" ADD CONSTRAINT "ssh_host_tunnel_public_keys_not_json_stri
 ALTER TABLE "ssh_host" VALIDATE CONSTRAINT "ssh_host_addresses_not_json_string_check";--> statement-breakpoint
 ALTER TABLE "ssh_host" VALIDATE CONSTRAINT "ssh_host_logins_not_json_string_check";--> statement-breakpoint
 ALTER TABLE "ssh_host" VALIDATE CONSTRAINT "ssh_host_tunnel_public_keys_not_json_string_check";--> statement-breakpoint
-ALTER TABLE "ssh_host" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "ssh_host" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DO $migration$
 DECLARE
   definition text;
