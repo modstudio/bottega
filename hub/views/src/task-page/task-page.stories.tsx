@@ -65,6 +65,7 @@ const docs: TaskPageDoc[] = [
     label: 'DEV-1386-1',
     title: 'Plan',
     role: 'plan',
+    updated: '2 hours ago',
     body: '## Phases\n\nOne phase per pull request.\n\n## Risks\n\nThe rail must not hide the history.',
     keyLine: [
       { key: 'role', content: 'Plan' },
@@ -82,6 +83,7 @@ const docs: TaskPageDoc[] = [
     label: 'DEV-1386-2',
     title: 'Starship comparison',
     role: null,
+    updated: 'yesterday',
     body: 'What Starship does with history, and what we keep.',
     keyLine: [{ key: 'updated', content: 'Updated yesterday' }],
     facts: [

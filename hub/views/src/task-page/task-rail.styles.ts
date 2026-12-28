@@ -12,6 +12,7 @@ export const taskRailStyles = variant({
     doc: 'flex min-w-0 items-center gap-1.5',
     docIcon: 'shrink-0',
     docTitle: 'truncate',
+    docUpdated: 'ml-auto shrink-0 pl-2 text-text-muted',
     nothing: 'text-ui text-text-muted',
   },
 })

@@ -14,6 +14,18 @@ export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research', 'accepta
 type TaskDocumentType = (typeof TASK_DOCUMENT_TYPES)[number]
 export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
   (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
+/**
+ * The one grouping every surface shows: the typed documents in type order, then every other
+ * document in the order given.
+ */
+export function groupTaskDocuments<T extends { role: string | null }>(
+  documents: readonly T[],
+): { typed: T[]; older: T[] } {
+  const typed = TASK_DOCUMENT_TYPES.flatMap((type) =>
+    documents.filter((document) => document.role === type),
+  )
+  return { typed, older: documents.filter((document) => !isTaskDocumentType(document.role)) }
+}
 /** The one title a document of this type has. */
 export const taskDocumentTitle = (type: TaskDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`

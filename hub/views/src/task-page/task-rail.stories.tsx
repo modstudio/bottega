@@ -7,11 +7,12 @@ const docs: TaskPageDoc[] = [
     id: 'd1',
     label: 'DEV-1386/1',
     title: 'Survey: inventory and migration shape for UUID identity',
-    role: 'survey',
+    role: 'research',
+    updated: '3 days ago',
     body: '## Phases\n\nOne.\n\n## Risks\n\nTwo.',
     facts: [
       { label: 'Document', value: 'DEV-1386/1' },
-      { label: 'Role', value: 'survey' },
+      { label: 'Role', value: 'research' },
     ],
     keyLine: [],
   },
@@ -20,6 +21,7 @@ const docs: TaskPageDoc[] = [
     label: 'DEV-1386/2',
     title: 'Plan',
     role: null,
+    updated: 'yesterday',
     body: 'No sections.',
     facts: [{ label: 'Document', value: 'DEV-1386/2' }],
     keyLine: [],
@@ -65,6 +67,10 @@ export const Task: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getAllByRole('button', { name: /Survey: inventory/ })[0]!)
     await expect(args.onOpenDoc).toHaveBeenCalledWith('d1')
+    const older = canvas.getAllByRole('button', { name: /^Older/ })[0]!
+    await expect(older).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(older)
+    await expect(older).toHaveAttribute('aria-expanded', 'true')
   },
 }
 

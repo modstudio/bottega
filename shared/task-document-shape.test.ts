@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  groupTaskDocuments,
   refusedTaskDocument,
   TASK_DOCUMENT_MAX,
   taskDocumentRefusal,
@@ -72,4 +73,16 @@ test('a refusal names where long material goes, and a passed code is not refused
   expect(text).toContain('override task.document-type')
   const passed = refusedTaskDocument({ body: '## Status' }, (code) => code.endsWith('shape'))
   expect([...passed]).toEqual([])
+})
+
+test('typed documents lead in type order and every other one is older', () => {
+  const documents = [
+    { role: null, id: 'note' },
+    { role: 'acceptance', id: 'a' },
+    { role: 'handoff', id: 'h' },
+    { role: 'requirements', id: 'r' },
+  ]
+  const { typed, older } = groupTaskDocuments(documents)
+  expect(typed.map((document) => document.id)).toEqual(['r', 'a'])
+  expect(older.map((document) => document.id)).toEqual(['note', 'h'])
 })
