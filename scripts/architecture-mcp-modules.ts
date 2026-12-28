@@ -368,7 +368,9 @@ export const mcpModules: McpModule[] = [
   module('orchestrator/src/issue/issue-handoff.ts', [
     '../../../shared/brand.ts',
     '../../../shared/context-item-vocabulary.ts',
+    '../contract/contract.ts',
     '../doc/context-service.ts',
     '../doc/doc-context-write.ts',
+    './issue-resume.ts',
   ]),
 ]

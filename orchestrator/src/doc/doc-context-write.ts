@@ -147,15 +147,22 @@ function contextItemMetadataRefusal(item: ContextItem): string | null {
       return `${address} refused: question number does not match kind and source`
     }
   }
-  if (
-    item.kind === 'handoff' &&
-    (item.id !== HANDOFF_ITEM_ID || !item.holder.startsWith('task:'))
-  ) {
-    return `${address} refused: a handoff is written only on a task, with the id ${HANDOFF_ITEM_ID}; write it with ${handoffSetCommand('<KEY>')}`
-  }
+  const handoffRefusal = contextItemHandoffRefusal(item)
+  if (handoffRefusal) return `${address} refused: ${handoffRefusal}`
   const targetRefusal = contextItemTargetRefusal(item)
   if (targetRefusal) return `${address} refused: ${targetRefusal}`
   return null
+}
+
+/** The handoff kind and the id `handoff` are written only as each other, on a task. */
+function contextItemHandoffRefusal(item: ContextItem): string | null {
+  const reservedId = item.id === HANDOFF_ITEM_ID
+  if (item.kind !== 'handoff')
+    return reservedId
+      ? `the id ${HANDOFF_ITEM_ID} is the handoff's; give this ${item.kind} another id, or write the handoff with ${handoffSetCommand('<KEY>')}`
+      : null
+  if (reservedId && item.holder.startsWith('task:')) return null
+  return `a handoff is written only on a task, with the id ${HANDOFF_ITEM_ID}; write it with ${handoffSetCommand('<KEY>')}`
 }
 
 function contextItemTargetRefusal(item: ContextItem): string | null {

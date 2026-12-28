@@ -34,7 +34,7 @@ import {
   seedFromReport,
 } from './issue-file.ts'
 import { runIssueGate } from './issue-gate.ts'
-import { storedIssueHandoff, writeIssueHandoff } from './issue-handoff.ts'
+import { issueOutcomeDocument, storedIssueHandoff, writeIssueHandoff } from './issue-handoff.ts'
 import { linkedFixTaskText, withFiledReport } from './issue-report-document.ts'
 import {
   fixVerificationResumeLine,
@@ -373,10 +373,9 @@ async function handbackAskingIssue(
   run: RunResult,
   stage: 'diagnosis' | 'fix',
 ): Promise<void> {
-  const body = outcomeDocument(issue, result, undefined, [
-    `Open questions: ${JSON.stringify(result.questions ?? [])}`,
-    `Work: ${stage} run ${run.record_id}`,
-  ])
+  const body = issueOutcomeDocument(issue, result, {
+    verdict: [`Work: ${stage} run ${run.record_id}`],
+  })
   await writeIssueHandoff(
     issue.key,
     `Issue handback from ${stage} ${run.record_id}`,
@@ -551,19 +550,26 @@ async function verifyOrHandbackFix(
     `Review tier: ${reviewPass.tier ?? 'not selected'}; selected lenses: ${JSON.stringify(reviewPass.selectedLenses)}`,
     ...(reviewPass.reviewNotStarted ? [issueReviewStartEvidence(reviewPass.reviewNotStarted)] : []),
     ...reviewPass.results.map(issueReviewEvidence),
-    `Ready to land: ${ready ? 'yes' : 'no — handed back'}`,
-    `Fix run: ${fixRun.record_id}`,
   ]
   await writeIssueHandoff(
     issue.key,
     ready ? 'Issue outcome: fixed, ready to land' : 'Issue handback after verification',
-    outcomeDocument(
-      issue,
+    issueOutcomeDocument(issue, fix, {
       fix,
-      fix,
+      verdict: [
+        `Ready to land: ${ready ? 'yes' : 'no — handed back'}`,
+        `Fix run: ${fixRun.record_id}`,
+      ],
       extra,
-      fixVerificationResumeLine({ ready, issueKey: issue.key, fixRun, fix, target, branchKey }),
-    ),
+      resumeLine: fixVerificationResumeLine({
+        ready,
+        issueKey: issue.key,
+        fixRun,
+        fix,
+        target,
+        branchKey,
+      }),
+    }),
     fixRun.record_id,
   )
   await comment(
@@ -571,38 +577,6 @@ async function verifyOrHandbackFix(
     `${ready ? 'FIXED and ready to land' : 'Handed back'} on branch ${fixRun.worktree?.branch ?? fix.branch ?? 'unknown'}; coordinator evidence is in the task handoff.`,
   )
   await reportCauseCorrection(issue, fix)
-}
-
-function outcomeDocument(
-  issue: FiledIssue,
-  result: Diagnosis | IssueWorkerReply,
-  fix?: IssueWorkerReply,
-  extra: string[] = [],
-  resumeLine = issueResumeLine(issue.key),
-) {
-  return [
-    `Outcome: ${result.outcome ?? 'handback'}`,
-    `Cause location: ${result.cause_location ?? 'not established'}`,
-    `Cause matched report: ${result.cause_matched_report == null ? 'not established' : result.cause_matched_report ? 'yes' : 'no'}`,
-    `Established cause: ${result.established_cause ?? 'not established'}`,
-    `Reproduction recipe: ${JSON.stringify(result.reproduction)}`,
-    `Before: ${result.before ?? 'not measured'}`,
-    ...('questions' in result && result.questions?.length
-      ? [`Open questions: ${JSON.stringify(result.questions)}`]
-      : []),
-    ...(fix
-      ? [
-          `After: ${fix.after ?? 'not measured'}`,
-          `Plain gate: ${fix.plain_gate ?? 'not run'}`,
-          `Worker gate: ${fix.worker_gate ?? 'not run'}`,
-          `Blast radius: ${fix.blast_radius}`,
-          `Branch: ${fix.branch ?? 'none'}`,
-        ]
-      : []),
-    ...extra,
-    `What could not be established: ${result.not_established}`,
-    resumeLine,
-  ].join('\n\n')
 }
 
 async function release(result: Pick<RunResult, 'record_id'> | null): Promise<string | null> {
@@ -702,12 +676,13 @@ async function recordIssueFailure(
     branchKey: fixContext?.branchKey ?? null,
     branch: catchFix?.worktree?.branch ?? null,
   })
+  // The error text is unbounded, so it goes last, where an over-limit handoff is cut.
   const body = [
-    `Coordinator stopped: ${String((cause as Error)?.message ?? cause)}`,
-    `Run: ${runId || 'none'}`,
-    treeRecord,
-    resumeLine,
     'What remains unresolved: the coordinator pass did not reach a recorded outcome.',
+    `Run: ${runId || 'none'}`,
+    resumeLine,
+    treeRecord,
+    `Coordinator stopped: ${String((cause as Error)?.message ?? cause)}`,
   ].join('\n\n')
   await writeIssueHandoff(
     issue.key,
@@ -825,9 +800,9 @@ export async function workIssue(key: string): Promise<void> {
       return
     }
     if (diagnosis.outcome && diagnosis.outcome !== 'fixed') {
-      const body = outcomeDocument(issue, diagnosis, undefined, [
-        `Work: diagnosis run ${diagnosisRun.record_id}`,
-      ])
+      const body = issueOutcomeDocument(issue, diagnosis, {
+        verdict: [`Work: diagnosis run ${diagnosisRun.record_id}`],
+      })
       await writeIssueHandoff(
         issue.key,
         `Issue outcome: ${diagnosis.outcome}`,
@@ -900,18 +875,21 @@ export async function workIssue(key: string): Promise<void> {
             })
           : notMeasured(`proposal could not be applied to copied register: ${applied.text}`)
       const proven = issueRegisterChangeProven(currentMatches, before.exitCode, after.exitCode)
-      const body = outcomeDocument(
+      const body = issueOutcomeDocument(
         issue,
         { ...diagnosis, outcome: proven ? 'fixed' : null },
-        undefined,
-        [
-          `Ready-to-apply register change: ${JSON.stringify(diagnosis.register_change)}`,
-          `Live current value matched diagnosis: ${currentMatches ? 'yes' : `no; observed ${JSON.stringify(actualCurrent)}`}`,
-          `Coordinator before against live read-only register: ${before.text}`,
-          `Coordinator after against copied register: ${after.text}`,
-          'Application: not performed; the live orchestrator.db remains unchanged.',
-          `Ready to apply: ${proven ? 'yes' : 'no — handed back because independent measurements did not match'}`,
-        ],
+        {
+          verdict: [
+            `Ready to apply: ${proven ? 'yes' : 'no — handed back because independent measurements did not match'}`,
+          ],
+          extra: [
+            `Ready-to-apply register change: ${JSON.stringify(diagnosis.register_change)}`,
+            `Live current value matched diagnosis: ${currentMatches ? 'yes' : `no; observed ${JSON.stringify(actualCurrent)}`}`,
+            `Coordinator before against live read-only register: ${before.text}`,
+            `Coordinator after against copied register: ${after.text}`,
+            'Application: not performed; the live orchestrator.db remains unchanged.',
+          ],
+        },
       )
       await writeIssueHandoff(
         issue.key,

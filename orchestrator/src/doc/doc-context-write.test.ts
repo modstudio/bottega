@@ -64,6 +64,10 @@ describe('context write refusal', () => {
     expect(handoff({ id: 'second' })).toContain(accepted)
     for (const holder of ['session:owner', 'cursor:01a1dcda-39fd-703c-9afc-cf3f7a85494d'])
       expect(handoff({ holder })).toContain(accepted)
+    for (const kind of ['ruling', 'position', 'fact', 'pointer'] as const)
+      expect(handoff({ kind, source: 'q1', body: 'short' })).toContain(
+        "the id handoff is the handoff's",
+      )
   })
   test('refuses an empty source', () => {
     expect(contextWriteRefusal(item({ source: ' ' }), facts())).toContain(

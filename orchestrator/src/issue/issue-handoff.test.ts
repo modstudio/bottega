@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { issueHandoffText, storedIssueHandoff, writeIssueHandoff } from './issue-handoff.ts'
+import {
+  issueHandoffText,
+  issueOutcomeDocument,
+  storedIssueHandoff,
+  writeIssueHandoff,
+} from './issue-handoff.ts'
 
 test('the coordinator writes its handoff as the task handoff item', async () => {
   const written: unknown[] = []
@@ -40,4 +45,30 @@ test('the stored handoff is the handoff item of the task, when there is one', as
     ),
   ).toBe('taken over')
   expect(await storedIssueHandoff('DEV-9', read([]))).toBeNull()
+})
+
+test('an over-limit outcome keeps the verdict, the resume line and the open questions', () => {
+  const body = issueOutcomeDocument(
+    { key: 'DEV-9' },
+    {
+      outcome: 'fixed',
+      cause_location: 'orch-code',
+      cause_matched_report: true,
+      established_cause: 'c'.repeat(3000),
+      reproduction: { command: 'x', base_commit: 'abc', environment: 'worker', seed: null },
+      before: 'b'.repeat(3000),
+      not_established: 'nothing',
+      questions: [{ question: 'Which one?' }],
+    },
+    {
+      verdict: ['Ready to land: no', 'Fix run: run-id'],
+      extra: ['g'.repeat(5000)],
+      resumeLine: 'Resume with: the resume command',
+    },
+  )
+  const cut = issueHandoffText('DEV-9', 'Title', body, 'run-id')
+  expect(cut).toHaveLength(4000)
+  for (const kept of ['Ready to land: no', 'Fix run: run-id', 'the resume command', 'Which one?'])
+    expect(cut).toContain(kept)
+  expect(cut.endsWith(`record: ${PLATFORM_SLUG} run show run-id]`)).toBe(true)
 })
