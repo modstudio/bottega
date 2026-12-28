@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from '
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { createTask } from './task.ts'
 import { createTaskDocument, getTaskDocument, updateTaskDocument } from './task-document.ts'
+import { TASK_DOCUMENT_VERSION_PAGE } from './task-document-revision.ts'
 import { getTaskDocumentVersion, listTaskDocumentVersions } from './task-document-versions.ts'
 import { printTaskDocumentVersions } from './task-print.ts'
 
@@ -67,5 +68,39 @@ describe('previous versions of a local document', () => {
       { author },
     )
     expect((await listTaskDocumentVersions(research.label)).versions).toEqual([])
+  })
+})
+
+describe('paging through previous versions of a local document', () => {
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+
+  beforeAll(() => {
+    delete process.env.BOTTEGA_HOSTED_URL
+    resetFixtureStore()
+  })
+  afterAll(() => {
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+  })
+
+  test('the cursor continues with the older versions and repeats none', async () => {
+    const plan = await document('plan', 'Plan')
+    let version = plan.version
+    for (let turn = 0; turn <= TASK_DOCUMENT_VERSION_PAGE; turn++) {
+      const written = await updateTaskDocument(
+        plan.label,
+        { body: `revision ${turn}`, expectedVersion: version },
+        { author },
+      )
+      version = written.version
+    }
+
+    const first = await listTaskDocumentVersions(plan.label)
+    const rest = await listTaskDocumentVersions(plan.label, { cursor: first.nextCursor! })
+    const tokens = [...first.versions, ...rest.versions].map((kept) => kept.version)
+    expect(first.versions).toHaveLength(TASK_DOCUMENT_VERSION_PAGE)
+    expect(rest.versions.map((kept) => kept.body)).toEqual(['first'])
+    expect(rest.nextCursor).toBeNull()
+    expect(new Set(tokens).size).toBe(TASK_DOCUMENT_VERSION_PAGE + 1)
   })
 })

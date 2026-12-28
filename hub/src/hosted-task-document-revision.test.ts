@@ -5,6 +5,7 @@ import { hostedTaskRow } from '../test/hosted-push-rows.ts'
 import { createHostedRecordFixture, pgliteSql } from '../test/hosted-record-fixture.ts'
 import { applyHostedPushChangesInTransaction } from './hosted-push-changes.ts'
 import { listHostedPreviousVersions } from './hosted-task-document-revision.ts'
+import { TASK_DOCUMENT_VERSION_PAGE } from './task-document-revision.ts'
 import { type HostedPushChange, parseHostedPushItem } from './push-contract.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000001320'
@@ -93,4 +94,20 @@ test('a change to a Research document keeps nothing', async () => {
     { id, status: 'applied' },
   ])
   expect(await versions(id)).toEqual([])
+})
+
+test('the record cursor continues with the older versions and repeats none', async () => {
+  const id = '01990000-0000-7000-8000-000000001326'
+  const plan = document(id, 3, 'plan')
+  await push(plan, 0)
+  for (let turn = 0; turn <= TASK_DOCUMENT_VERSION_PAGE; turn++)
+    await push({ ...plan, body: `revision ${turn}`, version: `v${turn + 2}` }, `v${turn + 1}`)
+
+  const read = (cursor?: string) =>
+    listHostedPreviousVersions(pgliteSql(database), identity, id, { cursor })
+  const first = await read()
+  const rest = await read(first.nextCursor!)
+  expect(first.versions).toHaveLength(TASK_DOCUMENT_VERSION_PAGE)
+  expect(rest.versions.map((kept) => kept.version)).toEqual(['v1'])
+  expect(rest.nextCursor).toBeNull()
 })
