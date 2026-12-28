@@ -335,8 +335,8 @@ async function createChangeOwnedLandingTree(
     retryCommand: string
   } & ChangeOwnedLandingInput,
 ): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
-  const key = input.root.launch_key
-  if (!key) throw new Error('change-owned landing tree creation requires the source task key')
+  if (!input.root.launch_key)
+    throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
   if (!ownerSession)
     throw new Error('change-owned landing tree creation requires an active session identity')
@@ -355,7 +355,7 @@ async function createChangeOwnedLandingTree(
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
-      taskKey: key,
+      taskKey: input.root.launch_key,
       mode: 'default',
       session: ownerSession,
       machine: ownerMachine,
@@ -394,7 +394,6 @@ async function createChangeOwnedLandingTree(
           existingBranch: true,
           ports: changeTreeCreatePorts({
             seed: input.effectiveSeed,
-            key,
             startMainStack: () => {
               ensureProjectMainStack(input.project, 'worktree-create')
             },
@@ -526,7 +525,6 @@ function createLegacyLandingTree(
     root: LandingTreeRunRow
     branch: string
     retryCommand: string
-    effectiveSeed: string | undefined
     templateBase: string | undefined
   },
 ): Worktree {

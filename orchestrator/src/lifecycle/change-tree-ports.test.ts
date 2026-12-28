@@ -47,7 +47,6 @@ test.each([
     }
     const ports = changeTreeCreatePorts({
       seed: '--bundle=minimal',
-      key: 'DEV-3056',
       startMainStack: () => {
         throw failure
       },
@@ -128,7 +127,6 @@ test('change tree add reads relativePaths from the tracked recipe at base', () =
     const service = {} as LifecycleService
     const ports = changeTreeCreatePorts({
       seed: undefined,
-      key: 'DEV-3032',
       startMainStack: () => {},
       projectName: 'fixture',
       repoRoot,
@@ -221,7 +219,6 @@ test('change tree add reads relativePaths from an existing branch instead of bas
     const service = {} as LifecycleService
     const ports = changeTreeCreatePorts({
       seed: undefined,
-      key: 'DEV-3032',
       startMainStack: () => {},
       projectName: 'fixture',
       repoRoot,
