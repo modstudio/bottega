@@ -12,6 +12,16 @@ const module = (file: string, allowed: string[]): SshModule => ({
 })
 
 export const sshModules: SshModule[] = [
+  module('orchestrator/src/record/record-api-session-routes.ts', [
+    'hono',
+    './record-api-invitations.ts',
+    './record-api-machine.ts',
+    './record-api-ssh-host.ts',
+    './record-api-routing-evidence.ts',
+    './record-api-sync.ts',
+    './record-api-trial-space-routes.ts',
+    './record-auth.ts',
+  ]),
   module('orchestrator/src/commands/ssh.ts', ['commander', '../ssh/ssh-list.ts']),
   module('orchestrator/src/ssh/ssh-entry.ts', [
     '@noble/curves/ed25519.js',

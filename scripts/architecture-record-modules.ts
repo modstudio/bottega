@@ -234,16 +234,6 @@ export const recordModules = [
     './record-cursor.ts',
     './record-routing-evidence.ts',
   ]),
-  module('orchestrator/src/record/record-api-session-routes.ts', [
-    'hono',
-    './record-api-invitations.ts',
-    './record-api-machine.ts',
-    './record-api-ssh-host.ts',
-    './record-api-routing-evidence.ts',
-    './record-api-sync.ts',
-    './record-api-trial-space-routes.ts',
-    './record-auth.ts',
-  ]),
   module('orchestrator/src/record/record-api-client-routing-evidence.ts', [
     './record-routing-evidence-contract.ts',
   ]),
