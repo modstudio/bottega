@@ -64,6 +64,7 @@ import {
 import { type RecordPortClient, recordPortClient } from './record-api-client-port.ts'
 import { RecordApiRequestError, responseRecord } from './record-api-client-response.ts'
 import { recordSnapshotClient } from './record-api-client-snapshots.ts'
+import { type RecordSshHostClient, recordSshHostClient } from './record-api-client-ssh-host.ts'
 import {
   type RecordSpaceAgentClient,
   recordSpaceAgentClient,
@@ -251,6 +252,7 @@ export type RecordApiClient = ProjectIdentityClient &
   RecordChangesClient &
   RecordLensClient &
   RecordMachineClient &
+  RecordSshHostClient &
   RecordSessionClient &
   RecordPortClient &
   RecordWorkflowClient &
@@ -782,6 +784,7 @@ export function recordApiClientOver(
     ...recordChangesClient(request),
     ...recordLifecycleClient(request),
     ...recordMachineClient(request),
+    ...recordSshHostClient(request),
     ...recordConfigAccessClient(request),
     ...recordModerationClient(request),
     ...recordOutsideClient(request),

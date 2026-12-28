@@ -171,8 +171,6 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './claude-signin.ts',
       './ssh-wake.ts',
       './ssh-tunnels.ts',
-      '../ssh/ssh-publish.ts',
-      '../ssh/ssh-publish.ts',
     ],
     typeOnlyAllowed: [],
     reason:

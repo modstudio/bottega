@@ -153,8 +153,6 @@ export const recordModules = [
     '../porting/porting-date.ts',
     './record-project-destination.ts',
     './record-sync.ts',
-    '../ssh/ssh-publish.ts',
-    '../ssh/ssh-publish.ts',
     './record-workflow-contract.ts',
   ]),
   module('orchestrator/src/record/record-lens-contract.ts', ['zod']),
@@ -246,10 +244,7 @@ export const recordModules = [
     './record-cursor.ts',
     './record-routing-evidence-contract.ts',
   ]),
-  module('orchestrator/src/record/record-api-client-machine.ts', [
-    './record-api-client-paths.ts',
-    './record-api-client-ssh-host.ts',
-  ]),
+  module('orchestrator/src/record/record-api-client-machine.ts', ['./record-api-client-paths.ts']),
   module('orchestrator/src/record/record-api-client-session.ts', [
     '../../../shared/record-routes.ts',
     './record-api-client-paths.ts',
