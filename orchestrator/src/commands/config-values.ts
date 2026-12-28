@@ -240,7 +240,7 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
         for (const path of options.path) validateConfigPath(path)
         const space = requestedSpace()
         const project = await ports.project(
-          { project: options.project },
+          space ? { project: options.project, space } : { project: options.project },
         )
         process.exitCode = await ports
           .store()
