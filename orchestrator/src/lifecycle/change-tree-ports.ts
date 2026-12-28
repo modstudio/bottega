@@ -46,6 +46,18 @@ function startProvisioningMeasurement(
     })
 }
 
+/** Describes a tree this attempt found in place rather than added. */
+function adoptedWorktree(identity: ChangeTreeIdentity, base: string, repoRoot: string): Worktree {
+  return {
+    path: identity.path,
+    branch: identity.branch,
+    base,
+    repoRoot,
+    source: 'recipe',
+    mintedBranch: null,
+  }
+}
+
 export function changeTreeCreatePorts(input: {
   seed: string | undefined
   startMainStack: () => void
@@ -121,14 +133,9 @@ export function changeTreeCreatePorts(input: {
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
     provision: async (treeResource) => {
       input.startMainStack()
-      const worktree = input.state.worktree ?? {
-        path: input.identity.path,
-        branch: input.identity.branch,
-        base: input.fallbackBase(),
-        repoRoot: input.repoRoot,
-        source: 'recipe' as const,
-        mintedBranch: null,
-      }
+      const worktree =
+        input.state.worktree ??
+        adoptedWorktree(input.identity, input.fallbackBase(), input.repoRoot)
       if (!input.tool?.recipePath) {
         input.state.worktree = provisionChangeWorktree({
           worktree,
