@@ -152,7 +152,7 @@ test('a rate-limited read is asked again, and a closed task is not read unless a
 test('a refused write names the rule and the command, and an override passes its code', () => {
   const write = { title: 'x'.repeat(81) }
   expect(() => assertTaskShape(write, setTaskShapeCommand('DEV-1'))).toThrow(
-    /at most 80[\s\S]*task\.title-shape[\s\S]*task set DEV-1 --title/,
+    /at most 80[\s\S]*task\.title-shape[\s\S]*task set DEV-1 --title[\s\S]*Writing a task/,
   )
   installRefusalPass({
     pass: (code) => code === 'task.title-shape',

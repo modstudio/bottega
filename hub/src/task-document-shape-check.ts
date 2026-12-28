@@ -10,6 +10,7 @@ import {
   taskDocumentRefusal,
   taskDocumentTitle,
 } from '../../shared/task-document-shape.ts'
+import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { refusalPass } from './refusal-pass-port.ts'
 
 const ROLE_ARGUMENT = `--role <${TASK_DOCUMENT_TYPES.join('|')}>`
@@ -25,8 +26,10 @@ function assertShape(
   command: (violation: TaskDocumentViolation) => string,
 ): void {
   const refused = refusedTaskDocument(write, (code, subject) => refusalPass().pass(code, subject))
-  for (const { violation } of refused)
-    throw new Error(taskDocumentRefusal(violation, command(violation), refusalPass()))
+  for (const { violation } of refused) {
+    const refusal = taskDocumentRefusal(violation, command(violation), refusalPass())
+    throw new Error(withTaskWritingGuide([refusal])[0])
+  }
 }
 
 export function assertNewDocumentShape(

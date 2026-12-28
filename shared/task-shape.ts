@@ -12,14 +12,14 @@ export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 export const LONG_MATERIAL_GUIDANCE =
   "move detail into the task's Requirements (rules, specs, exact text, tables the work must satisfy), Plan (approach, steps, design, rejected options) or Research (findings, evidence, measurements, reproduction) document. Decisions, status and progress never go in a document: rulings and context hold the first two, comments the third"
 
-const SECTIONS = [
+export const SECTIONS = [
   'Objective',
   'Requirements',
   'Acceptance criteria',
   'Out of scope',
   'Context',
 ] as const
-const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']
+export const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']
 
 type TaskShapeCode = 'task.title-shape' | 'task.description-shape'
 export type TaskShapeViolation = { code: TaskShapeCode; rule: string }

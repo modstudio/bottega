@@ -55,6 +55,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/write-gate.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/task-writing-guide.ts',
       '../../shared/prose/prose-gate.ts',
       '../../shared/refusal.ts',
       '../../shared/secret-shaped.ts',
@@ -793,7 +794,12 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-shape-check.ts',
-    allowed: ['../../shared/brand.ts', '../../shared/task-shape.ts', './refusal-pass-port.ts'],
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/task-shape.ts',
+      '../../shared/task-writing-guide.ts',
+      './refusal-pass-port.ts',
+    ],
   },
   {
     file: 'hub/src/task-shape-report.ts',
@@ -824,6 +830,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/task-cli.ts',
     allowed: [
       '../../shared/write-shape.ts',
+      '../../shared/task-writing-guide.ts',
       '../../shared/task-shape.ts',
       '../../shared/task-document-shape.ts',
       './task-shape-report.ts',

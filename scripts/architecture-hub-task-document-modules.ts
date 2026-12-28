@@ -75,6 +75,7 @@ export const hubTaskDocumentModuleSpecs = [
     file: 'hub/src/task-document-shape-check.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/task-writing-guide.ts',
       '../../shared/task-document-shape.ts',
       './refusal-pass-port.ts',
     ],

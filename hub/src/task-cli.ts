@@ -10,6 +10,7 @@ import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { TASK_DOCUMENT_RULES, TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
+import { taskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { TASK_COMMENT_MAX } from '../../shared/write-shape.ts'
 import { PresenceOption } from './cli-command.ts'
@@ -261,7 +262,8 @@ function registerTaskCreationCommands(task: Command): void {
       .option('--title <text>', 'set the task title')
       .option('--status <Y>', 'set the initial task status')
       .option('--parent <key>', 'set the parent task key')
-      .addOption(removedAllowDuplicateOption()),
+      .addOption(removedAllowDuplicateOption())
+      .addHelpText('after', `\n${taskWritingGuide()}`),
   ).action(async (_options, command) => {
     refuseRemovedAllowDuplicate(taskOptions(command))
     open()
