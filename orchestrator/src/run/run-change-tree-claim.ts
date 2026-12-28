@@ -303,6 +303,7 @@ async function claimSelectedRunTree(
       service,
       changeId: change.id,
       holderId: input.runId,
+      fresh: !input.existingBranch,
       machine: ownerMachine,
       destination,
       createTree: () =>

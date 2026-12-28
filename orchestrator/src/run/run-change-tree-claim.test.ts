@@ -45,13 +45,23 @@ test('change tree claim keeps the existing base and branch precedence', () => {
   expect(changeTreeOptions({}, null, {}, null)).toEqual({ existingBranch: false })
 })
 
-test.each(['kept override', 'parallel attempt writes'] as const)(
+const freshDispatchScenarios = [
+  'kept override',
+  'parallel attempt writes',
+  'staggered during setup',
+  'staggered after setup',
+] as const
+
+test.each(freshDispatchScenarios)(
   'fresh dispatch allocates a separate change for %s',
   verifyFreshDispatch,
 )
 
-async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt writes') {
-  const parallel = scenario === 'parallel attempt writes'
+async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[number]) {
+  const simultaneous = scenario === 'parallel attempt writes'
+  const staggered = scenario.startsWith('staggered')
+  const duringSetup = scenario === 'staggered during setup'
+  const parallel = simultaneous || staggered
   const repository = gitRepository('fresh-change-attempt')
   const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
@@ -128,6 +138,10 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
       parallel ? [] : [[priorTree.id, priorTree]],
     )
     const started = Promise.withResolvers<void>()
+    const secondSelected = Promise.withResolvers<void>()
+    const releaseSecondLease = Promise.withResolvers<void>()
+    const secondFinished = Promise.withResolvers<void>()
+    let leaseCalls = 0
     let arrivals = 0
     const attempts = new Map<string, LifecycleAttemptRecord>()
     const leaseUntil = new Date(Date.now() + 60_000).toISOString()
@@ -142,10 +156,17 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
       }),
       listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
       openLifecycleChange: async () => second,
-      takeLifecycleLease: async () => ({
-        epoch: second.epoch,
-        leaseUntil: '2026-12-19T01:00:00.000Z',
-      }),
+      takeLifecycleLease: async (changeId) => {
+        if (staggered && changeId === first.id) {
+          leaseCalls += 1
+          if (leaseCalls === 1) await secondSelected.promise
+          else {
+            secondSelected.resolve()
+            await releaseSecondLease.promise
+          }
+        }
+        return { epoch: second.epoch, leaseUntil }
+      },
       getLifecycleChange: async () => ({
         ...first,
         ownerSession: 'fresh-change-attempt-session',
@@ -162,7 +183,7 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
       }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
       writeLifecycleAttempt: async (changeId, input) => {
-        if (parallel && changeId === first.id && input.status === 'running') {
+        if (simultaneous && changeId === first.id && input.status === 'running') {
           arrivals += 1
           if (arrivals === 2) started.resolve()
           await started.promise
@@ -182,6 +203,10 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
           updatedAt: first.updatedAt,
         } as LifecycleAttemptRecord
         attempts.set(changeId, row)
+        if (duringSetup && changeId === first.id && input.idempotencyKey === runId) {
+          releaseSecondLease.resolve()
+          await secondFinished.promise
+        }
         return row
       },
       writeLifecycleResourceIntent: async (changeId, input) => {
@@ -246,9 +271,12 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
       recordRecipeResource: () => {},
       claimRecipePort: () => 41_000,
     }
-    const firstLaunch = claimRunChangeTree(input)
+    db().query('UPDATE run SET pid=? WHERE record_id=?').run(process.pid, runId)
+    const firstLaunch = claimRunChangeTree(input).finally(() => {
+      if (staggered) releaseSecondLease.resolve()
+    })
     const results = parallel
-      ? await Promise.all([
+      ? await Promise.allSettled([
           firstLaunch,
           claimRunChangeTree({
             ...input,
@@ -259,13 +287,22 @@ async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt
               repo: projectName,
               projectRecordId: projectId,
             }),
+          }).finally(() => secondFinished.resolve()),
+        ]).then((outcomes) =>
+          outcomes.map((outcome) => {
+            if (outcome.status === 'rejected') throw outcome.reason
+            return outcome.value
           }),
-        ])
+        )
       : [await firstLaunch]
     expect(results.map((result) => result.changeId).sort()).toEqual(
       (parallel ? [first.id, second.id] : [second.id]).sort(),
     )
-    if (parallel) expect(arrivals).toBe(2)
+    if (simultaneous) expect(arrivals).toBe(2)
+    if (staggered) {
+      expect(leaseCalls).toBe(2)
+      expect(attempts.get(first.id)?.attempt).toBe(1)
+    }
     const claimed = results.find((result) => result.changeId === second.id)!
 
     expect(

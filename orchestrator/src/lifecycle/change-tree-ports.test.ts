@@ -397,3 +397,40 @@ test('a provision winner retries its next write at the new same-session epoch', 
   ).resolves.toMatchObject({ observed: 'unknown' })
   expect(writes).toEqual([1, 2])
 })
+
+test.each(['running', 'stopped', 'missing'] as const)(
+  'provision attempt liveness for a %s run without a coordinator lease',
+  (status) => {
+    const runId =
+      status === 'missing'
+        ? crypto.randomUUID()
+        : addRun({ agent: 'codex', job: 'implement', status })
+    if (status !== 'missing')
+      db().query('UPDATE run SET pid=? WHERE record_id=?').run(process.pid, runId)
+    const change = {
+      id: crypto.randomUUID(),
+      epoch: 1,
+      ownerMachine: 'machine',
+    } as LifecycleChangeRecord
+    const ports = changeTreeCreatePorts({
+      seed: undefined,
+      startMainStack: () => {},
+      projectName: 'fixture',
+      repoRoot: '/repo',
+      runId: 'current-run',
+      tool: null,
+      change,
+      ownerSession: 'session',
+      destination: { destinationSpaceId: 'space' },
+      service: {} as LifecycleService,
+      identity: treeIdentity(change, { path: '/repo' }),
+      state: { worktree: null },
+      resolveBase: async () => ({ base: 'base' }),
+      fallbackBase: () => 'base',
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => 1,
+    })
+    expect(ports.attemptAlive(runId)).toBe(status !== 'stopped')
+  },
+)

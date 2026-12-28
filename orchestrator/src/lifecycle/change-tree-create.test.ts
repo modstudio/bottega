@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
@@ -9,6 +10,7 @@ import {
   createChangeTree,
   isGitLockFailure,
 } from './change-tree-create.ts'
+import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 const change: LifecycleChangeRecord = {
@@ -86,6 +88,10 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
     observeBranch: () => ({ tip: null, checkedOut: false }),
     deleteBranch: () => {},
     attach: () => {},
+    pathExists: () => false,
+    readChildren: async () => [],
+    releaseHolders: async () => [],
+    acceptsTreeRemove: () => false,
     attemptAlive: () => false,
     undo: async () => {},
     removeCreated: () => {},
@@ -483,22 +489,99 @@ test('a failed add keeps a branch that moved away from the selected base', async
   expect(branch.tip).toBe('unique-commit')
 })
 
-test('an adopted tree with a requested release keeps its release intent', async () => {
-  const { events, ports } = fixture('present')
-  ports.readAttempts = async () => [attempt('done')]
-  ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
-  ports.attach = () => {
-    events.push('attach')
-  }
-  await expect(
-    createChangeTree({
+test.each(['none', 'present', 'absent', 'unknown'] as const)(
+  'an adopted tree with a requested release and %s children',
+  async (children) => {
+    const { events, ports } = fixture('present')
+    ports.readAttempts = async () => [attempt('done')]
+    ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
+    ports.recordObservation = async (input) => {
+      events.push(`observe:${input.desired ?? 'unchanged'}`)
+      return { ...resource, desired: input.desired ?? 'present', observed: 'present' }
+    }
+    ports.attach = () => {
+      events.push('attach')
+    }
+    ports.readChildren = async () =>
+      children === 'none' ? [] : [{ ...resource, observed: children }]
+    const result = createChangeTree({
       change,
       identity,
       ports,
       existingBranch: true,
       session: 'session',
       machine: 'machine',
+    })
+    if (children === 'absent' || children === 'unknown') {
+      await expect(result).rejects.toThrow(`${PLATFORM_SLUG} change reconcile ${change.id}`)
+      expect(events).toEqual(['attempt:2:running', 'attempt:2:failed'])
+    } else {
+      await expect(result).resolves.toMatchObject({ desired: 'present', treeCreated: false })
+      expect(events).toEqual([
+        'attempt:2:running',
+        'observe:present',
+        'attach',
+        'observe:unchanged',
+        'attempt:2:done',
+      ])
+    }
+  },
+)
+
+test.each(['cursor', 'live run', 'landing tree'] as const)(
+  'a partially released tree reports the remedy for a %s',
+  async (holder) => {
+    const { ports } = fixture('present')
+    ports.readAttempts = async () => [attempt('done')]
+    ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
+    ports.readChildren = async () => [{ ...resource, observed: 'absent' }]
+    ports.releaseHolders = async () =>
+      holder === 'live run'
+        ? [{ kind: 'live-run', runId: 'run-owner' }]
+        : [
+            {
+              kind: 'cursor-names-tree',
+              cursorId: '42',
+              workflow: 'ship-task',
+              reference: ' --cursor 42 --project fixture',
+            },
+          ]
+    ports.acceptsTreeRemove = () => holder === 'landing tree'
+    const message = await createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    }).then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(message).toContain(`${PLATFORM_SLUG} change reconcile ${change.id}`)
+    if (holder === 'live run') {
+      expect(message).toContain('run run-owner is live on this tree')
+      expect(message).toContain(`${PLATFORM_SLUG} run wait run-owner`)
+    } else {
+      expect(message).toContain('ship-task workflow cursor 42 names this tree')
+      expect(message).toContain(`${PLATFORM_SLUG} workflow next --cursor 42 --project fixture`)
+    }
+    expect(message.includes(`tree remove "${identity.path}"`)).toBe(holder === 'landing tree')
+  },
+)
+
+test('fresh dispatch loses the claim when an unregistered folder appears', async () => {
+  const { events, ports } = fixture()
+  ports.pathExists = () => true
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: false,
+      session: 'session',
+      machine: 'machine',
     }),
-  ).rejects.toThrow('a release already started')
-  expect(events).toEqual(['attempt:2:running', 'attempt:2:failed'])
+  ).rejects.toBeInstanceOf(ProvisionClaimTaken)
+  expect(events).toEqual([])
 })

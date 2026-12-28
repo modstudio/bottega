@@ -12,7 +12,9 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { writePresentResourceIntent } from './change-tree-resource-intent.ts'
+import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
 import { nextAttemptNumber } from './lifecycle-next.ts'
+import { holderReason, holderRemedy, type RunTreeHolderFact } from './run-tree-holder.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
@@ -31,6 +33,10 @@ export type ChangeTreeCreatePorts = {
   recordObservation(
     input: Omit<LifecycleResourceObservationWrite, 'id'> & { id: string },
   ): Promise<LifecycleResourceRecord>
+  pathExists(path: string): boolean
+  readChildren(treeId: string): Promise<readonly LifecycleResourceRecord[]>
+  releaseHolders(path: string): Promise<readonly RunTreeHolderFact[]>
+  acceptsTreeRemove(path: string): boolean
   resolveBase(): Promise<{ base: string; refreshFailure?: string }>
   inspect(path: string): Promise<ObservedWorktree | null>
   withCreateLock(run: () => void): void
@@ -164,10 +170,35 @@ export async function createChangeTree(input: ChangeTreeCreateInput) {
   }
 }
 
+function freshProvisionOccupied(
+  treePresent: boolean,
+  attempts: readonly LifecycleAttemptRecord[],
+  runId: string | undefined,
+): boolean {
+  return (
+    treePresent ||
+    attempts.some(
+      (row) =>
+        row.stage === 'provision' &&
+        row.status === 'running' &&
+        (row.idempotencyKey === null || row.idempotencyKey !== runId),
+    )
+  )
+}
+
 async function claimProvision(input: ChangeTreeCreateInput) {
   const { ports, identity, change } = input
-  const decision = adoptDecision(identity, await ports.inspect(identity.path))
   const attempts = await ports.readAttempts()
+  const decision = adoptDecision(identity, await ports.inspect(identity.path))
+  if (
+    !input.existingBranch &&
+    freshProvisionOccupied(
+      decision.kind !== 'create' || ports.pathExists(identity.path),
+      attempts,
+      input.runId,
+    )
+  )
+    throw new ProvisionClaimTaken(`change tree ${identity.path} is already claimed`)
   const attempt = nextAttemptNumber(attempts, 'provision')
   const liveRunIds = new Set(
     attempts.flatMap((row) =>
@@ -182,7 +213,7 @@ async function claimProvision(input: ChangeTreeCreateInput) {
       decision.kind === 'unknown' ? decision.reason : setup.kind === 'hold' ? setup.reason : ''
     throw Object.assign(
       new Error(
-        `change tree ${identity.path} kept: ${reason}; resolve the setup evidence with ${PLATFORM_SLUG} change show ${change.taskKey}, or request a guarded release with ${PLATFORM_SLUG} tree remove "${identity.path}"`,
+        `change tree ${identity.path} kept: ${reason}; resolve the setup evidence with ${PLATFORM_SLUG} change show ${change.taskKey}${guardedRemovalRemedy(ports.acceptsTreeRemove(identity.path), identity.path)}`,
       ),
       { treeCreated: false },
     )
@@ -207,6 +238,10 @@ async function createAndProvisionTree(
   return provisionClaimedTree(input, claim, writeIdentity)
 }
 
+function guardedRemovalRemedy(accepted: boolean, path: string): string {
+  return accepted ? `; request a guarded release with ${PLATFORM_SLUG} tree remove "${path}"` : ''
+}
+
 async function recordPresentIntent(
   input: ChangeTreeCreateInput,
   writeIdentity: {
@@ -215,6 +250,7 @@ async function recordPresentIntent(
     machine: string
   },
   adopted: boolean,
+  setup: 'setup' | 'reuse',
 ) {
   const { ports, identity } = input
   return writePresentResourceIntent(
@@ -227,11 +263,14 @@ async function recordPresentIntent(
         desired: 'present',
         observed: 'unknown',
       }),
-    (existing) => {
-      if (adopted)
-        throw new Error(
-          `change tree ${identity.path} kept: a release already started; finish it with ${PLATFORM_SLUG} change reconcile ${input.change.id}`,
-        )
+    async (existing) => {
+      if (
+        adopted &&
+        !(setup === 'reuse' && allChildrenPresent(await ports.readChildren(existing.id)))
+      ) {
+        const holders = await ports.releaseHolders(identity.path)
+        throw new Error(releaseRefusal(input, holders, ports.acceptsTreeRemove(identity.path)))
+      }
       return ports.recordObservation({
         id: existing.id,
         ...writeIdentity,
@@ -240,6 +279,22 @@ async function recordPresentIntent(
       })
     },
   )
+}
+
+function allChildrenPresent(children: readonly LifecycleResourceRecord[]): boolean {
+  return children.every((child) => child.observed === 'present')
+}
+
+function releaseRefusal(
+  { identity, change }: ChangeTreeCreateInput,
+  holders: readonly RunTreeHolderFact[],
+  acceptsTreeRemove: boolean,
+): string {
+  const reasons = holders.map((fact) => `${holderReason(fact)}; ${holderRemedy(fact)}`)
+  const actions = [...reasons, `finish it with ${PLATFORM_SLUG} change reconcile ${change.id}`]
+  const cursorOnly =
+    holders.length > 0 && holders.every((fact) => fact.kind === 'cursor-names-tree')
+  return `change tree ${identity.path} kept: a release already started; ${actions.join('; ')}${guardedRemovalRemedy(cursorOnly && acceptsTreeRemove, identity.path)}`
 }
 
 async function provisionClaimedTree(
@@ -253,7 +308,12 @@ async function provisionClaimedTree(
   let addedBase: string | null = null
   let provisionStarted = false
   try {
-    resource = await recordPresentIntent(input, writeIdentity, decision.kind === 'adopt')
+    resource = await recordPresentIntent(
+      input,
+      writeIdentity,
+      decision.kind === 'adopt',
+      setup.kind,
+    )
     const resolved = decision.kind === 'create' ? await ports.resolveBase() : undefined
     if (resolved) {
       treeCreated = true

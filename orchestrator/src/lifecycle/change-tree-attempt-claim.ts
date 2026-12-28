@@ -2,19 +2,21 @@
 /** Guards adoption of a recorded change tree and records the adopting run's attempt claim. */
 
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
+import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
-import { liveClaimsForTree } from './tree-liveness.ts'
+import { liveClaimsForTree, provisionAttemptAlive } from './tree-liveness.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 
-export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(input: {
+type ClaimIdentity = {
   service: LifecycleService
   changeId: string
   holderId: string
-  machine: string
+  fresh: boolean
   destination: Destination
-  createTree(): Promise<T>
-}): Promise<T> {
+}
+
+async function assertNoLiveAttempt(input: ClaimIdentity): Promise<void> {
   const recordedTree = (
     await input.service.resources({ changeId: input.changeId }, input.destination)
   ).find((resource) => resource.kind === 'tree')
@@ -22,12 +24,21 @@ export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(
     const live = await liveClaimsForTree({
       claims: await input.service.claims({ resourceId: recordedTree.id }, input.destination),
       excludeAttemptHolderId: input.holderId,
+      attemptAlive: input.fresh ? provisionAttemptAlive : undefined,
     })
-    if (live.liveClaims.length)
-      throw new Error(
+    if (live.liveClaims.length) {
+      const ErrorType = input.fresh ? ProvisionClaimTaken : Error
+      throw new ErrorType(
         `change tree has live attempt claim${live.liveClaims.length === 1 ? '' : 's'} ${live.liveClaims.map((claim) => claim.holderId).join(', ')}`,
       )
+    }
   }
+}
+
+export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(
+  input: ClaimIdentity & { machine: string; createTree(): Promise<T> },
+): Promise<T> {
+  await assertNoLiveAttempt(input)
   const tree = await input.createTree()
   try {
     await input.service.takeClaim(
