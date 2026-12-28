@@ -706,13 +706,10 @@ function recordApiAccessDependencies(
         headers,
         (options) => auth.api.createApiKey(options),
       ),
-    listMachineCredentials: (_headers: Headers, identity: { activeSpaceId: string | null }) =>
-      listMachineCredentials(config.authDatabaseUrl, identity.activeSpaceId),
-    deleteMachineCredential: async (
-      _headers: Headers,
-      identity: { activeSpaceId: string | null },
-      machineId: string,
-    ) => deleteMachineCredential(config.authDatabaseUrl, identity.activeSpaceId, machineId),
+    listMachineCredentials: (_headers: Headers, spaceId: string | null) =>
+      listMachineCredentials(config.authDatabaseUrl, spaceId),
+    deleteMachineCredential: async (_headers: Headers, spaceId: string | null, machineId: string) =>
+      deleteMachineCredential(config.authDatabaseUrl, spaceId, machineId),
     readSession: async (headers: Headers) => {
       const current = await auth.api.getSession({ headers })
       if (current)

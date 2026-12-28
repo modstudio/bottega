@@ -522,7 +522,11 @@ describe('record API', () => {
   test('reports a session without an active space while scoped routes refuse it', async () => {
     const response = await appWith({ ...identity, activeSpaceId: null }).request('/v1/whoami')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ...identity, activeSpaceId: null })
+    expect(await response.json()).toEqual({
+      ...identity,
+      activeSpaceId: null,
+      capabilities: { machineCredentialSpace: true },
+    })
 
     const scoped = await appWith({ ...identity, activeSpaceId: null }).request('/v1/projects')
     expect(scoped.status).toBe(409)
@@ -535,7 +539,10 @@ describe('record API', () => {
   test('returns the CLI whoami shape', async () => {
     const response = await appWith(identity).request('/v1/whoami')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual(identity)
+    expect(await response.json()).toEqual({
+      ...identity,
+      capabilities: { machineCredentialSpace: true },
+    })
   })
 
   test('personal reads bind current memberships while a space read stays single-space', async () => {

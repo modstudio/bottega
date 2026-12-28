@@ -160,6 +160,7 @@ type ConfigIdentity = {
   personalSpaceId: string | null
   memberships: Array<{ space_id: string; slug: string; permission: string }>
   machine?: string
+  capabilities?: { machineCredentialSpace?: boolean }
 }
 
 export type ConfigClient = ReturnType<typeof createConfigClient>
@@ -531,14 +532,15 @@ function configKeyClient(request: Request, query: Query) {
         '/v1/config/machine-credentials',
         { method: 'POST', body: JSON.stringify({ machineId, spaceId }) },
       ),
-    listMachineCredentials: () =>
-      request<{ credentials: MachineCredentialWire[] }>('/v1/config/machine-credentials').then(
-        (value) => value.credentials,
-      ),
-    deleteMachineCredential: (machineId: string) =>
+    listMachineCredentials: (destination: ConfigDestination = {}) =>
+      request<{ credentials: MachineCredentialWire[] }>(
+        '/v1/config/machine-credentials',
+        destination,
+      ).then((value) => value.credentials),
+    deleteMachineCredential: (machineId: string, destination: ConfigDestination = {}) =>
       request<{ deleted: boolean }>(
         `/v1/config/machine-credentials/${encodeURIComponent(machineId)}`,
-        { method: 'DELETE' },
+        { ...destination, method: 'DELETE' },
       ),
   }
 }

@@ -302,7 +302,12 @@ const catalogueRoutes = [
   registerRecordWorkflowRoutes,
 ]
 const registerRecordIdentityRoutes = (app: Hono<ApiEnvironment>, deps: Deps) => {
-  app.get('/v1/whoami', (context) => context.json(context.get('identity')))
+  app.get('/v1/whoami', (context) =>
+    context.json({
+      ...context.get('identity'),
+      capabilities: { machineCredentialSpace: true },
+    }),
+  )
   registerRecordChangeRoute(app, deps)
 }
 

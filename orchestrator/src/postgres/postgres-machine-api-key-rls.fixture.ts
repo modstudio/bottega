@@ -183,6 +183,77 @@ function registerMachineApiKeyDeletionProof(proof: MachineApiKeyProof): void {
   })
 }
 
+function registerMachineApiKeyNamedSpaceProof(proof: MachineApiKeyProof): void {
+  test('machine credential list and delete use the space named by the request', async () => {
+    proof.succeeds(
+      'postgres',
+      'postgres',
+      `INSERT INTO membership (id,space_id,user_id,role,permission,created_at)
+       VALUES ('${newRecordId()}','${proof.otherSpaceId()}','${proof.userId()}','member','write',now())
+       ON CONFLICT (space_id,user_id) DO NOTHING;`,
+    )
+    const first = await mintCredential(proof, proof.token(), proof.spaceId())
+    const second = await mintCredential(proof, proof.token(), proof.otherSpaceId())
+    const credentialIds = async (spaceId: string) => {
+      const response = await proofRequest(`${proof.apiUrl()}/v1/config/machine-credentials`, {
+        headers: recordRequestHeaders({
+          bearerToken: proof.token(),
+          destinationSpaceId: spaceId,
+        }),
+      })
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as { credentials: Array<{ id: string }> }
+      return body.credentials.map((credential) => credential.id)
+    }
+    try {
+      expect(await credentialIds(proof.spaceId())).toEqual([first.id])
+      expect(await credentialIds(proof.otherSpaceId())).toEqual([second.id])
+
+      const deleted = await proofRequest(
+        `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
+        {
+          method: 'DELETE',
+          headers: recordRequestHeaders({
+            bearerToken: proof.token(),
+            destinationSpaceId: proof.otherSpaceId(),
+          }),
+        },
+      )
+      expect([deleted.status, await deleted.json()]).toEqual([200, { deleted: true }])
+      expect(
+        (
+          await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
+            headers: recordRequestHeaders({ apiKey: first.key }),
+          })
+        ).status,
+      ).toBe(200)
+      expect(
+        (
+          await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
+            headers: recordRequestHeaders({ apiKey: second.key }),
+          })
+        ).status,
+      ).toBe(401)
+    } finally {
+      await proofRequest(
+        `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
+        {
+          method: 'DELETE',
+          headers: recordRequestHeaders({
+            bearerToken: proof.token(),
+            destinationSpaceId: proof.spaceId(),
+          }),
+        },
+      )
+      proof.succeeds(
+        'postgres',
+        'postgres',
+        `DELETE FROM membership WHERE space_id='${proof.otherSpaceId()}'::uuid AND user_id='${proof.userId()}'::uuid;`,
+      )
+    }
+  })
+}
+
 function registerMachineApiKeyReplacementProof(proof: MachineApiKeyProof): void {
   test('another member re-minting a machine credential leaves exactly one key owned by them', async () => {
     await prepareOtherMember(proof)
@@ -290,6 +361,7 @@ export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   registerMachineApiKeyVerificationProof(proof)
   registerMachineApiKeyFailedMintProof(proof)
   registerMachineApiKeyDeletionProof(proof)
+  registerMachineApiKeyNamedSpaceProof(proof)
   registerMachineApiKeyReplacementProof(proof)
   registerMachineApiKeyForeignSpaceMintProof(proof)
   registerMachineApiKeyMemberNonActiveMintProof(proof)
