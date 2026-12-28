@@ -1,7 +1,7 @@
 // concern: terminal run change-tree release adapter
 
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { reclaimTerminalTree } from '../close/close-out.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 
 export const reclaimTerminalChangeTree = (

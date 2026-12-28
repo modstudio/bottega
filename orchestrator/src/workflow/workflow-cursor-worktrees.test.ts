@@ -100,6 +100,7 @@ test('a change-bound cursor follows the tree resource when its path changes', as
   const changeId = crypto.randomUUID()
   const secondPage = crypto.randomUUID()
   let path = '/trees/first'
+  let observed: 'present' | 'unknown' | 'absent' = 'present'
   const memory = createMemoryRecordApiClient()
   const client = {
     ...memory,
@@ -130,8 +131,8 @@ test('a change-bound cursor follows the tree resource when its path changes', as
                 kind: 'tree' as const,
                 path,
                 branch: 'DEV-2908-work',
-                desired: 'present' as const,
-                observed: 'present' as const,
+                desired: 'released' as const,
+                observed,
                 observedAt: '2026-12-16T00:00:00.000Z',
                 epoch: 1,
                 undo: null,
@@ -159,6 +160,10 @@ test('a change-bound cursor follows the tree resource when its path changes', as
     '/trees/rebound',
     'DEV-2908-work',
   ])
+  observed = 'unknown'
+  expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toContain('/trees/rebound')
+  observed = 'absent'
+  expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual(['DEV-2908-work'])
 })
 
 test('clears every open cursor worktree pointer at a removed path and records the change', async () => {

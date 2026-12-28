@@ -71,7 +71,7 @@ function registerSweep(program: Command): void {
       const presentation = cleanupPresentation(database)
       const sweep = async () => {
         if (!flags.has('dry-run')) {
-          const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+          const { reconcileMachineChangeTrees } = await import('../close/change-tree-release.ts')
           const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
           const result = await reconcileMachineChangeTrees()
           for (const line of formatReconcilePass(result)) log(line)
@@ -134,17 +134,20 @@ function registerDiscard(program: Command): void {
         auditReason: auditReason(flags),
         presentation: cleanupPresentation(database),
         closeOutChangeTree: async (candidate, worktree) => {
-          const [lifecycle, { closeOutRun }, { formatCloseOutReport }] = await Promise.all([
-            import('../lifecycle/reconciler-adapter.ts'),
-            import('../close/close-out.ts'),
-            import('../close/close-out-report.ts'),
-          ])
+          const [lifecycle, { closeOutRun }, { formatCloseOutReport }, release] = await Promise.all(
+            [
+              import('../lifecycle/reconciler-adapter.ts'),
+              import('../close/close-out.ts'),
+              import('../close/close-out-report.ts'),
+              import('../close/change-tree-release.ts'),
+            ],
+          )
           if (!(await lifecycle.isChangeTreePath(worktree))) return false
           log(
             formatCloseOutReport(
               await closeOutRun(candidate, {
                 intent: 'operator-removal',
-                releaseChangeTree: lifecycle.releaseChangeTreeByPath,
+                releaseChangeTree: release.releaseChangeTreeByPath,
               }),
             ),
           )

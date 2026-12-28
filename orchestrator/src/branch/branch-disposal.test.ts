@@ -377,6 +377,7 @@ test('hosted change tree branch is archived and disposed', async () => {
         service: cleanService,
         machine: machineId(),
         ownerSession: 'hosted-branch-disposal-test',
+        readTreeHolders: async () => () => [],
       }),
     ).resolves.toBeUndefined()
   })

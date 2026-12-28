@@ -74,7 +74,9 @@ export async function hostedChangeTreeResolver(
   }
   const resources = await lifecycleService(client).resources({ changeId }, destination)
   const tree = resources.find((resource) => resource.kind === 'tree')
-  return tree ? { branch: tree.branch, worktree: tree.path } : null
+  return tree
+    ? { branch: tree.branch, worktree: tree.path }
+    : null
 }
 
 /** Resolve legacy path args or the tree resource named by a lifecycle change. */

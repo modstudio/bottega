@@ -2,6 +2,28 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/close/change-tree-release.ts',
+    allowed: [
+      'orchestrator/src/lifecycle/reconciler-adapter.ts',
+      'orchestrator/src/lifecycle/reconciler.ts',
+      'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/run-tree-namers.ts',
+      'orchestrator/src/workflow/workflow-cursor-worktrees.ts',
+      'orchestrator/src/close/close-out-preparation.ts',
+      'orchestrator/src/close/close-out-report.ts',
+      'orchestrator/src/close/tree-keep-decision.ts',
+      'orchestrator/src/close/tree-keep.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/reconciler-teardown-keep.ts',
+    allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/hook-tree/tree-commands.ts',
     allowed: [
       'shared/brand.ts',
@@ -174,6 +196,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
     ],
   },
   {
@@ -244,6 +267,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
       'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
       'orchestrator/src/lifecycle/reconcile-maintenance.ts',
+      'orchestrator/src/lifecycle/reconciler-teardown-keep.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/database-provision.ts',
       'orchestrator/src/recipe/recipe-loader.ts',
@@ -452,7 +476,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-resume.ts',
       'orchestrator/src/lifecycle/lifecycle-lease-refusal.ts',
       'orchestrator/src/config-store/runtime.ts',
-      'orchestrator/src/lifecycle/reconciler-adapter.ts',
+      'orchestrator/src/close/change-tree-release.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/project/projects.ts',

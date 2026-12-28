@@ -15,15 +15,15 @@ test('change-tree close-out converts a kept reconcile report into a held result 
     matched: true,
     result: { reports: [{ kind: 'keep', reason: 'live claim: attempt run-1' }] },
   })
-  await expect(releaseChangeTreeBeforeCloseOut({ runId, dryRun: false, release })).resolves.toEqual(
-    {
-      runId,
-      worktree: '/tmp/change-tree',
-      outcome: 'held',
-      reportOutcome: 'kept',
-      detail: 'live claim: attempt run-1',
-    },
-  )
+  await expect(
+    releaseChangeTreeBeforeCloseOut({ runId, dryRun: false, intent: 'terminal', release }),
+  ).resolves.toEqual({
+    runId,
+    worktree: '/tmp/change-tree',
+    outcome: 'held',
+    reportOutcome: 'kept',
+    detail: 'live claim: attempt run-1',
+  })
 })
 
 test('released and unmatched change-tree close-out reports fall through', async () => {
@@ -32,6 +32,7 @@ test('released and unmatched change-tree close-out reports fall through', async 
     releaseChangeTreeBeforeCloseOut({
       runId,
       dryRun: false,
+      intent: 'terminal',
       release: async () => ({ matched: false }),
     }),
   ).resolves.toBeNull()
@@ -39,6 +40,7 @@ test('released and unmatched change-tree close-out reports fall through', async 
     releaseChangeTreeBeforeCloseOut({
       runId,
       dryRun: false,
+      intent: 'terminal',
       release: async () => ({ matched: true, result: { reports: [{ kind: 'released' }] } }),
     }),
   ).resolves.toBeNull()

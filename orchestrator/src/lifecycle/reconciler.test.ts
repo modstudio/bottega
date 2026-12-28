@@ -48,6 +48,7 @@ test('an empty reconciler pass records its bounded timing', async () => {
   const result = await reconcileChangeTrees({
     machine: 'machine',
     ports: {
+      runTreeHolders: () => [],
       listTrees: async () => [],
       listClaims: async () => [],
       clearClaim: async () => {},
@@ -81,6 +82,7 @@ test('reconciler clears dead attempt claims and tears down the now-unclaimed tre
   const events: string[] = []
   let measure: unknown
   const ports: ReconcilerPorts = {
+    runTreeHolders: () => [],
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [claim],
     clearClaim: async () => {
@@ -123,6 +125,7 @@ test('two dead lifecycle run claims are cleared before one idempotent change-tre
     createdAt: '2026-12-16T00:00:00.000Z',
   }))
   const ports: ReconcilerPorts = {
+    runTreeHolders: () => [],
     listTrees: async () => [{ change, tree }],
     listClaims: async () => claims,
     clearClaim: async (claim) => {
@@ -151,6 +154,7 @@ test('two dead lifecycle run claims are cleared before one idempotent change-tre
 test('a cwd process is a live claim for this pass and prevents teardown', async () => {
   let teardown = false
   const ports: ReconcilerPorts = {
+    runTreeHolders: () => [],
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [],
     clearClaim: async () => {},
@@ -178,6 +182,7 @@ test('#2901 a process inside the tree keeps it and a later pass releases it', as
   let processInside = true
   let teardowns = 0
   const ports: ReconcilerPorts = {
+    runTreeHolders: () => [],
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [],
     clearClaim: async () => {},
@@ -217,6 +222,7 @@ test('C1 run-close never tears down while an attempt claim is live', async () =>
     const result = await reconcileChangeTrees({
       machine: 'machine',
       ports: {
+        runTreeHolders: () => [],
         listTrees: async () => [{ change, tree }],
         listClaims: async () => [liveClaim],
         clearClaim: async () => {},
@@ -250,6 +256,7 @@ test('an open cursor and terminal owner run do not deadlock a change-tree releas
   const result = await reconcileChangeTrees({
     machine: 'machine',
     ports: {
+      runTreeHolders: () => [],
       listTrees: async () => [{ change, tree }],
       listClaims: async () => [{ ...claim, holderId: 'terminal-run-with-no-lease' }],
       clearClaim: async (dead) => {
@@ -286,6 +293,7 @@ test('one throwing teardown is reported as stop and the pass continues to the ne
   const result = await reconcileChangeTrees({
     machine: 'machine',
     ports: {
+      runTreeHolders: () => [],
       listTrees: async () => [{ change, tree }, second],
       listClaims: async () => [],
       clearClaim: async () => {},
@@ -324,6 +332,7 @@ test('prepare-cache maintenance does not displace the selected tree report', asy
     machine: 'machine',
     maintenance,
     ports: {
+      runTreeHolders: () => [],
       listTrees: async () => [{ change, tree }],
       listClaims: async () => [],
       clearClaim: async () => {},
@@ -384,4 +393,42 @@ test('one liveness helper excludes self and reports live attempts and observed p
     { holderKind: 'process', holderId: '42' },
   ])
   expect(result.deadClaims).toEqual([])
+})
+
+test.each([
+  [
+    { kind: 'cursor-names-tree', cursorId: '12', workflow: 'ship-task', reference: ' --cursor 12' },
+    'keep',
+    'cursor 12',
+  ],
+  [{ kind: 'live-run', runId: 'other-run' }, 'keep', 'other-run'],
+  [{ kind: 'unreadable', what: 'open workflow cursors' }, 'stop', 'open workflow cursors'],
+] as const)('reconciliation preserves a tree with holder %j', async (holder, kind, name) => {
+  const result = await reconcileChangeTrees({
+    machine: 'machine',
+    ports: {
+      runTreeHolders: () => [holder],
+      listTrees: async () => [{ change, tree }],
+      listClaims: async () => [],
+      clearClaim: async () => {},
+      observe: async () => ({
+        present: true,
+        lockReason: `${PLATFORM_SLUG} change e2`,
+        dirty: [],
+        landed: true,
+        unpushed: 0,
+        cwdScanMs: 0,
+        processIds: [],
+      }),
+      teardown: async () => ({ kind: 'released' }),
+      recordMeasure: () => {},
+    },
+  })
+  expect(result.reports).toEqual([
+    expect.objectContaining({
+      kind,
+      reason: expect.stringContaining(name),
+      remedy: expect.any(String),
+    }),
+  ])
 })

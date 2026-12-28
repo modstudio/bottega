@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -19,13 +19,13 @@ import {
   assertPlainRemovalHasNoLiveClaim,
   childOrphanReports,
   executeForcedReclaim,
-  filterProcessClaims,
   guardedPlainRemoval,
-  keepAttemptNumber,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
-  recordTeardownKeep,
+  teardownRecordedChangeTree,
 } from './reconciler-adapter.ts'
+import { keepAttemptNumber, recordTeardownKeep } from './reconciler-teardown-keep.ts'
+import { filterProcessClaims } from './tree-services.ts'
 
 test('process claims drop own groups and exclusions while retaining foreign holders', () => {
   expect(
@@ -363,6 +363,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       service,
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
+      readTreeHolders: async () => () => [],
     })
 
     const disposal = db()
@@ -396,6 +397,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
       service,
       machine: 'machine',
       ownerSession: 'forced-reclaim-test',
+      readTreeHolders: async () => () => [],
     })
     expect(secondMessage).toBe(message)
     expect(keepMessages).toHaveLength(1)
@@ -413,5 +415,45 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession
     removeGitRepository(worktreePath)
     removeGitRepository(repository)
+  }
+})
+
+test('a cursor opened after the first release decision stops teardown', async () => {
+  const repository = gitRepository('fresh-cursor')
+  const path = `${repository}-tree`
+  const branch = 'fresh-cursor'
+  try {
+    git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
+    git(repository, 'worktree', 'add', '-b', branch, path)
+    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} change e2`, path)
+    const result = await teardownRecordedChangeTree({
+      row: {
+        change,
+        tree: { ...tree, branch, path, machine: 'machine' },
+        projectName: 'fresh-cursor',
+        projectPath: repository,
+        landingBranch: 'main',
+        destination: { destinationSpaceId: 'space' },
+      },
+      service: { claims: async () => [] } as unknown as LifecycleService,
+      machine: 'machine',
+      ownerSession: 'fresh-cursor',
+      authority: 'automatic',
+      decision: { kind: 'release' },
+      readTreeHolders: async () => () => [
+        {
+          kind: 'cursor-names-tree',
+          cursorId: '12',
+          workflow: 'ship-task',
+          reference: ' --cursor 12',
+        },
+      ],
+    })
+    expect(result).toMatchObject({ kind: 'kept', decision: { cause: 'cursor-names-tree' } })
+    expect(existsSync(path)).toBeTrue()
+    expect(git(repository, 'rev-parse', branch)).toBe(git(path, 'rev-parse', 'HEAD'))
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+    rmSync(repository, { recursive: true, force: true })
   }
 })

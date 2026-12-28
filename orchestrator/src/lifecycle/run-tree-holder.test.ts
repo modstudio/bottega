@@ -41,7 +41,7 @@ const decide = (runTreeHolders?: readonly RunTreeHolderFact[]) =>
     machine: 'this-machine',
     liveClaims: [],
     observation: observed,
-    ...(runTreeHolders ? { runTreeHolders } : {}),
+    runTreeHolders: runTreeHolders ?? [],
   })
 
 const pointerGone = (
@@ -193,14 +193,8 @@ describe('run tree holder decision', () => {
     expect((decision as { reason: string }).reason).toContain('cur-1')
   })
 
-  test('no holder facts decides as before', () => {
-    expect(decide(undefined)).toEqual({ kind: 'release' })
-    expect(decide([])).toEqual(decide(undefined))
-    const dirty = { ...observed, dirty: ['a.ts'] }
-    const base = { tree, changeEpoch: 4, changeKey: 'DEV-2953', machine: 'this-machine' }
-    expect(mayRelease({ ...base, liveClaims: [], observation: dirty, runTreeHolders: [] })).toEqual(
-      mayRelease({ ...base, liveClaims: [], observation: dirty }),
-    )
+  test('an empty holder list leaves a clean landed tree releasable', () => {
+    expect(decide([])).toEqual({ kind: 'release' })
   })
 })
 

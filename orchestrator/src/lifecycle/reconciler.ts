@@ -11,9 +11,15 @@ import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
+export type TreeHolderSnapshot = (
+  path: string,
+) => readonly import('./run-tree-holder.ts').RunTreeHolderFact[]
+export type ReadTreeHolders = () => Promise<TreeHolderSnapshot>
+
 type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
 
 export type ReconcilerPorts = {
+  runTreeHolders(path: string, landed: boolean): ReturnType<TreeHolderSnapshot>
   listTrees(): Promise<readonly ReconcileTree[]>
   listClaims(resourceId: string): Promise<readonly LifecycleClaimRecord[]>
   clearClaim(claim: LifecycleClaimRecord): Promise<void>
@@ -81,6 +87,7 @@ async function reconcileTree(
     changeKey: row.change.taskKey,
     machine,
     liveClaims: liveness.liveClaims,
+    runTreeHolders: [],
     observation,
   })
   if (decision.kind !== 'release' && decision.kind !== 'archive-then-release')
@@ -100,7 +107,7 @@ async function reconcileTree(
     report: {
       changeId: row.change.id,
       changeKey: row.change.taskKey,
-      kind: result.kind,
+      kind: 'decision' in result && result.decision.kind === 'stop' ? 'stop' : result.kind,
       ...('decision' in result && 'reason' in result.decision
         ? { reason: result.decision.reason, remedy: result.decision.remedy }
         : 'message' in result

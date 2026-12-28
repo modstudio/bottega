@@ -28,11 +28,11 @@ import {
   type RemovedTreeDockerCleanup,
   reclaimRemovedTreeDockerResources,
 } from '../cleanup/cleanup-sweep-docker.ts'
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { writableDb } from '../database/db.ts'
 import { renderUnjudgedRunRemedy } from '../evidence/unjudged-run-remedy.ts'
 import { type HookTreeRemovalResult, removeHookTreeResult } from '../hook-tree/tree.ts'
-import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import {
   type RemovedTreeProcessCleanup,
