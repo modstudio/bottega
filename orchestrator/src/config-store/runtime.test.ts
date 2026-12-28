@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { withRequestedSpace } from '../../../shared/command-space.ts'
 import * as configClientModule from '../../../shared/config-client.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
@@ -97,13 +96,9 @@ test('config project refuses a different requested space and names its owning sp
   const client = spyOn(configClientModule, 'configClient').mockReturnValue(hosted as never)
   const registered = spyOn(projectModule, 'projectByName').mockReturnValue(project as never)
   try {
-    await expect(
-      withRequestedSpace(
-        'moon',
-        () => runtimeConfigProject({ project: 'fixture', space: 'moon' }),
-        'project-or-space',
-      ),
-    ).rejects.toThrow('the owner belongs to space starship; retry with --space starship')
+    await expect(runtimeConfigProject({ project: 'fixture', space: 'moon' })).rejects.toThrow(
+      'the owner belongs to space starship; retry with --space starship',
+    )
   } finally {
     registered.mockRestore()
     client.mockRestore()

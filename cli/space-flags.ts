@@ -1,10 +1,8 @@
-import { type CommandSpace, commandSpaces } from '../shared/command-space.ts'
+import { commandSpaces } from '../shared/command-space.ts'
 
 export function parseSpaceFlags(
   argv: string[],
-):
-  | { argv: string[]; requested?: string; declaration?: Exclude<CommandSpace, 'none'> }
-  | { refusal: string } {
+): { argv: string[]; requested?: string } | { refusal: string } {
   const stripped: string[] = []
   const leading: string[] = []
   const values: (string | undefined)[] = []
@@ -45,7 +43,7 @@ export function parseSpaceFlags(
     return { refusal: '--space requires a value; retry with --space <slug|id>' }
   const declaration = path ? commandSpaces[path] : undefined
   if (declaration === 'none') return { refusal: `${path} uses no space; retry without --space` }
-  if (path) return { argv: stripped, requested: values[0], declaration }
+  if (path) return { argv: stripped, requested: values[0] }
   const rest = argv.slice(leadingEnd)
   const separator = rest.indexOf('--')
   const position = separator === -1 ? rest.length : separator

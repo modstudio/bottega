@@ -87,7 +87,7 @@ function bindingOptions(command: Command): Command {
     .option('--reach <spaces>', 'all or comma-separated space slugs')
 }
 
-function configSpaceOptions<T extends { space?: string }>(options: T): T {
+function configSpaceOptions<T extends object>(options: T): T & { space?: string } {
   const space = requestedSpace()
   return space === undefined ? options : { ...options, space }
 }
@@ -238,10 +238,7 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
           throw new Error('choose --path, --project, or both')
         if (!argv.length) throw new Error('config run requires -- <argv>')
         for (const path of options.path) validateConfigPath(path)
-        const space = requestedSpace()
-        const project = await ports.project(
-          space ? { project: options.project, space } : { project: options.project },
-        )
+        const project = await ports.project(configSpaceOptions({ project: options.project }))
         process.exitCode = await ports
           .store()
           .runWithConfig(
@@ -279,7 +276,7 @@ Example: ${PLATFORM_SLUG} config check --all
     )
     .action(
       async (
-        options: {
+        parsed: {
           all?: boolean
           project?: string
           mode: 'live' | 'test' | 'default'
@@ -287,6 +284,7 @@ Example: ${PLATFORM_SLUG} config check --all
         },
         command: Command,
       ) => {
+        const options = configSpaceOptions(parsed)
         if (options.all) {
           const modeSet = command.getOptionValueSource('mode') === 'cli'
           const envSet = command.getOptionValueSource('env') === 'cli'
@@ -294,8 +292,9 @@ Example: ${PLATFORM_SLUG} config check --all
             throw new Error(
               '--all cannot be combined with --project, --mode, or --env; remove those selectors to check all rows, or omit --all to check one selection',
             )
-          const space = requestedSpace()
-          const report = space ? await ports.checkAll(space) : await ports.checkAll()
+          const report = options.space
+            ? await ports.checkAll(options.space)
+            : await ports.checkAll()
           for (const unreachable of report.unreachable) ports.present(JSON.stringify(unreachable))
           for (const result of report.rows)
             ports.present(JSON.stringify(presentAllConfigCheckRow(result)))
@@ -310,17 +309,10 @@ Example: ${PLATFORM_SLUG} config check --all
           if (summary.refused || report.unreachable.length) ports.refuse()
           return
         }
-        for (const result of await ports
-          .store()
-          .checkConfig(
-            await ports.project(
-              requestedSpace() ? { ...options, space: requestedSpace() } : options,
-            ),
-            {
-              mode: options.mode,
-              environment: options.env,
-            },
-          ))
+        for (const result of await ports.store().checkConfig(await ports.project(options), {
+          mode: options.mode,
+          environment: options.env,
+        }))
           ports.present(JSON.stringify(result))
       },
     )

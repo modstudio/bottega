@@ -53,7 +53,6 @@ import {
 } from '../../../shared/trust-log-keys.ts'
 import type { MachineNamePair } from '../record/machine-name.ts'
 import { claimCurrentMachineNames } from '../record/machine-name-command.ts'
-import { machineCommandSpace, requireMachineCredentialSpace } from './command-space.ts'
 import { planRotation, shouldRotateAfterRevocation } from './config-service-rotation-policy.ts'
 import {
   bytes,
@@ -66,6 +65,7 @@ import {
   wrapsForRecipients,
 } from './data-key-access.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
+import { machineCredentialSpace } from './machine-command-space.ts'
 import * as trustRefusal from './machine-trust-refusal.ts'
 import { appendTrustLogRevoke } from './trust-log-revoke.ts'
 
@@ -420,8 +420,7 @@ async function revokeIdentity(
   requested: string | undefined,
 ): Promise<HostedConfigIdentity> {
   if (!requested) return identity(client)
-  const { spaceId } = await machineCommandSpace('machine config machine revoke', client, requested)
-  await requireMachineCredentialSpace(client)
+  const { spaceId } = await machineCredentialSpace(client, requested)
   return destinationHostedIdentity(client, { machine, spaceId })
 }
 

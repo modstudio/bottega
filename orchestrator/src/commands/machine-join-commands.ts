@@ -2,7 +2,7 @@
 
 import type { Command } from 'commander'
 import { requestedSpace } from '../../../shared/command-space.ts'
-import { machineCommandSpace } from '../config/command-space.ts'
+import { machineCommandSpace } from '../config/machine-command-space.ts'
 import { log } from './support.ts'
 
 const ttyPorts = () => ({

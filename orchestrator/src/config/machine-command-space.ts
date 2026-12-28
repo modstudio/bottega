@@ -10,8 +10,14 @@ export async function machineCommandSpace(
   requested = requestedSpace(),
 ): Promise<{ spaceId: string; slug: string }> {
   if (!requested) throw new Error(recordSpaceOwnerRequiredRemedy(verb, []))
-  const identity = await client.whoami()
-  const selected = requestedRecordWriteSpace('space', null, requested, {
+  return resolveMachineSpace(requested, await client.whoami())
+}
+
+function resolveMachineSpace(
+  requested: string,
+  identity: Awaited<ReturnType<ConfigClient['whoami']>>,
+): { spaceId: string; slug: string } {
+  const selected = requestedRecordWriteSpace(null, requested, {
     declaredSpaces: {},
     personalSpaceId: identity.personalSpaceId ?? null,
     memberships: parseRecordSpaceMemberships(identity.memberships),
@@ -20,7 +26,10 @@ export async function machineCommandSpace(
   return { spaceId: selected.spaceId, slug: selected.slug ?? selected.spaceId }
 }
 
-export async function requireMachineCredentialSpace(client: ConfigClient): Promise<void> {
-  if ((await client.whoami()).capabilities?.machineCredentialSpace !== true)
+export async function machineCredentialSpace(client: ConfigClient, requested: string) {
+  const identity = await client.whoami()
+  const selected = resolveMachineSpace(requested, identity)
+  if (identity.capabilities?.machineCredentialSpace !== true)
     throw new Error('the record server must be updated to support named-space machine credentials')
+  return selected
 }

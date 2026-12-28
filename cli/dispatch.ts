@@ -431,11 +431,7 @@ export async function dispatchBinary(
     console.error(space.refusal)
     return 2
   }
-  return withRequestedSpace(
-    space.requested,
-    () => dispatchCommand(space.argv, entries),
-    space.declaration,
-  )
+  return withRequestedSpace(space.requested, () => dispatchCommand(space.argv, entries))
 }
 
 async function dispatchCommand(input: string[], entries: BinaryEntries): Promise<number> {

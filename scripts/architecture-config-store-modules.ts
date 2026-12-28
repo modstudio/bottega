@@ -88,7 +88,6 @@ export const configStoreModules = [
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
-    '../../../shared/command-space.ts',
     '../../../shared/config-client.ts',
     '../../../shared/config-store-read.ts',
     '../../../shared/record-api-url.ts',

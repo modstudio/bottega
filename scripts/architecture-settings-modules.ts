@@ -54,7 +54,7 @@ export const settingsModules: SettingsModule[] = [
     '../config-store/runtime.ts',
   ]),
   module('orchestrator/src/config/machine-identity.ts', [
-    './command-space.ts',
+    './machine-command-space.ts',
     '../../../shared/brand.ts',
     'node:os',
     '../../../shared/config-directory.ts',
@@ -123,7 +123,7 @@ export const settingsModules: SettingsModule[] = [
     '../run/run-process.ts',
     './config-refusals.ts',
   ]),
-  module('orchestrator/src/config/command-space.ts', [
+  module('orchestrator/src/config/machine-command-space.ts', [
     '../../../shared/command-space.ts',
     '../../../shared/config-client.ts',
     '../../../shared/record-remedies.ts',
@@ -281,7 +281,7 @@ export const settingsModules: SettingsModule[] = [
   ]),
   module('orchestrator/src/commands/config.ts', [
     '../../../shared/command-space.ts',
-    '../config/command-space.ts',
+    '../config/machine-command-space.ts',
     'node:readline/promises',
     '../../../shared/brand.ts',
     'commander',
@@ -332,7 +332,7 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/commands/hidden-prompt.ts', ['node:readline/promises', 'node:stream']),
   module('orchestrator/src/commands/machine-join-commands.ts', [
     '../../../shared/command-space.ts',
-    '../config/command-space.ts',
+    '../config/machine-command-space.ts',
     'node:readline/promises',
     'commander',
     '../config/machine-approve-all.ts',

@@ -865,3 +865,18 @@ test('config migrate exits non-zero when the real run would refuse', async () =>
   await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
   expect(state.refused()).toBeTrue()
 })
+
+test('config migrate forwards the resolved destination only for a named space', async () => {
+  const state = fixture()
+  const migrationInputs: [destinationSpaceId?: string][] = []
+  const original = state.ports.migration
+  state.ports.migration = (...input: [destinationSpaceId?: string]) => {
+    migrationInputs.push(input)
+    return original()
+  }
+  const args = ['config', 'migrate', '--mapping', 'mapping.json', '--dry-run']
+  await invoke([...args, '--space', 'target'], state)
+  await invoke(args, state)
+  expect(migrationInputs).toEqual([[project.destinationSpaceId], []])
+  expect(state.projectInputs).toEqual([{ space: 'target' }])
+})

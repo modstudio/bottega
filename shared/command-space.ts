@@ -41,27 +41,14 @@ export const commandSpaceOption = {
   description: 'select a record space by slug or id',
 }
 
-type SelectableCommandSpace = Exclude<CommandSpace, 'none'>
+const invocationSpace = new AsyncLocalStorage<string | undefined>()
 
-const invocationSpace = new AsyncLocalStorage<{
-  requested?: string
-  declaration?: SelectableCommandSpace
-}>()
-
-export function withRequestedSpace<T>(
-  requested: string | undefined,
-  run: () => T,
-  declaration?: SelectableCommandSpace,
-): T {
-  return invocationSpace.run({ requested, declaration }, run)
+export function withRequestedSpace<T>(requested: string | undefined, run: () => T): T {
+  return invocationSpace.run(requested, run)
 }
 
 export function requestedSpace(): string | undefined {
-  return invocationSpace.getStore()?.requested
-}
-
-export function requestedSpaceDeclaration(): SelectableCommandSpace | undefined {
-  return invocationSpace.getStore()?.declaration
+  return invocationSpace.getStore()
 }
 
 export function addCommandSpaceHelp(command: Command, publicPath: string): void {

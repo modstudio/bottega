@@ -74,13 +74,11 @@ export function projectWriteSpace(
 
 /** Decide an explicit selection using the same owner facts as existing record writes. */
 export function requestedRecordWriteSpace(
-  declaration: 'space' | 'owner' | 'project-or-space',
   owner: RecordWriteOwner | null,
   requested: string | undefined,
   facts: RecordWriteSpaceFacts,
 ): { spaceId: string; slug?: string } | { remedy: string } {
-  const useOwner = declaration === 'owner' || (declaration === 'project-or-space' && owner !== null)
-  const ownerDecision = useOwner ? recordWriteSpace(owner, facts) : undefined
+  const ownerDecision = owner ? recordWriteSpace(owner, facts) : undefined
   if (ownerDecision && 'refused' in ownerDecision) return ownerDecision
   if (!requested) return ownerDecision ?? recordWriteSpace(owner, facts)
   const selected = recordSpaceMembership(requested, facts.memberships)

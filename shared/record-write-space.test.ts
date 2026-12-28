@@ -61,35 +61,24 @@ test('explicit selection checks membership and only compares the typed value to 
     ],
   }
   const project = { kind: 'project', name: 'fixture' } as const
-  expect(requestedRecordWriteSpace('space', null, 'work', facts)).toEqual({
+  expect(requestedRecordWriteSpace(null, 'work', facts)).toEqual({
     spaceId: 'work',
     slug: 'work',
   })
-  expect(requestedRecordWriteSpace('project-or-space', null, 'work', facts)).toEqual({
+  expect(requestedRecordWriteSpace(project, undefined, facts)).toEqual({
+    spaceId: 'work',
+  })
+  expect(requestedRecordWriteSpace(project, 'work', facts)).toEqual({
     spaceId: 'work',
     slug: 'work',
   })
-  expect(requestedRecordWriteSpace('project-or-space', project, undefined, facts)).toEqual({
-    spaceId: 'work',
-  })
-  expect(requestedRecordWriteSpace('owner', project, 'work', facts)).toEqual({
-    spaceId: 'work',
-    slug: 'work',
-  })
-  expect(requestedRecordWriteSpace('owner', project, 'personal', facts)).toHaveProperty(
+  expect(requestedRecordWriteSpace(project, 'personal', facts)).toHaveProperty(
     'remedy',
     expect.stringContaining('--space work'),
   )
-  expect(requestedRecordWriteSpace('space', null, 'absent', facts)).toHaveProperty(
+  expect(requestedRecordWriteSpace(null, 'absent', facts)).toHaveProperty(
     'remedy',
     expect.stringContaining('absent'),
   )
-  expect(requestedRecordWriteSpace('space', null, undefined, facts)).toHaveProperty(
-    'refused',
-    'no-owner',
-  )
-  expect(requestedRecordWriteSpace('owner', null, 'work', facts)).toHaveProperty(
-    'refused',
-    'no-owner',
-  )
+  expect(requestedRecordWriteSpace(null, undefined, facts)).toHaveProperty('refused', 'no-owner')
 })

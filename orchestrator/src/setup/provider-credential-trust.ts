@@ -159,7 +159,7 @@ export async function gatherMembershipCredentialTrustFacts(
     return { kind: 'unreadable', reason: cause(error) }
   }
   if (requested) {
-    const selected = requestedRecordWriteSpace('space', null, requested, {
+    const selected = requestedRecordWriteSpace(null, requested, {
       memberships,
       declaredSpaces: {},
       personalSpaceId: null,

@@ -3,7 +3,6 @@
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { requestedSpaceDeclaration } from '../../../shared/command-space.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import {
   activeConfigProject,
@@ -174,7 +173,6 @@ function resolveConfigSpace(
   project?: ConfigProject,
 ): ConfigProject {
   const decision = requestedRecordWriteSpace(
-    requestedSpaceDeclaration() ?? 'project-or-space',
     project ? { kind: 'space', value: project.spaceId } : null,
     requested,
     {

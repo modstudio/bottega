@@ -4,7 +4,7 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { addCommandSpaceHelp, requestedSpace } from '../../../shared/command-space.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
-import { machineCommandSpace, requireMachineCredentialSpace } from '../config/command-space.ts'
+import { machineCommandSpace, machineCredentialSpace } from '../config/machine-command-space.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
 import { log } from './support.ts'
 
@@ -29,10 +29,7 @@ function registerMachineIdentityCommands(machine: Command): void {
       const { hostedConfigClient } = await import('../config/hosted-config-call-outcome.ts')
       const client = hostedConfigClient()
       const requested = requestedSpace()
-      if (requested) await requireMachineCredentialSpace(client)
-      const selected = requested
-        ? await machineCommandSpace('machine config machine credentials', client)
-        : undefined
+      const selected = requested ? await machineCredentialSpace(client, requested) : undefined
       const credentials = await client.listMachineCredentials(
         selected && { destinationSpaceId: selected.spaceId },
       )
