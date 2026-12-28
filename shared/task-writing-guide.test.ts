@@ -9,6 +9,7 @@ Description (max 2,000), these sections in this order:
   ## Acceptance criteria  checks that pass or fail (required)
   ## Out of scope         what someone might assume is included
   ## Context              why now, who asked, links to start from
+An epic may carry '## Status / where we are' anywhere: a short “where we are” (max 300), with detail in the hand-off document.
 Longer material goes in a document, written before or with the task:
   Requirements (specs, exact text), Plan (approach, design), Research (findings, evidence)
 Comment (max 1,000): one event with pointers. Decisions and progress are not documents.`

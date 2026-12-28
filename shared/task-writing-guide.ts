@@ -1,7 +1,14 @@
 // concern: task writing guide
 /** The guide a writer reads before writing a task. Pure; its limits, section names, required marks and document type names are the ones the shape checks enforce, and only the one-line hints are its own. */
 import { TASK_DOCUMENT_TYPES, taskDocumentTitle } from './task-document-shape.ts'
-import { REQUIRED_SECTIONS, SECTIONS, TASK_DESCRIPTION_MAX, TASK_TITLE_MAX } from './task-shape.ts'
+import {
+  REQUIRED_SECTIONS,
+  SECTIONS,
+  STATUS_SECTION,
+  STATUS_SECTION_MAX,
+  TASK_DESCRIPTION_MAX,
+  TASK_TITLE_MAX,
+} from './task-shape.ts'
 import { TASK_COMMENT_MAX } from './write-shape.ts'
 
 const SECTION_HINTS: Record<(typeof SECTIONS)[number], string> = {
@@ -36,6 +43,7 @@ export function taskWritingGuide(): string {
     `Title (max ${count(TASK_TITLE_MAX)}): the outcome, in one line. No history, no detail.`,
     `Description (max ${count(TASK_DESCRIPTION_MAX)}), these sections in this order:`,
     ...sections,
+    `An epic may carry '## ${STATUS_SECTION}' anywhere: a short “where we are” (max ${count(STATUS_SECTION_MAX)}), with detail in the hand-off document.`,
     'Longer material goes in a document, written before or with the task:',
     `  ${documents.join(', ')}`,
     `Comment (max ${count(TASK_COMMENT_MAX)}): one event with pointers. Decisions and progress are not documents.`,
