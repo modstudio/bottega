@@ -1,7 +1,6 @@
 // concern: lifecycle reconciler machine adapter
 /** Gathers local liveness and git facts for the hosted change-tree reconciler. */
 
-import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -12,8 +11,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
-import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
-import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
+import { git, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
@@ -22,16 +20,9 @@ import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
-import { processTableSnapshot, processWorkingDirectories } from '../resources/process-inventory.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
-import { ancestorChain } from '../resources/session-process-anchoring.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
-import {
-  branchTip,
-  removeBranch,
-  teardownChangeTreeChildren,
-  unmergedBranch,
-} from '../worktree/worktree-remove.ts'
+import { branchTip, removeBranch, teardownChangeTreeChildren } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
 import {
@@ -54,23 +45,22 @@ import {
 } from './change-tree-teardown.ts'
 import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
-import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
+import { type MayReleaseDecision, mayRelease, runTreeHolderDecision } from './may-release.ts'
 import { reconcileMaintenance } from './reconcile-maintenance.ts'
 import {
   type ReadTreeHolders,
+  type ReconcilePassResult,
   type ReconcilerPorts,
   reconcileChangeTrees,
   type TreeHolderSnapshot,
 } from './reconciler.ts'
 import { recordTeardownKeep } from './reconciler-teardown-keep.ts'
+import { observe, observesLandedBranch } from './reconciler-tree-observation.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
-import { filterProcessClaims, ownServiceGroups } from './tree-services.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
-// Project the release desire for policy and write it after successful teardown.
-const forRelease = (row: Row): Row => ({ ...row, tree: { ...row.tree, desired: 'released' } })
 
 type ReleaseAuthority = 'automatic' | 'deliberate' | 'landed' | 'reclaim'
 
@@ -385,71 +375,6 @@ async function changeRows(input: {
   return rows
 }
 
-function processClaims(
-  path: string,
-  children: readonly LifecycleResourceRecord[],
-  machine: string,
-): { ids: string[]; durationMs: number } {
-  const started = performance.now()
-  const tree = existsSync(path) ? realpathSync(path) : resolve(path)
-  const observed = processWorkingDirectories()
-  if (observed.error) throw new Error(`process cwd scan failed: ${observed.error}`)
-  const snapshot = processTableSnapshot()
-  const excluded = new Set([
-    process.pid,
-    ...(snapshot.error ? [] : ancestorChain(process.pid, snapshot.facts)),
-  ])
-  const processFacts = new Map(snapshot.facts.map((fact) => [fact.pid, fact]))
-  const serviceGroups = snapshot.error
-    ? new Set<number>()
-    : ownServiceGroups(
-        children.filter((child) => child.kind === 'service' && child.machine === machine),
-        {
-          alive: (pid) => processFacts.has(pid),
-          groupAlive: (pgid) => snapshot.facts.some((fact) => fact.pgid === pgid),
-          startTime: (pid) => processFacts.get(pid)?.startTime ?? null,
-        },
-      )
-  const ids = filterProcessClaims({
-    tree,
-    cwdByPid: observed.values,
-    processFacts: snapshot.facts,
-    excludedPids: excluded,
-    ownGroups: serviceGroups,
-  })
-  return { ids, durationMs: performance.now() - started }
-}
-
-function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds: string[] } {
-  const present = row.tree.path
-    ? observedChangeWorktree(worktreeListPorcelainZ(row.projectPath), row.tree.path)
-    : null
-  const processes = row.tree.path
-    ? processClaims(row.tree.path, row.children ?? [], row.tree.machine)
-    : { ids: [], durationMs: 0 }
-  const branch = row.tree.branch
-  const branchPresent = Boolean(
-    branch && (row.tree.observed !== 'absent' || branchTip(row.projectPath, branch)),
-  )
-  return {
-    present: present !== null,
-    lockReason: present?.lockReason ?? null,
-    dirty:
-      row.tree.path && existsSync(row.tree.path)
-        ? gitRaw(['status', '--porcelain=v1', '-z', '--untracked-files=all'], row.tree.path)
-            .split('\0')
-            .filter(Boolean)
-        : [],
-    landed: Boolean(
-      branchPresent && isAncestorOrThrow(row.projectPath, branch!, `origin/${row.landingBranch}`),
-    ),
-    unpushed:
-      branchPresent && branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
-    cwdScanMs: processes.durationMs,
-    processIds: processes.ids,
-  }
-}
-
 function worktree(row: Row): Worktree {
   if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
   return {
@@ -478,6 +403,52 @@ async function archive(row: Row): Promise<{ branch: string; archiveRef: string }
 }
 
 type RowLease = { row: Row; taken: boolean }
+
+async function recordReleasedDesire(
+  row: Row,
+  service: LifecycleService,
+  ownerSession: string,
+  machine: string,
+): Promise<Row> {
+  if (row.tree.desired === 'released') return row
+  const tree = await service.writeResourceObservation(
+    row.tree.id,
+    {
+      session: ownerSession,
+      epoch: row.change.epoch,
+      machine,
+      observed: row.tree.observed,
+      desired: 'released',
+    },
+    row.destination,
+  )
+  return { ...row, tree }
+}
+
+async function prepareRequestedRelease(input: {
+  row: Row
+  service: LifecycleService
+  ownerSession: string
+  machine: string
+  initialHolders: TreeHolderSnapshot
+  authority: ReleaseAuthority
+  reports: ReconcilePassResult['reports']
+}): Promise<Row | undefined> {
+  const { row, authority, initialHolders } = input
+  const landed = Boolean(row.tree.path && authority === 'landed' && observesLandedBranch(row))
+  const decision = runTreeHolderDecision(
+    releaseHolders(initialHolders, row.tree.path, authority, landed),
+  )
+  if (decision?.kind !== 'keep' && decision?.kind !== 'stop')
+    return recordReleasedDesire(row, input.service, input.ownerSession, input.machine)
+  input.reports.push({
+    changeId: row.change.id,
+    changeKey: row.change.taskKey,
+    kind: decision.kind,
+    reason: decision.reason,
+    remedy: decision.remedy,
+  })
+}
 
 async function acquireRowLease(input: {
   row: Row
@@ -754,7 +725,7 @@ function machineReconcilerPorts(input: {
 export async function reconcileMachineChangeTrees(input: {
   selector?: string
   readTreeHolders: ReadTreeHolders
-}): Promise<import('./reconciler.ts').ReconcilePassResult> {
+}): Promise<ReconcilePassResult> {
   const started = performance.now()
   const { selector, readTreeHolders } = input
   const initialHolders = await readTreeHolders()
@@ -772,7 +743,15 @@ export async function reconcileMachineChangeTrees(input: {
   const maintenance = reconcileMaintenance()
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
-  const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
+  const preparedRows: (Row | undefined)[] = []
+  const initialReports: ReconcilePassResult['reports'] = orphanReports
+  const context = {
+    service,
+    machine,
+    ownerSession,
+    initialHolders,
+    authority: 'automatic',
+  } as const
   for (const row of await changeRows({ selector, machine, selectedOnly: true })) {
     try {
       const lease = await acquireRowLease({
@@ -781,8 +760,7 @@ export async function reconcileMachineChangeTrees(input: {
         session: ownerSession,
         machine,
       })
-      if (lease) leases.push(lease)
-      else
+      if (!lease) {
         initialReports.push({
           changeId: row.change.id,
           changeKey: row.change.taskKey,
@@ -790,6 +768,14 @@ export async function reconcileMachineChangeTrees(input: {
           reason: 'leased by another session',
           remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey}`,
         })
+        continue
+      }
+      leases.push(lease)
+      preparedRows.push(
+        lease.row.change.outcome === null
+          ? lease.row
+          : await prepareRequestedRelease({ ...context, row: lease.row, reports: initialReports }),
+      )
     } catch (cause) {
       initialReports.push({
         changeId: row.change.id,
@@ -807,13 +793,9 @@ export async function reconcileMachineChangeTrees(input: {
       initialReports,
       maintenance,
       ports: machineReconcilerPorts({
-        initialHolders,
+        ...context,
         readTreeHolders,
-        authority: 'automatic',
-        rows: leases.map(({ row }) => (row.change.outcome !== null ? forRelease(row) : row)),
-        service,
-        machine,
-        ownerSession,
+        rows: preparedRows.filter((row) => row !== undefined),
       }),
     })
     return result
@@ -846,9 +828,7 @@ export async function releaseChangeTreeByPath(input: {
   holderId?: string
   authority: ReleaseAuthority
   readTreeHolders: ReadTreeHolders
-}): Promise<
-  { matched: false } | { matched: true; result: import('./reconciler.ts').ReconcilePassResult }
-> {
+}): Promise<{ matched: false } | { matched: true; result: ReconcilePassResult }> {
   const candidates = (await changeRows({})).filter(
     (row) => row.tree.path && resolve(row.tree.path) === resolve(input.path),
   )
@@ -871,9 +851,21 @@ export async function releaseChangeTreeByPath(input: {
       result: leasedChangeTreeReleaseResult(candidate.change),
     }
   }
-  const row = lease.row
   try {
-    if (input.holderId) {
+    const context = {
+      service,
+      machine,
+      ownerSession,
+      initialHolders: await input.readTreeHolders(),
+      authority: input.authority,
+    }
+    const initialReports: ReconcilePassResult['reports'] = []
+    const row = await prepareRequestedRelease({
+      ...context,
+      row: lease.row,
+      reports: initialReports,
+    })
+    if (row && input.holderId) {
       const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
       for (const claim of claims)
         if (claim.holderKind === 'attempt' && claim.holderId === input.holderId)
@@ -881,14 +873,11 @@ export async function releaseChangeTreeByPath(input: {
     }
     const result = await reconcileChangeTrees({
       machine,
+      initialReports,
       ports: machineReconcilerPorts({
-        rows: [forRelease(row)],
-        service,
-        machine,
-        ownerSession,
-        initialHolders: await input.readTreeHolders(),
+        ...context,
+        rows: row ? [row] : [],
         readTreeHolders: input.readTreeHolders,
-        authority: input.authority,
       }),
     })
     return { matched: true, result }
@@ -949,14 +938,12 @@ export async function executeForcedReclaim(input: {
   ownerSession: string
   readTreeHolders: ReadTreeHolders
 }): Promise<string | undefined> {
-  const decide = (holders: TreeHolderSnapshot) =>
-    forcedReclaimDecision(input.row, input.service, input.machine, holders)
-  let snapshot: ReturnType<ReadTreeHolders> | undefined
-  const forceDecision = async () => {
-    snapshot ??= input.readTreeHolders()
-    return decide(await snapshot)
-  }
-  const initial = await decide(await input.readTreeHolders())
+  const initial = await forcedReclaimDecision(
+    { ...input.row, tree: { ...input.row.tree, desired: 'released' } },
+    input.service,
+    input.machine,
+    await input.readTreeHolders(),
+  )
   const liveRefusal = reclaimChangeTreeRefusal({
     treeMachine: input.row.tree.machine,
     machine: input.machine,
@@ -965,11 +952,23 @@ export async function executeForcedReclaim(input: {
   if (liveRefusal) throw new LiveClaimRemovalError(liveRefusal)
   if (initial.decision.kind !== 'release' && initial.decision.kind !== 'archive-then-release')
     throw new Error(`${initial.decision.reason}; ${initial.decision.remedy}`)
+  const row = await recordReleasedDesire(
+    input.row,
+    input.service,
+    input.ownerSession,
+    input.machine,
+  )
+  let snapshot: ReturnType<ReadTreeHolders> | undefined
+  const forceDecision = async () => {
+    snapshot ??= input.readTreeHolders()
+    return forcedReclaimDecision(row, input.service, input.machine, await snapshot)
+  }
   const result = await teardownChangeTree({
     decision: initial.decision,
-    treeObserved: input.row.tree.observed,
+    treeObserved: row.tree.observed,
     ports: changeTreeTeardownPorts({
       ...input,
+      row,
       refreshDecision: forceDecision,
       overrides: {
         unlock: async () => {},
@@ -1013,7 +1012,7 @@ export async function reclaimMachineChangeTree(
     )
   try {
     return await executeForcedReclaim({
-      row: forRelease(lease.row),
+      row: lease.row,
       service,
       machine,
       ownerSession,

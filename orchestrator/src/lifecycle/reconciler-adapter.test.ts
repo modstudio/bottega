@@ -12,7 +12,13 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
+import { machineId } from '../record/machine-identity.ts'
+import * as processInventory from '../resources/process-inventory.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
@@ -22,9 +28,12 @@ import {
   guardedPlainRemoval,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
+  reconcileMachineChangeTrees,
+  releaseChangeTreeByPath,
   teardownRecordedChangeTree,
 } from './reconciler-adapter.ts'
 import { keepAttemptNumber, recordTeardownKeep } from './reconciler-teardown-keep.ts'
+import type { RunTreeHolderFact } from './run-tree-holder.ts'
 import { filterProcessClaims } from './tree-services.ts'
 
 test('process claims drop own groups and exclusions while retaining foreign holders', () => {
@@ -205,6 +214,202 @@ const tree: LifecycleResourceRecord = {
   createdAt: change.createdAt,
   updatedAt: change.updatedAt,
 }
+
+async function withRequestedRelease(
+  run: (fixture: {
+    path: string
+    writes: Array<LifecycleResourceRecord['desired'] | undefined>
+    tree: () => LifecycleResourceRecord
+    claimReads: () => number
+    interruptTeardown: (interrupt: boolean) => void
+  }) => Promise<void>,
+) {
+  const repository = gitRepository('requested-release')
+  const path = `${repository}-tree`
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  process.env.CLAUDE_CODE_SESSION_ID = 'requested-release-test'
+  const projectId = addProject(`requested-release-${crypto.randomUUID()}`, repository)
+  db()
+    .query('UPDATE project SET settings=? WHERE record_id=?')
+    .run(
+      JSON.stringify({
+        trunk: 'main',
+        space: 'space-a',
+        worktree: { create_through_change: true },
+      }),
+      projectId,
+    )
+  const changeRecord = { ...change, id: crypto.randomUUID(), projectId, outcome: null }
+  let treeRecord: LifecycleResourceRecord = {
+    ...tree,
+    id: '01a28041-4421-7695-a32d-19939cef0d68',
+    changeId: changeRecord.id,
+    machine: machineId(),
+    path,
+    desired: 'present',
+  }
+  let child: LifecycleResourceRecord = {
+    ...treeRecord,
+    id: 'ports-child',
+    parentId: treeRecord.id,
+    kind: 'ports',
+    path: null,
+    branch: null,
+  }
+  const writes: Array<LifecycleResourceRecord['desired'] | undefined> = []
+  let claimReads = 0
+  let interrupted = false
+  try {
+    git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
+    git(repository, 'worktree', 'add', '-b', treeRecord.branch!, path)
+    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${changeRecord.id} e2`, path)
+    installRecordApiClient({
+      ...createMemoryRecordApiClient(),
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'space-a',
+        personalSpaceId: 'space-a',
+        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+      }),
+      listLifecycleChanges: async ({ projectId: requested }) => ({
+        items: requested === projectId ? [changeRecord] : [],
+        nextCursor: null,
+      }),
+      listLifecycleResources: async () => ({ items: [treeRecord, child], nextCursor: null }),
+      listLifecycleClaims: async () => {
+        claimReads += 1
+        return { items: [], nextCursor: null }
+      },
+      takeLifecycleLease: async () => ({
+        epoch: changeRecord.epoch,
+        leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+      }),
+      releaseLifecycleLease: async () => ({ released: true }),
+      writeLifecycleResourceObservation: async (id, { desired, observed }) => {
+        if (id === child.id) {
+          if (interrupted) throw new Error('child observation interrupted')
+          child = { ...child, desired: desired ?? child.desired, observed }
+          return child
+        }
+        writes.push(desired)
+        treeRecord = { ...treeRecord, desired: desired ?? treeRecord.desired, observed }
+        return treeRecord
+      },
+    })
+    await run({
+      path,
+      writes,
+      tree: () => treeRecord,
+      claimReads: () => claimReads,
+      interruptTeardown: (interrupt) => {
+        interrupted = interrupt
+      },
+    })
+  } finally {
+    installRecordApiClient(createMemoryRecordApiClient())
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    db().query('DELETE FROM project WHERE record_id=?').run(projectId)
+    removeGitRepository(path)
+    removeGitRepository(repository)
+  }
+}
+
+const noTreeHolders = async () => () => []
+
+test('a process-held requested release records the desire and reconciles after the process leaves', async () => {
+  await withRequestedRelease(async (fixture) => {
+    const directories = new Map([[999999, fixture.path]])
+    const cwd = spyOn(processInventory, 'processWorkingDirectories').mockImplementation(() => ({
+      values: directories,
+      error: null,
+    }))
+    try {
+      const released = await releaseChangeTreeByPath({
+        path: fixture.path,
+        authority: 'automatic',
+        readTreeHolders: noTreeHolders,
+      })
+      expect(released).toMatchObject({
+        matched: true,
+        result: {
+          reports: [
+            expect.objectContaining({ kind: 'keep', reason: 'live claim: process 999999' }),
+          ],
+        },
+      })
+      expect(fixture.tree().desired).toBe('released')
+      directories.clear()
+      const retry = await reconcileMachineChangeTrees({
+        selector: change.taskKey,
+        readTreeHolders: noTreeHolders,
+      })
+      expect(retry.outcomes).toEqual({ released: 1 })
+      expect(fixture.tree().observed).toBe('absent')
+      expect(existsSync(fixture.path)).toBeFalse()
+    } finally {
+      cwd.mockRestore()
+    }
+  })
+})
+
+const namedHolders: RunTreeHolderFact[] = [
+  { kind: 'cursor-names-tree', cursorId: '12', workflow: 'ship-task', reference: ' --cursor 12' },
+  { kind: 'live-run', runId: 'run-live' },
+]
+
+test.each(namedHolders)(
+  'a requested release held by $kind leaves desire and claims untouched',
+  async (holder) => {
+    await withRequestedRelease(async (fixture) => {
+      const released = await releaseChangeTreeByPath({
+        path: fixture.path,
+        holderId: 'closing-attempt',
+        authority: 'automatic',
+        readTreeHolders: async () => () => [holder],
+      })
+      expect(released).toMatchObject({
+        matched: true,
+        result: {
+          reports: [
+            expect.objectContaining({ kind: 'keep', reason: expect.stringContaining(holder.kind) }),
+          ],
+        },
+      })
+      expect(fixture.writes.every((desired) => desired === undefined)).toBeTrue()
+      expect(fixture.tree().desired).toBe('present')
+      expect(fixture.claimReads()).toBe(0)
+    })
+  },
+)
+
+test('an interrupted teardown leaves the release selected by the next pass', async () => {
+  await withRequestedRelease(async (fixture) => {
+    fixture.interruptTeardown(true)
+    const released = await releaseChangeTreeByPath({
+      path: fixture.path,
+      authority: 'automatic',
+      readTreeHolders: noTreeHolders,
+    })
+    expect(released).toMatchObject({
+      matched: true,
+      result: {
+        reports: [
+          expect.objectContaining({ kind: 'stop', reason: 'child observation interrupted' }),
+        ],
+      },
+    })
+    expect(fixture.tree().desired).toBe('released')
+    expect(existsSync(fixture.path)).toBeTrue()
+    fixture.interruptTeardown(false)
+    const retry = await reconcileMachineChangeTrees({
+      selector: change.taskKey,
+      readTreeHolders: noTreeHolders,
+    })
+    expect(retry.outcomes).toEqual({ released: 1 })
+    expect(existsSync(fixture.path)).toBeFalse()
+  })
+})
 
 test('the pass skips another live lease and reuses this session lease without bumping its epoch', () => {
   const leased = {
