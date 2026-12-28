@@ -41,12 +41,29 @@ describe('context write refusal', () => {
       for (const kind of Object.keys(CONTEXT_ITEM_MAX_CHARS) as ContextItem['kind'][]) {
         expect(
           contextWriteRefusal(
-            item({ kind, source: kind === 'ruling' ? 'q5282' : 'run:1' }),
+            item({
+              kind,
+              source: kind === 'ruling' ? 'q5282' : 'run:1',
+              ...(kind === 'handoff' ? { id: 'handoff' } : {}),
+            }),
             facts({ profile }),
           ),
         ).toBeNull()
       }
     }
+  })
+  test('a handoff is one item on a task, at most 4000 characters', () => {
+    const handoff = (overrides: Partial<ContextItem> = {}) =>
+      contextWriteRefusal(
+        item({ id: 'handoff', kind: 'handoff', body: 'x'.repeat(4000), ...overrides }),
+        facts(),
+      )
+    expect(handoff()).toBeNull()
+    expect(handoff({ body: 'x'.repeat(4001) })).toContain('handoff limit is 4000 characters')
+    const accepted = `agent context set --task <KEY> --id handoff --kind handoff`
+    expect(handoff({ id: 'second' })).toContain(accepted)
+    for (const holder of ['session:owner', 'cursor:01a1dcda-39fd-703c-9afc-cf3f7a85494d'])
+      expect(handoff({ holder })).toContain(accepted)
   })
   test('refuses an empty source', () => {
     expect(contextWriteRefusal(item({ source: ' ' }), facts())).toContain(
@@ -55,7 +72,8 @@ describe('context write refusal', () => {
   })
   test('refuses each kind over its character limit', () => {
     for (const [kind, limit] of Object.entries(CONTEXT_ITEM_MAX_CHARS)) {
-      const ruling = kind === 'ruling' ? { source: 'q5282' } : {}
+      const ruling =
+        kind === 'ruling' ? { source: 'q5282' } : kind === 'handoff' ? { id: 'handoff' } : {}
       const refusal = contextWriteRefusal(
         item({ ...ruling, kind: kind as ContextItem['kind'], body: 'x'.repeat(limit + 1) }),
         facts(),

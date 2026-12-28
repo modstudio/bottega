@@ -36,8 +36,7 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
-import { assertNewVerbRole, putTaskDocument } from './task-document-put.ts'
-import { TASK_DOCUMENT_ROLES } from './task-document-role.ts'
+import { assertNewVerbRole, assertSetVerbRole, putTaskDocument } from './task-document-put.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
@@ -560,12 +559,12 @@ function registerTaskDocumentReadCommands(document: Command): void {
   commonBody(
     document
       .command('new <key>')
-      .description('create a handoff or filed issue report document on a task')
+      .description('create a filed issue report document on a task')
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'set the document title')
       .option(
         '--role <role>',
-        `handoff, which is the system's; ${TASK_DOCUMENT_TYPES.join(', ')} are written with put`,
+        `none is accepted: ${TASK_DOCUMENT_TYPES.join(', ')} are written with put, a handoff with agent context set`,
       )
       .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
   ).action(async (key, _options, command) => {
@@ -627,7 +626,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
           'The title is the type name. Refusals and remedies:',
           '  A missing or stale --version on an existing document: rerun with the version the refusal prints.',
           '  A --version when the task has no document of the type: rerun without it.',
-          `  A role that is no document type: handoff is written with '${PLATFORM_SLUG} task doc new'.`,
+          `  The role handoff: a handoff is no document; write it with '${PLATFORM_SLUG} agent context set'.`,
           '',
           TASK_DOCUMENT_RULES,
           '',
@@ -656,7 +655,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
       .description('change fields on a task document')
       .option('--project <X>', 'resolve the document in this project')
       .option('--title <text>', 'replace the document title')
-      .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_ROLES.join(', ')}`)
+      .option('--role <role>', `replace the document role: ${TASK_DOCUMENT_TYPES.join(', ')}`)
       .addOption(new PresenceOption('--no-role', 'clear the document role'))
       .option('--version <token>', 'require this current document version')
       .addHelpText('after', `\n${TASK_DOCUMENT_RULES}`),
@@ -665,6 +664,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
     const options = taskOptions(command)
     if (options.role !== undefined && options.noRole)
       throw new Error('--role and --no-role are mutually exclusive')
+    assertSetVerbRole(reference, options.role)
     const body = taskBody(options)
     const changes = {
       ...(options.title !== undefined ? { title: required(options, 'title') } : {}),

@@ -365,4 +365,10 @@ export const mcpModules: McpModule[] = [
     '../../../shared/task-shape.ts',
     '../workflow/task-read-port.ts',
   ]),
+  module('orchestrator/src/issue/issue-handoff.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/context-item-vocabulary.ts',
+    '../doc/context-service.ts',
+    '../doc/doc-context-write.ts',
+  ]),
 ]

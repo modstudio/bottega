@@ -80,7 +80,9 @@ export const sessionContextModules: SessionContextModule[] = [
     './keyless-cursor-idle.ts',
     './session-start-context-limit.ts',
   ]),
-  module('orchestrator/src/session/context-review-decision.ts', []),
+  module('orchestrator/src/session/context-review-decision.ts', [
+    '../../../shared/context-item-vocabulary.ts',
+  ]),
   module('orchestrator/src/session/context-review-store.ts', [
     'bun:sqlite',
     '../../../shared/record-id.ts',

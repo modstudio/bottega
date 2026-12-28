@@ -1,5 +1,6 @@
 // concern: context-review-decision
 /** Pure timing, staleness, and ordering policy for timed context reviews. */
+import type { ContextItemKind } from '../../../shared/context-item-vocabulary.ts'
 
 export const CONTEXT_REVIEW_WINDOW_MS = 7 * 24 * 60 * 60_000
 export const CONTEXT_REVIEW_MIN_MS = 10 * 60_000
@@ -10,7 +11,7 @@ export const CONTEXT_REVIEW_HOOK_TIMEOUT_SECONDS = 5
 type ContextReviewItem = {
   recordId: string
   id: string
-  kind: 'ruling' | 'position' | 'fact' | 'pointer'
+  kind: ContextItemKind
   holder: string
   updatedAt: number
   body: string

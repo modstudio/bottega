@@ -31,6 +31,7 @@ export const hubTaskDocumentModuleSpecs = [
   {
     file: 'hub/src/task-document-put.ts',
     allowed: [
+      '../../shared/context-item-vocabulary.ts',
       '../../shared/brand.ts',
       '../../shared/task-document-shape.ts',
       './task-document.ts',

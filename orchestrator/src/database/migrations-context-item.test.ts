@@ -11,8 +11,10 @@ import { migrationBoundaryTestDatabase } from './test-database.fixture.ts'
 
 const MIGRATION = '0222_context_item'
 const retiredKinds = ['next-action', 'open-question']
-const kinds = [...CONTEXT_ITEM_KINDS, ...retiredKinds]
+// The kinds these two older migrations were written against.
+const kinds = ['ruling', 'position', 'fact', 'pointer', ...retiredKinds]
 const FOUR_KINDS_MIGRATION = '0224_context_item_four_kinds'
+const HANDOFF_MIGRATION = '0256_context_item_handoff_kind'
 
 function encoded(kind: string, source: string, body: string, objection?: string) {
   return [
@@ -104,7 +106,7 @@ test('context-item migration moves every kind, folds objections, and is idempote
 
 test('context-item migration CHECK vocabularies match the shared owner', () => {
   const sql = readFileSync(
-    new URL('../../migrations/0224_context_item_four_kinds.sql', import.meta.url),
+    new URL('../../migrations/0256_context_item_handoff_kind.sql', import.meta.url),
     'utf8',
   )
   const values = (column: string) => {
@@ -161,6 +163,28 @@ test('four-kind migration removes retired rows and tightens the CHECK', () => {
         )
         .run(newRecordId(), holder, 'next-action'),
     ).toThrow()
+  } finally {
+    database.close()
+  }
+})
+
+test('handoff migration keeps every item and admits the handoff kind', () => {
+  const database = migrationBoundaryTestDatabase(HANDOFF_MIGRATION)
+  try {
+    const holder = newRecordId()
+    const insert = database.query(
+      `INSERT INTO context_item
+       (record_id,holder_kind,holder_id,slug,kind,body,source,created_at,updated_at)
+       VALUES (?,'task',?,?,?,'body','test','2026-11-13','2026-11-13')`,
+    )
+    insert.run(newRecordId(), holder, 'kept', 'fact')
+    expect(() => insert.run(newRecordId(), holder, 'handoff', 'handoff')).toThrow()
+
+    expect(applyMigrations(database)).toContain(HANDOFF_MIGRATION)
+    insert.run(newRecordId(), holder, 'handoff', 'handoff')
+    expect(
+      database.query<{ slug: string }, []>('SELECT slug FROM context_item ORDER BY slug').all(),
+    ).toEqual([{ slug: 'handoff' }, { slug: 'kept' }])
   } finally {
     database.close()
   }

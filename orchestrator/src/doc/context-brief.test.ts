@@ -879,3 +879,27 @@ test('renders a run label when present and preserves the old line when absent', 
   )
   expect(renderContextBrief(base)).toContain('unbound run 2 review asking\n')
 })
+
+test('a handoff renders as the command that prints it, not as its first line', () => {
+  const lines = renderContextBrief({
+    session: 's',
+    fullCommand: 'full',
+    holders: [
+      {
+        key: 'DEV-1',
+        title: 'Take over',
+        kind: 'task',
+        items: [item('task:DEV-1', 'handoff', 'handoff', 'Unprinted first line\nand more')],
+      },
+    ],
+    runs: [],
+    cursors: [],
+    claims: [],
+    waiting: { boardRequests: 0, questions: null, filedIssues: 0, resumeBriefs: 0 },
+    autonomy: 'unknown',
+  })
+  expect(lines).toContain(
+    `  handoff: written; read it in full with ${PLATFORM_SLUG} agent context show --task DEV-1 --json`,
+  )
+  expect(lines).not.toContain('Unprinted')
+})

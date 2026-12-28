@@ -4,7 +4,7 @@ import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { writeTransaction } from './db.ts'
 import { createTask } from './task.ts'
 import { getTaskDocument, listTaskDocuments, updateTaskDocument } from './task-document.ts'
-import { assertNewVerbRole, putTaskDocument } from './task-document-put.ts'
+import { assertNewVerbRole, assertSetVerbRole, putTaskDocument } from './task-document-put.ts'
 
 const SHAPED = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
 const task = () => createTask({ body: SHAPED, project: 'beta', title: 'Typed documents' })
@@ -57,7 +57,7 @@ describe('task document put', () => {
       putTaskDocument({ task: key, role: 'research', body: 'r', expectedVersion: 'v' }),
     ).rejects.toThrow(command(key, 'research'))
     await expect(putTaskDocument({ task: key, role: 'handoff', body: 'h' })).rejects.toThrow(
-      'task doc new',
+      'agent context set',
     )
   })
 
@@ -84,9 +84,19 @@ describe('task document put', () => {
     )
   })
 
+  test('the set verb gives no document the handoff role', () => {
+    expect(() => assertSetVerbRole('dev-1/2', 'handoff')).toThrow(
+      'agent context set --task DEV-1 --id handoff --kind handoff',
+    )
+    expect(() => assertSetVerbRole('a-record-id', 'handoff')).toThrow('--task <KEY>')
+    expect(() => assertSetVerbRole('dev-1/2', 'plan')).not.toThrow()
+  })
+
   test('the new verb writes no typed document', () => {
     expect(() => assertNewVerbRole('dev-1', 'plan')).toThrow(command('DEV-1', 'plan'))
-    expect(() => assertNewVerbRole('dev-1', 'handoff')).not.toThrow()
+    expect(() => assertNewVerbRole('dev-1', 'handoff')).toThrow(
+      'agent context set --task DEV-1 --id handoff --kind handoff',
+    )
     expect(() => assertNewVerbRole('dev-1', undefined)).not.toThrow()
   })
 })

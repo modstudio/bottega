@@ -1,6 +1,7 @@
 // concern: task document put
 /** The one write of a task's typed document: creates it, or revises the one the task has at the version the caller read. Knows the create and update services; must not know a surface or a store. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { handoffSetCommand } from '../../shared/context-item-vocabulary.ts'
 import {
   isTaskDocumentType,
   TASK_DOCUMENT_TYPES,
@@ -20,8 +21,19 @@ import type { HostedTaskWriteOptions } from './task-write-destination.ts'
 const putCommand = (key: string, role: string) =>
   `${PLATFORM_SLUG} task doc put ${key} --role ${role} --body-file <path>`
 
-/** `task doc new` writes no typed document; `put` does. */
+const handoffRemedy = (key: string) => `write a handoff with \`${handoffSetCommand(key)}\``
+
+/** No document verb gives a document the handoff role; a handoff is a context item. */
+export function assertSetVerbRole(reference: string, role: unknown): void {
+  if (role !== 'handoff') return
+  const key = /^([A-Z][A-Z0-9]*-\d+)\//i.exec(reference)?.[1]?.toUpperCase() ?? '<KEY>'
+  throw new Error(`a handoff is no task document; ${handoffRemedy(key)}`)
+}
+
+/** `task doc new` writes no typed document, which `put` does, and no handoff. */
 export function assertNewVerbRole(key: string, role: unknown): void {
+  if (role === 'handoff')
+    throw new Error(`task doc new writes no handoff document; ${handoffRemedy(key.toUpperCase())}`)
   if (!isTaskDocumentType(role)) return
   throw new Error(
     `task doc new writes no ${role} document; write it with \`${putCommand(key.toUpperCase(), role)}\``,
@@ -38,7 +50,7 @@ export async function putTaskDocument(
   if (!isTaskDocumentType(role)) {
     const remedy =
       role === 'handoff'
-        ? `write a handoff with \`${PLATFORM_SLUG} task doc new ${key} --role handoff --title <title> --body-file <path>\``
+        ? handoffRemedy(key)
         : `name a type: \`${putCommand(key, `<${TASK_DOCUMENT_TYPES.join('|')}>`)}\``
     throw new Error(
       `task doc put writes ${TASK_DOCUMENT_TYPES.join(', ')}, not '${role}'; ${remedy}`,

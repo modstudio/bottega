@@ -40,7 +40,8 @@ export const TASK_DOCUMENT_RULES = [
   `  A typed document is titled by its type (${TYPES.join(', ')}); '${PLATFORM_SLUG} task doc put' writes it.`,
   `  The body is at most ${TASK_DOCUMENT_MAX} characters.`,
   `  No level-2 heading named ${FORBIDDEN.join(', ')}.`,
-  `  Handoff documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
+  `  A handoff is no document: write it with '${PLATFORM_SLUG} agent context set --kind handoff'.`,
+  `  Earlier handoff documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
   `  For long material, ${LONG_MATERIAL_GUIDANCE}.`,
 ].join('\n')
 

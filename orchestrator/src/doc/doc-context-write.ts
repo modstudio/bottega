@@ -5,6 +5,8 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   CONTEXT_ITEM_KINDS,
   type ContextItemKind,
+  HANDOFF_ITEM_ID,
+  handoffSetCommand,
   splitContextHolder,
 } from '../../../shared/context-item-vocabulary.ts'
 import {
@@ -25,6 +27,7 @@ export const CONTEXT_ITEM_MAX_CHARS = {
   position: RECORD_SHAPES['self-ruling'].maxChars,
   fact: 800,
   pointer: 400,
+  handoff: 4000,
 } as const satisfies Record<ContextItemKind, number>
 
 const CONTEXT_ITEM_RECORD_NAMES = {
@@ -143,6 +146,12 @@ function contextItemMetadataRefusal(item: ContextItem): string | null {
     if (item.questionNumber !== expectedQuestionNumber) {
       return `${address} refused: question number does not match kind and source`
     }
+  }
+  if (
+    item.kind === 'handoff' &&
+    (item.id !== HANDOFF_ITEM_ID || !item.holder.startsWith('task:'))
+  ) {
+    return `${address} refused: a handoff is written only on a task, with the id ${HANDOFF_ITEM_ID}; write it with ${handoffSetCommand('<KEY>')}`
   }
   const targetRefusal = contextItemTargetRefusal(item)
   if (targetRefusal) return `${address} refused: ${targetRefusal}`

@@ -34,6 +34,7 @@ import {
   seedFromReport,
 } from './issue-file.ts'
 import { runIssueGate } from './issue-gate.ts'
+import { storedIssueHandoff, writeIssueHandoff } from './issue-handoff.ts'
 import { linkedFixTaskText, withFiledReport } from './issue-report-document.ts'
 import {
   fixVerificationResumeLine,
@@ -216,54 +217,6 @@ async function commentDiagnosis(key: string, runId: string, diagnosis: Diagnosis
   await comment(key, lead, diagnosis.established_cause ?? diagnosis.outcome ?? diagnosis.status)
 }
 
-async function handoff(key: string, title: string, body: string) {
-  const dir = mkdtempSync(join(tmpdir(), 'orch-issue-handoff-'))
-  const path = join(dir, 'body.md')
-  try {
-    writeFileSync(path, body)
-    const documents = (await taskReader().documents(key, { project: PLATFORM_SLUG })) as {
-      id: string
-      label: string
-      role: string | null
-    }[]
-    const existing = documents.find((document) => document.role === 'handoff')
-    if (existing) {
-      const current = await taskReader().document(existing.label)
-      await hub([
-        'task',
-        'doc',
-        'set',
-        existing.label,
-        '--title',
-        title,
-        '--role',
-        'handoff',
-        '--body-file',
-        path,
-        '--version',
-        current.version,
-      ])
-    } else {
-      await hub([
-        'task',
-        'doc',
-        'new',
-        key,
-        '--project',
-        PLATFORM_SLUG,
-        '--title',
-        title,
-        '--role',
-        'handoff',
-        '--body-file',
-        path,
-      ])
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
 export function requestText(
   issue: FiledIssue,
   question: string,
@@ -332,11 +285,13 @@ ${boundedIssuePack(issue)}${priorRecord ? `\n\nPrior record on this issue, inclu
 
 export async function priorIssueRecord(
   shown: {
+    task: { key: string }
     comments?: { body?: unknown }[]
     documents?: { id?: unknown; role?: unknown }[]
   },
   showDocument: (id: string) => Promise<string> = async (id) =>
     JSON.stringify(await taskReader().document(id)),
+  readHandoff: (key: string) => Promise<string | null> = storedIssueHandoff,
 ): Promise<string> {
   const comments = taskCommentBodies(shown)
   const documents: string[] = []
@@ -347,7 +302,8 @@ export async function priorIssueRecord(
     }
     if (typeof full.body === 'string') documents.push(full.body)
   }
-  return [...comments, ...documents].join('\n\n---\n\n')
+  const handoff = await readHandoff(shown.task.key)
+  return [...comments, ...documents, ...(handoff ? [handoff] : [])].join('\n\n---\n\n')
 }
 
 export function fixPrompt(issue: FiledIssue, diagnosis: Diagnosis): string {
@@ -421,7 +377,12 @@ async function handbackAskingIssue(
     `Open questions: ${JSON.stringify(result.questions ?? [])}`,
     `Work: ${stage} run ${run.record_id}`,
   ])
-  await handoff(issue.key, `Issue handback from ${stage} ${run.record_id}`, body)
+  await writeIssueHandoff(
+    issue.key,
+    `Issue handback from ${stage} ${run.record_id}`,
+    body,
+    run.record_id,
+  )
   if (run.status !== 'asking') return
   await abandonRun(
     run.record_id,
@@ -593,7 +554,7 @@ async function verifyOrHandbackFix(
     `Ready to land: ${ready ? 'yes' : 'no — handed back'}`,
     `Fix run: ${fixRun.record_id}`,
   ]
-  await handoff(
+  await writeIssueHandoff(
     issue.key,
     ready ? 'Issue outcome: fixed, ready to land' : 'Issue handback after verification',
     outcomeDocument(
@@ -603,10 +564,11 @@ async function verifyOrHandbackFix(
       extra,
       fixVerificationResumeLine({ ready, issueKey: issue.key, fixRun, fix, target, branchKey }),
     ),
+    fixRun.record_id,
   )
   await comment(
     issue.key,
-    `${ready ? 'FIXED and ready to land' : 'Handed back'} on branch ${fixRun.worktree?.branch ?? fix.branch ?? 'unknown'}; coordinator evidence is in the task document.`,
+    `${ready ? 'FIXED and ready to land' : 'Handed back'} on branch ${fixRun.worktree?.branch ?? fix.branch ?? 'unknown'}; coordinator evidence is in the task handoff.`,
   )
   await reportCauseCorrection(issue, fix)
 }
@@ -747,10 +709,11 @@ async function recordIssueFailure(
     resumeLine,
     'What remains unresolved: the coordinator pass did not reach a recorded outcome.',
   ].join('\n\n')
-  await handoff(
+  await writeIssueHandoff(
     issue.key,
     `Issue handback after coordinator failure${runId ? ` ${runId}` : ''}`,
     body,
+    runId,
   )
   await comment(
     issue.key,
@@ -771,6 +734,39 @@ function fileLinkedFixTask(
   return hub(['task', 'tracker-new', '--project', project, '--title', title, '--body', body])
 }
 
+async function handBackSuggestion(issue: FiledIssue): Promise<void> {
+  const body = [
+    `This first vertical slice requires a reproducible defect; ${issue.key} is a suggestion.`,
+    'No reproduction or change was attempted.',
+    `What remains unresolved: ${issue.notEstablished}`,
+    `${issueResumeLine(issue.key)} after a suggestion workflow is specified.`,
+  ].join('\n\n')
+  await writeIssueHandoff(
+    issue.key,
+    'Issue handback: suggestion is outside the reproduction slice',
+    body,
+    null,
+  )
+  await comment(
+    issue.key,
+    'No outcome recorded: this first slice works reproducible defects, not suggestions.',
+  )
+}
+
+async function handBackWithoutSandbox(issue: FiledIssue, remedy: string): Promise<void> {
+  const body = [
+    'Coordinator could not attempt this issue because the sandbox runtime is unavailable.',
+    `${remedy[0]!.toUpperCase()}${remedy.slice(1)}.`,
+    'No reproduction or gate command was run on the host.',
+    issueResumeLine(issue.key),
+  ].join('\n\n')
+  await writeIssueHandoff(issue.key, 'Issue handback: sandbox runtime is unavailable', body, null)
+  await comment(
+    issue.key,
+    'Could not attempt: sandbox runtime is unavailable; no host fallback was used.',
+  )
+}
+
 /** Work exactly one named issue; every durable fact is written before its tree is released. */
 export async function workIssue(key: string): Promise<void> {
   const started = Date.now()
@@ -781,34 +777,14 @@ export async function workIssue(key: string): Promise<void> {
   const issue = parseFiledIssue(shown)
   const priorRecord = await priorIssueRecord(shown)
   if (issue.kind !== 'defect') {
-    const body = [
-      `This first vertical slice requires a reproducible defect; ${issue.key} is a suggestion.`,
-      'No reproduction or change was attempted.',
-      `What remains unresolved: ${issue.notEstablished}`,
-      `${issueResumeLine(issue.key)} after a suggestion workflow is specified.`,
-    ].join('\n\n')
-    await handoff(issue.key, 'Issue handback: suggestion is outside the reproduction slice', body)
-    await comment(
-      issue.key,
-      'No outcome recorded: this first slice works reproducible defects, not suggestions.',
-    )
+    await handBackSuggestion(issue)
     return
   }
   const reporting = projectByName(issue.reportingProject)
   if (!reporting) throw new Error(`unknown reporting project "${issue.reportingProject}"`)
   const sandboxRuntime = await sandboxRuntimeAvailability()
   if (!srtInstalled(sandboxRuntime)) {
-    const body = [
-      'Coordinator could not attempt this issue because the sandbox runtime is unavailable.',
-      `${sandboxRuntime.remedy[0]!.toUpperCase()}${sandboxRuntime.remedy.slice(1)}.`,
-      'No reproduction or gate command was run on the host.',
-      issueResumeLine(issue.key),
-    ].join('\n\n')
-    await handoff(issue.key, 'Issue handback: sandbox runtime is unavailable', body)
-    await comment(
-      issue.key,
-      'Could not attempt: sandbox runtime is unavailable; no host fallback was used.',
-    )
+    await handBackWithoutSandbox(issue, sandboxRuntime.remedy)
     return
   }
   const comments = taskCommentBodies(shown)
@@ -852,7 +828,12 @@ export async function workIssue(key: string): Promise<void> {
       const body = outcomeDocument(issue, diagnosis, undefined, [
         `Work: diagnosis run ${diagnosisRun.record_id}`,
       ])
-      await handoff(issue.key, `Issue outcome: ${diagnosis.outcome}`, body)
+      await writeIssueHandoff(
+        issue.key,
+        `Issue outcome: ${diagnosis.outcome}`,
+        body,
+        diagnosisRun.record_id,
+      )
       await comment(
         issue.key,
         `Recorded ${diagnosis.outcome}; this issue remains for human closure.`,
@@ -932,12 +913,13 @@ export async function workIssue(key: string): Promise<void> {
           `Ready to apply: ${proven ? 'yes' : 'no — handed back because independent measurements did not match'}`,
         ],
       )
-      await handoff(
+      await writeIssueHandoff(
         issue.key,
         proven
           ? 'Issue outcome: fixed register change ready to apply'
           : 'Issue handback: register proposal not proven',
         body,
+        diagnosisRun.record_id,
       )
       await comment(
         issue.key,

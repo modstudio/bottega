@@ -18,6 +18,7 @@ const LABELS: Record<ContextItemKind, string> = {
   position: 'Agent',
   fact: 'Fact',
   pointer: 'Pointer',
+  handoff: 'Handoff',
 }
 
 function Items({ items }: { items: readonly TaskStateItem[] }) {
