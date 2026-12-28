@@ -4,11 +4,81 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitAt } from '../../../shared/git.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import type { WorktreeTool } from '../project/projects.ts'
 import { changeTreeCreatePorts } from './change-tree-ports.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { treeIdentity } from './tree-identity.ts'
+
+test.each([
+  ['tracked', { recipePath: `${PLATFORM_SLUG}.jsonc` }],
+  ['built-in', null],
+] as const)(
+  'a %s change tree stops before provisioning when the main stack fails',
+  async (_name, tool) => {
+    const failure = new Error('main stack start failed')
+    let provisioned = false
+    const change: LifecycleChangeRecord = {
+      id: crypto.randomUUID(),
+      projectId: crypto.randomUUID(),
+      taskKey: 'DEV-3056',
+      attempt: 1,
+      mode: 'default',
+      currentStage: null,
+      outcome: null,
+      ownerSession: 'session',
+      ownerMachine: 'machine',
+      leaseUntil: '2026-12-27T20:00:00.000Z',
+      epoch: 1,
+      createdAt: '2026-12-27T19:00:00.000Z',
+      updatedAt: '2026-12-27T19:00:00.000Z',
+    }
+    const identity = treeIdentity(change, { path: '/repo' })
+    const worktree = {
+      path: identity.path,
+      branch: identity.branch,
+      base: 'base',
+      repoRoot: '/repo',
+      source: 'recipe' as const,
+      mintedBranch: identity.branch,
+    }
+    const ports = changeTreeCreatePorts({
+      seed: '--bundle=minimal',
+      key: 'DEV-3056',
+      startMainStack: () => {
+        throw failure
+      },
+      projectName: 'fixture',
+      repoRoot: '/repo',
+      runId: 'run',
+      tool,
+      change,
+      ownerSession: 'session',
+      destination: {} as Parameters<LifecycleService['attempts']>[1],
+      service: {} as LifecycleService,
+      identity,
+      state: { worktree },
+      resolveBase: async () => ({ base: 'base' }),
+      fallbackBase: () => 'base',
+      record: () => {
+        provisioned = true
+      },
+      recordRecipeResource: () => {
+        provisioned = true
+      },
+      claimRecipePort: () => {
+        provisioned = true
+        return 1
+      },
+    })
+
+    await expect(ports.provision({} as LifecycleResourceRecord)).rejects.toBe(failure)
+    expect(provisioned).toBeFalse()
+  },
+)
 
 test('change tree add reads relativePaths from the tracked recipe at base', () => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'change-tree-ports-relative-paths-'))
@@ -57,6 +127,9 @@ test('change tree add reads relativePaths from the tracked recipe at base', () =
     const tool: WorktreeTool = { recipePath }
     const service = {} as LifecycleService
     const ports = changeTreeCreatePorts({
+      seed: undefined,
+      key: 'DEV-3032',
+      startMainStack: () => {},
       projectName: 'fixture',
       repoRoot,
       runId: 'run',
@@ -147,6 +220,9 @@ test('change tree add reads relativePaths from an existing branch instead of bas
     const tool: WorktreeTool = { recipePath }
     const service = {} as LifecycleService
     const ports = changeTreeCreatePorts({
+      seed: undefined,
+      key: 'DEV-3032',
+      startMainStack: () => {},
       projectName: 'fixture',
       repoRoot,
       runId: 'run',

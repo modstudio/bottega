@@ -1,4 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -41,7 +44,32 @@ test('a fresh run after an override change opens the next change instead of recr
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
   const first = lifecycleChange(projectId, 1)
   const second = lifecycleChange(projectId, 2)
-  const tool = { branch: '{key}-orch-{id}', recipe: {} }
+  const recipePath = `${PLATFORM_SLUG}.jsonc`
+  writeFileSync(
+    join(repository, recipePath),
+    JSON.stringify({
+      worktree: {
+        create: [
+          {
+            name: 'record launch values',
+            run: {
+              command: 'bun',
+              args: [
+                '-e',
+                'await Bun.write(process.argv[1], process.argv[2] + "\\n" + process.argv[3])',
+                '{path}/launch-values',
+                '{seed}',
+                '{key}',
+              ],
+            },
+          },
+        ],
+      },
+    }),
+  )
+  git(repository, 'add', recipePath)
+  git(repository, 'commit', '-m', 'tracked recipe fixture')
+  const tool = { branch: '{key}-orch-{id}', recipePath }
   const firstIdentity = treeIdentity(first, { path: repository, branchTemplate: tool.branch })
   const secondIdentity = treeIdentity(second, { path: repository, branchTemplate: tool.branch })
   const runId = addRun({
@@ -151,6 +179,7 @@ test('a fresh run after an override change opens the next change instead of recr
     const project = projectAt(repository)!
 
     const claimed = await claimRunChangeTree({
+      seed: '--bundle=minimal',
       project,
       launchKey: 'DEV-2928',
       callerCwd: repository,
@@ -169,6 +198,9 @@ test('a fresh run after an override change opens the next change instead of recr
 
     expect(claimed.changeId).toBe(second.id)
     expect(claimed.worktree.branch).toBe(secondIdentity.branch)
+    expect(readFileSync(join(claimed.worktree.path, 'launch-values'), 'utf8')).toBe(
+      '--bundle=minimal\nDEV-2928',
+    )
     expect(git(repository, 'show-ref', '--verify', `refs/heads/${keptOverrideBranch}`)).toContain(
       keptOverrideBranch,
     )

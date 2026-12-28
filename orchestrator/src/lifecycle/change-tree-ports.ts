@@ -26,6 +26,9 @@ import type { ChangeTreeIdentity } from './tree-identity.ts'
 export type ChangeTreeWorktreeState = { worktree: Worktree | null }
 
 export function changeTreeCreatePorts(input: {
+  seed: string | undefined
+  key: string
+  startMainStack: () => void
   projectName: string
   repoRoot: string
   runId: string
@@ -96,6 +99,7 @@ export function changeTreeCreatePorts(input: {
     },
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
     provision: async (treeResource) => {
+      input.startMainStack()
       const worktree = input.state.worktree ?? {
         path: input.identity.path,
         branch: input.identity.branch,
@@ -117,6 +121,8 @@ export function changeTreeCreatePorts(input: {
         return
       }
       input.state.worktree = await provisionTrackedChangeTree({
+        seed: input.seed,
+        key: input.key,
         worktree,
         tree: treeResource,
         tool: input.tool,

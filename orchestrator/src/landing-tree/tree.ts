@@ -20,6 +20,7 @@ import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { ensureProjectMainStack } from '../resources/main-stack.ts'
 import {
   claimRecipePort,
   RECIPE_PORT_BAND,
@@ -317,6 +318,7 @@ async function finishCreatedLandingTree(input: {
 }
 
 type ChangeOwnedLandingInput = {
+  effectiveSeed: string | undefined
   project: ReturnType<typeof resolveLandingTarget>['project']
   plan: ReturnType<typeof resolveLandingTarget>['plan']
   tool: ReturnType<typeof resolvedWorktreeTool>
@@ -333,8 +335,8 @@ async function createChangeOwnedLandingTree(
     retryCommand: string
   } & ChangeOwnedLandingInput,
 ): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
-  if (!input.root.launch_key)
-    throw new Error('change-owned landing tree creation requires the source task key')
+  const key = input.root.launch_key
+  if (!key) throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
   if (!ownerSession)
     throw new Error('change-owned landing tree creation requires an active session identity')
@@ -353,7 +355,7 @@ async function createChangeOwnedLandingTree(
   const change = await service.openOrReuse(
     {
       projectId: input.project.recordId,
-      taskKey: input.root.launch_key,
+      taskKey: key,
       mode: 'default',
       session: ownerSession,
       machine: ownerMachine,
@@ -391,6 +393,11 @@ async function createChangeOwnedLandingTree(
           machine: ownerMachine,
           existingBranch: true,
           ports: changeTreeCreatePorts({
+            seed: input.effectiveSeed,
+            key,
+            startMainStack: () => {
+              ensureProjectMainStack(input.project, 'worktree-create')
+            },
             projectName: input.project.name,
             repoRoot: input.project.path,
             runId: input.runRecordId,
@@ -631,6 +638,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
+          effectiveSeed,
           root,
           project,
           branch,

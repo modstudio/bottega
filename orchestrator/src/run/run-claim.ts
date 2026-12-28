@@ -773,6 +773,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
           launchKey,
           async (changeProject, changeLaunchKey) => {
             const claimedTree = await claimRunChangeTree({
+              seed,
               project: changeProject,
               launchKey: changeLaunchKey,
               callerCwd,
