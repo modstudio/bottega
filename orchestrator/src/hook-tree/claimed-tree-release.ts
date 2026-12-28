@@ -37,17 +37,14 @@ export function claimedTreeRelease(
   const naming = owner
     ? closeOutKeepTreeDecision(owner.record_id, path, intent, cursorWorktrees).naming
     : null
-  const namers = treeKeepNamers(path, null, cursorWorktrees)
   const decision = claimedTreeDecision({
     claimants: statuses.map((row) => ({
       runId: row.record_id,
       state: TERMINAL_RUN_STATUS_SET.has(row.status) ? 'terminal' : 'live',
       lifecycle: isSyntheticLifecycleJob(jobs.get(row.record_id) ?? ''),
     })),
-    namers:
-      naming?.action === 'proceed-named'
-        ? namers.filter((namer) => namer.kind !== 'cursor')
-        : namers,
+    namers: treeKeepNamers(path, null, cursorWorktrees),
+    passesCursor: naming?.action === 'proceed-named',
     closingRunId: null,
   })
   if (decision.kind === 'release') return decision

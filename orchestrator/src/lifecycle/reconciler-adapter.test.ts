@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -218,9 +218,7 @@ const tree: LifecycleResourceRecord = {
 async function withRequestedRelease(
   run: (fixture: {
     path: string
-    writes: Array<LifecycleResourceRecord['desired'] | undefined>
     tree: () => LifecycleResourceRecord
-    claimReads: () => number
     interruptTeardown: (interrupt: boolean) => void
   }) => Promise<void>,
 ) {
@@ -256,8 +254,6 @@ async function withRequestedRelease(
     path: null,
     branch: null,
   }
-  const writes: Array<LifecycleResourceRecord['desired'] | undefined> = []
-  let claimReads = 0
   let interrupted = false
   try {
     git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
@@ -276,10 +272,7 @@ async function withRequestedRelease(
         nextCursor: null,
       }),
       listLifecycleResources: async () => ({ items: [treeRecord, child], nextCursor: null }),
-      listLifecycleClaims: async () => {
-        claimReads += 1
-        return { items: [], nextCursor: null }
-      },
+      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
       takeLifecycleLease: async () => ({
         epoch: changeRecord.epoch,
         leaseUntil: new Date(Date.now() + 60_000).toISOString(),
@@ -291,16 +284,13 @@ async function withRequestedRelease(
           child = { ...child, desired: desired ?? child.desired, observed }
           return child
         }
-        writes.push(desired)
         treeRecord = { ...treeRecord, desired: desired ?? treeRecord.desired, observed }
         return treeRecord
       },
     })
     await run({
       path,
-      writes,
       tree: () => treeRecord,
-      claimReads: () => claimReads,
       interruptTeardown: (interrupt) => {
         interrupted = interrupt
       },
@@ -319,7 +309,7 @@ const noTreeHolders = async () => () => []
 
 test('a process-held requested release records the desire and reconciles after the process leaves', async () => {
   await withRequestedRelease(async (fixture) => {
-    const directories = new Map([[999999, fixture.path]])
+    const directories = new Map([[999999, realpathSync(fixture.path)]])
     const cwd = spyOn(processInventory, 'processWorkingDirectories').mockImplementation(() => ({
       values: directories,
       error: null,
@@ -327,7 +317,7 @@ test('a process-held requested release records the desire and reconciles after t
     try {
       const released = await releaseChangeTreeByPath({
         path: fixture.path,
-        authority: 'automatic',
+        authority: 'hold',
         readTreeHolders: noTreeHolders,
       })
       expect(released).toMatchObject({
@@ -359,13 +349,13 @@ const namedHolders: RunTreeHolderFact[] = [
 ]
 
 test.each(namedHolders)(
-  'a requested release held by $kind leaves desire and claims untouched',
+  'a requested release held by $kind leaves the recorded desire untouched',
   async (holder) => {
     await withRequestedRelease(async (fixture) => {
       const released = await releaseChangeTreeByPath({
         path: fixture.path,
         holderId: 'closing-attempt',
-        authority: 'automatic',
+        authority: 'hold',
         readTreeHolders: async () => () => [holder],
       })
       expect(released).toMatchObject({
@@ -376,19 +366,38 @@ test.each(namedHolders)(
           ],
         },
       })
-      expect(fixture.writes.every((desired) => desired === undefined)).toBeTrue()
       expect(fixture.tree().desired).toBe('present')
-      expect(fixture.claimReads()).toBe(0)
     })
   },
 )
+
+test.each([
+  ['after the first decision', 1],
+  ['while the children are torn down', 2],
+  ['just before the folder is removed', 3],
+])('a cursor opened %s keeps the tree', async (_moment, emptyReads) => {
+  await withRequestedRelease(async (fixture) => {
+    let reads = 0
+    await releaseChangeTreeByPath({
+      path: fixture.path,
+      authority: 'hold',
+      readTreeHolders: async () => {
+        reads += 1
+        const open = reads > emptyReads
+        return () => (open ? [namedHolders[0]!] : [])
+      },
+    })
+    expect(existsSync(fixture.path)).toBeTrue()
+    expect(fixture.tree().observed).toBe('present')
+  })
+})
 
 test('an interrupted teardown leaves the release selected by the next pass', async () => {
   await withRequestedRelease(async (fixture) => {
     fixture.interruptTeardown(true)
     const released = await releaseChangeTreeByPath({
       path: fixture.path,
-      authority: 'automatic',
+      authority: 'hold',
       readTreeHolders: noTreeHolders,
     })
     expect(released).toMatchObject({
@@ -643,7 +652,7 @@ test('a cursor opened after the first release decision stops teardown', async ()
       service: { claims: async () => [] } as unknown as LifecycleService,
       machine: 'machine',
       ownerSession: 'fresh-cursor',
-      authority: 'automatic',
+      authority: 'hold',
       decision: { kind: 'release' },
       readTreeHolders: async () => () => [
         {

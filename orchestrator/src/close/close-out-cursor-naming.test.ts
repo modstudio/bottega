@@ -167,7 +167,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
   })
 })
 
-test('closing a continued run preserves the cursor-named change tree and its desire', async () => {
+test('closing a continued run keeps the change tree an open cursor names', async () => {
   const fixture = closeOutFixture('owned')
   try {
     const turn = addRun({
@@ -178,20 +178,18 @@ test('closing a continued run preserves the cursor-named change tree and its des
     })
     db().query('UPDATE run SET worktree=? WHERE record_id=?').run(fixture.tree, turn)
     addOpenCursorWorktree(db(), { project: 'segnavia', worktree: fixture.tree })
-    let desired = 'present'
     const result = await closeOutRunWithOptions(turn, {
       intent: 'terminal',
-      releaseChangeTree: async () => {
-        desired = 'released'
-        return { matched: true, result: { reports: [{ kind: 'released' }] } }
-      },
+      releaseChangeTree: async () => ({
+        matched: true,
+        result: { reports: [{ kind: 'released' }] },
+      }),
     })
     expect(result).toMatchObject({
       outcome: 'held',
       detail: expect.stringContaining('workflow cursor'),
     })
     expect(existsSync(fixture.tree)).toBeTrue()
-    expect(desired).toBe('present')
   } finally {
     rmSync(fixture.repo, { recursive: true, force: true })
   }

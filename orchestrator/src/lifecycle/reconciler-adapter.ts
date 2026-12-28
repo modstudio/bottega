@@ -56,25 +56,12 @@ import {
 } from './reconciler.ts'
 import { recordTeardownKeep } from './reconciler-teardown-keep.ts'
 import { observe, observesLandedBranch } from './reconciler-tree-observation.ts'
+import { type NamedTreeRule, passesNamedTree, releaseHolders } from './run-tree-namers.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
-
-type ReleaseAuthority = 'automatic' | 'deliberate' | 'landed' | 'reclaim'
-
-function releaseHolders(
-  holders: TreeHolderSnapshot,
-  path: string | null,
-  authority: ReleaseAuthority,
-  landed: boolean,
-) {
-  const facts = path ? holders(path) : []
-  return authority === 'automatic' || (authority === 'landed' && !landed)
-    ? facts
-    : facts.filter((fact) => fact.kind !== 'cursor-names-tree')
-}
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
@@ -431,13 +418,16 @@ async function prepareRequestedRelease(input: {
   ownerSession: string
   machine: string
   initialHolders: TreeHolderSnapshot
-  authority: ReleaseAuthority
+  authority: NamedTreeRule
   reports: ReconcilePassResult['reports']
 }): Promise<Row | undefined> {
   const { row, authority, initialHolders } = input
   const landed = Boolean(row.tree.path && authority === 'landed' && observesLandedBranch(row))
   const decision = runTreeHolderDecision(
-    releaseHolders(initialHolders, row.tree.path, authority, landed),
+    releaseHolders(
+      row.tree.path ? initialHolders(row.tree.path) : [],
+      passesNamedTree(authority, landed),
+    ),
   )
   if (decision?.kind !== 'keep' && decision?.kind !== 'stop')
     return recordReleasedDesire(row, input.service, input.ownerSession, input.machine)
@@ -506,8 +496,10 @@ async function acquireRowLease(input: {
   }
 }
 
+const REMOVAL_HOLDS = ['live-claim', 'live-run', 'cursor-names-tree', 'ownership-unknown']
+
 export function assertPlainRemovalHasNoLiveClaim(decision: MayReleaseDecision): void {
-  if (decision.kind === 'keep' && ['live-claim', 'live-run'].includes(decision.cause))
+  if ('cause' in decision && REMOVAL_HOLDS.includes(decision.cause))
     throw new LiveClaimRemovalError(`${decision.reason}; ${decision.remedy}`)
 }
 
@@ -639,9 +631,8 @@ export function teardownRecordedChangeTree(input: {
   machine: string
   ownerSession: string
   readTreeHolders: ReadTreeHolders
-  authority: ReleaseAuthority
+  authority: NamedTreeRule
 }) {
-  let snapshot: ReturnType<ReadTreeHolders> | undefined
   const freshDecision = async () => {
     const claims = await input.service.claims(
       { resourceId: input.row.tree.id },
@@ -652,7 +643,7 @@ export function teardownRecordedChangeTree(input: {
       claims,
       processIds: fresh.processIds,
     })
-    snapshot ??= input.readTreeHolders()
+    const holders = await input.readTreeHolders()
     const decision = mayRelease({
       tree: input.row.tree,
       changeEpoch: input.row.change.epoch,
@@ -660,10 +651,8 @@ export function teardownRecordedChangeTree(input: {
       machine: input.machine,
       liveClaims: liveness.liveClaims,
       runTreeHolders: releaseHolders(
-        await snapshot,
-        input.row.tree.path,
-        input.authority,
-        fresh.landed,
+        input.row.tree.path ? holders(input.row.tree.path) : [],
+        passesNamedTree(input.authority, fresh.landed),
       ),
       observation: fresh,
     })
@@ -683,12 +672,12 @@ function machineReconcilerPorts(input: {
   ownerSession: string
   readTreeHolders: ReadTreeHolders
   initialHolders: TreeHolderSnapshot
-  authority: ReleaseAuthority
+  authority: NamedTreeRule
 }): ReconcilerPorts {
   const byResource = new Map(input.rows.map((row) => [row.tree.id, row]))
   return {
     runTreeHolders: (path, landed) =>
-      releaseHolders(input.initialHolders, path, input.authority, landed),
+      releaseHolders(input.initialHolders(path), passesNamedTree(input.authority, landed)),
     listTrees: async () => input.rows,
     listClaims: async (resourceId) => {
       const row = byResource.get(resourceId)!
@@ -750,7 +739,7 @@ export async function reconcileMachineChangeTrees(input: {
     machine,
     ownerSession,
     initialHolders,
-    authority: 'automatic',
+    authority: 'hold',
   } as const
   for (const row of await changeRows({ selector, machine, selectedOnly: true })) {
     try {
@@ -826,7 +815,7 @@ async function releaseRowLease(input: {
 export async function releaseChangeTreeByPath(input: {
   path: string
   holderId?: string
-  authority: ReleaseAuthority
+  authority: NamedTreeRule
   readTreeHolders: ReadTreeHolders
 }): Promise<{ matched: false } | { matched: true; result: ReconcilePassResult }> {
   const candidates = (await changeRows({})).filter(
@@ -910,7 +899,7 @@ async function forcedReclaimDecision(
     changeKey: row.change.taskKey,
     machine,
     liveClaims: liveness.liveClaims,
-    runTreeHolders: releaseHolders(holders, row.tree.path, 'reclaim', observation.landed),
+    runTreeHolders: releaseHolders(row.tree.path ? holders(row.tree.path) : [], true),
     observation: { ...observation, dirty: [] },
   })
   return {
@@ -958,11 +947,8 @@ export async function executeForcedReclaim(input: {
     input.ownerSession,
     input.machine,
   )
-  let snapshot: ReturnType<ReadTreeHolders> | undefined
-  const forceDecision = async () => {
-    snapshot ??= input.readTreeHolders()
-    return forcedReclaimDecision(row, input.service, input.machine, await snapshot)
-  }
+  const forceDecision = async () =>
+    forcedReclaimDecision(row, input.service, input.machine, await input.readTreeHolders())
   const result = await teardownChangeTree({
     decision: initial.decision,
     treeObserved: row.tree.observed,

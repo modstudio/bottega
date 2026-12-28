@@ -9,10 +9,11 @@ import {
 } from '../lifecycle/reconciler-adapter.ts'
 import { holdersForNamers } from '../lifecycle/run-tree-namers.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
+import type { ReleaseChangeTree } from './close-out-change-tree.ts'
 import type { CloseOutTaskFlowClient } from './close-out-preparation.ts'
 import type { CloseOutResult } from './close-out-report.ts'
 import { treeKeepNamers } from './tree-keep.ts'
-import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
+import { closeOutIntentAuthority } from './tree-keep-decision.ts'
 
 function unreadableCursors(cause: unknown): ReturnType<TreeHolderSnapshot> {
   return [{ kind: 'unreadable', what: `open workflow cursors (${String(cause)})` }]
@@ -54,25 +55,17 @@ export function reclaimMachineChangeTree(selector: string) {
   return reclaim(selector, cursorHolderReader())
 }
 
-export function releaseChangeTreeByPath(input: {
-  path: string
-  holderId?: string
-  excludedRoot?: string
-  intent?: CloseOutIntent
-  landingProven?: boolean
-  taskFlowClient?: CloseOutTaskFlowClient
-}) {
-  const { namedTree } = closeOutIntentAuthority(input.intent ?? 'sweep')
-  const authority =
-    namedTree === 'hold'
-      ? 'automatic'
-      : namedTree === 'landed' && !input.landingProven
-        ? 'landed'
-        : 'deliberate'
+export const releaseChangeTreeByPath: ReleaseChangeTree = (input) => {
+  const { namedTree } = closeOutIntentAuthority(input.intent)
   return release({
     path: input.path,
     holderId: input.holderId,
-    authority,
+    authority: namedTree === 'landed' && input.landingProven ? 'proceed' : namedTree,
     readTreeHolders: cursorHolderReader(input.excludedRoot, input.taskFlowClient),
   })
+}
+
+/** The sweep releases a recorded tree no run names, so a cursor or live run still holds it. */
+export function releaseSweptChangeTree(input: { path: string }) {
+  return release({ path: input.path, authority: 'hold', readTreeHolders: cursorHolderReader() })
 }

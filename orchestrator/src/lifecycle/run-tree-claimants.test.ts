@@ -11,12 +11,16 @@ const live = (runId: string) => ({ runId, state: 'live' as const, lifecycle: tru
 describe('claimed tree decision', () => {
   test('two terminal claimants release once whichever is closing, clearing the other', () => {
     const claimants = [terminal('a'), terminal('b')]
-    expect(claimedTreeDecision({ claimants, namers: [], closingRunId: null })).toEqual({
+    expect(
+      claimedTreeDecision({ claimants, namers: [], passesCursor: false, closingRunId: null }),
+    ).toEqual({
       kind: 'release',
       ownerRunId: 'a',
       clearRunIds: ['b'],
     })
-    expect(claimedTreeDecision({ claimants, namers: [], closingRunId: 'b' })).toEqual({
+    expect(
+      claimedTreeDecision({ claimants, namers: [], passesCursor: false, closingRunId: 'b' }),
+    ).toEqual({
       kind: 'release',
       ownerRunId: 'b',
       clearRunIds: ['a'],
@@ -28,6 +32,7 @@ describe('claimed tree decision', () => {
       claimedTreeDecision({
         claimants: [terminal('ordinary', false), terminal('lifecycle')],
         namers: [],
+        passesCursor: false,
         closingRunId: null,
       }),
     ).toEqual({ kind: 'release', ownerRunId: 'lifecycle', clearRunIds: ['ordinary'] })
@@ -37,6 +42,7 @@ describe('claimed tree decision', () => {
     const result = claimedTreeDecision({
       claimants: [terminal('a'), live('b')],
       namers: [],
+      passesCursor: false,
       closingRunId: 'a',
     })
     expect(result).toMatchObject({ kind: 'hold', decision: { kind: 'keep', cause: 'live-run' } })
@@ -50,6 +56,7 @@ describe('claimed tree decision', () => {
       namers: [
         { kind: 'cursor', number: 7, workflow: 'ship-task', project: 'p', reference: '--cursor 7' },
       ],
+      passesCursor: false,
       closingRunId: null,
     })
     expect(result).toMatchObject({ kind: 'hold', decision: { cause: 'cursor-names-tree' } })

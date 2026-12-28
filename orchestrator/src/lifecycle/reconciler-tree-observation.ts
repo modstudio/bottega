@@ -81,7 +81,7 @@ export function observe(
             .split('\0')
             .filter(Boolean)
         : [],
-    landed: branchPresent && branchLanded(row),
+    landed: observesLandedBranch(row),
     unpushed:
       branchPresent && branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
     cwdScanMs: processes.durationMs,
