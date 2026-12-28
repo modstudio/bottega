@@ -12,11 +12,17 @@ export function readNetworkProviderAddress(
   spawn: typeof startBoundedSync = startBoundedSync,
 ): string | null {
   if (!provider) return null
-  const result = spawn(['tailscale', 'ip', '-4'], { budget: 'setup-command' })
-  if (result.exitCode !== 0) {
+  const refuse = (reason: string): never => {
     throw new Error(
-      `machine.network.provider tailscale command failed with exit code ${result.exitCode}; get tailscale running, or clear the provider with ${clearProviderCommand}`,
+      `machine.network.provider tailscale command ${reason}; get tailscale running, or clear the provider with ${clearProviderCommand}`,
     )
   }
+  let result: ReturnType<typeof startBoundedSync>
+  try {
+    result = spawn(['tailscale', 'ip', '-4'], { budget: 'setup-command' })
+  } catch (error) {
+    return refuse(`could not start (${error instanceof Error ? error.message : String(error)})`)
+  }
+  if (result.exitCode !== 0) return refuse(`failed with exit code ${result.exitCode}`)
   return result.stdout.trim().split(/\s+/)[0] || null
 }

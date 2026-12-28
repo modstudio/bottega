@@ -14,6 +14,15 @@ test('a failed provider command is distinct from an empty address and names both
   )
 })
 
+test('a provider command that is not installed names both remedies', () => {
+  const spawn = (() => {
+    throw new Error('Executable not found in $PATH: "tailscale"')
+  }) as typeof startBoundedSync
+  expect(() => readNetworkProviderAddress('tailscale', spawn)).toThrow(
+    `machine.network.provider tailscale command could not start (Executable not found in $PATH: "tailscale"); get tailscale running, or clear the provider with ${PLATFORM_SLUG} config set --machine machine.network.provider ''`,
+  )
+})
+
 test('a successful provider command returns an address or an explicit empty result', () => {
   const address = (() => ({
     exitCode: 0,
