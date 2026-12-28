@@ -9,6 +9,7 @@ import { ROUTING_POOL_IDENTITY } from './identity-routing-pool-manifest.ts'
 import { RULED_REFERENCES } from './identity-ruled-reference-manifest.ts'
 import { RUN_BOOLEAN_VALUES } from './identity-run-manifest.ts'
 import { SESSION_EVENT_IDENTITY } from './identity-session-event-manifest.ts'
+import { SSH_EXTERNAL_IDENTIFIERS } from './identity-ssh-manifest.ts'
 import { SYNCED_SOURCE_DECLARATIONS } from './identity-synced-sources.ts'
 import { TASK_CHILD_DISPLAY_LABELS } from './identity-task-child-manifest.ts'
 import * as taskIdentity from './identity-task-identity-manifest.ts'
@@ -539,6 +540,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
   ...manifest('hosted', 'fingerprint derived from a machine public key', [
     'machine_public_key.key_id',
   ]),
+  ...SSH_EXTERNAL_IDENTIFIERS,
   ...manifest('orchestrator', 'identifier issued by the harness session system', [
     'board_claim.holder_session',
     'board_message.author_session',

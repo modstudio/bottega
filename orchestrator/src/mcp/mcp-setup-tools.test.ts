@@ -178,6 +178,7 @@ describe('setup MCP tools', () => {
         'Migrate operator environment names',
         'Render and verify harness settings and user canon',
         `Add project alpha (${folder}/alpha)`,
+        'Publish this machine signed SSH host entry',
       ],
       folderSelection: fixturePlan().folderSelection,
     })
@@ -240,6 +241,7 @@ describe('setup MCP tools', () => {
       { kind: 'install-verify' },
       expect.objectContaining({ kind: 'add', name: 'alpha', settings: { keyPrefixes: ['ALT'] } }),
       expect.objectContaining({ kind: 'unchanged', name: 'ready' }),
+      { kind: 'publish-ssh-host' },
     ])
     expect(result.structuredContent).toEqual({
       actions: [
@@ -251,6 +253,11 @@ describe('setup MCP tools', () => {
         },
         { line: `Add project alpha (${folder}/alpha)`, status: 'applied', message: null },
         { line: `Project ready (${folder}/ready)`, status: 'applied', message: null },
+        {
+          line: 'Publish this machine signed SSH host entry',
+          status: 'applied',
+          message: null,
+        },
       ],
       refused: false,
       notices: [],

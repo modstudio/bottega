@@ -67,6 +67,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'lens_revision',
       'machine',
       'machine_name_claim',
+      'ssh_host',
       'machine_public_key',
       'machine_trust_log',
       'membership',

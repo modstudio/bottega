@@ -29,6 +29,7 @@ import { docModules } from './architecture-doc-modules.ts'
 import { enforcementModules } from './architecture-enforcement-modules.ts'
 import { focusedTestModules } from './architecture-focused-test-modules.ts'
 import { gateModules } from './architecture-gate-modules.ts'
+import { hostAccessModules } from './architecture-host-access-modules.ts'
 import { hubDataArchitectureRules } from './architecture-hub-data.ts'
 import { hubImportModules } from './architecture-hub-import-modules.ts'
 import { hubModuleSpecs } from './architecture-hub-modules.ts'
@@ -43,7 +44,6 @@ import { identityModules } from './architecture-identity-modules.ts'
 import { landingTreeModules } from './architecture-landing-tree.ts'
 import { lifecycleModules } from './architecture-lifecycle-modules.ts'
 import { lineageCoverageArchitectureRule, lineageModules } from './architecture-lineage.ts'
-import { machineSleepModules } from './architecture-machine-sleep-modules.ts'
 import { mailModules } from './architecture-mail-modules.ts'
 import { mcpModules } from './architecture-mcp-modules.ts'
 import { metricModules } from './architecture-metric-modules.ts'
@@ -615,7 +615,7 @@ const declaredModules: ArchitectureModule[] = [
   ...confinementModules,
   ...setupModuleSpecs.map((spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed])),
   ...spareModules,
-  ...machineSleepModules,
+  ...hostAccessModules,
   module('orchestrator/src/runtime/standard-calibration.ts', [
     './calibration-port.ts',
     '../review/review-calibration.ts',

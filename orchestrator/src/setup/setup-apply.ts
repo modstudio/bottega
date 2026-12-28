@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
+import type { BestEffortSshPublishOutcome } from '../ssh/ssh-publish.ts'
 import { applyBrowserTools, removeBrowserTools } from './browser-tools.ts'
 import { applyClaudeSignin, removeClaudeSignin } from './claude-signin.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
@@ -80,6 +81,10 @@ export type SetupProjectService = {
 
 export type SetupEnvironmentService = {
   recordSessionPresent(): boolean
+  publishSshHost?(
+    retryCommand: string,
+    sessionPresent: boolean,
+  ): Promise<BestEffortSshPublishOutcome>
   migrateEnvironment(prepared?: PreparedStateFileMigration | null): Promise<{
     status: SetupAppliedActionStatus
     message: string | null
@@ -452,6 +457,7 @@ async function applyDirectSetupAction(
 ): Promise<{ status: SetupAppliedActionStatus; message: string | null } | null> {
   if (action.kind === 'install-verify')
     return applySetupInstallVerify(environment.recordSessionPresent())
+  if (action.kind === 'publish-ssh-host') return applySetupSshPublish(environment)
   if (action.kind === 'reconcile-ssh-tunnels') {
     const result = await applySshTunnels(action.tunnels, {
       registeredMachineNames: async () => action.names,
@@ -467,6 +473,34 @@ async function applyDirectSetupAction(
   return {
     status: 'unchanged',
     message: action.kind === 'mcp-skipped' ? (action.reason ?? null) : null,
+  }
+}
+
+async function applySetupSshPublish(environment: SetupEnvironmentService): Promise<{
+  status: SetupAppliedActionStatus
+  message: string
+  condition?: 'waiting-for-sign-in'
+}> {
+  const retryCommand = `${PLATFORM_SLUG} machine setup apply`
+  const sessionPresent = environment.recordSessionPresent()
+  const publish = await import('../ssh/ssh-publish.ts')
+  const outcome = !sessionPresent
+    ? await publish.bestEffortPublishCurrentMachineSshHost(retryCommand, {
+        sessionPresent: false,
+      })
+    : environment.publishSshHost
+      ? await environment.publishSshHost(retryCommand, true)
+      : await publish.bestEffortPublishCurrentMachineSshHost(retryCommand)
+  if (outcome.status === 'published' || outcome.status === 'unchanged') {
+    return {
+      status: outcome.status === 'published' ? 'applied' : 'unchanged',
+      message: outcome.message,
+    }
+  }
+  return {
+    status: 'follow-up',
+    message: outcome.message,
+    ...(outcome.status === 'waiting-for-sign-in' ? { condition: 'waiting-for-sign-in' } : {}),
   }
 }
 

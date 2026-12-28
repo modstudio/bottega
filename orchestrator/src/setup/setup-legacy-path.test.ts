@@ -138,6 +138,7 @@ test('setup plan proposes removing a checkout-pointing symlink and leaves others
     { kind: 'migrate-environment' },
     { kind: 'install-verify' },
     { kind: 'remove-legacy-symlink', path: remove, target: orch },
+    { kind: 'publish-ssh-host' },
   ])
   expect(setupActionLine(actions[2]!)).toBe(`Remove leftover ${remove} symlink`)
 })

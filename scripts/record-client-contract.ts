@@ -15,24 +15,24 @@ import {
 } from '../orchestrator/src/release/release-client-contract.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { type ConfigClient, configClient } from '../shared/config-client.ts'
 import { RECORD_SPACE_HEADER_NAME } from '../shared/record-request-headers.ts'
 import { enumerateClientMethods } from './identity-client-enumeration.ts'
-import { formatRecordClientContractJson } from './record-client-contract-json.ts'
+import {
+  formatRecordClientContractJson,
+  type RecordClientContractEntry,
+} from './record-client-contract-json.ts'
 import {
   LIFECYCLE_RECORD_SAMPLE_NAMES,
   lifecycleRecordSampleArguments,
 } from './record-client-contract-lifecycle.ts'
+import {
+  SSH_HOST_RECORD_SAMPLE_NAMES,
+  sshHostRecordSampleArguments,
+} from './record-client-contract-ssh.ts'
 
-export type RecordClientContractEntry = {
-  sample: string
-  method: string
-  path: string
-  query: Array<[string, string]>
-  body: unknown | null
-  recordSpace: boolean
-  status: number
-}
+export type { RecordClientContractEntry } from './record-client-contract-json.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 export const CURRENT_CONTRACT_PATH = resolve(ROOT, CURRENT_CONTRACT_REPO_PATH)
@@ -141,6 +141,7 @@ const RECORD_SAMPLE_NAMES = [
   'listRoutingEvidence',
   'listScores',
   'listSnapshots',
+  ...SSH_HOST_RECORD_SAMPLE_NAMES,
   'listSpaceAgents',
   'listTaskFlowStages',
   'listWorkflowCatalogue',
@@ -394,6 +395,7 @@ type SampleMember = (typeof RECORD_SAMPLE_NAMES)[number] | (typeof CONFIG_SAMPLE
 
 const SAMPLE_ARGUMENTS = {
   ...lifecycleRecordSampleArguments(SAMPLE_ID, SAMPLE_DESTINATION),
+  ...sshHostRecordSampleArguments(SAMPLE_ID, SAMPLE_KEY_ID, PLATFORM_SLUG),
   abandonTaskFlow: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],
   acceptInvitation: () => [SAMPLE_ID],
   addProjectSubject: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],

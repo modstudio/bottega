@@ -87,6 +87,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listInvitations',
     'listLensCatalogue',
     'listMachineNames',
+    'listSshHosts',
     'listLifecycleAttempts',
     'listLifecycleChanges',
     'listLifecycleClaims',
@@ -272,6 +273,13 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     [],
     ['renameMachine', 'retireMachine'],
     'no local table; machine identity comes from machine.toml',
+  ),
+  ...writeEntries(
+    'orchestrator',
+    'recordApiClient',
+    [],
+    ['removeSshHost', 'writeSshHost'],
+    'no local table; signed host entries come from machine SSH files and command inputs',
   ),
   ...writeEntries(
     'orchestrator',

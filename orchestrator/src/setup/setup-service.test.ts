@@ -22,7 +22,7 @@ import type { SetupPlan } from './setup-engine.ts'
 import { proposeSetup } from './setup-engine.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
-import { planSetupActions, recommendedAnswers } from './setup-planner.ts'
+import { planSetupActions, recommendedAnswers, type SetupAction } from './setup-planner.ts'
 import {
   addDeclaredAgentsToPlan,
   addMcpConfigMigrations,
@@ -328,6 +328,24 @@ test('an old answers file with an extra id applies and names the ignored id in a
     fix: null,
     blocking: false,
   })
+})
+
+test('setup executes the same planned actions including SSH host publication once', async () => {
+  const plan = emptyPlan()
+  const applied: SetupAction[][] = []
+  const service = createSetupService({
+    plan: async () => plan,
+    applyActions: async (actions) => {
+      applied.push(actions)
+      return []
+    },
+  })
+
+  const outcome = await service.apply([], {})
+
+  expect(applied).toEqual([outcome.actions])
+  expect(outcome.actions.at(-1)).toEqual({ kind: 'publish-ssh-host' })
+  expect(outcome.actions.filter(({ kind }) => kind === 'publish-ssh-host')).toHaveLength(1)
 })
 
 test('cancelling a prepared interactive setup reverses its state-file move', async () => {

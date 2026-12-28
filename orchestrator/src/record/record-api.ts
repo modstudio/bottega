@@ -524,7 +524,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   registerRecordWriteTelemetry(app, writeTelemetryDeps(deps))
   registerRecordRequestSpace(app)
   registerRecordIdentityRoutes(app, deps)
-  registerRecordSessionRoutes(app, deps)
   app.put('/v1/active-space', async (context) => {
     const input = z
       .object({ spaceId: idSchema })
@@ -541,6 +540,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   })
   const scope = (context: Context<ApiEnvironment>, acrossReadableSpaces = false): Tenant | null =>
     refusingRequestTenant(context, deps.recordUrl, acrossReadableSpaces)
+  registerRecordSessionRoutes(app, deps, { scope, noSpace })
   const { docScope, docIdScope } = recordDocumentScopes({ scope, readDoc: deps.readDoc })
   registerRecordCoreRoutes(app, deps, { scope, noSpace })
   app.get('/v1/runs', async (context) => {

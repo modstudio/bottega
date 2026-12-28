@@ -128,6 +128,7 @@ export type SetupAction =
       path: string
     }
   | { kind: 'install-verify' }
+  | { kind: 'publish-ssh-host' }
 
 /** Declare which planned action kinds require another action in the same plan to succeed. */
 export function setupActionPrerequisiteKinds(
@@ -135,6 +136,7 @@ export function setupActionPrerequisiteKinds(
 ): readonly SetupAction['kind'][] {
   if (kind === 'add' || kind === 'set') return ['migrate-environment']
   if (kind === 'install-verify') return ['migrate-environment']
+  if (kind === 'publish-ssh-host') return ['install-verify']
   if (kind === 'gh-sign-in') return ['migrate-environment']
   if (
     kind === 'install-claude-signin' ||
@@ -171,6 +173,7 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'remove-browser-tools':
     case 'clone-project':
     case 'install-verify':
+    case 'publish-ssh-host':
     case 'set-machine-level':
     case 'set-global-use':
     case 'set-keystore':
@@ -219,6 +222,8 @@ export function setupActionLine(action: SetupAction): string {
       return `Clone project ${action.project.name} (${action.path})`
     case 'install-verify':
       return 'Render and verify harness settings and user canon'
+    case 'publish-ssh-host':
+      return 'Publish this machine signed SSH host entry'
     case 'install-schedules':
       return `Install ${MAINTENANCE_SCHEDULE_DESCRIPTION}`
     case 'install-harness':
@@ -596,6 +601,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...legacySymlinks,
     ...plannedProjects(plan, answers),
     ...plannedAgentActions(plan, answers),
+    { kind: 'publish-ssh-host' },
   ]
 }
 

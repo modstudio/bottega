@@ -534,6 +534,7 @@ export const CLI_COMMANDS = new Set([
   'routing-backtest',
   'cost-backtest',
   'run',
+  'ssh',
   'run-identities',
   'question-identities',
   'ruling',

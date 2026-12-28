@@ -1,6 +1,7 @@
 // concern: machine-name-command
 /** Applies machine rename and retirement after command-edge validation. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { writeMachineNames } from '../../../shared/machine-config.ts'
 import { resolveMachineDisplayName } from '../../../shared/machine-label.ts'
 import { machineId, machineNames } from './machine-identity.ts'
@@ -47,7 +48,10 @@ export async function renameMachine(input: {
   if (!rename) throw new Error('hosted record does not support machine rename')
   await rename({ machineId: machineId(), ...names })
   writeMachineNames(names)
-  return renameConfirmation(names)
+  const publication = await (
+    await import('../ssh/ssh-publish.ts')
+  ).bestEffortPublishCurrentMachineSshHost(`${PLATFORM_SLUG} machine update`)
+  return `${renameConfirmation(names)}; ${publication.message}`
 }
 
 /** The confirmation line machine rename prints: the names the record now holds. */

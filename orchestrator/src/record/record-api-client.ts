@@ -68,6 +68,7 @@ import {
   type RecordSpaceAgentClient,
   recordSpaceAgentClient,
 } from './record-api-client-space-agents.ts'
+import { type RecordSshHostClient, recordSshHostClient } from './record-api-client-ssh-host.ts'
 import type { RecordDocRevision } from './record-doc-mapping.ts'
 
 export { recordAuthRefusal, recordAuthToken } from './record-api-client-error.ts'
@@ -251,6 +252,7 @@ export type RecordApiClient = ProjectIdentityClient &
   RecordChangesClient &
   RecordLensClient &
   RecordMachineClient &
+  RecordSshHostClient &
   RecordSessionClient &
   RecordPortClient &
   RecordWorkflowClient &
@@ -782,6 +784,7 @@ export function recordApiClientOver(
     ...recordChangesClient(request),
     ...recordLifecycleClient(request),
     ...recordMachineClient(request),
+    ...recordSshHostClient(request),
     ...recordConfigAccessClient(request),
     ...recordModerationClient(request),
     ...recordOutsideClient(request),

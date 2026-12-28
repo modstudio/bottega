@@ -40,6 +40,7 @@ import {
   continueCommandDefinition,
   retryCommandDefinition,
 } from './run-message-options.ts'
+import { registerSshCommands } from './ssh.ts'
 import {
   collect,
   describedCommand,
@@ -1001,6 +1002,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     )
   registerMcpServers(program)
   registerMachineAttentionCommands(program)
+  registerSshCommands(program, presentation)
   registerCloseOut(program)
   describedCommand(program, 'spawns', 'report subagent spawn-gate decisions')
     .option('--limit <value>', 'show this many recent spawn decisions')

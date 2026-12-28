@@ -1,3 +1,13 @@
+export type RecordClientContractEntry = {
+  sample: string
+  method: string
+  path: string
+  query: Array<[string, string]>
+  body: unknown | null
+  recordSpace: boolean
+  status: number
+}
+
 function compactValue(value: unknown): string {
   if (!Array.isArray(value)) return JSON.stringify(value)
   return `[${value.map(compactValue).join(', ')}]`

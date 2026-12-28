@@ -253,6 +253,15 @@
     },
     "orchestrator/src/cleanup/reader-clone-archive-retention.ts#deleteArchive": {
       "test": "orchestrator/src/cleanup/reader-clone-archive-retention.test.ts: an archive git has locked is kept until the named command unlocks it"
+    },
+    "orchestrator/src/ssh/ssh-list.ts#listAcceptedSshHosts": {
+      "test": "orchestrator/src/ssh/ssh-list.test.ts: signing in clears the personal-space refusal and command remedy"
+    },
+    "orchestrator/src/ssh/ssh-publish.ts#publishingAuthority": {
+      "test": "orchestrator/src/ssh/ssh-publish.test.ts: trusting the signer clears the untrusted-signer refusal and update remedy"
+    },
+    "orchestrator/src/ssh/ssh-publish.ts#publishCurrentMachineSshHost": {
+      "test": "orchestrator/src/ssh/ssh-publish.test.ts: a missing machine short name names the command that sets it"
     }
   }
 }

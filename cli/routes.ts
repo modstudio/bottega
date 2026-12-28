@@ -59,6 +59,7 @@ export const GROUPS = [
   ['agent', 'agents, jobs, and routing'],
   ['dashboard', 'the local dashboard'],
   ['machine', 'set up and maintain this machine'],
+  ['ssh', 'list signed SSH hosts'],
   ['mcp', 'model-context-protocol services'],
 ] as const
 
@@ -184,6 +185,7 @@ export const ROUTES = (
     },
     route('project', 'orch', 'project'),
     route('session', 'orch', 'session'),
+    route('ssh', 'orch', 'ssh'),
     route('tree branch', 'orch', 'branches'),
     route('tree', 'orch', 'tree'),
     route('pr', 'orch', 'pr'),

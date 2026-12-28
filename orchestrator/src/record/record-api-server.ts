@@ -193,6 +193,7 @@ import {
   upsertRecordSpaceAgent,
 } from './record-space-agents.ts'
 import { ensureSpaceBuiltIns } from './record-space-built-ins.ts'
+import { listHostedSshHosts, removeHostedSshHost, writeHostedSshHost } from './record-ssh-host.ts'
 import { readRecordStorage } from './record-storage.ts'
 import {
   addRecordSubject,
@@ -689,6 +690,9 @@ function recordApiAccessDependencies(
     listMachineNames: listHostedMachineNames,
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
+    listSshHosts: listHostedSshHosts,
+    writeSshHost: writeHostedSshHost,
+    removeSshHost: removeHostedSshHost,
     auth,
     mintMachineCredential: async (
       headers: Headers,

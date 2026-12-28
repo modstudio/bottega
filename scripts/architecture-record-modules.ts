@@ -48,6 +48,16 @@ export const recordModules = [
   ...recordTaskFlowModules,
   ...storageRecordModules,
   ...recordSpaceAgentModules,
+  module('orchestrator/src/record/record-api-session-routes.ts', [
+    'hono',
+    './record-api-invitations.ts',
+    './record-api-machine.ts',
+    './record-api-ssh-host.ts',
+    './record-api-routing-evidence.ts',
+    './record-api-sync.ts',
+    './record-api-trial-space-routes.ts',
+    './record-auth.ts',
+  ]),
   module('orchestrator/src/record/record-pool.ts', [
     'bun',
     '../../../shared/record/service-connection.ts',
@@ -232,15 +242,6 @@ export const recordModules = [
     './record-cursor.ts',
     './record-routing-evidence.ts',
   ]),
-  module('orchestrator/src/record/record-api-session-routes.ts', [
-    'hono',
-    './record-api-invitations.ts',
-    './record-api-machine.ts',
-    './record-api-routing-evidence.ts',
-    './record-api-sync.ts',
-    './record-api-trial-space-routes.ts',
-    './record-auth.ts',
-  ]),
   module('orchestrator/src/record/record-api-client-routing-evidence.ts', [
     './record-routing-evidence-contract.ts',
   ]),
@@ -385,12 +386,14 @@ export const recordModules = [
     './record-pool.ts',
   ]),
   module('orchestrator/src/record/machine-name-command.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/machine-label.ts',
     './machine-identity.ts',
     './machine-name.ts',
     './record-api-client.ts',
     './record-sync.ts',
+    '../ssh/ssh-publish.ts',
   ]),
   module('orchestrator/src/record/record-review-lens-values.ts', ['./record-sync-contract.ts']),
   module('orchestrator/src/record/record-question-values.ts', [

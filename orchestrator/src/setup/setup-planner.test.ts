@@ -21,7 +21,13 @@ test('install verification follows environment migration and machine value chang
       'machine:global-use': 'on',
       'machine:level': 'full',
     }).map((action) => action.kind),
-  ).toEqual(['migrate-environment', 'set-global-use', 'set-machine-level', 'install-verify'])
+  ).toEqual([
+    'migrate-environment',
+    'set-global-use',
+    'set-machine-level',
+    'install-verify',
+    'publish-ssh-host',
+  ])
 })
 
 test('declared SSH tunnels plan reconciliation only for declarations or owned residue', () => {
@@ -90,7 +96,7 @@ test('accepted declared-agent actions register before probing', () => {
     planSetupActions(plan, {
       'register-agents': 'register',
       'probe-agents': 'probe',
-    }).slice(-2),
+    }).slice(-3, -1),
   ).toEqual([
     expect.objectContaining({ kind: 'register-agents' }),
     { kind: 'probe-agents', names: ['existing', 'new'], projectPath: '/project' },

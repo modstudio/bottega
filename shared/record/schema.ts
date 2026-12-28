@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  bytea,
   check,
   customType,
   foreignKey,
@@ -237,6 +238,39 @@ export const machineNameClaim = pgTable.withRLS(
       }),
     ]
   },
+)
+
+export const sshHost = pgTable.withRLS(
+  'ssh_host',
+  {
+    id: identity(),
+    spaceId: spaceIdentity(),
+    name: text(),
+    machineId: uuid('machine_id').references(() => machine.id),
+    addresses: jsonb().notNull(),
+    logins: jsonb().notNull(),
+    sshPublicKey: text('ssh_public_key').notNull(),
+    hostKey: text('host_key').notNull(),
+    tunnelPublicKeys: jsonb('tunnel_public_keys').notNull(),
+    wakeProvider: text('wake_provider'),
+    signer: text().notNull(),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull(),
+    signature: bytea().notNull(),
+  },
+  (table) => [
+    unique('ssh_host_space_name_unique').on(table.spaceId, table.name),
+    unique('ssh_host_machine_id_unique').on(table.machineId),
+    check(
+      'ssh_host_identity_check',
+      sql`(${table.machineId} IS NOT NULL AND ${table.name} IS NULL) OR (${table.machineId} IS NULL AND ${table.name} IS NOT NULL)`,
+    ),
+    ...tenantPolicies('ssh_host', table.spaceId),
+    pgPolicy('ssh_host_owner_delete', {
+      for: 'delete',
+      to: RECORD_OWNER_ROLE,
+      using: sql`${table.spaceId} = nullif(current_setting('app.space_id', true), '')::uuid`,
+    }),
+  ],
 )
 
 export const project = pgTable.withRLS(

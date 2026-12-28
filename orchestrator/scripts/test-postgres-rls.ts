@@ -717,6 +717,14 @@ try {
           },
         )
         if (routingEvidence !== 0) throw new EarlyExit(routingEvidence)
+        const sshHosts = await run(
+          ['bun', 'test', '--timeout', '30000', 'src/record/record-api-ssh-host-contract.test.ts'],
+          {
+            BOTTEGA_TEST_POSTGRES_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+            BOTTEGA_RECORD_URL: actorUrl,
+          },
+        )
+        if (sshHosts !== 0) throw new EarlyExit(sshHosts)
         const jsonbBinding = await run(
           [
             'bun',
