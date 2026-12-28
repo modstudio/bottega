@@ -38,6 +38,7 @@ import {
   writingCapabilityPolicy,
   writingProbePorts,
 } from './agent-writing-probe.ts'
+import { BUILTIN_AGENTS } from './agents.ts'
 import type { Caps } from './capabilities.ts'
 import { localReachable } from './model-host.ts'
 import { checkOpenRouterKeyBudget, openRouterProbeBudget } from './openrouter-key-budget.ts'
@@ -147,7 +148,7 @@ export function recordAgentProbe(name: string, result: RegistrationProbeResult):
       : {}),
     ...(writing.writesRepo !== null ? { writesRepo: writing.writesRepo } : {}),
     ...(resuming.resumable !== null ? { resumable: resuming.resumable } : {}),
-    ...declaredAbilities(row),
+    ...declaredAbilities(BUILTIN_AGENTS[row.harness]?.caps, row),
     ...(result.contextTokens !== null ? { contextTokens: result.contextTokens } : {}),
   }
   writableDb()

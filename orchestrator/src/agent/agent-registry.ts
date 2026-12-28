@@ -627,7 +627,7 @@ function identityChangeCaps(
     schema: false,
     writesRepo: false,
     resumable: false,
-    ...declaredAbilities(next, current),
+    ...declaredAbilities(BUILTIN_AGENTS[next.harness]?.caps, next, current),
     ...(declaredContext ? { contextTokens: declaredContext, contextDeclared: true } : {}),
   }
 }

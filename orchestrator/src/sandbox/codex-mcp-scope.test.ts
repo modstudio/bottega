@@ -112,6 +112,14 @@ test(`only ${MCP_SERVER_NAME} is required of a run (catches a turn that silently
       .map((entry) => entry.match(/^mcp_servers\.([^=]+)/)![1]),
   ).toEqual([MCP_SERVER_NAME])
   expect(entries).toHaveLength(3)
+  expect(
+    serverEntries(
+      codexScopeArgs({
+        mcp: true,
+        projectServers: { tracker: { command: '/project/server', required: true } },
+      }),
+    ),
+  ).toContain('mcp_servers.tracker={command="/project/server",required=true}')
 })
 
 test('neither withheld nor undeclared project servers recreate the retired mcp-run fallback', () => {

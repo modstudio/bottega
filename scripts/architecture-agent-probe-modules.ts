@@ -127,10 +127,7 @@ export const agentProbeModules = [
     './agent-capability-probe-policy.ts',
     './agent-capability-probe-sandbox.ts',
   ]),
-  module('orchestrator/src/agent/agent-capability-probe-policy.ts', [
-    './agents.ts',
-    './capabilities.ts',
-  ]),
+  module('orchestrator/src/agent/agent-capability-probe-policy.ts', ['./capabilities.ts']),
   module('orchestrator/src/agent/agent-capability-probe-sandbox.ts', [
     '../../../shared/bounded-process.ts',
     '../../../shared/config-directory.ts',
