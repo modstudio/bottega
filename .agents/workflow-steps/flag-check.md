@@ -6,7 +6,6 @@ step: lenses
 floor:
   - recorded-artifact
 jobs: [understand]
-dispatch: required
 autonomy: auto
 needs:
   - screen-users
