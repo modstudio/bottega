@@ -27,7 +27,7 @@ test('the coordinator writes its handoff as the task handoff item', async () => 
 test('an over-limit handoff is cut to the limit and ends with where to read the record', () => {
   const cut = issueHandoffText('DEV-9', 'Title', 'x'.repeat(5000), 'run-id')
   expect(cut).toHaveLength(4000)
-  expect(cut.endsWith(`record: ${PLATFORM_SLUG} run show run-id]`)).toBe(true)
+  expect(cut.endsWith(`record: ${PLATFORM_SLUG} run result run-id]`)).toBe(true)
   const withoutRun = issueHandoffText('DEV-9', 'Title', 'x'.repeat(5000), null)
   expect(withoutRun.endsWith(`record: ${PLATFORM_SLUG} task show DEV-9]`)).toBe(true)
 })
@@ -70,5 +70,5 @@ test('an over-limit outcome keeps the verdict, the resume line and the open ques
   expect(cut).toHaveLength(4000)
   for (const kept of ['Ready to land: no', 'Fix run: run-id', 'the resume command', 'Which one?'])
     expect(cut).toContain(kept)
-  expect(cut.endsWith(`record: ${PLATFORM_SLUG} run show run-id]`)).toBe(true)
+  expect(cut.endsWith(`record: ${PLATFORM_SLUG} run result run-id]`)).toBe(true)
 })

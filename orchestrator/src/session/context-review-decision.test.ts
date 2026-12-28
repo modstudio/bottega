@@ -197,3 +197,25 @@ test('an epic carried through a child cursor is not stale or older than the chil
 
   expect(decision.items[0]).toEqual(expect.objectContaining({ flagged: false, reason: null }))
 })
+
+test('a handoff older than the step, on an uncarried task, is never stale', () => {
+  const item = {
+    holder: 'task:aaaa',
+    id: 'handoff',
+    kind: 'handoff' as const,
+    body: 'Continue DEV-1.',
+    updatedAt: '2020-01-01T00:00:00.000Z',
+  }
+  const decision = decideContextReview({
+    now: Date.parse('2026-01-01T00:00:00.000Z'),
+    sessionStartedAt: 0,
+    lastReviewAt: null,
+    lastBriefInjectionAt: null,
+    compactionGaps: [],
+    openCursors: [{ holder: 'task:aaaa', stepStartedAt: '2025-01-01T00:00:00.000Z' }],
+    carriedTaskHolders: [],
+    doneTaskKeys: ['DEV-1'],
+    items: [item],
+  } as never)
+  expect(decision.items[0]).toMatchObject({ flagged: false, reason: null })
+})

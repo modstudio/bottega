@@ -79,7 +79,8 @@ function staleReason(
   item: ContextReviewItem,
   facts: Pick<ContextReviewFacts, 'openCursors' | 'carriedTaskHolders' | 'doneTaskKeys'>,
 ): string | null {
-  if (item.kind === 'ruling' || item.kind === 'position') return null
+  // A handoff waits for the next session, so no age or step makes it stale; task close removes it.
+  if (item.kind === 'ruling' || item.kind === 'position' || item.kind === 'handoff') return null
   const cursor = facts.openCursors.find((candidate) => candidate.holder === item.holder)
   if (cursor && item.updatedAt < cursor.stepStartedAt) return 'older than the current step'
   const doneTask = namedDoneTask(item.body, facts.doneTaskKeys)

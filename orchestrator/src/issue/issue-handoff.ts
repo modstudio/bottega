@@ -16,7 +16,8 @@ type IssueResult = Pick<
   | 'reproduction'
   | 'before'
   | 'not_established'
-> & { questions?: unknown[] | null }
+  | 'questions'
+>
 
 /**
  * One coordinator outcome. What nothing else stores leads: the verdict, the resume line and the
@@ -66,7 +67,7 @@ export function issueHandoffText(
   const text = `${title}\n\n${body}`
   const limit = CONTEXT_ITEM_MAX_CHARS.handoff
   if (text.length <= limit) return text
-  const record = runId ? `run show ${runId}` : `task show ${key}`
+  const record = runId ? `run result ${runId}` : `task show ${key}`
   const pointer = `\n\n[cut at ${limit} characters; record: ${PLATFORM_SLUG} ${record}]`
   // A cut may not leave half of a surrogate pair behind.
   return `${text.slice(0, limit - pointer.length).replace(/[\uD800-\uDBFF]$/, '')}${pointer}`
