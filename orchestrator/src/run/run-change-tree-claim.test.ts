@@ -50,6 +50,7 @@ const freshDispatchScenarios = [
   'parallel attempt writes',
   'staggered during setup',
   'staggered after setup',
+  'five abandoned setups',
 ] as const
 
 test.each(freshDispatchScenarios)(
@@ -62,6 +63,7 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
   const staggered = scenario.startsWith('staggered')
   const duringSetup = scenario === 'staggered during setup'
   const parallel = simultaneous || staggered
+  const abandoned = scenario === 'five abandoned setups'
   const repository = gitRepository('fresh-change-attempt')
   const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
@@ -145,6 +147,17 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
     let arrivals = 0
     const attempts = new Map<string, LifecycleAttemptRecord>()
     const leaseUntil = new Date(Date.now() + 60_000).toISOString()
+    const abandonedChanges = Array.from({ length: 5 }, () => ({ ...first, id: newRecordId() }))
+    if (abandoned)
+      for (const change of abandonedChanges)
+        attempts.set(change.id, {
+          id: newRecordId(),
+          changeId: change.id,
+          stage: 'provision',
+          attempt: 1,
+          status: 'running',
+          idempotencyKey: newRecordId(),
+        } as LifecycleAttemptRecord)
     const client = createMemoryRecordApiClient()
     installRecordApiClient({
       ...client,
@@ -154,7 +167,10 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
         personalSpaceId: 'space-a',
         memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
       }),
-      listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
+      listLifecycleChanges: async () => ({
+        items: abandoned ? abandonedChanges : [first],
+        nextCursor: null,
+      }),
       openLifecycleChange: async () => second,
       takeLifecycleLease: async (changeId) => {
         if (staggered && changeId === first.id) {

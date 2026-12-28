@@ -15,7 +15,6 @@ import {
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
-import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -361,7 +360,6 @@ async function freshCandidates(input: {
   projectTree: Parameters<typeof boundTreeIdentity>[1]
   excluded: ReadonlySet<string>
 }) {
-  const observedAt = Date.now()
   const candidates = await Promise.all(
     input.changes.map(async (change) => {
       if (
@@ -370,9 +368,10 @@ async function freshCandidates(input: {
         existsSync(boundTreeIdentity(change, input.projectTree, null).path)
       )
         return null
-      if (!change.leaseUntil || Date.parse(change.leaseUntil) < observedAt) return change
       const attempts = await input.service.attempts({ changeId: change.id }, input.destination)
-      return latestAttemptByStage(attempts).get('provision')?.status === 'running' ? null : change
+      return attempts.some((row) => row.stage === 'provision' && row.status === 'running')
+        ? null
+        : change
     }),
   )
   return candidates.filter((candidate) => candidate !== null)
