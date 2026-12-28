@@ -14,7 +14,8 @@ import {
   type StepCopyStage,
 } from './workflow-text-restore-decision.ts'
 import {
-  readStepCopies,
+  type ExportedDocument,
+  readExport,
   type StepCopyDocument,
   type StepCopyDocumentPorts,
 } from './workflow-text-restore-documents.ts'
@@ -30,8 +31,9 @@ const listSchema = z.object({
     z.object({
       documentId: z.string(),
       document: z.string(),
-      textId: z.string(),
-      bodySha256: z.string(),
+      /** Absent, with the hash, on a document that does not parse as a step copy. */
+      textId: z.string().optional(),
+      bodySha256: z.string().optional(),
       action: z.enum(['restore', 'remove', 'keep']),
       reason: z.string().optional(),
     }),
@@ -40,7 +42,16 @@ const listSchema = z.object({
 
 type ListEntry = z.infer<typeof listSchema>['entries'][number]
 
-const OUTCOMES = ['restore', 'remove', 'restored', 'removed', 'already removed', 'keep', 'kept']
+const OUTCOMES = [
+  'restore',
+  'remove',
+  'restored',
+  'restored, not removed',
+  'removed',
+  'already removed',
+  'keep',
+  'kept',
+]
 
 type Outcome = { outcome: string; document: string; reason?: string }
 
@@ -107,6 +118,21 @@ async function previewEntry(
   }
 }
 
+/** The list entry for one exported document, or none for a document that is not a step copy. */
+async function listEntry(
+  document: ExportedDocument,
+  record: StepTextRecordPorts,
+): Promise<ListEntry | null> {
+  if (document.copy) return previewEntry(document.copy, record)
+  if (!document.claimsStepCopy) return null
+  return {
+    documentId: document.id,
+    document: document.label ?? document.id,
+    action: 'keep',
+    reason: document.notStepCopy,
+  }
+}
+
 const stamp = (): string => `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`
 
 function stepTextRestoreDirectory(env = process.env): string {
@@ -121,8 +147,10 @@ export async function previewStepTextRestore(
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   await ports.documents.export(exported)
   const entries: ListEntry[] = []
-  for (const document of readStepCopies(exported))
-    entries.push(await previewEntry(document, ports.record))
+  for (const document of readExport(exported)) {
+    const entry = await listEntry(document, ports.record)
+    if (entry) entries.push(entry)
+  }
   const list = join(directory, 'list.json')
   writeFileSync(list, `${JSON.stringify({ entries }, null, 2)}\n`, { flag: 'wx' })
   return [
@@ -168,25 +196,50 @@ async function applyDocument(
     const failure = await restore(document, { ...judged, decision }, ports.record)
     if (failure) return kept(failure)
   }
-  await ports.documents.remove(document)
-  return {
-    outcome: decision.action === 'restore' ? 'restored' : 'removed',
-    document: named(document),
+  return decision.action === 'restore'
+    ? removeRestored(document, ports.documents)
+    : removeCopy(document, ports.documents)
+}
+
+async function removeCopy(
+  document: StepCopyDocument,
+  documents: StepCopyDocumentPorts,
+): Promise<Outcome> {
+  await documents.remove(document)
+  return { outcome: 'removed', document: named(document) }
+}
+
+/** The text is already back in the record, so a failed removal is reported as that. */
+async function removeRestored(
+  document: StepCopyDocument,
+  documents: StepCopyDocumentPorts,
+): Promise<Outcome> {
+  try {
+    await documents.remove(document)
+    return { outcome: 'restored', document: named(document) }
+  } catch (error) {
+    return {
+      outcome: 'restored, not removed',
+      document: named(document),
+      reason: (error as Error).message,
+    }
   }
 }
 
 async function applyEntry(
   entry: ListEntry,
-  document: StepCopyDocument | undefined,
+  document: ExportedDocument | undefined,
   ports: StepTextRestorePorts,
 ): Promise<Outcome> {
   const kept = (reason: string): Outcome => ({ outcome: 'kept', document: entry.document, reason })
   if (!document) return { outcome: 'already removed', document: entry.document }
   if (entry.action === 'keep') return kept(entry.reason ?? 'kept by the preview')
-  if (document.bodySha256 !== entry.bodySha256 || document.textId !== entry.textId)
+  if (!document.copy) return kept(document.notStepCopy)
+  const { copy } = document
+  if (copy.bodySha256 !== entry.bodySha256 || copy.textId !== entry.textId)
     return kept('the document changed since the preview; run the preview again')
   try {
-    return await applyDocument(document, ports)
+    return await applyDocument(copy, ports)
   } catch (error) {
     if (ports.record.unreachable(error)) throw error
     return kept((error as Error).message)
@@ -201,7 +254,7 @@ export async function applyStepTextRestore(
   const { entries } = listSchema.parse(JSON.parse(readFileSync(list, 'utf8')))
   const exported = join(dirname(list), `apply-${stamp()}`)
   await ports.documents.export(exported)
-  const documents = new Map(readStepCopies(exported).map((document) => [document.id, document]))
+  const documents = new Map(readExport(exported).map((document) => [document.id, document]))
   const outcomes: Outcome[] = []
   for (const entry of entries) {
     try {

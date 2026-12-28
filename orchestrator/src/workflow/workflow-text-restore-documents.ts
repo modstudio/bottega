@@ -1,7 +1,7 @@
 // concern: workflows
 /**
- * Exports and removes task documents through the installed task verbs, and reads the step copies
- * out of an export. Must not decide what happens to a document.
+ * Exports and removes task documents through the installed task verbs, and tells which exported
+ * documents are step copies. Must not decide what happens to a document.
  */
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -13,7 +13,11 @@ import { RECORD_ID_PATTERN_SOURCE } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 
-const STEP_COPY_TITLE = new RegExp(`^attached-text:(${RECORD_ID_PATTERN_SOURCE})\\s+(\\S+)$`, 'i')
+const STEP_COPY_PREFIX = 'attached-text:'
+const STEP_COPY_TITLE = new RegExp(
+  `^${STEP_COPY_PREFIX}(${RECORD_ID_PATTERN_SOURCE})\\s+(\\S+)$`,
+  'i',
+)
 
 const exportedDocumentSchema = z.object({
   id: z.string(),
@@ -41,27 +45,51 @@ export type StepCopyDocumentPorts = {
   remove(document: StepCopyDocument): Promise<void>
 }
 
-function stepCopy(value: unknown): StepCopyDocument | null {
+/** One exported document: a step copy, or why it is not one. */
+export type ExportedDocument = { id: string; label: string | null } & (
+  | { copy: StepCopyDocument }
+  /** claimsStepCopy: it has no role and its title starts like a step copy's. */
+  | { copy: null; notStepCopy: string; claimsStepCopy: boolean }
+)
+
+function exportedDocument(value: unknown): ExportedDocument {
   const document = exportedDocumentSchema.parse(value)
-  const named = document.role === null ? STEP_COPY_TITLE.exec(document.title.trim()) : null
-  if (!named) return null
+  const { id, role } = document
+  const label =
+    document.number === null ? null : `${document.task_key.toUpperCase()}/${document.number}`
+  const title = document.title.trim()
+  const named = role === null ? STEP_COPY_TITLE.exec(title) : null
+  if (!named)
+    return {
+      id,
+      label,
+      copy: null,
+      notStepCopy:
+        role === null
+          ? 'the document is not a step copy: its title is not `attached-text:<workflow text id> <step slug>`'
+          : `the document is not a step copy: it has the role ${role}`,
+      claimsStepCopy: role === null && title.toLowerCase().startsWith(STEP_COPY_PREFIX),
+    }
   return {
-    id: document.id,
-    project: document.project,
-    label:
-      document.number === null ? null : `${document.task_key.toUpperCase()}/${document.number}`,
-    textId: named[1]!.toLowerCase(),
-    stepSlug: named[2]!,
-    body: document.body,
-    bodySha256: createHash('sha256').update(document.body, 'utf8').digest('hex'),
+    id,
+    label,
+    copy: {
+      id,
+      project: document.project,
+      label,
+      textId: named[1]!.toLowerCase(),
+      stepSlug: named[2]!,
+      body: document.body,
+      bodySha256: createHash('sha256').update(document.body, 'utf8').digest('hex'),
+    },
   }
 }
 
-export function readStepCopies(directory: string): StepCopyDocument[] {
+export function readExport(directory: string): ExportedDocument[] {
   return readdirSync(directory)
     .filter((name) => name.endsWith('.json'))
     .sort()
-    .flatMap((name) => stepCopy(JSON.parse(readFileSync(join(directory, name), 'utf8'))) ?? [])
+    .map((name) => exportedDocument(JSON.parse(readFileSync(join(directory, name), 'utf8'))))
 }
 
 function assertSucceeded(verb: string, child: { exitCode: number | null; stderr: string }): void {
