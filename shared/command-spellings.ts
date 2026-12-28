@@ -473,6 +473,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'task doc rm',
   'task doc set',
   'task doc show',
+  'task doc versions',
   'task duplicates',
   'task help',
   'task import',

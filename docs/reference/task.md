@@ -17,6 +17,7 @@ tasks and task documents
 - [bottega task doc rm](#bottega-task-doc-rm)
 - [bottega task doc set](#bottega-task-doc-set)
 - [bottega task doc show](#bottega-task-doc-show)
+- [bottega task doc versions](#bottega-task-doc-versions)
 - [bottega task duplicates](#bottega-task-duplicates)
 - [bottega task help](#bottega-task-help)
 - [bottega task import](#bottega-task-import)
@@ -132,6 +133,7 @@ manage documents attached to tasks
 - [bottega task doc rm](./task.md#bottega-task-doc-rm)
 - [bottega task doc set](./task.md#bottega-task-doc-set)
 - [bottega task doc show](./task.md#bottega-task-doc-show)
+- [bottega task doc versions](./task.md#bottega-task-doc-versions)
 
 ## bottega task doc help
 
@@ -220,7 +222,7 @@ change fields on a task document
 - `--title <text>`: replace the document title
 - `--role <role>`: replace the document role: requirements, plan, research, acceptance
 - `--no-role`: clear the document role
-- `--version <token>`: require this current document version
+- `--version <token>`: the current document version, required
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 
@@ -230,14 +232,31 @@ change fields on a task document
 
 ## bottega task doc show
 
-**Synopsis:** `bottega task doc show <reference> [--project <X>] [--json]`
+**Synopsis:** `bottega task doc show <reference> [--project <X>] [--version <token>] [--json]`
 
 show a task document
 
 ### Options
 
 - `--project <X>`: resolve the document in this project
+- `--version <token>`: show this previous version
 - `--json`: write the document as JSON
+
+### Related
+
+- [bottega task doc](./task.md#bottega-task-doc)
+
+## bottega task doc versions
+
+**Synopsis:** `bottega task doc versions <reference> [--project <X>] [--cursor <cursor>] [--json]`
+
+list the previous versions of a Requirements or Plan document, newest first
+
+### Options
+
+- `--project <X>`: resolve the document in this project
+- `--cursor <cursor>`: continue with older versions
+- `--json`: write the versions as JSON
 
 ### Related
 

@@ -14,6 +14,7 @@ import {
 } from '../../task.ts'
 import { TaskClosedWithResidueError } from '../../task-closed-residue.ts'
 import { getTaskDocument, updateTaskDocument } from '../../task-document.ts'
+import { listTaskDocumentVersions } from '../../task-document-versions.ts'
 import { machineAttribution } from '../../task-machine-attribution.ts'
 import { readTaskRelations } from '../../task-relations.ts'
 import { setTaskThroughTracker } from '../../tracker-task-write.ts'
@@ -78,6 +79,7 @@ type WorkDeps = {
   machineAttribution: typeof machineAttribution
   getTaskDocument: typeof getTaskDocument
   updateTaskDocument: typeof updateTaskDocument
+  listTaskDocumentVersions: typeof listTaskDocumentVersions
 }
 
 function setBodyProcedure(deps: WorkDeps) {
@@ -175,6 +177,30 @@ function commentProcedures(deps: WorkDeps) {
   }
 }
 
+function documentVersionsProcedure(deps: WorkDeps) {
+  return (
+    t.procedure
+      // The label resolves for a hosted document this machine has not pulled; a UUID would not.
+      .input(
+        z.object({
+          label: z.string().min(1).max(80),
+          project: z.string().min(1).max(64).optional(),
+          cursor: z.string().min(1).max(100).nullish(),
+        }),
+      )
+      .query(({ input: value }) =>
+        write(async () => {
+          const { versions, nextCursor } = await deps.listTaskDocumentVersions(
+            value.label,
+            value.cursor ? { cursor: value.cursor } : {},
+            { scope: { project: value.project } },
+          )
+          return { versions, nextCursor }
+        }),
+      )
+  )
+}
+
 export function createWorkRouter(given: Partial<WorkDeps> = {}) {
   const deps: WorkDeps = {
     strip,
@@ -189,6 +215,7 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
     machineAttribution,
     getTaskDocument,
     updateTaskDocument,
+    listTaskDocumentVersions,
     ...given,
   }
   const taskView = (name: 'flight' | 'done') =>
@@ -237,6 +264,7 @@ export function createWorkRouter(given: Partial<WorkDeps> = {}) {
       }),
     setBody: setBodyProcedure(deps),
     ...commentProcedures(deps),
+    documentVersions: documentVersionsProcedure(deps),
     setDocument: t.procedure
       .input(
         z.object({

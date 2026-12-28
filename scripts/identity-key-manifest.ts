@@ -12,6 +12,7 @@ import { SESSION_EVENT_IDENTITY } from './identity-session-event-manifest.ts'
 import { SSH_EXTERNAL_IDENTIFIERS } from './identity-ssh-manifest.ts'
 import { SYNCED_SOURCE_DECLARATIONS } from './identity-synced-sources.ts'
 import { TASK_CHILD_DISPLAY_LABELS } from './identity-task-child-manifest.ts'
+import { TASK_DOCUMENT_KEY_COLUMNS } from './identity-task-document-manifest.ts'
 import * as taskIdentity from './identity-task-identity-manifest.ts'
 import { TELEMETRY_IDENTITY } from './identity-telemetry-manifest.ts'
 import { TYPED_QUESTION_IDENTITY } from './identity-typed-question-manifest.ts'
@@ -976,8 +977,7 @@ const UUID_COLUMNS: readonly ManifestColumn[] = [
     'task.project_record_id',
     'task_comment.record_id',
     'task_comment.task_record_id',
-    'task_document.record_id',
-    'task_document.task_record_id',
+    ...TASK_DOCUMENT_KEY_COLUMNS,
     'task_identity_claim.project_record_id',
     'task_identity_migration_repairs.old_record_id',
     'task_identity_migration_repairs.new_record_id',

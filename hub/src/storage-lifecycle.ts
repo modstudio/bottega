@@ -23,6 +23,7 @@ export const hubTableLifecycles: readonly TableLifecycle[] = [
       'task',
       'task_comment',
       'task_document',
+      'task_document_revision',
       'task_status_event',
     ],
     'cache',

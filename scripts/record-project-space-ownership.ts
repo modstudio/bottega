@@ -128,6 +128,11 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
     ownerColumns: ['project_id', 'project_name'],
   },
   {
+    table: 'hub_task_document_revision',
+    kind: 'parent',
+    parents: [{ table: HOSTED_DOCUMENT_TABLE, column: 'document_id' }],
+  },
+  {
     table: HOSTED_STATUS_EVENT_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name'],

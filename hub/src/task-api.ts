@@ -1,6 +1,7 @@
 import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { HOSTED_DAY_TABLE } from '../../shared/hosted-hub-tables.ts'
+import { hasRecordIdShape } from '../../shared/record-id.ts'
 import type { RecordSpaceMembership } from '../../shared/record-space-membership.ts'
 import {
   recordRequestNature,
@@ -13,6 +14,7 @@ import {
   refusedSpaceResponse,
   taskSpaceIdentity,
 } from './hosted-route-identity.ts'
+import { listHostedPreviousVersions } from './hosted-task-document-revision.ts'
 import { listHostedTasks } from './hosted-task-list.ts'
 import { hostedTaskPresence, softDeleteHostedTasks } from './hosted-task-prune.ts'
 import {
@@ -32,6 +34,7 @@ type Dependencies = {
   get?: typeof getHostedTask
   create?: typeof createHostedTask
   createDocument?: typeof createHostedDocument
+  documentVersions?: typeof listHostedPreviousVersions
   presence?: typeof hostedTaskPresence
   lookup?: typeof lookupHostedTasks
   deleteTasks?: typeof softDeleteHostedTasks
@@ -46,11 +49,16 @@ const call = <T>(stub: T | undefined, real: T): T => {
   return stub ?? real
 }
 
+const DOCUMENT_VERSIONS_PATH = /^\/v1\/tasks\/documents\/([^/]+)\/versions$/
+
 function taskRouteHonorsRequestedSpace(method: string, pathname: string): boolean {
   if (recordRequestNature(method) === 'write') return true
   if (method === 'GET' && pathname === '/v1/tasks') return true
   if (method === 'GET')
-    return /^\/v1\/tasks\/[^/]+$/.test(pathname) && pathname !== '/v1/tasks/identity'
+    return (
+      DOCUMENT_VERSIONS_PATH.test(pathname) ||
+      (/^\/v1\/tasks\/[^/]+$/.test(pathname) && pathname !== '/v1/tasks/identity')
+    )
   return false
 }
 
@@ -85,6 +93,8 @@ async function readRoute(ctx: RouteContext): Promise<Response | null> {
         includeDeleted: url.searchParams.get('includeDeleted') === 'true',
       }),
     )
+  if (request.method === 'GET' && DOCUMENT_VERSIONS_PATH.test(url.pathname))
+    return documentVersionsRoute(ctx)
   if (request.method !== 'GET' || !keyMatch) return null
   const value = await call(dependencies.get, getHostedTask)(
     config.recordDatabaseUrl,
@@ -92,6 +102,27 @@ async function readRoute(ctx: RouteContext): Promise<Response | null> {
     decodeURIComponent(keyMatch[1]!),
   )
   return value ? json(value) : json({ error: 'task not found' }, 404)
+}
+
+async function documentVersionsRoute(ctx: RouteContext): Promise<Response> {
+  const { url, config, dependencies, who } = ctx
+  const documentId = decodeURIComponent(DOCUMENT_VERSIONS_PATH.exec(url.pathname)![1]!)
+  if (!hasRecordIdShape(documentId)) return json({ error: 'document not found' }, 404)
+  try {
+    return json(
+      await call(dependencies.documentVersions, listHostedPreviousVersions)(
+        config.recordDatabaseUrl,
+        who,
+        documentId,
+        {
+          cursor: url.searchParams.get('cursor') ?? undefined,
+          version: url.searchParams.get('version') ?? undefined,
+        },
+      ),
+    )
+  } catch (error) {
+    return json({ error: (error as Error).message }, 400)
+  }
 }
 
 async function taskWriteRoute(ctx: RouteContext): Promise<Response | null> {

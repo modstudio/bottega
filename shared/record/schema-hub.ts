@@ -157,6 +157,27 @@ export const hubTaskDocument = pgTable.withRLS(
   ],
 )
 
+export const hubTaskDocumentRevision = pgTable.withRLS(
+  'hub_task_document_revision',
+  {
+    id: identity(),
+    spaceId: spaceIdentity(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => hubTaskDocument.id, { onDelete: 'cascade' }),
+    replacedVersion: text('replaced_version').notNull(),
+    role: text(),
+    title: text().notNull(),
+    body: text().notNull(),
+    authorName: text('author_name'),
+    replacedAt: timestamp('replaced_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('hub_task_document_revision_document_idx').on(table.documentId, table.replacedAt),
+    ...tenantPolicies('hub_task_document_revision', table.spaceId),
+  ],
+)
+
 export const hubTaskStatusEvent = pgTable.withRLS(
   HOSTED_STATUS_EVENT_TABLE,
   {

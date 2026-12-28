@@ -586,6 +586,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'assertProjectNoteCounters',
     'assertSpaceIdentitySet',
     'assertTargetSpaceNotes',
+    'hostedDocumentVersions',
     'hostedGetTask',
     'hostedIdentitySet',
     'hostedLookupTasks',

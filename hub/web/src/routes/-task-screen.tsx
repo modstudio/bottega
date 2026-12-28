@@ -1,3 +1,4 @@
+import { useDocumentVersions } from '@bottega/hub-data/use-document-versions'
 import { useTaskRelations } from '@bottega/hub-data/use-task-relations'
 import { useTaskState } from '@bottega/hub-data/use-task-state'
 import { Badge } from '@bottega/hub-ui/badge'
@@ -14,7 +15,11 @@ import { SourceMark } from '@bottega/hub-views/source-mark'
 import { taskStatusLook } from '@bottega/hub-views/status-look/task-status'
 import { TaskHistory } from '@bottega/hub-views/task-history'
 import { TaskPage, type TaskPageSave } from '@bottega/hub-views/task-page'
-import type { TaskPageDoc, TaskPageFact } from '@bottega/hub-views/task-page/task-rail'
+import type {
+  TaskPageDoc,
+  TaskPageFact,
+  TaskPageVersions,
+} from '@bottega/hub-views/task-page/task-rail'
 import {
   hasRelations,
   TaskRelationsOutline,
@@ -25,6 +30,7 @@ import { CalendarDays, UserRound, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { taskHistoryEntries } from '@/routes/-task-history'
 import type { TaskScreenDetail, TaskScreenResult } from '@/routes/-task-screen-data'
+import { keepsPreviousVersions } from '../../../../shared/task-document-shape.ts'
 
 function StatusBadge({ task }: { task: TaskScreenDetail['task'] }) {
   if (!task.statusCategory) return <>{task.status ?? 'unknown'}</>
@@ -175,7 +181,34 @@ function historyAction<T extends { error: { message: string } | null }>(action: 
   return { ...action, error: action.error?.message ?? null }
 }
 
+function useOpenVersions(
+  taskKey: string,
+  detail: TaskScreenDetail,
+  openDoc: string | null,
+): TaskPageVersions | undefined {
+  const open = detail.documents.find((document) => document.id === openDoc)
+  const keeps = open && keepsPreviousVersions(open.role) ? open : null
+  const read = useDocumentVersions(
+    taskKey,
+    keeps ? { id: keeps.id, label: keeps.label, project: detail.task.project } : null,
+  )
+  if (!keeps) return undefined
+  return {
+    items: read.versions.map((item) => ({
+      version: item.version,
+      title: item.title,
+      body: item.body,
+      replaced: relativeTime(item.replacedAt),
+      author: item.author,
+    })),
+    loading: read.loading,
+    error: read.error,
+    more: read.more,
+  }
+}
+
 function LoadedTask({
+  taskKey,
   detail,
   result,
   openDoc,
@@ -184,6 +217,7 @@ function LoadedTask({
   list,
   onOpenTask,
 }: {
+  taskKey: string
   detail: TaskScreenDetail
   result: TaskScreenResult
   list?: ReactNode
@@ -194,6 +228,7 @@ function LoadedTask({
 }) {
   const { task } = detail
   const state = useTaskState(task.key)
+  const versions = useOpenVersions(taskKey, detail, openDoc)
   const { relations, failed: relationsFailed } = useTaskRelations(task.key, task.recordId)
   return (
     <TaskPage
@@ -250,6 +285,7 @@ function LoadedTask({
       }
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}
+      versions={versions}
       history={
         <TaskHistory
           id="task-history"
@@ -296,6 +332,7 @@ export function TaskScreen({
     >
       {detail ? (
         <LoadedTask
+          taskKey={taskKey}
           detail={detail}
           result={result}
           openDoc={openDoc}

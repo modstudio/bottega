@@ -36,6 +36,7 @@ import {
   decideTaskUpsert,
   insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
+import { keepHostedPreviousVersion } from './hosted-task-document-revision.ts'
 import { taskIdFor } from './hosted-task-reference.ts'
 import {
   mirrorCommentRow,
@@ -57,6 +58,7 @@ import type {
   PushedTask,
 } from './push-contract.ts'
 import { orderHostedPushChanges } from './push-order.ts'
+import { keepsPreviousVersion } from './task-document-revision.ts'
 
 type PushDeclaration = {
   apply(
@@ -372,6 +374,15 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
       const decision = decideDocumentUpsert(existing[0] ?? null, input.row, input.fields ?? null)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
+      const stored = existing[0]
+      if (stored) {
+        const next = maskHostedTableWrite(
+          HOSTED_DOCUMENT_TABLE,
+          decision.kind === 'patch' ? decision.values : input.row,
+        )
+        if (keepsPreviousVersion(stored, next))
+          await keepHostedPreviousVersion(tx, identity, stored)
+      }
       if (decision.kind === 'patch') {
         const values = maskHostedTableWrite(HOSTED_DOCUMENT_TABLE, decision.values)
         const has = (field: keyof PushedDocument) => Object.hasOwn(values, field)

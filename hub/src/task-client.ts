@@ -29,6 +29,8 @@ const TEST_REFUSAL = `${PLATFORM_SLUG} task client refuses a real hosted URL unl
 const REMEDY = MISSING_HOSTED_URL_REMEDY
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const HOSTED_REQUEST_DEADLINE_MS = 30_000
+
+import type { TaskDocumentVersionPage, TaskDocumentVersionQuery } from './task-document-revision.ts'
 export type TaskFetch = (input: string, init?: RequestInit) => Promise<Response>
 
 type HostedRequestOptions = {
@@ -279,6 +281,15 @@ async function operatorWaitingEmailRequest(
   if (!parsed.success) throw new Error('hosted hub returned an invalid operator waiting email')
   return parsed.data
 }
+export const hostedDocumentVersions = (
+  documentId: string,
+  query: TaskDocumentVersionQuery,
+  options?: HostedRequestOptions,
+) =>
+  readRequest<TaskDocumentVersionPage>(
+    `/v1/tasks/documents/${encodeURIComponent(documentId)}/versions?${new URLSearchParams(query)}`,
+    options,
+  )
 export const hostedCreateDocument = (
   key: string,
   body: unknown,

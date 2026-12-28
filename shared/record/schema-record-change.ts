@@ -37,6 +37,7 @@ export const RECORD_CHANGE_EXCLUDED_TABLES = {
   hub_interval: 'no feed serves this table; the working-set slice decides its sync',
   hub_day: 'no feed serves this table; the working-set slice decides its sync',
   doc_revision: 'doc history stays hosted-only',
+  hub_task_document_revision: 'task document history is read live and never enters a working set',
   hub_report_subscription: 'hosted report configuration is not replicated to a working set',
   hub_report_subscription_member: 'hosted report membership is not replicated to a working set',
   hub_report_subscription_project: 'hosted report selection is not replicated to a working set',

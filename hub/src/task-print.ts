@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
+import type { TaskDocumentVersion, TaskDocumentVersionPage } from './task-document-revision.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
 import type { TaskRow } from './task-row.ts'
 import type { TaskComment } from './task-types.ts'
@@ -44,6 +45,23 @@ export function printShownTask(shown: ShownTask): void {
     console.log(
       `\n${comment.id}  ${comment.created_at}  ${comment.actor_name ?? 'unknown'}${comment.revision === undefined ? '' : `  revision ${comment.revision}`}\n${comment.body}`,
     )
+}
+
+export function printTaskDocumentVersions(label: string, page: TaskDocumentVersionPage): void {
+  if (!page.versions.length) console.log('no previous versions')
+  for (const item of page.versions)
+    console.log(`${item.version}  ${item.replacedAt}  ${item.author ?? 'unknown'}  ${item.title}`)
+  if (page.nextCursor)
+    console.log(`older: ${PLATFORM_SLUG} task doc versions ${label} --cursor '${page.nextCursor}'`)
+}
+
+export function printPreviousTaskDocument(item: TaskDocument, previous: TaskDocumentVersion): void {
+  console.log(
+    `${item.label}  ${item.task_key}${previous.role ? ` [${previous.role}]` : ''}  ${previous.title}`,
+  )
+  console.log(`version: ${previous.version}`)
+  console.log(`replaced: ${previous.replacedAt} by ${previous.author ?? 'unknown'}`)
+  if (previous.body) console.log(`\n${previous.body}`)
 }
 
 export function printShownTaskDocument(item: TaskDocument): void {

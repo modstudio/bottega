@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { TaskContents, TaskFacts, type TaskPageDoc, TaskRail } from './task-rail'
+import {
+  TaskContents,
+  TaskDetails,
+  TaskFacts,
+  type TaskPageDoc,
+  type TaskPageVersions,
+  TaskRail,
+} from './task-rail'
 
 const docs: TaskPageDoc[] = [
   {
@@ -81,6 +88,35 @@ export const PhoneSections: Story = {
     await userEvent.click(canvas.getAllByRole('button', { name: 'Context' })[0]!)
     await expect(args.onHeading).toHaveBeenCalledWith('context')
   },
+}
+
+const versions: TaskPageVersions = {
+  items: [
+    { version: 'b2', title: 'Plan', body: 'Second.', replaced: 'yesterday', author: 'Ada' },
+    { version: 'a1', title: 'Plan', body: 'First.', replaced: '3 days ago', author: null },
+  ],
+  loading: false,
+  error: null,
+  more: fn(),
+}
+
+const onOpenVersion = fn()
+
+export const PreviousVersions: Story = {
+  render: () => <TaskDetails facts={details} versions={versions} onOpenVersion={onOpenVersion} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /3 days ago/ }))
+    await expect(onOpenVersion).toHaveBeenCalledWith('a1')
+    await userEvent.click(canvas.getByRole('button', { name: 'Show older versions' }))
+    await expect(versions.more).toHaveBeenCalled()
+  },
+}
+
+export const NoPreviousVersions: Story = {
+  render: () => (
+    <TaskDetails facts={details} versions={{ items: [], loading: false, error: null }} />
+  ),
 }
 
 export const Dark: Story = { globals: { theme: 'dark' } }
