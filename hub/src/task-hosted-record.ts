@@ -1,6 +1,8 @@
 import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { declaredProjectSpaceRemedy } from '../../shared/record-remedies.ts'
+import type { HostedRefusalError } from './hosted-refusal.ts'
+import { HostedSessionTransportError } from './hosted-session-send.ts'
 import { HOSTED_UNREACHABLE_REMEDY, projectMappedToHostedSpace } from './hosted-write-mode.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
@@ -128,21 +130,32 @@ export async function listHostedTasks(filters: {
   )
 }
 
+function noRecordSpaceRefusal(): string {
+  const [first = '<project>', ...others] = projects().map((row) => row.name)
+  const rest = others.length ? `, or the same for any of: ${others.join(', ')}` : ''
+  return `no registered project declares a record space, so no task document could be read; run \`${declaredProjectSpaceRemedy(first)}\`${rest}`
+}
+
+/** A transport or server failure is worth retrying; any other refusal keeps its own remedy. */
+function documentReadFailure(cause: unknown): unknown {
+  if (!(cause instanceof Error)) return cause
+  const { status } = cause as HostedRefusalError
+  const retryable =
+    cause instanceof HostedSessionTransportError || (status !== undefined && status >= 500)
+  return retryable ? new Error(`${cause.message}. ${HOSTED_UNREACHABLE_REMEDY}`, { cause }) : cause
+}
+
 /** Every live document of the spaces the task reads cover. Refuses rather than answer from none. */
 export async function listHostedTaskDocumentRecords(
   project?: string,
   hosted?: HostedTaskWriteOptions,
 ): Promise<TaskDocumentRecord[]> {
   const spaces = [...hostedProjectSpaces(project, hosted)]
-  if (!spaces.length)
-    throw new Error(
-      `no registered project declares a record space, so no task document could be read; run \`${declaredProjectSpaceRemedy('<project>')}\``,
-    )
+  if (!spaces.length) throw new Error(noRecordSpaceRefusal())
   const found = new Map<string, TaskDocumentRecord>()
   for (const options of spaces) {
     const documents = await hostedListDocuments(options, { project }).catch((cause) => {
-      const message = cause instanceof Error ? cause.message : String(cause)
-      throw new Error(`${message}. ${HOSTED_UNREACHABLE_REMEDY}`, { cause })
+      throw documentReadFailure(cause)
     })
     for (const row of documents)
       found.set(row.id, {

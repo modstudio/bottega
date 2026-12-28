@@ -511,6 +511,8 @@ export const hubModuleSpecs = [
       '../../shared/record/schema.ts',
       './hosted-write-mode.ts',
       '../../shared/record-remedies.ts',
+      './hosted-refusal.ts',
+      './hosted-session-send.ts',
       './project-record-id.ts',
       './projects.ts',
       './push-contract.ts',

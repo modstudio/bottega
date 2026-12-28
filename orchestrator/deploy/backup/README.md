@@ -67,7 +67,7 @@ With no file argument, the script builds the backup image, downloads the newest 
 orchestrator/deploy/backup/restore-check.sh
 ```
 
-The check creates the `record_owner`, `record_actor`, `record_auth`, and `record_reader` roles before restoring. It verifies table and constraint inventory, prints row counts for `run`, `run_score`, `doc`, `doc_revision`, and `project`, and always removes the container.
+The check creates the `record_owner`, `record_actor`, `record_auth`, and `record_reader` roles before restoring. It verifies table and constraint inventory, prints row counts for `run`, `run_score`, `doc`, `doc_revision`, `project`, `hub_task_document`, and `hub_task_document_revision`, and always removes the container.
 
 ## Rehearse pending migrations
 
@@ -95,7 +95,7 @@ The driver builds and starts an ephemeral Machine in `bottega-record-backup`, re
 
    Run `pg_restore` as a role that bypasses row security (the cluster administrator), because `FORCE ROW LEVEL SECURITY` refuses row loads from any other role. Do not use `--no-owner` for the real restore. Archive ownership and grants depend on the four roles already existing. Confirm that `public` and restored application objects are owned by `record_owner`, and that the `drizzle` migration schema and journal were restored.
 
-5. Run SQL checks for table count, constraint count, and the five row counts used by `restore-check.sh`. Also test an actor connection and a reader connection so grants and row-level security behavior are not inferred from a successful `pg_restore` exit alone.
+5. Run SQL checks for table count, constraint count, and the seven row counts used by `restore-check.sh`. Also test an actor connection and a reader connection so grants and row-level security behavior are not inferred from a successful `pg_restore` exit alone.
 6. Point the API and migration secrets at the replacement database, start the writers, and verify API health plus a read. Keep the previous database intact until those checks pass. If the database must retain the name `record`, perform the final rename or drop/recreate only during the maintenance window, with all connections terminated and a rollback copy available.
 
 The role and schema ownership requirements above come from `.agents/contexts/orchestrator-record.md`; a restore that omits them can load data while leaving migration, application, or reporting access broken.

@@ -15,7 +15,6 @@ import { registeredTaskProject } from './task-write-destination.ts'
 
 /** Every document in the local table, for an install whose table is the record. */
 export function listLocalTaskDocumentRecords(project?: string): TaskDocumentRecord[] {
-  if (project) registeredTaskProject(project)
   return db()
     .query<TaskDocumentRecord, [string | null, string | null]>(
       `SELECT d.record_id AS id, COALESCE(t.project,'') AS project, d.task_key, d.task_record_id,

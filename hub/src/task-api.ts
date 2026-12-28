@@ -51,11 +51,12 @@ const call = <T>(stub: T | undefined, real: T): T => {
   return stub ?? real
 }
 
+const DOCUMENT_LIST_PATH = '/v1/tasks/documents'
 const DOCUMENT_VERSIONS_PATH = /^\/v1\/tasks\/documents\/([^/]+)\/versions$/
 
 function taskRouteHonorsRequestedSpace(method: string, pathname: string): boolean {
   if (recordRequestNature(method) === 'write') return true
-  if (method === 'GET' && pathname === '/v1/tasks') return true
+  if (method === 'GET' && (pathname === '/v1/tasks' || pathname === DOCUMENT_LIST_PATH)) return true
   if (method === 'GET')
     return (
       DOCUMENT_VERSIONS_PATH.test(pathname) ||
@@ -98,7 +99,7 @@ async function readRoute(ctx: RouteContext): Promise<Response | null> {
   if (request.method === 'GET' && DOCUMENT_VERSIONS_PATH.test(url.pathname))
     return documentVersionsRoute(ctx)
   // Before the task-key match, which would read `documents` as a key.
-  if (request.method === 'GET' && url.pathname === '/v1/tasks/documents')
+  if (request.method === 'GET' && url.pathname === DOCUMENT_LIST_PATH)
     return json(
       await call(dependencies.documents, listHostedDocumentPage)(config.recordDatabaseUrl, who, {
         project: url.searchParams.get('project') ?? undefined,

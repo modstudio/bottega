@@ -1,6 +1,6 @@
 // concern: task document shape measure
 /** Counts and lists the documents outside the four types, by class. Pure over document rows; reads no store. */
-import { isTaskDocumentType } from '../../shared/task-document-shape.ts'
+import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
 import { FILED_ISSUE_REPORT_TITLE } from '../../shared/task-shape.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
 import type { TaskDocumentRecord } from './task-document-types.ts'
@@ -42,24 +42,22 @@ function documentClass({ role, title }: TaskDocumentRecord): DocumentClass {
 export function measureTaskDocumentShape(
   documents: readonly TaskDocumentRecord[],
 ): TaskDocumentShapeReport {
-  const outside = documents
-    .filter((document) => !isTaskDocumentType(document.role))
-    .map((document) => {
-      const found = documentClass(document)
-      return {
-        id: document.id,
-        project: document.project,
-        task_key: document.task_key,
-        label:
-          document.number === null
-            ? document.id
-            : formatTaskDocumentLabel(document.task_key, document.number),
-        title: document.title,
-        role: document.role,
-        class: found,
-        reason: CLASS_REASONS[found],
-      }
-    })
+  const outside = groupTaskDocuments(documents).older.map((document) => {
+    const found = documentClass(document)
+    return {
+      id: document.id,
+      project: document.project,
+      task_key: document.task_key,
+      label:
+        document.number === null
+          ? document.id
+          : formatTaskDocumentLabel(document.task_key, document.number),
+      title: document.title,
+      role: document.role,
+      class: found,
+      reason: CLASS_REASONS[found],
+    }
+  })
   const counts = Object.fromEntries(
     CLASSES.map((name) => [name, outside.filter((document) => document.class === name).length]),
   ) as Record<DocumentClass, number>

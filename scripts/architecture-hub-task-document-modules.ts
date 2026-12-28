@@ -99,6 +99,7 @@ export const hubTaskDocumentModuleSpecs = [
       './task-document-types.ts',
       './task-hosted-record.ts',
       './task-local-read.ts',
+      './task-write-destination.ts',
     ],
   },
   {
