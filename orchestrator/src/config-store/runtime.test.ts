@@ -54,8 +54,8 @@ test.each([
   ]
   let observed:
     | {
-        projects: Array<string | null>
-        loadedProjects: unknown[]
+        projects: ReadonlyArray<string | null>
+        loadedProjects: readonly unknown[]
         spaces: readonly unknown[]
         destinationSpaceId: string | undefined
       }
