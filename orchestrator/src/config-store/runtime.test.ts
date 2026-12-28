@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import * as configClientModule from '../../../shared/config-client.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
@@ -9,6 +10,7 @@ import type { AllConfigCheckScope, AllConfigCheckSpace } from './all-provider-ch
 import {
   projectRecordIdentityRefusal,
   runtimeAllConfigCheck,
+  runtimeConfigProject,
   runtimeConfigValueText,
   runtimeOptionalConfigValue,
 } from './runtime.ts'
@@ -76,6 +78,34 @@ test('all-config runtime builds one no-project scope and one named scope per pro
     store.mockRestore()
     register.mockRestore()
     session.mockRestore()
+    client.mockRestore()
+  }
+})
+
+test('config project refuses a different requested space and names its owning space', async () => {
+  const hosted = {
+    whoami: async () => ({
+      activeSpaceId: 'moon-space',
+      personalSpaceId: null,
+      memberships: [
+        { space_id: 'starship-space', slug: 'starship', permission: 'write' },
+        { space_id: 'moon-space', slug: 'moon', permission: 'write' },
+      ],
+    }),
+  }
+  const project = { name: 'fixture', recordId: 'fixture-id', settings: { space: 'starship' } }
+  const client = spyOn(configClientModule, 'configClient').mockReturnValue(hosted as never)
+  const registered = spyOn(projectModule, 'projectByName').mockReturnValue(project as never)
+  try {
+    await expect(
+      withRequestedSpace(
+        'moon',
+        () => runtimeConfigProject({ project: 'fixture', space: 'moon' }),
+        'project-or-space',
+      ),
+    ).rejects.toThrow('the owner belongs to space starship; retry with --space starship')
+  } finally {
+    registered.mockRestore()
     client.mockRestore()
   }
 })

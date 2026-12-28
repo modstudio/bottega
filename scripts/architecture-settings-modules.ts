@@ -319,6 +319,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/machine-config.ts',
     '../../../shared/record-session.ts',
     '../config/config-name-routing.ts',
+    '../config/config-space-destination.ts',
     '../config/hosted-config-call-outcome.ts',
     '../config/machine-settings.ts',
     '../config/secret-run.ts',

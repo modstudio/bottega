@@ -143,6 +143,7 @@ run with --path values, all --project values, or named paths in a project
 ### Options
 
 - `--space <slug|id>`: select a record space by slug or id
+
 Options are documented by `--help`.
 
 ### Related

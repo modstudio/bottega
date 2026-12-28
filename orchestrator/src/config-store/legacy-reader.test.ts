@@ -64,6 +64,24 @@ test('list records permission-refused spaces and keeps rows from reachable membe
   }
 })
 
+test('named-space migration lists only the selected membership’s legacy rows', async () => {
+  const destinations: unknown[] = []
+  const reader = createLegacyConfigReader(
+    client({
+      listSecrets: async (_environment, destination) => {
+        destinations.push(destination)
+        return [legacyRow({ id: destination?.destinationSpaceId })] as ConfigSecret[]
+      },
+    }),
+    'space-b',
+  )
+  expect(await reader.list()).toEqual({
+    rows: [legacyRow({ id: 'space-b', destinationSpaceId: 'space-b' })],
+    unreachableSpaces: [],
+  })
+  expect(destinations).toEqual([{ destinationSpaceId: 'space-b' }])
+})
+
 test('list rethrows a non-permission client failure', async () => {
   const error = new ConfigClientError('response', '/v1/config/secrets', 500)
   const reader = createLegacyConfigReader(

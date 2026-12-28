@@ -1,4 +1,3 @@
-import { requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 // concern: provider-credential-trust setup facts
 /** Gathers bounded hosted facts for the credential spaces provider-backed agents use. */
 
@@ -15,6 +14,7 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
+import { requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 import type { Project } from '../project/projects.ts'
 import { SETUP_COMMAND_TIMEOUT_MS } from './setup-mcp.ts'
 

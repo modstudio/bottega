@@ -103,11 +103,13 @@ function relatedLines(
 
 function optionSection(command: DocumentationCommand): string[] {
   if (command.optionsByHelp) {
+    const options = documentedOptions(command).map(optionLine)
     return [
       '',
       '### Options',
       '',
-      ...documentedOptions(command).map(optionLine),
+      ...options,
+      ...(options.length ? [''] : []),
       'Options are documented by `--help`.',
     ]
   }

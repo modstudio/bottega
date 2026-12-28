@@ -1,10 +1,15 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import type { CredentialMachine } from '../../../shared/credential-machine-trust.ts'
 import {
   machineApproveAllSpacesCommand,
   machineApproveCommand,
 } from '../../../shared/credential-machine-trust.ts'
+import { machineKeyId } from '../../../shared/machine-key-id.ts'
+import { pinTrustedMachine } from '../../../shared/trust-list.ts'
 import type { Project } from '../project/projects.ts'
 import {
   credentialMachineTrustSpaceReport,
@@ -76,6 +81,39 @@ test('join status lists every membership space in order and ends with the approv
   )
   expect(status.lines.at(-1)).toBe(machineApproveAllSpacesCommand())
   expect(text).not.toContain('machine approve <code> --space')
+})
+
+test('join status reports trust only for the requested membership', async () => {
+  const configHome = mkdtempSync(join(tmpdir(), 'join-status-'))
+  const previous = process.env.BOTTEGA_CONFIG_HOME
+  process.env.BOTTEGA_CONFIG_HOME = configHome
+  try {
+    const publicKey = new Uint8Array(32).fill(7)
+    const keyId = await machineKeyId(publicKey)
+    await pinTrustedMachine(keyId, publicKey, 'fixture')
+    const client = fixtureClient()
+    const listed: Array<string | undefined> = []
+    const selected = {
+      ...client,
+      listMachineKeys: async (destination: Parameters<ConfigClient['listMachineKeys']>[0]) => {
+        listed.push(destination?.destinationSpaceId)
+        if (destination?.destinationSpaceId === 'id-beta')
+          return [{ keyId, revokedAt: null, userId: 'user-id' }]
+        return client.listMachineKeys(destination)
+      },
+      currentDataKey: async () => ({ wraps: [{}] }),
+    } as ConfigClient
+    const status = await machineJoinStatus(
+      { ...deps(), machine: () => ({ keyId, publicKey }), client: () => selected },
+      'beta',
+    )
+    expect(status).toEqual({ lines: ['space beta: trusted'], allTrusted: true })
+    expect(listed).toEqual(['id-beta'])
+  } finally {
+    if (previous === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previous
+    rmSync(configHome, { recursive: true, force: true })
+  }
 })
 
 test('join status refuses when signed out or when the account has no space', async () => {

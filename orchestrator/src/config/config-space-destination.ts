@@ -3,14 +3,15 @@
 
 import type { ConfigWriteDestination } from '../../../shared/config-client.ts'
 
-type SpaceProjectResolver = (input: { space: string }) => Promise<{
+type SpaceProjectResolver = (input: { space: string; project?: string }) => Promise<{
   destinationSpaceId: string
 }>
 
 export async function resolveConfigSpaceDestination(
   space: string,
   resolveProject: SpaceProjectResolver,
+  project?: string,
 ): Promise<ConfigWriteDestination> {
-  const project = await resolveProject({ space })
-  return { destinationSpaceId: project.destinationSpaceId }
+  const scope = await resolveProject(project ? { space, project } : { space })
+  return { destinationSpaceId: scope.destinationSpaceId }
 }

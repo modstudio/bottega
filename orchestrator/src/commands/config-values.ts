@@ -15,6 +15,7 @@ import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
+import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import {
   deleteConfigEntry,
@@ -89,11 +90,6 @@ function bindingOptions(command: Command): Command {
 function configSpaceOptions<T extends { space?: string }>(options: T): T {
   const space = requestedSpace()
   return space === undefined ? options : { ...options, space }
-}
-
-async function configDestination(ports: ConfigCommandPorts, space: string, project?: string) {
-  const scope = await ports.project(project ? { space, project } : { space })
-  return { destinationSpaceId: scope.destinationSpaceId }
 }
 
 function typeFrom(value: string): ConfigType {
@@ -244,7 +240,7 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
         for (const path of options.path) validateConfigPath(path)
         const space = requestedSpace()
         const project = await ports.project(
-          space ? { project: options.project, space } : { project: options.project },
+          { project: options.project },
         )
         process.exitCode = await ports
           .store()
@@ -399,7 +395,7 @@ async function setSettingName(
   const client = route.home === 'machine' ? undefined : ports.configClient()
   const destination =
     route.home === 'space' && options.space
-      ? await configDestination(ports, options.space, options.project)
+      ? await resolveConfigSpaceDestination(options.space, ports.project)
       : undefined
   const written = await ports.setSetting(
     route.key,
@@ -499,7 +495,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
           const client = route.home === 'machine' ? undefined : ports.configClient()
           const destination =
             route.home === 'space' && typeof options.space === 'string'
-              ? await configDestination(ports, options.space, options.project)
+              ? await resolveConfigSpaceDestination(options.space, ports.project, options.project)
               : {}
           ports.present(
             JSON.stringify(
@@ -557,7 +553,7 @@ async function presentJsonSettingList(
   const client = ports.configClient()
   const destination =
     typeof options.space === 'string'
-      ? await configDestination(ports, options.space, options.project)
+      ? await resolveConfigSpaceDestination(options.space, ports.project, options.project)
       : {}
   ports.present(
     JSON.stringify(
@@ -601,7 +597,7 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
       const client = ports.configClient()
       const destination =
         typeof options.space === 'string'
-          ? await configDestination(ports, options.space, options.project)
+          ? await resolveConfigSpaceDestination(options.space, ports.project, options.project)
           : {}
       for (const row of await ports.listSettings(client, destination))
         ports.present(JSON.stringify({ ...row, source: row.scope }))
@@ -643,7 +639,7 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
         const client = route.home === 'machine' ? undefined : ports.configClient()
         const destination =
           route.home === 'space' && options.space
-            ? await configDestination(ports, options.space, options.project)
+            ? await resolveConfigSpaceDestination(options.space, ports.project)
             : undefined
         await ports.deleteSetting(
           route.key,

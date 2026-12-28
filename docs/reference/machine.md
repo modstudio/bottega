@@ -143,6 +143,7 @@ approve a joining machine with its pairing code
 ### Options
 
 - `--space <slug|id>`: select a record space by slug or id
+
 Options are documented by `--help`.
 
 ### Related
@@ -230,6 +231,7 @@ approve a joining machine with its pairing code
 ### Options
 
 - `--space <slug|id>`: select a record space by slug or id
+
 Options are documented by `--help`.
 
 ### Related
