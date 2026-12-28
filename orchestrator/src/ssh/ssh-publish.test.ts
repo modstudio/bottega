@@ -197,7 +197,7 @@ describe('current machine SSH host publication', () => {
 
   test('provider with no address leaves the current entry unwritten', async () => {
     const { deps, writes } = fixture({ provider: 'tailscale', providerAddress: null })
-    await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow('did not provide an address')
+    await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow('ran but returned no address')
     expect(writes).toHaveLength(0)
   })
 

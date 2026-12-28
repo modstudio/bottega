@@ -2,6 +2,7 @@
 /** Pure parsing and provider selection; command execution belongs to the adapter. */
 
 import type { NetworkProvider } from '../../../shared/machine-config.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type SshAddress, sshAddressSchema } from '../../../shared/ssh-host-entry.ts'
 
 const EXPECTED_ADDRESS = '<network>=<host>[:<port>] or <network>=[<IPv6>][:<port>]'
@@ -43,6 +44,10 @@ export function providerAddress(
   address: string | null,
 ): SshAddress | null {
   if (!provider) return null
-  if (!address) throw new Error(`machine.network.provider ${provider} did not provide an address`)
+  if (!address) {
+    throw new Error(
+      `machine.network.provider ${provider} ran but returned no address; get ${provider} reporting an address, or clear the provider with ${PLATFORM_SLUG} config set --machine machine.network.provider ''`,
+    )
+  }
   return { network: provider, host: address, port: 22 }
 }

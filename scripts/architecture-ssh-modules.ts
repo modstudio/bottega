@@ -28,11 +28,13 @@ export const sshModules: SshModule[] = [
     './ssh-entry.ts',
   ]),
   module('orchestrator/src/ssh/network-provider-policy.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/ssh-host-entry.ts',
   ]),
   module('orchestrator/src/ssh/network-provider-adapter.ts', [
     '../../../shared/bounded-process.ts',
+    '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
   ]),
   module('orchestrator/src/ssh/ssh-list.ts', [
