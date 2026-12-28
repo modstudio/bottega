@@ -10,8 +10,8 @@ import { CONTENDED_RUN_REFERENCE } from './record-evidence-references.ts'
 import { recordSyncReferenceRefusal } from './record-sync-decision.ts'
 
 export const QUARANTINED_CONTENTION_SQL = `SELECT id,payload,quarantine_reason
-  FROM outbox INDEXED BY outbox_quarantined_live
-  WHERE ${QUARANTINED_UNRETIRED_OUTBOX_PREDICATE_SQL} AND kind='contention'
+  FROM outbox
+  WHERE ${QUARANTINED_UNRETIRED_OUTBOX_PREDICATE_SQL} AND +kind='contention'
   ORDER BY id`
 export const CONTENTION_RUN_JOB_SQL = 'SELECT run.job FROM run WHERE run.record_id=?'
 
@@ -37,14 +37,11 @@ function parsePayload(text: string): Record<string, unknown> | null {
 }
 
 export function repairContentionRunReferences(database: Database, at: string): number {
-  const job = database.query<{ job: string }, [string]>(CONTENTION_RUN_JOB_SQL)
   const clearRun = (payload: Record<string, unknown>, refusal?: string): boolean => {
     const runId = payload.runId
-    if (
-      typeof runId !== 'string' ||
-      !shouldClearContentionRun(runId, job.get(runId)?.job ?? null, refusal)
-    )
-      return false
+    if (typeof runId !== 'string') return false
+    const job = database.query<{ job: string }, [string]>(CONTENTION_RUN_JOB_SQL).get(runId)?.job
+    if (!shouldClearContentionRun(runId, job ?? null, refusal)) return false
     payload.runId = null
     return true
   }
