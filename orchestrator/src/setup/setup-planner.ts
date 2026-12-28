@@ -601,6 +601,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...legacySymlinks,
     ...plannedProjects(plan, answers),
     ...plannedAgentActions(plan, answers),
+    { kind: 'publish-ssh-host' },
   ]
 }
 
