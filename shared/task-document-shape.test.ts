@@ -35,6 +35,7 @@ test('a body is bounded and holds no section another surface owns', () => {
     'Next steps',
     'Decisions',
     'HANDOFF',
+    'Status / where we are',
   ]) {
     expect(codes({ body: `## ${name}\n\ntext` })).toEqual(['task.document-shape'])
     expect(codes({ body: `### ${name}\n\n\`\`\`\n## ${name}\n\`\`\`` })).toEqual([])

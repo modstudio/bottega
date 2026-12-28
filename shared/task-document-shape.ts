@@ -6,6 +6,7 @@ import {
   FILED_ISSUE_REPORT_TITLE,
   LONG_MATERIAL_GUIDANCE,
   levelTwoHeadingKeys,
+  STATUS_SECTION,
 } from './task-shape.ts'
 
 export const TASK_DOCUMENT_MAX = 20_000
@@ -40,6 +41,7 @@ const RECORD_SECTIONS = [
   'Next steps',
   'Decisions',
   'Handoff',
+  STATUS_SECTION,
 ]
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
 /** A tracker title may lead with its task key, as workflow steps name documents. */

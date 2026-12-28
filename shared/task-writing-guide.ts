@@ -43,7 +43,7 @@ export function taskWritingGuide(): string {
     `Title (max ${count(TASK_TITLE_MAX)}): the outcome, in one line. No history, no detail.`,
     `Description (max ${count(TASK_DESCRIPTION_MAX)}), these sections in this order:`,
     ...sections,
-    `An epic may carry '## ${STATUS_SECTION}' anywhere: a short “where we are” (max ${count(STATUS_SECTION_MAX)}), with detail in the hand-off document.`,
+    `A description may also carry '## ${STATUS_SECTION}' once, anywhere: an epic’s short “where we are” (max ${count(STATUS_SECTION_MAX)}), with detail in the hand-off document.`,
     'Longer material goes in a document, written before or with the task:',
     `  ${documents.join(', ')}`,
     `Comment (max ${count(TASK_COMMENT_MAX)}): one event with pointers. Decisions and progress are not documents.`,
