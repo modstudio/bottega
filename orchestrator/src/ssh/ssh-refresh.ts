@@ -1,24 +1,17 @@
 // concern: local SSH configuration refresh adapter
 /** Coordinates the signed listing, refresh lock and local file transaction. */
 
-import { dlopen, FFIType } from 'bun:ffi'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { tryKernelLease } from '../project/project-lock.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
 import { snapshotSshFile, writeSshFiles } from './ssh-files.ts'
 import { listAcceptedSshHosts } from './ssh-list.ts'
 import { renderSshFiles } from './ssh-render.ts'
-
-const {
-  symbols: { flock },
-} = dlopen(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', {
-  flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-})
-const exclusiveNonblocking = 2 | 4
 
 type RefreshOptions = {
   env?: Record<string, string | undefined>
@@ -31,9 +24,9 @@ export async function refreshSshFiles(options: RefreshOptions = {}) {
   if (!env.HOME) throw new Error('HOME is unset; set HOME before refreshing SSH')
   const root = resolveStateRoot(env)
   mkdirSync(root, { recursive: true, mode: 0o700 })
-  const lock = openSync(join(root, 'ssh-refresh.lock'), 'a', 0o600)
+  const lease = tryKernelLease(join(root, 'ssh-refresh.lock'), true)
+  if (!lease) return { status: 'busy' as const }
   try {
-    if (flock(lock, exclusiveNonblocking) !== 0) return { status: 'busy' as const }
     const entries = await (options.list ?? listAcceptedSshHosts)()
     const identity = options.identity?.() ?? { id: machineId(), user: userInfo().username }
     const directory = resolve(env.HOME, '.ssh')
@@ -58,15 +51,23 @@ export async function refreshSshFiles(options: RefreshOptions = {}) {
     ])
     return { status: 'refreshed' as const, collisions: plan.collisions, omitted: plan.omitted }
   } finally {
-    closeSync(lock)
+    lease.release()
   }
 }
 
-export async function bestEffortRefreshSshFiles(sessionPresent?: boolean): Promise<string | null> {
+/** The scheduled caller asks for failures only, so a standing condition is not logged every few minutes. */
+export async function bestEffortRefreshSshFiles(
+  options: {
+    sessionPresent?: boolean
+    failuresOnly?: boolean
+    refresh?: typeof refreshSshFiles
+  } = {},
+): Promise<string | null> {
   const retry = `retry ${PLATFORM_SLUG} machine update`
   try {
-    if (!(sessionPresent ?? recordSessionPresent())) return null
-    const result = await refreshSshFiles()
+    if (!(options.sessionPresent ?? recordSessionPresent())) return null
+    const result = await (options.refresh ?? refreshSshFiles)()
+    if (options.failuresOnly) return null
     if (result.status === 'busy') return `SSH refresh skipped: another refresh is running; ${retry}`
     const notes = [...result.omitted]
     if (result.collisions.length)

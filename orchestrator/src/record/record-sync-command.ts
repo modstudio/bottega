@@ -151,7 +151,8 @@ export async function syncCommand(
     refreshSsh?: () => Promise<string | null>
   } = {
     sync: syncRecord,
-    refreshSsh: async () => (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles(),
+    refreshSsh: async () =>
+      (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles({ failuresOnly: true }),
     boardAdoption: {} as Parameters<typeof automaticallyAdoptHostedBoard>[1],
   },
 ): Promise<void> {

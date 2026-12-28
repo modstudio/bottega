@@ -493,7 +493,9 @@ async function applySetupSshPublish(environment: SetupEnvironmentService): Promi
       : await publish.bestEffortPublishCurrentMachineSshHost(retryCommand)
   const refresh =
     sessionPresent && !environment.publishSshHost
-      ? await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles(true)
+      ? await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles({
+          sessionPresent: true,
+        })
       : null
   const message = refresh ? `${outcome.message}\n${refresh}` : outcome.message
   if (outcome.status === 'published' || outcome.status === 'unchanged') {

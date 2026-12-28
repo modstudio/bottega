@@ -55,6 +55,14 @@ test('refresh preserves handwritten bytes, mode and symlink and backs up the ori
   }
 })
 
+test('planning the same block again changes nothing, whatever surrounds it', () => {
+  for (const manual of ['', 'Host sample', 'Host sample\n', '\r\nHost sample\r\n\n\n'])
+    for (const placement of ['top', 'bottom'] as const) {
+      const once = planSshBlock(manual, 'config', '# managed', placement)
+      expect(planSshBlock(once, 'config', '# managed', placement)).toBe(once)
+    }
+})
+
 test('a later write failure restores earlier content and mode changes', () => {
   const home = mkdtempSync(join(tmpdir(), 'ssh-rollback-'))
   try {

@@ -38,12 +38,12 @@ export const sshModules: SshModule[] = [
   ]),
   module('orchestrator/src/ssh/ssh-files.ts', ['node:fs', 'node:path', '../../../shared/brand.ts']),
   module('orchestrator/src/ssh/ssh-refresh.ts', [
-    'bun:ffi',
     'node:fs',
     'node:os',
     'node:path',
     '../../../shared/brand.ts',
     '../../../shared/state-directory.ts',
+    '../project/project-lock.ts',
     '../record/machine-identity.ts',
     '../record/record-session.ts',
     './ssh-files.ts',

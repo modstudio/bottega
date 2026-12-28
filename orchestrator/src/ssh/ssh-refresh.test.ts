@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import type { ListedSshHost } from './ssh-list.ts'
-import { refreshSshFiles } from './ssh-refresh.ts'
+import { bestEffortRefreshSshFiles, refreshSshFiles } from './ssh-refresh.ts'
 
 test('a second refresh skips and a refused record leaves every file unchanged', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ssh-refresh-'))
@@ -42,4 +42,20 @@ test('a second refresh skips and a refused record leaves every file unchanged', 
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('the scheduled refresh reports a failure and stays quiet about a standing condition', async () => {
+  const standing = async () => ({
+    status: 'refreshed' as const,
+    collisions: ['example-peer'],
+    omitted: [],
+  })
+  const failing = async () => {
+    throw new Error('record unreachable')
+  }
+  const run = (refresh: typeof standing | typeof failing, failuresOnly: boolean) =>
+    bestEffortRefreshSshFiles({ sessionPresent: true, failuresOnly, refresh })
+  expect(await run(standing, false)).toContain('hand-written entries kept for example-peer')
+  expect(await run(standing, true)).toBeNull()
+  expect(await run(failing, true)).toContain('record unreachable')
 })
