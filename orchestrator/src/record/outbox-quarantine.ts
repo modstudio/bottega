@@ -163,15 +163,26 @@ function retryOutboxRowWithoutSignal(
   database: Database,
   at: string,
   actorSession: string | null,
+  reason = 'operator requested retry',
 ): void {
   const row = quarantinedRow(database, rowId)
-  audit(database, row, 'retry', row.quarantine_reason, 'operator requested retry', actorSession, at)
+  audit(database, row, 'retry', row.quarantine_reason, reason, actorSession, at)
   database
     .query(
       `UPDATE outbox SET quarantined_at=NULL,quarantine_reason=NULL,last_error=NULL
        WHERE id=?`,
     )
     .run(rowId)
+}
+
+/** Audit and retry a repaired row during the sync that will send it. */
+export function retryRepairedOutboxRowInWriteTransaction(
+  database: Database,
+  rowId: number,
+  reason: string,
+  at: string,
+): void {
+  retryOutboxRowWithoutSignal(rowId, database, at, null, reason)
 }
 
 function retryOutboxRowInWriteTransaction(

@@ -34,6 +34,7 @@ export const recordOutboxModules: ArchitectureModule[] = [
       'bun:sqlite',
       'shared/state-directory.ts',
       'orchestrator/src/database/session-identity.ts',
+      'orchestrator/src/record/outbox-read.ts',
       'orchestrator/src/database/write-commit-effects.ts',
       'orchestrator/src/record/outbox-sanitize.ts',
     ],
@@ -50,6 +51,19 @@ export const recordOutboxModules: ArchitectureModule[] = [
       'orchestrator/src/record/outbox-enqueue.ts',
       'orchestrator/src/record/outbox-held-contract.ts',
       'orchestrator/src/record/outbox-read.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/outbox-contention-repair.ts',
+    allowed: [
+      'bun:sqlite',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
+      'orchestrator/src/record/outbox-enqueue.ts',
+      'orchestrator/src/record/outbox-quarantine.ts',
+      'orchestrator/src/record/outbox-read.ts',
+      'orchestrator/src/record/record-evidence-references.ts',
+      'orchestrator/src/record/record-sync-decision.ts',
     ],
   },
   {
@@ -79,6 +93,7 @@ export const recordOutboxModules: ArchitectureModule[] = [
     allowed: [
       'bun:sqlite',
       'orchestrator/src/run/run-status.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
       'orchestrator/src/record/outbox-prune-payload.ts',
       'orchestrator/src/record/outbox-read.ts',
       'orchestrator/src/record/record-evidence-references.ts',

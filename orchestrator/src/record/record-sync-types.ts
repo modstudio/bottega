@@ -40,6 +40,7 @@ export type RecordSyncResult = {
   pending: number
   retired?: number
   superseded?: number
+  repaired?: number
   configured: boolean
   routingPool?: RoutingPoolPullResult
   projectRegister?: ProjectRegisterPullResult

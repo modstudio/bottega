@@ -24,6 +24,7 @@ import { rememberHostedRecord } from './install-binding-write.ts'
 import { backfillLandingEvidenceRecords } from './landing-outbox.ts'
 import { machineId, machineNames } from './machine-identity.ts'
 import { defaultShortName } from './machine-name.ts'
+import { repairContentionRunReferences } from './outbox-contention-repair.ts'
 import {
   deferOutboxRow,
   outboxParentIdentityKey,
@@ -602,6 +603,7 @@ function completedSyncResult(input: {
   failed: number
   retired: number
   superseded: number
+  repaired: number
   local: Database
   blocked: BlockedOutboxRow[]
   held: Map<string, HeldRecordSyncRows>
@@ -631,6 +633,7 @@ function completedSyncResult(input: {
     pending: pendingCount(input.local),
     ...(input.retired ? { retired: input.retired } : {}),
     ...(input.superseded ? { superseded: input.superseded } : {}),
+    ...(input.repaired ? { repaired: input.repaired } : {}),
     configured: true,
     ...(input.cachePull?.routingPool ? { routingPool: input.cachePull.routingPool } : {}),
     ...(input.cachePull?.projectRegister
@@ -751,6 +754,7 @@ function beginSyncPass(local: Database, requestedNow?: () => string) {
     now,
     retired: retirePendingOutboxKinds(local, RETIRED_OUTBOX_KINDS, RETIRED_OUTBOX_REASON, at),
     superseded: retireSupersededQuarantinedOutboxRows(local, at),
+    repaired: repairContentionRunReferences(local, at),
   }
 }
 
@@ -762,7 +766,7 @@ export async function syncRecord(options: RecordSyncOptions = {}): Promise<Recor
   const writableLocal = local!
   const client = options.client ?? recordApiClient()
   if (!client.sync) throw new Error('record API client does not provide evidence sync')
-  const { now, retired, superseded } = beginSyncPass(writableLocal, options.now)
+  const { now, retired, superseded, repaired } = beginSyncPass(writableLocal, options.now)
   const session = await client.whoami()
   const memberships = parseRecordSpaceMemberships(session.memberships)
   const backfill = options.backfill ? syncBackfill(writableLocal, identity.id) : undefined
@@ -826,6 +830,7 @@ export async function syncRecord(options: RecordSyncOptions = {}): Promise<Recor
     failed,
     retired,
     superseded,
+    repaired,
     local: writableLocal,
     blocked,
     held,

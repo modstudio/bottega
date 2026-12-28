@@ -25,8 +25,8 @@ export function canonMirrorBranchName(key: string): string {
   return `${key}-canon-mirror`
 }
 
-export function isSyntheticLifecycleJob(job: string): boolean {
-  return (SYNTHETIC_LIFECYCLE_JOBS as readonly string[]).includes(job)
+export function isSyntheticLifecycleJob(job: string | null): boolean {
+  return job !== null && (SYNTHETIC_LIFECYCLE_JOBS as readonly string[]).includes(job)
 }
 
 export function agentWorkValue<T>(job: string, value: () => T): T | null {

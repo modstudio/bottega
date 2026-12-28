@@ -816,6 +816,7 @@ export const importBoundaries: ImportBoundary[] = [
       './outbox-quarantine.ts',
       './outbox-read.ts',
       './outbox-supersession.ts',
+      './outbox-contention-repair.ts',
       './record-cache.ts',
       './record-api-client.ts',
       './record-built-ins-identity.ts',

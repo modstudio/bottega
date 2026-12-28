@@ -7,6 +7,7 @@ import {
   SLOW_STATEMENT_BUCKET_PREDICATE,
   slowStatementBucketStart,
 } from '../database/slow-statements.ts'
+import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import { machineId } from './machine-identity.ts'
 
 import { insertOutboxRow, refreshPendingOutboxRow } from './outbox-enqueue.ts'
@@ -174,7 +175,7 @@ function buildContentionRecordPayload(row: LocalRow, machineId: string, at: stri
     occurrences: row.occurrences,
     cause: row.cause,
     hostLoad: json(row.host_load),
-    runId: row.run_record_id,
+    runId: isSyntheticLifecycleJob(row.run_job as string | null) ? null : row.run_record_id,
     landingId: row.landing_record_id,
     createdAt: row.at,
     updatedAt: at,
@@ -332,7 +333,7 @@ export function enqueueContention(database: Database, recordId: string, at = now
     .query<LocalRow, [string]>(
       `SELECT contention.record_id,contention.at,contention.session_id,contention.resource_kind,
               contention.resource_key,contention.event_kind,contention.duration_ms,contention.occurrences,contention.cause,
-              contention.landing_record_id,contention.host_load,run.record_id AS run_record_id
+              contention.landing_record_id,contention.host_load,run.record_id AS run_record_id,run.job AS run_job
        FROM contention LEFT JOIN run ON run.record_id=contention.run_record_id
        WHERE contention.record_id=?`,
     )
