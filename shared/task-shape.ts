@@ -85,8 +85,7 @@ export function taskDescriptionRule(body: string | null | undefined): string | n
   const missing = REQUIRED_SECTIONS.find((name) => !keys.includes(sectionKey(name)))
   if (missing) return `a description requires a '## ${missing}' section`
   const statusIndexes = keys.flatMap((key, index) => (key === STATUS_SECTION_KEY ? [index] : []))
-  if (statusIndexes.length > 1)
-    return `the '## ${STATUS_SECTION}' section may appear at most once`
+  if (statusIndexes.length > 1) return `the '## ${STATUS_SECTION}' section may appear at most once`
   const statusIndex = statusIndexes[0]
   if (statusIndex !== undefined) {
     const heading = headings[statusIndex]!

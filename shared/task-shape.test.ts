@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import {
   conformingTaskDescription,
   conformingTaskTitle,
-  TASK_DESCRIPTION_MAX,
   STATUS_SECTION_MAX,
+  TASK_DESCRIPTION_MAX,
   taskDescriptionRule,
   taskShapeViolations,
   taskTitleRule,
@@ -58,9 +58,7 @@ test('an epic status may appear once anywhere and holds at most 300 characters',
     taskDescriptionRule(`${status}\n\n${body}\n\n## STATUS / WHERE WE ARE\n\nAgain.`),
   ).toContain('at most once')
   expect(
-    taskDescriptionRule(
-      `${body}\n\n## Status / where we are\n\n${'x'.repeat(STATUS_SECTION_MAX)}`,
-    ),
+    taskDescriptionRule(`${body}\n\n## Status / where we are\n\n${'x'.repeat(STATUS_SECTION_MAX)}`),
   ).toBeNull()
   const tooLong = taskDescriptionRule(
     `${body}\n\n## Status / where we are\n\n${'x'.repeat(STATUS_SECTION_MAX + 1)}`,
