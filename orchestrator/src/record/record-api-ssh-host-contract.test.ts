@@ -1,8 +1,11 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { SQL } from 'bun'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import { registerRecordSshHostRoutes, SSH_HOSTS_PAGE_SIZE } from './record-api-ssh-host.ts'
+import type { RecordIdentity } from './record-auth.ts'
+import { listHostedSshHosts, writeHostedSshHost } from './record-ssh-host.ts'
 
 const contractRoutes = ['GET /v1/ssh/hosts', 'PUT /v1/ssh/hosts', 'DELETE /v1/ssh/hosts'] as const
 
@@ -95,4 +98,120 @@ test('write validates every SSH-sensitive field before calling the service', asy
     ).status,
   ).toBe(200)
   expect(writes).toBe(1)
+})
+
+const actorUrl = process.env.BOTTEGA_RECORD_URL
+const adminUrl = process.env.BOTTEGA_TEST_POSTGRES_URL
+const postgres = actorUrl && adminUrl ? describe : describe.skip
+const pgIds = {
+  personal: '01990000-0000-7000-8000-000000003001',
+  otherUserSpace: '01990000-0000-7000-8000-000000003002',
+  otherSpace: '01990000-0000-7000-8000-000000003003',
+  user: '01990000-0000-7000-8000-000000003004',
+  otherUser: '01990000-0000-7000-8000-000000003005',
+  membership: '01990000-0000-7000-8000-000000003006',
+  otherMembership: '01990000-0000-7000-8000-000000003007',
+  machine: '01990000-0000-7000-8000-000000003008',
+  secondMachine: '01990000-0000-7000-8000-000000003009',
+  host: '01990000-0000-7000-8000-000000003010',
+  outsideHost: '01990000-0000-7000-8000-000000003011',
+  otherSpaceHost: '01990000-0000-7000-8000-000000003012',
+  server: '01990000-0000-7000-8000-000000003013',
+}
+const pgIdentity: RecordIdentity = {
+  user: { id: pgIds.user, email: 'ssh-host-user@example.test' },
+  activeSpaceId: pgIds.personal,
+  personalSpaceId: pgIds.personal,
+  memberships: [{ space_id: pgIds.personal, permission: 'write' }],
+}
+const pgEntry = (overrides: Record<string, unknown> = {}) => ({
+  ...entry,
+  id: pgIds.host,
+  spaceId: pgIds.personal,
+  machineId: pgIds.machine,
+  name: 'machine-one',
+  addresses: [],
+  signedAt: 200,
+  ...overrides,
+})
+
+postgres('hosted SSH host row policy', () => {
+  test('isolates users and spaces, prevents rollback and machine changes, and guards server names', async () => {
+    const admin = new SQL(adminUrl!)
+    try {
+      await admin`INSERT INTO space (id,name,slug,created_at) VALUES
+        (${pgIds.personal}::uuid,'SSH personal fixture','ssh-personal-fixture',now()),
+        (${pgIds.otherUserSpace}::uuid,'SSH other user fixture','ssh-other-user-fixture',now()),
+        (${pgIds.otherSpace}::uuid,'SSH other space fixture','ssh-other-space-fixture',now())`
+      await admin`INSERT INTO "user" (id,email,name,personal_space_id,created_at) VALUES
+        (${pgIds.user}::uuid,'ssh-host-user@example.test','SSH Host User',${pgIds.personal}::uuid,now()),
+        (${pgIds.otherUser}::uuid,'ssh-host-other@example.test','SSH Host Other',${pgIds.otherUserSpace}::uuid,now())`
+      await admin`INSERT INTO membership (id,space_id,user_id,role,permission,created_at) VALUES
+        (${pgIds.membership}::uuid,${pgIds.personal}::uuid,${pgIds.user}::uuid,'member','write',now()),
+        (${pgIds.otherMembership}::uuid,${pgIds.otherUserSpace}::uuid,${pgIds.otherUser}::uuid,'member','write',now())`
+      await admin`INSERT INTO machine (id,user_id,name,short_name,registered_at,last_seen) VALUES
+        (${pgIds.machine}::uuid,${pgIds.user}::uuid,'machine-one.example','machine-one',now(),now()),
+        (${pgIds.secondMachine}::uuid,${pgIds.user}::uuid,'machine-two.example','machine-two',now(),now())`
+      await admin`INSERT INTO ssh_host
+        (id,space_id,name,machine_id,addresses,logins,ssh_public_key,host_key,tunnel_public_keys,
+         wake_provider,signer,signed_at,signature) VALUES
+        (${pgIds.outsideHost}::uuid,${pgIds.otherUserSpace}::uuid,'outside-user',NULL,'[]'::jsonb,
+         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
+        (${pgIds.otherSpaceHost}::uuid,${pgIds.otherSpace}::uuid,'outside-space',NULL,'[]'::jsonb,
+         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
+        (${pgIds.server}::uuid,${pgIds.personal}::uuid,'claimed-server',NULL,'[]'::jsonb,
+         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)})`
+
+      expect(
+        (await listHostedSshHosts({ url: actorUrl!, identity: pgIdentity, limit: 100 })).hosts,
+      ).toEqual([expect.objectContaining({ id: pgIds.server })])
+      for (const [id, spaceId] of [
+        [pgIds.outsideHost, pgIds.otherUserSpace],
+        [pgIds.otherSpaceHost, pgIds.otherSpace],
+      ]) {
+        await expect(
+          writeHostedSshHost({
+            url: actorUrl!,
+            identity: pgIdentity,
+            entry: pgEntry({ id, spaceId }),
+          }),
+        ).rejects.toThrow('personal space')
+      }
+      await writeHostedSshHost({ url: actorUrl!, identity: pgIdentity, entry: pgEntry() })
+      await expect(
+        writeHostedSshHost({
+          url: actorUrl!,
+          identity: pgIdentity,
+          entry: pgEntry({ signedAt: 199 }),
+        }),
+      ).rejects.toThrow('signed time must be later')
+      await expect(
+        writeHostedSshHost({
+          url: actorUrl!,
+          identity: pgIdentity,
+          entry: pgEntry({ machineId: pgIds.secondMachine, name: 'machine-two', signedAt: 201 }),
+        }),
+      ).rejects.toThrow('machine identity cannot change')
+      await admin`UPDATE machine SET short_name='claimed-server' WHERE id=${pgIds.machine}::uuid`
+      await expect(
+        writeHostedSshHost({
+          url: actorUrl!,
+          identity: pgIdentity,
+          entry: pgEntry({ name: 'claimed-server', signedAt: 201 }),
+        }),
+      ).rejects.toThrow('collides with a server')
+    } finally {
+      await admin`DELETE FROM ssh_host WHERE space_id IN
+        (${pgIds.personal}::uuid,${pgIds.otherUserSpace}::uuid,${pgIds.otherSpace}::uuid)`
+      await admin`DELETE FROM machine_name_claim WHERE machine_id IN
+        (${pgIds.machine}::uuid,${pgIds.secondMachine}::uuid)`
+      await admin`DELETE FROM machine WHERE id IN (${pgIds.machine}::uuid,${pgIds.secondMachine}::uuid)`
+      await admin`DELETE FROM membership WHERE id IN
+        (${pgIds.membership}::uuid,${pgIds.otherMembership}::uuid)`
+      await admin`DELETE FROM "user" WHERE id IN (${pgIds.user}::uuid,${pgIds.otherUser}::uuid)`
+      await admin`DELETE FROM space WHERE id IN
+        (${pgIds.personal}::uuid,${pgIds.otherUserSpace}::uuid,${pgIds.otherSpace}::uuid)`
+      await admin.close()
+    }
+  })
 })

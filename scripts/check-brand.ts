@@ -53,6 +53,8 @@ const ALLOWED = new Set([
   'scripts/architecture-release.ts',
   // The generated release-rung snapshot preserves externally registered probe URLs verbatim.
   'scripts/quality/release-rungs.json',
+  // Generated from a sample that uses PLATFORM_SLUG; JSON cannot import the brand module.
+  'scripts/quality/record-client-contract.json',
   // The binary smoke locks the externally persisted worker MCP identity to its ruled literal.
   'scripts/smoke-binary.ts',
   // The UI architecture manifest names workspace packages to enforce their boundaries.

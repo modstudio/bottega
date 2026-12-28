@@ -28,6 +28,7 @@ export const sshModules: SshModule[] = [
     '@noble/hashes/sha2.js',
     'cbor2',
     '../../../shared/brand.ts',
+    '../../../shared/ssh-host-entry.ts',
     '../../../shared/trust-log.ts',
   ]),
   module('orchestrator/src/ssh/ssh-entry-state.ts', [
@@ -44,6 +45,7 @@ export const sshModules: SshModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/refusal.ts',
+    '../../../shared/ssh-host-entry.ts',
     '../../../shared/trust-log-keys.ts',
     '../config/hosted-config-call-outcome.ts',
     '../record/record-api-client.ts',
@@ -67,6 +69,7 @@ export const sshModules: SshModule[] = [
     '../../../shared/machine-config.ts',
     '../../../shared/machine-signing-key.ts',
     '../../../shared/refusal.ts',
+    '../../../shared/ssh-host-entry.ts',
     '../../../shared/trust-log-keys.ts',
     '../../../shared/trust-log.ts',
     '../config/hosted-config-call-outcome.ts',
@@ -88,6 +91,7 @@ export const sshModules: SshModule[] = [
     'hono',
     'zod',
     '../../../shared/brand.ts',
+    '../../../shared/ssh-host-entry.ts',
     './record-auth.ts',
   ]),
   module('orchestrator/src/record/record-ssh-host.ts', [

@@ -19,6 +19,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/distribution-manifest.ts', ['./brand.ts']),
   module('shared/record-shape.ts', []),
   module('shared/record-paging-contract.ts', []),
+  module('shared/ssh-host-entry.ts', ['zod', './brand.ts']),
   module('shared/record-no-destination-write-counter.ts', [
     'bun',
     './record-no-destination-write-contract.ts',
