@@ -15,6 +15,7 @@ import {
 } from '../orchestrator/src/release/release-client-contract.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { type ConfigClient, configClient } from '../shared/config-client.ts'
 import { RECORD_SPACE_HEADER_NAME } from '../shared/record-request-headers.ts'
 import { enumerateClientMethods } from './identity-client-enumeration.ts'
@@ -141,6 +142,7 @@ const RECORD_SAMPLE_NAMES = [
   'listRoutingEvidence',
   'listScores',
   'listSnapshots',
+  'listSshHosts',
   'listSpaceAgents',
   'listTaskFlowStages',
   'listWorkflowCatalogue',
@@ -166,6 +168,7 @@ const RECORD_SAMPLE_NAMES = [
   'releaseLifecycleLease',
   'releaseBoardSessionClaims',
   'releaseBoardTaskClaims',
+  'removeSshHost',
   'removeMember',
   'renameMachine',
   'renameProjectSubject',
@@ -206,6 +209,7 @@ const RECORD_SAMPLE_NAMES = [
   'whoami',
   'withdrawBoardMessage',
   'withdrawConfigAccess',
+  'writeSshHost',
   'writeLifecycleAttempt',
   'writePort',
   'writeQuestion',
@@ -462,6 +466,7 @@ const SAMPLE_ARGUMENTS = {
   listPublicDocs: () => [],
   listSecrets: () => ['default', SAMPLE_DESTINATION],
   listSnapshots: () => [],
+  listSshHosts: () => [],
   mintMachineCredential: () => [SAMPLE_KEY_ID, SAMPLE_ID],
   listTaskFlowStages: () => [{ taskKey: 'DEV-1', limit: 1 }, SAMPLE_DESTINATION],
   noDestinationWrites: () => [],
@@ -501,6 +506,7 @@ const SAMPLE_ARGUMENTS = {
     SAMPLE_DESTINATION,
   ],
   removeMember: () => [{ email: 'a@example.test', organizationId: SAMPLE_ID }],
+  removeSshHost: () => [SAMPLE_ID, SAMPLE_ID],
   renameMachine: () => [{ machineId: SAMPLE_ID, name: 'sample' }],
   renameProjectSubject: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],
   reorderProjectSubjects: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],
@@ -541,6 +547,31 @@ const SAMPLE_ARGUMENTS = {
     SAMPLE_DESTINATION,
   ],
   writeQuestion: () => ['sample', SAMPLE_INPUT, SAMPLE_DESTINATION],
+  writeSshHost: () => [
+    {
+      id: SAMPLE_ID,
+      spaceId: SAMPLE_ID,
+      machineId: null,
+      name: 'sample',
+      addresses: [],
+      logins: [
+        {
+          kind: PLATFORM_SLUG,
+          user: 'sample',
+          default: true,
+          allowedMachineIds: 'all',
+          approval: 'none',
+        },
+      ],
+      sshPublicKey: 'ssh-ed25519 QUFBQQ== sample',
+      hostKey: 'ssh-ed25519 QkJCQg== sample',
+      tunnelPublicKeys: [],
+      wakeProvider: null,
+      signer: SAMPLE_KEY_ID,
+      signedAt: 1,
+      signature: Buffer.alloc(64).toString('base64url'),
+    },
+  ],
   acceptBoardAnswer: () => [SAMPLE_ID, { replyId: SAMPLE_ID }, SAMPLE_DESTINATION],
   applySettingsAutoMode: () => [
     {
