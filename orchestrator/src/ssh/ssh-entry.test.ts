@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { encode } from 'cbor2'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { TrustState } from '../../../shared/trust-log.ts'
+import {
+  decodeTrustLogEntry,
+  signTrustLogEntry,
+  type TrustState,
+} from '../../../shared/trust-log.ts'
 import {
   collidingSshHostIds,
   decideSshHostEntry,
@@ -55,6 +61,42 @@ const trust = (include = true): TrustState => ({
   ),
 })
 
+const dcbor = { dcbor: true, rejectDuplicateKeys: true, preferMap: true } as const
+
+function hostPayloadWithoutDomainOrVersion(entry: UnsignedSshHostEntry): Uint8Array {
+  const address = (value: UnsignedSshHostEntry['addresses'][number]) =>
+    new Map<number, unknown>([
+      [1, value.network],
+      [2, value.host],
+      [3, value.port],
+    ])
+  const login = (value: UnsignedSshHostEntry['logins'][number]) =>
+    new Map<number, unknown>([
+      [1, value.kind],
+      [2, value.user],
+      [3, value.default],
+      [4, value.allowedMachineIds],
+      [5, value.approval],
+    ])
+  return encode(
+    new Map<number, unknown>([
+      [3, entry.spaceId],
+      [4, entry.id],
+      [5, entry.machineId],
+      [6, entry.name],
+      [7, entry.addresses.map(address)],
+      [8, entry.logins.map(login)],
+      [9, entry.sshPublicKey],
+      [10, entry.hostKey],
+      [11, entry.tunnelPublicKeys],
+      [12, entry.wakeProvider],
+      [13, entry.signer],
+      [14, entry.signedAt],
+    ]),
+    dcbor,
+  )
+}
+
 describe('signed SSH host acceptance', () => {
   test('accepts a current trusted signature', () => {
     expect(
@@ -89,7 +131,38 @@ describe('signed SSH host acceptance', () => {
 
   test('a trust-log signature cannot be reused as a host signature', () => {
     const entry = signSshHostEntry(unsigned(), privateKey)
-    entry.signature = ed25519.sign(new Uint8Array(32).fill(4), privateKey)
+    const trustLog = signTrustLogEntry(
+      {
+        prev: null,
+        space: entry.spaceId,
+        body: {
+          kind: 'genesis',
+          first: {
+            keyId: signer,
+            publicKey: new Uint8Array(32).fill(1),
+            signingPublicKey: ed25519.getPublicKey(privateKey),
+            label: 'Mac Studio',
+          },
+          recoveryPublicKey: new Uint8Array(32).fill(2),
+        },
+        signer: ed25519.getPublicKey(privateKey),
+        at: entry.signedAt,
+      },
+      privateKey,
+    )
+    entry.signature = decodeTrustLogEntry(trustLog).sig
+    expect(decideSshHostEntry({ entry, trustState: trust(), colliding: false })).toEqual({
+      accepted: false,
+      reason: 'invalid-signature',
+    })
+  })
+
+  test('a signature over the host fields without the SSH domain and version is refused', () => {
+    const value = unsigned()
+    const entry = {
+      ...value,
+      signature: ed25519.sign(sha256(hostPayloadWithoutDomainOrVersion(value)), privateKey),
+    }
     expect(decideSshHostEntry({ entry, trustState: trust(), colliding: false })).toEqual({
       accepted: false,
       reason: 'invalid-signature',
