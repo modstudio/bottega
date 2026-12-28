@@ -413,6 +413,7 @@ test('machine revoke resumes re-sealing older rows without creating another data
     resealed: ['space:default:TOKEN'],
     credentialDeleted: true,
   })
+  expect(fixture.secrets()[0]).toMatchObject({ dekId: fixture.current().id, rowVersion: 2 })
   expect(fixture.created).toEqual([])
   expect(fixture.retired).toEqual(['01990000-0000-7000-8000-000000000003'])
   expect(fixture.putSecretDestinations).toEqual([
@@ -481,6 +482,9 @@ test('machine trust rotation keeps a selected-space user secret bound to its use
   const machine = readMachineKey()!
   const machineId = await machineKeyId(machine.publicKey)
   const key = fixture.current()
+  expect(key.version).toBe(3)
+  expect(row).toMatchObject({ dekId: key.id, rowVersion: 2, scope: 'user' })
+  expect(fixture.retired).toContain('01990000-0000-7000-8000-000000000003')
   const wrap = key.wraps.find((candidate) => candidate.recipientKeyId === machineId)!
   const sender = (await readTrustList())[wrap.senderKeyId]!
   const dek = await unwrapDataKey({
