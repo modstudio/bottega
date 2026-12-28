@@ -1,5 +1,5 @@
 // concern: task document shape
-/** The one policy for a task document: its types, its length, the sections it may not hold, which documents are exempt and how each break is refused. Pure; knows no store or verb, and reaches the override only through the port a caller passes. */
+/** The one policy for a task document: its types, its length, the sections it may not hold, which documents are exempt and how each break is refused, and the one grouping a listing shows. Pure; knows no store or verb, and reaches the override only through the port a caller passes. */
 import { PLATFORM_SLUG } from './brand.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 import {
@@ -14,6 +14,18 @@ export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research', 'accepta
 type TaskDocumentType = (typeof TASK_DOCUMENT_TYPES)[number]
 export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
   (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
+/**
+ * The one grouping every surface shows: the typed documents in type order, then every other
+ * document in the order given.
+ */
+export function groupTaskDocuments<T extends { role: string | null }>(
+  documents: readonly T[],
+): { typed: T[]; older: T[] } {
+  const typed = TASK_DOCUMENT_TYPES.flatMap((type) =>
+    documents.filter((document) => document.role === type),
+  )
+  return { typed, older: documents.filter((document) => !isTaskDocumentType(document.role)) }
+}
 /** The one title a document of this type has. */
 export const taskDocumentTitle = (type: TaskDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`

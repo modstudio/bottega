@@ -2,6 +2,7 @@
 /** Owns the stable text rendering shared by local and confined task reads. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
 import type { TaskRow } from './task-row.ts'
 import type { TaskComment } from './task-types.ts'
@@ -19,21 +20,26 @@ export function printTaskRow(row: TaskRow): void {
   )
 }
 
+function printDocumentGroup(heading: string, documents: TaskDocumentSummary[]): void {
+  if (!documents.length) return
+  console.log(`\n${heading}:`)
+  for (const document of documents) {
+    const role = document.role ? ` [${document.role}]` : ''
+    console.log(
+      `  ${document.label}${role}  ${document.title} (updated ${document.updated_at.slice(0, 10)}) — ${PLATFORM_SLUG} task doc show ${document.label}`,
+    )
+  }
+}
+
 export function printShownTask(shown: ShownTask): void {
   printTaskRow(shown.task)
   if (shown.task.revision !== undefined) console.log(`revision: ${shown.task.revision}`)
   if (shown.task.retired_reason) console.log(`retired: ${shown.task.retired_reason}`)
   if (shown.task.parent_key) console.log(`parent: ${shown.task.parent_key}`)
   if (shown.task.body) console.log(`\n${shown.task.body}`)
-  if (shown.documents.length) {
-    console.log('\ndocuments:')
-    for (const document of shown.documents) {
-      const role = document.role ? ` [${document.role}]` : ''
-      console.log(
-        `  ${document.label}${role}  ${document.title} — ${PLATFORM_SLUG} task doc show ${document.label}`,
-      )
-    }
-  }
+  const { typed, older } = groupTaskDocuments(shown.documents)
+  printDocumentGroup('documents', typed)
+  printDocumentGroup('older documents', older)
   for (const comment of shown.comments)
     console.log(
       `\n${comment.id}  ${comment.created_at}  ${comment.actor_name ?? 'unknown'}${comment.revision === undefined ? '' : `  revision ${comment.revision}`}\n${comment.body}`,

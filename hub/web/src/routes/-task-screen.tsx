@@ -135,6 +135,7 @@ function taskDocs(detail: TaskScreenDetail): TaskPageDoc[] {
     label: document.label,
     title: document.title,
     role: document.role,
+    updated: relativeTime(document.updatedAt),
     body: document.body,
     keyLine: [
       ...(document.role

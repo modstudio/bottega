@@ -1,8 +1,10 @@
 import { ArrowLeft, FileText } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { groupTaskDocuments } from '../../../../shared/task-document-shape.ts'
 import { ContentsList } from '../contents-list/contents-list.tsx'
 import { DetailRail } from '../detail-rail/detail-rail.tsx'
 import { secondLevelHeadings } from '../markdown/headings.ts'
+import { RailSection } from '../rail-section/rail-section.tsx'
 import { taskRailStyles } from './task-rail.styles.ts'
 
 export type TaskPageFact = { label: string; value: ReactNode }
@@ -12,6 +14,8 @@ export type TaskPageDoc = {
   label: string
   title: string
   role: string | null
+  /** When it last changed, as the page words it. */
+  updated: string
   body: string
   facts: TaskPageFact[]
   keyLine: { key: string; icon?: ReactNode; content: ReactNode }[]
@@ -40,19 +44,25 @@ function headingItems(body: string, onHeading?: (id: string) => void) {
   }))
 }
 
-const TYPE_ORDER = ['requirements', 'plan', 'research']
-
-/** The task's own documents, typed ones first. Copies a workflow step attached are not listed. */
-function shownDocuments(docs: TaskPageDoc[], current?: string) {
-  const rank = (doc: TaskPageDoc) => {
-    const at = TYPE_ORDER.indexOf(doc.role ?? doc.title.toLowerCase())
-    return at < 0 ? TYPE_ORDER.length : at
-  }
-  return docs
-    .filter((doc) => doc.id === current || !doc.title.startsWith('attached-text:'))
-    .sort((a, b) => rank(a) - rank(b))
+function documentItems(docs: TaskPageDoc[], onOpenDoc: (id: string) => void, current?: string) {
+  return docs.map((doc) => ({
+    id: doc.id,
+    current: doc.id === current,
+    onSelect: () => onOpenDoc(doc.id),
+    label: (
+      <span className={taskRailStyles().doc()} title={doc.title}>
+        <FileText size={13} className={taskRailStyles().docIcon()} />
+        <span className={taskRailStyles().docTitle()}>{doc.title}</span>
+        <span className={taskRailStyles().docUpdated()}>{doc.updated}</span>
+      </span>
+    ),
+  }))
 }
 
+/**
+ * The typed documents in order, then the rest collapsed under Older. Copies a workflow step
+ * attached are not listed unless one is open.
+ */
 function DocumentList({
   docs,
   current,
@@ -62,21 +72,22 @@ function DocumentList({
   current?: string
   onOpenDoc: (id: string) => void
 }) {
+  const { typed, older } = groupTaskDocuments(
+    docs.filter((doc) => doc.id === current || !doc.title.startsWith('attached-text:')),
+  )
   return (
-    <ContentsList
-      label="Documents"
-      items={shownDocuments(docs, current).map((doc) => ({
-        id: doc.id,
-        current: doc.id === current,
-        onSelect: () => onOpenDoc(doc.id),
-        label: (
-          <span className={taskRailStyles().doc()} title={doc.title}>
-            <FileText size={13} className={taskRailStyles().docIcon()} />
-            <span className={taskRailStyles().docTitle()}>{doc.title}</span>
-          </span>
-        ),
-      }))}
-    />
+    <>
+      <ContentsList label="Documents" items={documentItems(typed, onOpenDoc, current)} />
+      {older.length ? (
+        <RailSection
+          label="Older"
+          count={older.length}
+          defaultOpen={older.some((doc) => doc.id === current)}
+        >
+          <ContentsList label="" items={documentItems(older, onOpenDoc, current)} />
+        </RailSection>
+      ) : null}
+    </>
   )
 }
 
