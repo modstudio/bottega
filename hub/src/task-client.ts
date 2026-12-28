@@ -326,6 +326,16 @@ export async function hostedListTasks(
   }
 }
 
+function documentPage(value: Record<string, unknown>) {
+  if (!Array.isArray(value.documents) || typeof value.cursor !== 'string')
+    throw new Error('hosted hub returned a malformed task document page')
+  return {
+    documents: value.documents as HostedDocument[],
+    cursor: value.cursor,
+    more: value.more === true,
+  }
+}
+
 /** Every live task document of one space, read page by page. */
 export async function hostedListDocuments(
   options: HostedRequestOptions,
@@ -352,10 +362,8 @@ export async function hostedListDocuments(
         )
       throw refusal
     }
-    const page = value as { documents?: unknown; cursor?: unknown; more?: unknown }
-    if (!Array.isArray(page.documents) || typeof page.cursor !== 'string')
-      throw new Error('hosted hub returned a malformed task document page')
-    documents.push(...(page.documents as HostedDocument[]))
+    const page = documentPage(value)
+    documents.push(...page.documents)
     if (!page.more) return documents
     if (page.cursor === cursor) throw new Error('hosted task document cursor did not advance')
     cursor = page.cursor

@@ -26,8 +26,8 @@ export async function exportTaskDocuments(
   for (const document of documents) {
     const key = document.task_key.replace(/[^A-Za-z0-9_-]/g, '_')
     const file = join(directory, `${key}-${document.number ?? 'unnumbered'}-${document.id}.json`)
-    const body_sha256 = createHash('sha256').update(document.body, 'utf8').digest('hex')
-    writeFileSync(file, `${JSON.stringify({ ...document, body_sha256 }, null, 2)}\n`, {
+    const hash = createHash('sha256').update(document.body, 'utf8').digest('hex')
+    writeFileSync(file, `${JSON.stringify({ ...document, body_sha256: hash }, null, 2)}\n`, {
       flag: 'wx',
     })
   }

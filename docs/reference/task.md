@@ -10,12 +10,14 @@ tasks and task documents
 - [bottega task comment-delete](#bottega-task-comment-delete)
 - [bottega task comment-edit](#bottega-task-comment-edit)
 - [bottega task doc](#bottega-task-doc)
+- [bottega task doc export](#bottega-task-doc-export)
 - [bottega task doc help](#bottega-task-doc-help)
 - [bottega task doc list](#bottega-task-doc-list)
 - [bottega task doc new](#bottega-task-doc-new)
 - [bottega task doc put](#bottega-task-doc-put)
 - [bottega task doc rm](#bottega-task-doc-rm)
 - [bottega task doc set](#bottega-task-doc-set)
+- [bottega task doc shape](#bottega-task-doc-shape)
 - [bottega task doc show](#bottega-task-doc-show)
 - [bottega task doc versions](#bottega-task-doc-versions)
 - [bottega task duplicates](#bottega-task-duplicates)
@@ -126,14 +128,26 @@ manage documents attached to tasks
 ### Related
 
 - [bottega task](./task.md#bottega-task)
+- [bottega task doc export](./task.md#bottega-task-doc-export)
 - [bottega task doc help](./task.md#bottega-task-doc-help)
 - [bottega task doc list](./task.md#bottega-task-doc-list)
 - [bottega task doc new](./task.md#bottega-task-doc-new)
 - [bottega task doc put](./task.md#bottega-task-doc-put)
 - [bottega task doc rm](./task.md#bottega-task-doc-rm)
 - [bottega task doc set](./task.md#bottega-task-doc-set)
+- [bottega task doc shape](./task.md#bottega-task-doc-shape)
 - [bottega task doc show](./task.md#bottega-task-doc-show)
 - [bottega task doc versions](./task.md#bottega-task-doc-versions)
+
+## bottega task doc export
+
+**Synopsis:** `bottega task doc export <directory>`
+
+back up every live task document to files, each with a SHA-256 of its body
+
+### Related
+
+- [bottega task doc](./task.md#bottega-task-doc)
 
 ## bottega task doc help
 
@@ -225,6 +239,21 @@ change fields on a task document
 - `--version <token>`: the current document version, required
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+
+### Related
+
+- [bottega task doc](./task.md#bottega-task-doc)
+
+## bottega task doc shape
+
+**Synopsis:** `bottega task doc shape [--project <X>] [--json]`
+
+count and list the task documents outside the four types, by class
+
+### Options
+
+- `--project <X>`: limit the count to this project
+- `--json`: write the counts and documents as JSON
 
 ### Related
 
