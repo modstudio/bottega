@@ -815,3 +815,14 @@ describe('rendered shim', () => {
     expect(result.stderr.toString()).toContain('claude is not installed; install Claude Code')
   })
 })
+
+test('an early block stranded below a newer guard moves above it', () => {
+  const block = `${CLAUDE_SIGNIN_START}\n. "/state/env.sh"\n${CLAUDE_SIGNIN_END}`
+  const guard = 'case $- in\n  *i*) ;;\n  *) return;;\nesac\n'
+  const installed = installClaudeSigninBashrcBlocks(guard, block).text
+  const stranded = `[ -z "$PS1" ] && return\n${installed}`
+  const moved = installClaudeSigninBashrcBlocks(stranded, block)
+  expect(moved.changed).toBe(true)
+  expect(moved.text.indexOf(CLAUDE_SIGNIN_EARLY_START)).toBe(0)
+  expect(installClaudeSigninBashrcBlocks(moved.text, block).changed).toBe(false)
+})

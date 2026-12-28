@@ -256,11 +256,11 @@ function installEarlyBlock(text: string, block: string): string {
   const early = block
     .replace(CLAUDE_SIGNIN_START, CLAUDE_SIGNIN_EARLY_START)
     .replace(CLAUDE_SIGNIN_END, CLAUDE_SIGNIN_EARLY_END)
-  const range = managedBlockRange(text, CLAUDE_SIGNIN_EARLY_START, CLAUDE_SIGNIN_EARLY_END)
-  const guard = interactiveGuardOffset(text)
-  if (guard === null) return removeEarlyBlock(text)
-  if (range) return `${text.slice(0, range.start)}${early}${text.slice(range.end)}`
-  return `${text.slice(0, guard)}${early}\n${text.slice(guard)}`
+  // Reinserted each time, so a guard added above an existing block cannot strand it.
+  const rest = removeEarlyBlock(text)
+  const guard = interactiveGuardOffset(rest)
+  if (guard === null) return rest
+  return `${rest.slice(0, guard)}${early}\n${rest.slice(guard)}`
 }
 
 /** A .bashrc also needs the block above its guard, where an ssh command still reads it. */
