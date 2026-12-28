@@ -35,10 +35,16 @@ test('a body is bounded and holds no section another surface owns', () => {
     'Next steps',
     'Decisions',
     'HANDOFF',
+    'Status / where we are',
   ]) {
     expect(codes({ body: `## ${name}\n\ntext` })).toEqual(['task.document-shape'])
     expect(codes({ body: `### ${name}\n\n\`\`\`\n## ${name}\n\`\`\`` })).toEqual([])
   }
+})
+
+test('the status section is refused as the task description’s', () => {
+  const [found] = taskDocumentViolations({ body: '## Status / where we are' })
+  expect(found!.rule).toContain('belongs to the task description')
 })
 
 test('a typed document is titled by its type when the write names title or role', () => {

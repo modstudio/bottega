@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   conformingTaskDescription,
   conformingTaskTitle,
+  STATUS_SECTION_MAX,
   TASK_DESCRIPTION_MAX,
   taskDescriptionRule,
   taskShapeViolations,
@@ -42,6 +43,31 @@ test('section names match in any letter case and Requirements is optional', () =
   expect(taskDescriptionRule(starship)).toBeNull()
   expect(taskDescriptionRule(`${body}\n\n## Requirements\n\nLate.`)).toContain('in this order')
   expect(taskDescriptionRule(`${body}\n\n## objective\n\nAgain.`)).toContain('once each')
+})
+
+test('an epic status may appear once anywhere and holds at most 300 characters', () => {
+  const status = '## Status / where we are\n\nSee the hand-off.'
+  expect(taskDescriptionRule(`${status}\n\n${body}`)).toBeNull()
+  expect(
+    taskDescriptionRule(
+      `## Objective\n\nWhat.\n\n${status}\n\n## Acceptance criteria\n\n- [ ] Done.`,
+    ),
+  ).toBeNull()
+  expect(taskDescriptionRule(`${body}\n\n${status}`)).toBeNull()
+  expect(
+    taskDescriptionRule(`${status}\n\n${body}\n\n## STATUS / WHERE WE ARE\n\nAgain.`),
+  ).toContain('at most once')
+  expect(
+    taskDescriptionRule(`${body}\n\n## Status / where we are\n\n${'x'.repeat(STATUS_SECTION_MAX)}`),
+  ).toBeNull()
+  const tooLong = taskDescriptionRule(
+    `${body}\n\n## Status / where we are\n\n${'x'.repeat(STATUS_SECTION_MAX + 1)}`,
+  )
+  expect(tooLong).toContain('at most 300')
+  expect(tooLong).toContain('hand-off (resume) document')
+  expect(taskDescriptionRule(`${body}\n\n${status}\n\n## Notes\n\nA.`)).toContain(
+    "found '## Notes'",
+  )
 })
 
 test('only a touched field is judged', () => {

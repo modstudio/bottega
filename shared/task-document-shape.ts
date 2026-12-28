@@ -6,6 +6,7 @@ import {
   FILED_ISSUE_REPORT_TITLE,
   LONG_MATERIAL_GUIDANCE,
   levelTwoHeadingKeys,
+  STATUS_SECTION,
 } from './task-shape.ts'
 
 export const TASK_DOCUMENT_MAX = 20_000
@@ -31,7 +32,7 @@ export const taskDocumentTitle = (type: TaskDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`
 const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(taskDocumentTitle)
 /** Sections a task description owns. */
-const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope']
+const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', STATUS_SECTION]
 /** Sections stored context, rulings and comments own. */
 const RECORD_SECTIONS = [
   'Status',

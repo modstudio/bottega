@@ -20,6 +20,8 @@ export const SECTIONS = [
   'Context',
 ] as const
 export const REQUIRED_SECTIONS: readonly string[] = ['Objective', 'Acceptance criteria']
+export const STATUS_SECTION = 'Status / where we are'
+export const STATUS_SECTION_MAX = 300
 
 type TaskShapeCode = 'task.title-shape' | 'task.description-shape'
 export type TaskShapeViolation = { code: TaskShapeCode; rule: string }
@@ -59,9 +61,10 @@ export function levelTwoHeadingKeys(body: string): string[] {
 }
 
 const SECTION_KEYS: readonly string[] = SECTIONS.map(sectionKey)
+const STATUS_SECTION_KEY = sectionKey(STATUS_SECTION)
 
 function orderRule(names: readonly string[]): string | null {
-  const allowed = SECTIONS.map((name) => `'## ${name}'`).join(', ')
+  const allowed = `${SECTIONS.map((name) => `'## ${name}'`).join(', ')}, or '## ${STATUS_SECTION}' anywhere`
   const positions = names.map((name) => SECTION_KEYS.indexOf(sectionKey(name)))
   const unknown = names[positions.indexOf(-1)]
   if (unknown !== undefined)
@@ -81,7 +84,18 @@ export function taskDescriptionRule(body: string | null | undefined): string | n
   const keys = names.map(sectionKey)
   const missing = REQUIRED_SECTIONS.find((name) => !keys.includes(sectionKey(name)))
   if (missing) return `a description requires a '## ${missing}' section`
-  const order = orderRule(names)
+  const statusIndexes = keys.flatMap((key, index) => (key === STATUS_SECTION_KEY ? [index] : []))
+  if (statusIndexes.length > 1) return `the '## ${STATUS_SECTION}' section may appear at most once`
+  const statusIndex = statusIndexes[0]
+  if (statusIndex !== undefined) {
+    const heading = headings[statusIndex]!
+    const bodyEnd = headings[statusIndex + 1]?.start ?? text.length
+    const length = text.slice(heading.end, bodyEnd).trim().length
+    if (length > STATUS_SECTION_MAX)
+      return `the '## ${STATUS_SECTION}' section is at most ${STATUS_SECTION_MAX} characters (this one has ${length}); detail belongs in the hand-off (resume) document`
+  }
+  const orderedNames = names.filter((_, index) => index !== statusIndex)
+  const order = orderRule(orderedNames)
   if (order) return order
   const empty = REQUIRED_SECTIONS.find((name) => !filled[keys.indexOf(sectionKey(name))])
   return empty ? `the '## ${empty}' section must not be empty` : null
