@@ -1,6 +1,7 @@
 // concern: record-config-value
 /** Owns tenant-bound config_value persistence. Plaintext secret values never reach this adapter. */
 
+import { lockWritableDataKey } from './record-config-dek-write.ts'
 import type { SQL } from 'bun'
 import type { ConfigType } from '../../../shared/config-store.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
@@ -125,10 +126,27 @@ export async function getConfigValue(
   })
 }
 
+async function writtenValue(tx: SQL, spaceId: string, value: Record<string, unknown>) {
+  const [counts] = await tx`
+    WITH current_key AS (
+      SELECT id FROM secret_dek WHERE space_id=${spaceId}::uuid AND retired_at IS NULL
+      ORDER BY version DESC LIMIT 1
+    )
+    SELECT (
+      (SELECT count(*) FROM config_secret WHERE space_id=${spaceId}::uuid
+        AND dek_id <> (SELECT id FROM current_key))
+      + (SELECT count(*) FROM config_value WHERE space_id=${spaceId}::uuid
+        AND dek_id <> (SELECT id FROM current_key))
+    ) AS behind
+  `
+  return { ...row(value), behind: Number(counts.behind) }
+}
+
 export async function putConfigValue(
   input: ConfigTenant & ConfigValueWrite,
-): Promise<ConfigValueRecord> {
+): Promise<ConfigValueRecord & { behind: number }> {
   return tenant(input, async (tx) => {
+    if (input.dekId) await lockWritableDataKey(tx, input.spaceId, input.dekId)
     const existing = await selected(tx, input, true)
     if (!existing && input.expectedRowVersion !== null)
       throw new ConfigServiceError(
@@ -151,7 +169,7 @@ export async function putConfigValue(
           ${input.plainValue ?? null},${input.envelope ?? null},${input.dekId ?? null}::uuid,
           ${input.hint ?? null},1,now()) RETURNING *
       `
-      return row(rows[0] as Record<string, unknown>)
+      return writtenValue(tx, input.spaceId, rows[0] as Record<string, unknown>)
     }
     const rows = await tx`
       UPDATE config_value SET variable=${input.variable},type=${input.type},
@@ -161,7 +179,7 @@ export async function putConfigValue(
         row_version=row_version+1,updated_at=now()
       WHERE id=${String(existing.id)}::uuid RETURNING *
     `
-    return row(rows[0] as Record<string, unknown>)
+    return writtenValue(tx, input.spaceId, rows[0] as Record<string, unknown>)
   })
 }
 

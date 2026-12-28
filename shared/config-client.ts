@@ -507,7 +507,7 @@ function configKeyClient(request: Request, query: Query) {
         body: JSON.stringify({ wraps }),
       }),
     retireDataKey: (dekId: string, destination: ConfigDestination = {}) =>
-      request<{ retired: true }>(`/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`, {
+      request<{ retired: boolean; waiting?: number }>(`/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`, {
         ...destination,
         method: 'POST',
       }),

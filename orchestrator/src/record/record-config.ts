@@ -1,6 +1,7 @@
 // concern: record-config
 /** Owns tenant-bound hosted config, ciphertext, DEK, wrap, and machine-key operations. */
 
+import { lockWritableDataKey } from './record-config-dek-write.ts'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
@@ -424,16 +425,7 @@ export async function putConfigSecret(
     )
   try {
     return await tenant(input, async (tx) => {
-      const deks = await tx`
-      SELECT id FROM secret_dek
-      WHERE space_id=${input.spaceId}::uuid AND id=${input.dekId}::uuid AND retired_at IS NULL
-    `
-      if (!deks[0]) {
-        throw new ConfigServiceError(
-          'data key is absent or retired; GET /v1/config/data-keys/current or POST /v1/config/data-keys',
-          422,
-        )
-      }
+      await lockWritableDataKey(tx, input.spaceId, input.dekId)
       if (input.projectId) {
         const projects =
           await tx`SELECT 1 FROM project WHERE id=${input.projectId}::uuid AND space_id=${input.spaceId}::uuid`
@@ -779,19 +771,17 @@ export async function addDataKeyWraps(
   })
 }
 
-export async function retireDataKey(input: ConfigTenant & { dekId: string }): Promise<void> {
+export async function retireDataKey(input: ConfigTenant & { dekId: string }) {
   return tenant(input, async (tx) => {
-    const rows = await tx`
-      UPDATE secret_dek SET retired_at=COALESCE(retired_at, now())
-      WHERE space_id=${input.spaceId}::uuid AND id=${input.dekId}::uuid
-      RETURNING id
+    const [row] = await tx`
+      SELECT retired, waiting FROM public.record_retire_data_key(${input.spaceId}::uuid, ${input.dekId}::uuid)
     `
-    if (!rows[0]) {
+    if (!row)
       throw new ConfigServiceError(
         'data key not found; GET /v1/config/data-keys/current or POST /v1/config/data-keys',
         404,
       )
-    }
+    return { retired: Boolean(row.retired), waiting: Number(row.waiting) }
   })
 }
 
