@@ -26,6 +26,7 @@ export const hubImportModules = [
       '../../shared/brand.ts',
       '../../shared/task-shape.ts',
       '../../shared/task-document-shape.ts',
+      '../../shared/task-writing-guide.ts',
       '../../shared/tracker-actions.ts',
     ],
   },

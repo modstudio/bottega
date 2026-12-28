@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { taskWritingGuide } from '../../../shared/task-writing-guide.ts'
 import { dir } from '../../test/preload.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
@@ -81,6 +82,7 @@ const resolvedFixture = {
     production: 'production',
   },
   text: '',
+  writingGuide: '',
 } satisfies Parameters<typeof staleSessionContext>[0]
 
 test('only cached hosted winners are marked stale and hosted auto is downgraded', () => {
@@ -167,6 +169,7 @@ test('a registered project reports rulings and one value when a stage agrees', a
     slice.stages as { stage: string; agreed: boolean; value?: string; scope?: string }[]
   ).find((row) => row.stage === 'plan')
   expect(plan).toMatchObject({ agreed: true, value: 'review', scope: 'project' })
+  expect(slice.writingGuide).toBe(taskWritingGuide())
   const text = slice.text as string
   expect(text).toStartWith(
     `Autonomy for session-context-agree, resolved now from ${PLATFORM_NAME}; change it with ${PLATFORM_SLUG} config set`,

@@ -134,6 +134,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../../../shared/config-client.ts',
     '../../../shared/config-directory.ts',
     '../../../shared/state-directory.ts',
+    '../../../shared/task-writing-guide.ts',
     '../project/projects.ts',
     './autonomy.ts',
     './autonomy-scopes.ts',

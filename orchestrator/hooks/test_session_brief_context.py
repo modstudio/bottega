@@ -204,6 +204,39 @@ class AssembleAdditionalContext(unittest.TestCase):
         chars = command[command.index("--chars") + 1]
         self.assertEqual(chars, str(len(emitted)))
 
+    def test_writing_guide_reaches_registered_sessions_from_every_source_only(self):
+        guide = "Writing a task\nTitle (max 80)"
+        for source in ("startup", "resume", "clear", "compact"):
+            for registered in (True, False):
+                with self.subTest(source=source, registered=registered):
+                    context_json = {"registered": registered}
+                    if registered:
+                        context_json.update(text="autonomy", writingGuide=guide)
+                    stdin = io.StringIO(json.dumps({
+                        "cwd": "/tmp", "session_id": "session-a", "source": source,
+                    }))
+                    stdout = io.StringIO()
+                    start, wait = stubbed_session_brief_commands(self, {
+                        ("agent", "context", "--cwd"): json.dumps(context_json),
+                        ("agent", "context", "brief"): "context brief",
+                    })
+                    with mock.patch.dict(session_brief.os.environ, {"HOME": "/tmp"}, clear=True), \
+                            mock.patch.object(session_brief.sys, "stdin", stdin), \
+                            mock.patch.object(session_brief.sys, "stdout", stdout), \
+                            mock.patch.object(session_brief, "_start", side_effect=start), \
+                            mock.patch.object(session_brief, "_wait", side_effect=wait), \
+                            mock.patch.object(
+                                session_brief, "_start_settings_apply",
+                                return_value=(None, None, None),
+                            ), \
+                            mock.patch.object(session_brief.subprocess, "run"), \
+                            mock.patch.object(session_brief.subprocess, "Popen"):
+                        self.assertEqual(session_brief.main(), 0)
+                    context = json.loads(stdout.getvalue())["hookSpecificOutput"][
+                        "additionalContext"
+                    ]
+                    self.assertEqual(context.count(guide), 1 if registered else 0)
+
     def test_presence_timeout_keeps_the_normal_context(self):
         stdin = io.StringIO(json.dumps({
             "cwd": "/tmp",
@@ -694,6 +727,11 @@ class AssembleAdditionalContext(unittest.TestCase):
         )
         self.assertEqual(rendered, text)
         self.assertIsNone(notice)
+
+    def test_writing_guide_stays_whole_when_the_budget_cuts(self):
+        guide = "G" * 40
+        text = self.assemble(60, writing_guide=guide, autonomy="A" * 100, board="B" * 100)
+        self.assertTrue(text.startswith(guide + "\n"))
 
     def test_truncates_drop_note_when_protected_plus_note_exceed_budget(self):
         text = self.assemble(

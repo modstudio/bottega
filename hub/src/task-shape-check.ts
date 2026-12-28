@@ -7,6 +7,7 @@ import {
   type TaskShapeViolation,
   taskShapeRefusal,
 } from '../../shared/task-shape.ts'
+import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { refusalPass } from './refusal-pass-port.ts'
 
 /** The command that rewrites the refused write, spelled for the verb the caller was using. */
@@ -33,6 +34,8 @@ export function assertTaskShape(
   command: TaskShapeCommand,
 ): void {
   const refused = refusedTaskShape(write, (code, subject) => refusalPass().pass(code, subject))
-  for (const { violation } of refused)
-    throw new Error(taskShapeRefusal(violation, command(violation), refusalPass()))
+  for (const { violation } of refused) {
+    const refusal = taskShapeRefusal(violation, command(violation), refusalPass())
+    throw new Error(withTaskWritingGuide([refusal])[0])
+  }
 }

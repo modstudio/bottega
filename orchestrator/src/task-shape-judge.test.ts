@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { taskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { judgeTaskWrite, type TaskShapeJudgePorts } from './task-shape-judge.ts'
 
 const description = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
@@ -26,6 +27,7 @@ test('a create is judged on both fields, an absent description included', () => 
     expect(refused.counted).toEqual(['task.title-shape', 'task.description-shape'])
     expect(refused.findings.join('\n')).toContain(`'${title}' as one line`)
     expect(refused.findings.join('\n')).toContain('override task.description-shape')
+    expect(refused.findings.join('\n').split(taskWritingGuide())).toHaveLength(2)
   }
 })
 

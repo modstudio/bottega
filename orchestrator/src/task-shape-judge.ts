@@ -14,6 +14,7 @@ import {
   type TaskShapeViolation,
   taskShapeRefusal,
 } from '../../shared/task-shape.ts'
+import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { resolveTrackerAgentActions } from '../../shared/tracker-actions.ts'
 
 /** The argument each tracker protocol's task tools write a title under. */
@@ -156,12 +157,13 @@ function exemptTeam(
 
 function taskFindings({ write, titleField }: TaskWrite, ports: TaskShapeJudgePorts): string[] {
   const refused = refusedTaskShape(write, (code, subject) => ports.pass(code, subject))
-  return Array.from(refused, ({ violation, subject }) => {
+  const findings = Array.from(refused, ({ violation, subject }) => {
     ports.count(violation.code)
     return taskShapeRefusal(violation, fix(violation, titleField), {
       remedy: (code) => ports.remedy(code, subject),
     })
   })
+  return withTaskWritingGuide(findings)
 }
 
 function documentFindings({ write }: DocumentWrite, ports: TaskShapeJudgePorts): string[] {

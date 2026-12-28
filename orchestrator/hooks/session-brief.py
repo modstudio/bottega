@@ -469,6 +469,7 @@ def _monitor_ack_command(bottega, monitor_notices):
 
 
 def assemble_additional_context(
+    writing_guide="",
     autonomy="",
     resume_offer="",
     resume_table="",
@@ -479,6 +480,7 @@ def assemble_additional_context(
     budget=HOOK_CONTEXT_MAX_CHARS,
 ):
     sections = {
+        "writing_guide": writing_guide.strip(),
         "autonomy": autonomy.strip(),
         "resume_offer": resume_offer.strip(),
         "resume_table": resume_table.strip(),
@@ -492,7 +494,10 @@ def assemble_additional_context(
 
     def compose():
         rest = [included[key] for key in _HOOK_CONTEXT_REST]
-        body = _join_sections(sections["autonomy"], sections["resume_offer"], *rest)
+        # The guide is never dropped and leads, so the last-resort cut does not reach into it.
+        body = _join_sections(
+            sections["writing_guide"], sections["autonomy"], sections["resume_offer"], *rest
+        )
         return _join_sections(body, _drop_note(dropped))
 
     text = compose()
@@ -545,6 +550,18 @@ def _autonomy_slice(completed):
         return text, None
     except Exception:
         return "", "Autonomy response was invalid; autonomy state is unknown."
+
+
+def _writing_guide_slice(completed):
+    """The task writing guide of a registered project; empty when none was reported."""
+    if completed.returncode != 0:
+        return ""
+    try:
+        result = json.loads(completed.stdout)
+        guide = result.get("writingGuide") if result.get("registered") is True else None
+    except Exception:
+        return ""
+    return guide if isinstance(guide, str) else ""
 
 
 def _inbox_counts(stdout):
@@ -850,6 +867,7 @@ def main() -> int:
             )
 
         autonomy_section, autonomy_failure = _autonomy_slice(autonomy)
+        writing_guide = _writing_guide_slice(autonomy)
         notices = list(missing_session_brief_notices)
         inbox_lines = []
         issues_lines = []
@@ -933,6 +951,7 @@ def main() -> int:
         # cost the SessionStart object that carries brief and question state.
         stage = "assemble health context"
         health_sections = {
+            "writing_guide": writing_guide,
             "autonomy": autonomy_section,
             "resume_offer": resume_offer,
             "resume_table": resume_table,
@@ -948,7 +967,7 @@ def main() -> int:
         if board_count_notice:
             health_notices.append(board_count_notice)
         if brief_source:
-            health_context = _context_brief_slice(brief, sid)
+            health_context = _join_sections(writing_guide, _context_brief_slice(brief, sid))
             health_notices = list(missing_session_brief_notices)
             board_mode = "count"
         else:
