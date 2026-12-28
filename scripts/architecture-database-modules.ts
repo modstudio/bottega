@@ -104,6 +104,7 @@ export const databaseModules: ArchitectureModule[] = [
     '../project/main-checkout-invariant.ts',
     '../record/record-session.ts',
     '../ssh/ssh-publish.ts',
+    '../ssh/ssh-refresh.ts',
     '../workflow/workflow-tree-sync-command.ts',
     './checkout-cli-build.ts',
     './database-commands.ts',

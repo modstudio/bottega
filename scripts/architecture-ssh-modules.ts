@@ -12,7 +12,44 @@ const module = (file: string, allowed: string[]): SshModule => ({
 })
 
 export const sshModules: SshModule[] = [
-  module('orchestrator/src/commands/ssh.ts', ['commander', '../ssh/ssh-list.ts']),
+  module('orchestrator/src/commands/ssh.ts', [
+    'commander',
+    '../../../shared/brand.ts',
+    './support.ts',
+    '../ssh/ssh-list.ts',
+    '../ssh/ssh-open.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-render.ts', [
+    'node:net',
+    '../../../shared/brand.ts',
+    '../../../shared/ssh-host-entry.ts',
+    '../recipe/env-file.ts',
+    './ssh-list.ts',
+    './ssh-open-policy.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-open-policy.ts', ['zod', '../../../shared/brand.ts']),
+  module('orchestrator/src/ssh/ssh-open.ts', [
+    'node:fs',
+    'node:os',
+    'node:path',
+    '../../../shared/bounded-process.ts',
+    '../../../shared/brand.ts',
+    './ssh-open-policy.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-files.ts', ['node:fs', 'node:path', '../../../shared/brand.ts']),
+  module('orchestrator/src/ssh/ssh-refresh.ts', [
+    'bun:ffi',
+    'node:fs',
+    'node:os',
+    'node:path',
+    '../../../shared/brand.ts',
+    '../../../shared/state-directory.ts',
+    '../record/machine-identity.ts',
+    '../record/record-session.ts',
+    './ssh-files.ts',
+    './ssh-list.ts',
+    './ssh-render.ts',
+  ]),
   module('orchestrator/src/ssh/ssh-entry.ts', [
     '@noble/curves/ed25519.js',
     '@noble/hashes/sha2.js',

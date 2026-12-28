@@ -29,5 +29,5 @@ Every command accepts `--help`.
 - [agent](./agent.md) — agents, jobs, and routing
 - [dashboard](./dashboard.md) — the local dashboard
 - [machine](./machine.md) — set up and maintain this machine
-- [ssh](./ssh.md) — list signed SSH hosts
+- [ssh](./ssh.md) — list and open signed SSH hosts
 - [mcp](./mcp.md) — model-context-protocol services

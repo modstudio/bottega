@@ -441,6 +441,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './ssh-wake.ts',
       './ssh-tunnels.ts',
       '../ssh/ssh-publish.ts',
+      '../ssh/ssh-refresh.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',

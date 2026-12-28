@@ -571,7 +571,15 @@ describe('readonly-lens sandbox profile', () => {
       ...workerRuntimeReadCarvebacks(environment, null),
     ])
     expect(profile.filesystem.allowWrite).toEqual(['/runs/tree', '/runs/evidence'])
-    expect(profile.filesystem.denyWrite).toEqual(['/tmp/claude', '/private/tmp/claude'])
+    expect(profile.filesystem.denyWrite).toEqual([
+      '/tmp/claude',
+      '/private/tmp/claude',
+      join(homedir(), '.ssh'),
+      join(homedir(), '.ssh', 'config'),
+      join(homedir(), '.ssh', 'authorized_keys'),
+      join(homedir(), '.ssh', `${PLATFORM_SLUG}_hosts`),
+      join(homedir(), '.ssh', `known_hosts_${PLATFORM_SLUG}`),
+    ])
     expect(profile.filesystem.allowWrite).not.toContain(hubLoginTokenDirectory(environment))
     expect(profile.network.allowedDomains).toEqual([
       'cli-chat-proxy.grok.com',

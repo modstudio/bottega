@@ -43,6 +43,13 @@ also covers joining a hosted record. Setup asks you to choose Record (tasks,
 documents, canon, the board, and workflows, with no worker agents) or Full
 (Record plus external worker agents and the sandbox).
 
+Run `bottega ssh open [user@]<name>` to open a login shell, or add
+`-- <command>` to run a command. Machine setup, updates, renames and periodic
+record sync refresh the signed host list, pinned host keys and managed
+authorized keys. Plain `ssh <name>` uses the generated entries while preserving
+matching hand-written entries. Managed connections use the machine key with
+the SSH agent disabled.
+
 To use Bottega over SSH on macOS with the login keychain locked, run
 `bottega config set --machine machine.keystore file` from a session where the
 keychain is unlocked. The switch verifies the copied credentials before

@@ -1,0 +1,88 @@
+// concern: cached SSH destination and remote command policy
+/** Validates the generated host directory and constructs stock SSH arguments. */
+
+import { z } from 'zod'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+
+const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
+const host = z.strictObject({ name: token, logins: z.array(login).min(1) })
+const metadata = z.strictObject({ self: token, hosts: z.array(host) })
+export type OpenHost = z.infer<typeof host>
+
+export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritten.`
+const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `
+const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
+
+export function metadataLine(self: string, hosts: OpenHost[]) {
+  return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts }))
+}
+
+function readMetadata(text: string): z.infer<typeof metadata> {
+  const [header, line, ...config] = text.split('\n')
+  try {
+    if (header !== hostsHeader || !line?.startsWith(metadataPrefix)) throw new Error()
+    if (config.some((row) => row.startsWith(metadataPrefix))) throw new Error()
+    const result = metadata.parse(JSON.parse(line.slice(metadataPrefix.length)))
+    const names = result.hosts.map(({ name }) => name)
+    const stanzas = config.filter((row) => row.startsWith('Host '))
+    if (
+      new Set(names).size !== names.length ||
+      stanzas.join('\n') !== names.map((name) => `Host ${name}`).join('\n')
+    )
+      throw new Error()
+    if (
+      result.hosts.some(
+        ({ logins }) => new Set(logins.map(({ user }) => user)).size !== logins.length,
+      )
+    )
+      throw new Error()
+    return result
+  } catch {
+    throw new Error(`generated SSH host metadata is invalid; ${refreshRemedy}`)
+  }
+}
+
+function quote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+function remoteCommand(args: readonly string[], kind: z.infer<typeof login>['kind']): string[] {
+  if (!args.length) return []
+  const text = args.length === 1 ? args[0]! : args.map(quote).join(' ')
+  if (kind === 'external') return [text]
+  return [`"\${SHELL:-/bin/sh}" -lc ${quote(`export PATH="$HOME/.local/bin:$PATH"; ${text}`)}`]
+}
+
+export function sshOpenArgv(
+  path: string,
+  contents: string,
+  destination: string,
+  command: readonly string[],
+) {
+  const { self, hosts } = readMetadata(contents)
+  const parts = destination.split('@')
+  const name = parts.at(-1)
+  const user = parts.length === 2 ? parts[0] : undefined
+  if (
+    parts.length > 2 ||
+    !token.safeParse(name).success ||
+    (user !== undefined && !token.safeParse(user).success)
+  ) {
+    throw new Error(`invalid SSH destination; use ${PLATFORM_SLUG} ssh open [user@]<name>`)
+  }
+  if (name === self) throw new Error('SSH destination is this machine; use the local shell')
+  const target = hosts.find((host) => host.name === name)
+  if (!target) {
+    throw new Error(
+      `unknown SSH host ${name}; choose a known host (${hosts.map(({ name }) => name).join(', ') || 'none'}) or ${refreshRemedy}`,
+    )
+  }
+  const selected =
+    user === undefined ? target.logins[0] : target.logins.find((login) => login.user === user)
+  if (!selected)
+    throw new Error(
+      `SSH user ${user} is not allowed on ${name}; choose ${target.logins.map(({ user }) => user).join(', ')}`,
+    )
+  return ['ssh', '-F', path, '--', destination, ...remoteCommand(command, selected.kind)]
+}

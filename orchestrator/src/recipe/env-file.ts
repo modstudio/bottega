@@ -42,11 +42,24 @@ function closingLineEnding(base: string, close: Line): string {
   return source.endsWith('\n') ? '\n' : ''
 }
 
+function placeBlock(
+  base: string,
+  replacement: string,
+  placement: 'top' | 'bottom',
+  block?: { open: Line; close: Line },
+): string {
+  const outside = block ? base.slice(0, block.open.start) + base.slice(block.close.end) : base
+  if (placement === 'top') return `${replacement}\n${outside}`
+  const separator = outside && !outside.endsWith('\n') ? '\n' : ''
+  return `${outside}${separator}${replacement}\n`
+}
+
 export function managedTextBlockPlan(
   base: string,
   opening: string,
   closing: string,
   body: string | null,
+  placement?: 'top' | 'bottom',
 ): EnvTextPlan {
   const lines = linesIn(base)
   const openingLines = lines.filter((line) => line.text === opening)
@@ -73,10 +86,12 @@ export function managedTextBlockPlan(
   if (body === null) {
     if (!block) return { ok: true, text: base }
     const { open, close } = block
-    const before = base.slice(0, open.start).replace(/\n\n$/, '\n')
+    const prefix = base.slice(0, open.start)
+    const before = placement ? prefix : prefix.replace(/\n\n$/, '\n')
     return { ok: true, text: `${before}${base.slice(close.end)}` }
   }
   const replacement = blockText(opening, closing, body)
+  if (placement) return { ok: true, text: placeBlock(base, replacement, placement, block) }
   if (!block) {
     return { ok: true, text: `${base}${appendSeparator(base)}${replacement}` }
   }

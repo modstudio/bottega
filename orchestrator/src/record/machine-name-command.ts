@@ -51,7 +51,10 @@ export async function renameMachine(input: {
   const publication = await (
     await import('../ssh/ssh-publish.ts')
   ).bestEffortPublishCurrentMachineSshHost(`${PLATFORM_SLUG} machine update`)
-  return `${renameConfirmation(names)}; ${publication.message}`
+  const refresh = await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles()
+  return [`${renameConfirmation(names)}; ${publication.message}`, refresh]
+    .filter(Boolean)
+    .join('\n')
 }
 
 /** The confirmation line machine rename prints: the names the record now holds. */

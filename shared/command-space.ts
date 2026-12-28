@@ -35,6 +35,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'machine anchor': 'space',
   'machine recover': 'space',
   'workflow text restore': 'none',
+  'ssh open': 'none',
 }
 
 export const commandSpaceOption = {

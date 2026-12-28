@@ -43,6 +43,7 @@ import { assembleAreaReadProfile } from './sandbox-area-read-profile.ts'
 import { launchWithSandboxRuntime, resetSandboxRuntime } from './sandbox-runtime.ts'
 import { sandboxDeveloperDirectory, sandboxToolchainPrefix } from './sandbox-toolchain-path.ts'
 import { missingWritableRoots, WritableRootRefusalError } from './sandbox-writable-roots.ts'
+import { protectSshTargets, sshDenyWritePaths } from './ssh-protected-paths.ts'
 import { decideWeakerNetworkIsolation, endpointHost } from './weaker-network-isolation.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 import { ownWorktreeRootEntries } from './worktree-root-entries.ts'
@@ -143,6 +144,7 @@ export function createSandboxRuntimeConfig(
     enableWeakerNetworkIsolation: profile.enableWeakerNetworkIsolation === true,
     filesystem: {
       ...profile.filesystem,
+      denyWrite: [...new Set([...profile.filesystem.denyWrite, ...sshDenyWritePaths(homedir())])],
       denyRead: [
         ...new Set([...workerDenyReadPaths(null, environment), ...profile.filesystem.denyRead]),
       ],
@@ -152,8 +154,7 @@ export function createSandboxRuntimeConfig(
 
 export function expandHome(path: string): string {
   if (path === '~') return homedir()
-  if (path.startsWith('~/')) return join(homedir(), path.slice(2))
-  return path
+  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
 }
 
 export function resolveSecretPaths(project: Project | null): string[] {
@@ -513,7 +514,7 @@ export function probeSandboxProfile(input: {
     filesystem: {
       ...readProfile,
       allowWrite: [allowWrite],
-      denyWrite: [],
+      denyWrite: sshDenyWritePaths(homedir()),
     },
   }
 }
@@ -752,7 +753,10 @@ export async function sandboxLaunchArgv(
     )
   }
   ensureHubLoginTokenDirectory(environment)
-  const config = sandboxRuntimeConfig(profile)
+  const config = sandboxRuntimeConfig({
+    ...profile,
+    filesystem: protectSshTargets(homedir(), profile.filesystem),
+  })
   const command = `${sandboxToolchainPrefix(process.platform, sandboxDeveloperDirectory())}${shellCommand([bin, ...argv])}`
   return launch(config, command, temporaryDirectory, environment)
 }

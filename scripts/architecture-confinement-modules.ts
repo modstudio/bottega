@@ -84,6 +84,7 @@ export const confinementModules: ConfinementModule[] = [
     './install-read-policy.ts',
     './node-module-read-carvebacks.ts',
     './sandbox-area-read-profile.ts',
+    './ssh-protected-paths.ts',
     './sandbox-runtime.ts',
     './sandbox-toolchain-path.ts',
     './sandbox-writable-roots.ts',
@@ -102,6 +103,12 @@ export const confinementModules: ConfinementModule[] = [
     '../../../shared/install-root.ts',
     '../../../shared/runtime-assets-in-sandbox.ts',
     '../../../shared/state-directory.ts',
+  ]),
+  module('orchestrator/src/sandbox/ssh-protected-paths.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/brand.ts',
+    './area-read-policy.ts',
   ]),
   module('orchestrator/src/sandbox/sandbox-area-read-profile.ts', ['./area-read-policy.ts']),
   module('orchestrator/src/sandbox/node-module-read-carvebacks.ts', [

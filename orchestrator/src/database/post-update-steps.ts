@@ -155,6 +155,10 @@ async function publishSshHostAfterUpdate(
     (async (command: string) =>
       (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost(command))
   presentation.log((await run(retryCommand)).message)
+  if (!publish) {
+    const refresh = await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles()
+    if (refresh) presentation.log(refresh)
+  }
 }
 
 /** Run the shared ordered post-update list inside the installed version. */

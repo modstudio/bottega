@@ -59,7 +59,7 @@ export const GROUPS = [
   ['agent', 'agents, jobs, and routing'],
   ['dashboard', 'the local dashboard'],
   ['machine', 'set up and maintain this machine'],
-  ['ssh', 'list signed SSH hosts'],
+  ['ssh', 'list and open signed SSH hosts'],
   ['mcp', 'model-context-protocol services'],
 ] as const
 
