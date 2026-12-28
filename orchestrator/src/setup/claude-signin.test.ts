@@ -19,12 +19,16 @@ import { CLAUDE_OAUTH_ENV_NAME } from '../agent/claude-oauth-token.ts'
 import type { Project } from '../project/projects.ts'
 import {
   applyClaudeSignin,
+  CLAUDE_SIGNIN_EARLY_END,
+  CLAUDE_SIGNIN_EARLY_START,
   CLAUDE_SIGNIN_END,
   CLAUDE_SIGNIN_START,
   claudeSigninPaths,
   gatherClaudeSigninPlanFact,
   inspectClaudeSigninInstallation,
+  installClaudeSigninBashrcBlocks,
   installClaudeSigninBlock,
+  interactiveGuardOffset,
   removeClaudeSignin,
   removeClaudeSigninBlock,
   renderClaudeSignin,
@@ -329,6 +333,107 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
   })
   expect(result.exitCode).toBe(0)
   expect(result.stdout.toString().trim()).toBe(claudeSigninPaths(environment).shim)
+})
+
+test.each([
+  'case $- in',
+  '  case "$-" in *i*) ;; *) return;; esac',
+  '[ -z "$PS1" ] && return',
+  '[[ -z ${PS1-} ]] && return 0',
+  '[[ $- != *i* ]] && return',
+  '\t[ "$-" != *"i"* ] && return;',
+  '[[ $- == *i* ]] || return',
+  '[ -n "$PS1" ] || return',
+  'test -z "$PS1" && return',
+])('recognises the interactive guard %p', (guard) => {
+  expect(interactiveGuardOffset(`first\n${guard}\nlast\n`)).toBe('first\n'.length)
+})
+
+test.each([
+  '# case $- in',
+  '  # [ -z "$PS1" ] && return',
+  'case $1 in',
+  '[ -z "$PS1" ] && PS1=x',
+  '[[ $- == *i* ]] && return',
+  '[[ $- != *i* ]] || return',
+])('does not take %p for an interactive guard', (line) => {
+  expect(interactiveGuardOffset(`${line}\n`)).toBeNull()
+})
+
+test('bashrc blocks follow the guard: added, replaced in place, dropped and removed', () => {
+  const block = `${CLAUDE_SIGNIN_START}\n. "/state/env.sh"\n${CLAUDE_SIGNIN_END}`
+  const early = `${CLAUDE_SIGNIN_EARLY_START}\n. "/state/env.sh"\n${CLAUDE_SIGNIN_EARLY_END}`
+  const guard = '[ -z "$PS1" ] && return\n'
+  const installed = installClaudeSigninBashrcBlocks(`above\n${guard}below\n`, block)
+  expect(installed.text).toBe(`above\n${early}\n${guard}below\n${block}\n`)
+  expect(installClaudeSigninBashrcBlocks(installed.text, block).changed).toBe(false)
+
+  const stale = installed.text.replace(early, early.replace('/state/', '/old/'))
+  expect(installClaudeSigninBashrcBlocks(stale, block).text).toBe(installed.text)
+
+  const unguarded = installed.text.replace(guard, '')
+  expect(installClaudeSigninBashrcBlocks(unguarded, block).text).toBe(`above\nbelow\n${block}\n`)
+
+  expect(removeClaudeSigninBlock(installed.text).text).toBe(`above\n${guard}below\n\n`)
+  expect(() =>
+    installClaudeSigninBashrcBlocks(`${CLAUDE_SIGNIN_EARLY_START}\n${guard}`, block),
+  ).toThrow(`repair ${CLAUDE_SIGNIN_EARLY_END}, then re-run ${PLATFORM_SLUG} machine setup apply`)
+})
+
+test('a guarded bashrc without the early block is drifted, and the early block is residue', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const bashrc = join(home, '.bashrc')
+  writeFileSync(bashrc, '[[ $- != *i* ]] && return\n')
+  const environment = {
+    HOME: home,
+    SHELL: '/bin/bash',
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('installed')
+  expect(readFileSync(join(home, '.profile'), 'utf8')).not.toContain(CLAUDE_SIGNIN_EARLY_START)
+
+  const applied = readFileSync(bashrc, 'utf8')
+  const early = applied.slice(0, applied.indexOf('[['))
+  writeFileSync(bashrc, applied.slice(early.length))
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('drifted')
+
+  await removeClaudeSignin(environment)
+  writeFileSync(bashrc, early)
+  expect((await gatherClaudeSigninPlanFact([], environment)).residue).toBe(true)
+})
+
+test('an ssh command, a login shell and an interactive shell resolve the shim', async () => {
+  const bash = Bun.which('bash')!
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  const realBin = join(home, '.local', 'bin')
+  mkdirSync(realBin, { recursive: true })
+  writeFileSync(join(realBin, 'claude'), '#!/bin/sh\nexit 0\n')
+  chmodSync(join(realBin, 'claude'), 0o755)
+  writeFileSync(
+    join(home, '.bashrc'),
+    'export PATH="$HOME/.local/bin:$PATH"\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\nPATH="$HOME/.local/bin:$PATH"\n',
+  )
+  writeFileSync(join(home, '.profile'), '. "$HOME/.bashrc"\nPATH="$HOME/.local/bin:$PATH"\n')
+  const environment = { HOME: home, SHELL: bash, BOTTEGA_STATE_HOME: join(root, 'state') }
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  for (const args of [
+    ['-c', 'source ~/.bashrc; type -p claude'],
+    ['-l', '-c', 'type -p claude'],
+    ['-i', '-c', 'type -p claude'],
+  ]) {
+    const result = Bun.spawnSync([bash, ...args], {
+      env: { HOME: home, PATH: '/usr/bin:/bin' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(result.stdout.toString().trim()).toBe(claudeSigninPaths(environment).shim)
+  }
 })
 
 test('apply refuses a missing token with the credential set remedy', async () => {
