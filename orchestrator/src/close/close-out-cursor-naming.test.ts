@@ -81,7 +81,13 @@ describe('close-out of a tree named by an open workflow cursor', () => {
         '2026-11-20T00:00:01Z',
       )
     try {
-      const result = await closeOutRun(fixture.id, { intent: 'landed' })
+      const result = await closeOutRunWithOptions(fixture.id, {
+        intent: 'landed',
+        releaseChangeTree: async (input) => {
+          expect(input.landingProven).toBeTrue()
+          return { matched: false }
+        },
+      })
       expect(result).toMatchObject({ outcome: 'released' })
       expect(result.clearedCursorClaims).toEqual([
         `open workflow cursor ${number} (ship-task, segnavia) worktree claim was cleared`,

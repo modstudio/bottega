@@ -991,14 +991,13 @@ export async function closeOutRun(
     options.intent,
     preparation.cursorWorktrees,
   )
-  if (naming.naming.action !== 'proceed-named') {
-    const changeTree = await releaseChangeTreeBeforeCloseOut({
-      runId,
-      ...options,
-      release: options.releaseChangeTree,
-    })
-    if (changeTree) return changeTree
-  }
+  const changeTree = await releaseChangeTreeBeforeCloseOut({
+    runId,
+    ...options,
+    naming: naming.naming,
+    release: options.releaseChangeTree,
+  })
+  if (changeTree) return changeTree
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)
   if (!preparedResult.preparedTreeNaming && naming.naming.action === 'proceed-named')
     appendPreparedTreeNaming(preparedResult, naming.naming, !!options.dryRun)

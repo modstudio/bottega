@@ -87,7 +87,7 @@ async function reconcileTree(
     changeKey: row.change.taskKey,
     machine,
     liveClaims: liveness.liveClaims,
-    runTreeHolders: [],
+    runTreeHolders: row.tree.path ? ports.runTreeHolders(row.tree.path, observation.landed) : [],
     observation,
   })
   if (decision.kind !== 'release' && decision.kind !== 'archive-then-release')

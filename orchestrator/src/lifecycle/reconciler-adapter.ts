@@ -516,7 +516,6 @@ async function acquireRowLease(input: {
       epoch,
       machine: input.machine,
       observed: input.row.tree.observed,
-      desired: input.row.tree.desired,
     },
     input.row.destination,
   )
@@ -689,7 +688,12 @@ export function teardownRecordedChangeTree(input: {
       changeKey: input.row.change.taskKey,
       machine: input.machine,
       liveClaims: liveness.liveClaims,
-      runTreeHolders: [],
+      runTreeHolders: releaseHolders(
+        await snapshot,
+        input.row.tree.path,
+        input.authority,
+        fresh.landed,
+      ),
       observation: fresh,
     })
     return { decision, observation: fresh }
@@ -960,7 +964,7 @@ export async function executeForcedReclaim(input: {
   })
   if (liveRefusal) throw new LiveClaimRemovalError(liveRefusal)
   if (initial.decision.kind !== 'release' && initial.decision.kind !== 'archive-then-release')
-    throw new Error('reason' in initial.decision ? initial.decision.reason : 'reclaim refused')
+    throw new Error(`${initial.decision.reason}; ${initial.decision.remedy}`)
   const result = await teardownChangeTree({
     decision: initial.decision,
     treeObserved: input.row.tree.observed,

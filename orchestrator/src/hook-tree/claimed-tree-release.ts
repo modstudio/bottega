@@ -46,7 +46,7 @@ export function claimedTreeRelease(
     })),
     namers:
       naming?.action === 'proceed-named'
-        ? namers
+        ? namers.filter((namer) => namer.kind !== 'cursor')
         : namers,
     closingRunId: null,
   })

@@ -59,11 +59,16 @@ export function releaseChangeTreeByPath(input: {
   holderId?: string
   excludedRoot?: string
   intent?: CloseOutIntent
+  landingProven?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
 }) {
   const { namedTree } = closeOutIntentAuthority(input.intent ?? 'sweep')
   const authority =
-    namedTree === 'hold' ? 'automatic' : namedTree === 'landed' ? 'landed' : 'deliberate'
+    namedTree === 'hold'
+      ? 'automatic'
+      : namedTree === 'landed' && !input.landingProven
+        ? 'landed'
+        : 'deliberate'
   return release({
     path: input.path,
     holderId: input.holderId,
