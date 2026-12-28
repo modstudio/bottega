@@ -39,6 +39,11 @@ type CodexMcpServer = {
   url?: string
   http_headers_helper?: string
   env_vars?: readonly string[]
+  /**
+   * Codex omits from a turn any tool server still starting, without failing the
+   * turn. A required server makes the turn wait for it and fail when it cannot start.
+   */
+  required?: boolean
 }
 
 export type CodexMcpScope = {
@@ -73,6 +78,7 @@ function serverOverlay(name: string, server: CodexMcpServer): string {
       ? [`http_headers_helper=${JSON.stringify(server.http_headers_helper)}`]
       : []),
     ...(server.env_vars ? [`env_vars=${JSON.stringify(server.env_vars)}`] : []),
+    ...(server.required ? ['required=true'] : []),
   ]
   return `mcp_servers.${name}={${fields.join(',')}}`
 }
@@ -160,6 +166,7 @@ export function codexScopeArgs(opts: CodexScopeOpts): string[] {
     `model_reasoning_effort=${JSON.stringify(CODEX_REASONING_EFFORT)}`,
   ]
   const [askCommand, ...askArgs] = codexAskServerCommand()
+  // Optional: it refuses to start without a run id, which a probe turn does not have.
   const askServer = {
     command: askCommand,
     args: askArgs,
@@ -173,6 +180,7 @@ export function codexScopeArgs(opts: CodexScopeOpts): string[] {
     command: orchCommand,
     args: [...orchArgs, 'mcp', 'serve'],
     env_vars: CODEX_ORCH_ENV_VARS,
+    required: true,
   }
   args.push('-c', serverOverlay(MCP_SERVER_NAME, orchServer))
   for (const [name, server] of Object.entries(opts.projectServers ?? {})) {

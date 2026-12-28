@@ -7,12 +7,14 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import type { ProjectConfigTarget as ProjectCredentialTarget } from '../config-store/runtime.ts'
 import { writableDb } from '../database/db.ts'
 import { recordRunWarning } from '../events.ts'
+import { MINTED_SERVER } from '../mcp/mcp-probe.ts'
 import { workerMcpLaunchSelection, writerProxyRoute } from '../run/run-mcp-launch-scope.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareRunTemp } from '../run/run-temp.ts'
 import { quotaReadingsColumnValues } from '../run/run-usage-columns.ts'
 import { writingRunTempDir } from '../run-owned-paths.ts'
 import {
+  type CodexMcpScope,
   codexProjectServersFromSelection,
   codexTransportMcpScope,
 } from '../sandbox/codex-mcp-scope.ts'
@@ -166,6 +168,20 @@ function observedProbeCompactions(
   return gooseSessionContextProfile(join(scratchDir, 'goose'), sessionId)?.compactions ?? null
 }
 
+/** The run's Codex MCP scope, with the server this turn measures required to be up. */
+function probeCodexMcpScope(
+  agent: Agent,
+  selection: Parameters<typeof codexProjectServersFromSelection>[0],
+): CodexMcpScope | null {
+  const scope = codexProjectServersFromSelection(selection, agent.name, agent.defaultTransport)
+  const minted = scope?.servers[MINTED_SERVER]
+  if (!scope || !minted) return scope
+  return {
+    ...scope,
+    servers: { ...scope.servers, [MINTED_SERVER]: { ...minted, required: true } },
+  }
+}
+
 async function startProbeTransport(
   input: ProbeTurnInput,
   recordId: string,
@@ -214,14 +230,7 @@ async function startProbeTransport(
     projectMcpSelection: selection,
     ...(input.writing
       ? {}
-      : codexTransportMcpScope(
-          codexProjectServersFromSelection(
-            selection,
-            input.agent.name,
-            input.agent.defaultTransport,
-          ),
-          [scratchDir],
-        )),
+      : codexTransportMcpScope(probeCodexMcpScope(input.agent, selection), [scratchDir])),
     env: environment,
     onWarning: (message: string) => recordRunWarning(recordId, message),
   })

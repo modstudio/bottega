@@ -11,6 +11,7 @@ import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
 import { jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '../jobs/jobs.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
+import { declaredAbilities } from './agent-capability-probe-policy.ts'
 import { type Agent, assertResumableAgent, BUILTIN_AGENTS } from './agents.ts'
 import { type Caps, declaredContextTokens } from './capabilities.ts'
 import type { RequestSettings } from './goose-provider.ts'
@@ -606,6 +607,31 @@ function pendingCapabilityProbe(current: AgentRow, input: AgentMutation): string
   return JSON.stringify({ ...previous, ok: null, pendingCapabilities: unestablished })
 }
 
+/** What survives an identity change: declarations. Everything a probe observes starts over. */
+function identityChangeCaps(
+  current: AgentRow,
+  input: AgentMutation,
+  caps: Record<string, unknown>,
+  contextSource: unknown,
+): Record<string, unknown> {
+  const declaredContext = input.contextTokens ?? storedDeclaredContext(caps, contextSource)
+  const next = {
+    harness: input.harness ?? current.harness,
+    backend: input.backend ?? current.backend,
+    transport: input.transport ?? current.transport,
+  }
+  return {
+    readsRepo: false,
+    mcp: false,
+    discoversMcpFromCwd: false,
+    schema: false,
+    writesRepo: false,
+    resumable: false,
+    ...declaredAbilities(BUILTIN_AGENTS[next.harness]?.caps, next, current),
+    ...(declaredContext ? { contextTokens: declaredContext, contextDeclared: true } : {}),
+  }
+}
+
 export function setAgent(
   name: string,
   input: AgentMutation,
@@ -627,17 +653,7 @@ export function setAgent(
   if (identityChanged) {
     const previous = current.probe_result ? JSON.parse(current.probe_result) : null
     const attempts = identityChangeProbeAttempts(previous, current.harness)
-    const declaredContext =
-      input.contextTokens ?? storedDeclaredContext(caps, previous?.contextSource) ?? undefined
-    caps = {
-      readsRepo: false,
-      mcp: false,
-      discoversMcpFromCwd: false,
-      schema: false,
-      writesRepo: false,
-      resumable: false,
-      ...(declaredContext ? { contextTokens: declaredContext, contextDeclared: true } : {}),
-    }
+    caps = identityChangeCaps(current, input, caps, previous?.contextSource)
     probedAt = null
     probeResult = JSON.stringify({
       ok: false,

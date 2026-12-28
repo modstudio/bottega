@@ -15,6 +15,7 @@ import { projectAt, projectsIncludingRetired } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
+import { declaredAbilities } from './agent-capability-probe-policy.ts'
 import { probeAgentCompacts } from './agent-compaction-probe.ts'
 import { runProbeTurn } from './agent-probe-turn.ts'
 import {
@@ -37,6 +38,7 @@ import {
   writingCapabilityPolicy,
   writingProbePorts,
 } from './agent-writing-probe.ts'
+import { BUILTIN_AGENTS } from './agents.ts'
 import type { Caps } from './capabilities.ts'
 import { localReachable } from './model-host.ts'
 import { checkOpenRouterKeyBudget, openRouterProbeBudget } from './openrouter-key-budget.ts'
@@ -146,6 +148,7 @@ export function recordAgentProbe(name: string, result: RegistrationProbeResult):
       : {}),
     ...(writing.writesRepo !== null ? { writesRepo: writing.writesRepo } : {}),
     ...(resuming.resumable !== null ? { resumable: resuming.resumable } : {}),
+    ...declaredAbilities(BUILTIN_AGENTS[row.harness]?.caps, row),
     ...(result.contextTokens !== null ? { contextTokens: result.contextTokens } : {}),
   }
   writableDb()

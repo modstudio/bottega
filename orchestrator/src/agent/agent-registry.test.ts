@@ -257,6 +257,32 @@ test('a probed declared window stays shared through a model-only identity change
   }
 })
 
+test('a model-only change on the codex cli row keeps its declared abilities and resets observed ones', () => {
+  const name = 'declared-abilities-identity-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'before', transport: 'cli' })
+  try {
+    db()
+      .query('UPDATE agent SET caps=? WHERE name=?')
+      .run(codexRow({ ok: true }).caps, name)
+
+    const caps = JSON.parse(setAgent(name, { model: 'after' }).caps)
+
+    expect(caps).toMatchObject({
+      writesRepo: true,
+      resumable: true,
+      readsRepo: false,
+      mcp: false,
+      schema: false,
+    })
+    expect(JSON.parse(setAgent(name, { model: 'acp', transport: 'acp' }).caps)).toMatchObject({
+      writesRepo: false,
+      resumable: false,
+    })
+  } finally {
+    removeAgent(name)
+  }
+})
+
 test('a never-probed adopted window stays shared through a model-only identity change', () => {
   const name = 'unprobed-declared-context-identity-fixture'
   addAgent(name, {

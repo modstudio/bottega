@@ -1978,6 +1978,14 @@
       "tag": "0256_context_item_handoff_kind",
       "breakpoints": true,
       "compatibility": "fenced"
+    },
+    {
+      "idx": 257,
+      "version": "6",
+      "when": 1794758400031,
+      "tag": "0257_codex_default_model",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

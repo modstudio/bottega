@@ -15,6 +15,7 @@ export const agentProbeModules = [
     '../../../shared/credential.ts',
     '../../../shared/record-id.ts',
     '../../../shared/refusal.ts',
+    './agent-capability-probe-policy.ts',
     './agents.ts',
     './capabilities.ts',
     './goose-provider.ts',
@@ -99,6 +100,7 @@ export const agentProbeModules = [
   module('orchestrator/src/agent/agent-probe.ts', [
     '../../../shared/config-directory.ts',
     '../../../shared/record-id.ts',
+    './agent-capability-probe-policy.ts',
     './agent-registry.ts',
     './agents.ts',
     './capabilities.ts',
@@ -125,7 +127,7 @@ export const agentProbeModules = [
     './agent-capability-probe-policy.ts',
     './agent-capability-probe-sandbox.ts',
   ]),
-  module('orchestrator/src/agent/agent-capability-probe-policy.ts', []),
+  module('orchestrator/src/agent/agent-capability-probe-policy.ts', ['./capabilities.ts']),
   module('orchestrator/src/agent/agent-capability-probe-sandbox.ts', [
     '../../../shared/bounded-process.ts',
     '../../../shared/config-directory.ts',

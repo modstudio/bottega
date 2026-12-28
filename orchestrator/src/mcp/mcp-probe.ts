@@ -6,7 +6,7 @@ import { bottegaMcpServeArgv, sourceBunExecutable } from '../../../shared/self-s
 import { resolveProjectMcpCommand } from './mcp-command.ts'
 import { type McpHeadersConfig, resolveMcpHeaders } from './mcp-headers-helper.ts'
 
-const MINTED_SERVER = 'minted'
+export const MINTED_SERVER = 'minted'
 const MINTED_TOOL = 'ping'
 
 type McpProbeEvent = {
