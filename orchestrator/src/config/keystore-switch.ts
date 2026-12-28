@@ -1,8 +1,8 @@
 // concern: keystore-switch
 /** Copies and verifies credentials before selecting their destination store. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
+import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import {
   KEYSTORE_DEFAULT,
   KEYSTORE_ENV,
@@ -288,7 +288,7 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
   return {
     value: destination,
     message: fallback
-      ? `file keystore chosen because no usable keychain was found. No items copied. This machine may need a new machine key. Run ${PLATFORM_SLUG} machine config machine init --space <slug>`
+      ? `file keystore chosen because no usable keychain was found. No items copied. This machine may need a new machine key. Run ${credentialMachineTrustCommands({ space: '<slug>' }).init}`
       : `Switched to the ${destination} keystore. ${empty ? describeEmptySource(snapshot) : detail}`,
   }
 }

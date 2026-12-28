@@ -108,8 +108,8 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/record-session.ts',
   ]),
   module('orchestrator/src/config/keystore-switch.ts', [
-    '../../../shared/brand.ts',
     '../../../shared/config-directory.ts',
+    '../../../shared/credential-machine-trust.ts',
     '../../../shared/key-store-constants.ts',
     '../../../shared/keychain.ts',
     '../../../shared/machine-config.ts',

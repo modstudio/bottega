@@ -19,6 +19,7 @@ import {
   machineSigningKeyFilePath,
   recordMachineKeyFilePath,
 } from '../../../shared/config-directory.ts'
+import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import type { Keystore } from '../../../shared/key-store-constants.ts'
 import type { SecurityRunner } from '../../../shared/keychain.ts'
 import {
@@ -338,6 +339,15 @@ test('refuses a locked macOS keychain through config set, config delete and setu
   expect(tokens('file')).toEqual([null, null])
 })
 
+test('refuses an empty keychain read instead of leaving that credential behind', () => {
+  writeTokens('keychain')
+  globals[runnerKey] = (argv, stdin) =>
+    argv.includes(`${PLATFORM_NAME}-machine-key`) ? result(0) : runner(argv, stdin)
+  expect(() => move('file')).toThrow('cannot read machine key from the keychain keystore')
+  expect(readMachineValue('machine.keystore', env)).toBe('keychain')
+  expect(tokens('file')).toEqual([null, null])
+})
+
 for (const explicit of [true, false]) {
   test(`deletes the keystore setting with the keychain selected ${explicit ? 'explicitly' : 'by default'}`, async () => {
     if (explicit) select('keychain')
@@ -362,7 +372,9 @@ test('sets up a fresh Linux machine with no session bus and refuses fallback aft
   markRecordIdentityChanged(env)
   expect(() => gatherKeystoreSetupFact(env)).toThrow('cannot read the keychain keystore')
   rmSync(recordSessionStampPath(env))
-  expect(setupEnvironmentService.setKeystore('file', env)).toContain('may need a new machine key')
+  const message = setupEnvironmentService.setKeystore('file', env)
+  expect(message).toContain('may need a new machine key')
+  expect(message).toContain(credentialMachineTrustCommands({ space: '<slug>' }).init)
   expect(gatherKeystoreSetupFact(env).value).toBe('file')
 })
 
