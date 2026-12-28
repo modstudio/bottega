@@ -62,6 +62,13 @@ const BOARD_SUGGESTION_LOCAL_ONLY_SITES = [
 const B2_LOCAL_ONLY_SITES: readonly B2ReasonedSite[] = [
   {
     file: 'hub/src/task-local-read.ts',
+    functionName: 'listLocalTaskDocumentRecords',
+    expectedSites: 1,
+    detail:
+      'readTaskDocumentRecords refuses a bound install with no address and returns through listHostedTaskDocumentRecords on a hosted install before calling this local reader',
+  },
+  {
+    file: 'hub/src/task-local-read.ts',
     functionName: 'listLocalTasks',
     expectedSites: 1,
     detail:

@@ -100,4 +100,4 @@ docker exec "$container" psql --username postgres --dbname record_restore_check 
 echo "Required table row counts:"
 docker exec "$container" psql --username postgres --dbname record_restore_check \
   --no-align --tuples-only --set ON_ERROR_STOP=1 \
-  --command "SELECT 'run|' || count(*) FROM \"run\" UNION ALL SELECT 'run_score|' || count(*) FROM run_score UNION ALL SELECT 'doc|' || count(*) FROM doc UNION ALL SELECT 'doc_revision|' || count(*) FROM doc_revision UNION ALL SELECT 'project|' || count(*) FROM project ORDER BY 1"
+  --command "SELECT 'run|' || count(*) FROM \"run\" UNION ALL SELECT 'run_score|' || count(*) FROM run_score UNION ALL SELECT 'doc|' || count(*) FROM doc UNION ALL SELECT 'doc_revision|' || count(*) FROM doc_revision UNION ALL SELECT 'project|' || count(*) FROM project UNION ALL SELECT 'hub_task_document|' || count(*) FROM hub_task_document UNION ALL SELECT 'hub_task_document_revision|' || count(*) FROM hub_task_document_revision ORDER BY 1"

@@ -1,5 +1,6 @@
 import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
+import { declaredProjectSpaceRemedy } from '../../shared/record-remedies.ts'
 import { HOSTED_UNREACHABLE_REMEDY, projectMappedToHostedSpace } from './hosted-write-mode.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
@@ -10,10 +11,15 @@ import type {
   PushedTask,
 } from './push-contract.ts'
 import type { Attribution } from './task-attribution.ts'
-import { hostedGetTask, hostedListTasks, isMissingHostedTask } from './task-client.ts'
+import {
+  hostedGetTask,
+  hostedListDocuments,
+  hostedListTasks,
+  isMissingHostedTask,
+} from './task-client.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
 import { documentRole } from './task-document-role.ts'
-import type { TaskDocument } from './task-document-types.ts'
+import type { TaskDocument, TaskDocumentRecord } from './task-document-types.ts'
 import { missingTaskError, type TaskScope } from './task-identity.ts'
 import type { TaskRow } from './task-row.ts'
 import type { TaskChanges, TaskComment } from './task-types.ts'
@@ -120,6 +126,40 @@ export async function listHostedTasks(filters: {
   return [...rows.values()].sort(
     (left, right) => left.project.localeCompare(right.project) || left.key.localeCompare(right.key),
   )
+}
+
+/** Every live document of the spaces the task reads cover. Refuses rather than answer from none. */
+export async function listHostedTaskDocumentRecords(
+  project?: string,
+  hosted?: HostedTaskWriteOptions,
+): Promise<TaskDocumentRecord[]> {
+  const spaces = [...hostedProjectSpaces(project, hosted)]
+  if (!spaces.length)
+    throw new Error(
+      `no registered project declares a record space, so no task document could be read; run \`${declaredProjectSpaceRemedy('<project>')}\``,
+    )
+  const found = new Map<string, TaskDocumentRecord>()
+  for (const options of spaces) {
+    const documents = await hostedListDocuments(options, { project }).catch((cause) => {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      throw new Error(`${message}. ${HOSTED_UNREACHABLE_REMEDY}`, { cause })
+    })
+    for (const row of documents)
+      found.set(row.id, {
+        id: row.id,
+        project: row.project_name,
+        task_key: row.task_key,
+        task_record_id: row.task_id ?? null,
+        number: row.number ?? null,
+        role: row.role ?? null,
+        title: row.title,
+        body: row.body,
+        version: row.version,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      })
+  }
+  return [...found.values()]
 }
 
 export async function showHostedTask(

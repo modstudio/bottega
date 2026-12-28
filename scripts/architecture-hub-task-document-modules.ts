@@ -91,6 +91,40 @@ export const hubTaskDocumentModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/task-document-inventory.ts',
+    allowed: [
+      '../../shared/hosted-url.ts',
+      './hosted-write-mode.ts',
+      './install-binding.ts',
+      './task-document-types.ts',
+      './task-hosted-record.ts',
+      './task-local-read.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-document-shape-report.ts',
+    allowed: [
+      '../../shared/task-document-shape.ts',
+      '../../shared/task-shape.ts',
+      './task-document-label.ts',
+      './task-document-types.ts',
+    ],
+  },
+  {
+    file: 'hub/src/task-document-export.ts',
+    allowed: [
+      'node:crypto',
+      'node:fs',
+      'node:path',
+      '../../shared/brand.ts',
+      './task-document-types.ts',
+    ],
+  },
+  {
+    file: 'hub/src/hosted-task-document-list.ts',
+    allowed: ['bun', './hosted-pull-page.ts', './hosted-tasks.ts', './hosted-tenant.ts'],
+  },
+  {
     file: 'hub/src/task-document-types.ts',
     allowed: ['./task-document-role.ts'],
   },

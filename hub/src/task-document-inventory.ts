@@ -1,0 +1,26 @@
+// concern: task document inventory read
+/** Reads every live task document from where this install's record is. Changes no document. */
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
+import { MISSING_HOSTED_URL_REMEDY, reportedWriteMode } from './hosted-write-mode.ts'
+import { readInstallBinding } from './install-binding.ts'
+import type { TaskDocumentRecord } from './task-document-types.ts'
+import { listHostedTaskDocumentRecords } from './task-hosted-record.ts'
+import { listLocalTaskDocumentRecords } from './task-local-read.ts'
+
+export async function readTaskDocumentRecords(project?: string): Promise<TaskDocumentRecord[]> {
+  const mode = reportedWriteMode(resolveHostedUrl(), readInstallBinding())
+  if (mode === 'hosted-unavailable')
+    throw new Error(
+      `this install is bound to a hosted record it has no address for, so no task document could be read. ${MISSING_HOSTED_URL_REMEDY}`,
+    )
+  const documents =
+    mode === 'hosted-configured'
+      ? await listHostedTaskDocumentRecords(project)
+      : listLocalTaskDocumentRecords(project)
+  return documents.sort(
+    (left, right) =>
+      left.project.localeCompare(right.project) ||
+      left.task_key.localeCompare(right.task_key, undefined, { numeric: true }) ||
+      (left.number ?? 0) - (right.number ?? 0),
+  )
+}

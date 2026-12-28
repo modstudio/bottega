@@ -326,6 +326,42 @@ export async function hostedListTasks(
   }
 }
 
+/** Every live task document of one space, read page by page. */
+export async function hostedListDocuments(
+  options: HostedRequestOptions,
+  filters: { project?: string } = {},
+): Promise<HostedDocument[]> {
+  const documents: HostedDocument[] = []
+  let cursor: string | null = null
+  for (;;) {
+    const query = new URLSearchParams()
+    if (cursor) query.set('cursor', cursor)
+    if (filters.project) query.set('project', filters.project)
+    const { response, value } = await readResponseObject(`/v1/tasks/documents?${query}`, options)
+    if (!response.ok) {
+      const refusal = hostedRefusalError({
+        status: response.status,
+        statusText: response.statusText,
+        body: value,
+        safety: 'probe',
+      })
+      // A server without this route reads `documents` as a task key and answers 404.
+      if (response.status === 404)
+        throw new Error(
+          `hosted task document list is unavailable: ${refusal.message}; ${TASK_LOOKUP_DEPLOY_REMEDY}`,
+        )
+      throw refusal
+    }
+    const page = value as { documents?: unknown; cursor?: unknown; more?: unknown }
+    if (!Array.isArray(page.documents) || typeof page.cursor !== 'string')
+      throw new Error('hosted hub returned a malformed task document page')
+    documents.push(...(page.documents as HostedDocument[]))
+    if (!page.more) return documents
+    if (page.cursor === cursor) throw new Error('hosted task document cursor did not advance')
+    cursor = page.cursor
+  }
+}
+
 const TASK_LOOKUP_DEPLOY_REMEDY = 'run `scripts/deploy/hosted api` and retry'
 
 function oldTaskLookupRefusal(error: unknown): Error | null {

@@ -36,7 +36,13 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
+import { exportTaskDocuments } from './task-document-export.ts'
+import { readTaskDocumentRecords } from './task-document-inventory.ts'
 import { assertNewVerbRole, assertSetVerbRole, putTaskDocument } from './task-document-put.ts'
+import {
+  formatTaskDocumentShapeReport,
+  measureTaskDocumentShape,
+} from './task-document-shape-report.ts'
 import { getTaskDocumentVersion, listTaskDocumentVersions } from './task-document-versions.ts'
 import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
@@ -634,6 +640,50 @@ function registerTaskDocumentReadCommands(document: Command): void {
     })
 }
 
+function registerTaskDocumentInventoryCommands(document: Command): void {
+  document
+    .command('shape')
+    .description('count and list the task documents outside the four types, by class')
+    .option('--project <X>', 'limit the count to this project')
+    .option('--json', 'write the counts and documents as JSON')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Use it to see which documents have no requirements, plan, research or acceptance type, and why.',
+        'It changes nothing. Refusals:',
+        '  An unreachable record: retry when it is reachable; no count is given.',
+        '  A project with no declared record space: run the command the refusal names.',
+        `Example: ${PLATFORM_SLUG} task doc shape --project app`,
+      ].join('\n'),
+    )
+    .action(async (_options, command) => {
+      open()
+      const options = taskOptions(command)
+      const report = measureTaskDocumentShape(await readTaskDocumentRecords(options.project))
+      console.log(options.json ? JSON.stringify(report) : formatTaskDocumentShapeReport(report))
+    })
+  document
+    .command('export <directory>')
+    .description('back up every live task document to files, each with a SHA-256 of its body')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Use it before changing documents. Each document is one JSON file of its metadata, body and',
+        'body_sha256. Previous versions are not exported. It changes no document. Refusals:',
+        '  A directory that is not empty: name an empty or new directory.',
+        '  An unreachable record: retry when it is reachable; nothing is written.',
+        `Example: ${PLATFORM_SLUG} task doc export ./task-documents`,
+      ].join('\n'),
+    )
+    .action(async (directory: string) => {
+      open()
+      const count = await exportTaskDocuments(directory, () => readTaskDocumentRecords())
+      console.log(`${count} documents written to ${directory}`)
+    })
+}
+
 function registerTaskDocumentVersionCommands(document: Command): void {
   document
     .command('versions <reference>')
@@ -776,5 +826,6 @@ export function registerTaskCommands(program: Command): void {
     .alias('document')
   registerTaskDocumentReadCommands(document)
   registerTaskDocumentVersionCommands(document)
+  registerTaskDocumentInventoryCommands(document)
   registerTaskDocumentWriteCommands(document)
 }

@@ -1,6 +1,6 @@
 import { db } from './db.ts'
 import { listLocalTaskDocuments } from './task-document.ts'
-import type { TaskDocumentSummary } from './task-document-types.ts'
+import type { TaskDocumentRecord, TaskDocumentSummary } from './task-document-types.ts'
 import {
   MissingTaskRecordError,
   missingTaskError,
@@ -12,6 +12,19 @@ import {
 import type { TaskRow } from './task-row.ts'
 import type { HostedTaskLookupRow, TaskComment } from './task-types.ts'
 import { registeredTaskProject } from './task-write-destination.ts'
+
+/** Every document in the local table, for an install whose table is the record. */
+export function listLocalTaskDocumentRecords(project?: string): TaskDocumentRecord[] {
+  if (project) registeredTaskProject(project)
+  return db()
+    .query<TaskDocumentRecord, [string | null, string | null]>(
+      `SELECT d.record_id AS id, COALESCE(t.project,'') AS project, d.task_key, d.task_record_id,
+              d.number, d.role, d.title, d.body, d.version, d.created_at, d.updated_at
+         FROM task_document d LEFT JOIN task t ON t.record_id = d.task_record_id
+        WHERE ? IS NULL OR t.project = ?`,
+    )
+    .all(project ?? null, project ?? null)
+}
 
 export function listLocalTasks(
   filters: { project?: string; status?: string; parent?: string } = {},
