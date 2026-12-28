@@ -12,8 +12,17 @@ const safeHost = z
   .string()
   .min(1)
   .regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
-export const SSH_ED25519_PUBLIC_KEY_PATTERN =
+/** An entry may carry a label because released clients can send one; `sshPublicKeyWithoutLabel` is what we publish. */
+const SSH_ED25519_PUBLIC_KEY_PATTERN =
   /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/
+
+/** The type and key of one public key line, whatever its label: the label is free text no reader needs. */
+export function sshPublicKeyWithoutLabel(line: string): string | null {
+  const trimmed = line.trim()
+  if (/[\r\n]/.test(trimmed)) return null
+  const key = trimmed.split(' ', 2).join(' ')
+  return SSH_ED25519_PUBLIC_KEY_PATTERN.test(key) ? key : null
+}
 const publicKey = z.string().regex(SSH_ED25519_PUBLIC_KEY_PATTERN)
 
 export const sshAddressSchema = z

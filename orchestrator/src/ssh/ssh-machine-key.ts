@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:f
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
-import { SSH_ED25519_PUBLIC_KEY_PATTERN } from '../../../shared/ssh-host-entry.ts'
+import { sshPublicKeyWithoutLabel } from '../../../shared/ssh-host-entry.ts'
 import { RefusalError } from '../refusal-error.ts'
 
 function requireHome(env: Record<string, string | undefined>): string {
@@ -14,8 +14,8 @@ function requireHome(env: Record<string, string | undefined>): string {
 }
 
 function safePublicKey(path: string): string {
-  const value = readFileSync(path, 'utf8').trim()
-  if (!SSH_ED25519_PUBLIC_KEY_PATTERN.test(value)) {
+  const value = sshPublicKeyWithoutLabel(readFileSync(path, 'utf8'))
+  if (!value) {
     throw new RefusalError(
       refusal(
         'ssh.machine-public-key.invalid',
@@ -59,7 +59,7 @@ export function readOrCreateSshMachineKey(
   chmodSync(publicPath, 0o600)
   const publicKey = safePublicKey(publicPath)
   const derived = spawn(['ssh-keygen', '-y', '-f', privatePath], { budget: 'setup-command' })
-  if (derived.exitCode !== 0 || derived.stdout.trim() !== publicKey.split(/\s+/, 2).join(' ')) {
+  if (derived.exitCode !== 0 || sshPublicKeyWithoutLabel(derived.stdout) !== publicKey) {
     throw new RefusalError(
       refusal(
         'ssh.machine-key.public-mismatch',
