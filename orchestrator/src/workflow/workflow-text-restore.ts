@@ -31,8 +31,9 @@ const listSchema = z.object({
     z.object({
       documentId: z.string(),
       document: z.string(),
-      /** Absent, with the hash, on a document that does not parse as a step copy. */
+      /** Absent, with the slug and hash, on a document that does not parse as a step copy. */
       textId: z.string().optional(),
+      stepSlug: z.string().optional(),
       bodySha256: z.string().optional(),
       action: z.enum(['restore', 'remove', 'keep']),
       reason: z.string().optional(),
@@ -105,6 +106,7 @@ async function previewEntry(
     documentId: document.id,
     document: named(document),
     textId: document.textId,
+    stepSlug: document.stepSlug,
     bodySha256: document.bodySha256,
   }
   try {
@@ -226,20 +228,40 @@ async function removeRestored(
   }
 }
 
+function changedSincePreview(copy: StepCopyDocument, entry: ListEntry): boolean {
+  return (
+    copy.bodySha256 !== entry.bodySha256 ||
+    copy.textId !== entry.textId ||
+    copy.stepSlug !== entry.stepSlug
+  )
+}
+
+/** A gone document is finished only when the record holds its text. */
+async function goneDocument(entry: ListEntry, record: StepTextRecordPorts): Promise<Outcome> {
+  const held = entry.textId ? await record.heldBody(entry.textId) : null
+  return held === null
+    ? {
+        outcome: 'kept',
+        document: entry.document,
+        reason: 'the document is gone and the record does not hold its text',
+      }
+    : { outcome: 'already removed', document: entry.document }
+}
+
 async function applyEntry(
   entry: ListEntry,
   document: ExportedDocument | undefined,
   ports: StepTextRestorePorts,
 ): Promise<Outcome> {
   const kept = (reason: string): Outcome => ({ outcome: 'kept', document: entry.document, reason })
-  if (!document) return { outcome: 'already removed', document: entry.document }
   if (entry.action === 'keep') return kept(entry.reason ?? 'kept by the preview')
-  if (!document.copy) return kept(document.notStepCopy)
-  const { copy } = document
-  if (copy.bodySha256 !== entry.bodySha256 || copy.textId !== entry.textId)
+  if (document && !document.copy) return kept(document.notStepCopy)
+  if (document?.copy && changedSincePreview(document.copy, entry))
     return kept('the document changed since the preview; run the preview again')
   try {
-    return await applyDocument(copy, ports)
+    return document?.copy
+      ? await applyDocument(document.copy, ports)
+      : await goneDocument(entry, ports.record)
   } catch (error) {
     if (ports.record.unreachable(error)) throw error
     return kept((error as Error).message)

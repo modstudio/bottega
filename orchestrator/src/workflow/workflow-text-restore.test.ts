@@ -34,6 +34,8 @@ function scene() {
     document: { ...STEP_COPY },
     held: null as string | null,
     removed: [] as string[],
+    written: [] as string[],
+    gone: false,
     removalError: null as string | null,
     write: (body: string) => {
       state.held = body
@@ -43,13 +45,16 @@ function scene() {
     link: async () => ({ documentReference: 'DEV-1/2', stageRecordId: 'stage', copiedAt: 'at' }),
     heldBody: async () => state.held,
     stage: async () => ({ project: 'fixture', stage: { stepSlugs: ['write'] } }),
-    write: async ({ body }) => state.write(body),
+    write: async ({ body }) => {
+      state.written.push(body)
+      state.write(body)
+    },
     unreachable: () => false,
   }
   const documents = {
     async export(into: string) {
       mkdirSync(into)
-      if (state.removed.length) return
+      if (state.gone || state.removed.length) return
       writeFileSync(join(into, 'document.json'), JSON.stringify(state.document))
     },
     async remove({ id }: { id: string }) {
@@ -131,4 +136,45 @@ test('a restored text whose document cannot be removed says so, and a rerun remo
   state.removalError = null
   expect(await apply()).toBe('removed: 1')
   expect(state.removed).toEqual([STEP_COPY.id])
+})
+
+const changed =
+  'kept: 1\nkept DEV-1/2: the document changed since the preview; run the preview again'
+
+test('a body changed since the preview keeps the document and writes nothing', async () => {
+  const { state, preview, apply } = scene()
+  await preview()
+  state.document.body = 'another text\n'
+  expect(await apply()).toBe(changed)
+  expect(state.written).toEqual([])
+  expect(state.removed).toEqual([])
+})
+
+test('a step slug changed since the preview keeps the document and writes nothing', async () => {
+  const { state, preview, apply } = scene()
+  await preview()
+  state.document.title = `attached-text:${TEXT} score`
+  expect(await apply()).toBe(changed)
+  expect(state.written).toEqual([])
+  expect(state.removed).toEqual([])
+})
+
+test('a kept entry stays kept with its reason when its document is gone', async () => {
+  const { state, preview, apply } = scene()
+  state.document.title = 'attached-text:not-an-id'
+  await preview()
+  state.gone = true
+  expect(await apply()).toContain('kept: 1\nkept DEV-1/2: the document is not a step copy')
+})
+
+test('a gone document is already removed only when the record holds its text', async () => {
+  const { state, preview, apply } = scene()
+  await preview()
+  state.gone = true
+  expect(await apply()).toBe(
+    'kept: 1\nkept DEV-1/2: the document is gone and the record does not hold its text',
+  )
+  state.held = BODY
+  expect(await apply()).toBe('already removed: 1')
+  expect(state.written).toEqual([])
 })
