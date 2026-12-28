@@ -31,7 +31,10 @@ export const hubTaskDocumentModuleSpecs = [
       './task-write-destination.ts',
     ],
   },
-  { file: 'hub/src/task-document-revision.ts', allowed: [] },
+  {
+    file: 'hub/src/task-document-revision.ts',
+    allowed: ['../../shared/task-document-shape.ts'],
+  },
   {
     file: 'hub/src/local-task-document-revision.ts',
     allowed: ['bun:sqlite', '../../shared/record/schema.ts', './task-document-revision.ts'],

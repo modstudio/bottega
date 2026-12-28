@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { trpc } from './client.ts'
 import { isHostedMode } from './hub-mode.ts'
 
-export type OpenDocument = { id: string; label: string; project: string | null }
+type OpenDocument = { id: string; label: string; project: string | null }
 
 /** The previous versions of one open document, newest first; null reads nothing. */
 export function useDocumentVersions(taskKey: string, document: OpenDocument | null) {

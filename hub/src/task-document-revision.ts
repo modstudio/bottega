@@ -1,5 +1,7 @@
 // concern: task document history
 /** Owns which document writes keep the values they replace, the shape of a kept version and its paging cursor. Must not know a store or a surface. */
+import { keepsPreviousVersions } from '../../shared/task-document-shape.ts'
+
 export const TASK_DOCUMENT_VERSION_PAGE = 20
 
 export type TaskDocumentVersion = {
@@ -23,7 +25,7 @@ export type Replaceable = { role: string | null; title: string; body: string }
 
 /** A write keeps the old values when a Requirements or Plan document loses its body, title or role. */
 export function keepsPreviousVersion(current: Replaceable, next: Partial<Replaceable>): boolean {
-  if (current.role !== 'requirements' && current.role !== 'plan') return false
+  if (!keepsPreviousVersions(current.role)) return false
   return (['role', 'title', 'body'] as const).some(
     (field) => next[field] !== undefined && next[field] !== current[field],
   )

@@ -14,6 +14,9 @@ export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research', 'accepta
 type TaskDocumentType = (typeof TASK_DOCUMENT_TYPES)[number]
 export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
   (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
+/** Only a Requirements or Plan document keeps previous versions. */
+export const keepsPreviousVersions = (role: string | null): boolean =>
+  role === 'requirements' || role === 'plan'
 /**
  * The one grouping every surface shows: the typed documents in type order, then every other
  * document in the order given.

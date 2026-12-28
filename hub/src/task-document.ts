@@ -431,13 +431,13 @@ export async function updateTaskDocument(
   void taskWriteMode(task.project, options.hosted)
   const expectedVersion = requiredVersion(changes.expectedVersion)
   const author = await (options.author ?? replacingAuthor)()
-  writeLocalDocumentUpdate(id, changes, expectedVersion, author)
+  writeLocalDocumentUpdate(current, changes, expectedVersion, author)
   return getLocalTaskDocument(id)
 }
 
 /** One transaction: the version check, the kept previous values and the write. */
 function writeLocalDocumentUpdate(
-  id: string,
+  { id, label }: Pick<TaskDocument, 'id' | 'label'>,
   changes: DocumentChanges,
   expectedVersion: string,
   author: string | null,
@@ -452,7 +452,9 @@ function writeLocalDocumentUpdate(
       .get(id)
     if (!row) throw new Error(`no task document ${id}`)
     if (row.version !== expectedVersion)
-      throw new Error(`task document ${id} changed since version ${expectedVersion}; read it again`)
+      throw new Error(
+        `${label} changed since version ${expectedVersion}; current version is ${row.version}; read it with \`${PLATFORM_SLUG} task doc show ${label}\``,
+      )
     const next = {
       role: changes.role === undefined ? row.role : documentRole(changes.role),
       title: changes.title ?? row.title,

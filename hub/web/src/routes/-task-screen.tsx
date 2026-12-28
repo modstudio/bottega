@@ -30,6 +30,7 @@ import { CalendarDays, UserRound, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { taskHistoryEntries } from '@/routes/-task-history'
 import type { TaskScreenDetail, TaskScreenResult } from '@/routes/-task-screen-data'
+import { keepsPreviousVersions } from '../../../../shared/task-document-shape.ts'
 
 function StatusBadge({ task }: { task: TaskScreenDetail['task'] }) {
   if (!task.statusCategory) return <>{task.status ?? 'unknown'}</>
@@ -180,14 +181,13 @@ function historyAction<T extends { error: { message: string } | null }>(action: 
   return { ...action, error: action.error?.message ?? null }
 }
 
-/** Only a Requirements or Plan document keeps previous versions. */
 function useOpenVersions(
   taskKey: string,
   detail: TaskScreenDetail,
   openDoc: string | null,
 ): TaskPageVersions | undefined {
   const open = detail.documents.find((document) => document.id === openDoc)
-  const keeps = open && (open.role === 'requirements' || open.role === 'plan') ? open : null
+  const keeps = open && keepsPreviousVersions(open.role) ? open : null
   const read = useDocumentVersions(
     taskKey,
     keeps ? { id: keeps.id, label: keeps.label, project: detail.task.project } : null,

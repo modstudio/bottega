@@ -4,6 +4,7 @@ import type { SQL } from 'bun'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { type TaskIdentity, withHostedTenant } from './hosted-tenant.ts'
 import {
+  type Replaceable,
   TASK_DOCUMENT_VERSION_PAGE,
   type TaskDocumentVersionPage,
   type TaskDocumentVersionQuery,
@@ -16,7 +17,7 @@ import {
 export async function keepHostedPreviousVersion(
   tx: SQL,
   identity: TaskIdentity,
-  previous: { id: string; version: string; role: string | null; title: string; body: string },
+  previous: Replaceable & { id: string; version: string },
 ): Promise<void> {
   await tx`INSERT INTO hub_task_document_revision
       (id,space_id,document_id,replaced_version,role,title,body,author_name,replaced_at)
