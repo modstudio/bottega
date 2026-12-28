@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
+import type { BestEffortSshPublishOutcome } from '../ssh/ssh-publish.ts'
 import { applyBrowserTools, removeBrowserTools } from './browser-tools.ts'
 import { applyClaudeSignin, removeClaudeSignin } from './claude-signin.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
@@ -80,6 +81,10 @@ export type SetupProjectService = {
 
 export type SetupEnvironmentService = {
   recordSessionPresent(): boolean
+  publishSshHost?(
+    retryCommand: string,
+    sessionPresent: boolean,
+  ): Promise<BestEffortSshPublishOutcome>
   migrateEnvironment(prepared?: PreparedStateFileMigration | null): Promise<{
     status: SetupAppliedActionStatus
     message: string | null
@@ -453,19 +458,28 @@ async function applyDirectSetupAction(
   if (action.kind === 'install-verify')
     return applySetupInstallVerify(environment.recordSessionPresent())
   if (action.kind === 'publish-ssh-host') {
+    const retryCommand = `${PLATFORM_SLUG} machine setup apply`
+    const sessionPresent = environment.recordSessionPresent()
     const publish = await import('../ssh/ssh-publish.ts')
-    try {
-      const result = await publish.publishCurrentMachineSshHost()
-      return {
-        status: result.status === 'published' ? 'applied' : 'unchanged',
-        message: `SSH host ${result.name}: ${result.status}`,
-      }
-    } catch (error) {
-      return {
-        status: 'follow-up',
-        message: `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine setup apply`,
-      }
-    }
+    const outcome = !sessionPresent
+      ? await publish.bestEffortPublishCurrentMachineSshHost(retryCommand, {
+          sessionPresent: false,
+        })
+      : environment.publishSshHost
+        ? await environment.publishSshHost(retryCommand, true)
+        : await publish.bestEffortPublishCurrentMachineSshHost(retryCommand)
+    return outcome.status === 'published' || outcome.status === 'unchanged'
+      ? {
+          status: outcome.status === 'published' ? 'applied' : 'unchanged',
+          message: outcome.message,
+        }
+      : {
+          status: 'follow-up',
+          message: outcome.message,
+          ...(outcome.status === 'waiting-for-sign-in'
+            ? { condition: 'waiting-for-sign-in' as const }
+            : {}),
+        }
   }
   if (action.kind === 'reconcile-ssh-tunnels') {
     const result = await applySshTunnels(action.tunnels, {

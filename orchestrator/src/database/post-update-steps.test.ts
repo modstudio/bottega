@@ -106,7 +106,7 @@ test('checkout post-update adapter runs every step in decision order', async () 
       },
       publishSshHost: async () => {
         events.push('publish')
-        return 'published'
+        return { status: 'published', message: 'published' }
       },
     },
   )
@@ -135,7 +135,7 @@ test('only distribution post-update requests long-running service restarts', asy
     releaseHostedRows: async () => {},
     recordSessionPresent: () => false,
     storeAttachedToHostedRecord: () => false,
-    publishSshHost: async () => 'unchanged',
+    publishSshHost: async () => ({ status: 'unchanged', message: 'unchanged' }),
   }
   await runPostUpdateSteps(
     { log: () => {} },
@@ -178,7 +178,7 @@ test('post-update store maintenance logs and continues', async () => {
       },
       recordSessionPresent: () => false,
       storeAttachedToHostedRecord: () => false,
-      publishSshHost: async () => 'unchanged',
+      publishSshHost: async () => ({ status: 'unchanged', message: 'unchanged' }),
     },
   )
   expect(lines).toEqual([

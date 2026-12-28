@@ -386,6 +386,7 @@ export const recordModules = [
     './record-pool.ts',
   ]),
   module('orchestrator/src/record/machine-name-command.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/machine-label.ts',
     './machine-identity.ts',

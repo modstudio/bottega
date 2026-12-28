@@ -15,6 +15,7 @@ import {
 } from '../../../shared/update-lock.ts'
 import { verifyMainCheckoutInvariant } from '../project/main-checkout-invariant.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
+import type { BestEffortSshPublishOutcome } from '../ssh/ssh-publish.ts'
 import { workflowTreeSyncCommands } from '../workflow/workflow-tree-sync-command.ts'
 import { buildCheckoutCli } from './checkout-cli-build.ts'
 import { setupIncrementalVacuumAfterMachineUpdate } from './database-commands.ts'
@@ -83,7 +84,7 @@ export type PostUpdateDependencies = {
   retireUnusedDefaultLocalProject?: () => Promise<boolean>
   storeAttachedToHostedRecord?: () => boolean
   recordSessionPresent?: () => boolean
-  publishSshHost?: () => Promise<string>
+  publishSshHost?: (retryCommand: string) => Promise<BestEffortSshPublishOutcome>
 }
 
 function runWorkflowSync(cwd: string, since: string): void {
@@ -146,18 +147,14 @@ function maintainStoreAfterUpdate(
 
 async function publishSshHostAfterUpdate(
   presentation: Presentation,
-  publish?: () => Promise<string>,
+  publish?: (retryCommand: string) => Promise<BestEffortSshPublishOutcome>,
 ): Promise<void> {
-  try {
-    const run =
-      publish ??
-      (async () => (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost())
-    presentation.log(await run())
-  } catch (error) {
-    presentation.log(
-      `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`,
-    )
-  }
+  const retryCommand = `${PLATFORM_SLUG} machine update`
+  const run =
+    publish ??
+    (async (command: string) =>
+      (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost(command))
+  presentation.log((await run(retryCommand)).message)
 }
 
 /** Run the shared ordered post-update list inside the installed version. */

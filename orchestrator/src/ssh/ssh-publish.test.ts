@@ -5,7 +5,11 @@ import type { NetworkProvider } from '../../../shared/machine-config.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
-import { type PublishDependencies, publishCurrentMachineSshHost } from './ssh-publish.ts'
+import {
+  bestEffortPublishCurrentMachineSshHost,
+  type PublishDependencies,
+  publishCurrentMachineSshHost,
+} from './ssh-publish.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000000001'
 const machineId = '01990000-0000-7000-8000-000000000201'
@@ -117,6 +121,49 @@ function fixture(
 }
 
 describe('current machine SSH host publication', () => {
+  test('best-effort publication returns structured outcomes and owns their messages', async () => {
+    let calls = 0
+    const waiting = await bestEffortPublishCurrentMachineSshHost(
+      `${PLATFORM_SLUG} machine setup apply`,
+      {
+        sessionPresent: false,
+        publish: async () => {
+          calls += 1
+          throw new Error('must not run')
+        },
+      },
+    )
+    expect(waiting).toEqual({
+      status: 'waiting-for-sign-in',
+      message: `SSH host publish waits for record sign-in; retry ${PLATFORM_SLUG} machine setup apply`,
+    })
+    expect(calls).toBe(0)
+
+    const published = await bestEffortPublishCurrentMachineSshHost(
+      `${PLATFORM_SLUG} machine update`,
+      {
+        publish: async () => ({
+          status: 'published',
+          name: 'machine-new',
+          droppedUnverifiedLogins: true,
+        }),
+      },
+    )
+    expect(published).toEqual({
+      status: 'published',
+      message: 'SSH host machine-new: published; unverified logins were dropped',
+    })
+
+    const skipped = await bestEffortPublishCurrentMachineSshHost(
+      `${PLATFORM_SLUG} machine update`,
+      { publish: async () => Promise.reject(new Error('provider unavailable')) },
+    )
+    expect(skipped).toEqual({
+      status: 'skipped',
+      message: `SSH host publish skipped: provider unavailable; retry ${PLATFORM_SLUG} machine update`,
+    })
+  })
+
   test('first publish signs and writes one machine entry', async () => {
     const { deps, writes } = fixture()
     expect(await publishCurrentMachineSshHost(deps)).toEqual({

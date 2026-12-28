@@ -46,6 +46,11 @@ export type SshPublishResult = {
   droppedUnverifiedLogins: boolean
 }
 
+export type BestEffortSshPublishOutcome = {
+  status: 'published' | 'unchanged' | 'waiting-for-sign-in' | 'skipped'
+  message: string
+}
+
 export type PublishDependencies = {
   client: Pick<RecordApiClient, 'listSshHosts' | 'whoami' | 'writeSshHost'>
   env: Record<string, string | undefined>
@@ -261,11 +266,29 @@ export async function publishCurrentMachineSshHost(
   return { status: 'published', name: unsigned.name, droppedUnverifiedLogins }
 }
 
-export async function bestEffortPublishCurrentMachineSshHost(): Promise<string> {
+export async function bestEffortPublishCurrentMachineSshHost(
+  retryCommand: string,
+  options: {
+    sessionPresent?: boolean
+    publish?: () => Promise<SshPublishResult>
+  } = {},
+): Promise<BestEffortSshPublishOutcome> {
+  if (options.sessionPresent === false) {
+    return {
+      status: 'waiting-for-sign-in',
+      message: `SSH host publish waits for record sign-in; retry ${retryCommand}`,
+    }
+  }
   try {
-    const result = await publishCurrentMachineSshHost()
-    return `SSH host ${result.name}: ${result.status}${result.droppedUnverifiedLogins ? '; unverified logins were dropped' : ''}`
+    const result = await (options.publish ?? publishCurrentMachineSshHost)()
+    return {
+      status: result.status,
+      message: `SSH host ${result.name}: ${result.status}${result.droppedUnverifiedLogins ? '; unverified logins were dropped' : ''}`,
+    }
   } catch (error) {
-    return `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`
+    return {
+      status: 'skipped',
+      message: `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${retryCommand}`,
+    }
   }
 }
