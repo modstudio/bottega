@@ -22,6 +22,7 @@ modes:
     steps:
       - rebase-trunk
       - scope
+      - flag-check
       - sequence: review
       - sequence: sync
         omit:
@@ -55,6 +56,7 @@ modes:
     steps:
       - rebase-trunk
       - scope
+      - flag-check
       - sequence: review
       - sequence: sync
         omit:
