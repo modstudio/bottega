@@ -56,6 +56,7 @@ export const landingTreeModules = [
       '../record/machine-identity.ts',
       '../record/record-api-client.ts',
       '../record/record-project-destination-client.ts',
+      '../resources/main-stack.ts',
       '../resources/resource-claims.ts',
       '../resources/resource-ownership.ts',
       '../run/branch-owner-guard.ts',

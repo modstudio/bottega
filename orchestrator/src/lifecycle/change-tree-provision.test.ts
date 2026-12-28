@@ -45,6 +45,8 @@ test('tracked change provisioning forwards whether the change minted its branch'
         mintedBranch,
       }
       await provisionTrackedChangeTree({
+        seed: undefined,
+        key: 'DEV-2913',
         worktree,
         tree: { ...tree, path },
         tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
@@ -72,6 +74,47 @@ test('tracked change provisioning forwards whether the change minted its branch'
   } finally {
     rmSync(path, { recursive: true, force: true })
   }
+})
+
+test('tracked change provisioning forwards the launch seed and task key', async () => {
+  const worktree = {
+    path: '/tree',
+    branch: tree.branch!,
+    base: 'base',
+    repoRoot: '/repo',
+    source: 'recipe' as const,
+    mintedBranch: tree.branch!,
+  }
+
+  await provisionTrackedChangeTree({
+    seed: '--bundle=minimal',
+    key: 'DEV-3056',
+    worktree,
+    tree,
+    tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
+    runId: 'run',
+    changeId: tree.changeId,
+    epoch: 1,
+    ownerSession: 'session',
+    destination: { destinationSpaceId: 'space' },
+    service: compensationService([]),
+    record: () => {},
+    recordRecipeResource: () => {},
+    claimRecipePort: () => 24_800,
+    recipe: recipeSchema.parse({
+      create: [
+        {
+          name: 'receive launch values',
+          run: { command: 'observe', args: ['{seed}', '{key}'] },
+        },
+      ],
+    }),
+    provision: (options) => {
+      expect(options.seed).toBe('--bundle=minimal')
+      expect(options.key).toBe('DEV-3056')
+      return worktree
+    },
+  })
 })
 
 test('tracked change provisioning records every child before leasing or creating resources', async () => {
@@ -123,6 +166,8 @@ test('tracked change provisioning records every child before leasing or creating
     mintedBranch: 'DEV-2913-work',
   }
   await provisionTrackedChangeTree({
+    seed: undefined,
+    key: 'DEV-2913',
     worktree,
     tree,
     tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
@@ -210,6 +255,8 @@ test('failed tracked provisioning compensates hosted children without a run work
   const events: string[] = []
   await expect(
     provisionTrackedChangeTree({
+      seed: undefined,
+      key: 'DEV-2913',
       worktree: {
         path: '/tree',
         branch: tree.branch!,
@@ -260,6 +307,8 @@ test('failed child undo leaves that child and every later child observed for ret
   const events: string[] = []
   await expect(
     provisionTrackedChangeTree({
+      seed: undefined,
+      key: 'DEV-2913',
       worktree: {
         path: '/tree',
         branch: tree.branch!,

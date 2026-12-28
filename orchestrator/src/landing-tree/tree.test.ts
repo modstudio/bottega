@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
@@ -269,6 +269,30 @@ test('tree open twice reuses the first override change and recorded branch', asy
   const projectName = `landing-override-twice-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
   const branchTemplate = '{key}-orch-{id}'
+  const recipePath = `${PLATFORM_SLUG}.jsonc`
+  writeFileSync(
+    join(repository, recipePath),
+    JSON.stringify({
+      worktree: {
+        create: [
+          {
+            name: 'record launch seed',
+            run: {
+              command: 'bun',
+              args: [
+                '-e',
+                'await Bun.write(process.argv[1], process.argv[2])',
+                '{path}/launch-seed',
+                '{seed}',
+              ],
+            },
+          },
+        ],
+      },
+    }),
+  )
+  git(repository, 'add', recipePath)
+  git(repository, 'commit', '-m', 'tracked recipe fixture')
   const originalChange: LifecycleChangeRecord = {
     id: newRecordId(),
     projectId,
@@ -305,7 +329,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
         JSON.stringify({
           trunk: 'main',
           space: 'space-a',
-          worktree: { create_through_change: true, branch: branchTemplate, recipe: {} },
+          worktree: { create_through_change: true, branch: branchTemplate, recipePath },
         }),
         projectId,
       )
@@ -397,10 +421,11 @@ test('tree open twice reuses the first override change and recorded branch', asy
       clearLifecycleClaim: async () => ({}) as never,
     })
 
-    const first = await openLandingTree(source)
+    const first = await openLandingTree(source, '--bundle=minimal')
+    expect(first.branch).toBe(runBranch)
+    expect(readFileSync(join(first.path, 'launch-seed'), 'utf8')).toBe('--bundle=minimal')
     const second = await openLandingTree(source)
 
-    expect(first.branch).toBe(runBranch)
     expect(second.branch).toBe(runBranch)
     expect(changes).toHaveLength(2)
     expect([...resources.values()].find((resource) => resource.kind === 'tree')?.branch).toBe(

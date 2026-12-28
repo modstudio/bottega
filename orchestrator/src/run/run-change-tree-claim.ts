@@ -16,6 +16,7 @@ import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { ensureProjectMainStack } from '../resources/main-stack.ts'
 import {
   assertCallerAncestry,
   type CarriedWorkingState,
@@ -161,7 +162,8 @@ function requireChangeTreeSession(): string {
   return ownerSession
 }
 
-export async function claimRunChangeTree(input: {
+type ClaimRunChangeTreeInput = {
+  seed: string | undefined
   project: Project
   launchKey: string
   callerCwd: string
@@ -177,7 +179,11 @@ export async function claimRunChangeTree(input: {
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
   claimRecipePort: ClaimRecipePort
-}): Promise<{ changeId: string; worktree: Worktree }> {
+}
+
+export async function claimRunChangeTree(
+  input: ClaimRunChangeTreeInput,
+): Promise<{ changeId: string; worktree: Worktree }> {
   const hosted = recordApiClient()
   const destination = {
     destinationSpaceId: await requireProjectRecordDestination(
@@ -239,6 +245,8 @@ export async function claimRunChangeTree(input: {
         machine: ownerMachine,
         existingBranch: input.existingBranch,
         ports: changeTreeCreatePorts({
+          seed: input.seed,
+          startMainStack: () => ensureProjectMainStack(input.project, 'worktree-create'),
           projectName: input.project.name,
           repoRoot: input.repoRoot,
           runId: input.runId,

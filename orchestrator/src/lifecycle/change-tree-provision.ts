@@ -40,6 +40,8 @@ type Child = ChangeTreeChild
 type PortChild = Child & { kind: 'ports'; undo: { start: number | null; size: number } }
 
 export type ChangeTreeProvisionInput = {
+  seed: string | undefined
+  key: string
   projectName?: string
   worktree: Worktree
   tree: LifecycleResourceRecord
@@ -190,6 +192,8 @@ export async function provisionTrackedChangeTree(
         path: input.worktree.path,
         browserHost: recipeBrowserHost(),
         projectName: input.projectName ?? '(unregistered)',
+        seed: input.seed,
+        key: input.key,
         composeProjectName: changeTreeComposeName(input.tree.id),
         attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record),
         verify: () => {},

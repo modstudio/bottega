@@ -20,6 +20,7 @@ import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { ensureProjectMainStack } from '../resources/main-stack.ts'
 import {
   claimRecipePort,
   RECIPE_PORT_BAND,
@@ -317,6 +318,7 @@ async function finishCreatedLandingTree(input: {
 }
 
 type ChangeOwnedLandingInput = {
+  effectiveSeed: string | undefined
   project: ReturnType<typeof resolveLandingTarget>['project']
   plan: ReturnType<typeof resolveLandingTarget>['plan']
   tool: ReturnType<typeof resolvedWorktreeTool>
@@ -391,6 +393,10 @@ async function createChangeOwnedLandingTree(
           machine: ownerMachine,
           existingBranch: true,
           ports: changeTreeCreatePorts({
+            seed: input.effectiveSeed,
+            startMainStack: () => {
+              ensureProjectMainStack(input.project, 'worktree-create')
+            },
             projectName: input.project.name,
             repoRoot: input.project.path,
             runId: input.runRecordId,
@@ -519,7 +525,6 @@ function createLegacyLandingTree(
     root: LandingTreeRunRow
     branch: string
     retryCommand: string
-    effectiveSeed: string | undefined
     templateBase: string | undefined
   },
 ): Worktree {
@@ -631,6 +636,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
+          effectiveSeed,
           root,
           project,
           branch,
