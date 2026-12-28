@@ -139,6 +139,7 @@ export const sharedModules: ArchitectureModule[] = [
     './key-store.ts',
     './keychain.ts',
     './refusal.ts',
+    './secret-file-staging.ts',
   ]),
   ...keyStoreModules,
   module('shared/machine-key-id.ts', []),

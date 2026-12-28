@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
 import type { ConfigEnvironment } from './config-directory.ts'
 import { forgetConfigReadMemo } from './config-read-memo.ts'
-import { readOwnerOnlySecretFile, writeOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
@@ -17,6 +17,7 @@ import {
   writeKeychainItem,
 } from './keychain.ts'
 import { refusal, renderRefusal } from './refusal.ts'
+import { writeOwnerOnlySecretFile } from './secret-file-staging.ts'
 import {
   recordSessionDirectory,
   recordSessionPath,

@@ -3,19 +3,13 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
-import { reclaimAbandonedSecretStaging } from '../../../shared/file-backed-secret-paths.ts'
 import {
   KEYSTORE_DEFAULT,
   KEYSTORE_ENV,
   KEYSTORE_VALUES,
   type Keystore,
 } from '../../../shared/key-store-constants.ts'
-import {
-  keychainPlatform,
-  probeMachineKeychain,
-  SecretStoreError,
-  type UsableKeychainProbeResult,
-} from '../../../shared/keychain.ts'
+import { keychainPlatform } from '../../../shared/keychain.ts'
 import {
   deleteMachineValue,
   readMachineFileValue,
@@ -23,26 +17,22 @@ import {
   setMachineValue,
 } from '../../../shared/machine-config.ts'
 import {
-  clearMachineKeyFromStore,
-  readMachineKey,
-  writeMachineKey,
-} from '../../../shared/machine-key-store.ts'
-import {
-  clearMachineSigningKeyFromStore,
-  readMachineSigningKey,
-  writeMachineSigningKey,
-} from '../../../shared/machine-signing-key.ts'
-import {
-  readRecordMachineKey,
-  writeRecordMachineKeyToStore,
-} from '../../../shared/record-machine-key.ts'
-import {
   markRecordIdentityChanged,
-  readRecordSessionFromStore,
   readRecordSessionStamp,
-  writeRecordSessionToStore,
 } from '../../../shared/record-session.ts'
-import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { reclaimAbandonedSecretStaging } from '../../../shared/secret-file-staging.ts'
+import { credentials, type Snapshot, type Value } from './keystore-credentials.ts'
+import {
+  errorMessage,
+  keychainCause,
+  operationFailure,
+  refused,
+  unreadable,
+  unreadableSetupKeychain,
+} from './keystore-refusals.ts'
+import { probeSetupKeychain } from './setup-keychain-probe.ts'
+import { decideSetupKeystore } from './setup-keystore-policy.ts'
 
 const SETTING = 'machine.keystore'
 type Operation =
@@ -51,182 +41,6 @@ type Operation =
   | { kind: 'setup'; value: 'file' }
 type Status = 'copied' | 'already there' | 'absent' | 'removed'
 type Undo = { name: string; restore: () => void }
-type Value = string | { privateKey: Uint8Array }
-type Snapshot = {
-  name: string
-  identity: boolean
-  source: Value | null
-  destination: Value | null
-  refresh: () => Value | null
-  readBack: () => Value | null
-  write: (value: Value | null) => void
-}
-
-function credential<T extends Value>(
-  name: string,
-  identity: boolean,
-  read: (store: Keystore) => T | null,
-  write: (store: Keystore, value: T | null) => void,
-) {
-  return {
-    name,
-    read,
-    capture(source: Keystore) {
-      const value = read(source)
-      return {
-        snapshot(destination: Keystore): Snapshot {
-          return {
-            name,
-            identity,
-            source: value,
-            destination: read(destination),
-            refresh: () => read(source),
-            readBack: () => read(destination),
-            write: (replacement) => write(destination, replacement as T | null),
-          }
-        },
-      }
-    },
-  }
-}
-
-function credentials(env: ConfigEnvironment) {
-  return [
-    credential(
-      'machine key',
-      true,
-      (store) => readMachineKey(env, undefined, store),
-      (store, key) =>
-        key ? writeMachineKey(key, env, undefined, store) : clearMachineKeyFromStore(store, env),
-    ),
-    credential(
-      'machine signing key',
-      true,
-      (store) => readMachineSigningKey(env, undefined, store),
-      (store, key) =>
-        key
-          ? writeMachineSigningKey(key, env, undefined, store)
-          : clearMachineSigningKeyFromStore(store, env),
-    ),
-    credential(
-      'record session token',
-      false,
-      (store) => readRecordSessionFromStore(store, env),
-      (store, token) => writeRecordSessionToStore(token, store, env),
-    ),
-    credential(
-      'record machine key',
-      false,
-      (store) => readRecordMachineKey(env, undefined, store),
-      (store, token) => writeRecordMachineKeyToStore(token, store, env),
-    ),
-  ]
-}
-
-function refused(value: Refusal, cause?: unknown): Error {
-  const condition =
-    cause === undefined ? value.condition : `${value.condition}: ${errorMessage(cause)}`
-  return new Error(
-    renderRefusal({ ...value, condition }),
-    cause === undefined ? undefined : { cause },
-  )
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function operationFailure(value: Refusal, cause: unknown): Error {
-  if (cause instanceof SecretStoreError && cause.kind !== 'other') {
-    // These classified adapter errors contain fixed Bottega text and an inline remedy.
-    const [condition, remedy] = cause.message.split('; ', 2)
-    if (remedy) {
-      return new Error(
-        renderRefusal({
-          ...value,
-          condition: `${value.condition}: ${condition} (${cause.kind})`,
-          remedies: [{ kind: 'edit', text: remedy }],
-        }),
-        { cause },
-      )
-    }
-  }
-  if (
-    cause instanceof Error &&
-    !/^(?:security |Bun\.secrets )/.test(cause.message) &&
-    /\nrefusal: [\w.-]+\ncleared by: /.test(cause.message)
-  )
-    return cause
-  return refused(value, cause)
-}
-
-function keychainCause(error: unknown): unknown {
-  if (!(error instanceof Error)) return error
-  // Read and delete diagnostics can contain arbitrary stderr, including during write verification.
-  const failure =
-    /^(security (?:find|delete)-generic-password|Bun\.secrets (?:get|delete)) failed with exit code (-?\d+)(?=:|$)/.exec(
-      error.message,
-    )
-  if (!failure) return error
-  const kind = error instanceof SecretStoreError ? error.kind : 'other'
-  return new Error(`${failure[1]} failed with exit code ${failure[2]} (${kind})`)
-}
-
-function unreadable(store: Keystore, platform: string, item?: string, cause?: unknown): Error {
-  const remedy =
-    store === 'file'
-      ? 'restore access to the owner-only files and retry'
-      : platform === 'darwin'
-        ? 'run security unlock-keychain in this same session and retry'
-        : 'start and unlock the Secret Service keyring in this session and retry'
-  return operationFailure(
-    refusal(
-      'keystore-switch.unreadable-store',
-      `cannot read ${item ? `${item} from ` : ''}the ${store} keystore`,
-      { kind: 'edit', text: remedy },
-    ),
-    cause,
-  )
-}
-
-type SetupProbe = UsableKeychainProbeResult & { cause?: unknown }
-
-export function probeSetupKeychain(env: ConfigEnvironment): SetupProbe {
-  try {
-    const probe = probeMachineKeychain()
-    if (!probe.usable) return probe
-    for (const item of credentials(env)) item.read('keychain')
-    return { usable: true }
-  } catch (error) {
-    return {
-      usable: false,
-      kind: error instanceof SecretStoreError ? error.kind : 'other',
-      cause: keychainCause(error),
-    }
-  }
-}
-
-export function setupKeychainNeedsFile(
-  env: ConfigEnvironment,
-  platform: string,
-  useDefault: boolean,
-  probe: SetupProbe,
-): boolean {
-  if (probe.usable) return false
-  if (
-    platform === 'linux' &&
-    useDefault &&
-    (probe.kind === 'libsecret-missing' || probe.kind === 'no-session-bus') &&
-    readRecordSessionStamp(env) === null
-  )
-    return true
-  throw unreadable(
-    'keychain',
-    platform,
-    undefined,
-    probe.cause ?? `keychain read probe failed (${probe.kind})`,
-  )
-}
 
 function same(left: Value | null, right: Value | null): boolean {
   if (left === right) return true
@@ -434,7 +248,13 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
         { kind: 'edit', text: `choose ${KEYSTORE_VALUES.join(' or ')} and retry` },
       ),
     )
-  if (source === destination) return { value: source, message: `${source} keystore already in use` }
+  if (source === destination) {
+    if (operation.kind === 'delete' && selected.source.kind === 'machine-file') {
+      saveSetting(undefined, env)
+      return { value: source, message: 'Keystore setting removed. The keychain stays selected.' }
+    }
+    return { value: source, message: `${source} keystore already in use` }
+  }
 
   try {
     reclaimAbandonedSecretStaging(env)
@@ -452,12 +272,7 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
   const fallback =
     operation.kind === 'setup' &&
     source === 'keychain' &&
-    setupKeychainNeedsFile(
-      env,
-      keychainPlatform(),
-      selected.source.kind === 'default',
-      probeSetupKeychain(env),
-    )
+    setupNeedsFile(env, selected.source.kind === 'default')
   const snapshot = fallback ? [] : snapshots(env, source, destination)
   const empty = snapshot.every((item) => item.source === null)
   const detail = migrate(
@@ -476,6 +291,18 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
       ? `file keystore chosen because no usable keychain was found. No items copied. This machine may need a new machine key. Run ${PLATFORM_SLUG} machine config machine init --space <slug>`
       : `Switched to the ${destination} keystore. ${empty ? describeEmptySource(snapshot) : detail}`,
   }
+}
+
+function setupNeedsFile(env: ConfigEnvironment, useDefault: boolean): boolean {
+  const platform = keychainPlatform()
+  const decision = decideSetupKeystore(
+    platform,
+    useDefault,
+    probeSetupKeychain(env),
+    readRecordSessionStamp(env),
+  )
+  if (decision.kind === 'refuse') throw unreadableSetupKeychain(platform, decision.failure)
+  return decision.kind === 'file'
 }
 
 function snapshots(env: ConfigEnvironment, source: Keystore, destination: Keystore): Snapshot[] {

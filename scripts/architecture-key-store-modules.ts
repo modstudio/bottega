@@ -19,12 +19,17 @@ export const keyStoreModules: KeyStoreModule[] = [
     './machine-config.ts',
   ]),
   module('shared/file-backed-secret-paths.ts', [
+    'node:fs',
+    './config-directory.ts',
+    './refusal.ts',
+    './state-directory.ts',
+  ]),
+  module('shared/secret-file-staging.ts', [
     'node:crypto',
     'node:fs',
     'node:path',
     './config-directory.ts',
     './process-identity.ts',
-    './refusal.ts',
     './state-directory.ts',
   ]),
   module('shared/machine-key-store.ts', [
@@ -40,6 +45,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     './machine-key-id.ts',
     './refusal.ts',
     './secret-envelope.ts',
+    './secret-file-staging.ts',
     './keychain.ts',
   ]),
   module('shared/machine-signing-key.ts', [
@@ -54,6 +60,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     './keychain.ts',
     './machine-key-store.ts',
     './refusal.ts',
+    './secret-file-staging.ts',
   ]),
   module('shared/record-session.ts', [
     'node:crypto',
@@ -66,6 +73,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     './key-store.ts',
     './keychain.ts',
     './refusal.ts',
+    './secret-file-staging.ts',
     './state-directory.ts',
   ]),
 ]

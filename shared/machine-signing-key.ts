@@ -8,7 +8,7 @@ import {
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { machineRecoverCommand } from './credential-machine-trust.ts'
-import { readOwnerOnlySecretFile, writeConfigSecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
   deleteKeychainItem,
@@ -19,6 +19,7 @@ import {
 } from './keychain.ts'
 import { decideMachineKeyStore } from './machine-key-store.ts'
 import { refusal, renderRefusal } from './refusal.ts'
+import { writeConfigSecretFile } from './secret-file-staging.ts'
 
 const SIGNING_KEY_RESTORE_REMEDY = `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``
 

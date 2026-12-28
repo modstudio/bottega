@@ -15,7 +15,6 @@ import {
   extractEmbeddedRuntime,
   resolveInstallFile,
 } from '../../../shared/embedded-assets.ts'
-import { prepareSecretStagingDirectories } from '../../../shared/file-backed-secret-paths.ts'
 import { runningInstallRoot } from '../../../shared/install-root.ts'
 import {
   WORKER_RUNTIME_ASSETS,
@@ -26,6 +25,7 @@ import {
   type SandboxRuntimePayload,
   sandboxRuntimeAssets,
 } from '../../../shared/sandbox-runtime-assets.ts'
+import { prepareSecretStagingDirectories } from '../../../shared/secret-file-staging.ts'
 import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 export function srtLibrary(environment: StateEnvironment = process.env): string {

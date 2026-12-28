@@ -8,7 +8,7 @@ import {
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { machineRecoverCommand } from './credential-machine-trust.ts'
-import { readOwnerOnlySecretFile, writeConfigSecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
@@ -22,6 +22,7 @@ import {
 import { machineKeyId } from './machine-key-id.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 import type { MachineKeyPair } from './secret-envelope.ts'
+import { writeConfigSecretFile } from './secret-file-staging.ts'
 
 const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'machine'

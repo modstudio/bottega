@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs'
 import { PLATFORM_NAME } from './brand.ts'
 import { type ConfigEnvironment, recordMachineKeyFilePath } from './config-directory.ts'
-import { readOwnerOnlySecretFile, writeConfigSecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
@@ -14,6 +14,7 @@ import {
   writeKeychainItem,
 } from './keychain.ts'
 import { refusal, renderRefusal } from './refusal.ts'
+import { writeConfigSecretFile } from './secret-file-staging.ts'
 
 const SERVICE = `${PLATFORM_NAME}-record-machine-key`
 const ACCOUNT = 'machine'

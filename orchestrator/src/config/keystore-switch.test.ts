@@ -21,7 +21,11 @@ import {
 } from '../../../shared/config-directory.ts'
 import type { Keystore } from '../../../shared/key-store-constants.ts'
 import type { SecurityRunner } from '../../../shared/keychain.ts'
-import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
+import {
+  readMachineFileValue,
+  readMachineValue,
+  setMachineValue,
+} from '../../../shared/machine-config.ts'
 import { readMachineKey, writeMachineKey } from '../../../shared/machine-key-store.ts'
 import {
   generateMachineSigningKeyPair,
@@ -333,6 +337,23 @@ test('refuses a locked macOS keychain through config set, config delete and setu
   expect(readMachineValue('machine.keystore', env)).toBe('file')
   expect(tokens('file')).toEqual([null, null])
 })
+
+for (const explicit of [true, false]) {
+  test(`deletes the keystore setting with the keychain selected ${explicit ? 'explicitly' : 'by default'}`, async () => {
+    if (explicit) select('keychain')
+    globals[runnerKey] = () => {
+      throw new Error('deleting the setting must not access the keychain')
+    }
+    const result = await deleteConfigEntry('machine.keystore', 'machine', undefined, undefined, env)
+    expect(result.message).toBe(
+      explicit
+        ? 'Keystore setting removed. The keychain stays selected.'
+        : 'keychain keystore already in use',
+    )
+    expect(readMachineFileValue('machine.keystore', env)).toBeUndefined()
+    expect(readMachineValue('machine.keystore', env)).toBe('keychain')
+  })
+}
 
 test('sets up a fresh Linux machine with no session bus and refuses fallback after a prior session', () => {
   globals[platformKey] = 'linux'

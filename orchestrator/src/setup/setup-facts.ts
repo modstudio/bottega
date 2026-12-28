@@ -13,6 +13,7 @@ import {
   readMachineValueWithSource,
 } from '../../../shared/machine-config.ts'
 import { recordApiConfigured, resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
+import { readRecordSessionStamp } from '../../../shared/record-session.ts'
 import { runAgentAuthCheck } from '../agent/agent-auth.ts'
 import {
   type CliVersionCapture,
@@ -21,7 +22,9 @@ import {
   cliVersionAt,
 } from '../agent/cli-version.ts'
 import { localReachable } from '../agent/model-host.ts'
-import { probeSetupKeychain, setupKeychainNeedsFile } from '../config/keystore-switch.ts'
+import { unreadableSetupKeychain } from '../config/keystore-refusals.ts'
+import { probeSetupKeychain } from '../config/setup-keychain-probe.ts'
+import { decideSetupKeystore } from '../config/setup-keystore-policy.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
@@ -244,15 +247,14 @@ export function gatherKeystoreSetupFact(
   const resolved = readMachineValueWithSource('machine.keystore', environment)
   const selected = { ...resolved, value: resolved.value as Keystore }
   if (selected.value === 'file') return { ...selected, keychainUsable: null }
-  return {
-    ...selected,
-    keychainUsable: !setupKeychainNeedsFile(
-      environment,
-      platform,
-      selected.source.kind === 'default',
-      probe(),
-    ),
-  }
+  const decision = decideSetupKeystore(
+    platform,
+    selected.source.kind === 'default',
+    probe(),
+    readRecordSessionStamp(environment),
+  )
+  if (decision.kind === 'refuse') throw unreadableSetupKeychain(platform, decision.failure)
+  return { ...selected, keychainUsable: decision.kind === 'keychain' }
 }
 
 export async function gatherDockerFactWhenRequired(
