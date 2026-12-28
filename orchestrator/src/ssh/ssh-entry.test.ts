@@ -11,7 +11,7 @@ import {
 } from './ssh-entry.ts'
 
 const privateKey = new Uint8Array(32).fill(7)
-const signer = 'machine-key'
+const signer = '_23456789012345678901-'
 const unsigned = (overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHostEntry => ({
   id: '01990000-0000-7000-8000-000000000101',
   spaceId: '01990000-0000-7000-8000-000000000001',

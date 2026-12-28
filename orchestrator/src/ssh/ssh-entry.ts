@@ -4,32 +4,60 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { encode } from 'cbor2'
+import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 
-export type SshAddress = { network: string; host: string; port: number }
-export type SshLogin = {
-  kind: typeof PLATFORM_SLUG | 'external'
-  user: string
-  default: boolean
-  allowedMachineIds: string[] | 'all'
-  approval: 'none' | 'ask'
-}
-export type UnsignedSshHostEntry = {
-  id: string
-  spaceId: string
-  machineId: string | null
-  name: string
-  addresses: SshAddress[]
-  logins: SshLogin[]
-  sshPublicKey: string
-  hostKey: string
-  tunnelPublicKeys: string[]
-  wakeProvider: string | null
-  signer: string
-  signedAt: number
-}
+const safeToken = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+const safeHost = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
+const publicKey = z
+  .string()
+  .regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/)
+
+export const sshAddressSchema = z
+  .object({
+    network: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
+    host: safeHost,
+    port: z.number().int().min(1).max(65_535),
+  })
+  .strict()
+export const sshLoginSchema = z
+  .object({
+    kind: z.enum([PLATFORM_SLUG, 'external']),
+    user: safeToken,
+    default: z.boolean(),
+    allowedMachineIds: z.union([z.literal('all'), z.array(z.string().uuid())]),
+    approval: z.enum(['none', 'ask']),
+  })
+  .strict()
+export const unsignedSshHostEntrySchema = z
+  .object({
+    id: z.string().uuid(),
+    spaceId: z.string().uuid(),
+    machineId: z.string().uuid().nullable(),
+    name: safeToken,
+    addresses: z.array(sshAddressSchema),
+    logins: z.array(sshLoginSchema).min(1),
+    sshPublicKey: publicKey,
+    hostKey: publicKey,
+    tunnelPublicKeys: z.array(publicKey),
+    wakeProvider: safeToken.nullable(),
+    signer: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    signedAt: z.number().int().nonnegative(),
+  })
+  .strict()
+export const serializedSshHostEntrySchema = unsignedSshHostEntrySchema.extend({
+  signature: z
+    .string()
+    .base64url()
+    .refine((value) => Buffer.from(value, 'base64url').byteLength === 64),
+})
+
+export type SshAddress = z.infer<typeof sshAddressSchema>
+export type SshLogin = z.infer<typeof sshLoginSchema>
+export type UnsignedSshHostEntry = z.infer<typeof unsignedSshHostEntrySchema>
 export type SignedSshHostEntry = UnsignedSshHostEntry & { signature: Uint8Array }
+export type SerializedSshHostEntry = z.infer<typeof serializedSshHostEntrySchema>
 
 export type RememberedSshHost = { signedAt: number; contentHash: string }
 type SshEntryRefusal =
@@ -99,9 +127,10 @@ export function signSshHostEntry(
   entry: UnsignedSshHostEntry,
   signingPrivateKey: Uint8Array,
 ): SignedSshHostEntry {
+  const valid = unsignedSshHostEntrySchema.parse(entry)
   return {
-    ...entry,
-    signature: ed25519.sign(sha256(encodeUnsignedSshHostEntry(entry)), signingPrivateKey),
+    ...valid,
+    signature: ed25519.sign(sha256(encodeUnsignedSshHostEntry(valid)), signingPrivateKey),
   }
 }
 

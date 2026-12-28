@@ -21,7 +21,7 @@ function storedRow(row: Record<string, unknown>): StoredSshHost {
     id: String(row.id),
     spaceId: String(row.space_id),
     machineId: row.machine_id == null ? null : String(row.machine_id),
-    name: String(row.resolved_name),
+    name: row.resolved_name == null ? '' : String(row.resolved_name),
     addresses: row.addresses as SignedSshHostEntry['addresses'],
     logins: row.logins as SignedSshHostEntry['logins'],
     sshPublicKey: String(row.ssh_public_key),
@@ -67,7 +67,7 @@ export async function listHostedSshHosts(input: {
 
 async function refuseNameCollision(
   tx: SQL,
-  input: { userId: string; machineId: string | null; name: string },
+  input: { id: string; spaceId: string; userId: string; machineId: string | null; name: string },
 ): Promise<void> {
   const live = await tx`
     SELECT id FROM machine
@@ -76,6 +76,12 @@ async function refuseNameCollision(
     LIMIT 1
   `
   if (live.length) throw new Error(`SSH host name ${input.name} collides with a live machine`)
+  const server = await tx`
+    SELECT id FROM ssh_host
+    WHERE space_id=${input.spaceId}::uuid AND name=${input.name} AND id<>${input.id}::uuid
+    LIMIT 1
+  `
+  if (server.length) throw new Error(`SSH host name ${input.name} collides with a server`)
 }
 
 export async function writeHostedSshHost(input: {
@@ -96,11 +102,13 @@ export async function writeHostedSshHost(input: {
       }
     }
     await refuseNameCollision(tx, {
+      id: input.entry.id,
+      spaceId,
       userId: input.identity.user.id,
       machineId: input.entry.machineId,
       name: input.entry.name,
     })
-    await tx`
+    const written = await tx`
       INSERT INTO ssh_host
         (id,space_id,name,machine_id,addresses,logins,ssh_public_key,host_key,tunnel_public_keys,
          wake_provider,signer,signed_at,signature)
@@ -112,12 +120,20 @@ export async function writeHostedSshHost(input: {
          ${input.entry.signer},${new Date(input.entry.signedAt).toISOString()}::timestamptz,
          ${Buffer.from(input.entry.signature, 'base64url')})
       ON CONFLICT (id) DO UPDATE SET
-        name=excluded.name,machine_id=excluded.machine_id,addresses=excluded.addresses,
+        name=excluded.name,addresses=excluded.addresses,
         logins=excluded.logins,ssh_public_key=excluded.ssh_public_key,host_key=excluded.host_key,
         tunnel_public_keys=excluded.tunnel_public_keys,wake_provider=excluded.wake_provider,
         signer=excluded.signer,signed_at=excluded.signed_at,signature=excluded.signature
       WHERE ssh_host.space_id=excluded.space_id
+        AND ssh_host.machine_id IS NOT DISTINCT FROM excluded.machine_id
+        AND ssh_host.signed_at < excluded.signed_at
+      RETURNING id
     `
+    if (!written.length) {
+      throw new Error(
+        'SSH host update refused: signed time must be later and machine identity cannot change',
+      )
+    }
   })
 }
 

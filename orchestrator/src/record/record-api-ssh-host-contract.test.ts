@@ -25,7 +25,7 @@ const entry = {
   hostKey: 'ssh-ed25519 QkJCQg== host',
   tunnelPublicKeys: [],
   wakeProvider: null,
-  signer: 'machine-key',
+  signer: '_23456789012345678901-',
   signedAt: 100,
   signature: Buffer.alloc(64).toString('base64url'),
 }

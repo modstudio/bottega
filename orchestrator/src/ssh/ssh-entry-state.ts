@@ -3,11 +3,21 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import type { RememberedSshHost } from './ssh-entry.ts'
 
 type RememberedEntries = Record<string, RememberedSshHost>
+const rememberedEntriesSchema = z.record(
+  z.string().uuid(),
+  z
+    .object({
+      signedAt: z.number().int().nonnegative(),
+      contentHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    })
+    .strict(),
+)
 
 function statePath(env: StateEnvironment): string {
   return join(resolveStateRoot(env), 'ssh', 'accepted-hosts.json')
@@ -15,11 +25,7 @@ function statePath(env: StateEnvironment): string {
 
 export function readRememberedSshHosts(env: StateEnvironment = process.env): RememberedEntries {
   try {
-    const parsed = JSON.parse(readFileSync(statePath(env), 'utf8')) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('contents must be an object')
-    }
-    return parsed as RememberedEntries
+    return rememberedEntriesSchema.parse(JSON.parse(readFileSync(statePath(env), 'utf8')))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
     throw new Error(`cannot read remembered SSH host state: ${String((error as Error).message)}`)

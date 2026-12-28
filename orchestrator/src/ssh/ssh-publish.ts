@@ -3,12 +3,15 @@
 
 import { userInfo } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ConfigClient } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
-import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
+import {
+  readMachineSigningKey,
+  type MachineSigningKeyPair,
+} from '../../../shared/machine-signing-key.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { bytesEqual } from '../../../shared/trust-log.ts'
+import type { TrustState } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
@@ -17,33 +20,60 @@ import { RefusalError } from '../refusal-error.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
-import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
-import { listAcceptedSshHosts } from './ssh-list.ts'
+import {
+  decideSshHostEntry,
+  serializedSshHostEntrySchema,
+  type SshLogin,
+  signSshHostEntry,
+  sshHostEntryContentHash,
+  type UnsignedSshHostEntry,
+  unsignedSshHostEntrySchema,
+} from './ssh-entry.ts'
+import { readEverySshHost } from './ssh-list.ts'
 import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.ts'
 
-export type SshPublishResult = { status: 'published' | 'unchanged'; name: string }
+export type SshPublishResult = {
+  status: 'published' | 'unchanged'
+  name: string
+  droppedUnverifiedLogins: boolean
+}
 
-type PublishDependencies = {
+export type PublishDependencies = {
   client: Pick<RecordApiClient, 'listSshHosts' | 'whoami' | 'writeSshHost'>
-  trustClient: Pick<ConfigClient, 'readTrustLog'>
   env: Record<string, string | undefined>
   now(): number
   user(): string
   machineKey(): string
   hostKey(): string
   providerAddress(provider: '' | 'tailscale'): string | null
+  identity(): { id: string; shortName: string; formerShortNames: string[] }
+  signingKey(): MachineSigningKeyPair | null
+  trustState(spaceId: string): Promise<TrustState | null>
+  machineValue(
+    key: 'machine.network.provider' | 'machine.ssh.addresses' | 'machine.sleep.provider',
+  ): string
 }
 
 function dependencies(): PublishDependencies {
   return {
     client: recordApiClient(),
-    trustClient: hostedConfigClient(),
     env: process.env,
     now: Date.now,
     user: () => userInfo().username,
     machineKey: () => readOrCreateSshMachineKey(),
     hostKey: () => readOwnSshHostKey(),
     providerAddress: readNetworkProviderAddress,
+    identity: () => ({
+      id: machineId(),
+      shortName: machineNames().shortName,
+      formerShortNames: readMachineValue('machine.former_short_names', process.env)
+        .split(',')
+        .filter(Boolean),
+    }),
+    signingKey: () => readMachineSigningKey(process.env),
+    trustState: async (spaceId) =>
+      (await verifiedTrustLogForSpace(hostedConfigClient(), spaceId, process.env)).state,
+    machineValue: (key) => readMachineValue(key, process.env),
   }
 }
 
@@ -57,18 +87,6 @@ function signerId(
   return null
 }
 
-function samePublishedContent(left: StoredSshHost, right: UnsignedSshHostEntry): boolean {
-  const {
-    signature: _signature,
-    signedAt: _signedAt,
-    status: _status,
-    reason: _reason,
-    ...stored
-  } = left as StoredSshHost & { status?: string; reason?: string }
-  const { signedAt: _nextSignedAt, ...next } = right
-  return JSON.stringify(stored) === JSON.stringify(next)
-}
-
 async function publishingAuthority(deps: PublishDependencies) {
   const identity = await deps.client.whoami()
   if (!identity.personalSpaceId) {
@@ -79,8 +97,8 @@ async function publishingAuthority(deps: PublishDependencies) {
       }),
     )
   }
-  const trust = await verifiedTrustLogForSpace(deps.trustClient, identity.personalSpaceId, deps.env)
-  if (!trust.state) {
+  const trustState = await deps.trustState(identity.personalSpaceId)
+  if (!trustState) {
     throw new RefusalError(
       refusal(
         'ssh.publish.trust-log-unverified',
@@ -92,7 +110,7 @@ async function publishingAuthority(deps: PublishDependencies) {
       ),
     )
   }
-  const signing = readMachineSigningKey(deps.env)
+  const signing = deps.signingKey()
   if (!signing) {
     throw new RefusalError(
       refusal('ssh.publish.signing-key-missing', 'machine signing key is not initialized', {
@@ -101,7 +119,7 @@ async function publishingAuthority(deps: PublishDependencies) {
       }),
     )
   }
-  const signer = signerId(trust.state, signing.publicKey)
+  const signer = signerId(trustState, signing.publicKey)
   if (!signer) {
     throw new RefusalError(
       refusal(
@@ -114,24 +132,66 @@ async function publishingAuthority(deps: PublishDependencies) {
       ),
     )
   }
-  return { spaceId: identity.personalSpaceId, signer, signing }
+  return { spaceId: identity.personalSpaceId, signer, signing, trustState }
+}
+
+function verifiedOwnEntry(
+  host: StoredSshHost,
+  names: readonly string[],
+  trustState: NonNullable<Awaited<ReturnType<typeof verifiedTrustLogForSpace>>['state']>,
+): StoredSshHost | null {
+  const parsed = serializedSshHostEntrySchema.safeParse(host)
+  if (!parsed.success) return null
+  for (const name of names) {
+    const candidate = { ...parsed.data, name }
+    const { signature, ...unsigned } = candidate
+    if (
+      decideSshHostEntry({
+        entry: {
+          ...unsigned,
+          signature: new Uint8Array(Buffer.from(signature, 'base64url')),
+        },
+        trustState,
+        colliding: false,
+      }).accepted
+    ) {
+      return candidate
+    }
+  }
+  return null
+}
+
+function samePublishedContent(left: StoredSshHost, right: UnsignedSshHostEntry): boolean {
+  const { signature: _signature, ...stored } = left
+  return (
+    sshHostEntryContentHash(stored) ===
+    sshHostEntryContentHash({ ...right, signedAt: stored.signedAt })
+  )
 }
 
 /** Publish this machine without changing the record when its signed content is unchanged. */
 export async function publishCurrentMachineSshHost(
   deps: PublishDependencies = dependencies(),
 ): Promise<SshPublishResult> {
-  const { signer, signing, spaceId } = await publishingAuthority(deps)
-
-  const existing = (await listAcceptedSshHosts(deps.client, deps.env, deps.trustClient)).find(
-    (host) => host.machineId === machineId() && host.status === 'accepted',
+  const { signer, signing, spaceId, trustState } = await publishingAuthority(deps)
+  const identity = deps.identity()
+  const existingRaw = (await readEverySshHost(deps.client)).find(
+    (host) => host.machineId === identity.id,
   )
-  const providerValue = readMachineValue('machine.network.provider', deps.env)
+  const existing = existingRaw
+    ? verifiedOwnEntry(
+        existingRaw,
+        [identity.shortName, ...identity.formerShortNames],
+        trustState,
+      )
+    : null
+  const droppedUnverifiedLogins = Boolean(existingRaw && !existing)
+  const providerValue = deps.machineValue('machine.network.provider')
   const provider = providerValue === 'tailscale' ? 'tailscale' : ''
   const provided = providerAddress(provider, deps.providerAddress(provider))
   const addresses = [
     ...(provided ? [provided] : []),
-    ...parseDeclaredSshAddresses(readMachineValue('machine.ssh.addresses', deps.env)),
+    ...parseDeclaredSshAddresses(deps.machineValue('machine.ssh.addresses')),
   ]
   const currentUser = deps.user()
   const currentLogin: SshLogin = {
@@ -145,24 +205,24 @@ export async function publishCurrentMachineSshHost(
     (login) => !(login.kind === PLATFORM_SLUG && login.user === currentUser),
   )
   const now = deps.now()
-  const unsigned: UnsignedSshHostEntry = {
-    id: existing?.id ?? Bun.randomUUIDv7(),
+  const unsigned: UnsignedSshHostEntry = unsignedSshHostEntrySchema.parse({
+    id: existingRaw?.id ?? Bun.randomUUIDv7(),
     spaceId,
-    machineId: machineId(),
-    name: machineNames().shortName,
+    machineId: identity.id,
+    name: identity.shortName,
     addresses,
     logins: [currentLogin, ...preserved],
     sshPublicKey: deps.machineKey(),
     hostKey: deps.hostKey(),
     tunnelPublicKeys: existing?.tunnelPublicKeys ?? [],
-    wakeProvider: readMachineValue('machine.sleep.provider', deps.env) || null,
+    wakeProvider: deps.machineValue('machine.sleep.provider') || null,
     signer,
     signedAt: now,
-  }
+  })
   if (existing && samePublishedContent(existing, unsigned)) {
-    return { status: 'unchanged', name: unsigned.name }
+    return { status: 'unchanged', name: unsigned.name, droppedUnverifiedLogins: false }
   }
-  if (existing && now <= existing.signedAt) {
+  if (existingRaw && now <= existingRaw.signedAt) {
     throw new RefusalError(
       refusal(
         'ssh.publish.clock-behind',
@@ -182,13 +242,13 @@ export async function publishCurrentMachineSshHost(
     ...signed,
     signature: Buffer.from(signed.signature).toString('base64url'),
   })
-  return { status: 'published', name: unsigned.name }
+  return { status: 'published', name: unsigned.name, droppedUnverifiedLogins }
 }
 
 export async function bestEffortPublishCurrentMachineSshHost(): Promise<string> {
   try {
     const result = await publishCurrentMachineSshHost()
-    return `SSH host ${result.name}: ${result.status}`
+    return `SSH host ${result.name}: ${result.status}${result.droppedUnverifiedLogins ? '; unverified logins were dropped' : ''}`
   } catch (error) {
     return `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`
   }

@@ -9,12 +9,27 @@ import { type RecordApiClient, recordApiClient } from '../record/record-api-clie
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
-import { collidingSshHostIds, decideSshHostEntry, type SignedSshHostEntry } from './ssh-entry.ts'
+import {
+  collidingSshHostIds,
+  decideSshHostEntry,
+  serializedSshHostEntrySchema,
+  type SignedSshHostEntry,
+} from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
+import type { RememberedSshHost } from './ssh-entry.ts'
+import type { TrustState } from '../../../shared/trust-log.ts'
 
-export type ListedSshHost = StoredSshHost & { status: 'accepted' | 'refused'; reason?: string }
+export type ListedSshHost =
+  | (StoredSshHost & { status: 'accepted'; reason?: never })
+  | { id: string; name: string; machineId: string | null; status: 'refused'; reason: string }
 
-async function readEveryHost(
+export type SshListPorts = {
+  trustState(spaceId: string): Promise<TrustState | null>
+  readState(): Record<string, RememberedSshHost>
+  writeState(entries: Record<string, RememberedSshHost>): void
+}
+
+export async function readEverySshHost(
   client: Pick<RecordApiClient, 'listSshHosts'>,
 ): Promise<StoredSshHost[]> {
   if (!client.listSshHosts) {
@@ -46,6 +61,11 @@ export async function listAcceptedSshHosts(
   client: Pick<RecordApiClient, 'listSshHosts' | 'whoami'> = recordApiClient(),
   env: Record<string, string | undefined> = process.env,
   trustClient: Pick<ConfigClient, 'readTrustLog'> = hostedConfigClient(env),
+  ports: SshListPorts = {
+    trustState: async (spaceId) => (await verifiedTrustLogForSpace(trustClient, spaceId, env)).state,
+    readState: () => readRememberedSshHosts(env),
+    writeState: (entries) => writeRememberedSshHosts(entries, env),
+  },
 ): Promise<ListedSshHost[]> {
   const identity = await client.whoami()
   if (!identity.personalSpaceId) {
@@ -56,11 +76,11 @@ export async function listAcceptedSshHosts(
       }),
     )
   }
-  const [hosts, trust] = await Promise.all([
-    readEveryHost(client),
-    verifiedTrustLogForSpace(trustClient, identity.personalSpaceId, env),
+  const [hosts, trustState] = await Promise.all([
+    readEverySshHost(client),
+    ports.trustState(identity.personalSpaceId),
   ])
-  if (!trust.state) {
+  if (!trustState) {
     throw new RefusalError(
       refusal('ssh.list.trust-log-unverified', 'personal space has no verified trust log', {
         kind: 'edit',
@@ -68,13 +88,26 @@ export async function listAcceptedSshHosts(
       }),
     )
   }
-  const collisions = collidingSshHostIds(hosts)
-  const remembered = readRememberedSshHosts(env)
+  const collisionInputs = hosts.flatMap((host) =>
+    typeof host.id === 'string' && typeof host.name === 'string'
+      ? [{ id: host.id, name: host.name, machineId: host.machineId }]
+      : [],
+  )
+  const collisions = collidingSshHostIds(collisionInputs)
+  const remembered = ports.readState()
   let changed = false
   const listed = hosts.map((host): ListedSshHost => {
+    const parsed = serializedSshHostEntrySchema.safeParse(host)
+    if (!parsed.success) {
+      const id = typeof host.id === 'string' ? host.id : 'unknown'
+      const machineId = typeof host.machineId === 'string' ? host.machineId : null
+      const name = typeof host.name === 'string' && host.name ? host.name : machineId ?? id
+      return { id, machineId, name, status: 'refused', reason: 'invalid-entry' }
+    }
+    host = parsed.data
     const decision = decideSshHostEntry({
       entry: signedEntry(host),
-      trustState: trust.state,
+      trustState,
       remembered: remembered[host.id],
       colliding: collisions.has(host.id),
     })
@@ -88,12 +121,13 @@ export async function listAcceptedSshHosts(
     }
     return { ...host, status: 'accepted' }
   })
-  if (changed) writeRememberedSshHosts(remembered, env)
+  if (changed) ports.writeState(remembered)
   return listed
 }
 
 export function formatSshHostList(hosts: readonly ListedSshHost[], json: boolean): string {
   if (json) return JSON.stringify({ hosts }, null, 2)
+  if (hosts.length === 0) return 'no SSH hosts published'
   return hosts
     .map((host) => {
       if (host.status === 'refused') return `${host.name}\trefused: ${host.reason}`
@@ -112,8 +146,8 @@ export async function sshListCommand(input: {
   json: boolean
   log(value: string): void
   setExitCode(value: number): void
-}): Promise<void> {
-  const hosts = await listAcceptedSshHosts()
+}, list: () => Promise<ListedSshHost[]> = listAcceptedSshHosts): Promise<void> {
+  const hosts = await list()
   input.log(formatSshHostList(hosts, input.json))
   if (hosts.some(({ status }) => status === 'refused')) input.setExitCode(1)
 }
