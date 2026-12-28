@@ -111,7 +111,7 @@
     "path": "/v1/config/machine-credentials/AAAAAAAAAAAAAAAAAAAAAA",
     "query": [],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {
@@ -202,7 +202,7 @@
     "path": "/v1/config/machine-credentials",
     "query": [],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {
