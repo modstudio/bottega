@@ -32,7 +32,12 @@ export const taskDocumentTitle = (type: TaskDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`
 const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(taskDocumentTitle)
 /** Sections a task description owns. */
-const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope']
+const DESCRIPTION_SECTIONS = [
+  'Objective',
+  'Acceptance criteria',
+  'Out of scope',
+  STATUS_SECTION,
+]
 /** Sections stored context, rulings and comments own. */
 const RECORD_SECTIONS = [
   'Status',
@@ -41,7 +46,6 @@ const RECORD_SECTIONS = [
   'Next steps',
   'Decisions',
   'Handoff',
-  STATUS_SECTION,
 ]
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
 /** A tracker title may lead with its task key, as workflow steps name documents. */
