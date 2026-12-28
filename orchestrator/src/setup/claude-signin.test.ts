@@ -345,7 +345,7 @@ test.each([
   '[[ $- == *i* ]] || return',
   '[ -n "$PS1" ] || return',
   'test -z "$PS1" && return',
-])('recognises the interactive guard %p', (guard) => {
+])('recognizes the interactive guard %p', (guard) => {
   expect(interactiveGuardOffset(`first\n${guard}\nlast\n`)).toBe('first\n'.length)
 })
 

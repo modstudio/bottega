@@ -553,6 +553,7 @@ export const recordModules = [
   ]),
   module('orchestrator/src/record/outbox-serialize.ts', []),
   module('orchestrator/src/record/landing-outbox.ts', [
+    '../run/synthetic-lifecycle-job.ts',
     '../../../shared/record-id.ts',
     '../../../shared/record/schema.ts',
     '../database/slow-statements.ts',

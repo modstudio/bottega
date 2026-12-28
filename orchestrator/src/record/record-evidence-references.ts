@@ -71,6 +71,8 @@ export type EvidenceReference = {
   kind: string
 }
 
+export const CONTENDED_RUN_REFERENCE = 'contended run'
+
 export function evidenceReferences(kind: string, row: Payload): EvidenceReference[] {
   const reference = (
     table: EvidenceTable,
@@ -112,7 +114,7 @@ export function evidenceReferences(kind: string, row: Payload): EvidenceReferenc
       ]
     case 'contention':
       return [
-        ...reference('run', row.runId, 'contended run'),
+        ...reference('run', row.runId, CONTENDED_RUN_REFERENCE),
         ...reference('landing', row.landingId, 'contended landing'),
       ]
     case 'task_flow_stage':

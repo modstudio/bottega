@@ -25,8 +25,14 @@ export function canonMirrorBranchName(key: string): string {
   return `${key}-canon-mirror`
 }
 
-export function isSyntheticLifecycleJob(job: string): boolean {
-  return (SYNTHETIC_LIFECYCLE_JOBS as readonly string[]).includes(job)
+export function isSyntheticLifecycleJob(job: string | null): boolean {
+  return job !== null && (SYNTHETIC_LIFECYCLE_JOBS as readonly string[]).includes(job)
+}
+
+export function runReferenceBlockReason(runId: string | null, job: string | null): string | null {
+  return runId !== null && isSyntheticLifecycleJob(job)
+    ? `run ${runId} is never sent to the hosted record`
+    : null
 }
 
 export function agentWorkValue<T>(job: string, value: () => T): T | null {

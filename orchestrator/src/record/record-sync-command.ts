@@ -17,10 +17,14 @@ export function quarantinedOutboxLines(
 export function blockedOutboxLines(
   rows: Awaited<ReturnType<typeof syncRecord>>['blocked'],
 ): string[] {
-  return rows.map(
-    (row) =>
-      `blocked ${row.id}\t${row.kind}\t${row.reason ?? `retired parent ${row.parentRecordId}`}`,
-  )
+  return rows.map((row) => {
+    const reason = row.reason ?? `retired parent ${row.parentRecordId}`
+    const remedy =
+      row.cause === 'run-never-sent'
+        ? `; run ${PLATFORM_SLUG} record outbox retire orch:${row.id} --reason <text>`
+        : ''
+    return `blocked ${row.id}\t${row.kind}\t${reason}${remedy}`
+  })
 }
 
 export function readOnlyDeferredLines(
@@ -127,6 +131,17 @@ function quarantinedParentRemedy(id: number): string {
   return `retry it with ${PLATFORM_SLUG} record outbox retry orch:${id}, or retire it with ${PLATFORM_SLUG} record outbox retire orch:${id} --reason <text>`
 }
 
+function logSyncCounts(
+  result: Awaited<ReturnType<typeof syncRecord>>,
+  presentation: { log(value: string): void },
+): void {
+  presentation.log(`pushed ${result.pushed}, failed ${result.failed}, pending ${result.pending}`)
+  if (result.retired) presentation.log(`retired ${result.retired} direct-write outbox rows`)
+  if (result.repaired) presentation.log(`repaired ${result.repaired} contention outbox rows`)
+  if (result.superseded)
+    presentation.log(`retired ${result.superseded} superseded quarantined outbox rows`)
+}
+
 export async function syncCommand(
   options: { backfill: boolean },
   presentation: { log(value: string): void },
@@ -174,10 +189,7 @@ export async function syncCommand(
     presentation.log('no record configured')
     return
   }
-  presentation.log(`pushed ${result.pushed}, failed ${result.failed}, pending ${result.pending}`)
-  if (result.retired) presentation.log(`retired ${result.retired} direct-write outbox rows`)
-  if (result.superseded)
-    presentation.log(`retired ${result.superseded} superseded quarantined outbox rows`)
+  logSyncCounts(result, presentation)
   if (result.routingPool) presentation.log(routingPoolLine(result.routingPool))
   logProjectRegister(result.projectRegister, presentation)
   logRecordCacheCounts(result, presentation)

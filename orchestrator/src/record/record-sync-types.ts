@@ -18,6 +18,7 @@ export type BlockedOutboxRow = {
   kind: string
   parentRecordId: string
   reason?: string
+  cause?: 'run-never-sent'
 }
 export type HeldRecordSyncRows = { kind: string; rows: number; reason: string }
 export type RoutingHeldOutboxRow = { id: number; kind: string; reason: string }
@@ -40,6 +41,7 @@ export type RecordSyncResult = {
   pending: number
   retired?: number
   superseded?: number
+  repaired?: number
   configured: boolean
   routingPool?: RoutingPoolPullResult
   projectRegister?: ProjectRegisterPullResult

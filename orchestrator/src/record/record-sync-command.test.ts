@@ -191,6 +191,22 @@ test('sync presentation names a row blocked by its retired parent', () => {
   ).toEqual(['blocked 29153\tquestion\tretired parent 01990000-0000-7000-8000-parent'])
 })
 
+test('sync presentation names the command to clear a row blocked by a never-sent run', () => {
+  expect(
+    blockedOutboxLines([
+      {
+        id: 29153,
+        kind: 'score',
+        parentRecordId: 'run-1',
+        cause: 'run-never-sent',
+        reason: 'run run-1 is never sent to the hosted record',
+      },
+    ]),
+  ).toEqual([
+    `blocked 29153\tscore\trun run-1 is never sent to the hosted record; run ${PLATFORM_SLUG} record outbox retire orch:29153 --reason <text>`,
+  ])
+})
+
 test('sync presentation reports read-only deferred rows by space', () => {
   // Production break watched: omit read-only deferred rows from sync presentation.
   expect(readOnlyDeferredLines([{ spaceId: 'space-a', rows: 2 }])).toEqual([

@@ -29,7 +29,8 @@ export function localOutbox(
   overrides: Record<string, unknown> = {},
 ): Database {
   const local = new Database(':memory:')
-  local.exec(`CREATE TABLE outbox (
+  local.exec(`CREATE TABLE run (record_id TEXT PRIMARY KEY, job TEXT NOT NULL, status TEXT NOT NULL);
+  CREATE TABLE outbox (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT NOT NULL, row_id TEXT NOT NULL, payload TEXT NOT NULL,
     created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, synced_at TEXT,
     quarantined_at TEXT, quarantine_reason TEXT, retired_at TEXT, retirement_reason TEXT

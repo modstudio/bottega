@@ -49,15 +49,19 @@ export function outboxQuarantineConditions(database: Database): AddressedMonitor
 }
 
 export function outboxRetiredParentConditions(database: Database): AddressedMonitorCondition[] {
-  return blockedByRetiredParentRows(database).map((row) => ({
-    kind: 'outbox-retired-parent',
-    subject: `outbox:${row.id}`,
-    since: null,
-    ageMs: null,
-    detail: `${row.kind} outbox row ${row.id} is blocked by ${row.reason ?? `retired parent ${row.parentRecordId}`}`,
-    action: `inspect the parent retirement, then run ${PLATFORM_SLUG} record outbox retire orch:${row.id} --reason <text> or replace the dependent row`,
-    ownerSession: null,
-  }))
+  return blockedByRetiredParentRows(database).map((row) => {
+    const remedy = `run ${PLATFORM_SLUG} record outbox retire orch:${row.id} --reason <text> or replace the dependent row`
+    return {
+      kind: 'outbox-retired-parent',
+      subject: `outbox:${row.id}`,
+      since: null,
+      ageMs: null,
+      detail: `${row.kind} outbox row ${row.id} is blocked by ${row.reason ?? `retired parent ${row.parentRecordId}`}`,
+      action:
+        row.cause === 'run-never-sent' ? remedy : `inspect the parent retirement, then ${remedy}`,
+      ownerSession: null,
+    }
+  })
 }
 
 export function outboxQuarantinedParentConditions(database: Database): AddressedMonitorCondition[] {

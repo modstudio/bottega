@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { migratedTestDatabase } from '../database/test-database.fixture.ts'
+import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { HostedApiUpgradeRequiredError } from '../record/outbox-held-contract.ts'
 import { quarantineOutboxRow } from '../record/outbox-quarantine.ts'
 import {
@@ -145,9 +145,33 @@ test('an active outbox row blocked by a retired parent is a clearing monitor con
       kind: 'outbox-retired-parent',
       subject: 'outbox:9',
       detail: expect.stringContaining('retired parent parent'),
+      action: expect.stringContaining('inspect the parent retirement'),
     }),
   ])
   database.close()
+})
+
+test('a row blocked by a synthetic run names the command that clears it', () => {
+  using database = migratedTestDatabase()
+  const runId = newRecordId()
+  database
+    .query(`INSERT INTO run
+      (number,record_id,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,project_record_id)
+      VALUES (1,?,'2026-09-28','codex','hook-tree','sha',1,'head','ok',?)`)
+    .run(runId, fixtureProjectRecordId(database))
+  database
+    .query(`INSERT INTO outbox (record_id,id,kind,row_id,payload,created_at)
+      VALUES (?,9,'score','score-9',?,'2026-09-28')`)
+    .run(newRecordId(), JSON.stringify({ id: runId }))
+
+  expect(outboxRetiredParentConditions(database)).toEqual([
+    expect.objectContaining({
+      kind: 'outbox-retired-parent',
+      subject: 'outbox:9',
+      detail: `score outbox row 9 is blocked by run ${runId} is never sent to the hosted record`,
+      action: `run ${PLATFORM_SLUG} record outbox retire orch:9 --reason <text> or replace the dependent row`,
+    }),
+  ])
 })
 
 test('a quarantined parent holding pending rows is a clearing monitor condition', () => {

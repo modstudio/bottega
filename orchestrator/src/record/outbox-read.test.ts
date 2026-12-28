@@ -3,7 +3,9 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
+import { QUARANTINED_CONTENTION_SQL } from './outbox-contention-repair.ts'
 import { PENDING_OUTBOX_ROWS_WITH_PAYLOAD_SQL } from './outbox-dependency.ts'
+import { PENDING_PAYLOADS_OF_KIND_SQL } from './outbox-enqueue.ts'
 import { QUARANTINED_OUTBOX_ROWS_SQL, quarantinedOutboxRows } from './outbox-quarantine.ts'
 import {
   measureOutboxPayload,
@@ -49,6 +51,7 @@ test('outbox reads use selective indexes', () => {
       sql: productionSql('record-sync.ts', 'AND kind NOT IN'),
       parameters: ['retired-kind'],
     },
+    { sql: PENDING_PAYLOADS_OF_KIND_SQL, parameters: ['contention'] },
     { sql: PENDING_OUTBOX_COUNT_SQL },
     { sql: PENDING_OUTBOX_ROWS_WITH_PAYLOAD_SQL },
   ]
@@ -61,6 +64,9 @@ test('outbox reads use selective indexes', () => {
     expect.arrayContaining([expect.stringContaining('outbox_quarantined_live')]),
   )
   expect(queryPlan(database, QUARANTINED_OUTBOX_ROWS_FOR_SUPERSESSION_SQL)).toEqual(
+    expect.arrayContaining([expect.stringContaining('outbox_quarantined_live')]),
+  )
+  expect(queryPlan(database, QUARANTINED_CONTENTION_SQL)).toEqual(
     expect.arrayContaining([expect.stringContaining('outbox_quarantined_live')]),
   )
   database.close()

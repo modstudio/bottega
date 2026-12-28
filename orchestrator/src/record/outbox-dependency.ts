@@ -2,7 +2,8 @@
 /** Resolves local outbox parent state without knowing how hosted rows are sent. */
 
 import type { Database } from 'bun:sqlite'
-import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
+import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import { runReferenceBlockReason } from '../run/synthetic-lifecycle-job.ts'
 import { isReleasedOutboxPayload } from './outbox-prune-payload.ts'
 import { PENDING_OUTBOX_PREDICATE_SQL } from './outbox-read.ts'
 import { evidenceReferences } from './record-evidence-references.ts'
@@ -63,18 +64,25 @@ function parentRowDisposition(
   return latest.quarantined_at === null ? 'pending' : 'quarantined'
 }
 
-function localLiveRunStatus(database: Database, recordId: string): string | null {
-  return (
-    database
-      .query<{ status: string }, [string]>(
-        `SELECT status FROM run WHERE record_id=?
-         AND status NOT IN ${TERMINAL_RUN_STATUS_SQL}`,
-      )
-      .get(recordId)?.status ?? null
-  )
-}
-
-function localParentDependency(database: Database, parent: ParentRef) {
+function localParentDependency(database: Database, parent: ParentRef, planned: boolean) {
+  const run =
+    parent.kind === 'run'
+      ? database
+          .query<{ status: string; job: string }, [string]>(
+            'SELECT status,job FROM run WHERE record_id=?',
+          )
+          .get(parent.recordId)
+      : null
+  const reason = runReferenceBlockReason(parent.recordId, run?.job ?? null)
+  if (reason !== null) {
+    return {
+      disposition: 'blocked' as const,
+      parentRecordId: parent.recordId,
+      cause: 'run-never-sent' as const,
+      reason,
+    }
+  }
+  if (planned) return { disposition: 'ready' as const }
   const rows = database
     .query<ParentState, [string, string]>(
       `SELECT id,synced_at,quarantined_at,retired_at FROM outbox
@@ -83,7 +91,7 @@ function localParentDependency(database: Database, parent: ParentRef) {
     .all(parent.kind, parent.recordId)
   const disposition = parentRowDisposition(rows)
   if (disposition === 'missing') {
-    const status = parent.kind === 'run' ? localLiveRunStatus(database, parent.recordId) : null
+    const status = run && !TERMINAL_RUN_STATUS_SET.has(run.status) ? run.status : null
     return status
       ? {
           disposition: 'deferred' as const,
@@ -220,6 +228,7 @@ function outboxDependencyState(
   disposition: 'ready' | 'deferred' | 'blocked'
   parentRecordId?: string
   reason?: string
+  cause?: BlockedOutboxRow['cause']
   quarantinedParents?: { id: number; kind: string; quarantinedAt: string }[]
   deferredParent?: DeferredParent
 } {
@@ -230,11 +239,12 @@ function outboxDependencyState(
   let deferredParent: DeferredParent | undefined
   const quarantinedParents: { id: number; kind: string; quarantinedAt: string }[] = []
   for (const parent of unique.values()) {
-    if (plannedParents?.has(outboxParentIdentityKey(parent.kind, parent.recordId))) continue
-    const dependency = localParentDependency(database, parent)
+    const planned =
+      plannedParents?.has(outboxParentIdentityKey(parent.kind, parent.recordId)) ?? false
+    const dependency = localParentDependency(database, parent, planned)
     if (dependency.disposition === 'ready') continue
     if (dependency.disposition === 'blocked') {
-      return { ...dependency, reason: parent.blockedReason }
+      return { ...dependency, reason: dependency.reason ?? parent.blockedReason }
     }
     deferred = true
     if ('quarantinedParent' in dependency && dependency.quarantinedParent)
@@ -273,6 +283,7 @@ function blockedByRetiredParent(
     kind: row.kind,
     parentRecordId: dependency.parentRecordId!,
     ...(dependency.reason ? { reason: dependency.reason } : {}),
+    ...(dependency.cause ? { cause: dependency.cause } : {}),
   }
 }
 
@@ -312,6 +323,7 @@ export function deferOutboxRow(
       kind: row.kind,
       parentRecordId: dependency.parentRecordId!,
       ...(dependency.reason ? { reason: dependency.reason } : {}),
+      ...(dependency.cause ? { cause: dependency.cause } : {}),
     })
   }
   return true
