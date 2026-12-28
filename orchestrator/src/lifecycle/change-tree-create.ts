@@ -75,6 +75,7 @@ export async function createChangeTree(input: ChangeTreeCreateInput) {
     tree = await createAndProvisionTree(input)
     return tree
   } finally {
+    // A reused tree records nothing: the report takes a median over every row, and reuse is not provisioning.
     if (!tree || tree.treeCreated) {
       try {
         finish(tree ? 'ok' : 'failed')
