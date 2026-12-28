@@ -2,7 +2,6 @@
 /** Pure floor-satisfaction for a workflow step. Must not know stores, processes, or clocks. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readLeadingOverrideFlags } from '../../../shared/override-vocabulary.ts'
 import { proofPasses } from '../../../shared/proof.ts'
 import { WITHHELD_SECRET_SHAPED } from '../../../shared/secret-shaped.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
@@ -27,6 +26,7 @@ import {
   type ClassMeasurement,
   decideClassMeasuredFloor,
 } from './workflow-class-measured-floor.ts'
+import { commandExitFloorMet } from './workflow-command-exit-floor.ts'
 import { type EvidenceRef, evidenceRefs } from './workflow-floor-evidence-refs.ts'
 import {
   ARTIFACT_FORMS,
@@ -48,7 +48,9 @@ export {
   trackerTransitionTaskRemedy,
 } from './workflow-floor-kinds.ts'
 
+import { bottegaVerbArgv as matchesBottegaVerb } from './workflow-command-identity.ts'
 import { recordedArtifactProof, untimedArtifactRefusal } from './workflow-floor-artifact-proof.ts'
+
 import {
   type NewerUserAnswer,
   operatorRulingRemedy,
@@ -419,31 +421,20 @@ function execOutputWithheld(facts: { outputWithheld: boolean; output: string }):
   return facts.outputWithheld || facts.output === WITHHELD_SECRET_SHAPED
 }
 
-/** Matches one bottega verb after the adapter has resolved any path-shaped executable. */
+export function pullRequestCreateArgv(
+  argv: string[] | null,
+  identity?: BottegaCommandIdentity,
+): argv is string[] {
+  return matchesBottegaVerb(argv, ['pr', 'create'], identity)
+}
+
+/** Matches one platform verb after the adapter has resolved any path-shaped executable. */
 export function bottegaVerbArgv(
   argv: string[] | null,
   verb: readonly string[],
   identity?: BottegaCommandIdentity,
 ): argv is string[] {
-  if (argv === null) return false
-  const executable = argv[0] ?? ''
-  const registeredPath = Boolean(
-    identity?.resolvedCandidate &&
-      (identity.resolvedCandidate === identity.mainCheckoutExecutable ||
-        identity.resolvedCandidate === identity.installedExecutable),
-  )
-  const start = 1 + readLeadingOverrideFlags(argv.slice(1)).length
-  return (
-    (executable === PLATFORM_SLUG || registeredPath) &&
-    verb.every((part, index) => argv[start + index] === part)
-  )
-}
-
-export function pullRequestCreateArgv(
-  argv: string[] | null,
-  identity?: BottegaCommandIdentity,
-): argv is string[] {
-  return bottegaVerbArgv(argv, ['pr', 'create'], identity)
+  return matchesBottegaVerb(argv, verb, identity)
 }
 
 export function githubPullRequestUrlIn(output: string): string | undefined {
@@ -558,32 +549,17 @@ function pullRequestFacts(
   return execPullRequestFacts(evidence) ?? linkPullRequestFacts(evidence)
 }
 
+function pullRequestArtifactMet(entry: ValidatedArtifactEvidence): boolean {
+  return decidePullRequestEvidence(pullRequestFacts(entry)).met
+}
+
 function commandExitMet(floor: Floor, evidence: ValidatedEvidence): boolean {
-  const gate = evidence.gate
-  const run = evidence.run
-  const gateOk = Boolean(
-    gate?.finished &&
-      gate.exitCode === floor.expectedExitCode &&
-      (!floor.commandEvidence ||
-        (gate.project === evidence.tree?.project &&
-          gate.commit !== null &&
-          evidence.tree?.commit !== null &&
-          gate.commit === evidence.tree?.commit)),
-  )
-  if (floor.commandEvidence === 'gate') return gateOk
-  const runOk = Boolean(run?.terminal && run.exitCode === floor.expectedExitCode)
-  const artifactOk = (evidence.artifacts ?? []).some(
-    (entry) =>
-      entry.probe?.exitCode === floor.expectedExitCode ||
-      (entry.exec?.exitCode === floor.expectedExitCode &&
-        (entry.exec.sessionMatches || entry.exec.sessionAdoptedCursor) &&
-        entry.exec.createdAfterStepActivation),
-  )
-  if (floor.commandEvidence === 'pull-request')
-    return (evidence.artifacts ?? []).some(
-      (entry) => decidePullRequestEvidence(pullRequestFacts(entry)).met,
-    )
-  return gateOk || runOk || artifactOk
+  return commandExitFloorMet({
+    expectedExitCode: floor.expectedExitCode,
+    commandEvidence: floor.commandEvidence,
+    evidence,
+    artifactMet: floor.commandEvidence === 'pull-request' ? pullRequestArtifactMet : undefined,
+  })
 }
 
 const normalizedTrackerWord = (value: string): string => value.toLowerCase().replace(/[ -]+/g, '_')
@@ -636,9 +612,7 @@ function floorIsMet(
   if (floor.kind === 'command-exit') return commandExitMet(floor, evidence)
   if (floor.kind === 'recorded-artifact')
     return floor.commandEvidence === 'pull-request'
-      ? (evidence.artifacts ?? []).some(
-          (entry) => decidePullRequestEvidence(pullRequestFacts(entry)).met,
-        )
+      ? (evidence.artifacts ?? []).some(pullRequestArtifactMet)
       : proofPasses(recordedArtifactProof(evidence.artifacts))
   if (floor.kind === 'class-measured') return classMeasured?.met === true
   if (floor.kind === 'tracker-transition') return taskMet(floor, evidence)

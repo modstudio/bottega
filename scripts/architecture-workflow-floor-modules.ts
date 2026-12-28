@@ -330,6 +330,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-artifact-reference.ts',
     './workflow-checkout-refusal.ts',
     './workflow-class-measured-floor.ts',
+    './workflow-command-identity.ts',
+    './workflow-command-exit-floor.ts',
     './workflow-floor-artifact-proof.ts',
     './workflow-floor-evidence-refs.ts',
     './workflow-floor-kinds.ts',
@@ -352,6 +354,16 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/lifecycle-stages.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-kinds.ts', ['../../../shared/brand.ts']),
+  module('orchestrator/src/workflow/workflow-command-exit-floor.ts', [
+    './workflow-artifact-evidence.ts',
+    './workflow-command-identity.ts',
+    './workflow-floor-kinds.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-command-identity.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/override-vocabulary.ts',
+    './workflow-artifact-evidence.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-class-measured-floor.ts', [
     '../../../shared/brand.ts',
     '../../../shared/secret-shaped.ts',

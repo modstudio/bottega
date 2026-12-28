@@ -94,6 +94,19 @@ const passingExecArtifact = {
   },
 }
 const passingExec: ValidatedEvidence = { artifacts: [passingExecArtifact] }
+const pullRequestLinkArtifact = {
+  artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
+  pullRequest: {
+    url: 'https://github.com/acme/app/pull/7',
+    repository: 'acme/app',
+    projectRepository: 'acme/app',
+    state: 'OPEN',
+    head: 'DEV-977-work',
+    base: 'main',
+    cursorBranch: 'DEV-977-work',
+    trunk: 'main',
+  },
+}
 const execEvidence = (
   overrides: Partial<NonNullable<typeof passingExecArtifact.exec>>,
 ): ValidatedEvidence => ({
@@ -353,7 +366,7 @@ test('a failed exec cannot use the recorded-artifact alternative on a command-ex
   })
 })
 
-test('a passing gate wins over a failed exec recorded as an artifact', () => {
+test('a failed exec cited with a passing gate leaves command-exit unmet', () => {
   expect(
     decide({
       floors: [commandExit, artifact],
@@ -362,10 +375,10 @@ test('a passing gate wins over a failed exec recorded as an artifact', () => {
         ...execEvidence({ exitCode: 1 }),
       },
     }).action,
-  ).toBe('allow')
+  ).toBe('refuse')
 })
 
-test('a passing terminal run wins over a failed exec recorded as an artifact', () => {
+test('a failed exec cited with a passing terminal run leaves command-exit unmet', () => {
   expect(
     decide({
       floors: [commandExit, artifact],
@@ -374,7 +387,7 @@ test('a passing terminal run wins over a failed exec recorded as an artifact', (
         ...execEvidence({ exitCode: 1 }),
       },
     }).action,
-  ).toBe('allow')
+  ).toBe('refuse')
 })
 
 test('an incidental failed exec does not prevent deferral of command-exit', () => {
@@ -463,21 +476,7 @@ test('pull-request evidence accepts a link with the cursor head and base', () =>
     decide({
       floors: [pullRequestExit, pullRequestArtifact],
       evidence: {
-        artifacts: [
-          {
-            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
-            pullRequest: {
-              url: 'https://github.com/acme/app/pull/7',
-              repository: 'acme/app',
-              projectRepository: 'acme/app',
-              state: 'OPEN',
-              head: 'DEV-977-work',
-              base: 'main',
-              cursorBranch: 'DEV-977-work',
-              trunk: 'main',
-            },
-          },
-        ],
+        artifacts: [pullRequestLinkArtifact],
       },
     }).action,
   ).toBe('allow')
@@ -487,18 +486,23 @@ test('pull-request evidence accepts a link with the cursor head and base', () =>
       evidence: {
         artifacts: [
           {
-            artifact: { ref: 'https://github.com/acme/app/pull/7', exists: true },
-            pullRequest: {
-              url: 'https://github.com/acme/app/pull/7',
-              repository: 'acme/app',
-              projectRepository: 'acme/app',
-              state: 'OPEN',
-              head: 'DEV-977-work',
-              base: 'wrong',
-              cursorBranch: 'DEV-977-work',
-              trunk: 'main',
-            },
+            ...pullRequestLinkArtifact,
+            pullRequest: { ...pullRequestLinkArtifact.pullRequest, base: 'wrong' },
           },
+        ],
+      },
+    }).action,
+  ).toBe('refuse')
+})
+
+test('pull-request evidence rejects an accepted link cited with a failed command', () => {
+  expect(
+    decide({
+      floors: [pullRequestExit, pullRequestArtifact],
+      evidence: {
+        artifacts: [
+          pullRequestLinkArtifact,
+          { ...passingExecArtifact, exec: { ...passingExecArtifact.exec, exitCode: 1 } },
         ],
       },
     }).action,
