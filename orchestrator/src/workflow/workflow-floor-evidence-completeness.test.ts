@@ -141,11 +141,10 @@ const floorEvidenceCases = {
       decide: () => decide('descendants-closed', {}),
     },
     partial: {
-      name: 'a closed epic with an unfinished descendant',
+      name: 'a closed epic whose descendants were not read back',
       decide: () =>
         decide('descendants-closed', {
           task: { ...openTask, status: 'done', statusCategory: 'done' },
-          descendants: [{ key: 'DEV-3044', status: 'active', statusCategory: 'active' }],
         }),
     },
   },
