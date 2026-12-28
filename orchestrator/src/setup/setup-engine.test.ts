@@ -43,7 +43,8 @@ const plannedAction = (
       action.kind !== 'migrate-environment' &&
       action.kind !== 'install-verify' &&
       action.kind !== 'set-machine-level' &&
-      action.kind !== 'set-global-use',
+      action.kind !== 'set-global-use' &&
+      action.kind !== 'publish-ssh-host',
   )
 }
 
