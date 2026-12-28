@@ -34,6 +34,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'machine join status': 'space',
   'machine anchor': 'space',
   'machine recover': 'space',
+  'workflow text restore': 'none',
 }
 
 export const commandSpaceOption = {
