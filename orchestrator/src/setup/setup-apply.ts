@@ -452,6 +452,21 @@ async function applyDirectSetupAction(
 ): Promise<{ status: SetupAppliedActionStatus; message: string | null } | null> {
   if (action.kind === 'install-verify')
     return applySetupInstallVerify(environment.recordSessionPresent())
+  if (action.kind === 'publish-ssh-host') {
+    const publish = await import('../ssh/ssh-publish.ts')
+    try {
+      const result = await publish.publishCurrentMachineSshHost()
+      return {
+        status: result.status === 'published' ? 'applied' : 'unchanged',
+        message: `SSH host ${result.name}: ${result.status}`,
+      }
+    } catch (error) {
+      return {
+        status: 'follow-up',
+        message: `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine setup apply`,
+      }
+    }
+  }
   if (action.kind === 'reconcile-ssh-tunnels') {
     const result = await applySshTunnels(action.tunnels, {
       registeredMachineNames: async () => action.names,

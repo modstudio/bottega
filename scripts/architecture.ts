@@ -72,6 +72,7 @@ import { sessionReportModules } from './architecture-session-report-modules.ts'
 import { sessionStartBoundarySpecs } from './architecture-session-start-modules.ts'
 import { settingsModules } from './architecture-settings-modules.ts'
 import { setupModuleSpecs } from './architecture-setup-modules.ts'
+import { sshModules } from './architecture-ssh-modules.ts'
 import { sharedModules } from './architecture-shared-modules.ts'
 import { spareModules } from './architecture-spare-modules.ts'
 import { subjectModules } from './architecture-subject-modules.ts'
@@ -616,6 +617,7 @@ const declaredModules: ArchitectureModule[] = [
   ...setupModuleSpecs.map((spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed])),
   ...spareModules,
   ...machineSleepModules,
+  ...sshModules,
   module('orchestrator/src/runtime/standard-calibration.ts', [
     './calibration-port.ts',
     '../review/review-calibration.ts',

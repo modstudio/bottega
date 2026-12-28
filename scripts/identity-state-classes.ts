@@ -103,6 +103,13 @@ const machine = (
 export const STATE_CLASSES: readonly StateClassDeclaration[] = [
   {
     store: 'state-directory',
+    path: 'ssh/accepted-hosts.json',
+    class: 'machine',
+    reason: 'Remembers the last signature-passing version of each SSH host on this machine',
+    ruling: 'the user-approved DEV-3044/2 design: refuse host entries older than this machine has accepted',
+  },
+  {
+    store: 'state-directory',
     path: 'orchestrator/claude-mcp-placement.json',
     class: 'machine',
     reason:

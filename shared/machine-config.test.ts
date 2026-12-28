@@ -106,6 +106,12 @@ describe('machine config resolution', () => {
       expect(() => setMachineValue('machine.sleep.provider', 'hetzenr', env)).toThrow(
         'key machine.sleep.provider must be one of , hetzner',
       )
+      expect(readMachineValue('machine.network.provider', env)).toBe('')
+      setMachineValue('machine.network.provider', 'tailscale', env)
+      expect(readMachineValue('machine.network.provider', env)).toBe('tailscale')
+      expect(() => setMachineValue('machine.network.provider', 'other', env)).toThrow(
+        'key machine.network.provider must be one of , tailscale',
+      )
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

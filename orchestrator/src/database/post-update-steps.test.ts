@@ -23,12 +23,14 @@ test('post-update paths have one exact ordered step list', () => {
     'verify-main-checkout',
     'hosted-row-release',
     'default-project-retirement',
+    'ssh-host-publish',
   ])
   expect(postUpdateSteps('distribution')).toEqual([
     'store-maintenance',
     'launch-agent-refresh',
     'hosted-row-release',
     'default-project-retirement',
+    'ssh-host-publish',
   ])
 })
 
@@ -102,6 +104,10 @@ test('checkout post-update adapter runs every step in decision order', async () 
         events.push('retire')
         return false
       },
+      publishSshHost: async () => {
+        events.push('publish')
+        return 'published'
+      },
     },
   )
   expect(events).toEqual([
@@ -113,6 +119,8 @@ test('checkout post-update adapter runs every step in decision order', async () 
     'verify',
     'release',
     'retire',
+    'publish',
+    'log:published',
   ])
 })
 
@@ -127,6 +135,7 @@ test('only distribution post-update requests long-running service restarts', asy
     releaseHostedRows: async () => {},
     recordSessionPresent: () => false,
     storeAttachedToHostedRecord: () => false,
+    publishSshHost: async () => 'unchanged',
   }
   await runPostUpdateSteps(
     { log: () => {} },
@@ -169,10 +178,12 @@ test('post-update store maintenance logs and continues', async () => {
       },
       recordSessionPresent: () => false,
       storeAttachedToHostedRecord: () => false,
+      publishSshHost: async () => 'unchanged',
     },
   )
   expect(lines).toEqual([
     `incremental vacuum setup skipped: store busy; retry with ${PLATFORM_SLUG} machine update`,
+    'unchanged',
   ])
   expect(events).toEqual(['refresh', 'release'])
 })

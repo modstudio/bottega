@@ -37,6 +37,7 @@ export type PostUpdateStep =
   | 'launch-agent-refresh'
   | 'hosted-row-release'
   | 'default-project-retirement'
+  | 'ssh-host-publish'
 
 const CHECKOUT_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'verify-main-checkout',
@@ -47,6 +48,7 @@ const CHECKOUT_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'verify-main-checkout',
   'hosted-row-release',
   'default-project-retirement',
+  'ssh-host-publish',
 ]
 
 const DISTRIBUTION_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
@@ -54,6 +56,7 @@ const DISTRIBUTION_POST_UPDATE_STEPS: readonly PostUpdateStep[] = [
   'launch-agent-refresh',
   'hosted-row-release',
   'default-project-retirement',
+  'ssh-host-publish',
 ]
 
 /** Decide the complete ordered work owned by one update path. */
@@ -80,6 +83,7 @@ export type PostUpdateDependencies = {
   retireUnusedDefaultLocalProject?: () => Promise<boolean>
   storeAttachedToHostedRecord?: () => boolean
   recordSessionPresent?: () => boolean
+  publishSshHost?: () => Promise<string>
 }
 
 function runWorkflowSync(cwd: string, since: string): void {
@@ -193,6 +197,19 @@ export async function runPostUpdateSteps(
           retire: deps.retireUnusedDefaultLocalProject,
           storeAttached: deps.storeAttachedToHostedRecord,
         })
+        break
+      case 'ssh-host-publish':
+        try {
+          presentation.log(
+            await (deps.publishSshHost ??
+              (async () =>
+                (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost()))(),
+          )
+        } catch (error) {
+          presentation.log(
+            `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`,
+          )
+        }
         break
       default: {
         const exhaustive: never = step

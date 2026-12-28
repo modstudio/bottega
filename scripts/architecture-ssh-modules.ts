@@ -1,0 +1,75 @@
+// concern: architecture manifest
+/** SSH host entry module allowlists. */
+
+import { dirname, normalize } from 'node:path'
+
+type SshModule = { file: string; allowed: string[] }
+const module = (file: string, allowed: string[]): SshModule => ({
+  file,
+  allowed: allowed.map((target) =>
+    target.startsWith('.') ? normalize(`${dirname(file)}/${target}`) : target,
+  ),
+})
+
+export const sshModules: SshModule[] = [
+  module('orchestrator/src/ssh/ssh-entry.ts', [
+    '@noble/curves/ed25519.js',
+    '@noble/hashes/sha2.js',
+    'cbor2',
+    '../../../shared/trust-log.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-entry-state.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/state-directory.ts',
+    './ssh-entry.ts',
+  ]),
+  module('orchestrator/src/ssh/network-provider-policy.ts', ['./ssh-entry.ts']),
+  module('orchestrator/src/ssh/network-provider-adapter.ts', [
+    '../../../shared/bounded-process.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-list.ts', [
+    '../../../shared/trust-log-keys.ts',
+    '../record/record-api-client.ts',
+    '../record/record-api-client-ssh-host.ts',
+    './ssh-entry.ts',
+    './ssh-entry-state.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-machine-key.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/bounded-process.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-publish.ts', [
+    'node:os',
+    '../../../shared/brand.ts',
+    '../../../shared/machine-config.ts',
+    '../../../shared/machine-signing-key.ts',
+    '../../../shared/trust-log-keys.ts',
+    '../../../shared/trust-log.ts',
+    '../record/machine-identity.ts',
+    '../record/record-api-client.ts',
+    '../record/record-api-client-ssh-host.ts',
+    './network-provider-adapter.ts',
+    './network-provider-policy.ts',
+    './ssh-entry.ts',
+    './ssh-list.ts',
+    './ssh-machine-key.ts',
+  ]),
+  module('orchestrator/src/record/record-api-client-ssh-host.ts', [
+    '../ssh/ssh-entry.ts',
+    './record-api-client-paths.ts',
+  ]),
+  module('orchestrator/src/record/record-api-ssh-host.ts', [
+    'hono',
+    'zod',
+    './record-auth.ts',
+  ]),
+  module('orchestrator/src/record/record-ssh-host.ts', [
+    'bun',
+    '../ssh/ssh-entry.ts',
+    './record-auth.ts',
+    './record-pool.ts',
+    './record-sync-principal.ts',
+  ]),
+]

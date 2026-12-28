@@ -47,7 +47,10 @@ export async function renameMachine(input: {
   if (!rename) throw new Error('hosted record does not support machine rename')
   await rename({ machineId: machineId(), ...names })
   writeMachineNames(names)
-  return renameConfirmation(names)
+  const publication = await (
+    await import('../ssh/ssh-publish.ts')
+  ).bestEffortPublishCurrentMachineSshHost()
+  return `${renameConfirmation(names)}; ${publication}`
 }
 
 /** The confirmation line machine rename prints: the names the record now holds. */

@@ -117,7 +117,10 @@ export function decideSshHostEntry(input: {
   const signingKey = trustedSigningKey(input.trustState, input.entry.signer)
   if (!signingKey) return { accepted: false, reason: 'signer-not-trusted' }
   const { signature, ...unsigned } = input.entry
-  if (!ed25519.verify(signature, sha256(encodeUnsignedSshHostEntry(unsigned)), signingKey)) {
+  if (
+    signature.byteLength !== 64 ||
+    !ed25519.verify(signature, sha256(encodeUnsignedSshHostEntry(unsigned)), signingKey)
+  ) {
     return { accepted: false, reason: 'invalid-signature' }
   }
   if (input.colliding) return { accepted: false, reason: 'name-collision' }

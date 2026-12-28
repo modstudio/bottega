@@ -5,10 +5,11 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { RecordIdentity } from './record-auth.ts'
 
-const safeToken = z.string().min(1).regex(/^(?!-)[A-Za-z0-9._:@+/-]+$/)
+const safeToken = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+const safeHost = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
 const address = z.object({
   network: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
-  host: safeToken,
+  host: safeHost,
   port: z.number().int().min(1).max(65_535),
 })
 const login = z.object({
@@ -18,7 +19,9 @@ const login = z.object({
   allowedMachineIds: z.union([z.literal('all'), z.array(z.string().uuid())]),
   approval: z.enum(['none', 'ask']),
 })
-const publicKey = z.string().regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [^\r\n]+)?$/)
+const publicKey = z
+  .string()
+  .regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/)
 export const recordSshHostSchema = z.object({
   id: z.string().uuid(),
   spaceId: z.string().uuid(),
@@ -32,7 +35,10 @@ export const recordSshHostSchema = z.object({
   wakeProvider: safeToken.nullable(),
   signer: safeToken,
   signedAt: z.number().int().nonnegative(),
-  signature: z.string().base64url(),
+  signature: z
+    .string()
+    .base64url()
+    .refine((value) => Buffer.from(value, 'base64url').byteLength === 64),
 })
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
