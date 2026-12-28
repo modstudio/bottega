@@ -589,6 +589,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'hostedDocumentVersions',
     'hostedGetTask',
     'hostedIdentitySet',
+    'hostedListDocuments',
     'hostedLookupTasks',
     'hostedListTasks',
     'hostedSignedInUser',

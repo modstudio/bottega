@@ -19,3 +19,18 @@ export type TaskDocument = TaskDocumentSummary & {
   version: string
   created_at: string
 }
+
+/** A stored document as it is measured and backed up: its role is reported as stored, never refused. */
+export type TaskDocumentRecord = {
+  id: string
+  project: string
+  task_key: string
+  task_record_id: string | null
+  number: number | null
+  role: string | null
+  title: string
+  body: string
+  version: string
+  created_at: string
+  updated_at: string
+}

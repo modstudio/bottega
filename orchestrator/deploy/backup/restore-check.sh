@@ -83,7 +83,9 @@ docker exec "$container" psql --username postgres --dbname postgres --set ON_ERR
   --command 'CREATE ROLE record_owner NOLOGIN' \
   --command 'CREATE ROLE record_actor NOLOGIN' \
   --command 'CREATE ROLE record_auth NOLOGIN' \
+  --command 'CREATE ROLE record_public NOLOGIN' \
   --command 'CREATE ROLE record_reader NOLOGIN' \
+  --command 'GRANT record_public TO record_actor WITH INHERIT FALSE, SET TRUE' \
   --command 'CREATE DATABASE record_restore_check OWNER record_owner'
 docker cp "$dump_path" "${container}:/tmp/record.dump"
 docker exec "$container" pg_restore \
@@ -100,4 +102,4 @@ docker exec "$container" psql --username postgres --dbname record_restore_check 
 echo "Required table row counts:"
 docker exec "$container" psql --username postgres --dbname record_restore_check \
   --no-align --tuples-only --set ON_ERROR_STOP=1 \
-  --command "SELECT 'run|' || count(*) FROM \"run\" UNION ALL SELECT 'run_score|' || count(*) FROM run_score UNION ALL SELECT 'doc|' || count(*) FROM doc UNION ALL SELECT 'doc_revision|' || count(*) FROM doc_revision UNION ALL SELECT 'project|' || count(*) FROM project ORDER BY 1"
+  --command "SELECT 'run|' || count(*) FROM \"run\" UNION ALL SELECT 'run_score|' || count(*) FROM run_score UNION ALL SELECT 'doc|' || count(*) FROM doc UNION ALL SELECT 'doc_revision|' || count(*) FROM doc_revision UNION ALL SELECT 'project|' || count(*) FROM project UNION ALL SELECT 'hub_task_document|' || count(*) FROM hub_task_document UNION ALL SELECT 'hub_task_document_revision|' || count(*) FROM hub_task_document_revision ORDER BY 1"
