@@ -83,7 +83,9 @@ docker exec "$container" psql --username postgres --dbname postgres --set ON_ERR
   --command 'CREATE ROLE record_owner NOLOGIN' \
   --command 'CREATE ROLE record_actor NOLOGIN' \
   --command 'CREATE ROLE record_auth NOLOGIN' \
+  --command 'CREATE ROLE record_public NOLOGIN' \
   --command 'CREATE ROLE record_reader NOLOGIN' \
+  --command 'GRANT record_public TO record_actor WITH INHERIT FALSE, SET TRUE' \
   --command 'CREATE DATABASE record_restore_check OWNER record_owner'
 docker cp "$dump_path" "${container}:/tmp/record.dump"
 docker exec "$container" pg_restore \
