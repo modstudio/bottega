@@ -41,12 +41,14 @@ const document = (id: string, number: number, role: string) => ({
   deleted_at: null,
 })
 
-const push = (row: ReturnType<typeof document>, expected: string | number) =>
+/** `fields` names the changed columns, which is how a client patches; without it the row replaces. */
+const push = (row: ReturnType<typeof document>, expected: string | number, fields?: string[]) =>
   apply({
     table: 'hub_task_document',
     id: row.id,
     op: 'upsert',
     row,
+    ...(fields ? { fields } : {}),
     expected_revision: expected,
   })
 
@@ -82,7 +84,7 @@ test('a body or title change to a Requirements document keeps the replaced value
   const rewritten = { ...requirements, body: 'second body', version: 'v2' }
   await push(rewritten, 'v1')
   expect(await versions(id)).toEqual([first])
-  await push({ ...rewritten, title: 'second title', version: 'v3' }, 'v2')
+  await push({ ...rewritten, title: 'second title', version: 'v3' }, 'v2', ['title', 'version'])
   expect(await versions(id)).toEqual([{ ...first, version: 'v2', body: 'second body' }, first])
 })
 
