@@ -12,11 +12,11 @@ const safeHost = z
   .string()
   .min(1)
   .regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
-const publicKey = z
-  .string()
-  .regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/)
+export const SSH_ED25519_PUBLIC_KEY_PATTERN =
+  /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/
+const publicKey = z.string().regex(SSH_ED25519_PUBLIC_KEY_PATTERN)
 
-const sshAddressSchema = z
+export const sshAddressSchema = z
   .object({
     network: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
     host: safeHost,
@@ -60,3 +60,19 @@ export const serializedSshHostEntrySchema = unsignedSshHostEntrySchema.extend({
 export type SshAddress = z.infer<typeof sshAddressSchema>
 export type SshLogin = z.infer<typeof sshLoginSchema>
 export type UnsignedSshHostEntry = z.infer<typeof unsignedSshHostEntrySchema>
+export type SerializedSshHostEntry = z.infer<typeof serializedSshHostEntrySchema>
+export type SignedSshHostEntryData = UnsignedSshHostEntry & { signature: Uint8Array }
+
+export function serializeSshHostEntry(entry: SignedSshHostEntryData): SerializedSshHostEntry {
+  return {
+    ...entry,
+    signature: Buffer.from(entry.signature).toString('base64url'),
+  }
+}
+
+export function deserializeSshHostEntry(entry: SerializedSshHostEntry): SignedSshHostEntryData {
+  return {
+    ...entry,
+    signature: new Uint8Array(Buffer.from(entry.signature, 'base64url')),
+  }
+}

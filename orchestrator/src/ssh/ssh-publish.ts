@@ -4,14 +4,21 @@
 import { userInfo } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
+import {
+  MACHINE_NETWORK_PROVIDER_VALUES,
+  type NetworkProvider,
+  readMachineValue,
+} from '../../../shared/machine-config.ts'
 import {
   type MachineSigningKeyPair,
   readMachineSigningKey,
 } from '../../../shared/machine-signing-key.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import {
+  deserializeSshHostEntry,
+  type SerializedSshHostEntry,
   serializedSshHostEntrySchema,
+  serializeSshHostEntry,
   unsignedSshHostEntrySchema,
 } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
@@ -20,7 +27,6 @@ import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
-import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
@@ -47,7 +53,7 @@ export type PublishDependencies = {
   user(): string
   machineKey(): string
   hostKey(): string
-  providerAddress(provider: '' | 'tailscale'): string | null
+  providerAddress(provider: NetworkProvider): string | null
   identity(): { id: string; shortName: string; formerShortNames: string[] }
   signingKey(): MachineSigningKeyPair | null
   trustState(spaceId: string): Promise<TrustState | null>
@@ -138,21 +144,19 @@ async function publishingAuthority(deps: PublishDependencies) {
 }
 
 function verifiedOwnEntry(
-  host: StoredSshHost,
+  host: SerializedSshHostEntry,
   names: readonly string[],
   trustState: NonNullable<Awaited<ReturnType<typeof verifiedTrustLogForSpace>>['state']>,
-): StoredSshHost | null {
+): SerializedSshHostEntry | null {
   const parsed = serializedSshHostEntrySchema.safeParse(host)
   if (!parsed.success) return null
   for (const name of names) {
     const candidate = { ...parsed.data, name }
-    const { signature, ...unsigned } = candidate
+    const signed = deserializeSshHostEntry(candidate)
+    const { signature, ...unsigned } = signed
     if (
       decideSshHostEntry({
-        entry: {
-          ...unsigned,
-          signature: new Uint8Array(Buffer.from(signature, 'base64url')),
-        },
+        entry: { ...unsigned, signature },
         trustState,
         colliding: false,
       }).accepted
@@ -163,7 +167,7 @@ function verifiedOwnEntry(
   return null
 }
 
-function samePublishedContent(left: StoredSshHost, right: UnsignedSshHostEntry): boolean {
+function samePublishedContent(left: SerializedSshHostEntry, right: UnsignedSshHostEntry): boolean {
   const { signature: _signature, ...stored } = left
   return (
     sshHostEntryContentHash(stored) ===
@@ -177,6 +181,18 @@ export async function publishCurrentMachineSshHost(
 ): Promise<SshPublishResult> {
   const { signer, signing, spaceId, trustState } = await publishingAuthority(deps)
   const identity = deps.identity()
+  if (!identity.shortName) {
+    throw new RefusalError(
+      refusal(
+        'ssh.publish.short-name-missing',
+        'refusing SSH host publish: this machine has no short name',
+        {
+          kind: 'command',
+          argv: [PLATFORM_SLUG, 'machine', 'rename', '--short-name', '<name>'],
+        },
+      ),
+    )
+  }
   const existingRaw = (await readEverySshHost(deps.client)).find(
     (host) => host.machineId === identity.id,
   )
@@ -185,7 +201,12 @@ export async function publishCurrentMachineSshHost(
     : null
   const droppedUnverifiedLogins = Boolean(existingRaw && !existing)
   const providerValue = deps.machineValue('machine.network.provider')
-  const provider = providerValue === 'tailscale' ? 'tailscale' : ''
+  if (!MACHINE_NETWORK_PROVIDER_VALUES.includes(providerValue as NetworkProvider)) {
+    throw new Error(
+      `invalid machine.network.provider ${JSON.stringify(providerValue)}: expected empty or tailscale`,
+    )
+  }
+  const provider = providerValue as NetworkProvider
   const provided = providerAddress(provider, deps.providerAddress(provider))
   const addresses = [
     ...(provided ? [provided] : []),
@@ -236,10 +257,7 @@ export async function publishCurrentMachineSshHost(
     throw new Error('hosted record does not support SSH host publishing; update the record service')
   }
   const signed = signSshHostEntry(unsigned, signing.privateKey)
-  await deps.client.writeSshHost({
-    ...signed,
-    signature: Buffer.from(signed.signature).toString('base64url'),
-  })
+  await deps.client.writeSshHost(serializeSshHostEntry(signed))
   return { status: 'published', name: unsigned.name, droppedUnverifiedLogins }
 }
 

@@ -4,23 +4,25 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigClient } from '../../../shared/config-client.ts'
 import { refusal } from '../../../shared/refusal.ts'
-import { serializedSshHostEntrySchema } from '../../../shared/ssh-host-entry.ts'
+import {
+  deserializeSshHostEntry,
+  type SerializedSshHostEntry,
+  serializedSshHostEntrySchema,
+} from '../../../shared/ssh-host-entry.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
-import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   collidingSshHostIds,
   decideSshHostEntry,
   type RememberedSshHost,
-  type SignedSshHostEntry,
   type SshTrustState,
 } from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
 
 export type ListedSshHost =
-  | (StoredSshHost & { status: 'accepted'; reason?: never })
+  | (SerializedSshHostEntry & { status: 'accepted'; reason?: never })
   | { id: string; name: string; machineId: string | null; status: 'refused'; reason: string }
 
 export type SshListPorts = {
@@ -31,11 +33,11 @@ export type SshListPorts = {
 
 export async function readEverySshHost(
   client: Pick<RecordApiClient, 'listSshHosts'>,
-): Promise<StoredSshHost[]> {
+): Promise<SerializedSshHostEntry[]> {
   if (!client.listSshHosts) {
     throw new Error('hosted record does not support SSH host listing; update the record service')
   }
-  const hosts: StoredSshHost[] = []
+  const hosts: SerializedSshHostEntry[] = []
   const cursors = new Set<string>()
   let cursor: string | undefined
   do {
@@ -51,11 +53,6 @@ export async function readEverySshHost(
   } while (cursor)
   return hosts
 }
-
-const signedEntry = (host: StoredSshHost): SignedSshHostEntry => ({
-  ...host,
-  signature: new Uint8Array(Buffer.from(host.signature, 'base64url')),
-})
 
 export async function listAcceptedSshHosts(
   client: Pick<RecordApiClient, 'listSshHosts' | 'whoami'> = recordApiClient(),
@@ -107,7 +104,7 @@ export async function listAcceptedSshHosts(
     }
     host = parsed.data
     const decision = decideSshHostEntry({
-      entry: signedEntry(host),
+      entry: deserializeSshHostEntry(host),
       trustState,
       remembered: remembered[host.id],
       colliding: collisions.has(host.id),

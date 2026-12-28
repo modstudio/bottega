@@ -1,13 +1,15 @@
 // concern: record API SSH host client
 /** Builds released client requests for the paged signed-host surface. */
 
-import type { SignedSshHostEntry } from '../ssh/ssh-entry.ts'
+import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 
-export type StoredSshHost = Omit<SignedSshHostEntry, 'signature'> & { signature: string }
 export type RecordSshHostClient = {
-  listSshHosts?(cursor?: string): Promise<{ hosts: StoredSshHost[]; nextCursor: string | null }>
-  writeSshHost?(entry: StoredSshHost): Promise<{ ok: true }>
+  listSshHosts?(cursor?: string): Promise<{
+    hosts: SerializedSshHostEntry[]
+    nextCursor: string | null
+  }>
+  writeSshHost?(entry: SerializedSshHostEntry): Promise<{ ok: true }>
   removeSshHost?(id: string, destinationSpaceId: string): Promise<{ ok: true }>
 }
 

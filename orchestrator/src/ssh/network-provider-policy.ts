@@ -1,36 +1,45 @@
 // concern: SSH network provider policy
 /** Pure parsing and provider selection; command execution belongs to the adapter. */
 
-import type { SshAddress } from './ssh-entry.ts'
+import type { NetworkProvider } from '../../../shared/machine-config.ts'
+import { type SshAddress, sshAddressSchema } from '../../../shared/ssh-host-entry.ts'
 
-const SAFE_NETWORK = /^[a-z0-9][a-z0-9_-]*$/
-const SAFE_HOST = /^(?!-)[A-Za-z0-9][A-Za-z0-9._:-]*$/
+const EXPECTED_ADDRESS = '<network>=<host>[:<port>] or <network>=[<IPv6>][:<port>]'
+
+function invalidAddress(declaration: string): Error {
+  return new Error(
+    `invalid SSH address declaration ${JSON.stringify(declaration)}: expected ${EXPECTED_ADDRESS}`,
+  )
+}
 
 export function parseDeclaredSshAddresses(value: string): SshAddress[] {
   if (!value.trim()) return []
-  return value.split(',').map((declaration) => {
+  return value.split(',').map((rawDeclaration) => {
+    const declaration = rawDeclaration.trim()
     const separator = declaration.indexOf('=')
-    if (separator < 1) throw new Error(`invalid SSH address declaration: ${declaration}`)
+    if (separator < 1) throw invalidAddress(declaration)
     const network = declaration.slice(0, separator)
     const target = declaration.slice(separator + 1)
-    if (!SAFE_NETWORK.test(network)) throw new Error(`invalid SSH network: ${network}`)
     const bracket = /^\[([^\]]+)](?::([0-9]+))?$/.exec(target)
-    const plain = /^(.*?)(?::([0-9]+))?$/.exec(target)
+    if (target.startsWith('[') && !bracket) throw invalidAddress(declaration)
+    if (!bracket && (target.match(/:/g)?.length ?? 0) > 1) {
+      throw new Error(
+        `invalid SSH address declaration ${JSON.stringify(declaration)}: IPv6 addresses must use brackets, for example ${network}=[fe80::1] or ${network}=[fe80::1]:22`,
+      )
+    }
+    const plain = bracket ? null : /^([^:]+)(?::([0-9]+))?$/.exec(target)
+    if (!bracket && !plain) throw invalidAddress(declaration)
     const host = bracket?.[1] ?? plain?.[1] ?? ''
     const portText = bracket?.[2] ?? plain?.[2]
     const port = portText ? Number(portText) : 22
-    if (!SAFE_HOST.test(host) || /[\s'"`$\\;,|&<>*?!()[\]{}]/.test(host)) {
-      throw new Error(`invalid SSH host: ${host}`)
-    }
-    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-      throw new Error(`invalid SSH port: ${portText}`)
-    }
-    return { network, host, port }
+    const parsed = sshAddressSchema.safeParse({ network, host, port })
+    if (!parsed.success) throw invalidAddress(declaration)
+    return parsed.data
   })
 }
 
 export function providerAddress(
-  provider: '' | 'tailscale',
+  provider: NetworkProvider,
   address: string | null,
 ): SshAddress | null {
   if (!provider) return null

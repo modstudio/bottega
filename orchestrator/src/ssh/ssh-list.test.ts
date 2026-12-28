@@ -3,7 +3,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
-import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
+import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import { signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import {
   formatSshHostList,
@@ -31,7 +31,7 @@ const trustState: TrustState = {
   ]),
 }
 
-function host(overrides: Partial<UnsignedSshHostEntry> = {}): StoredSshHost {
+function host(overrides: Partial<UnsignedSshHostEntry> = {}): SerializedSshHostEntry {
   const signed = signSshHostEntry(
     {
       id: '01990000-0000-7000-8000-000000000101',

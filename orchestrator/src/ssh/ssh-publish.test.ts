@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { NetworkProvider } from '../../../shared/machine-config.ts'
+import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
-import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
 import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import { type PublishDependencies, publishCurrentMachineSshHost } from './ssh-publish.ts'
 
@@ -60,24 +61,24 @@ function unsigned(overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHos
   }
 }
 
-function stored(entry: UnsignedSshHostEntry): StoredSshHost {
+function stored(entry: UnsignedSshHostEntry): SerializedSshHostEntry {
   const signed = signSshHostEntry(entry, privateKey)
   return { ...signed, signature: Buffer.from(signed.signature).toString('base64url') }
 }
 
 function fixture(
   options: {
-    existing?: StoredSshHost
+    existing?: SerializedSshHostEntry
     now?: number
     trusted?: boolean
-    provider?: '' | 'tailscale'
+    provider?: NetworkProvider
     providerAddress?: string | null
     listError?: Error
     name?: string
     former?: string[]
   } = {},
-): { deps: PublishDependencies; writes: StoredSshHost[] } {
-  const writes: StoredSshHost[] = []
+): { deps: PublishDependencies; writes: SerializedSshHostEntry[] } {
+  const writes: SerializedSshHostEntry[] = []
   const provider = options.provider ?? ''
   return {
     writes,
@@ -129,7 +130,7 @@ describe('current machine SSH host publication', () => {
 
   test('jsonb key reorder remains unchanged and is not signed or written again', async () => {
     const value = stored(unsigned({ signedAt: 100 }))
-    const reordered = Object.fromEntries(Object.entries(value).reverse()) as StoredSshHost
+    const reordered = Object.fromEntries(Object.entries(value).reverse()) as SerializedSshHostEntry
     const { deps, writes } = fixture({ existing: reordered })
     expect(await publishCurrentMachineSshHost(deps)).toMatchObject({ status: 'unchanged' })
     expect(writes).toHaveLength(0)
@@ -197,6 +198,23 @@ describe('current machine SSH host publication', () => {
   test('provider with no address leaves the current entry unwritten', async () => {
     const { deps, writes } = fixture({ provider: 'tailscale', providerAddress: null })
     await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow('did not provide an address')
+    expect(writes).toHaveLength(0)
+  })
+
+  test('an unknown network provider is refused instead of treated as empty', async () => {
+    const { deps, writes } = fixture()
+    deps.machineValue = (key) => (key === 'machine.network.provider' ? 'unknown' : '')
+    await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow(
+      'invalid machine.network.provider "unknown": expected empty or tailscale',
+    )
+    expect(writes).toHaveLength(0)
+  })
+
+  test('a missing machine short name names the command that sets it', async () => {
+    const { deps, writes } = fixture({ name: '' })
+    await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow(
+      `${PLATFORM_SLUG} machine rename --short-name <name>`,
+    )
     expect(writes).toHaveLength(0)
   })
 

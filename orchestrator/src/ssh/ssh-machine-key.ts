@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:f
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
+import { SSH_ED25519_PUBLIC_KEY_PATTERN } from '../../../shared/ssh-host-entry.ts'
 import { RefusalError } from '../refusal-error.ts'
 
 function requireHome(env: Record<string, string | undefined>): string {
@@ -14,7 +15,7 @@ function requireHome(env: Record<string, string | undefined>): string {
 
 function safePublicKey(path: string): string {
   const value = readFileSync(path, 'utf8').trim()
-  if (!/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/.test(value)) {
+  if (!SSH_ED25519_PUBLIC_KEY_PATTERN.test(value)) {
     throw new RefusalError(
       refusal(
         'ssh.machine-public-key.invalid',

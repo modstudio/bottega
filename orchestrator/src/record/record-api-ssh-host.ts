@@ -3,11 +3,13 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { serializedSshHostEntrySchema } from '../../../shared/ssh-host-entry.ts'
+import {
+  type SerializedSshHostEntry,
+  serializedSshHostEntrySchema,
+} from '../../../shared/ssh-host-entry.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
-type StoredSshHost = z.infer<typeof serializedSshHostEntrySchema>
 export const SSH_HOSTS_PAGE_SIZE = 100
 
 export type RecordSshHostRouteDeps = {
@@ -17,11 +19,11 @@ export type RecordSshHostRouteDeps = {
     identity: RecordIdentity
     cursor?: string
     limit: number
-  }): Promise<{ hosts: StoredSshHost[]; nextCursor: string | null }>
+  }): Promise<{ hosts: SerializedSshHostEntry[]; nextCursor: string | null }>
   writeSshHost?(input: {
     url: string
     identity: RecordIdentity
-    entry: StoredSshHost
+    entry: SerializedSshHostEntry
   }): Promise<void>
   removeSshHost?(input: { url: string; identity: RecordIdentity; id: string }): Promise<void>
 }

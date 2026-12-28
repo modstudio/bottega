@@ -2,9 +2,10 @@
 /** Runs only the configured provider's own address command. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import type { NetworkProvider } from '../../../shared/machine-config.ts'
 
 export function readNetworkProviderAddress(
-  provider: '' | 'tailscale',
+  provider: NetworkProvider,
   spawn: typeof startBoundedSync = startBoundedSync,
 ): string | null {
   if (!provider) return null

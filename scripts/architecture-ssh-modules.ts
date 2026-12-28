@@ -37,9 +37,13 @@ export const sshModules: SshModule[] = [
     '../../../shared/state-directory.ts',
     './ssh-entry.ts',
   ]),
-  module('orchestrator/src/ssh/network-provider-policy.ts', ['./ssh-entry.ts']),
+  module('orchestrator/src/ssh/network-provider-policy.ts', [
+    '../../../shared/machine-config.ts',
+    '../../../shared/ssh-host-entry.ts',
+  ]),
   module('orchestrator/src/ssh/network-provider-adapter.ts', [
     '../../../shared/bounded-process.ts',
+    '../../../shared/machine-config.ts',
   ]),
   module('orchestrator/src/ssh/ssh-list.ts', [
     '../../../shared/brand.ts',
@@ -49,7 +53,6 @@ export const sshModules: SshModule[] = [
     '../../../shared/trust-log-keys.ts',
     '../config/hosted-config-call-outcome.ts',
     '../record/record-api-client.ts',
-    '../record/record-api-client-ssh-host.ts',
     '../refusal-error.ts',
     './ssh-entry.ts',
     './ssh-entry-state.ts',
@@ -59,6 +62,7 @@ export const sshModules: SshModule[] = [
     'node:path',
     '../../../shared/bounded-process.ts',
     '../../../shared/refusal.ts',
+    '../../../shared/ssh-host-entry.ts',
     '../refusal-error.ts',
   ]),
   module('orchestrator/src/ssh/ssh-publish.ts', [
@@ -75,7 +79,6 @@ export const sshModules: SshModule[] = [
     '../config/hosted-config-call-outcome.ts',
     '../record/machine-identity.ts',
     '../record/record-api-client.ts',
-    '../record/record-api-client-ssh-host.ts',
     '../refusal-error.ts',
     './network-provider-adapter.ts',
     './network-provider-policy.ts',
@@ -84,7 +87,7 @@ export const sshModules: SshModule[] = [
     './ssh-machine-key.ts',
   ]),
   module('orchestrator/src/record/record-api-client-ssh-host.ts', [
-    '../ssh/ssh-entry.ts',
+    '../../../shared/ssh-host-entry.ts',
     './record-api-client-paths.ts',
   ]),
   module('orchestrator/src/record/record-api-ssh-host.ts', [
@@ -98,7 +101,7 @@ export const sshModules: SshModule[] = [
     'bun',
     '../../../shared/record/jsonb-sql.ts',
     '../../../shared/record-timestamp.ts',
-    '../ssh/ssh-entry.ts',
+    '../../../shared/ssh-host-entry.ts',
     './record-auth.ts',
     './record-pool.ts',
     './record-sync-principal.ts',

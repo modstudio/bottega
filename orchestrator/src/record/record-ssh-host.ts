@@ -4,34 +4,35 @@
 import type { SQL } from 'bun'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
-import type { SignedSshHostEntry } from '../ssh/ssh-entry.ts'
+import {
+  type SerializedSshHostEntry,
+  serializeSshHostEntry,
+} from '../../../shared/ssh-host-entry.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordPool } from './record-pool.ts'
 import { bindPrincipal } from './record-sync-principal.ts'
-
-type StoredSshHost = Omit<SignedSshHostEntry, 'signature'> & { signature: string }
 
 const requiredPersonalSpace = (identity: RecordIdentity): string => {
   if (!identity.personalSpaceId) throw new Error('record session has no personal space')
   return identity.personalSpaceId
 }
 
-function storedRow(row: Record<string, unknown>): StoredSshHost {
-  return {
+function storedRow(row: Record<string, unknown>): SerializedSshHostEntry {
+  return serializeSshHostEntry({
     id: String(row.id),
     spaceId: String(row.space_id),
     machineId: row.machine_id == null ? null : String(row.machine_id),
     name: row.resolved_name == null ? '' : String(row.resolved_name),
-    addresses: row.addresses as SignedSshHostEntry['addresses'],
-    logins: row.logins as SignedSshHostEntry['logins'],
+    addresses: row.addresses as SerializedSshHostEntry['addresses'],
+    logins: row.logins as SerializedSshHostEntry['logins'],
     sshPublicKey: String(row.ssh_public_key),
     hostKey: String(row.host_key),
     tunnelPublicKeys: row.tunnel_public_keys as string[],
     wakeProvider: row.wake_provider == null ? null : String(row.wake_provider),
     signer: String(row.signer),
     signedAt: recordDate(row.signed_at).getTime(),
-    signature: Buffer.from(row.signature as Uint8Array).toString('base64url'),
-  }
+    signature: new Uint8Array(row.signature as Uint8Array),
+  })
 }
 
 async function boundPersonalTransaction<T>(
@@ -51,7 +52,7 @@ export async function listHostedSshHosts(input: {
   identity: RecordIdentity
   cursor?: string
   limit: number
-}): Promise<{ hosts: StoredSshHost[]; nextCursor: string | null }> {
+}): Promise<{ hosts: SerializedSshHostEntry[]; nextCursor: string | null }> {
   return boundPersonalTransaction(input.url, input.identity, async (tx, spaceId) => {
     const rows = await tx`
       SELECT h.*,coalesce(h.name,m.short_name) AS resolved_name
@@ -87,7 +88,7 @@ async function refuseNameCollision(
 export async function writeHostedSshHost(input: {
   url: string
   identity: RecordIdentity
-  entry: StoredSshHost
+  entry: SerializedSshHostEntry
 }): Promise<void> {
   await boundPersonalTransaction(input.url, input.identity, async (tx, spaceId) => {
     if (input.entry.spaceId !== spaceId) throw new Error('SSH host must use the personal space')
@@ -97,7 +98,7 @@ export async function writeHostedSshHost(input: {
         WHERE id=${input.entry.machineId}::uuid AND user_id=${input.identity.user.id}::uuid
       `
       if (!owned.length) throw new Error('SSH host machine is not owned by the signed-in user')
-      if (String(owned[0]!.short_name) !== input.entry.name) {
+      if (owned[0]!.short_name !== input.entry.name) {
         throw new Error('SSH host signed name does not match the machine short name')
       }
     }

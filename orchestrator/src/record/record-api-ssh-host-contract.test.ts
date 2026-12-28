@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { StoredSshHost } from './record-api-client-ssh-host.ts'
+import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import { registerRecordSshHostRoutes, SSH_HOSTS_PAGE_SIZE } from './record-api-ssh-host.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -10,7 +10,7 @@ import { listHostedSshHosts, removeHostedSshHost, writeHostedSshHost } from './r
 
 const contractRoutes = ['GET /v1/ssh/hosts', 'PUT /v1/ssh/hosts', 'DELETE /v1/ssh/hosts'] as const
 
-const entry: StoredSshHost = {
+const entry: SerializedSshHostEntry = {
   id: '01990000-0000-7000-8000-000000000101',
   spaceId: '01990000-0000-7000-8000-000000000001',
   machineId: '01990000-0000-7000-8000-000000000201',
@@ -125,7 +125,7 @@ const pgIdentity: RecordIdentity = {
   personalSpaceId: pgIds.personal,
   memberships: [{ space_id: pgIds.personal, permission: 'write' }],
 }
-const pgEntry = (overrides: Partial<StoredSshHost> = {}): StoredSshHost => ({
+const pgEntry = (overrides: Partial<SerializedSshHostEntry> = {}): SerializedSshHostEntry => ({
   ...entry,
   id: pgIds.host,
   spaceId: pgIds.personal,
