@@ -621,7 +621,8 @@ function floorIsMet(
   if (floor.kind === 'descendants-closed')
     return (
       (taskMet(floor, evidence) || evidence.task?.statusCategory === 'done') &&
-      (evidence.descendants ?? []).every(
+      evidence.descendants !== undefined &&
+      evidence.descendants.every(
         (task) => task.statusCategory === 'done' || task.statusCategory === 'dropped',
       )
     )
