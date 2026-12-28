@@ -798,6 +798,7 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     stageProject: async (recordId) => local.stageProject(recordId),
     liveTextAttachment: async (recordId) => local.liveTextAttachment(recordId),
     copiedTextReference: async (recordId) => local.copiedTextReference(recordId),
+    textCopy: async (recordId) => local.textCopy(recordId),
     openObligationRecordIds: async (stageRecordId) => local.openObligationRecordIds(stageRecordId),
     openObligations: async (stageRecordId) => local.openObligations(stageRecordId),
     obligationByRecordId: async (recordId) => local.obligationByRecordId(recordId),
