@@ -74,13 +74,16 @@ test('every live hosted document is read once with its fields, and one project c
   ])
 })
 
-test('a project that cannot be read is refused by name on either store, never counted as empty', async () => {
-  for (const store of [hosted, undefined]) {
-    await expect(readTaskDocumentRecords('nowhere', store)).rejects.toThrow(
-      "unknown project 'nowhere'",
-    )
-    await expect(readTaskDocumentRecords('beta', store)).rejects.toThrow(
-      'project beta has no declared record space',
-    )
-  }
+test('a project the hosted record cannot be asked for is refused by name, never counted as empty', async () => {
+  await expect(readTaskDocumentRecords('nowhere', hosted)).rejects.toThrow(
+    "unknown project 'nowhere'",
+  )
+  await expect(readTaskDocumentRecords('beta', hosted)).rejects.toThrow(
+    'project beta has no declared record space',
+  )
+})
+
+test('a local-only install reads a project with no record space and refuses only an unknown one', async () => {
+  expect(await readTaskDocumentRecords('beta')).toEqual([])
+  await expect(readTaskDocumentRecords('nowhere')).rejects.toThrow("unknown project 'nowhere'")
 })

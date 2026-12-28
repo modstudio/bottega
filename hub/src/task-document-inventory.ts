@@ -6,19 +6,24 @@ import { readInstallBinding } from './install-binding.ts'
 import type { TaskDocumentRecord } from './task-document-types.ts'
 import { listHostedTaskDocumentRecords } from './task-hosted-record.ts'
 import { listLocalTaskDocumentRecords } from './task-local-read.ts'
-import { type HostedTaskWriteOptions, hostedTaskWriteOptions } from './task-write-destination.ts'
+import {
+  type HostedTaskWriteOptions,
+  hostedTaskWriteOptions,
+  registeredTaskProject,
+} from './task-write-destination.ts'
 
 export async function readTaskDocumentRecords(
   project?: string,
   hosted?: HostedTaskWriteOptions,
 ): Promise<TaskDocumentRecord[]> {
-  // Refuses an unregistered project, and one with no declared record space, before either store.
-  if (project) hostedTaskWriteOptions(project)
+  // Refuses an unregistered project before either store; only the hosted record needs a space.
+  if (project) registeredTaskProject(project)
   const mode = reportedWriteMode(hosted?.baseUrl ?? resolveHostedUrl(), readInstallBinding())
   if (mode === 'hosted-unavailable')
     throw new Error(
       `this install is bound to a hosted record it has no address for, so no task document could be read. ${MISSING_HOSTED_URL_REMEDY}`,
     )
+  if (project && mode === 'hosted-configured') hostedTaskWriteOptions(project)
   const documents =
     mode === 'hosted-configured'
       ? await listHostedTaskDocumentRecords(project, hosted)
