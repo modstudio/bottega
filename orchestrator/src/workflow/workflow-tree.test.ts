@@ -3,12 +3,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { decideConditionalAdvance } from './workflow-cursor-transition.ts'
+import { renderWorkflowComposition, renderWorkflowStep } from './workflow-render.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
+import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import type { WorkflowTreeHistory, WorkflowTreeStore } from './workflow-tree.ts'
 import { normalizeWorkflowYaml, parseWorkflowTree, planWorkflowHydration } from './workflow-tree.ts'
 import { collectWorkflowTree } from './workflow-tree-files.ts'
 import { decideWorkflowHydration } from './workflow-tree-hydration.ts'
+import { composeWorkflow, getWorkflowStep } from './workflows.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 
@@ -333,4 +337,67 @@ test('projectDefault survives a tree render and parse', () => {
 
   expect(writes[0]!.body).toContain('projectDefault: "off"')
   expect(parseWorkflowTree(writes).steps).toEqual(store.steps)
+})
+
+describe('tracked ship-task flag check', () => {
+  const database = testDatabaseFixture((d) => {
+    seedCurrentWorkflowTreeFixture(d, ['ship-task'], 'flag check fixture')
+    d.query("UPDATE project SET settings=json_patch(settings,?) WHERE name='fixture'").run(
+      JSON.stringify({
+        trunk: 'main',
+        gate: 'bun run check',
+        release: { rungs: [], mergeMethod: 'squash', requiredChecks: [] },
+      }),
+    )
+  })
+  const args = { key: 'DEV-3065', branch: 'DEV-3065-work', worktree: '/tmp/work' }
+
+  test.each(['full', 'merge'])('%s renders the enabled check before review', (mode) => {
+    const d = database()
+    try {
+      d.query("UPDATE project SET settings=json_patch(settings,?) WHERE name='fixture'").run(
+        JSON.stringify({
+          steps: { 'flag-check': 'on' },
+          screenUsers: { server: 'screen-server', tool: 'screen-users-tool' },
+        }),
+      )
+      const composed = composeWorkflow('ship-task', 'fixture', mode, args, d)
+      const slugs = composed.steps.map(({ slug }) => slug)
+      expect(slugs.slice(slugs.indexOf('scope'), slugs.indexOf('review-lenses') + 1)).toEqual([
+        'scope',
+        'flag-check',
+        'review-lenses',
+      ])
+      expect(renderWorkflowComposition(composed)).toContain(
+        'flag-check — Check used screens are flagged',
+      )
+      const step = getWorkflowStep('ship-task', 'fixture', 'flag-check', args, d, { mode })
+      expect(step).toMatchObject({
+        stage: 'review',
+        lifecycle: 'review',
+        floor: ['recorded-artifact'],
+        needs: ['screen-users'],
+        projectDefault: 'off',
+      })
+      const rendered = renderWorkflowStep(step)
+      expect(rendered).toContain('`screen-users-tool` on the `screen-server` MCP server')
+      expect(rendered).not.toContain('{{screen-users.')
+    } finally {
+      d.close()
+    }
+  })
+
+  test.each(['full', 'merge'])('%s leaves the check out by default', (mode) => {
+    const d = database()
+    try {
+      const composed = composeWorkflow('ship-task', 'fixture', mode, args, d)
+      expect(composed.steps.map(({ slug }) => slug)).not.toContain('flag-check')
+      expect(renderWorkflowComposition(composed)).not.toMatch(/\d+\. flag-check —/)
+      expect(() =>
+        getWorkflowStep('ship-task', 'fixture', 'flag-check', args, d, { mode }),
+      ).toThrow('off for this project')
+    } finally {
+      d.close()
+    }
+  })
 })
