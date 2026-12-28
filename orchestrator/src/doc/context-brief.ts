@@ -91,7 +91,7 @@ export type ContextBrief = {
   autonomy: string
 }
 
-const ITEM_ORDER: readonly ContextItemKind[] = ['ruling', 'position', 'fact', 'pointer']
+const ITEM_ORDER: readonly ContextItemKind[] = ['ruling', 'position', 'handoff', 'fact', 'pointer']
 
 const firstLine = (body: string) => body.split(/\r\n|\r|\n/, 1)[0]!.trim()
 const count = (value: number, singular: string, plural = `${singular}s`) =>
@@ -115,7 +115,9 @@ function boardRequestLine(requests: BoardRequestCount): string {
   return `${count(requests, 'board request')} (${PLATFORM_SLUG} board read)`
 }
 
-function renderItem(item: ContextItem): string {
+function renderItem(item: ContextItem, holderKey: string): string {
+  if (item.kind === 'handoff')
+    return `  handoff: written; read it in full with ${PLATFORM_SLUG} agent context show --task ${holderKey} --json`
   const label = item.kind === 'ruling' ? `ruling ${item.source}` : item.kind
   const body = firstLine(item.body)
   return `  ${label}: ${item.kind === 'ruling' ? JSON.stringify(body) : body}`
@@ -146,7 +148,7 @@ export function renderContextBrief(brief: ContextBrief): string {
         ITEM_ORDER.indexOf(left.kind) - ITEM_ORDER.indexOf(right.kind) ||
         left.id.localeCompare(right.id),
     )
-    for (const item of items) lines.push(renderItem(item))
+    for (const item of items) lines.push(renderItem(item, holder.key))
     lines.push(...renderOpenQuestions(holder))
   }
   const inFlight = [

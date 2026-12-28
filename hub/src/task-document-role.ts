@@ -2,7 +2,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
 
-export const TASK_DOCUMENT_ROLES = [...TASK_DOCUMENT_TYPES, 'handoff'] as const
+const TASK_DOCUMENT_ROLES = [...TASK_DOCUMENT_TYPES, 'handoff'] as const
 export type TaskDocumentRole = (typeof TASK_DOCUMENT_ROLES)[number]
 
 export type DocumentRoleCandidate = {

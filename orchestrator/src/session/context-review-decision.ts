@@ -1,5 +1,6 @@
 // concern: context-review-decision
 /** Pure timing, staleness, and ordering policy for timed context reviews. */
+import type { ContextItemKind } from '../../../shared/context-item-vocabulary.ts'
 
 export const CONTEXT_REVIEW_WINDOW_MS = 7 * 24 * 60 * 60_000
 export const CONTEXT_REVIEW_MIN_MS = 10 * 60_000
@@ -10,7 +11,7 @@ export const CONTEXT_REVIEW_HOOK_TIMEOUT_SECONDS = 5
 type ContextReviewItem = {
   recordId: string
   id: string
-  kind: 'ruling' | 'position' | 'fact' | 'pointer'
+  kind: ContextItemKind
   holder: string
   updatedAt: number
   body: string
@@ -78,7 +79,8 @@ function staleReason(
   item: ContextReviewItem,
   facts: Pick<ContextReviewFacts, 'openCursors' | 'carriedTaskHolders' | 'doneTaskKeys'>,
 ): string | null {
-  if (item.kind === 'ruling' || item.kind === 'position') return null
+  // A handoff waits for the next session, so no age or step makes it stale; task close removes it.
+  if (item.kind === 'ruling' || item.kind === 'position' || item.kind === 'handoff') return null
   const cursor = facts.openCursors.find((candidate) => candidate.holder === item.holder)
   if (cursor && item.updatedAt < cursor.stepStartedAt) return 'older than the current step'
   const doneTask = namedDoneTask(item.body, facts.doneTaskKeys)

@@ -988,3 +988,18 @@ test('lifecycle drop reads and removes a session item in the space it was listed
     else process.env.BOTTEGA_RECORD_API_URL = priorUrl
   }
 })
+
+test('a second handoff replaces the first, and clearing the task removes it', async () => {
+  installContextFacts()
+  const write = (body: string) =>
+    setContextItem({ task: task.key, id: 'handoff', kind: 'handoff', source: 'test', body })
+
+  await write('Done: one.\n\nNext: two.')
+  await write('Done: two.\n\nNext: three.')
+
+  expect((await getContext({ task: task.key })).items.map((entry) => entry.body)).toEqual([
+    'Done: two.\n\nNext: three.',
+  ])
+  expect((await clearTaskContext({ task: task.key })).removed).toBe(1)
+  expect((await getContext({ task: task.key })).items).toEqual([])
+})

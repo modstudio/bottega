@@ -5,6 +5,8 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   CONTEXT_ITEM_KINDS,
   type ContextItemKind,
+  HANDOFF_ITEM_ID,
+  handoffSetCommand,
   splitContextHolder,
 } from '../../../shared/context-item-vocabulary.ts'
 import {
@@ -25,6 +27,7 @@ export const CONTEXT_ITEM_MAX_CHARS = {
   position: RECORD_SHAPES['self-ruling'].maxChars,
   fact: 800,
   pointer: 400,
+  handoff: 4000,
 } as const satisfies Record<ContextItemKind, number>
 
 const CONTEXT_ITEM_RECORD_NAMES = {
@@ -144,9 +147,22 @@ function contextItemMetadataRefusal(item: ContextItem): string | null {
       return `${address} refused: question number does not match kind and source`
     }
   }
+  const handoffRefusal = contextItemHandoffRefusal(item)
+  if (handoffRefusal) return `${address} refused: ${handoffRefusal}`
   const targetRefusal = contextItemTargetRefusal(item)
   if (targetRefusal) return `${address} refused: ${targetRefusal}`
   return null
+}
+
+/** The handoff kind and the id `handoff` are written only as each other, on a task. */
+function contextItemHandoffRefusal(item: ContextItem): string | null {
+  const reservedId = item.id === HANDOFF_ITEM_ID
+  if (item.kind !== 'handoff')
+    return reservedId
+      ? `the id ${HANDOFF_ITEM_ID} is the handoff's; give this ${item.kind} another id, or write the handoff with ${handoffSetCommand('<KEY>')}`
+      : null
+  if (reservedId && item.holder.startsWith('task:')) return null
+  return `a handoff is written only on a task, with the id ${HANDOFF_ITEM_ID}; write it with ${handoffSetCommand('<KEY>')}`
 }
 
 function contextItemTargetRefusal(item: ContextItem): string | null {

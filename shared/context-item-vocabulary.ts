@@ -1,11 +1,20 @@
 // concern: context-item-vocabulary
 /** Context-item values shared by local policy, hosted validation, and storage schemas. */
-export const CONTEXT_ITEM_KINDS = ['ruling', 'position', 'fact', 'pointer'] as const
+import { PLATFORM_SLUG } from './brand.ts'
+
+export const CONTEXT_ITEM_KINDS = ['ruling', 'position', 'fact', 'pointer', 'handoff'] as const
 export type ContextItemKind = (typeof CONTEXT_ITEM_KINDS)[number]
 
 /** No automatic cleanup or whole-holder clear removes a ruling; only a deletion by id does. */
 export const survivesBulkRemoval = (item: { kind: ContextItemKind }): boolean =>
   item.kind === 'ruling'
+
+/** A task has at most one handoff, because a handoff item is only written at this id. */
+export const HANDOFF_ITEM_ID = 'handoff'
+
+/** The command that writes or replaces one task's handoff, as refusals name it. */
+export const handoffSetCommand = (taskKey: string): string =>
+  `${PLATFORM_SLUG} agent context set --task ${taskKey} --id ${HANDOFF_ITEM_ID} --kind handoff --source <source> "<text>"`
 
 export const CONTEXT_HOLDER_KINDS = ['task', 'session', 'cursor'] as const
 export type ContextHolderKind = (typeof CONTEXT_HOLDER_KINDS)[number]

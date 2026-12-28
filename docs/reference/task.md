@@ -162,13 +162,13 @@ list documents attached to a task
 
 **Synopsis:** `bottega task doc new <key> [--project <X>] [--title <text>] [--role <role>] [--body <text>] [--body-file <path>]`
 
-create a handoff or filed issue report document on a task
+create a filed issue report document on a task
 
 ### Options
 
 - `--project <X>`: resolve the task in this project
 - `--title <text>`: set the document title
-- `--role <role>`: handoff, which is the system's; requirements, plan, research, acceptance are written with put
+- `--role <role>`: none is accepted: requirements, plan, research, acceptance are written with put, a handoff with agent context set
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 
@@ -218,7 +218,7 @@ change fields on a task document
 
 - `--project <X>`: resolve the document in this project
 - `--title <text>`: replace the document title
-- `--role <role>`: replace the document role: requirements, plan, research, acceptance, handoff
+- `--role <role>`: replace the document role: requirements, plan, research, acceptance
 - `--no-role`: clear the document role
 - `--version <token>`: require this current document version
 - `--body <text>`: use this text as the task body

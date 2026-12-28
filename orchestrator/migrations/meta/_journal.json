@@ -1970,6 +1970,14 @@
       "tag": "0255_cursor_step_plan",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 256,
+      "version": "6",
+      "when": 1794758400030,
+      "tag": "0256_context_item_handoff_kind",
+      "breakpoints": true,
+      "compatibility": "fenced"
     }
   ]
 }

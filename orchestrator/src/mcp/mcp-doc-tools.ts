@@ -493,7 +493,8 @@ function registerContextTools(server: McpServer): void {
   server.registerTool(
     'set_context_item',
     {
-      description: 'Create or revise one context item.',
+      description:
+        'Create or revise one context item. Kinds: ruling, position, fact, pointer, handoff. A handoff is what the next session on a task needs; it takes a task holder and the id handoff, holds at most 4000 characters, is replaced on each write and is removed when the task closes.',
       inputSchema: z.object({
         ...holder,
         id: z
