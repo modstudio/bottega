@@ -170,6 +170,7 @@ export const sharedModules: ArchitectureModule[] = [
     './brand.ts',
     './config-client.ts',
     './config-directory.ts',
+    './hosted-config-space.ts',
     './hosted-secret-opening.ts',
     './machine-key-store.ts',
     './trust-log-keys.ts',

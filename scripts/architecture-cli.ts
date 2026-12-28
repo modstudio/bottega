@@ -86,14 +86,20 @@ export const cliModules = [
     file: 'cli/dispatch.ts',
     allowed: [
       'shared/brand.ts',
+      'shared/command-space.ts',
       'shared/commander-public-path.ts',
       'shared/self-spawn.ts',
       'shared/storage-lifecycle.ts',
       'cli/legacy-calls.ts',
       'cli/override-flags.ts',
       'cli/routes.ts',
+      'cli/space-flags.ts',
       'cli/storage-report.ts',
     ],
+  },
+  {
+    file: 'cli/space-flags.ts',
+    allowed: ['shared/command-space.ts'],
   },
   {
     file: 'cli/override-flags.ts',

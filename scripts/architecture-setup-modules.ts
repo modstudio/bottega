@@ -339,6 +339,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/machine-key-store.ts',
       '../../../shared/record-session.ts',
       '../../../shared/record-space-membership.ts',
+      '../../../shared/record-write-space.ts',
       './setup-mcp.ts',
     ],
     typeOnlyAllowed: ['../../../shared/credential-machine-trust.ts', '../project/projects.ts'],

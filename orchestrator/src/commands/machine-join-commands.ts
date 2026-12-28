@@ -1,15 +1,9 @@
 // concern: machine join, approval, anchoring, and recovery command grammar
 
 import type { Command } from 'commander'
-import type { ConfigClient } from '../../../shared/config-client.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
+import { machineCommandSpace } from '../config/command-space.ts'
 import { log } from './support.ts'
-
-type SelectedSpace = { spaceId: string; slug: string }
-type SelectSpace = (
-  verb: string,
-  requested: string | undefined,
-  client: ConfigClient,
-) => Promise<SelectedSpace>
 
 const ttyPorts = () => ({
   inputIsTTY: process.stdin.isTTY === true,
@@ -29,24 +23,23 @@ function registerJoinStatus(joinCommand: Command): void {
     )
     .action(async () => {
       const { machineJoinStatus } = await import('../setup/machine-join-status.ts')
-      const status = await machineJoinStatus()
+      const status = await machineJoinStatus(undefined, requestedSpace())
       for (const line of status.lines) log(line)
       if (!status.allTrusted) process.exitCode = 1
     })
 }
 
-function registerApprove(machine: Command, selectSpace: SelectSpace): void {
+function registerApprove(machine: Command): void {
   machine
     .command('approve <code...>')
     .description('approve a joining machine with its pairing code')
-    .option('--space <slug>', 'approve in this record space')
     .option(
       '--all-spaces',
       "approve in every record space of the signed-in account, relaying through this machine's pinned home space",
     )
     .action(async (code: string[], options) => {
       const all = await import('../config/machine-approve-all.ts')
-      const refusal = all.allSpacesOptionRefusal(options)
+      const refusal = all.allSpacesOptionRefusal({ ...options, space: requestedSpace() })
       if (refusal) throw new Error(refusal)
       const [{ hostedConfigClient }, join] = await Promise.all([
         import('../config/hosted-config-call-outcome.ts'),
@@ -63,7 +56,7 @@ function registerApprove(machine: Command, selectSpace: SelectSpace): void {
         log(`approved ${approvedAll.label} (${approvedAll.keyId}) in every space`)
         return
       }
-      const selected = await selectSpace('machine approve', options.space, client)
+      const selected = await machineCommandSpace('machine approve', client)
       const approved = await join.machineApprove(code.join('-'), selected, {
         client,
         env: process.env,
@@ -74,36 +67,34 @@ function registerApprove(machine: Command, selectSpace: SelectSpace): void {
     })
 }
 
-export function registerMachineJoinCommands(machine: Command, selectSpace: SelectSpace): void {
+export function registerMachineJoinCommands(machine: Command): void {
   const joinCommand = machine
     .command('join')
     .description('print a pairing code and wait for an approved machine')
-    .option('--space <slug>', 'join this record space')
-    .action(async (options) => {
+    .action(async () => {
       const [{ hostedConfigClient }, { machineJoin }] = await Promise.all([
         import('../config/hosted-config-call-outcome.ts'),
         import('../config/machine-join.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await selectSpace('machine join', options.space, client)
+      const selected = await machineCommandSpace('machine join', client)
       const approved = await machineJoin(selected, { client, env: process.env, output: log })
       await retireUnusedDefaultLocalProjectAfterBind()
       log(`approved by ${approved.label} (${approved.keyId})`)
     })
   registerJoinStatus(joinCommand)
-  registerApprove(machine, selectSpace)
+  registerApprove(machine)
   machine
     .command('anchor')
     .description('anchor this record space machine trust log')
-    .option('--space <slug>', 'anchor this record space')
-    .action(async (options) => {
+    .action(async () => {
       const [{ createInterface }, { hostedConfigClient }, anchor] = await Promise.all([
         import('node:readline/promises'),
         import('../config/hosted-config-call-outcome.ts'),
         import('../config/trust-log-anchor.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await selectSpace('machine anchor', options.space, client)
+      const selected = await machineCommandSpace('machine anchor', client)
       await anchor.machineAnchor(selected, {
         client,
         env: process.env,
@@ -124,15 +115,14 @@ export function registerMachineJoinCommands(machine: Command, selectSpace: Selec
   machine
     .command('recover')
     .description('recover this machine into a record space machine trust log')
-    .option('--space <slug>', 'recover into this record space')
-    .action(async (options) => {
+    .action(async () => {
       const [{ hostedConfigClient }, { machineRecover }, { promptHidden }] = await Promise.all([
         import('../config/hosted-config-call-outcome.ts'),
         import('../config/trust-log-anchor.ts'),
         import('./hidden-prompt.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await selectSpace('machine recover', options.space, client)
+      const selected = await machineCommandSpace('machine recover', client)
       await machineRecover(selected, {
         client,
         env: process.env,

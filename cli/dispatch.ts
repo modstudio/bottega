@@ -1,4 +1,5 @@
 import { INSTALL_GUIDE_URL, PLATFORM_SLUG } from '../shared/brand.ts'
+import { withRequestedSpace } from '../shared/command-space.ts'
 import type { PublicCommandInvocation } from '../shared/commander-public-path.ts'
 import { BOTTEGA_ENTRY_PROTOCOL } from '../shared/self-spawn.ts'
 import {
@@ -10,6 +11,7 @@ import {
 import { reportLegacyCalls } from './legacy-calls.ts'
 import { type LeadingOverrideFlags, splitLeadingOverrideFlags } from './override-flags.ts'
 import { type CommandRoute, GROUPS, HAND_PARSED_OWNERS, ROUTES, resolveRoute } from './routes.ts'
+import { parseSpaceFlags } from './space-flags.ts'
 import { formatCompositeStorageReport } from './storage-report.ts'
 
 export type BinaryEntries = {
@@ -424,7 +426,19 @@ export async function dispatchBinary(
       return 1
     }
   }
-  const input = split.rest
+  const space = parseSpaceFlags(split.rest)
+  if ('refusal' in space) {
+    console.error(space.refusal)
+    return 2
+  }
+  return withRequestedSpace(
+    space.requested,
+    () => dispatchCommand(space.argv, entries),
+    space.declaration,
+  )
+}
+
+async function dispatchCommand(input: string[], entries: BinaryEntries): Promise<number> {
   if (input.length === 0 || (input.length === 1 && helpRequested(input))) {
     topHelp()
     return 0

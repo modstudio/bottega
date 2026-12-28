@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import {
   type ConfigClient,
   ConfigClientError,
@@ -221,7 +222,15 @@ function fixture() {
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
   const program = new Command().exitOverride().enablePositionalOptions()
   registerConfigValueCommands(program, state.ports as never)
-  await program.parseAsync(['bun', PLATFORM_SLUG, ...argv])
+  const separator = argv.indexOf('--')
+  const spaceIndex = argv.indexOf('--space')
+  const hasSpace = spaceIndex >= 0 && (separator < 0 || spaceIndex < separator)
+  const args = hasSpace
+    ? argv.filter((_, index) => index !== spaceIndex && index !== spaceIndex + 1)
+    : argv
+  await withRequestedSpace(hasSpace ? argv[spaceIndex + 1] : undefined, () =>
+    program.parseAsync(['bun', PLATFORM_SLUG, ...args]),
+  )
 }
 
 test('config verbs pass parsed inputs and present service results without secret argv', async () => {

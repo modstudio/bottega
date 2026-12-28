@@ -122,13 +122,13 @@ set up and maintain this machine
 
 ## bottega machine anchor
 
-**Synopsis:** `bottega machine anchor [--space <slug>]`
+**Synopsis:** `bottega machine anchor [--space <slug|id>]`
 
 anchor this record space machine trust log
 
 ### Options
 
-- `--space <slug>`: anchor this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -136,12 +136,13 @@ anchor this record space machine trust log
 
 ## bottega machine approve
 
-**Synopsis:** `bottega machine approve <code...>`
+**Synopsis:** `bottega machine approve <code...> [--space <slug|id>]`
 
 approve a joining machine with its pairing code
 
 ### Options
 
+- `--space <slug|id>`: select a record space by slug or id
 Options are documented by `--help`.
 
 ### Related
@@ -208,13 +209,13 @@ manage machine encryption identity
 
 ## bottega machine config machine anchor
 
-**Synopsis:** `bottega machine config machine anchor [--space <slug>]`
+**Synopsis:** `bottega machine config machine anchor [--space <slug|id>]`
 
 anchor this record space machine trust log
 
 ### Options
 
-- `--space <slug>`: anchor this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -222,12 +223,13 @@ anchor this record space machine trust log
 
 ## bottega machine config machine approve
 
-**Synopsis:** `bottega machine config machine approve <code...>`
+**Synopsis:** `bottega machine config machine approve <code...> [--space <slug|id>]`
 
 approve a joining machine with its pairing code
 
 ### Options
 
+- `--space <slug|id>`: select a record space by slug or id
 Options are documented by `--help`.
 
 ### Related
@@ -236,13 +238,14 @@ Options are documented by `--help`.
 
 ## bottega machine config machine credentials
 
-**Synopsis:** `bottega machine config machine credentials [--json]`
+**Synopsis:** `bottega machine config machine credentials [--json] [--space <slug|id>]`
 
 list the active space's machine credentials
 
 ### Options
 
 - `--json`: write the credentials array as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -260,16 +263,16 @@ display help for command
 
 ## bottega machine config machine init
 
-**Synopsis:** `bottega machine config machine init [--space <slug>] [--label <label>] [--short-name <name>] [--display-name <name>]`
+**Synopsis:** `bottega machine config machine init [--label <label>] [--short-name <name>] [--display-name <name>] [--space <slug|id>]`
 
 create this machine encryption identity
 
 ### Options
 
-- `--space <slug>`: initialize for this record space
 - `--label <label>`: label stored for this machine identity
 - `--short-name <name>`: short machine name
 - `--display-name <name>`: display machine name
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -277,13 +280,13 @@ create this machine encryption identity
 
 ## bottega machine config machine join
 
-**Synopsis:** `bottega machine config machine join [--space <slug>]`
+**Synopsis:** `bottega machine config machine join [--space <slug|id>]`
 
 print a pairing code and wait for an approved machine
 
 ### Options
 
-- `--space <slug>`: join this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -292,9 +295,13 @@ print a pairing code and wait for an approved machine
 
 ## bottega machine config machine join status
 
-**Synopsis:** `bottega machine config machine join status`
+**Synopsis:** `bottega machine config machine join status [--space <slug|id>]`
 
 show, per record space, whether this machine is registered and trusted, and the ordered next commands
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -302,13 +309,13 @@ show, per record space, whether this machine is registered and trusted, and the 
 
 ## bottega machine config machine recover
 
-**Synopsis:** `bottega machine config machine recover [--space <slug>]`
+**Synopsis:** `bottega machine config machine recover [--space <slug|id>]`
 
 recover this machine into a record space machine trust log
 
 ### Options
 
-- `--space <slug>`: recover into this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -316,14 +323,14 @@ recover this machine into a record space machine trust log
 
 ## bottega machine config machine register
 
-**Synopsis:** `bottega machine config machine register [--space <slug>] [--label <label>]`
+**Synopsis:** `bottega machine config machine register [--label <label>] [--space <slug|id>]`
 
 register this machine encryption identity in a record space
 
 ### Options
 
-- `--space <slug>`: register in this record space
 - `--label <label>`: label stored for this machine identity
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -331,9 +338,13 @@ register this machine encryption identity in a record space
 
 ## bottega machine config machine revoke
 
-**Synopsis:** `bottega machine config machine revoke <keyId>`
+**Synopsis:** `bottega machine config machine revoke <keyId> [--space <slug|id>]`
 
 revoke a trusted machine and reseal configuration
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -351,15 +362,15 @@ show this machine public encryption identity
 
 ## bottega machine config machine trust
 
-**Synopsis:** `bottega machine config machine trust <keyId> <publicKey> [--space <slug>] [--label <label>] [--yes]`
+**Synopsis:** `bottega machine config machine trust <keyId> <publicKey> [--label <label>] [--yes] [--space <slug|id>]`
 
 trust a machine public key for sealed configuration
 
 ### Options
 
-- `--space <slug>`: trust in this record space
 - `--label <label>`: label stored for the trusted machine
 - `--yes`: trust the machine without interactive confirmation
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -427,13 +438,13 @@ report harness failures, costs, and false verdicts
 
 ## bottega machine join
 
-**Synopsis:** `bottega machine join [--space <slug>]`
+**Synopsis:** `bottega machine join [--space <slug|id>]`
 
 print a pairing code and wait for an approved machine to approve this one
 
 ### Options
 
-- `--space <slug>`: join this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -442,9 +453,13 @@ print a pairing code and wait for an approved machine to approve this one
 
 ## bottega machine join status
 
-**Synopsis:** `bottega machine join status`
+**Synopsis:** `bottega machine join status [--space <slug|id>]`
 
 show, per record space, whether this machine is registered and trusted, and the ordered next commands
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -603,13 +618,13 @@ close open intervals whose orchestrator runs are terminal using exact run ids
 
 ## bottega machine recover
 
-**Synopsis:** `bottega machine recover [--space <slug>]`
+**Synopsis:** `bottega machine recover [--space <slug|id>]`
 
 recover this machine into a record space machine trust log
 
 ### Options
 
-- `--space <slug>`: recover into this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

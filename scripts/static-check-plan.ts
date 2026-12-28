@@ -270,6 +270,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-git-clean-site.ts', run),
   script('scripts/check-command-descriptions.ts', run),
   script('scripts/reference.ts', run),
+  script('scripts/check-command-space.ts', run, { extra: (qualityBase) => [qualityBase] }),
   script('scripts/check-file-ceiling.ts', run, {
     category: 'file-length',
     reportsRemaining: true,

@@ -1,3 +1,4 @@
+import { requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 // concern: provider-credential-trust setup facts
 /** Gathers bounded hosted facts for the credential spaces provider-backed agents use. */
 
@@ -131,6 +132,7 @@ export async function withWrapState(
 /** Read this machine's trust in every membership space of the signed-in account, not only declared ones. */
 export async function gatherMembershipCredentialTrustFacts(
   deps: GatherProviderCredentialTrustDependencies = dependencies,
+  requested?: string,
 ): Promise<MembershipCredentialTrust> {
   let token: string | null
   try {
@@ -155,6 +157,15 @@ export async function gatherMembershipCredentialTrustFacts(
     memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
   } catch (error) {
     return { kind: 'unreadable', reason: cause(error) }
+  }
+  if (requested) {
+    const selected = requestedRecordWriteSpace('space', null, requested, {
+      memberships,
+      declaredSpaces: {},
+      personalSpaceId: null,
+    })
+    if ('remedy' in selected) throw new Error(selected.remedy)
+    memberships = memberships.filter(({ spaceId }) => spaceId === selected.spaceId)
   }
   const facts = await Promise.all(
     memberships.map(async (membership) =>

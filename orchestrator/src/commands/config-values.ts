@@ -4,6 +4,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { addCommandSpaceHelp, requestedSpace } from '../../../shared/command-space.ts'
 import {
   assertConfigTypeFitsPath,
   CONFIG_TYPES,
@@ -14,7 +15,6 @@ import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
-import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import {
   deleteConfigEntry,
@@ -79,12 +79,21 @@ function presentAllConfigCheckRow(row: AllConfigCheckCommandRow) {
 function bindingOptions(command: Command): Command {
   return command
     .option('--project <name>', 'bind to a registered project')
-    .option('--space <slug>', 'bind to a record space')
     .option('--account', 'bind to the caller account')
     .option('--shared', 'store in shared rather than personal scope')
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
     .option('--reach <spaces>', 'all or comma-separated space slugs')
+}
+
+function configSpaceOptions<T extends { space?: string }>(options: T): T {
+  const space = requestedSpace()
+  return space === undefined ? options : { ...options, space }
+}
+
+async function configDestination(ports: ConfigCommandPorts, space: string, project?: string) {
+  const scope = await ports.project(project ? { space, project } : { space })
+  return { destinationSpaceId: scope.destinationSpaceId }
 }
 
 function typeFrom(value: string): ConfigType {
@@ -233,7 +242,10 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
           throw new Error('choose --path, --project, or both')
         if (!argv.length) throw new Error('config run requires -- <argv>')
         for (const path of options.path) validateConfigPath(path)
-        const project = await ports.project({ project: options.project })
+        const space = requestedSpace()
+        const project = await ports.project(
+          space ? { project: options.project, space } : { project: options.project },
+        )
         process.exitCode = await ports
           .store()
           .runWithConfig(
@@ -286,7 +298,8 @@ Example: ${PLATFORM_SLUG} config check --all
             throw new Error(
               '--all cannot be combined with --project, --mode, or --env; remove those selectors to check all rows, or omit --all to check one selection',
             )
-          const report = await ports.checkAll()
+          const space = requestedSpace()
+          const report = space ? await ports.checkAll(space) : await ports.checkAll()
           for (const unreachable of report.unreachable) ports.present(JSON.stringify(unreachable))
           for (const result of report.rows)
             ports.present(JSON.stringify(presentAllConfigCheckRow(result)))
@@ -301,10 +314,17 @@ Example: ${PLATFORM_SLUG} config check --all
           if (summary.refused || report.unreachable.length) ports.refuse()
           return
         }
-        for (const result of await ports.store().checkConfig(await ports.project(options), {
-          mode: options.mode,
-          environment: options.env,
-        }))
+        for (const result of await ports
+          .store()
+          .checkConfig(
+            await ports.project(
+              requestedSpace() ? { ...options, space: requestedSpace() } : options,
+            ),
+            {
+              mode: options.mode,
+              environment: options.env,
+            },
+          ))
           ports.present(JSON.stringify(result))
       },
     )
@@ -321,7 +341,11 @@ function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts
     .description('move legacy sealed values into typed configuration paths')
     .action(async (options: { mapping: string; dryRun?: boolean }) => {
       const mapping = parseConfigMigrationMapping(await ports.readFile(options.mapping))
-      const report = await ports.migration().migrate(mapping, { dryRun: options.dryRun === true })
+      const space = requestedSpace()
+      const migration = space
+        ? ports.migration((await ports.project({ space })).destinationSpaceId)
+        : ports.migration()
+      const report = await migration.migrate(mapping, { dryRun: options.dryRun === true })
       for (const space of report.unreachableSpaces)
         ports.present(JSON.stringify({ status: 'not-reachable', ...space }))
       for (const item of report.items) ports.present(JSON.stringify(item))
@@ -375,7 +399,7 @@ async function setSettingName(
   const client = route.home === 'machine' ? undefined : ports.configClient()
   const destination =
     route.home === 'space' && options.space
-      ? await resolveConfigSpaceDestination(options.space, ports.project)
+      ? await configDestination(ports, options.space, options.project)
       : undefined
   const written = await ports.setSetting(
     route.key,
@@ -433,7 +457,8 @@ function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     .option('--from-env <variable>', 'read the value from this environment variable')
     .option('--expect <rowVersion>', 'row version required before writing a hosted setting')
     .option('--json', 'write the resulting setting row as JSON')
-    .action(async (name: string, value: string | undefined, options: SetConfigOptions) => {
+    .action(async (name: string, value: string | undefined, parsed: SetConfigOptions) => {
+      const options = configSpaceOptions(parsed)
       validateBinding(options)
       const route = routeConfigName(name, {
         machine: options.machine,
@@ -448,7 +473,6 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
   config
     .command('get <name>')
     .option('--project <name>', 'resolve for a registered project')
-    .option('--space [slug]', 'read a setting from the active or named space scope')
     .option('--machine', 'read a setting from machine configuration')
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
@@ -457,15 +481,16 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     .action(
       async (
         name: string,
-        options: {
+        parsed: {
           project?: string
-          space?: true | string
+          space?: string
           machine?: boolean
           mode: 'live' | 'test' | 'default'
           env: 'local'
           json?: boolean
         },
       ) => {
+        const options = configSpaceOptions(parsed)
         const route = routeConfigName(name, {
           machine: options.machine,
           space: options.space !== undefined,
@@ -474,7 +499,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
           const client = route.home === 'machine' ? undefined : ports.configClient()
           const destination =
             route.home === 'space' && typeof options.space === 'string'
-              ? await resolveConfigSpaceDestination(options.space, ports.project)
+              ? await configDestination(ports, options.space, options.project)
               : {}
           ports.present(
             JSON.stringify(
@@ -515,7 +540,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
 type ListConfigOptions = {
   project?: string
   path?: string
-  space?: true | string
+  space?: string
   machine?: boolean
   json?: boolean
 }
@@ -532,7 +557,7 @@ async function presentJsonSettingList(
   const client = ports.configClient()
   const destination =
     typeof options.space === 'string'
-      ? await resolveConfigSpaceDestination(options.space, ports.project)
+      ? await configDestination(ports, options.space, options.project)
       : {}
   ports.present(
     JSON.stringify(
@@ -556,11 +581,11 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
     .command('list')
     .option('--project <name>', 'resolve for a registered project')
     .option('--path <prefix>', 'limit paths by prefix')
-    .option('--space [slug]', 'list settings from the active or named space')
     .option('--machine', 'list machine settings only')
     .option('--json', 'write the setting rows as a JSON array')
     .description('list reachable settings and values across all scopes')
-    .action(async (options: ListConfigOptions) => {
+    .action(async (parsed: ListConfigOptions) => {
+      const options = configSpaceOptions(parsed)
       validateListConfigOptions(options)
       if (!options.json)
         for (const row of ports.listMachineSettings()) ports.present(JSON.stringify(row))
@@ -576,7 +601,7 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
       const client = ports.configClient()
       const destination =
         typeof options.space === 'string'
-          ? await resolveConfigSpaceDestination(options.space, ports.project)
+          ? await configDestination(ports, options.space, options.project)
           : {}
       for (const row of await ports.listSettings(client, destination))
         ports.present(JSON.stringify({ ...row, source: row.scope }))
@@ -601,7 +626,9 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
     .option('--expect <rowVersion>', 'row version required before deleting a hosted setting')
     .description('delete one setting or typed value')
     .action(
-      async (name: string, options: BindingOptions & { machine?: boolean; expect?: string }) => {
+      async (name: string, parsed: BindingOptions & { machine?: boolean; expect?: string }) => {
+        const options = configSpaceOptions(parsed)
+        if (options.space && options.project) validateBinding(options)
         const route = routeConfigName(name, {
           machine: options.machine,
           space: options.space !== undefined,
@@ -616,7 +643,7 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
         const client = route.home === 'machine' ? undefined : ports.configClient()
         const destination =
           route.home === 'space' && options.space
-            ? await resolveConfigSpaceDestination(options.space, ports.project)
+            ? await configDestination(ports, options.space, options.project)
             : undefined
         await ports.deleteSetting(
           route.key,
@@ -643,4 +670,5 @@ export function registerConfigValueCommands(
   registerRunConfigCommand(config, ports)
   registerCheckConfigCommand(config, ports)
   registerMigrateConfigCommand(config, ports)
+  addCommandSpaceHelp(config, 'config')
 }

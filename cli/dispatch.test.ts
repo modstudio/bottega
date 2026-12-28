@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { requestedSpace } from '../shared/command-space.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../shared/task-close-exit.ts'
 import { type BinaryEntries, dispatchBinary, routeHelp } from './dispatch.ts'
 import { HAND_PARSED_OWNERS, ROUTES } from './routes.ts'
@@ -717,4 +718,62 @@ test('leading override flags with no command refuse and install nothing', async 
   expect(errors[0]).toContain('cli.override-flags-without-command')
   expect(errors[0]).toContain(`${PLATFORM_SLUG} --override <code> --reason <why>`)
   expect(calls).toEqual([])
+})
+
+test('config dispatch preserves child arguments without a space selection', async () => {
+  const calls: string[] = []
+  expect(
+    await dispatchBinary(
+      ['config', 'run', '--path', 'fixture/token', '--', 'program', '--space', 'child'],
+      entries(calls),
+      () => '',
+    ),
+  ).toBe(0)
+  expect(calls).toEqual(['orchestrator: config run --path fixture/token -- program --space child'])
+})
+
+test.each([
+  { args: ['--space', 'fixture', 'machine', 'approve', 'code'] },
+  { args: ['machine', 'approve', 'code', '--space', 'fixture'] },
+  { args: ['--space=fixture', 'machine', 'approve', 'code'] },
+  { args: ['machine', 'config', 'machine', 'approve', '--space=fixture', 'code'] },
+])('entry selects a space across command spellings and positions %j', async ({ args }) => {
+  const selected: (string | undefined)[] = []
+  const dispatch = entries([])
+  dispatch.orch = async (argv) => {
+    expect(argv).toEqual(['machine-config', 'machine', 'approve', 'code'])
+    selected.push(requestedSpace())
+    return 0
+  }
+  expect(await dispatchBinary([...args], dispatch, () => '')).toBe(0)
+  expect(selected).toEqual(['fixture'])
+  expect(requestedSpace()).toBeUndefined()
+})
+
+test('entry forwards an unmoved option to its owner', async () => {
+  const calls: string[] = []
+  await dispatchBinary(['--space', 'fixture', 'doc', 'list'], entries(calls), () => '')
+  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
+  calls.length = 0
+  await dispatchBinary(['doc', 'list', '--space', 'fixture'], entries(calls), () => '')
+  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
+})
+
+test.each([
+  [['config', 'get', 'name', '--space'], 'requires a value'],
+  [['config', 'get', 'name', '--space', '--json'], 'requires a value'],
+  [['--space=a', 'config', 'get', 'name', '--space=b'], 'repeated'],
+  [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
+])('entry refuses malformed or inapplicable space selections %j', async (argv, message) => {
+  const calls: string[] = []
+  const errors: string[] = []
+  const originalError = console.error
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(await dispatchBinary(argv, entries(calls), () => '')).toBe(2)
+    expect(errors.join('\n')).toContain(message)
+    expect(calls).toEqual([])
+  } finally {
+    console.error = originalError
+  }
 })

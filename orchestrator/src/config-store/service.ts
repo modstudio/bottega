@@ -455,13 +455,19 @@ async function checkAllConfigValues(
   scopes: readonly AllConfigCheckScope[],
   spaces: readonly AllConfigCheckSpace[],
   transport: ConfigCheckTransport,
+  destinationSpaceId?: string,
 ) {
   const identity = await deps.identity()
   return checkAllConfigRows({
     scopes,
     spaces,
     personalSpaceId: identity.personalSpaceId,
-    list: (project) => listConfigValues(deps, project),
+    list: async (project) => {
+      const rows = await listConfigValues(deps, project)
+      return destinationSpaceId
+        ? rows.filter((row) => row.ownerSpaceId === destinationSpaceId)
+        : rows
+    },
     load: (row) => loadConfigValue(deps, row),
     open: deps.crypto.open,
     transport,
@@ -502,6 +508,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
       scopes: readonly AllConfigCheckScope[],
       spaces: readonly AllConfigCheckSpace[],
       transport: ConfigCheckTransport = fetch,
-    ) => checkAllConfigValues(deps, scopes, spaces, transport),
+      destinationSpaceId?: string,
+    ) => checkAllConfigValues(deps, scopes, spaces, transport, destinationSpaceId),
   }
 }

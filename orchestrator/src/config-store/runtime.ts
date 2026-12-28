@@ -3,6 +3,7 @@
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpaceDeclaration } from '../../../shared/command-space.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import {
   activeConfigProject,
@@ -18,8 +19,7 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
-import { recordWriteSpace } from '../../../shared/record-write-space.ts'
+import { recordWriteSpace, requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import type { Project } from '../project/projects.ts'
@@ -118,11 +118,11 @@ export async function runtimeOptionalConfigValue(
   }
 }
 
-export function runtimeConfigMigration() {
+export function runtimeConfigMigration(destinationSpaceId?: string) {
   const hosted = configClient()
   return createConfigMigrationService({
     store: configStoreFor(hosted),
-    legacy: createLegacyConfigReader(hosted),
+    legacy: createLegacyConfigReader(hosted, destinationSpaceId),
   })
 }
 
@@ -138,24 +138,57 @@ async function boundConfigProject(
   }
 }
 
-export async function runtimeAllConfigCheck() {
+export async function runtimeAllConfigCheck(requested?: string) {
   const hosted = configClient()
   const identity = await hosted.whoami()
   const memberships = parseRecordSpaceMemberships(identity.memberships)
+  const destination = requested ? resolveConfigSpace(requested, identity) : undefined
   const scopes = [
     {
       project: null,
-      load: () => activeConfigProject(hosted),
+      load: async () => destination ?? activeConfigProject(hosted),
     },
-    ...projects().map((project) => ({
-      project: project.name,
-      load: () => boundConfigProject(project, hosted),
-    })),
+    ...projects()
+      .filter(
+        (project) =>
+          !destination ||
+          recordSpaceMembership(project.settings.space ?? '', memberships)?.spaceId ===
+            destination.spaceId,
+      )
+      .map((project) => ({
+        project: project.name,
+        load: () => boundConfigProject(project, hosted),
+      })),
   ]
   return configStoreFor(hosted).checkAllConfig(
     scopes,
     memberships.map(({ spaceId, slug }) => ({ id: spaceId, slug })),
+    undefined,
+    destination?.spaceId,
   )
+}
+
+function resolveConfigSpace(
+  requested: string,
+  who: Awaited<ReturnType<ReturnType<typeof configClient>['whoami']>>,
+  project?: ConfigProject,
+): ConfigProject {
+  const decision = requestedRecordWriteSpace(
+    requestedSpaceDeclaration() ?? 'project-or-space',
+    project ? { kind: 'space', value: project.spaceId } : null,
+    requested,
+    {
+      declaredSpaces: {},
+      personalSpaceId: who.personalSpaceId,
+      memberships: parseRecordSpaceMemberships(who.memberships),
+    },
+  )
+  if ('remedy' in decision) throw new Error(decision.remedy)
+  return {
+    id: project?.id ?? null,
+    spaceId: decision.spaceId,
+    destinationSpaceId: decision.spaceId,
+  }
 }
 
 export async function runtimeConfigProject(input: {
@@ -167,7 +200,8 @@ export async function runtimeConfigProject(input: {
   if (input.project) {
     const project = projectByName(input.project)
     if (!project) throw new Error(`no project ${input.project}`)
-    return boundConfigProject(project, hosted)
+    const bound = await boundConfigProject(project, hosted)
+    return input.space ? resolveConfigSpace(input.space, await hosted.whoami(), bound) : bound
   }
   if (input.account) {
     const who = await hosted.whoami()
@@ -188,16 +222,7 @@ export async function runtimeConfigProject(input: {
     }
   }
   if (!input.space) return activeConfigProject(hosted)
-  const memberships = parseRecordSpaceMemberships((await hosted.whoami()).memberships)
-  const decision = recordSpaceOwnerDestination(
-    `${PLATFORM_SLUG} config set`,
-    { space: input.space },
-    [],
-    memberships,
-  )
-  if (decision.kind === 'refused') throw new Error(decision.remedy)
-  if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
-  return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
+  return resolveConfigSpace(input.space, await hosted.whoami())
 }
 
 export type ProjectConfigTarget = Pick<Project, 'name' | 'settings'> & { recordId: string | null }
