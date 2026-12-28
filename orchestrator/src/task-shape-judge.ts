@@ -168,12 +168,13 @@ function taskFindings({ write, titleField }: TaskWrite, ports: TaskShapeJudgePor
 
 function documentFindings({ write }: DocumentWrite, ports: TaskShapeJudgePorts): string[] {
   const refused = refusedTaskDocument(write, (code, subject) => ports.pass(code, subject))
-  return Array.from(refused, ({ violation, subject }) => {
+  const findings = Array.from(refused, ({ violation, subject }) => {
     ports.count(violation.code)
     return taskDocumentRefusal(violation, documentFix(violation), {
       remedy: (code) => ports.remedy(code, subject),
     })
   })
+  return withTaskWritingGuide(findings)
 }
 
 /** The write one tool call makes, with how it is judged; null for any other tool. */

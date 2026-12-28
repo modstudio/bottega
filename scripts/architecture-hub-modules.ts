@@ -55,6 +55,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/write-gate.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/task-writing-guide.ts',
       '../../shared/prose/prose-gate.ts',
       '../../shared/refusal.ts',
       '../../shared/secret-shaped.ts',

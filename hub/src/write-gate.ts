@@ -4,6 +4,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { proseGate } from '../../shared/prose/prose-gate.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { secretShapedRefusal } from '../../shared/secret-shaped.ts'
+import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { refusalCodeLine } from '../../shared/write-refusal-key.ts'
 import {
   NOTE_SHAPE,
@@ -76,15 +77,17 @@ export async function assertCommentText(
   if (rule && !refusalPass().pass('task.comment-shape', { kind: 'task', id: key }))
     refuse(
       'task.comment-shape',
-      renderRefusal(
-        refusal('task.comment-shape', `refusing the comment write: ${rule}`, [
-          {
-            kind: 'edit',
-            text: `${PLATFORM_SLUG} task comment ${key} "<one event with pointers, at most ${TASK_COMMENT_MAX} characters>"`,
-          },
-          refusalPass().remedy('task.comment-shape'),
-        ]),
-      ),
+      withTaskWritingGuide([
+        renderRefusal(
+          refusal('task.comment-shape', `refusing the comment write: ${rule}`, [
+            {
+              kind: 'edit',
+              text: `${PLATFORM_SLUG} task comment ${key} "<one event with pointers, at most ${TASK_COMMENT_MAX} characters>"`,
+            },
+            refusalPass().remedy('task.comment-shape'),
+          ]),
+        ),
+      ])[0]!,
     )
   await assertProse('task.comment', 'comment', body, prior)
 }
