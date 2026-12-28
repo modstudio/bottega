@@ -158,3 +158,27 @@ test('a cancelled matching check does not replace the newest uncancelled verdict
   expect(result.execution?.record_id).toBe(passingGate)
   expect(result.verdict.kind).toBe('passed')
 })
+
+test('a worker check with only unchecked rows is incomplete', () => {
+  const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+  const gateId = newRecordId()
+  const replyHead = 'f'.repeat(40)
+  db()
+    .query(
+      `INSERT INTO gate_execution
+        (record_id,run_record_id,requested_at,finished_at,exit_code,timed_out,elapsed_ms,purpose,head_commit)
+       VALUES (?,?,?,?,0,0,20,'worker-check',?)`,
+    )
+    .run(gateId, runId, '2026-11-20T10:00:00.000Z', '2026-11-20T10:00:01.000Z', replyHead)
+  const insert = db().query(
+    `INSERT INTO check_execution
+      (record_id,gate_execution_record_id,check_name,wall_ms,exit_code,unchecked_reason)
+     VALUES (?,?,?,?,77,?)`,
+  )
+  insert.run(newRecordId(), gateId, 'scripts', 0, null)
+
+  expect(recordedWorkerCheckResult(db(), runId, replyHead, null).verdict).toMatchObject({
+    kind: 'incomplete',
+    uncheckedChecks: [{ check: 'scripts', reason: 'no reason recorded' }],
+  })
+})

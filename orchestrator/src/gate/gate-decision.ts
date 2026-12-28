@@ -4,6 +4,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { Glob } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { workerCheckRunCoverage } from './worker-check-verdict.ts'
 
 export const GATE_INPUTS = ['staged', 'worktree', 'committed'] as const
 export type GateInput = (typeof GATE_INPUTS)[number]
@@ -414,6 +415,7 @@ export type GateResult = {
   outputPath?: string
   artifactPath?: string
   purpose: 'gate' | 'worker-check'
+  checkCount: number
   uncheckedChecks: readonly { check: string; reason: string }[]
 }
 
@@ -425,6 +427,7 @@ export function shapeGateResult(input: {
   outputPath?: string
   artifactPath?: string
   purpose: 'gate' | 'worker-check'
+  checkCount?: number
   uncheckedChecks?: readonly { check: string; reason: string }[]
 }): GateResult {
   return {
@@ -435,6 +438,7 @@ export function shapeGateResult(input: {
     outputPath: input.outputPath,
     artifactPath: input.artifactPath,
     purpose: input.purpose,
+    checkCount: input.checkCount ?? 0,
     uncheckedChecks: input.uncheckedChecks ?? [],
   }
 }
@@ -453,10 +457,11 @@ export function formatUncheckedChecksNotRunBlock(
 
 export function formatGateResult(result: GateResult): string {
   const workerOmissions = result.purpose === 'worker-check' ? result.uncheckedChecks : []
+  const workerCoverage = workerCheckRunCoverage(result.checkCount, workerOmissions.length)
   const passingWorkerSummary =
     result.exitCode === 0 && !result.timedOut && workerOmissions.length > 0
       ? [
-          `Worker check passed, ${workerOmissions.length} ${workerOmissions.length === 1 ? 'check' : 'checks'} not run`,
+          `Worker check${workerCoverage === 'none-ran' ? ': no checks ran' : ' passed'}, ${workerOmissions.length} ${workerOmissions.length === 1 ? 'check' : 'checks'} not run`,
         ]
       : []
   const notRun = workerOmissions.length ? [formatUncheckedChecksNotRunBlock(workerOmissions)] : []

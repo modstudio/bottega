@@ -16,7 +16,7 @@ function insertGate(input: { runId: string; finishedAt: string }): string {
   return recordId
 }
 
-test('unchecked-check reader returns only omissions ordered by check name', () => {
+test('unchecked-check reader returns unchecked exits ordered by check name', () => {
   const run = addRun({ agent: 'codex', job: 'implement', status: 'running' })
   const gate = insertGate({ runId: run, finishedAt: '2026-10-01T11:00:00.000Z' })
   const insert = db().query(
@@ -24,12 +24,12 @@ test('unchecked-check reader returns only omissions ordered by check name', () =
       (record_id,gate_execution_record_id,check_name,wall_ms,exit_code,unchecked_reason)
      VALUES (?,?,?,?,?,?)`,
   )
-  insert.run(newRecordId(), gate, 'typecheck', 0, 0, 'no matching files')
-  insert.run(newRecordId(), gate, 'biome', 0, 0, 'no files to check')
+  insert.run(newRecordId(), gate, 'typecheck', 0, 77, null)
+  insert.run(newRecordId(), gate, 'biome', 0, 77, 'no files to check')
   insert.run(newRecordId(), gate, 'tests', 20, 0, null)
 
   expect(uncheckedChecksForGateExecution(gate, db())).toEqual([
     { check: 'biome', reason: 'no files to check' },
-    { check: 'typecheck', reason: 'no matching files' },
+    { check: 'typecheck', reason: 'no reason recorded' },
   ])
 })

@@ -301,8 +301,17 @@ type GateExecutionSelection = {
   finished_at: string | null
 }
 
-function gateResultUncheckedChecks(purpose: 'gate' | 'worker-check', recordId: string) {
-  return purpose === 'worker-check' ? uncheckedChecksForGateExecution(recordId, db()) : []
+function gateResultCheckEvidence(purpose: 'gate' | 'worker-check', recordId: string) {
+  if (purpose !== 'worker-check') return { checkCount: 0, uncheckedChecks: [] }
+  const checkCount = db()
+    .query<{ count: number }, [string]>(
+      'SELECT COUNT(*) AS count FROM check_execution WHERE gate_execution_record_id=?',
+    )
+    .get(recordId)!.count
+  return {
+    checkCount,
+    uncheckedChecks: uncheckedChecksForGateExecution(recordId, db()),
+  }
 }
 
 function latestGateExecution(runId: string): GateExecutionSelection | null {
@@ -457,7 +466,7 @@ async function waitForGateExecution(
           elapsedMs: row.elapsed_ms!,
           output: row.output_tail ?? '',
           purpose: row.purpose,
-          uncheckedChecks: gateResultUncheckedChecks(row.purpose, recordId),
+          ...gateResultCheckEvidence(row.purpose, recordId),
           ...gateResultLogPaths(runId, requested.number, row.output_artifact),
         }),
       )

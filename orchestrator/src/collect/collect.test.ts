@@ -770,10 +770,10 @@ describe('collection records', () => {
           (record_id,gate_execution_record_id,check_name,wall_ms,exit_code,unchecked_reason)
          VALUES (?,?,?,?,?,?)`,
       )
-      .run(newRecordId(), gateRecordId, 'scripts typecheck', 0, 0, 'no matching files')
+      .run(newRecordId(), gateRecordId, 'scripts typecheck', 0, 77, null)
 
     expect((await recordedResult(id)).errors.join('\n')).toContain(
-      'Last worker check:\nnot run:\n- scripts typecheck (no matching files)',
+      'Last worker check:\nnot run:\n- scripts typecheck (no reason recorded)',
     )
   })
 
