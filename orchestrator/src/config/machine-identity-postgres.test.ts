@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { configClient } from '../../../shared/config-client.ts'
+import { type ConfigClient, configClient } from '../../../shared/config-client.ts'
 import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
@@ -49,6 +49,9 @@ const scenarios = [
   { name: 'refuses without a current data-key wrap before making any write', stop: 'missing-wrap' },
   { name: 'resumes an interrupted re-seal in the target space only', stop: 'reseal' },
 ] as const
+
+type RevokeScenario = (typeof scenarios)[number]
+type RecordCall = { path: string; method: string; space: string | null }
 
 test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
   const first = newRecordId()
@@ -192,7 +195,7 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
           asAuth(() => deleteMachineCredential(url, space, key)),
       },
     )
-    const calls: { path: string; method: string; space: string | null }[] = []
+    const calls: RecordCall[] = []
     let interruptReseal = stop === 'reseal'
     const client = configClient(
       { BOTTEGA_RECORD_API_URL: 'https://revoke.example.test' },
@@ -212,37 +215,56 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
       },
       'fixture-token',
     )
-    const firstDestination = { destinationSpaceId: first }
-    const targetDestination = { destinationSpaceId: target }
-    const firstLog = await client.readTrustLog(firstDestination)
-    calls.length = 0
-    if (stop === 'missing-wrap') {
-      await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
-        'this machine has no data-key wrap in record space target',
-      )
-      expect(calls.filter(({ method }) => method !== 'GET')).toEqual([])
-      return
-    }
-    if (stop === 'reseal') {
-      await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
-        'fixture interrupted the re-seal',
-      )
-      const keys = await client.listMachineKeys(targetDestination)
-      expect(keys.find(({ keyId }) => keyId === retiredId)?.revokedAt).toBeString()
-      const pending = await client.getSecret('TOKEN', 'space', 'default', targetDestination)
-      expect(pending.dekId).toBe(original.get(target)!)
-      expect(pending.rowVersion).toBe(1)
-      expect((await client.currentDataKey(localId, targetDestination)).version).toBe(2)
-    }
-    expect(await machineRevoke(retiredId, client, 'target')).toEqual({
-      resealed: ['space:default:TOKEN'],
-      credentialDeleted: stop !== 'reseal',
-    })
-    const destinationCalls = calls.filter(({ path }) => path !== '/v1/whoami')
-    expect(destinationCalls.every(({ space }) => space === target)).toBeTrue()
-    expect(
-      destinationCalls.filter(({ method }) => method !== 'GET').map(({ path }) => path),
-    ).toEqual([
+    await verifyNamedRevoke({ client, calls, stop, first, target, localId, retiredId, original })
+  } finally {
+    restoreEnvironment(previous)
+    restore()
+    await database.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+async function verifyNamedRevoke(input: {
+  client: ConfigClient
+  calls: RecordCall[]
+  stop: RevokeScenario['stop']
+  first: string
+  target: string
+  localId: string
+  retiredId: string
+  original: ReadonlyMap<string, string>
+}): Promise<void> {
+  const { client, calls, stop, first, target, localId, retiredId, original } = input
+  const firstDestination = { destinationSpaceId: first }
+  const targetDestination = { destinationSpaceId: target }
+  const firstLog = await client.readTrustLog(firstDestination)
+  calls.length = 0
+  if (stop === 'missing-wrap') {
+    await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
+      'this machine has no data-key wrap in record space target',
+    )
+    expect(calls.filter(({ method }) => method !== 'GET')).toEqual([])
+    return
+  }
+  if (stop === 'reseal') {
+    await expect(machineRevoke(retiredId, client, 'target')).rejects.toThrow(
+      'fixture interrupted the re-seal',
+    )
+    const keys = await client.listMachineKeys(targetDestination)
+    expect(keys.find(({ keyId }) => keyId === retiredId)?.revokedAt).toBeString()
+    const pending = await client.getSecret('TOKEN', 'space', 'default', targetDestination)
+    expect(pending.dekId).toBe(original.get(target)!)
+    expect(pending.rowVersion).toBe(1)
+    expect((await client.currentDataKey(localId, targetDestination)).version).toBe(2)
+  }
+  expect(await machineRevoke(retiredId, client, 'target')).toEqual({
+    resealed: ['space:default:TOKEN'],
+    credentialDeleted: stop !== 'reseal',
+  })
+  const destinationCalls = calls.filter(({ path }) => path !== '/v1/whoami')
+  expect(destinationCalls.every(({ space }) => space === target)).toBeTrue()
+  expect(destinationCalls.filter(({ method }) => method !== 'GET').map(({ path }) => path)).toEqual(
+    [
       '/v1/config/trust-log',
       `/v1/config/machine-keys/${retiredId}/revoke`,
       `/v1/config/machine-credentials/${retiredId}`,
@@ -252,44 +274,37 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
         ? [`/v1/config/machine-credentials/${retiredId}`, '/v1/config/secrets/TOKEN']
         : []),
       `/v1/config/data-keys/${original.get(target)}/retire`,
-    ])
+    ],
+  )
+  expect(
+    (await client.listMachineKeys(firstDestination)).find(({ keyId }) => keyId === retiredId)
+      ?.revokedAt,
+  ).toBeNull()
+  expect(
+    (await client.listMachineKeys(targetDestination)).find(({ keyId }) => keyId === retiredId)
+      ?.revokedAt,
+  ).toBeString()
+  expect(await client.readTrustLog(firstDestination)).toEqual(firstLog)
+  expect(decodeTrustLogEntry((await client.readTrustLog(targetDestination)).at(-1)!).body).toEqual({
+    kind: 'revoke',
+    keyId: retiredId,
+  })
+  expect(
+    (await client.listMachineCredentials(firstDestination)).map(({ machineId }) => machineId),
+  ).toEqual([retiredId])
+  expect(await client.listMachineCredentials(targetDestination)).toEqual([])
+  for (const destination of [firstDestination, targetDestination]) {
+    const spaceId = destination.destinationSpaceId
+    const row = await client.getSecret('TOKEN', 'space', 'default', destination)
+    const current = await client.currentDataKey(localId, destination)
+    expect(row.dekId).toBe(current.id)
+    expect(row.rowVersion).toBe(spaceId === first ? 1 : 2)
+    expect(current.version).toBe(spaceId === first ? 1 : 2)
+    if (spaceId === first) expect(row.dekId).toBe(original.get(first)!)
     expect(
-      (await client.listMachineKeys(firstDestination)).find(({ keyId }) => keyId === retiredId)
-        ?.revokedAt,
-    ).toBeNull()
-    expect(
-      (await client.listMachineKeys(targetDestination)).find(({ keyId }) => keyId === retiredId)
-        ?.revokedAt,
-    ).toBeString()
-    expect(await client.readTrustLog(firstDestination)).toEqual(firstLog)
-    expect(
-      decodeTrustLogEntry((await client.readTrustLog(targetDestination)).at(-1)!).body,
-    ).toEqual({
-      kind: 'revoke',
-      keyId: retiredId,
-    })
-    expect(
-      (await client.listMachineCredentials(firstDestination)).map(({ machineId }) => machineId),
-    ).toEqual([retiredId])
-    expect(await client.listMachineCredentials(targetDestination)).toEqual([])
-    for (const destination of [firstDestination, targetDestination]) {
-      const spaceId = destination.destinationSpaceId
-      const row = await client.getSecret('TOKEN', 'space', 'default', destination)
-      const current = await client.currentDataKey(localId, destination)
-      expect(row.dekId).toBe(current.id)
-      expect(row.rowVersion).toBe(spaceId === first ? 1 : 2)
-      expect(current.version).toBe(spaceId === first ? 1 : 2)
-      if (spaceId === first) expect(row.dekId).toBe(original.get(first)!)
-      expect(
-        new TextDecoder().decode(
-          await openHostedSecretRow(client, row, destination, await localMachine()),
-        ),
-      ).toBe(spaceId)
-    }
-  } finally {
-    restoreEnvironment(previous)
-    restore()
-    await database.close()
-    rmSync(root, { recursive: true, force: true })
+      new TextDecoder().decode(
+        await openHostedSecretRow(client, row, destination, await localMachine()),
+      ),
+    ).toBe(spaceId)
   }
-})
+}

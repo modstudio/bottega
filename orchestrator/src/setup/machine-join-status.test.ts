@@ -93,16 +93,32 @@ test('join status reports trust only for the requested membership', async () => 
     await pinTrustedMachine(keyId, publicKey, 'fixture')
     const client = fixtureClient()
     const listed: Array<string | undefined> = []
-    const selected = {
+    const selected: ConfigClient = {
       ...client,
       listMachineKeys: async (destination: Parameters<ConfigClient['listMachineKeys']>[0]) => {
         listed.push(destination?.destinationSpaceId)
         if (destination?.destinationSpaceId === 'id-beta')
-          return [{ keyId, revokedAt: null, userId: 'user-id' }]
+          return [
+            {
+              keyId,
+              publicKey: Buffer.from(publicKey).toString('base64url'),
+              signingPublicKey: null,
+              label: 'fixture',
+              createdAt: new Date(0).toISOString(),
+              revokedAt: null,
+              userId: 'user-id',
+            },
+          ]
         return client.listMachineKeys(destination)
       },
-      currentDataKey: async () => ({ wraps: [{}] }),
-    } as ConfigClient
+      currentDataKey: async () => ({
+        id: 'fixture-data-key',
+        version: 1,
+        createdAt: new Date(0).toISOString(),
+        retiredAt: null,
+        wraps: [{ recipientKeyId: keyId, senderKeyId: keyId, enc: '', ciphertext: '' }],
+      }),
+    }
     const status = await machineJoinStatus(
       { ...deps(), machine: () => ({ keyId, publicKey }), client: () => selected },
       'beta',

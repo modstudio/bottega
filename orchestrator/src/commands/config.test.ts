@@ -110,7 +110,7 @@ test('named-space credentials refuse an older server before listing', async () =
   installRecordSessionRunner(session.runner)
   const previousRecordApi = process.env.BOTTEGA_RECORD_API_URL
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
-  const transport = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  const fetchFixture = async (input: Parameters<typeof fetch>[0]) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname
     calls.push(path)
     if (path === '/v1/whoami')
@@ -120,7 +120,10 @@ test('named-space credentials refuse an older server before listing', async () =
         memberships: [{ space_id: 'target-space', slug: 'target', permission: 'write' }],
       })
     return Response.json({ credentials: [] })
-  })
+  }
+  const transport = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(fetchFixture, { preconnect: globalThis.fetch.preconnect }),
+  )
   try {
     const program = new Command().enablePositionalOptions().exitOverride()
     register(program)
