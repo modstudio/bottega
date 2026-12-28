@@ -4,6 +4,10 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { encode } from 'cbor2'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  serializedSshHostEntrySchema,
+  serializeSshHostEntry,
+} from '../../../shared/ssh-host-entry.ts'
+import {
   decodeTrustLogEntry,
   signTrustLogEntry,
   type TrustState,
@@ -211,4 +215,11 @@ describe('signed SSH host acceptance', () => {
       ).toEqual({ accepted: false, reason: 'name-collision' })
     }
   })
+})
+
+test('an entry from a released client that labels its keys is still accepted', () => {
+  const entry = serializeSshHostEntry(
+    signSshHostEntry(unsigned({ sshPublicKey: 'ssh-ed25519 AAAA sample' }), privateKey),
+  )
+  expect(serializedSshHostEntrySchema.safeParse(entry).success).toBe(true)
 })
