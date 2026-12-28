@@ -99,8 +99,7 @@ function uncheckedSummary(
   verdict: Extract<WorkerCheckVerdict, { kind: 'passed' | 'incomplete' }>,
 ): string {
   const count = verdict.uncheckedChecks.length
-  const names = verdict.uncheckedChecks.map((check) => check.check).join(', ')
-  return `${count} ${count === 1 ? 'check' : 'checks'} not run: ${names}`
+  return `${count} ${count === 1 ? 'check' : 'checks'} not run`
 }
 
 /** Render the recorded verdict before any worker-authored narrative. */

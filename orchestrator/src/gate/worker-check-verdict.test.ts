@@ -55,7 +55,7 @@ describe('worker check verdict at the reply HEAD', () => {
     expect(verdict.kind).toBe('passed')
   })
 
-  test('a passing check counts and names checks that did not run', () => {
+  test('a passing check counts the checks that did not run', () => {
     const verdict = decideWorkerCheckVerdict(
       head,
       null,
@@ -69,7 +69,7 @@ describe('worker check verdict at the reply HEAD', () => {
     )
 
     expect(workerCheckVerdictLine(verdict)).toBe(
-      'worker check: passed at 1234567890ab (gate 41), 2 checks not run: biome, scripts',
+      'worker check: passed at 1234567890ab (gate 41), 2 checks not run',
     )
   })
 
@@ -88,7 +88,7 @@ describe('worker check verdict at the reply HEAD', () => {
 
     expect(verdict.kind).toBe('incomplete')
     expect(workerCheckVerdictLine(verdict)).toBe(
-      'worker check: no checks ran at 1234567890ab (gate 41), 2 checks not run: biome, scripts',
+      'worker check: no checks ran at 1234567890ab (gate 41), 2 checks not run',
     )
     expect(workerCheckRefusalText(verdict)).toBeNull()
   })
