@@ -41,7 +41,7 @@ import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guar
 import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resource-claims.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
-import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
+import { extractWorktree, ORCH_RUN_MARKER, worktreeNameRunId } from './worktree-attribution.ts'
 import { observedChangeWorktree } from './worktree-inventory.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
@@ -130,19 +130,19 @@ export function teardownChangeTreeChildren(input: {
   worktree: Worktree
   changeId: string
   treeId?: string
-  hosted?: boolean
 }): { ok: true } | { ok: false; step: string; detail: string } {
   const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
   const owner = db()
-    .query<{ record_id: string }, [string]>(
-      'SELECT record_id FROM run WHERE worktree=? ORDER BY recipe_snapshot IS NOT NULL DESC, number DESC LIMIT 1',
+    .query<{ record_id: string }, [string, string | null]>(
+      `SELECT record_id FROM run WHERE worktree=?
+       ORDER BY (record_id = ?) DESC, recipe_snapshot IS NOT NULL DESC, number DESC LIMIT 1`,
     )
-    .get(input.worktree.path)
+    .get(input.worktree.path, worktreeNameRunId(input.worktree.path))
   if (tool?.recipePath && owner) {
     const teardown = teardownTrackedRecipe({
       runId: owner.record_id,
+      changeTree: true,
       worktree: input.worktree,
-      hosted: input.hosted,
       remove: () => ({ removed: true, detail: 'change tree children released' }),
     })
     if (!teardown.removed) return { ok: false, step: 'tracked recipe', detail: teardown.detail }

@@ -21,10 +21,9 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
-import { machineId } from '../record/machine-identity.ts'
-
-import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { projectAt } from '../project/projects.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import {
   changeTreeOptions,
@@ -174,7 +173,13 @@ test.each(['kept override', 'parallel attempt writes'] as const)(
                 'lifecycle_write_fenced',
               )
           }
-          const row = { ...input, changeId, id: crypto.randomUUID() } as LifecycleAttemptRecord
+          const row = {
+            ...input,
+            changeId,
+            id: crypto.randomUUID(),
+            createdAt: first.createdAt,
+            updatedAt: first.updatedAt,
+          } as LifecycleAttemptRecord
           attempts.set(changeId, row)
           return row
         },

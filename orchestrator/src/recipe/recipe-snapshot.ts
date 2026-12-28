@@ -1,6 +1,7 @@
 // concern: recorded recipe snapshot reads
 /** Reads the recipe captured for a run's tree. */
 import { db } from '../database/db.ts'
+import { worktreeNameRunId } from '../worktree/worktree-attribution.ts'
 import type { RecipeSnapshot } from './tracked-recipe-types.ts'
 
 export function readSnapshot(runId: string): {
@@ -35,4 +36,22 @@ export function readSnapshot(runId: string): {
 
 export function recordedWriterProvisions(runId: string) {
   return readSnapshot(runId).snapshot?.recipe?.provision ?? []
+}
+
+/** Reuse the setup owner's allocations while keeping this conversation's run label. */
+export function readTreeRecipeSnapshot(runId: string) {
+  const stored = readSnapshot(runId)
+  if (stored.snapshot) return stored
+  const run = db()
+    .query<{ worktree: string | null; project_record_id: string | null }, [string]>(
+      'SELECT worktree, project_record_id FROM run WHERE record_id=?',
+    )
+    .get(runId)
+  if (!run?.worktree || !run.project_record_id) return stored
+  const ownerId = worktreeNameRunId(run.worktree)
+  if (!ownerId) return stored
+  const owner = db()
+    .query('SELECT 1 FROM run WHERE record_id=? AND worktree=? AND project_record_id=?')
+    .get(ownerId, run.worktree, run.project_record_id)
+  return owner ? { ...stored, snapshot: readSnapshot(ownerId).snapshot } : stored
 }

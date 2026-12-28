@@ -222,10 +222,10 @@ describe('createChangeTree', () => {
   })
 
   test('re-creation immediately reasserts present intent on a released tree', async () => {
-    const { events, ports } = fixture('present')
+    const { events, ports } = fixture()
     ports.recordIntent = async () => {
       events.push('intent:released')
-      return { ...resource, desired: 'released', observed: 'present' }
+      return { ...resource, desired: 'released', observed: 'absent' }
     }
     ports.recordObservation = async (input) => {
       events.push(`observe:${input.desired}:${input.observed}`)
@@ -240,9 +240,9 @@ describe('createChangeTree', () => {
       ports,
     })
     expect(events.slice(0, 3)).toEqual([
-      'attempt:2:running',
+      'attempt:1:running',
       'intent:released',
-      'observe:present:present',
+      'observe:present:absent',
     ])
   })
 
@@ -454,4 +454,51 @@ test('failed provisioning undoes children before removing a tree minted by this 
     'undo database',
     'remove tree and base branch',
   ])
+})
+
+test('a failed add keeps a branch that moved away from the selected base', async () => {
+  const { ports: basePorts } = fixture()
+  const branch: { tip: string | null } = { tip: null }
+  const ports = {
+    ...basePorts,
+    observeBranch: () => ({ tip: branch.tip, checkedOut: false }),
+    deleteBranch: () => {
+      branch.tip = null
+    },
+    add: () => {
+      branch.tip = 'unique-commit'
+      throw new Error("Unable to create '.git/config.lock': File exists")
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).rejects.toThrow(`kept branch ${identity.branch} at unique-commit`)
+  expect(branch.tip).toBe('unique-commit')
+})
+
+test('an adopted tree with a requested release keeps its release intent', async () => {
+  const { events, ports } = fixture('present')
+  ports.readAttempts = async () => [attempt('done')]
+  ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
+  ports.attach = () => {
+    events.push('attach')
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    }),
+  ).rejects.toThrow('a release already started')
+  expect(events).toEqual(['attempt:2:running', 'attempt:2:failed'])
 })

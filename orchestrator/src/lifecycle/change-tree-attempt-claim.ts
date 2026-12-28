@@ -29,11 +29,24 @@ export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(
       )
   }
   const tree = await input.createTree()
-  await input.service.takeClaim(
-    tree.id,
-    { holderKind: 'attempt', holderId: input.holderId, machine: input.machine },
-    input.destination,
-  )
+  try {
+    await input.service.takeClaim(
+      tree.id,
+      { holderKind: 'attempt', holderId: input.holderId, machine: input.machine },
+      input.destination,
+    )
+  } catch (error) {
+    const clear = clearChangeTreeAttemptClaim({ ...input, resourceId: tree.id })
+    let message = String((error as Error)?.message ?? error)
+    try {
+      await clear()
+    } catch (cleanup) {
+      message += `; could not clear this run's tree claim: ${String(cleanup)}`
+    }
+    throw Object.assign(new Error(message, { cause: error }), {
+      ...('treeCreated' in tree ? { treeCreated: tree.treeCreated } : {}),
+    })
+  }
   return tree
 }
 

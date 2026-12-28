@@ -13,10 +13,9 @@ import {
   clearChangeTreeAttemptClaim,
 } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
-import { createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
-import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -231,16 +230,15 @@ export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
   }
 }
 
-async function claimSelectedRunTree(
-  input: ClaimRunChangeTreeInput,
-  context: {
-    service: ReturnType<typeof lifecycleService>
-    destination: { destinationSpaceId: string }
-    ownerSession: string
-    ownerMachine: string
-    excluded: Set<string>
-  },
-) {
+type RunChangeClaimContext = {
+  service: ReturnType<typeof lifecycleService>
+  destination: { destinationSpaceId: string }
+  ownerSession: string
+  ownerMachine: string
+  excluded: Set<string>
+}
+
+async function selectRunChange(input: ClaimRunChangeTreeInput, context: RunChangeClaimContext) {
   const { service, destination, ownerSession, ownerMachine, excluded } = context
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
   let boundBranch: string | null = null
@@ -279,6 +277,15 @@ async function claimSelectedRunTree(
     },
   )
   const identity = boundTreeIdentity(change, projectTree, boundBranch)
+  return { change, identity }
+}
+
+async function claimSelectedRunTree(
+  input: ClaimRunChangeTreeInput,
+  context: RunChangeClaimContext,
+) {
+  const { service, destination, ownerSession, ownerMachine, excluded } = context
+  const { change, identity } = await selectRunChange(input, context)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:
@@ -287,7 +294,7 @@ async function claimSelectedRunTree(
   })
   const state = { worktree: null as Worktree | null }
   input.prepareBranch()
-  let tree: Awaited<ReturnType<typeof createChangeTree>>
+  let tree: Awaited<ReturnType<typeof createChangeTreeForRun>>
   try {
     tree = await claimChangeTreeAttempt({
       service,
@@ -296,37 +303,31 @@ async function claimSelectedRunTree(
       machine: ownerMachine,
       destination,
       createTree: () =>
-        createChangeTree({
-          change,
-          identity,
-          session: ownerSession,
-          machine: ownerMachine,
+        createChangeTreeForRun({
           existingBranch: input.existingBranch,
+          ownerMachine,
+          seed: input.seed,
+          startMainStack: () => ensureProjectMainStack(input.project, 'worktree-create'),
+          projectName: input.project.name,
+          repoRoot: input.repoRoot,
           runId: input.runId,
-          ports: changeTreeCreatePorts({
-            seed: input.seed,
-            startMainStack: () => ensureProjectMainStack(input.project, 'worktree-create'),
-            projectName: input.project.name,
-            repoRoot: input.repoRoot,
-            runId: input.runId,
-            tool: input.tool,
-            change,
-            ownerSession,
-            destination,
-            service,
-            identity,
-            state,
-            resolveBase: () =>
-              resolveChangeTreeBase({
-                repoRoot: input.repoRoot,
-                decision,
-                resolve: (ref) => resolveBase(input.repoRoot, ref),
-              }),
-            fallbackBase: () => resolveBase(identity.path, 'HEAD'),
-            record: input.record,
-            recordRecipeResource: input.recordRecipeResource,
-            claimRecipePort: input.claimRecipePort,
-          }),
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: () =>
+            resolveChangeTreeBase({
+              repoRoot: input.repoRoot,
+              decision,
+              resolve: (ref) => resolveBase(input.repoRoot, ref),
+            }),
+          fallbackBase: () => resolveBase(identity.path, 'HEAD'),
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipePort,
         }),
     })
   } catch (error) {

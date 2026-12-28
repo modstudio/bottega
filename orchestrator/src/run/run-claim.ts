@@ -37,7 +37,6 @@ import {
   RECIPE_PORT_BAND,
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
-import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { attributedLaunchKey, type ResolvedReviewTarget } from '../review/review-target.ts'
 import { resolveSupersededTurn } from '../route/failover.ts'
@@ -96,19 +95,17 @@ import {
   shouldResolveTaskBranch,
   taskBranchKey,
 } from './run-claim-plan.ts'
+import { settleFailedClaimStartup } from './run-claim-startup-failure.ts'
 import { claimWithMigrationAdmission } from './run-claim-transaction.ts'
 import { type CredentialPayment, endpointKeyIdentityBindings } from './run-credential-claim.ts'
 import { bindRecordedRunCursor } from './run-cursor-binding.ts'
 import { nextRunNumber } from './run-number.ts'
-import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
-import { errorTail } from './run-process.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 import { readOnlyWorktreeStepRecorder, recordRunWorktree } from './run-resource-step-recording.ts'
 import { prepareResumeBranchIfNeeded } from './run-resume-claim.ts'
 import { claimIdentity, resumeFacts } from './run-resume-kind.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 import { assertRetryRootWorkspace } from './run-retry-claim.ts'
-import { recordRunStartupFailure } from './run-startup-failure.ts'
 import { taskBranchResolution } from './run-task-branch-resolution.ts'
 import { admitNewRunReference } from './run-task-reference.ts'
 import { prepareRunTemp } from './run-temp.ts'
@@ -1045,17 +1042,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     }))
   } catch (e) {
     removeIsolatedCwd?.()
-    const why = errorTail(String((e as Error)?.message ?? e))
-    try {
-      // Setting a worktree up is orchestrator's job, so this shared harness failure
-      // must publish the child and roll its outcome up to a continuation root.
-      recordRunStartupFailure(claim.id, why, started, carriedRefusalFailure(e))
-    } finally {
-      if (adoptedClaim) await adoptedClaim()
-      else if (!(e instanceof Error && 'treeCreated' in e && e.treeCreated === false))
-        teardownTerminalRunResources(db(), claim.id)
-    }
-    throw Object.assign(new Error(`run ${claim.id} could not start: ${why}`), { runId: claim.id })
+    throw await settleFailedClaimStartup(claim.id, started, e, adoptedClaim)
   }
   return {
     promptPath,

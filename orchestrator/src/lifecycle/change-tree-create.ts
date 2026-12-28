@@ -51,6 +51,8 @@ export type ChangeTreeCreatePorts = {
 
 export const isGitLockFailure = (error: unknown) => /\.lock(?:['":]|\s|$)/.test(String(error))
 
+class UnsettledAdd extends Error {}
+
 async function addWithRetry(
   identity: ChangeTreeIdentity,
   base: string,
@@ -63,7 +65,8 @@ async function addWithRetry(
       ports.withCreateLock(() => addSafely(identity, base, existingBranch, ports))
       return
     } catch (error) {
-      if (!isGitLockFailure(error) || retry >= delays.length) throw error
+      if (error instanceof UnsettledAdd || !isGitLockFailure(error) || retry >= delays.length)
+        throw error
       await ports.sleep(delays[retry]!)
     }
   }
@@ -84,7 +87,7 @@ function addSafely(
     const { tip, checkedOut } = ports.observeBranch(branch)
     if (tip === null) throw error
     if (tip !== base || checkedOut)
-      throw new Error(`git add failed: ${String(error)}; kept branch ${branch} at ${tip}`, {
+      throw new UnsettledAdd(`git add failed: ${String(error)}; kept branch ${branch} at ${tip}`, {
         cause: error,
       })
     ports.deleteBranch(branch, base)
@@ -162,9 +165,9 @@ export async function createChangeTree(input: ChangeTreeCreateInput) {
 
 async function claimProvision(input: ChangeTreeCreateInput) {
   const { ports, identity, change } = input
+  const decision = adoptDecision(identity, await ports.inspect(identity.path))
   const attempts = await ports.readAttempts()
   const attempt = nextAttemptNumber(attempts, 'provision')
-  const decision = adoptDecision(identity, await ports.inspect(identity.path))
   const liveRunIds = new Set(
     attempts.flatMap((row) =>
       row.status === 'running' && row.idempotencyKey && ports.attemptAlive(row.idempotencyKey)
@@ -178,7 +181,7 @@ async function claimProvision(input: ChangeTreeCreateInput) {
       decision.kind === 'unknown' ? decision.reason : setup.kind === 'hold' ? setup.reason : ''
     throw Object.assign(
       new Error(
-        `change tree ${identity.path} kept: ${reason}; preserve any uncommitted work before running ${PLATFORM_SLUG} tree reclaim ${change.id}`,
+        `change tree ${identity.path} kept: ${reason}; resolve the setup evidence with ${PLATFORM_SLUG} change show ${change.taskKey}, or request a guarded release with ${PLATFORM_SLUG} tree remove "${identity.path}"`,
       ),
       { treeCreated: false },
     )
@@ -222,13 +225,18 @@ async function recordPresentIntent(
         desired: 'present',
         observed: 'unknown',
       }),
-    (existing) =>
-      ports.recordObservation({
+    (existing) => {
+      if (adopted)
+        throw new Error(
+          `change tree ${identity.path} kept: a release already started; finish it with ${PLATFORM_SLUG} change reconcile ${input.change.id}`,
+        )
+      return ports.recordObservation({
         id: existing.id,
         ...writeIdentity,
         desired: 'present',
         observed: existing.observed,
-      }),
+      })
+    },
   )
 }
 
@@ -243,9 +251,9 @@ async function provisionClaimedTree(
   let addedBase: string | null = null
   let provisionStarted = false
   try {
-    resource = await recordPresentIntent(input, writeIdentity)
+    resource = await recordPresentIntent(input, writeIdentity, decision.kind === 'adopt')
     const resolved = decision.kind === 'create' ? await ports.resolveBase() : undefined
-    if (decision.kind === 'create' && resolved) {
+    if (resolved) {
       treeCreated = true
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
       addedBase = resolved.base
@@ -258,16 +266,7 @@ async function provisionClaimedTree(
       provisionStarted = true
       await ports.provision(resource, setup.kind)
     }
-    const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
-    if (confirmed.kind !== 'adopt')
-      throw new Error(
-        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
-      )
-    const present = await ports.recordObservation({
-      id: resource.id,
-      ...writeIdentity,
-      observed: 'present',
-    })
+    const present = await confirmTree(input, writeIdentity, resource)
     await ports.writeAttempt({
       stage: 'provision',
       attempt,
@@ -282,7 +281,7 @@ async function provisionClaimedTree(
     const message = await compensateSetup(
       input,
       writeIdentity,
-      provisionStarted && !(error instanceof RecordApiRequestError) ? resource : undefined,
+      provisionStarted ? resource : undefined,
       addedBase,
       error,
     )
@@ -302,6 +301,24 @@ async function provisionClaimedTree(
   }
 }
 
+async function confirmTree(
+  input: ChangeTreeCreateInput,
+  writeIdentity: { session: string; epoch: number; machine: string },
+  resource: LifecycleResourceRecord,
+) {
+  const { identity, ports, change } = input
+  const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
+  if (confirmed.kind !== 'adopt')
+    throw new Error(
+      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
+    )
+  return ports.recordObservation({
+    id: resource.id,
+    ...writeIdentity,
+    observed: 'present',
+  })
+}
+
 async function compensateSetup(
   input: ChangeTreeCreateInput,
   writeIdentity: { session: string; epoch: number; machine: string },
@@ -310,7 +327,7 @@ async function compensateSetup(
   error: unknown,
 ) {
   const message = String((error as Error)?.message ?? error)
-  if (!resource) return message
+  if (!resource || error instanceof RecordApiRequestError) return message
   const { ports, identity } = input
   try {
     await ports.undo(resource, null)

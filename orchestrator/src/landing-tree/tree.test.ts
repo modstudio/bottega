@@ -377,8 +377,14 @@ test('tree open twice reuses the first override change and recorded branch', asy
       }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
       listLifecycleAttempts: async () => ({ items: [...attempts.values()], nextCursor: null }),
-      writeLifecycleAttempt: async (_changeId, input) => {
-        const attempt = input as LifecycleAttemptRecord
+      writeLifecycleAttempt: async (changeId, input) => {
+        const attempt = {
+          ...input,
+          changeId: changeId,
+          id: newRecordId(),
+          createdAt: overrideChange.createdAt,
+          updatedAt: overrideChange.updatedAt,
+        } as LifecycleAttemptRecord
         attempts.set(input.attempt, attempt)
         return attempt
       },

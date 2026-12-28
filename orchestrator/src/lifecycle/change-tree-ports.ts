@@ -24,7 +24,7 @@ import {
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import type { ChangeTreeCreatePorts } from './change-tree-create.ts'
+import { type ChangeTreeCreatePorts, createChangeTree } from './change-tree-create.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
 import { removeFailedChangeTree, undoSetup } from './change-tree-undo-ports.ts'
 import { provisionWriteFence } from './change-tree-write-fence.ts'
@@ -63,7 +63,7 @@ function adoptedWorktree(identity: ChangeTreeIdentity, base: string, repoRoot: s
   }
 }
 
-export function changeTreeCreatePorts(input: {
+type CreatePortsInput = {
   seed: string | undefined
   startMainStack: () => void
   projectName: string
@@ -81,7 +81,66 @@ export function changeTreeCreatePorts(input: {
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
   claimRecipePort: ClaimRecipePort
-}): ChangeTreeCreatePorts {
+}
+
+function addTrackedWorktree(
+  input: CreatePortsInput,
+  { identity, base, existingBranch }: Parameters<ChangeTreeCreatePorts['add']>[0],
+): Worktree {
+  const relativePaths = input.tool?.recipePath
+    ? trackedWorktreeAddOptions(
+        loadRecipeAtBase({
+          recipePath: input.tool.recipePath,
+          recipeInferred: input.tool.recipeInferred,
+          repoRoot: input.repoRoot,
+          baseRef: existingBranch ? identity.branch : base,
+          projectName: input.projectName,
+        }).recipe,
+      ).relativePaths
+    : undefined
+  return addChangeWorktreeUnlocked({
+    repoRoot: input.repoRoot,
+    identity,
+    base,
+    existingBranch,
+    relativePaths,
+  })
+}
+
+export function createChangeTreeForRun(
+  input: CreatePortsInput & { existingBranch: boolean; ownerMachine: string },
+) {
+  return createChangeTree({
+    change: input.change,
+    identity: input.identity,
+    session: input.ownerSession,
+    machine: input.ownerMachine,
+    existingBranch: input.existingBranch,
+    runId: input.runId,
+    ports: changeTreeCreatePorts(input),
+  })
+}
+
+function withMeasuredCreateLock(input: CreatePortsInput, run: () => void) {
+  withWorktreeCreateLock(input.repoRoot, () => {
+    const started = performance.now()
+    try {
+      run()
+    } finally {
+      tryWriteContention({
+        sessionId: input.ownerSession,
+        resourceKind: 'lock',
+        resourceKey: 'create',
+        eventKind: 'wait',
+        durationMs: performance.now() - started,
+        cause: 'change-tree-git-add',
+        runId: input.runId,
+      })
+    }
+  })
+}
+
+export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreatePorts {
   const { change, destination, repoRoot } = input
   const service = provisionWriteFence({ ...input, session: input.ownerSession })
   const found = () =>
@@ -101,42 +160,9 @@ export function changeTreeCreatePorts(input: {
       service.writeResourceObservation(id, observation, destination),
     resolveBase: input.resolveBase,
     inspect: async (path) => observedChangeWorktree(worktreeListPorcelainZ(input.repoRoot), path),
-    withCreateLock: (run) =>
-      withWorktreeCreateLock(input.repoRoot, () => {
-        const started = performance.now()
-        try {
-          run()
-        } finally {
-          tryWriteContention({
-            sessionId: input.ownerSession,
-            resourceKind: 'lock',
-            resourceKey: 'create',
-            eventKind: 'wait',
-            durationMs: performance.now() - started,
-            cause: 'change-tree-git-add',
-            runId: input.runId,
-          })
-        }
-      }),
+    withCreateLock: (run) => withMeasuredCreateLock(input, run),
     add: ({ identity, base, existingBranch }) => {
-      const relativePaths = input.tool?.recipePath
-        ? trackedWorktreeAddOptions(
-            loadRecipeAtBase({
-              recipePath: input.tool.recipePath,
-              recipeInferred: input.tool.recipeInferred,
-              repoRoot: input.repoRoot,
-              baseRef: existingBranch ? identity.branch : base,
-              projectName: input.projectName,
-            }).recipe,
-          ).relativePaths
-        : undefined
-      input.state.worktree = addChangeWorktreeUnlocked({
-        repoRoot: input.repoRoot,
-        identity,
-        base,
-        existingBranch,
-        relativePaths,
-      })
+      input.state.worktree = addTrackedWorktree(input, { identity, base, existingBranch })
     },
     observeBranch: (branch) => ({
       tip: observeBranchRef(repoRoot, branch).exactTip,

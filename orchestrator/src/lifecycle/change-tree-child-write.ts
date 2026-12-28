@@ -51,7 +51,7 @@ export async function writeChangeTreeChild(
     (existing) =>
       input.service.writeResourceObservation(
         existing.id,
-        { ...identity, desired: 'present', observed: existing.observed },
+        { ...identity, desired: 'present', observed: 'unknown', undo: child.undo },
         input.destination,
       ),
   )

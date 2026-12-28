@@ -9,6 +9,7 @@ import { git } from '../git/git-environment.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { readSnapshot } from '../recipe/recipe-snapshot.ts'
+import { worktreeNameRunId } from '../worktree/worktree-attribution.ts'
 import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { undoChangeTree } from './change-tree-undo.ts'
@@ -16,13 +17,10 @@ import type { LifecycleService } from './lifecycle-service.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 function legacyBase(worktree: Worktree): string | undefined {
-  return git(
-    ['reflog', 'show', '--format=%H %gs', `refs/heads/${worktree.branch}`],
-    worktree.repoRoot,
-  )
+  return git(['reflog', 'show', '--format=%H|%gs', 'HEAD'], worktree.path)
     .split('\n')
     .at(-1)
-    ?.match(/^([a-f0-9]+) branch: Created from /)?.[1]
+    ?.match(/^([a-f0-9]+)\|$/)?.[1]
 }
 
 function maySkipSnapshotlessUndo(input: {
@@ -58,11 +56,14 @@ export async function undoSetup(input: {
   previous: LifecycleAttemptRecord | null
 }): Promise<void> {
   const { service, destination, resource, worktree, previous } = input
-  const hasSnapshot = !!readSnapshot(previous?.idempotencyKey ?? input.runId).snapshot
+  const markerOwner = worktreeNameRunId(worktree.path)
+  const setupOwner = previous ? (previous.idempotencyKey ?? markerOwner) : input.runId
+  const hasSnapshot =
+    !!setupOwner && markerOwner === setupOwner && !!readSnapshot(setupOwner).snapshot
   const snapshotless = !!input.tool?.recipePath && !hasSnapshot && !!previous
   if (snapshotless && !maySkipSnapshotlessUndo(input))
     throw new Error(
-      `change tree ${worktree.path} kept: the earlier setup has no recipe snapshot and its base does not establish that no pre step ran; preserve any uncommitted work before running ${PLATFORM_SLUG} tree reclaim ${resource.changeId}`,
+      `change tree ${worktree.path} kept: the earlier setup has no recipe snapshot and its base does not establish that no pre step ran; request a guarded release with ${PLATFORM_SLUG} tree remove "${worktree.path}"`,
     )
   const children = (await service.resources({ changeId: resource.changeId }, destination)).filter(
     (child) => child.parentId === resource.id,

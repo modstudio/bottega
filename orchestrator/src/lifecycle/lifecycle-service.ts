@@ -140,6 +140,73 @@ async function listChangesWithForwardFailures(
   return { items, nextCursor: page.nextCursor }
 }
 
+async function openOrReuseChange(
+  client: RecordLifecycleClient,
+  input: {
+    projectId: string
+    taskKey: string
+    mode: string
+    session: string
+    machine: string
+    ttlSeconds: number
+    renewOwnedLease?: boolean
+  },
+  destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+  reuse: (
+    changes: readonly LifecycleChangeRecord[],
+    recordedBranches: RecordedChangeBranches,
+  ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
+): Promise<LifecycleChangeRecord> {
+  const changes = await readAll((after) =>
+    client.listLifecycleChanges(
+      { projectId: input.projectId, taskKey: input.taskKey, after },
+      destination,
+    ),
+  )
+  const recordedBranches = await recordedTreeBranches(client, changes, destination)
+  const change =
+    (await reuse(changes, recordedBranches)) ??
+    (await client.openLifecycleChange(
+      { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
+      destination,
+    ))
+  const liveOwned =
+    input.renewOwnedLease &&
+    change.ownerSession === input.session &&
+    change.ownerMachine === input.machine &&
+    change.leaseUntil &&
+    Date.parse(change.leaseUntil) >= Date.now()
+  const lease = liveOwned
+    ? {
+        epoch: change.epoch,
+        ...(await client.renewLifecycleLease(
+          change.id,
+          {
+            session: input.session,
+            epoch: change.epoch,
+            ttlSeconds: input.ttlSeconds,
+          },
+          destination,
+        )),
+      }
+    : await client.takeLifecycleLease(
+        change.id,
+        {
+          session: input.session,
+          machine: input.machine,
+          ttlSeconds: input.ttlSeconds,
+        },
+        destination,
+      )
+  return {
+    ...change,
+    ownerSession: input.session,
+    ownerMachine: input.machine,
+    epoch: lease.epoch,
+    leaseUntil: lease.leaseUntil,
+  }
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     ...lifecycleMethods(client),
@@ -157,71 +224,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
       input: { projectId: string; taskKey: string },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
     ) => openChangeForTask(client, input, destination),
-    async openOrReuse(
-      input: {
-        projectId: string
-        taskKey: string
-        mode: string
-        session: string
-        machine: string
-        ttlSeconds: number
-        renewOwnedLease?: boolean
-      },
-      destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
-      reuse: (
-        changes: readonly LifecycleChangeRecord[],
-        recordedBranches: RecordedChangeBranches,
-      ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
-    ): Promise<LifecycleChangeRecord> {
-      const changes = await readAll((after) =>
-        client.listLifecycleChanges(
-          { projectId: input.projectId, taskKey: input.taskKey, after },
-          destination,
-        ),
-      )
-      const recordedBranches = await recordedTreeBranches(client, changes, destination)
-      const change =
-        (await reuse(changes, recordedBranches)) ??
-        (await client.openLifecycleChange(
-          { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
-          destination,
-        ))
-      const liveOwned =
-        input.renewOwnedLease &&
-        change.ownerSession === input.session &&
-        change.ownerMachine === input.machine &&
-        change.leaseUntil &&
-        Date.parse(change.leaseUntil) >= Date.now()
-      const lease = liveOwned
-        ? {
-            epoch: change.epoch,
-            ...(await client.renewLifecycleLease(
-              change.id,
-              {
-                session: input.session,
-                epoch: change.epoch,
-                ttlSeconds: input.ttlSeconds,
-              },
-              destination,
-            )),
-          }
-        : await client.takeLifecycleLease(
-            change.id,
-            {
-              session: input.session,
-              machine: input.machine,
-              ttlSeconds: input.ttlSeconds,
-            },
-            destination,
-          )
-      return {
-        ...change,
-        ownerSession: input.session,
-        ownerMachine: input.machine,
-        epoch: lease.epoch,
-        leaseUntil: lease.leaseUntil,
-      }
-    },
+    openOrReuse: openOrReuseChange.bind(null, client),
     async show(
       input: { projectId: string; taskKey: string; attempt: number | null },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],

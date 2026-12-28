@@ -16,7 +16,6 @@ export async function undoChangeTree(
     const recipe = teardownChangeTreeChildren({
       worktree: input.worktree,
       changeId: input.changeId,
-      hosted: input.children.length > 0,
       treeId: input.children.length ? undefined : input.treeId,
     })
     if (!recipe.ok)

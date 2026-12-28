@@ -15,8 +15,7 @@ import {
   claimChangeTreeAttempt,
   clearChangeTreeAttemptClaim,
 } from '../lifecycle/change-tree-attempt-claim.ts'
-import { createChangeTree } from '../lifecycle/change-tree-create.ts'
-import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
+import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -333,6 +332,46 @@ type ChangeOwnedLandingInput = {
   claimRecipeServePort: () => number
 }
 
+async function selectLandingChange(input: {
+  projectPath: string
+  branchTemplate?: string
+  projectId: string
+  taskKey: string
+  branch: string
+  service: ReturnType<typeof lifecycleService>
+  ownerSession: string
+  ownerMachine: string
+  destination: { destinationSpaceId: string }
+}) {
+  const { service, destination, ownerSession, ownerMachine } = input
+  const projectTree = { path: input.projectPath, branchTemplate: input.branchTemplate }
+  let boundBranch: string | null = null
+  const change = await service.openOrReuse(
+    {
+      projectId: input.projectId,
+      taskKey: input.taskKey,
+      mode: 'default',
+      session: ownerSession,
+      machine: ownerMachine,
+      ttlSeconds: 900,
+    },
+    destination,
+    (changes, recordedBranches) => {
+      const binding = selectChangeBinding(
+        changes,
+        projectTree,
+        recordedBranches,
+        { kind: 'existing', branch: input.branch },
+        () => true,
+      )
+      boundBranch = binding.branch
+      return binding.change
+    },
+  )
+  const identity = boundTreeIdentity(change, projectTree, boundBranch)
+  return { change, identity }
+}
+
 async function createChangeOwnedLandingTree(
   input: {
     root: LandingTreeRunRow
@@ -360,31 +399,17 @@ async function createChangeOwnedLandingTree(
     ),
   }
   const service = lifecycleService(hosted)
-  const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
-  let boundBranch: string | null = null
-  const change = await service.openOrReuse(
-    {
-      projectId: input.project.recordId,
-      taskKey: input.root.launch_key,
-      mode: 'default',
-      session: ownerSession,
-      machine: ownerMachine,
-      ttlSeconds: 900,
-    },
+  const { change, identity } = await selectLandingChange({
+    projectPath: input.project.path,
+    branchTemplate: input.tool?.branch,
+    projectId: input.project.recordId,
+    taskKey: input.root.launch_key,
+    branch: input.branch,
+    service,
     destination,
-    (changes, recordedBranches) => {
-      const binding = selectChangeBinding(
-        changes,
-        projectTree,
-        recordedBranches,
-        { kind: 'existing', branch: input.branch },
-        () => true,
-      )
-      boundBranch = binding.branch
-      return binding.change
-    },
-  )
-  const identity = boundTreeIdentity(change, projectTree, boundBranch)
+    ownerSession,
+    ownerMachine,
+  })
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false
@@ -396,34 +421,29 @@ async function createChangeOwnedLandingTree(
       machine: ownerMachine,
       destination,
       createTree: async () => {
-        const tree = await createChangeTree({
-          change,
-          identity,
-          session: ownerSession,
-          machine: ownerMachine,
+        const tree = await createChangeTreeForRun({
           existingBranch: true,
+          ownerMachine,
+
+          seed: input.effectiveSeed,
+          startMainStack: () => {
+            ensureProjectMainStack(input.project, 'worktree-create')
+          },
+          projectName: input.project.name,
+          repoRoot: input.project.path,
           runId: input.runRecordId,
-          ports: changeTreeCreatePorts({
-            seed: input.effectiveSeed,
-            startMainStack: () => {
-              ensureProjectMainStack(input.project, 'worktree-create')
-            },
-            projectName: input.project.name,
-            repoRoot: input.project.path,
-            runId: input.runRecordId,
-            tool: input.tool,
-            change,
-            ownerSession,
-            destination,
-            service,
-            identity,
-            state,
-            resolveBase: async () => ({ base: input.plan.tip }),
-            fallbackBase: () => input.plan.tip,
-            record: input.record,
-            recordRecipeResource: input.recordRecipeResource,
-            claimRecipePort: input.claimRecipeServePort,
-          }),
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: async () => ({ base: input.plan.tip }),
+          fallbackBase: () => input.plan.tip,
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipeServePort,
         })
         treeCreated = tree.treeCreated
         return tree
@@ -616,6 +636,18 @@ export async function releaseFailedLandingTreeAfterError(
   }
 }
 
+async function settleLandingOpenFailure(
+  runId: string,
+  startedAt: string,
+  error: unknown,
+  treeCreated: boolean,
+  adoptedClaim: (() => Promise<void>) | undefined,
+) {
+  recordLandingTreeFailure(runId, startedAt, error)
+  if (adoptedClaim) await adoptedClaim()
+  else await releaseFailedLandingTreeAfterError(runId, treeCreated, error)
+}
+
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
   const retryCommand = `${PLATFORM_SLUG} tree open ${runId}${seed ? ` --seed ${seed}` : ''}`
   const { root, latest } = landingTreeSourceRun(runId),
@@ -706,9 +738,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       treeCreated,
     })
   } catch (error) {
-    recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    if (adoptedClaim) await adoptedClaim()
-    else await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
+    await settleLandingOpenFailure(inserted.record_id, startedAt, error, treeCreated, adoptedClaim)
     throw error
   }
 }

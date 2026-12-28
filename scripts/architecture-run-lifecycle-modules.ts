@@ -16,7 +16,7 @@ const module = (
 })
 const dependencies = (paths: string): string[] => paths.split(' ')
 const runChangeTreeClaimDependencies = dependencies(
-  '../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
+  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../lifecycle/lifecycle-next.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
 )
 const runPromptRecordDependencies = dependencies(
   'node:fs node:path ../database/db.ts ./prompt-sha.ts',
@@ -403,7 +403,15 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../refusal-error.ts',
     './branch-conversation-owner.ts',
   ]),
+  module('orchestrator/src/run/run-claim-startup-failure.ts', [
+    '../database/db.ts',
+    '../resources/resource-ownership.ts',
+    './run-prelaunch-refusal.ts',
+    './run-process.ts',
+    './run-startup-failure.ts',
+  ]),
   module('orchestrator/src/run/run-claim.ts', [
+    './run-claim-startup-failure.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../agent/agents.ts',

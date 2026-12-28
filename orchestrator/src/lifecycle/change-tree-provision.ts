@@ -28,7 +28,7 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import { type ChangeTreeChild, writeChangeTreeChild } from './change-tree-child-write.ts'
-import { type ChildUndoResult, type HostedChild } from './change-tree-teardown.ts'
+import type { ChildUndoResult, HostedChild } from './change-tree-teardown.ts'
 import { undoChangeTree } from './change-tree-undo.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { portPassesBindProbe } from './port-block-probe.ts'
@@ -183,6 +183,7 @@ export async function provisionTrackedChangeTree(
         tool: input.tool,
         repoRoot: input.worktree.repoRoot,
         runId: input.runId,
+        baseRef: input.worktree.base,
         branch: input.worktree.branch,
         existingBranch: input.worktree.branch,
         mintedBranch: input.worktree.mintedBranch,

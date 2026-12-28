@@ -238,6 +238,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
       'node:path',
       'shared/bounded-process.ts',
       'shared/brand.ts',
@@ -319,6 +320,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-tree-create.ts',
     allowed: [
+      'orchestrator/src/record/record-api-client-response.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',
@@ -329,6 +331,11 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-tree-ports.ts',
     allowed: [
+      'orchestrator/src/branch/branch-ref-guard.ts',
+      'orchestrator/src/lifecycle/change-tree-undo-ports.ts',
+      'orchestrator/src/lifecycle/change-tree-write-fence.ts',
+      'orchestrator/src/run/run-lease.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
@@ -349,8 +356,43 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-tree-undo.ts',
+    allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-undo-ports.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/recipe/recipe-snapshot.ts',
+      'orchestrator/src/worktree/worktree-attribution.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-write-fence.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-api-client-response.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-provision.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
