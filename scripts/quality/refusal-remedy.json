@@ -259,6 +259,9 @@
     },
     "orchestrator/src/ssh/ssh-publish.ts#publishingAuthority": {
       "test": "orchestrator/src/ssh/ssh-publish.test.ts: trusting the signer clears the untrusted-signer refusal and update remedy"
+    },
+    "orchestrator/src/ssh/ssh-publish.ts#publishCurrentMachineSshHost": {
+      "test": "orchestrator/src/ssh/ssh-publish.test.ts: a missing machine short name names the command that sets it"
     }
   }
 }
