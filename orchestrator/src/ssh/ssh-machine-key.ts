@@ -13,9 +13,15 @@ function requireHome(env: Record<string, string | undefined>): string {
   return env.HOME
 }
 
+/** The type and key alone: the label is free text that only the key's owner reads, so it is never published. */
+function withoutLabel(line: string): string {
+  return line.trim().split(' ', 2).join(' ')
+}
+
 function safePublicKey(path: string): string {
-  const value = readFileSync(path, 'utf8').trim()
-  if (!SSH_ED25519_PUBLIC_KEY_PATTERN.test(value)) {
+  const line = readFileSync(path, 'utf8').trim()
+  const value = withoutLabel(line)
+  if (/[\r\n]/.test(line) || !SSH_ED25519_PUBLIC_KEY_PATTERN.test(value)) {
     throw new RefusalError(
       refusal(
         'ssh.machine-public-key.invalid',
@@ -59,7 +65,7 @@ export function readOrCreateSshMachineKey(
   chmodSync(publicPath, 0o600)
   const publicKey = safePublicKey(publicPath)
   const derived = spawn(['ssh-keygen', '-y', '-f', privatePath], { budget: 'setup-command' })
-  if (derived.exitCode !== 0 || derived.stdout.trim() !== publicKey.split(/\s+/, 2).join(' ')) {
+  if (derived.exitCode !== 0 || withoutLabel(derived.stdout) !== publicKey) {
     throw new RefusalError(
       refusal(
         'ssh.machine-key.public-mismatch',
