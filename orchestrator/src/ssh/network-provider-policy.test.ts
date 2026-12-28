@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
 
 test('a machine with no provider uses its declared address', () => {
@@ -23,7 +24,7 @@ test('IPv6 declarations require brackets and accept bracketed default or explici
 
 test('a configured provider refuses a missing address', () => {
   expect(() => providerAddress('tailscale', null)).toThrow(
-    `machine.network.provider tailscale ran but returned no address; get tailscale reporting an address, or clear the provider with bottega config set --machine machine.network.provider ''`,
+    `machine.network.provider tailscale ran but returned no address; get tailscale reporting an address, or clear the provider with ${PLATFORM_SLUG} config set --machine machine.network.provider ''`,
   )
 })
 

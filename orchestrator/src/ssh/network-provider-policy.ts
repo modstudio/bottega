@@ -1,8 +1,8 @@
 // concern: SSH network provider policy
 /** Pure parsing and provider selection; command execution belongs to the adapter. */
 
-import type { NetworkProvider } from '../../../shared/machine-config.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { NetworkProvider } from '../../../shared/machine-config.ts'
 import { type SshAddress, sshAddressSchema } from '../../../shared/ssh-host-entry.ts'
 
 const EXPECTED_ADDRESS = '<network>=<host>[:<port>] or <network>=[<IPv6>][:<port>]'

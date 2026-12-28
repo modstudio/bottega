@@ -14,11 +14,7 @@ import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
-import {
-  collidingSshHostIds,
-  decideSshHostEntry,
-  type RememberedSshHost,
-} from './ssh-entry.ts'
+import { collidingSshHostIds, decideSshHostEntry, type RememberedSshHost } from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
 
 export type ListedSshHost =

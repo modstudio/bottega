@@ -42,6 +42,7 @@ export const sshModules: SshModule[] = [
     '../../../shared/config-client.ts',
     '../../../shared/refusal.ts',
     '../../../shared/ssh-host-entry.ts',
+    '../../../shared/trust-log.ts',
     '../../../shared/trust-log-keys.ts',
     '../config/hosted-config-call-outcome.ts',
     '../record/record-api-client.ts',
