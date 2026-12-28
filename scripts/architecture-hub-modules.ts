@@ -526,6 +526,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/task-print.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/task-document-shape.ts',
       './task-document-types.ts',
       './task-row.ts',
       './task-types.ts',
