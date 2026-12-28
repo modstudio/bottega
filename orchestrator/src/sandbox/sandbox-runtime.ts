@@ -25,6 +25,7 @@ import {
   type SandboxRuntimePayload,
   sandboxRuntimeAssets,
 } from '../../../shared/sandbox-runtime-assets.ts'
+import { prepareSecretStagingDirectories } from '../../../shared/secret-file-staging.ts'
 import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 export function srtLibrary(environment: StateEnvironment = process.env): string {
@@ -512,6 +513,8 @@ export async function launchWithSandboxRuntime(
   environment: StateEnvironment = process.env,
 ): Promise<string[]> {
   return withSandboxTemporaryDirectory(temporaryDirectory, async () => {
+    // Linux resolves read denials against paths present at launch.
+    prepareSecretStagingDirectories(environment)
     const payload = await prepareSandboxRuntimeConfig(environment)
     const configured = { ...config, ...payload }
     if (sandboxInitialized) SandboxManager.updateConfig(configured)

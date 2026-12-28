@@ -20,6 +20,7 @@ export const confinementModules: ConfinementModule[] = [
     '../../../shared/install-root.ts',
     '../../../shared/sandbox-runtime-assets.ts',
     '../../../shared/runtime-assets-in-sandbox.ts',
+    '../../../shared/secret-file-staging.ts',
     '../../../shared/state-directory.ts',
     '../../../shared/bounded-process.ts',
   ]),

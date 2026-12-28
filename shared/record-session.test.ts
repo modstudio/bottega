@@ -24,7 +24,6 @@ import {
   writeRecordSessionToken,
 } from './record-session.ts'
 import {
-  ensureRecordSessionDirectory,
   recordSessionDirectory,
   recordSessionPath,
   recordSessionProbePath,
@@ -305,7 +304,7 @@ describe('file-backed record session', () => {
 
   test('a null read is not latched without a stamp change', () => {
     expect(readRecordSessionToken()).toBeNull()
-    ensureRecordSessionDirectory(process.env)
+    mkdirSync(recordSessionDirectory(process.env), { recursive: true })
     writeFileSync(recordSessionPath(process.env), 'appeared-token', { mode: 0o600 })
 
     expect(readRecordSessionToken()).toBe('appeared-token')

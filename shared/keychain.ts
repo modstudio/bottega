@@ -283,10 +283,11 @@ function uncheckedLockReason(reason: string): string {
   return reason || 'busctl returned no readable lock state'
 }
 
-function resolveNullRead(check: CollectionLockCheck): null {
+function resolveNullRead(check: CollectionLockCheck, strict = false): null {
   const decision = decideNullRead(check.locked)
   if (decision === 'locked') throw noUnlockedCollectionFailure('get')
   if (decision === 'missing-unchecked') {
+    if (strict) throw new SecretStoreError('keyring lock state could not be checked', 'other')
     console.error(
       `keyring lock state could not be checked (${uncheckedLockReason(check.reason)}); if the login keyring is locked, unlock it with ${UNLOCK_LOGIN_KEYRING_REMEDY}`,
     )
@@ -308,12 +309,13 @@ export function readLinuxKeychainItem(
   service: string,
   account: string,
   runner: SecurityRunner = runSecurity,
+  strict = false,
 ): string | null {
-  const value = linuxResult(
-    'get',
-    runner(linuxArgv(), undefined, linuxEnvironment('get', service, account)),
-  )
-  return value ?? resolveNullRead(checkCollectionLocked(runner))
+  const result = runner(linuxArgv(), undefined, linuxEnvironment('get', service, account))
+  const value = linuxResult('get', result)
+  if (strict && result.exitCode === 0 && value === null)
+    throw new SecretStoreError('keyring returned an empty item', 'other')
+  return value ?? resolveNullRead(checkCollectionLocked(runner), strict)
 }
 
 async function readLinuxKeychainItemAsync(
@@ -389,12 +391,15 @@ export function readKeychainItem(
   service: string,
   account: string,
   runner: SecurityRunner = runSecurity,
+  strict = false,
 ): string | null {
   if (decideKeychainBackend(keychainPlatform()) === 'bun-secrets')
-    return readLinuxKeychainItem(service, account, runner)
+    return readLinuxKeychainItem(service, account, runner, strict)
   const result = runner(['security', 'find-generic-password', '-a', account, '-s', service, '-w'])
   if (result.exitCode === MISSING_ITEM_EXIT_CODE) return null
   if (result.exitCode !== 0) throw failure('find-generic-password', result)
+  if (strict && !decoder.decode(result.stdout).trim())
+    throw new Error('keychain returned an empty item')
   return decoder.decode(result.stdout).trim() || null
 }
 
@@ -421,12 +426,13 @@ export function writeKeychainItem(
   account: string,
   value: string,
   runner: SecurityRunner = runSecurity,
+  exclusive = false,
 ): void {
   if (decideKeychainBackend(keychainPlatform()) === 'bun-secrets') {
     writeLinuxKeychainItem(service, account, value, runner)
     return
   }
-  const command = `add-generic-password -U -a ${quoteSecurityInputToken(account)} -s ${quoteSecurityInputToken(service)} -w ${quoteSecurityInputToken(value)}\n`
+  const command = `add-generic-password ${exclusive ? '' : '-U '}-a ${quoteSecurityInputToken(account)} -s ${quoteSecurityInputToken(service)} -w ${quoteSecurityInputToken(value)}\n`
   const result = runner(['security', '-i'], encoder.encode(command))
   if (result.exitCode !== 0) throw failure('add-generic-password', result, value)
   if (readKeychainItem(service, account, runner) !== value)
@@ -478,7 +484,7 @@ export function probeKeychainStore(
 /** Classify whether the machine can read its platform keychain without changing it. */
 export function probeMachineKeychain(runner?: SecurityRunner): UsableKeychainProbeResult {
   try {
-    readKeychainItem(MACHINE_PROBE_SERVICE, MACHINE_PROBE_ACCOUNT, runner)
+    readKeychainItem(MACHINE_PROBE_SERVICE, MACHINE_PROBE_ACCOUNT, runner, true)
     return { usable: true }
   } catch (error) {
     return {

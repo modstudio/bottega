@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { chmodSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, rmSync } from 'node:fs'
 import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
+import type { ConfigEnvironment } from './config-directory.ts'
 import { forgetConfigReadMemo } from './config-read-memo.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
+import type { Keystore } from './key-store-constants.ts'
 import {
   type AsyncSecurityRunner,
   deleteKeychainItem,
@@ -16,8 +17,8 @@ import {
   writeKeychainItem,
 } from './keychain.ts'
 import { refusal, renderRefusal } from './refusal.ts'
+import { writeOwnerOnlySecretFile } from './secret-file-staging.ts'
 import {
-  ensureRecordSessionDirectory,
   recordSessionDirectory,
   recordSessionPath,
   recordSessionProbePath,
@@ -63,12 +64,6 @@ export function sameSessionStamp(
   if (left === undefined) return false
   if (right === UNREADABLE_STAMP) return true
   return left === right
-}
-
-function touchRecordSessionStamp(): void {
-  const directory = ensureRecordSessionDirectory(process.env)
-  writeFileSync(recordSessionStampPath(process.env), randomUUID(), { mode: 0o600 })
-  chmodSync(directory, 0o700)
 }
 
 function keychainFailureWithFileRemedy(error: unknown): Error {
@@ -196,33 +191,45 @@ export function forgetRecordSessionToken(): void {
 }
 
 /** Mark a record identity change so every process re-reads session-scoped identity. */
-export function markRecordIdentityChanged(): void {
-  touchRecordSessionStamp()
+export function markRecordIdentityChanged(environment: ConfigEnvironment = process.env): void {
+  writeOwnerOnlySecretFile(recordSessionStampPath(environment), randomUUID())
   forgetRecordSessionToken()
+}
+
+export function readRecordSessionFromStore(
+  store: Keystore,
+  environment: ConfigEnvironment,
+  runner?: SecurityRunner,
+): string | null {
+  return store === 'file'
+    ? readOwnerOnlySecretFile(recordSessionPath(environment), 'record session')?.trim() || null
+    : readKeychainItem(SERVICE, ACCOUNT, runner, true)
+}
+
+export function writeRecordSessionToStore(
+  token: string | null,
+  store: Keystore,
+  environment: ConfigEnvironment,
+  runner?: SecurityRunner,
+): void {
+  if (store === 'keychain') {
+    if (token === null) deleteKeychainItem(SERVICE, ACCOUNT, runner)
+    else writeKeychainItem(SERVICE, ACCOUNT, token, runner)
+    return
+  }
+  const path = recordSessionPath(environment)
+  if (token === null) rmSync(path, { force: true })
+  else {
+    writeOwnerOnlySecretFile(path, token)
+  }
 }
 
 export function writeRecordSessionToken(token: string, runner?: SecurityRunner): void {
-  if (!useFile()) {
-    withKeychainRemedy(() => writeKeychainItem(SERVICE, ACCOUNT, token, runner))
-    touchRecordSessionStamp()
-    forgetRecordSessionToken()
-    return
-  }
-  writeFileToken(recordSessionPath(process.env), token)
-  touchRecordSessionStamp()
-  forgetRecordSessionToken()
-}
-
-function writeFileToken(path: string, token: string): void {
-  const directory = ensureRecordSessionDirectory(process.env)
-  const temporaryPath = join(directory, `.session-${randomUUID()}`)
-  try {
-    writeFileSync(temporaryPath, token, { mode: 0o600, flag: 'wx' })
-    chmodSync(temporaryPath, 0o600)
-    renameSync(temporaryPath, path)
-  } finally {
-    rmSync(temporaryPath, { force: true })
-  }
+  const store = decideKeyStore()
+  const write = () => writeRecordSessionToStore(token, store, process.env, runner)
+  if (store === 'keychain') withKeychainRemedy(write)
+  else write()
+  markRecordIdentityChanged()
 }
 
 /** Prove the selected record-session store is writable without touching the real session key. */
@@ -231,7 +238,7 @@ export function probeRecordSessionStore(runner?: SecurityRunner): void {
   try {
     if (fileStore) {
       const path = recordSessionProbePath(process.env)
-      writeFileToken(path, randomUUID())
+      writeOwnerOnlySecretFile(path, randomUUID())
       rmSync(path, { force: true })
       return
     }
@@ -250,13 +257,9 @@ export function probeRecordSessionStore(runner?: SecurityRunner): void {
 }
 
 export function clearRecordSessionToken(runner?: SecurityRunner): void {
-  if (useFile()) {
-    rmSync(recordSessionPath(process.env), { force: true })
-    touchRecordSessionStamp()
-    forgetRecordSessionToken()
-    return
-  }
-  withKeychainRemedy(() => deleteKeychainItem(SERVICE, ACCOUNT, runner))
-  touchRecordSessionStamp()
-  forgetRecordSessionToken()
+  const store = decideKeyStore()
+  const clear = () => writeRecordSessionToStore(null, store, process.env, runner)
+  if (store === 'keychain') withKeychainRemedy(clear)
+  else clear()
+  markRecordIdentityChanged()
 }

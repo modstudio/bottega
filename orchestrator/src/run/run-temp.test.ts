@@ -10,6 +10,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { CONFIG_HOME_ENV, configSecretStagingDirectory } from '../../../shared/config-directory.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import type { Project } from '../project/projects.ts'
 import { runTempDir, writingRunTempDir } from '../run-owned-paths.ts'
 import {
@@ -91,7 +93,14 @@ describe('confined run temp', () => {
         settings: {},
       }
       const temporaryDirectory = writingRunTempDir(scratchDir)
+      const environment = {
+        ...process.env,
+        CLAUDE_TMPDIR: fallback,
+        [CONFIG_HOME_ENV]: join(root, 'config'),
+        [STATE_HOME_ENV]: join(root, 'state'),
+      }
       const profile = writerProfile({
+        environment,
         worktree,
         runtimeDir,
         scratchDir,
@@ -108,7 +117,6 @@ describe('confined run temp', () => {
       prepareWritingAcpRunDirectories(true, runtimeDir)
       expect(existsSync(temporaryDirectory)).toBe(true)
       try {
-        const environment = { ...process.env, CLAUDE_TMPDIR: fallback }
         const launch = await sandboxLaunchArgv(
           profile,
           '/bin/sh',
@@ -116,6 +124,7 @@ describe('confined run temp', () => {
           temporaryDirectory,
           environment,
         )
+        expect(lstatSync(configSecretStagingDirectory(environment)).mode & 0o777).toBe(0o700)
         const result = Bun.spawnSync(launch, { env: environment })
         expect(result.exitCode).toBe(0)
         expect(result.stdout.toString()).toBe(temporaryDirectory)

@@ -12,6 +12,7 @@ import {
   parseConfigPath,
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
+import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
@@ -439,7 +440,13 @@ async function setValuePath(
 
 function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   bindingOptions(config.command('set <name> [value]'))
-    .description('set a setting from its positional value, or a typed value from stdin')
+    .description(
+      'set a setting from its positional value, or a typed value from stdin. Setting machine.keystore copies and verifies credentials before switching.',
+    )
+    .addHelpText(
+      'after',
+      `\nUnset ${KEYSTORE_ENV} before changing machine.keystore. If macOS Keychain is unreadable, run security unlock-keychain in the same session and retry.`,
+    )
     .option('--machine', 'write a setting in machine configuration')
     .option('--type <type>', CONFIG_TYPES.join(', '))
     .option('--from-env <variable>', 'read the value from this environment variable')
@@ -612,7 +619,9 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
   bindingOptions(config.command('delete <name>'))
     .option('--machine', 'delete a setting from machine configuration')
     .option('--expect <rowVersion>', 'row version required before deleting a hosted setting')
-    .description('delete one setting or typed value')
+    .description(
+      'delete one setting or typed value. Deleting machine.keystore copies and verifies credentials before selecting keychain.',
+    )
     .action(
       async (name: string, parsed: BindingOptions & { machine?: boolean; expect?: string }) => {
         const options = configSpaceOptions(parsed)
@@ -633,7 +642,7 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
           route.home === 'space' && options.space
             ? await resolveConfigSpaceDestination(options.space, ports.project)
             : undefined
-        await ports.deleteSetting(
+        const deleted = await ports.deleteSetting(
           route.key,
           route.home,
           expected,
@@ -642,6 +651,7 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
           () => client ?? ports.configClient(),
           destination,
         )
+        if (deleted.message) ports.present(deleted.message)
       },
     )
 }

@@ -43,6 +43,12 @@ also covers joining a hosted record. Setup asks you to choose Record (tasks,
 documents, canon, the board, and workflows, with no worker agents) or Full
 (Record plus external worker agents and the sandbox).
 
+To use Bottega over SSH on macOS with the login keychain locked, run
+`bottega config set --machine machine.keystore file` from a session where the
+keychain is unlocked. The switch verifies the copied credentials before
+selecting the owner-only files. Run
+`bottega config set --machine machine.keystore keychain` to switch back.
+
 ## Local and hosted
 
 Bottega works without a hosted record. An install with no hosted endpoint and

@@ -77,6 +77,10 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/machine-config.ts',
       '../../../shared/record-api-url.ts',
       '../../../shared/config-directory.ts',
+      '../../../shared/record-session.ts',
+      '../config/keystore-refusals.ts',
+      '../config/setup-keychain-probe.ts',
+      '../config/setup-keystore-policy.ts',
       '../agent/agent-auth.ts',
       '../agent/cli-version.ts',
       '../agent/model-host.ts',
@@ -93,7 +97,8 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/bounded-process.ts',
     ],
     typeOnlyAllowed: ['./linux-host-notices.ts'],
-    reason: 'Keep read-only machine setup facts independent of stores, agents, routing, and CLI.',
+    reason:
+      'Gather machine setup facts through read-only probes without changing credentials or machine settings.',
   },
   {
     name: 'setup-docker-prerequisites-boundary',

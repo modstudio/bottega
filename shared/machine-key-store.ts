@@ -1,11 +1,10 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto'
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineKeyFilePath,
-  resolveConfigRoot,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { machineRecoverCommand } from './credential-machine-trust.ts'
@@ -23,6 +22,7 @@ import {
 import { machineKeyId } from './machine-key-id.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 import type { MachineKeyPair } from './secret-envelope.ts'
+import { writeConfigSecretFile } from './secret-file-staging.ts'
 
 const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'machine'
@@ -118,14 +118,15 @@ function useFile(env: ConfigEnvironment): boolean {
 export function readMachineKey(
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
+  store?: Keystore,
 ): MachineKeyPair | null {
   let privateKey: Uint8Array
-  if (useFile(env)) {
+  if (store ? store === 'file' : useFile(env)) {
     const value = readOwnerOnlySecretFile(machineKeyFilePath(env), 'machine key')
     if (value === null) return null
     privateKey = decode(value)
   } else {
-    const value = readKeychainItem(SERVICE, ACCOUNT, runner)
+    const value = readKeychainItem(SERVICE, ACCOUNT, runner, store !== undefined)
     if (!value) return null
     privateKey = decode(value)
   }
@@ -136,22 +137,24 @@ export function writeMachineKey(
   pair: MachineKeyPair,
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
+  store?: Keystore,
 ): void {
-  if (readMachineKey(env, runner)) throw machineKeyExists()
+  if (readMachineKey(env, runner, store)) throw machineKeyExists()
   const encoded = Buffer.from(pair.privateKey).toString('base64url')
-  if (useFile(env)) {
-    const root = resolveConfigRoot(env)
-    mkdirSync(root, { recursive: true, mode: 0o700 })
-    const path = machineKeyFilePath(env)
-    writeFileSync(path, `${encoded}\n`, { mode: 0o600, flag: 'wx' })
-    chmodSync(path, 0o600)
+  if (store ? store === 'file' : useFile(env)) {
+    writeConfigSecretFile(machineKeyFilePath(env), `${encoded}\n`, env, true)
     return
   }
-  writeKeychainItem(SERVICE, ACCOUNT, encoded, runner)
-  const stored = readMachineKey(env, runner)
-  if (!stored || !Buffer.from(stored.privateKey).equals(Buffer.from(pair.privateKey))) {
-    throw new Error('machine key verification failed: the stored key did not match the written key')
-  }
+  writeKeychainItem(SERVICE, ACCOUNT, encoded, runner, store !== undefined)
+}
+
+export function clearMachineKeyFromStore(
+  store: Keystore,
+  env: ConfigEnvironment,
+  runner?: SecurityRunner,
+): void {
+  if (store === 'file') rmSync(machineKeyFilePath(env), { force: true })
+  else deleteKeychainItem(SERVICE, ACCOUNT, runner)
 }
 
 /** Moves a revoked identity into the backup directory and installs its replacement. */

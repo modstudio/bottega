@@ -39,6 +39,7 @@ import { verifyConfigWrite } from './config-write-verification.ts'
 import { isNotFound } from './data-key-access.ts'
 import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
+import { switchKeystore } from './keystore-switch.ts'
 import { personalConfigWriteDestination } from './personal-config-write-destination.ts'
 
 const HOSTED_CONFIG_ENVIRONMENT = 'default'
@@ -58,6 +59,9 @@ function configExpectHostedOnlyRefusal(key: string, operation: 'set' | 'delete')
 }
 
 function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
+  if (key === 'machine.keystore') {
+    return { key, scope: 'machine' as const, ...switchKeystore({ kind: 'set', value }, env) }
+  }
   if (isMachineConfigKey(key)) {
     const stored = setMachineValue(key, value, env)
     return { key, value: String(stored), scope: 'machine' as const }
@@ -67,7 +71,11 @@ function setMachineEntry(key: string, value: string, env: ConfigEnvironment = pr
   return listMachineAutonomy(env).find((row) => row.key === storedKey)!
 }
 
-export function deleteMachineEntry(key: string, env: ConfigEnvironment = process.env): void {
+export function deleteMachineEntry(
+  key: string,
+  env: ConfigEnvironment = process.env,
+): string | undefined {
+  if (key === 'machine.keystore') return switchKeystore({ kind: 'delete' }, env).message
   if (isMachineConfigKey(key)) {
     deleteMachineValue(key, env)
     return
@@ -275,13 +283,13 @@ export async function deleteConfigEntry(
   env: ConfigEnvironment = process.env,
   clientFactory: () => ConfigClient = () => hostedConfigClient(env),
   destination?: ConfigWriteDestination,
-): Promise<{ home: import('../../../shared/machine-config.ts').ConfigHome }> {
+): Promise<{ home: import('../../../shared/machine-config.ts').ConfigHome; message?: string }> {
   assertConfigSettingWriteAllowed(key, undefined, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined) throw configExpectHostedOnlyRefusal(key, 'delete')
-    deleteMachineEntry(key, env)
-    return { home }
+    const message = deleteMachineEntry(key, env)
+    return { home, ...(message === undefined ? {} : { message }) }
   }
 
   const hostedClient = client ?? clientFactory()

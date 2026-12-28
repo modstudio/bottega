@@ -1,15 +1,15 @@
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_NAME } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineSigningKeyFilePath,
-  resolveConfigRoot,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { machineRecoverCommand } from './credential-machine-trust.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import type { Keystore } from './key-store-constants.ts'
 import {
   deleteKeychainItem,
   keychainPlatform,
@@ -19,6 +19,7 @@ import {
 } from './keychain.ts'
 import { decideMachineKeyStore } from './machine-key-store.ts'
 import { refusal, renderRefusal } from './refusal.ts'
+import { writeConfigSecretFile } from './secret-file-staging.ts'
 
 const SIGNING_KEY_RESTORE_REMEDY = `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``
 
@@ -89,14 +90,15 @@ function useFile(env: ConfigEnvironment): boolean {
 export function readMachineSigningKey(
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
+  store?: Keystore,
 ): MachineSigningKeyPair | null {
   let privateKey: Uint8Array
-  if (useFile(env)) {
+  if (store ? store === 'file' : useFile(env)) {
     const value = readOwnerOnlySecretFile(machineSigningKeyFilePath(env), 'machine signing key')
     if (value === null) return null
     privateKey = decode(value)
   } else {
-    const value = readKeychainItem(SERVICE, ACCOUNT, runner)
+    const value = readKeychainItem(SERVICE, ACCOUNT, runner, store !== undefined)
     if (!value) return null
     privateKey = decode(value)
   }
@@ -107,24 +109,24 @@ export function writeMachineSigningKey(
   pair: MachineSigningKeyPair,
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
+  store?: Keystore,
 ): void {
-  if (readMachineSigningKey(env, runner)) throw machineSigningKeyExists()
+  if (readMachineSigningKey(env, runner, store)) throw machineSigningKeyExists()
   const encoded = Buffer.from(pair.privateKey).toString('base64url')
-  if (useFile(env)) {
-    const root = resolveConfigRoot(env)
-    mkdirSync(root, { recursive: true, mode: 0o700 })
-    const path = machineSigningKeyFilePath(env)
-    writeFileSync(path, `${encoded}\n`, { mode: 0o600, flag: 'wx' })
-    chmodSync(path, 0o600)
+  if (store ? store === 'file' : useFile(env)) {
+    writeConfigSecretFile(machineSigningKeyFilePath(env), `${encoded}\n`, env, true)
     return
   }
-  writeKeychainItem(SERVICE, ACCOUNT, encoded, runner)
-  const stored = readMachineSigningKey(env, runner)
-  if (!stored || !Buffer.from(stored.privateKey).equals(Buffer.from(pair.privateKey))) {
-    throw new Error(
-      'machine signing key verification failed: the stored key did not match the written key',
-    )
-  }
+  writeKeychainItem(SERVICE, ACCOUNT, encoded, runner, store !== undefined)
+}
+
+export function clearMachineSigningKeyFromStore(
+  store: Keystore,
+  env: ConfigEnvironment,
+  runner?: SecurityRunner,
+): void {
+  if (store === 'file') rmSync(machineSigningKeyFilePath(env), { force: true })
+  else deleteKeychainItem(SERVICE, ACCOUNT, runner)
 }
 
 /** Moves a revoked signing identity aside under its X25519 key id and installs its replacement. */

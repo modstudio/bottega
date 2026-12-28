@@ -1,6 +1,7 @@
 import { readFileSync, type Stats, statSync } from 'node:fs'
 import {
   type ConfigEnvironment,
+  configSecretStagingDirectory,
   machineKeyFilePath,
   machineSigningKeyFilePath,
   recordMachineKeyFilePath,
@@ -17,6 +18,7 @@ export function fileBackedSecretPaths(environment: ConfigEnvironment): string[] 
     machineSigningKeyFilePath(environment),
     recordMachineKeyFilePath(environment),
     revokedMachineKeyDirectory(environment),
+    configSecretStagingDirectory(environment),
     recordSessionDirectory(environment),
   ]
 }
