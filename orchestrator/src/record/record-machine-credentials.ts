@@ -61,14 +61,14 @@ export async function mintMachineCredential(
 
 export async function listMachineCredentials(
   authDatabaseUrl: string,
-  activeSpaceId: string | null,
+  spaceId: string | null,
 ): Promise<StoredMachineCredential[]> {
-  if (!activeSpaceId) return []
+  if (!spaceId) return []
   const rows = await recordPool(authDatabaseUrl)`
     SELECT id, name, start, created_at, last_request
     FROM apikey
     WHERE name LIKE ${`${MACHINE_CREDENTIAL_PREFIX}%`}
-      AND metadata::jsonb->>'spaceId'=${activeSpaceId}
+      AND metadata::jsonb->>'spaceId'=${spaceId}
     ORDER BY created_at
   `
   return rows.flatMap((row: Record<string, unknown>) => {
@@ -91,14 +91,14 @@ export async function listMachineCredentials(
 
 export async function deleteMachineCredential(
   authDatabaseUrl: string,
-  activeSpaceId: string | null,
+  spaceId: string | null,
   machineId: string,
 ): Promise<boolean> {
-  if (!activeSpaceId) return false
+  if (!spaceId) return false
   const deleted = await recordPool(authDatabaseUrl)`
     DELETE FROM apikey
     WHERE name=${machineCredentialName(machineId)}
-      AND metadata::jsonb->>'spaceId'=${activeSpaceId}
+      AND metadata::jsonb->>'spaceId'=${spaceId}
     RETURNING id
   `
   return deleted.length > 0

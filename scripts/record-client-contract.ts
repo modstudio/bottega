@@ -415,7 +415,7 @@ const SAMPLE_ARGUMENTS = {
     { scope: 'user', environment: 'default', expectedRowVersion: 1 },
     SAMPLE_DESTINATION,
   ],
-  deleteMachineCredential: () => [SAMPLE_KEY_ID],
+  deleteMachineCredential: () => [SAMPLE_KEY_ID, SAMPLE_DESTINATION],
   deleteSecret: () => [
     'key',
     { scope: 'user', environment: 'default', expectedRowVersion: 1 },
@@ -459,7 +459,7 @@ const SAMPLE_ARGUMENTS = {
   listInvitations: () => [],
   listOutsideBlocks: () => [SAMPLE_DESTINATION],
   listMachineKeys: () => [SAMPLE_DESTINATION],
-  listMachineCredentials: () => [],
+  listMachineCredentials: () => [SAMPLE_DESTINATION],
   listProjects: () => [{ destinationSpaceId: SAMPLE_ID }],
   listPublicDocs: () => [],
   listSecrets: () => ['default', SAMPLE_DESTINATION],

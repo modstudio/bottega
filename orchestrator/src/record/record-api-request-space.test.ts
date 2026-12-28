@@ -388,11 +388,11 @@ const recordWriteExemptions = new Map([
   ['ALL /api/auth/*', 'Better Auth owns its user-scoped routes'],
   [
     'POST /v1/config/machine-credentials',
-    "a user-owned credential is scoped by the caller's user id (reference_id), not by a space",
+    'the body names the space and the route checks membership in it',
   ],
   [
     'DELETE /v1/config/machine-credentials/:machineId',
-    "a user-owned credential is scoped by the caller's user id (reference_id), not by a space",
+    'the request may name the space, and an unnamed one deletes in the active space',
   ],
   ['PUT /v1/active-space', 'the active-space switcher changes only the read default'],
   ['PUT /v1/machine/name', 'machine identity is user-scoped'],

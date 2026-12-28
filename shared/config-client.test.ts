@@ -408,13 +408,13 @@ test('every space-scoped config client call sends its destination header', async
     'retireDataKey',
     'listMachineKeys',
     'registerMachineKey',
+    'listMachineCredentials',
+    'deleteMachineCredential',
   ] as const satisfies readonly (keyof ConfigClient)[]
   // whoami is the only exemption because identity is not scoped to one space.
   const exempt = [
     'whoami',
     'mintMachineCredential',
-    'listMachineCredentials',
-    'deleteMachineCredential',
   ] as const satisfies readonly (keyof ConfigClient)[]
   const headers: string[] = []
   const client = configClient(
@@ -487,6 +487,8 @@ test('every space-scoped config client call sends its destination header', async
     client.retireDataKey('dek', destination),
     client.listMachineKeys(destination),
     client.registerMachineKey('key', 'public', 'label', destination),
+    client.listMachineCredentials(destination),
+    client.deleteMachineCredential('key', destination),
   ])
   expect(Object.keys(client).sort()).toEqual(
     [...authorization, ...values, ...preferences, ...keys, ...exempt].sort(),
@@ -495,6 +497,24 @@ test('every space-scoped config client call sends its destination header', async
     authorization.length + values.length + preferences.length + keys.length,
   )
   expect(headers.every((header) => header === destination.destinationSpaceId)).toBe(true)
+})
+
+test('machine credential client calls omit the destination header when none is given', async () => {
+  const headers: Headers[] = []
+  const client = configClient(
+    { BOTTEGA_RECORD_API_URL: 'https://record.test' },
+    async (_input, init) => {
+      headers.push(new Headers(init?.headers))
+      return Response.json({ credentials: [], deleted: false })
+    },
+    'test',
+  )
+
+  await client.listMachineCredentials()
+  await client.deleteMachineCredential('key')
+
+  expect(headers).toHaveLength(2)
+  expect(headers.every((value) => !value.has('x-record-space'))).toBe(true)
 })
 
 test('a throwing outcome recorder does not fail the hosted config call', async () => {

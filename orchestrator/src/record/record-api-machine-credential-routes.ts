@@ -21,7 +21,7 @@ export type RecordMachineCredentialRouteDeps = {
   ): Promise<{ id: string; name: string | null; start: string | null; key: string }>
   listMachineCredentials(
     headers: Headers,
-    identity: RecordIdentity,
+    spaceId: string | null,
   ): Promise<
     Array<
       Omit<MachineCredentialWire, 'createdAt' | 'lastRequest'> & {
@@ -32,7 +32,7 @@ export type RecordMachineCredentialRouteDeps = {
   >
   deleteMachineCredential(
     headers: Headers,
-    identity: RecordIdentity,
+    spaceId: string | null,
     machineId: string,
   ): Promise<boolean>
 }
@@ -71,23 +71,20 @@ export function registerRecordMachineCredentialRoutes(
       201,
     )
   })
-  app.get('/v1/config/machine-credentials', async (context) =>
-    context.json({
-      credentials: await deps.listMachineCredentials(
-        context.req.raw.headers,
-        context.get('identity'),
-      ),
-    }),
-  )
+  app.get('/v1/config/machine-credentials', async (context) => {
+    const identity = context.get('identity')
+    const spaceId = context.get('destinationSpaceId') ?? identity.activeSpaceId
+    return context.json({
+      credentials: await deps.listMachineCredentials(context.req.raw.headers, spaceId),
+    })
+  })
   app.delete('/v1/config/machine-credentials/:machineId', async (context) => {
     const machineId = keyIdSchema.safeParse(context.req.param('machineId'))
     if (!machineId.success) return context.json({ error: 'invalid machine key id' }, 400)
+    const identity = context.get('identity')
+    const spaceId = context.get('destinationSpaceId') ?? identity.activeSpaceId
     return context.json({
-      deleted: await deps.deleteMachineCredential(
-        context.req.raw.headers,
-        context.get('identity'),
-        machineId.data,
-      ),
+      deleted: await deps.deleteMachineCredential(context.req.raw.headers, spaceId, machineId.data),
     })
   })
 }

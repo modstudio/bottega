@@ -82,6 +82,102 @@ test('machine credential routes mint only from a session and list or delete for 
   expect(mint).toHaveBeenCalledTimes(1)
 })
 
+test('machine credential list and delete use the requested space and default to the active space', async () => {
+  const listed: Array<string | null> = []
+  const deleted: Array<string | null> = []
+  const app = appWith(routeIdentity, {
+    listMachineCredentials: async (_headers: Headers, spaceId: string | null) => {
+      listed.push(spaceId)
+      return []
+    },
+    deleteMachineCredential: async (
+      _headers: Headers,
+      spaceId: string | null,
+      _machineId: string,
+    ) => {
+      deleted.push(spaceId)
+      return true
+    },
+  })
+
+  expect((await app.request('/v1/config/machine-credentials')).status).toBe(200)
+  expect(
+    (await app.request(`/v1/config/machine-credentials/${machineKeyId}`, { method: 'DELETE' }))
+      .status,
+  ).toBe(200)
+  expect(
+    (
+      await app.request('/v1/config/machine-credentials', {
+        headers: { 'x-record-space': otherId },
+      })
+    ).status,
+  ).toBe(200)
+  expect(
+    (
+      await app.request(`/v1/config/machine-credentials/${machineKeyId}`, {
+        method: 'DELETE',
+        headers: { 'x-record-space': otherId },
+      })
+    ).status,
+  ).toBe(200)
+
+  expect(listed).toEqual([id, otherId])
+  expect(deleted).toEqual([id, otherId])
+})
+
+test('machine credential routes refuse a requested space outside the identity memberships', async () => {
+  const list = mock(async () => [])
+  const remove = mock(async () => true)
+  const stranger = '01990000-0000-7000-8000-000000000003'
+  const app = appWith(routeIdentity, {
+    listMachineCredentials: list,
+    deleteMachineCredential: remove,
+  })
+  const request = (method: 'GET' | 'DELETE') =>
+    app.request(
+      method === 'GET'
+        ? '/v1/config/machine-credentials'
+        : `/v1/config/machine-credentials/${machineKeyId}`,
+      { method, headers: { 'x-record-space': stranger } },
+    )
+
+  for (const method of ['GET', 'DELETE'] as const) {
+    const response = await request(method)
+    expect([response.status, await response.json()]).toEqual([
+      403,
+      {
+        error: `signed-in user is not a member of record space ${stranger}`,
+        remedy: recordSpaceMembershipRefusal(stranger),
+      },
+    ])
+  }
+  expect(list).not.toHaveBeenCalled()
+  expect(remove).not.toHaveBeenCalled()
+})
+
+test('a read-only member may list machine credentials but may not delete them', async () => {
+  const list = mock(async () => [])
+  const remove = mock(async () => true)
+  const readOnly = { ...routeIdentity, memberships: [member(id, 'write'), member(otherId, 'read')] }
+  const app = appWith(readOnly, {
+    listMachineCredentials: list,
+    deleteMachineCredential: remove,
+  })
+
+  const listed = await app.request('/v1/config/machine-credentials', {
+    headers: { 'x-record-space': otherId },
+  })
+  const deleted = await app.request(`/v1/config/machine-credentials/${machineKeyId}`, {
+    method: 'DELETE',
+    headers: { 'x-record-space': otherId },
+  })
+
+  expect(listed.status).toBe(200)
+  expect(deleted.status).toBe(403)
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(remove).not.toHaveBeenCalled()
+})
+
 test('machine credential mint rejects a UUID machine id at the edge', async () => {
   const mint = mock(async () => {
     throw new Error('must not mint')
