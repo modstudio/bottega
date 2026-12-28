@@ -6,6 +6,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { encode } from 'cbor2'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  type SignedSshHostEntryData,
   type SshAddress,
   type SshLogin,
   type UnsignedSshHostEntry,
@@ -14,8 +15,6 @@ import {
 import type { TrustState } from '../../../shared/trust-log.ts'
 
 export type { SshLogin, UnsignedSshHostEntry }
-export type SignedSshHostEntry = UnsignedSshHostEntry & { signature: Uint8Array }
-export type SshTrustState = TrustState
 
 export type RememberedSshHost = { signedAt: number; contentHash: string }
 type SshEntryRefusal =
@@ -84,7 +83,7 @@ export function sshHostEntryContentHash(entry: UnsignedSshHostEntry): string {
 export function signSshHostEntry(
   entry: UnsignedSshHostEntry,
   signingPrivateKey: Uint8Array,
-): SignedSshHostEntry {
+): SignedSshHostEntryData {
   const valid = unsignedSshHostEntrySchema.parse(entry)
   return {
     ...valid,
@@ -98,7 +97,7 @@ function trustedSigningKey(state: TrustState, signer: string): Uint8Array | null
 
 /** Accept only a currently trusted signature which does not roll a host back or collide by name. */
 export function decideSshHostEntry(input: {
-  entry: SignedSshHostEntry
+  entry: SignedSshHostEntryData
   trustState: TrustState | null
   remembered?: RememberedSshHost
   colliding: boolean
@@ -132,7 +131,7 @@ export function decideSshHostEntry(input: {
 }
 
 export function collidingSshHostIds(
-  entries: readonly Pick<SignedSshHostEntry, 'id' | 'name' | 'machineId'>[],
+  entries: readonly Pick<SignedSshHostEntryData, 'id' | 'name' | 'machineId'>[],
 ): Set<string> {
   const ids = new Set<string>()
   const byName = new Map<string, string[]>()

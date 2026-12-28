@@ -48,6 +48,16 @@ export const recordModules = [
   ...recordTaskFlowModules,
   ...storageRecordModules,
   ...recordSpaceAgentModules,
+  module('orchestrator/src/record/record-api-session-routes.ts', [
+    'hono',
+    './record-api-invitations.ts',
+    './record-api-machine.ts',
+    './record-api-ssh-host.ts',
+    './record-api-routing-evidence.ts',
+    './record-api-sync.ts',
+    './record-api-trial-space-routes.ts',
+    './record-auth.ts',
+  ]),
   module('orchestrator/src/record/record-pool.ts', [
     'bun',
     '../../../shared/record/service-connection.ts',

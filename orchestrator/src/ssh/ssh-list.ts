@@ -9,6 +9,7 @@ import {
   type SerializedSshHostEntry,
   serializedSshHostEntrySchema,
 } from '../../../shared/ssh-host-entry.ts'
+import type { TrustState } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
@@ -17,7 +18,6 @@ import {
   collidingSshHostIds,
   decideSshHostEntry,
   type RememberedSshHost,
-  type SshTrustState,
 } from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
 
@@ -26,7 +26,7 @@ export type ListedSshHost =
   | { id: string; name: string; machineId: string | null; status: 'refused'; reason: string }
 
 export type SshListPorts = {
-  trustState(spaceId: string): Promise<SshTrustState | null>
+  trustState(spaceId: string): Promise<TrustState | null>
   readState(): Record<string, RememberedSshHost>
   writeState(entries: Record<string, RememberedSshHost>): void
 }
