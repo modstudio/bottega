@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   linkSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -12,11 +13,13 @@ import {
 import { dirname, join } from 'node:path'
 import {
   type ConfigEnvironment,
+  configSecretStagingDirectory,
   machineKeyFilePath,
   machineSigningKeyFilePath,
   recordMachineKeyFilePath,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
+import { pidAlive } from './process-identity.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 import {
   ensureOwnedPrivateDirectory,
@@ -32,6 +35,7 @@ export function fileBackedSecretPaths(environment: ConfigEnvironment): string[] 
     machineSigningKeyFilePath(environment),
     recordMachineKeyFilePath(environment),
     revokedMachineKeyDirectory(environment),
+    configSecretStagingDirectory(environment),
     recordSessionDirectory(environment),
   ]
 }
@@ -62,9 +66,45 @@ export function readOwnerOnlySecretFile(path: string, noun: string): string | nu
   return readFileSync(path, 'utf8')
 }
 
-export function writeOwnerOnlySecretFile(path: string, value: string, exclusive = false): void {
-  const directory = ensureOwnedPrivateDirectory(dirname(path), 'secret')
-  const temporary = join(directory, `.secret-${randomUUID()}`)
+const STAGED_SECRET_NAME = /^\.secret-([1-9][0-9]*)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+export function prepareSecretStagingDirectories(environment: ConfigEnvironment): string[] {
+  return [
+    ensureOwnedPrivateDirectory(configSecretStagingDirectory(environment), 'config secret staging'),
+    ensureOwnedPrivateDirectory(recordSessionDirectory(environment), 'record session'),
+  ]
+}
+
+/** Remove staged files from dead writers without disturbing a concurrent live write. */
+export function reclaimAbandonedSecretStaging(environment: ConfigEnvironment): void {
+  for (const directory of prepareSecretStagingDirectories(environment)) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const pid = Number(STAGED_SECRET_NAME.exec(entry.name)?.[1])
+      if (!Number.isSafeInteger(pid) || pidAlive(pid)) continue
+      rmSync(join(directory, entry.name), { force: true })
+    }
+  }
+}
+
+export function writeConfigSecretFile(
+  path: string,
+  value: string,
+  environment: ConfigEnvironment,
+  exclusive = false,
+): void {
+  ensureOwnedPrivateDirectory(dirname(path), 'config secret')
+  writeOwnerOnlySecretFile(path, value, configSecretStagingDirectory(environment), exclusive)
+}
+
+export function writeOwnerOnlySecretFile(
+  path: string,
+  value: string,
+  staging = dirname(path),
+  exclusive = false,
+): void {
+  const directory = ensureOwnedPrivateDirectory(staging, 'secret staging')
+  const temporary = join(directory, `.secret-${process.pid}-${randomUUID()}`)
   try {
     writeFileSync(temporary, value, { mode: 0o600, flag: 'wx' })
     chmodSync(temporary, 0o600)

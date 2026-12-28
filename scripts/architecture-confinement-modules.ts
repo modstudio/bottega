@@ -17,6 +17,7 @@ export const confinementModules: ConfinementModule[] = [
     'node:path',
     '@anthropic-ai/sandbox-runtime',
     '../../../shared/embedded-assets.ts',
+    '../../../shared/file-backed-secret-paths.ts',
     '../../../shared/install-root.ts',
     '../../../shared/sandbox-runtime-assets.ts',
     '../../../shared/runtime-assets-in-sandbox.ts',

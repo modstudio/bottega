@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
+import { reclaimAbandonedSecretStaging } from '../../../shared/file-backed-secret-paths.ts'
 import {
   KEYSTORE_DEFAULT,
   KEYSTORE_ENV,
@@ -295,6 +296,14 @@ export function switchKeystore(operation: Operation, env: ConfigEnvironment = pr
   const destination = KEYSTORE_VALUES.find((value) => value === target)
   if (!destination) throw new Error(`key ${SETTING} must be one of ${KEYSTORE_VALUES.join(', ')}`)
   if (source === destination) return { value: source, message: `${source} keystore already in use` }
+
+  try {
+    reclaimAbandonedSecretStaging(env)
+  } catch {
+    throw new Error(
+      'could not prepare secret staging directories; restore owner-only access and retry',
+    )
+  }
 
   const recorded = readMachineFileValue(SETTING, env) as Keystore | undefined
   const fallback =

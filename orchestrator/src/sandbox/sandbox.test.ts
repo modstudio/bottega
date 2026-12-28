@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, configSecretStagingDirectory } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import { sourceBunExecutable } from '../../../shared/self-spawn.ts'
 import {
@@ -139,6 +139,7 @@ test('every SRT profile denies every file-backed secret path', () => {
   expect(profile.filesystem.denyRead).toEqual(
     expect.arrayContaining(fileBackedSecretPaths(environment)),
   )
+  expect(profile.filesystem.denyRead).toContain(configSecretStagingDirectory(environment))
   const staging = join(recordSessionPath(environment), '..', '.session-staging')
   expect(profile.filesystem.denyRead.some((path) => staging.startsWith(`${path}/`))).toBe(true)
 })

@@ -8,18 +8,21 @@ const OWNER = 'orchestrator/src/config/keystore-switch.ts'
 const KEY = 'machine.keystore'
 const WRITERS = ['setMachineValue', 'deleteMachineValue']
 
-function bypasses(file: string, source: string): string[] {
-  if (!source.includes(KEY)) return []
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+function keyAliases(tree: ts.SourceFile): Set<string> {
   const keys = new Set<string>()
+  for (const statement of tree.statements) {
+    if (!ts.isVariableStatement(statement)) continue
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (initializer && ts.isStringLiteralLike(initializer) && initializer.text === KEY)
+        keys.add(name.getText(tree))
+    }
+  }
+  return keys
+}
+
+function writerAliases(tree: ts.SourceFile): Set<string> {
   const writers = new Set(WRITERS)
   for (const statement of tree.statements) {
-    if (ts.isVariableStatement(statement)) {
-      for (const { name, initializer } of statement.declarationList.declarations) {
-        if (initializer && ts.isStringLiteralLike(initializer) && initializer.text === KEY)
-          keys.add(name.getText(tree))
-      }
-    }
     if (!ts.isImportDeclaration(statement)) continue
     const imports = statement.importClause?.namedBindings
     if (!imports || !ts.isNamedImports(imports)) continue
@@ -27,6 +30,14 @@ function bypasses(file: string, source: string): string[] {
       if (propertyName && WRITERS.includes(propertyName.text)) writers.add(name.text)
     }
   }
+  return writers
+}
+
+function bypasses(file: string, source: string): string[] {
+  if (!source.includes(KEY)) return []
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const keys = keyAliases(tree)
+  const writers = writerAliases(tree)
   const failures: string[] = []
   function visit(node: ts.Node): void {
     if (ts.isCallExpression(node)) {

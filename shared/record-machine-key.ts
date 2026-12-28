@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs'
 import { PLATFORM_NAME } from './brand.ts'
 import { type ConfigEnvironment, recordMachineKeyFilePath } from './config-directory.ts'
-import { readOwnerOnlySecretFile, writeOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile, writeConfigSecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
@@ -58,7 +58,8 @@ export function writeRecordMachineKey(
       ),
     )
   const store = decideKeyStore(environment)
-  if (store === 'file') writeOwnerOnlySecretFile(recordMachineKeyFilePath(environment), key, true)
+  if (store === 'file')
+    writeConfigSecretFile(recordMachineKeyFilePath(environment), key, environment, true)
   else writeKeychainItem(SERVICE, ACCOUNT, key, runner)
 }
 
@@ -78,7 +79,7 @@ export function writeRecordMachineKeyToStore(
   if (store === 'file') {
     const path = recordMachineKeyFilePath(environment)
     if (key === null) rmSync(path, { force: true })
-    else writeOwnerOnlySecretFile(path, key)
+    else writeConfigSecretFile(path, key, environment)
   } else if (key === null) deleteKeychainItem(SERVICE, ACCOUNT, runner)
   else writeKeychainItem(SERVICE, ACCOUNT, key, runner)
 }

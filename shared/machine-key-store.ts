@@ -8,7 +8,7 @@ import {
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { machineRecoverCommand } from './credential-machine-trust.ts'
-import { readOwnerOnlySecretFile, writeOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import { readOwnerOnlySecretFile, writeConfigSecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
 import {
@@ -141,7 +141,7 @@ export function writeMachineKey(
   if (readMachineKey(env, runner, store)) throw machineKeyExists()
   const encoded = Buffer.from(pair.privateKey).toString('base64url')
   if (store ? store === 'file' : useFile(env)) {
-    writeOwnerOnlySecretFile(machineKeyFilePath(env), `${encoded}\n`, true)
+    writeConfigSecretFile(machineKeyFilePath(env), `${encoded}\n`, env, true)
     return
   }
   writeKeychainItem(SERVICE, ACCOUNT, encoded, runner, store !== undefined)

@@ -23,6 +23,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     'node:fs',
     'node:path',
     './config-directory.ts',
+    './process-identity.ts',
     './refusal.ts',
     './state-directory.ts',
   ]),

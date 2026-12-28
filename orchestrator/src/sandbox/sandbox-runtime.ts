@@ -15,6 +15,7 @@ import {
   extractEmbeddedRuntime,
   resolveInstallFile,
 } from '../../../shared/embedded-assets.ts'
+import { prepareSecretStagingDirectories } from '../../../shared/file-backed-secret-paths.ts'
 import { runningInstallRoot } from '../../../shared/install-root.ts'
 import {
   WORKER_RUNTIME_ASSETS,
@@ -512,6 +513,8 @@ export async function launchWithSandboxRuntime(
   environment: StateEnvironment = process.env,
 ): Promise<string[]> {
   return withSandboxTemporaryDirectory(temporaryDirectory, async () => {
+    // Linux resolves read denials against paths present at launch.
+    prepareSecretStagingDirectories(environment)
     const payload = await prepareSandboxRuntimeConfig(environment)
     const configured = { ...config, ...payload }
     if (sandboxInitialized) SandboxManager.updateConfig(configured)

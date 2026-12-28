@@ -26,6 +26,11 @@ export function revokedMachineKeyDirectory(env: ConfigEnvironment): string {
   return join(resolveConfigRoot(env), 'machine-key-revoked')
 }
 
+/** Denied directory for temporary files published into the config root. */
+export function configSecretStagingDirectory(env: ConfigEnvironment): string {
+  return join(resolveConfigRoot(env), 'secret-staging')
+}
+
 /** Resolve the per-user config root using only the supplied environment. */
 export function resolveConfigRoot(env: ConfigEnvironment): string {
   const override = env[CONFIG_HOME_ENV]

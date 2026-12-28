@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import {
+  configSecretStagingDirectory,
   machineKeyFilePath,
   machineSigningKeyFilePath,
   recordMachineKeyFilePath,
@@ -298,4 +299,27 @@ test('removes a token that disappears from the file source during copy to keycha
   }
   expect(move('keychain').message).toContain('record session token: removed')
   expect(tokens('keychain')).toEqual([null, recordKey])
+})
+
+test('reclaims only abandoned staging files and leaves no temporary credentials after copying', () => {
+  const stagedName = (pid: number) => `.secret-${pid}-00000000-0000-0000-0000-000000000000`
+  const abandoned = stagedName(2147483647)
+  const live = stagedName(process.pid)
+  const directories = [configSecretStagingDirectory(env), recordSessionDirectory(env)]
+  for (const directory of directories) {
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, abandoned), 'abandoned fixture', { mode: 0o600 })
+    writeFileSync(join(directory, live), 'active fixture', { mode: 0o600 })
+    writeFileSync(join(directory, 'unrelated'), '', { mode: 0o600 })
+  }
+  writeTokens('keychain')
+  move('file')
+  for (const directory of directories) {
+    expect(readdirSync(directory).sort()).toEqual(
+      directory === recordSessionDirectory(env)
+        ? [live, 'session', 'session.stamp', 'unrelated'].sort()
+        : [live, 'unrelated'].sort(),
+    )
+    expect(statSync(directory).mode & 0o777).toBe(0o700)
+  }
 })

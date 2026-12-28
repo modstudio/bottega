@@ -84,6 +84,18 @@ export const settingsModules: SettingsModule[] = [
     './config-write-verification.ts',
     './trust-log-revoke.ts',
   ]),
+  module('orchestrator/src/config/keystore-switch.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/config-directory.ts',
+    '../../../shared/file-backed-secret-paths.ts',
+    '../../../shared/key-store-constants.ts',
+    '../../../shared/keychain.ts',
+    '../../../shared/machine-config.ts',
+    '../../../shared/machine-key-store.ts',
+    '../../../shared/machine-signing-key.ts',
+    '../../../shared/record-machine-key.ts',
+    '../../../shared/record-session.ts',
+  ]),
   module('orchestrator/src/config/machine-settings.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
