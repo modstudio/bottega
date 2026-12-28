@@ -185,6 +185,7 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
     reason: 'space machine trust history',
   },
   { table: 'machine_name_claim', kind: 'space', reason: 'space machine name reservation' },
+  { table: 'ssh_host', kind: 'space', reason: 'personal-space signed SSH host entry' },
   { table: 'membership', kind: 'space', reason: 'space membership' },
   {
     table: 'operator_waiting_email',

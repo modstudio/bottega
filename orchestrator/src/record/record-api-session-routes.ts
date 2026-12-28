@@ -8,6 +8,10 @@ import {
 } from './record-api-invitations.ts'
 import { type RecordMachineRouteDeps, registerRecordMachineRoutes } from './record-api-machine.ts'
 import {
+  type RecordSshHostRouteDeps,
+  registerRecordSshHostRoutes,
+} from './record-api-ssh-host.ts'
+import {
   type RoutingEvidenceRouteDeps,
   registerRecordRoutingEvidenceRoute,
 } from './record-api-routing-evidence.ts'
@@ -22,6 +26,7 @@ type ApiEnvironment = {
   }
 }
 export type RecordSessionRouteDeps = RecordMachineRouteDeps &
+  RecordSshHostRouteDeps &
   RecordInvitationRouteDeps &
   RecordSyncRouteDeps &
   RoutingEvidenceRouteDeps &
@@ -32,6 +37,7 @@ export function registerRecordSessionRoutes(
   deps: RecordSessionRouteDeps,
 ): void {
   registerRecordMachineRoutes(app, deps)
+  registerRecordSshHostRoutes(app, deps)
   registerRecordInvitationRoute(app, deps)
   registerRecordSyncRoute(app, deps)
   registerRecordRoutingEvidenceRoute(app, deps)

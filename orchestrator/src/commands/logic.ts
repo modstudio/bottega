@@ -634,6 +634,22 @@ function registerTreeCommands(program: Command): void {
     })
 }
 
+function registerSshCommands(program: Command): void {
+  const ssh = program.command('ssh').description('inspect signed SSH host entries')
+  ssh
+    .command('list')
+    .description('list signed SSH hosts accepted from the record')
+    .option('--json', 'write the host verdicts as JSON')
+    .allowExcessArguments(false)
+    .action(async (options) =>
+      (await import('../ssh/ssh-list.ts')).sshListCommand({
+        json: Boolean(options.json),
+        log,
+        setExitCode: presentation.setExitCode,
+      }),
+    )
+}
+
 function registerAgentCommands(program: Command, runAgentCommand?: typeof agentCommand): void {
   addRemovedFlags(
     describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
@@ -1001,6 +1017,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     )
   registerMcpServers(program)
   registerMachineAttentionCommands(program)
+  registerSshCommands(program)
   registerCloseOut(program)
   describedCommand(program, 'spawns', 'report subagent spawn-gate decisions')
     .option('--limit <value>', 'show this many recent spawn decisions')

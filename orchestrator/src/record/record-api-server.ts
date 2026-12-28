@@ -17,6 +17,11 @@ import {
   renameHostedMachine,
   retireHostedMachine,
 } from './machine-name-record.ts'
+import {
+  listHostedSshHosts,
+  removeHostedSshHost,
+  writeHostedSshHost,
+} from './record-ssh-host.ts'
 import { recordApi } from './record-api.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
@@ -689,6 +694,9 @@ function recordApiAccessDependencies(
     listMachineNames: listHostedMachineNames,
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
+    listSshHosts: listHostedSshHosts,
+    writeSshHost: writeHostedSshHost,
+    removeSshHost: removeHostedSshHost,
     auth,
     mintMachineCredential: async (
       headers: Headers,
