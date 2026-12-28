@@ -192,7 +192,7 @@ describe('SSH host listing', () => {
       {
         id: missingName.id,
         machineId: missingName.machineId,
-        name: missingName.machineId,
+        name: missingName.machineId!,
         status: 'refused',
         reason: 'invalid-entry',
       },

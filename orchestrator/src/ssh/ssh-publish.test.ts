@@ -3,7 +3,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
-import { signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
+import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import { type PublishDependencies, publishCurrentMachineSshHost } from './ssh-publish.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000000001'
@@ -12,7 +12,7 @@ const hostId = '01990000-0000-7000-8000-000000000101'
 const signer = '_23456789012345678901-'
 const privateKey = new Uint8Array(32).fill(7)
 const signing = { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
-const bottegaLogin = {
+const bottegaLogin: SshLogin = {
   kind: PLATFORM_SLUG,
   user: 'shmuel',
   default: true,
