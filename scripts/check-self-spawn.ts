@@ -25,6 +25,10 @@ export const TASK_WRITE_BASELINE = {
   },
   'orchestrator/src/issue/issue.ts': { count: 2, reason: 'task write, later slice' },
   'orchestrator/src/mcp/mcp.ts': { count: 1, reason: 'task write, later slice' },
+  'orchestrator/src/workflow/workflow-text-restore-documents.ts': {
+    count: 2,
+    reason: 'one-off step-text restore; this entry goes when DEV-3071 is done',
+  },
 } as const
 
 type Binding =

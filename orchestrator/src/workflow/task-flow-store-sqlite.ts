@@ -45,6 +45,7 @@ import type {
   TaskFlowTaskLinkStageRow,
   TaskFlowTaskRulingRow,
   TaskFlowTextBodyRow,
+  TaskFlowTextCopyRow,
   TaskFlowTextRow,
   TaskFlowWaitingQuestionRow,
 } from './task-flow-store-types.ts'
@@ -520,6 +521,17 @@ class SqliteTaskFlowStore {
     )
   }
 
+  textCopy(recordId: string): TaskFlowTextCopyRow | null {
+    return (
+      this.database
+        .query<TaskFlowTextCopyRow, [string]>(
+          `SELECT cursor_record_id,task_document_reference,copied_at
+           FROM workflow_text_copy WHERE workflow_text_record_id=?`,
+        )
+        .get(recordId) ?? null
+    )
+  }
+
   openObligationRecordIds(stageRecordId: string): string[] {
     return this.database
       .query<{ record_id: string }, [string]>(
@@ -786,6 +798,7 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     stageProject: async (recordId) => local.stageProject(recordId),
     liveTextAttachment: async (recordId) => local.liveTextAttachment(recordId),
     copiedTextReference: async (recordId) => local.copiedTextReference(recordId),
+    textCopy: async (recordId) => local.textCopy(recordId),
     openObligationRecordIds: async (stageRecordId) => local.openObligationRecordIds(stageRecordId),
     openObligations: async (stageRecordId) => local.openObligations(stageRecordId),
     obligationByRecordId: async (recordId) => local.obligationByRecordId(recordId),

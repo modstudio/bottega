@@ -140,6 +140,12 @@ export type TaskFlowTextRow = {
   created_at?: string
 }
 export type TaskFlowTextBodyRow = Omit<TaskFlowTextRow, 'id'>
+/** The link from a workflow text to the task document that copied it. */
+export type TaskFlowTextCopyRow = {
+  cursor_record_id: string
+  task_document_reference: string
+  copied_at: string
+}
 type TaskFlowObligationFloorRow = {
   id: string
   floor: string
