@@ -135,7 +135,7 @@ test('only distribution post-update requests long-running service restarts', asy
     releaseHostedRows: async () => {},
     recordSessionPresent: () => false,
     storeAttachedToHostedRecord: () => false,
-    publishSshHost: async () => ({ status: 'unchanged', message: 'unchanged' }),
+    publishSshHost: async () => ({ status: 'unchanged' as const, message: 'unchanged' }),
   }
   await runPostUpdateSteps(
     { log: () => {} },
