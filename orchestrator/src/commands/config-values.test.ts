@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import {
   type ConfigClient,
   ConfigClientError,
@@ -60,7 +61,7 @@ function fixture() {
   const runSelections: unknown[] = []
   const runProjects: unknown[] = []
   const projectInputs: unknown[] = []
-  let allChecks = 0
+  const allCheckInputs: unknown[][] = []
   let refused = false
   const store = {
     setConfig: async (input: unknown) => {
@@ -88,8 +89,8 @@ function fixture() {
   }
   const ports = {
     store: () => store,
-    checkAll: async () => {
-      allChecks += 1
+    checkAll: async (...input: [space?: string]) => {
+      allCheckInputs.push(input)
       return {
         rows: [
           {
@@ -213,7 +214,7 @@ function fixture() {
     runSelections,
     runProjects,
     projectInputs,
-    allChecks: () => allChecks,
+    allCheckInputs,
     refused: () => refused,
   }
 }
@@ -221,7 +222,15 @@ function fixture() {
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
   const program = new Command().exitOverride().enablePositionalOptions()
   registerConfigValueCommands(program, state.ports as never)
-  await program.parseAsync(['bun', PLATFORM_SLUG, ...argv])
+  const separator = argv.indexOf('--')
+  const spaceIndex = argv.indexOf('--space')
+  const hasSpace = spaceIndex >= 0 && (separator < 0 || spaceIndex < separator)
+  const args = hasSpace
+    ? argv.filter((_, index) => index !== spaceIndex && index !== spaceIndex + 1)
+    : argv
+  await withRequestedSpace(hasSpace ? argv[spaceIndex + 1] : undefined, () =>
+    program.parseAsync(['bun', PLATFORM_SLUG, ...args]),
+  )
 }
 
 test('config verbs pass parsed inputs and present service results without secret argv', async () => {
@@ -623,10 +632,35 @@ test('config run combines project context with exact path selection', async () =
   expect(state.projectInputs).toEqual([{ project: 'fixture' }])
 })
 
+test('config run resolves exact paths in the requested space', async () => {
+  const state = fixture()
+  await invoke(
+    ['config', 'run', '--space', 'target', '--path', 'fixture/url', '--', 'fixture-command'],
+    state,
+  )
+  expect(state.projectInputs).toEqual([{ space: 'target', project: undefined }])
+  expect(state.runSelections).toEqual([['fixture/url']])
+})
+
+test('config run with a space and no path refuses before resolving the project', async () => {
+  const state = fixture()
+  await expect(
+    invoke(['config', 'run', '--space', 'target', '--', 'fixture-command'], state),
+  ).rejects.toThrow('choose --path')
+  expect(state.projectInputs).toEqual([])
+  expect(state.runSelections).toEqual([])
+})
+
+test('config check --all passes the requested space to the all-row check', async () => {
+  const state = fixture()
+  await invoke(['config', 'check', '--all', '--space', 'target'], state)
+  expect(state.allCheckInputs).toEqual([['target']])
+})
+
 test('config check --all presents every result and a summary without resolving one project', async () => {
   const state = fixture()
   await invoke(['config', 'check', '--all'], state)
-  expect(state.allChecks()).toBe(1)
+  expect(state.allCheckInputs).toEqual([[]])
   expect(state.projectInputs).toEqual([])
   expect(state.output.map((line) => JSON.parse(line))).toEqual([
     {
@@ -830,4 +864,19 @@ test('config migrate exits non-zero when the real run would refuse', async () =>
     }) as never
   await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
   expect(state.refused()).toBeTrue()
+})
+
+test('config migrate forwards the resolved destination only for a named space', async () => {
+  const state = fixture()
+  const migrationInputs: [destinationSpaceId?: string][] = []
+  const original = state.ports.migration
+  state.ports.migration = (...input: [destinationSpaceId?: string]) => {
+    migrationInputs.push(input)
+    return original()
+  }
+  const args = ['config', 'migrate', '--mapping', 'mapping.json', '--dry-run']
+  await invoke([...args, '--space', 'target'], state)
+  await invoke(args, state)
+  expect(migrationInputs).toEqual([[project.destinationSpaceId], []])
+  expect(state.projectInputs).toEqual([{ space: 'target' }])
 })

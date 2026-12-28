@@ -86,8 +86,9 @@ export function joinStatusLines(facts: readonly CredentialMachineTrustFacts[]): 
 /** Return the lines to print and whether every membership space is trusted; prints nothing itself. */
 export async function machineJoinStatus(
   deps?: GatherProviderCredentialTrustDependencies,
+  requested?: string,
 ): Promise<MachineJoinStatus> {
-  const read = await gatherMembershipCredentialTrustFacts(deps)
+  const read = await gatherMembershipCredentialTrustFacts(deps, requested)
   if (read.kind === 'signed-out')
     return {
       lines: [`not signed in; run \`${signIn}\`, then \`${PLATFORM_SLUG} machine join status\``],

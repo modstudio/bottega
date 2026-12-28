@@ -1,3 +1,5 @@
+import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { commandSpaceOption, commandSpaces } from '../shared/command-space.ts'
 import type {
   DocumentationArgument,
   DocumentationCommand,
@@ -32,7 +34,11 @@ function isHelpOption(option: DocumentationOptionDetail): boolean {
 }
 
 function documentedOptions(command: DocumentationCommand): DocumentationOptionDetail[] {
-  return command.options.filter((option) => !isHelpOption(option))
+  const options = command.options.filter((option) => !isHelpOption(option))
+  const declaration = commandSpaces[command.spelling.slice(PLATFORM_SLUG.length + 1)]
+  if (declaration && declaration !== 'none')
+    options.push({ ...commandSpaceOption, valuePlaceholder: '<slug|id>', default: null })
+  return options
 }
 
 function synopsis(command: DocumentationCommand): string {
@@ -40,6 +46,9 @@ function synopsis(command: DocumentationCommand): string {
   for (const argument of command.arguments) parts.push(argumentToken(argument))
   if (!command.optionsByHelp) {
     for (const option of documentedOptions(command)) parts.push(optionToken(option))
+  } else {
+    const space = documentedOptions(command).find(({ flags }) => flags === commandSpaceOption.flags)
+    if (space) parts.push(optionToken(space))
   }
   return parts.join(' ')
 }
@@ -94,7 +103,15 @@ function relatedLines(
 
 function optionSection(command: DocumentationCommand): string[] {
   if (command.optionsByHelp) {
-    return ['', '### Options', '', 'Options are documented by `--help`.']
+    const options = documentedOptions(command).map(optionLine)
+    return [
+      '',
+      '### Options',
+      '',
+      ...options,
+      ...(options.length ? [''] : []),
+      'Options are documented by `--help`.',
+    ]
   }
   const options = documentedOptions(command)
   if (options.length === 0) return []

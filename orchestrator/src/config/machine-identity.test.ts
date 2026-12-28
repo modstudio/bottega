@@ -778,3 +778,26 @@ test('init confirmation names the home space slug, id and the pinning file', () 
   expect(text).toContain('space-1')
   expect(text).toContain('/cfg/hosted-config-space')
 })
+
+test('named-space revoke refuses an older record before reading or writing keys', async () => {
+  const fixture = await rotationFixture(roots, null)
+  const who = await fixture.client.whoami()
+  const guardedClient = {
+    ...fixture.client,
+    whoami: async () => ({
+      ...who,
+      memberships: [{ space_id: fixture.spaceId, slug: 'selected', permission: 'write' }],
+    }),
+    listMachineKeys: async () => {
+      throw new Error('key access before capability check')
+    },
+    currentDataKey: async () => {
+      throw new Error('key access before capability check')
+    },
+  }
+  await expect(machineRevoke(fixture.otherKeyId, guardedClient, 'selected')).rejects.toThrow(
+    'record server must be updated',
+  )
+  expect(fixture.recordCallOrder).toEqual([])
+  expect(fixture.created).toEqual([])
+})

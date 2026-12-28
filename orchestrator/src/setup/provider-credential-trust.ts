@@ -14,6 +14,7 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
+import { requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
 import type { Project } from '../project/projects.ts'
 import { SETUP_COMMAND_TIMEOUT_MS } from './setup-mcp.ts'
 
@@ -131,6 +132,7 @@ export async function withWrapState(
 /** Read this machine's trust in every membership space of the signed-in account, not only declared ones. */
 export async function gatherMembershipCredentialTrustFacts(
   deps: GatherProviderCredentialTrustDependencies = dependencies,
+  requested?: string,
 ): Promise<MembershipCredentialTrust> {
   let token: string | null
   try {
@@ -155,6 +157,15 @@ export async function gatherMembershipCredentialTrustFacts(
     memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
   } catch (error) {
     return { kind: 'unreadable', reason: cause(error) }
+  }
+  if (requested) {
+    const selected = requestedRecordWriteSpace(null, requested, {
+      memberships,
+      declaredSpaces: {},
+      personalSpaceId: null,
+    })
+    if ('remedy' in selected) throw new Error(selected.remedy)
+    memberships = memberships.filter(({ spaceId }) => spaceId === selected.spaceId)
   }
   const facts = await Promise.all(
     memberships.map(async (membership) =>

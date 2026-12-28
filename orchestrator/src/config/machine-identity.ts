@@ -11,11 +11,16 @@ import type {
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { noDataKeyWrapRemedy } from '../../../shared/credential-machine-trust.ts'
 import {
+  type HostedConfigIdentity,
   hostedConfigSpacePath,
   readHostedConfigIdentity,
   writeHostedConfigIdentity,
 } from '../../../shared/hosted-config-space.ts'
-import { hostedIdentity } from '../../../shared/hosted-secret-opening.ts'
+import {
+  destinationHostedIdentity,
+  hostedIdentity,
+  missingHostedDataKeyWrapError,
+} from '../../../shared/hosted-secret-opening.ts'
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import {
@@ -60,6 +65,7 @@ import {
   wrapsForRecipients,
 } from './data-key-access.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
+import { machineCredentialSpace } from './machine-command-space.ts'
 import * as trustRefusal from './machine-trust-refusal.ts'
 import { appendTrustLogRevoke } from './trust-log-revoke.ts'
 
@@ -270,6 +276,7 @@ async function rotateDataKey(
   selectedSpaceId?: string,
   destination: ConfigDestination = {},
   env: ConfigEnvironment = process.env,
+  selectedIdentity?: HostedConfigIdentity,
 ): Promise<{ key: DataKey; dek: Uint8Array; completed: string[]; rotated: boolean }> {
   const rotationDestination: WriteDestination = {
     ...destination,
@@ -297,13 +304,14 @@ async function rotateDataKey(
   const plan = planRotation(rows, current, await client.listDataKeys(rotationDestination))
   const completed: string[] = []
   try {
-    const who = await identity(client, env)
+    const who = selectedIdentity ?? (await identity(client, env))
     for (const row of plan.reseal) {
       const plaintext = await openHostedSecretRow(
         client,
         row,
         { ...rotationDestination, projectId: row.projectId ?? null },
         machine,
+        selectedIdentity,
       )
       const envelope = sealValue({
         dek,
@@ -370,71 +378,107 @@ async function rotateAfterLatestRevocation(
   )
 }
 
-async function revokeIfNeeded(
-  keyId: string,
-  revokedAt: string | null | undefined,
-  machine: Awaited<ReturnType<typeof localMachine>>,
+async function preserveSelfWrap(
   client: ConfigClient,
-): Promise<string | null | undefined> {
-  if (revokedAt) {
-    const who = await identity(client)
-    await appendTrustLogRevoke(client, machine.keyId, keyId, who.spaceId)
-    await unpinTrustedMachine(keyId)
-    return revokedAt
-  }
-  const who = await identity(client)
-  const destination = { destinationSpaceId: who.spaceId }
-  const trustBefore = await trustedKeysForSpace(client, who.spaceId)
-  const currentBefore = await client.currentDataKey(machine.keyId)
-  const oldDek = await unwrap(client, currentBefore, machine, trustBefore)
-  if (!currentBefore.wraps.some((wrap) => wrap.senderKeyId === machine.keyId)) {
-    const self = trustBefore[machine.keyId]
-    if (!self) throw new Error('this machine is absent from the trust list')
-    const wrapped = await wrapDataKey({
-      dek: oldDek,
-      wrapContext: {
-        spaceId: who.spaceId,
-        dekId: currentBefore.id,
-        dekVersion: currentBefore.version,
+  machine: Awaited<ReturnType<typeof localMachine>>,
+  current: DataKey,
+  trust: TrustedKeys,
+  dek: Uint8Array,
+  destination: WriteDestination,
+): Promise<void> {
+  if (current.wraps.some((wrap) => wrap.senderKeyId === machine.keyId)) return
+  const self = trust[machine.keyId]
+  if (!self) throw new Error('this machine is absent from the trust list')
+  const wrapped = await wrapDataKey({
+    dek,
+    wrapContext: {
+      spaceId: destination.destinationSpaceId,
+      dekId: current.id,
+      dekVersion: current.version,
+    },
+    senderPrivateKey: machine.privateKey,
+    senderPublicKey: bytes(self.public_key),
+    recipientPublicKey: bytes(self.public_key),
+  })
+  await client.addWraps(
+    current.id,
+    [
+      {
+        recipientKeyId: machine.keyId,
+        senderKeyId: machine.keyId,
+        enc: encoded(wrapped.enc),
+        ciphertext: encoded(wrapped.ciphertext),
       },
-      senderPrivateKey: machine.privateKey,
-      senderPublicKey: bytes(self.public_key),
-      recipientPublicKey: bytes(self.public_key),
-    })
-    await client.addWraps(
-      currentBefore.id,
-      [
-        {
-          recipientKeyId: machine.keyId,
-          senderKeyId: machine.keyId,
-          enc: encoded(wrapped.enc),
-          ciphertext: encoded(wrapped.ciphertext),
-        },
-      ],
-      destination,
-    )
+    ],
+    destination,
+  )
+}
+
+async function revokeIdentity(
+  client: ConfigClient,
+  machine: Awaited<ReturnType<typeof localMachine>>,
+  requested: string | undefined,
+): Promise<HostedConfigIdentity> {
+  if (!requested) return identity(client)
+  const { spaceId } = await machineCredentialSpace(client, requested)
+  return destinationHostedIdentity(client, { machine, spaceId })
+}
+
+async function openRevocationKey(
+  client: ConfigClient,
+  current: DataKey,
+  machine: Awaited<ReturnType<typeof localMachine>>,
+  who: HostedConfigIdentity,
+  trust: TrustedKeys,
+  named: boolean,
+): Promise<Uint8Array> {
+  try {
+    return await unwrap(client, current, machine, trust, who.spaceId)
+  } catch (error) {
+    if (named && error instanceof DataKeyWrapAccessError)
+      throw await missingHostedDataKeyWrapError(client, who, machine)
+    throw error
   }
-  await appendTrustLogRevoke(client, machine.keyId, keyId, who.spaceId)
-  await client.revokeMachineKey(keyId, destination)
-  await unpinTrustedMachine(keyId)
-  return (await client.listMachineKeys()).find((item) => item.keyId === keyId)?.revokedAt
 }
 
 export async function machineRevoke(
   keyId: string,
   client = hostedConfigClient(),
+  requested?: string,
 ): Promise<{ resealed: string[]; credentialDeleted: boolean }> {
   const machine = await localMachine()
   if (keyId === machine.keyId)
     throw new Error('cannot revoke this machine own key; revoke it from another trusted machine')
-  const remote = await unpinServerRevoked(client)
+  const who = await revokeIdentity(client, machine, requested)
+  const destination = { destinationSpaceId: who.spaceId }
+  const trust = await trustedKeysForSpace(client, who.spaceId)
+  const before = await client.currentDataKey(machine.keyId, destination)
+  const dek = await openRevocationKey(client, before, machine, who, trust, requested !== undefined)
+  const remote = await unpinServerRevoked(client, destination)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
-  revokedAt = await revokeIfNeeded(keyId, revokedAt, machine, client)
-  const { deleted: credentialDeleted } = await client.deleteMachineCredential(keyId)
-  const current = await client.currentDataKey(machine.keyId)
-  const result = await rotateAfterLatestRevocation(client, machine, current, [
-    { revokedAt: revokedAt ?? null },
-  ])
+  if (!revokedAt) await preserveSelfWrap(client, machine, before, trust, dek, destination)
+  await appendTrustLogRevoke(client, machine.keyId, keyId, who.spaceId)
+  if (!revokedAt) {
+    await client.revokeMachineKey(keyId, destination)
+    revokedAt = (await client.listMachineKeys(destination)).find(
+      (item) => item.keyId === keyId,
+    )?.revokedAt
+  }
+  await unpinTrustedMachine(keyId)
+  const { deleted: credentialDeleted } = await client.deleteMachineCredential(keyId, destination)
+  const current = await client.currentDataKey(machine.keyId, destination)
+  const trusted = await trustedKeysForSpace(client, who.spaceId)
+  const result = await rotateDataKey(
+    client,
+    machine,
+    current,
+    trusted,
+    shouldRotateAfterRevocation(current, [{ revokedAt: revokedAt ?? null }]),
+    who.spaceId,
+    destination,
+    process.env,
+    who,
+  )
   return { resealed: result.completed, credentialDeleted }
 }
 

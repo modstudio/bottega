@@ -33,7 +33,7 @@ typed configuration values
 
 ## bottega config check
 
-**Synopsis:** `bottega config check [--all] [--project <name>] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega config check [--all] [--project <name>] [--mode <mode>] [--env <environment>] [--space <slug|id>]`
 
 check declared provider credentials; use --all before credential cleanup
 
@@ -43,6 +43,7 @@ check declared provider credentials; use --all before credential cleanup
 - `--project <name>`: check values for a registered project
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -50,14 +51,13 @@ check declared provider credentials; use --all before credential cleanup
 
 ## bottega config delete
 
-**Synopsis:** `bottega config delete <name> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--expect <rowVersion>]`
+**Synopsis:** `bottega config delete <name> [--project <name>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--expect <rowVersion>] [--space <slug|id>]`
 
 delete one setting or typed value
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--shared`: store in shared rather than personal scope
 - `--mode <mode>`: live or test or default (default: default)
@@ -65,6 +65,7 @@ delete one setting or typed value
 - `--reach <spaces>`: all or comma-separated space slugs
 - `--machine`: delete a setting from machine configuration
 - `--expect <rowVersion>`: row version required before deleting a hosted setting
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -72,18 +73,18 @@ delete one setting or typed value
 
 ## bottega config get
 
-**Synopsis:** `bottega config get <name> [--project <name>] [--space [slug]] [--machine] [--mode <mode>] [--env <environment>] [--json]`
+**Synopsis:** `bottega config get <name> [--project <name>] [--machine] [--mode <mode>] [--env <environment>] [--json] [--space <slug|id>]`
 
 get a setting, value, or secret hint
 
 ### Options
 
 - `--project <name>`: resolve for a registered project
-- `--space [slug]`: read a setting from the active or named space scope
 - `--machine`: read a setting from machine configuration
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
 - `--json`: write the setting row as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -101,7 +102,7 @@ display help for command
 
 ## bottega config list
 
-**Synopsis:** `bottega config list [--project <name>] [--path <prefix>] [--space [slug]] [--machine] [--json]`
+**Synopsis:** `bottega config list [--project <name>] [--path <prefix>] [--machine] [--json] [--space <slug|id>]`
 
 list reachable settings and values across all scopes
 
@@ -109,9 +110,9 @@ list reachable settings and values across all scopes
 
 - `--project <name>`: resolve for a registered project
 - `--path <prefix>`: limit paths by prefix
-- `--space [slug]`: list settings from the active or named space
 - `--machine`: list machine settings only
 - `--json`: write the setting rows as a JSON array
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -119,7 +120,7 @@ list reachable settings and values across all scopes
 
 ## bottega config migrate
 
-**Synopsis:** `bottega config migrate --mapping <file> [--dry-run]`
+**Synopsis:** `bottega config migrate --mapping <file> [--dry-run] [--space <slug|id>]`
 
 move legacy sealed values into typed configuration paths
 
@@ -127,6 +128,7 @@ move legacy sealed values into typed configuration paths
 
 - `--mapping <file>`: JSON map to {"path":"provider/name/type","type":"token"} or {"skip":true}; skip leaves the row unmigrated and undeleted until the legacy table retires; skipped counts rows left in place and migrated covers rows moved
 - `--dry-run`: open and report every move without writing or deleting
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -134,11 +136,13 @@ move legacy sealed values into typed configuration paths
 
 ## bottega config run
 
-**Synopsis:** `bottega config run [argv...]`
+**Synopsis:** `bottega config run [argv...] [--space <slug|id>]`
 
 run with --path values, all --project values, or named paths in a project
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -148,14 +152,13 @@ Options are documented by `--help`.
 
 ## bottega config set
 
-**Synopsis:** `bottega config set <name> [value] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>] [--expect <rowVersion>] [--json]`
+**Synopsis:** `bottega config set <name> [value] [--project <name>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>] [--expect <rowVersion>] [--json] [--space <slug|id>]`
 
 set a setting from its positional value, or a typed value from stdin
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--shared`: store in shared rather than personal scope
 - `--mode <mode>`: live or test or default (default: default)
@@ -166,6 +169,7 @@ set a setting from its positional value, or a typed value from stdin
 - `--from-env <variable>`: read the value from this environment variable
 - `--expect <rowVersion>`: row version required before writing a hosted setting
 - `--json`: write the resulting setting row as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

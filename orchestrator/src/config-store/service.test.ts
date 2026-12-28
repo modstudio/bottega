@@ -707,3 +707,37 @@ test('check never sends a secret to a sibling url from another owner space', asy
     reason: 'same-address sibling fixture/url is missing',
   })
 })
+
+test('all-config check reports only rows owned by the requested space', async () => {
+  const { store } = fixture()
+  const selected = project(null, 'project-space')
+  await store.setConfig({
+    path: 'fixture/selected',
+    type: 'url',
+    value: 'https://example.test',
+    project: selected,
+    scope: 'shared',
+  })
+  await store.setConfig({
+    path: 'fixture/account',
+    type: 'url',
+    value: 'https://example.test',
+    project: accountProject(),
+    scope: 'personal',
+    account: true,
+    reachSpaceIds: ['project-space'],
+  })
+  const scopes = [{ project: null, load: async () => selected }]
+  const spaces = [
+    { id: 'project-space', slug: 'selected' },
+    { id: 'personal-space', slug: 'account' },
+  ]
+  const all = await store.checkAllConfig(scopes, spaces)
+  expect(all.rows.map(({ path }) => path).sort()).toEqual(['fixture/account', 'fixture/selected'])
+
+  const report = await store.checkAllConfig(scopes, spaces, undefined, selected.spaceId)
+  expect(report.unreachable).toEqual([])
+  expect(report.rows.map(({ path, space }) => ({ path, space }))).toEqual([
+    { path: 'fixture/selected', space: 'selected' },
+  ])
+})

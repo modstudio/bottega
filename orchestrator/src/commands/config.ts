@@ -2,16 +2,15 @@
 /** Owns only the `bottega machine config` grammar and presentation. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ConfigClient } from '../../../shared/config-client.ts'
+import { addCommandSpaceHelp, requestedSpace } from '../../../shared/command-space.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
-import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
+import { machineCommandSpace, machineCredentialSpace } from '../config/machine-command-space.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
 import { log } from './support.ts'
 
 function registerMachineCommands(config: Command): void {
   const machine = config.command('machine').description('manage machine encryption identity')
-  registerMachineJoinCommands(machine, selectedMachineSpace)
+  registerMachineJoinCommands(machine)
   registerMachineIdentityCommands(machine)
   registerMachineTrustCommands(machine)
 }
@@ -28,7 +27,12 @@ function registerMachineIdentityCommands(machine: Command): void {
     .option('--json', 'write the credentials array as JSON')
     .action(async (options) => {
       const { hostedConfigClient } = await import('../config/hosted-config-call-outcome.ts')
-      const credentials = await hostedConfigClient().listMachineCredentials()
+      const client = hostedConfigClient()
+      const requested = requestedSpace()
+      const selected = requested ? await machineCredentialSpace(client, requested) : undefined
+      const credentials = await client.listMachineCredentials(
+        selected && { destinationSpaceId: selected.spaceId },
+      )
       if (options.json) {
         log(JSON.stringify(credentials))
         return
@@ -50,7 +54,6 @@ function registerMachineIdentityCommands(machine: Command): void {
   machine
     .command('init')
     .description('create this machine encryption identity')
-    .option('--space <slug>', 'initialize for this record space')
     .option('--label <label>', 'label stored for this machine identity')
     .option('--short-name <name>', 'short machine name')
     .option('--display-name <name>', 'display machine name')
@@ -63,11 +66,7 @@ function registerMachineIdentityCommands(machine: Command): void {
           import('../project/project-checkout-adoption.ts'),
         ])
       const client = hostedConfigClient()
-      const selected = await selectedMachineSpace(
-        'machine config machine init',
-        options.space,
-        client,
-      )
+      const selected = await machineCommandSpace('machine config machine init', client)
       const keyId = await services.machineInit(
         selected.spaceId,
         options.label,
@@ -93,7 +92,6 @@ function registerMachineIdentityCommands(machine: Command): void {
   machine
     .command('register')
     .description('register this machine encryption identity in a record space')
-    .option('--space <slug>', 'register in this record space')
     .option('--label <label>', 'label stored for this machine identity')
     .action(async (options) => {
       const [{ hostedConfigClient }, { machineRegister }] = await Promise.all([
@@ -101,11 +99,7 @@ function registerMachineIdentityCommands(machine: Command): void {
         import('../config/machine-identity.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await selectedMachineSpace(
-        'machine config machine register',
-        options.space,
-        client,
-      )
+      const selected = await machineCommandSpace('machine config machine register', client)
       for (const line of await machineRegister(selected, options.label, client)) log(line)
     })
 }
@@ -114,7 +108,6 @@ function registerMachineTrustCommands(machine: Command): void {
   machine
     .command('trust <keyId> <publicKey>')
     .description('trust a machine public key for sealed configuration')
-    .option('--space <slug>', 'trust in this record space')
     .option('--label <label>', 'label stored for the trusted machine')
     .option('--yes', 'trust the machine without interactive confirmation')
     .action(async (keyId, publicKey, options) => {
@@ -136,11 +129,7 @@ function registerMachineTrustCommands(machine: Command): void {
           throw new Error('machine trust confirmation did not match the key id')
       }
       const client = hostedConfigClient()
-      const selected = await selectedMachineSpace(
-        'machine config machine trust',
-        options.space,
-        client,
-      )
+      const selected = await machineCommandSpace('machine config machine trust', client)
       const added = await trustMachine(keyId, publicKey, label, selected, client)
       for (const line of machineTrustLines(added, keyId)) log(line)
     })
@@ -148,26 +137,13 @@ function registerMachineTrustCommands(machine: Command): void {
     .command('revoke <keyId>')
     .description('revoke a trusted machine and reseal configuration')
     .action(async (keyId) => {
-      const result = await (await import('../config/machine-identity.ts')).machineRevoke(keyId)
+      const { machineRevoke } = await import('../config/machine-identity.ts')
+      const result = await machineRevoke(keyId, undefined, requestedSpace())
       if (!result.credentialDeleted) console.error(`no machine credential was found for ${keyId}`)
       log(
         `revoked ${keyId}; re-sealed ${result.resealed.length} row(s)${result.resealed.length ? `: ${result.resealed.join(', ')}` : ''}`,
       )
     })
-}
-
-async function selectedMachineSpace(
-  verb: string,
-  requested: string | undefined,
-  client: ConfigClient,
-): Promise<{ spaceId: string; slug: string }> {
-  const destination = await resolveRecordSpaceOwnerDestination(
-    verb,
-    { space: requested },
-    [],
-    async () => parseRecordSpaceMemberships((await client.whoami()).memberships),
-  )
-  return destination
 }
 
 export function register(program: Command, commandName = 'config'): void {
@@ -180,14 +156,12 @@ export function register(program: Command, commandName = 'config'): void {
   config
     .command('get [key]', { hidden: true })
     .description(`retired; use ${PLATFORM_SLUG} config get <key>`)
-    .option('--space [slug]', 'read the value from the active or named space scope')
     .option('--machine', 'read the value from machine.toml only')
     .option('--json', 'write the configuration row as JSON')
     .action(() => retiredConfigValue('get', `${PLATFORM_SLUG} config get <key>`))
   config
     .command('set [key] [value]', { hidden: true })
     .description(`retired; use ${PLATFORM_SLUG} config set <key> <value>`)
-    .option('--space <slug>', 'write the value in this record space')
     .option('--machine', 'write the value in machine configuration')
     .option('--expect <rowVersion>', 'row version required before writing')
     .option('--json', 'write the resulting configuration row as JSON')
@@ -195,7 +169,6 @@ export function register(program: Command, commandName = 'config'): void {
   config
     .command('list', { hidden: true })
     .description(`retired; use ${PLATFORM_SLUG} config list`)
-    .option('--space [slug]', 'list values from the active or named space')
     .option('--machine', 'list machine configuration values')
     .option('--json', 'write the configuration rows as JSON')
     .action((options) =>
@@ -207,10 +180,10 @@ export function register(program: Command, commandName = 'config'): void {
   config
     .command('delete [key]', { hidden: true })
     .description(`retired; use ${PLATFORM_SLUG} config delete <key>`)
-    .option('--space <slug>', 'delete the value from this record space')
     .option('--machine', 'delete the value from machine configuration')
     .option('--expect <rowVersion>', 'row version required before deleting')
     .action(() => retiredConfigValue('delete', `${PLATFORM_SLUG} config delete <key>`))
+  addCommandSpaceHelp(config, 'machine config')
 }
 
 function retiredConfigValue(verb: string, remedy: string): never {

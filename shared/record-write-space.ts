@@ -71,3 +71,22 @@ export function projectWriteSpace(
     ? { spaceId: membership.spaceId }
     : { refused: 'declared-space-not-member', remedy: recordSpaceMembershipRefusal(declared) }
 }
+
+/** Decide an explicit selection using the same owner facts as existing record writes. */
+export function requestedRecordWriteSpace(
+  owner: RecordWriteOwner | null,
+  requested: string | undefined,
+  facts: RecordWriteSpaceFacts,
+): { spaceId: string; slug?: string } | { remedy: string } {
+  const ownerDecision = owner ? recordWriteSpace(owner, facts) : undefined
+  if (ownerDecision && 'refused' in ownerDecision) return ownerDecision
+  if (!requested) return ownerDecision ?? recordWriteSpace(owner, facts)
+  const selected = recordSpaceMembership(requested, facts.memberships)
+  if (ownerDecision && ownerDecision.spaceId !== selected?.spaceId) {
+    const slug = recordSpaceMembership(ownerDecision.spaceId, facts.memberships)?.slug
+    const expected = slug ?? ownerDecision.spaceId
+    return { remedy: `the owner belongs to space ${expected}; retry with --space ${expected}` }
+  }
+  if (!selected) return { remedy: recordSpaceMembershipRefusal(requested) }
+  return { spaceId: selected.spaceId, slug: selected.slug }
+}

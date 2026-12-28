@@ -93,7 +93,6 @@ export const configStoreModules = [
     '../../../shared/record-api-url.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/record-session.ts',
-    '../../../shared/record-space-owner-destination.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-write-space.ts',
     '../../../shared/refusal.ts',

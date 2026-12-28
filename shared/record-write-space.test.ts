@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
-import { type RecordWriteOwner, recordWriteSpace } from './record-write-space.ts'
+import {
+  type RecordWriteOwner,
+  recordWriteSpace,
+  requestedRecordWriteSpace,
+} from './record-write-space.ts'
 
 const memberships = [{ spaceId: 'project-id', slug: 'project-space', permission: 'write' }]
 const facts = {
@@ -45,4 +49,36 @@ describe('recordWriteSpace', () => {
       remedy: `run \`${PLATFORM_SLUG} record sign-in\` to restore the personal space`,
     })
   })
+})
+
+test('explicit selection checks membership and only compares the typed value to the owner', () => {
+  const facts = {
+    personalSpaceId: 'personal',
+    declaredSpaces: { fixture: 'work' },
+    memberships: [
+      { spaceId: 'personal', slug: 'personal', permission: 'write' },
+      { spaceId: 'work', slug: 'work', permission: 'write' },
+    ],
+  }
+  const project = { kind: 'project', name: 'fixture' } as const
+  expect(requestedRecordWriteSpace(null, 'work', facts)).toEqual({
+    spaceId: 'work',
+    slug: 'work',
+  })
+  expect(requestedRecordWriteSpace(project, undefined, facts)).toEqual({
+    spaceId: 'work',
+  })
+  expect(requestedRecordWriteSpace(project, 'work', facts)).toEqual({
+    spaceId: 'work',
+    slug: 'work',
+  })
+  expect(requestedRecordWriteSpace(project, 'personal', facts)).toHaveProperty(
+    'remedy',
+    expect.stringContaining('--space work'),
+  )
+  expect(requestedRecordWriteSpace(null, 'absent', facts)).toHaveProperty(
+    'remedy',
+    expect.stringContaining('absent'),
+  )
+  expect(requestedRecordWriteSpace(null, undefined, facts)).toHaveProperty('refused', 'no-owner')
 })

@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigDestination, ConfigSecret } from './config-client.ts'
 import type { ConfigEnvironment } from './config-directory.ts'
+import type { HostedConfigIdentity } from './hosted-config-space.ts'
 import {
   HostedOpenError,
   hostedSecretIdentity,
@@ -28,9 +29,10 @@ export async function openHostedSecretRow(
   row: ConfigSecret,
   destination: ConfigDestination = {},
   machine?: Awaited<ReturnType<typeof localMachine>>,
+  selectedIdentity?: HostedConfigIdentity,
 ): Promise<Uint8Array> {
   const local = machine ?? (await localMachine())
-  const identity = await hostedSecretIdentity(client, destination, local)
+  const identity = selectedIdentity ?? (await hostedSecretIdentity(client, destination, local))
   const [full, key, trust] = await Promise.all([
     client.getSecret(row.key, row.scope, row.environment, destination),
     client.getDataKey(row.dekId, local.keyId, destination),

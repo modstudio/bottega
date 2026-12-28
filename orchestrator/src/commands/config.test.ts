@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import {
   installRecordSessionRunner,
   memoryRecordSession,
@@ -96,6 +97,43 @@ test('machine credentials shows credential times and preserves the JSON array', 
   } finally {
     process.stdout.write = originalWrite
     globalThis.fetch = previousFetch
+    installRecordSessionRunner(null)
+    if (previousRecordApi === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = previousRecordApi
+  }
+})
+
+test('named-space credentials refuse an older server before listing', async () => {
+  const calls: string[] = []
+  const session = memoryRecordSession()
+  session.setToken('fixture-token')
+  installRecordSessionRunner(session.runner)
+  const previousRecordApi = process.env.BOTTEGA_RECORD_API_URL
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const fetchFixture = async (input: Parameters<typeof fetch>[0]) => {
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname
+    calls.push(path)
+    if (path === '/v1/whoami')
+      return Response.json({
+        user: { id: 'user-id' },
+        activeSpaceId: 'active-space',
+        memberships: [{ space_id: 'target-space', slug: 'target', permission: 'write' }],
+      })
+    return Response.json({ credentials: [] })
+  }
+  const transport = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(fetchFixture, { preconnect: globalThis.fetch.preconnect }),
+  )
+  try {
+    const program = new Command().enablePositionalOptions().exitOverride()
+    register(program)
+    const listing = withRequestedSpace('target', () =>
+      program.parseAsync(['config', 'machine', 'credentials'], { from: 'user' }),
+    )
+    await expect(listing).rejects.toThrow('the record server must be updated')
+    expect(calls).toEqual(['/v1/whoami'])
+  } finally {
+    transport.mockRestore()
     installRecordSessionRunner(null)
     if (previousRecordApi === undefined) delete process.env.BOTTEGA_RECORD_API_URL
     else process.env.BOTTEGA_RECORD_API_URL = previousRecordApi

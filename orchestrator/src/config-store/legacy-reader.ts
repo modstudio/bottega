@@ -26,13 +26,17 @@ const permissionRefusal = (error: unknown) =>
   error.reason === 'response' &&
   (error.status === 401 || error.status === 403)
 
-export function createLegacyConfigReader(client: ConfigClient): LegacyConfigReader {
+export function createLegacyConfigReader(
+  client: ConfigClient,
+  destinationSpaceId?: string,
+): LegacyConfigReader {
   return {
     async list() {
       const identity = await client.whoami()
       const rows: LegacyConfigRow[] = []
       const unreachableSpaces: UnreachableLegacySpace[] = []
       for (const membership of identity.memberships) {
+        if (destinationSpaceId && membership.space_id !== destinationSpaceId) continue
         try {
           const listed = await client.listSecrets(null, {
             destinationSpaceId: membership.space_id,
