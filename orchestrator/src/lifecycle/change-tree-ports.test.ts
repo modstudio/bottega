@@ -8,10 +8,90 @@ import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { db } from '../database/db.ts'
 import type { WorktreeTool } from '../project/projects.ts'
-import { changeTreeCreatePorts } from './change-tree-ports.ts'
+import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
+import { type ChangeTreeWorktreeState, changeTreeCreatePorts } from './change-tree-ports.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { treeIdentity } from './tree-identity.ts'
+
+test.each(['ok', 'failed'] as const)(
+  'change tree ports write a writer measurement with outcome %s',
+  (outcome) => {
+    const repoRoot = mkdtempSync(join(tmpdir(), 'change-tree-measurement-'))
+    const root = addRun({ agent: 'codex', job: 'implement' })
+    const runId = addRun({ agent: 'codex', job: 'implement', parent: root, turn: 2 })
+    const change: LifecycleChangeRecord = {
+      id: crypto.randomUUID(),
+      projectId: crypto.randomUUID(),
+      taskKey: 'DEV-3062',
+      attempt: 1,
+      mode: 'default',
+      currentStage: null,
+      outcome: null,
+      ownerSession: 'session',
+      ownerMachine: 'machine',
+      leaseUntil: '2026-12-27T20:00:00.000Z',
+      epoch: 1,
+      createdAt: '2026-12-27T19:00:00.000Z',
+      updatedAt: '2026-12-27T19:00:00.000Z',
+    }
+    const identity = treeIdentity(change, { path: repoRoot })
+    const state: ChangeTreeWorktreeState = { worktree: null }
+    try {
+      const ports = changeTreeCreatePorts({
+        seed: undefined,
+        startMainStack: () => {},
+        projectName: 'fixture',
+        repoRoot,
+        runId,
+        tool: null,
+        change,
+        ownerSession: 'session',
+        destination: {} as Parameters<LifecycleService['attempts']>[1],
+        service: {} as LifecycleService,
+        identity,
+        state,
+        resolveBase: async () => ({ base: 'base' }),
+        fallbackBase: () => 'base',
+        record: () => {},
+        recordRecipeResource: () => {},
+        claimRecipePort: () => 1,
+      })
+      const finish = ports.startProvisioningMeasurement()
+      if (outcome === 'ok') {
+        const snapshot: RecipeSnapshot = {
+          source: { path: `${PLATFORM_SLUG}.jsonc`, commit: 'base' },
+          recipe: { create: [], provision: [{ path: 'declared-cache', method: 'clone' }] },
+        }
+        db()
+          .query('UPDATE run SET recipe_snapshot=? WHERE record_id=?')
+          .run(JSON.stringify(snapshot), root)
+        mkdirSync(join(identity.path, 'declared-cache'), { recursive: true })
+        state.worktree = { path: identity.path, branch: identity.branch, base: 'base', repoRoot }
+      }
+
+      finish(outcome)
+
+      expect(
+        db()
+          .query(`SELECT provisioning_kind, provisioning_ms, provisioning_outcome,
+                          provisioning_host_load, provisioning_entry_roots
+                    FROM run WHERE record_id=?`)
+          .get(runId),
+      ).toEqual({
+        provisioning_kind: 'writer',
+        provisioning_ms: expect.any(Number),
+        provisioning_outcome: outcome,
+        provisioning_host_load: expect.any(String),
+        provisioning_entry_roots: outcome === 'ok' ? '["declared-cache"]' : null,
+      })
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true })
+    }
+  },
+)
 
 test.each([
   ['tracked', { recipePath: `${PLATFORM_SLUG}.jsonc` }],

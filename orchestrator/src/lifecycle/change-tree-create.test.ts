@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -49,6 +49,7 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
   let observed = initial === 'present'
   let lockHeld = false
   const ports: ChangeTreeCreatePorts = {
+    startProvisioningMeasurement: () => () => {},
     readAttempts: async () => [],
     writeAttempt: async (input) => void events.push(`attempt:${input.attempt}:${input.status}`),
     recordIntent: async () => {
@@ -88,6 +89,94 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
 }
 
 describe('createChangeTree', () => {
+  test.each(['absent', 'present'] as const)(
+    'only finishes a successful measurement when the tree was initially %s',
+    async (initial) => {
+      const { events, ports } = fixture(initial)
+      const outcomes: string[] = []
+      ports.startProvisioningMeasurement = () => {
+        events.push('measurement:start')
+        return (outcome) => {
+          outcomes.push(outcome)
+          events.push('measurement:finish')
+        }
+      }
+      ports.readAttempts = async () => {
+        events.push('attempts:read')
+        return []
+      }
+
+      await createChangeTree({
+        change,
+        identity,
+        session: 'session',
+        machine: 'machine',
+        existingBranch: initial === 'present',
+        ports,
+      })
+
+      expect(events.slice(0, 2)).toEqual(['measurement:start', 'attempts:read'])
+      expect(outcomes).toEqual(initial === 'absent' ? ['ok'] : [])
+      if (initial === 'absent')
+        expect(events.slice(-2)).toEqual(['attempt:1:done', 'measurement:finish'])
+    },
+  )
+
+  test.each(['readAttempts', 'provision'] as const)(
+    'records a failed measurement once when %s rejects',
+    async (stage) => {
+      const { ports } = fixture()
+      const outcomes: string[] = []
+      const failure = new Error('change tree failed')
+      ports.startProvisioningMeasurement = () => (outcome) => void outcomes.push(outcome)
+      ports[stage] = async () => {
+        throw failure
+      }
+
+      await expect(
+        createChangeTree({
+          change,
+          identity,
+          session: 'session',
+          machine: 'machine',
+          existingBranch: false,
+          ports,
+        }),
+      ).rejects.toBe(failure)
+      expect(outcomes).toEqual(['failed'])
+    },
+  )
+
+  test('a throwing recorder preserves the provisioning error and failed attempt', async () => {
+    const { ports, events } = fixture()
+    const failure = new Error('provision failed')
+    const recordingFailure = new Error('recording failed')
+    const report = spyOn(console, 'error').mockImplementation(() => {})
+    ports.provision = async () => {
+      throw failure
+    }
+    ports.startProvisioningMeasurement = () => () => {
+      throw recordingFailure
+    }
+    try {
+      await expect(
+        createChangeTree({
+          change,
+          identity,
+          session: 'session',
+          machine: 'machine',
+          existingBranch: false,
+          ports,
+        }),
+      ).rejects.toBe(failure)
+      expect(failure).toMatchObject({ treeCreated: true })
+      expect(events.at(-1)).toBe('attempt:1:failed')
+      expect(report.mock.calls[0]?.[1]).toBe(recordingFailure)
+    } finally {
+      report.mockRestore()
+    }
+  })
+
   test('recognizes git lock paths in real error messages only', () => {
     expect(
       isGitLockFailure(

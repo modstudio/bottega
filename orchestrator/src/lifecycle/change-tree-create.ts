@@ -21,6 +21,7 @@ const provisionRemedy = (taskKey: string) =>
   `${PLATFORM_SLUG} change show ${taskKey} shows the change and its tree`
 
 export type ChangeTreeCreatePorts = {
+  startProvisioningMeasurement(): (outcome: 'ok' | 'failed') => void
   readAttempts(): Promise<readonly LifecycleAttemptRecord[]>
   writeAttempt(input: WriteAttempt): Promise<void>
   recordIntent(
@@ -58,14 +59,36 @@ async function addWithRetry(
   }
 }
 
-export async function createChangeTree(input: {
+type ChangeTreeCreateInput = {
   change: LifecycleChangeRecord
   identity: ChangeTreeIdentity
   session: string
   machine: string
   existingBranch: boolean
   ports: ChangeTreeCreatePorts
-}): Promise<LifecycleResourceRecord & { treeCreated: boolean }> {
+}
+
+export async function createChangeTree(input: ChangeTreeCreateInput) {
+  const finish = input.ports.startProvisioningMeasurement()
+  let tree: Awaited<ReturnType<typeof createAndProvisionTree>> | undefined
+  try {
+    tree = await createAndProvisionTree(input)
+    return tree
+  } finally {
+    // A reused tree records nothing: the report takes a median over every row, and reuse is not provisioning.
+    if (!tree || tree.treeCreated) {
+      try {
+        finish(tree ? 'ok' : 'failed')
+      } catch (error) {
+        console.error('Could not record change-tree provisioning measurement', error)
+      }
+    }
+  }
+}
+
+async function createAndProvisionTree(
+  input: ChangeTreeCreateInput,
+): Promise<LifecycleResourceRecord & { treeCreated: boolean }> {
   const { change, identity, session, machine, ports } = input
   const writeIdentity = { session, epoch: change.epoch, machine }
   const attempt = nextAttemptNumber(await ports.readAttempts(), 'provision')

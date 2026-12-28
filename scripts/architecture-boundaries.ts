@@ -504,7 +504,7 @@ export const importBoundaries: ImportBoundary[] = [
       'node:fs',
       '../database/db.ts',
       '../host-load-sample.ts',
-      '../recipe/tracked-recipe.ts',
+      '../recipe/recipe-snapshot.ts',
       './worktree-create.ts',
       './worktree-readonly.ts',
       './provisioning-measurement.ts',

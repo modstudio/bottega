@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import { readSnapshot } from '../recipe/tracked-recipe.ts'
+import { readSnapshot } from '../recipe/recipe-snapshot.ts'
 
 type HeldDatabaseClaim = {
   allocation_key: string

@@ -25,8 +25,9 @@ import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import { teardownVars } from './recipe-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 import { phasedRecipeSteps, stepPlaceholders, type TrackedRecipe } from './recipe-schema.ts'
+import { readSnapshot } from './recipe-snapshot.ts'
 import { hostExecutableOnPath, runStep, type StepContext } from './recipe-step.ts'
-import { executeTrackedRefreshSteps, type RecipeSnapshot, readSnapshot } from './tracked-recipe.ts'
+import { executeTrackedRefreshSteps, type RecipeSnapshot } from './tracked-recipe.ts'
 
 export const worktreeRecordedByManyRoots = (
   treeRoot: string,
