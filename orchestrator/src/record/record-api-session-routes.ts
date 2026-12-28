@@ -8,13 +8,10 @@ import {
 } from './record-api-invitations.ts'
 import { type RecordMachineRouteDeps, registerRecordMachineRoutes } from './record-api-machine.ts'
 import {
-  type RecordSshHostRouteDeps,
-  registerRecordSshHostRoutes,
-} from './record-api-ssh-host.ts'
-import {
   type RoutingEvidenceRouteDeps,
   registerRecordRoutingEvidenceRoute,
 } from './record-api-routing-evidence.ts'
+import { type RecordSshHostRouteDeps, registerRecordSshHostRoutes } from './record-api-ssh-host.ts'
 import { type RecordSyncRouteDeps, registerRecordSyncRoute } from './record-api-sync.ts'
 import { registerRecordTrialSpaceRoutes } from './record-api-trial-space-routes.ts'
 import type { RecordIdentity } from './record-auth.ts'

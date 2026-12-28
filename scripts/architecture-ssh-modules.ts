@@ -12,10 +12,12 @@ const module = (file: string, allowed: string[]): SshModule => ({
 })
 
 export const sshModules: SshModule[] = [
+  module('orchestrator/src/commands/ssh.ts', ['commander', '../ssh/ssh-list.ts']),
   module('orchestrator/src/ssh/ssh-entry.ts', [
     '@noble/curves/ed25519.js',
     '@noble/hashes/sha2.js',
     'cbor2',
+    '../../../shared/brand.ts',
     '../../../shared/trust-log.ts',
   ]),
   module('orchestrator/src/ssh/ssh-entry-state.ts', [
@@ -29,9 +31,12 @@ export const sshModules: SshModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/ssh/ssh-list.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     '../../../shared/trust-log-keys.ts',
     '../record/record-api-client.ts',
     '../record/record-api-client-ssh-host.ts',
+    '../refusal-error.ts',
     './ssh-entry.ts',
     './ssh-entry-state.ts',
   ]),
@@ -39,17 +44,22 @@ export const sshModules: SshModule[] = [
     'node:fs',
     'node:path',
     '../../../shared/bounded-process.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/ssh/ssh-publish.ts', [
     'node:os',
     '../../../shared/brand.ts',
+    '../../../shared/credential-machine-trust.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/machine-signing-key.ts',
+    '../../../shared/refusal.ts',
     '../../../shared/trust-log-keys.ts',
     '../../../shared/trust-log.ts',
     '../record/machine-identity.ts',
     '../record/record-api-client.ts',
     '../record/record-api-client-ssh-host.ts',
+    '../refusal-error.ts',
     './network-provider-adapter.ts',
     './network-provider-policy.ts',
     './ssh-entry.ts',
@@ -63,10 +73,13 @@ export const sshModules: SshModule[] = [
   module('orchestrator/src/record/record-api-ssh-host.ts', [
     'hono',
     'zod',
+    '../../../shared/brand.ts',
     './record-auth.ts',
   ]),
   module('orchestrator/src/record/record-ssh-host.ts', [
     'bun',
+    '../../../shared/record/jsonb-sql.ts',
+    '../../../shared/record-timestamp.ts',
     '../ssh/ssh-entry.ts',
     './record-auth.ts',
     './record-pool.ts',

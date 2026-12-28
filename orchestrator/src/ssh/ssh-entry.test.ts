@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import {
   collidingSshHostIds,
@@ -18,7 +19,13 @@ const unsigned = (overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHos
   name: 'mac-studio',
   addresses: [{ network: 'tailscale', host: '100.64.0.1', port: 22 }],
   logins: [
-    { kind: 'bottega', user: 'shmuel', default: true, allowedMachineIds: 'all', approval: 'none' },
+    {
+      kind: PLATFORM_SLUG,
+      user: 'shmuel',
+      default: true,
+      allowedMachineIds: 'all',
+      approval: 'none',
+    },
   ],
   sshPublicKey: 'ssh-ed25519 AAAA machine',
   hostKey: 'ssh-ed25519 BBBB host',

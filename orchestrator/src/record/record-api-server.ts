@@ -17,11 +17,6 @@ import {
   renameHostedMachine,
   retireHostedMachine,
 } from './machine-name-record.ts'
-import {
-  listHostedSshHosts,
-  removeHostedSshHost,
-  writeHostedSshHost,
-} from './record-ssh-host.ts'
 import { recordApi } from './record-api.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
@@ -198,6 +193,7 @@ import {
   upsertRecordSpaceAgent,
 } from './record-space-agents.ts'
 import { ensureSpaceBuiltIns } from './record-space-built-ins.ts'
+import { listHostedSshHosts, removeHostedSshHost, writeHostedSshHost } from './record-ssh-host.ts'
 import { readRecordStorage } from './record-storage.ts'
 import {
   addRecordSubject,

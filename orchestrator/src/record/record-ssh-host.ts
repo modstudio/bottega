@@ -2,6 +2,8 @@
 /** Owns personal-space SSH host queries and writes. Routes only validate and present. */
 
 import type { SQL } from 'bun'
+import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
+import { recordDate } from '../../../shared/record-timestamp.ts'
 import type { SignedSshHostEntry } from '../ssh/ssh-entry.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordPool } from './record-pool.ts'
@@ -27,7 +29,7 @@ function storedRow(row: Record<string, unknown>): StoredSshHost {
     tunnelPublicKeys: row.tunnel_public_keys as string[],
     wakeProvider: row.wake_provider == null ? null : String(row.wake_provider),
     signer: String(row.signer),
-    signedAt: new Date(String(row.signed_at)).getTime(),
+    signedAt: recordDate(row.signed_at).getTime(),
     signature: Buffer.from(row.signature as Uint8Array).toString('base64url'),
   }
 }
@@ -104,9 +106,9 @@ export async function writeHostedSshHost(input: {
          wake_provider,signer,signed_at,signature)
       VALUES
         (${input.entry.id}::uuid,${spaceId}::uuid,${input.entry.machineId ? null : input.entry.name},
-         ${input.entry.machineId}::uuid,${JSON.stringify(input.entry.addresses)}::jsonb,
-         ${JSON.stringify(input.entry.logins)}::jsonb,${input.entry.sshPublicKey},${input.entry.hostKey},
-         ${JSON.stringify(input.entry.tunnelPublicKeys)}::jsonb,${input.entry.wakeProvider},
+         ${input.entry.machineId}::uuid,${bindJsonb(tx, input.entry.addresses)},
+         ${bindJsonb(tx, input.entry.logins)},${input.entry.sshPublicKey},${input.entry.hostKey},
+         ${bindJsonb(tx, input.entry.tunnelPublicKeys)},${input.entry.wakeProvider},
          ${input.entry.signer},${new Date(input.entry.signedAt).toISOString()}::timestamptz,
          ${Buffer.from(input.entry.signature, 'base64url')})
       ON CONFLICT (id) DO UPDATE SET

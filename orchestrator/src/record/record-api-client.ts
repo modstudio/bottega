@@ -40,10 +40,6 @@ import { hostedErrorBody } from './record-api-client-hosted-response.ts'
 import { type RecordLensClient, recordLensClient } from './record-api-client-lens.ts'
 import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { type RecordMachineClient, recordMachineClient } from './record-api-client-machine.ts'
-import {
-  type RecordSshHostClient,
-  recordSshHostClient,
-} from './record-api-client-ssh-host.ts'
 import { recordModerationClient } from './record-api-client-moderation.ts'
 import { recordOutsideClient } from './record-api-client-outside.ts'
 import {
@@ -255,7 +251,6 @@ export type RecordApiClient = ProjectIdentityClient &
   RecordChangesClient &
   RecordLensClient &
   RecordMachineClient &
-  RecordSshHostClient &
   RecordSessionClient &
   RecordPortClient &
   RecordWorkflowClient &
@@ -787,7 +782,6 @@ export function recordApiClientOver(
     ...recordChangesClient(request),
     ...recordLifecycleClient(request),
     ...recordMachineClient(request),
-    ...recordSshHostClient(request),
     ...recordConfigAccessClient(request),
     ...recordModerationClient(request),
     ...recordOutsideClient(request),

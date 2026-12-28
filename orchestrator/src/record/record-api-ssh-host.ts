@@ -3,17 +3,24 @@
 
 import type { Hono } from 'hono'
 import { z } from 'zod'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
-const safeToken = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
-const safeHost = z.string().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
+const safeToken = z
+  .string()
+  .min(1)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+const safeHost = z
+  .string()
+  .min(1)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/)
 const address = z.object({
   network: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
   host: safeHost,
   port: z.number().int().min(1).max(65_535),
 })
 const login = z.object({
-  kind: z.enum(['bottega', 'external']),
+  kind: z.enum([PLATFORM_SLUG, 'external']),
   user: safeToken,
   default: z.boolean(),
   allowedMachineIds: z.union([z.literal('all'), z.array(z.string().uuid())]),
@@ -22,7 +29,7 @@ const login = z.object({
 const publicKey = z
   .string()
   .regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9][A-Za-z0-9._@+-]*)?$/)
-export const recordSshHostSchema = z.object({
+const recordSshHostSchema = z.object({
   id: z.string().uuid(),
   spaceId: z.string().uuid(),
   machineId: z.string().uuid().nullable(),
@@ -94,7 +101,8 @@ export function registerRecordSshHostRoutes(
     }
   })
   app.delete('/v1/ssh/hosts', async (context) => {
-    if (!deps.removeSshHost) return context.json({ error: 'SSH host removal is not available' }, 501)
+    if (!deps.removeSshHost)
+      return context.json({ error: 'SSH host removal is not available' }, 501)
     const body = z
       .object({ id: z.string().uuid() })
       .safeParse(await context.req.json().catch(() => null))

@@ -12,7 +12,9 @@ export function undeclaredMachineNameKeys(keys: readonly string[]): string[] {
   return keys.filter((key) => {
     const leaf = key.split('.').at(-1)!
     return (
-      /(^|_)(name|names|host|hosts|hostname|hostnames|alias|aliases|address|addresses)$/.test(leaf) &&
+      /(^|_)(name|names|host|hosts|hostname|hostnames|alias|aliases|address|addresses)$/.test(
+        leaf,
+      ) &&
       !MACHINE_NAME_KEYS.has(key) &&
       !SSH_HOST_ENTRY_KEYS.has(key) &&
       !REFERENCING_KEYS.has(key)

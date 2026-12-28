@@ -119,6 +119,12 @@
     "cap": "MACHINE_NAMES_PAGE_SIZE",
     "cursor": "cursor"
   },
+  {
+    "route": "GET /v1/ssh/hosts",
+    "kind": "list",
+    "cap": "SSH_HOSTS_PAGE_SIZE",
+    "cursor": "cursor"
+  },
   { "route": "GET /v1/doc-revisions/:revisionId", "kind": "point" },
   {
     "route": "GET /v1/docs",

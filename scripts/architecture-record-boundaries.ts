@@ -114,6 +114,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-api-client-settings.ts',
       './record-api-client-lens.ts',
       './record-api-client-machine.ts',
+      './record-api-client-ssh-host.ts',
       './record-api-client-moderation.ts',
       './record-api-client-outside.ts',
       './record-api-client-session.ts',

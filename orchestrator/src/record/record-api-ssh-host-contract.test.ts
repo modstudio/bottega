@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import { registerRecordSshHostRoutes, SSH_HOSTS_PAGE_SIZE } from './record-api-ssh-host.ts'
+
+const contractRoutes = ['GET /v1/ssh/hosts', 'PUT /v1/ssh/hosts', 'DELETE /v1/ssh/hosts'] as const
 
 const entry = {
   id: '01990000-0000-7000-8000-000000000101',
@@ -10,7 +13,13 @@ const entry = {
   name: 'mac-studio',
   addresses: [{ network: 'tailscale', host: '100.64.0.1', port: 22 }],
   logins: [
-    { kind: 'bottega' as const, user: 'shmuel', default: true, allowedMachineIds: 'all' as const, approval: 'none' as const },
+    {
+      kind: PLATFORM_SLUG,
+      user: 'shmuel',
+      default: true,
+      allowedMachineIds: 'all' as const,
+      approval: 'none' as const,
+    },
   ],
   sshPublicKey: 'ssh-ed25519 QUFBQQ== machine',
   hostKey: 'ssh-ed25519 QkJCQg== host',
@@ -37,9 +46,7 @@ test('SSH host route contract is one capped cursor surface', () => {
   const app = appWith({ recordUrl: 'postgres://record' })
   expect(app.routes.map(({ method, path }) => `${method} ${path}`)).toEqual([
     'ALL /*',
-    'GET /v1/ssh/hosts',
-    'PUT /v1/ssh/hosts',
-    'DELETE /v1/ssh/hosts',
+    ...contractRoutes,
   ])
   expect(SSH_HOSTS_PAGE_SIZE).toBe(100)
 })

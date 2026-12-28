@@ -144,6 +144,22 @@ function maintainStoreAfterUpdate(
   }
 }
 
+async function publishSshHostAfterUpdate(
+  presentation: Presentation,
+  publish?: () => Promise<string>,
+): Promise<void> {
+  try {
+    const run =
+      publish ??
+      (async () => (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost())
+    presentation.log(await run())
+  } catch (error) {
+    presentation.log(
+      `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`,
+    )
+  }
+}
+
 /** Run the shared ordered post-update list inside the installed version. */
 export async function runPostUpdateSteps(
   presentation: Presentation,
@@ -199,17 +215,7 @@ export async function runPostUpdateSteps(
         })
         break
       case 'ssh-host-publish':
-        try {
-          presentation.log(
-            await (deps.publishSshHost ??
-              (async () =>
-                (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost()))(),
-          )
-        } catch (error) {
-          presentation.log(
-            `SSH host publish skipped: ${error instanceof Error ? error.message : String(error)}; retry ${PLATFORM_SLUG} machine update`,
-          )
-        }
+        await publishSshHostAfterUpdate(presentation, deps.publishSshHost)
         break
       default: {
         const exhaustive: never = step

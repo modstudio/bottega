@@ -2,17 +2,20 @@
 /** Gathers adapters, applies pure provider/signing policy, and writes one unchanged-or-new entry. */
 
 import { userInfo } from 'node:os'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
+import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { bytesEqual } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
-import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
-import { providerAddress, parseDeclaredSshAddresses } from './network-provider-policy.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
-import { signSshHostEntry, type SshLogin, type UnsignedSshHostEntry } from './ssh-entry.ts'
+import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
+import { type SshLogin, signSshHostEntry, type UnsignedSshHostEntry } from './ssh-entry.ts'
 import { listAcceptedSshHosts } from './ssh-list.ts'
 import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.ts'
 
@@ -62,18 +65,59 @@ function samePublishedContent(left: StoredSshHost, right: UnsignedSshHostEntry):
   return JSON.stringify(stored) === JSON.stringify(next)
 }
 
+async function publishingAuthority(deps: PublishDependencies) {
+  const identity = await deps.client.whoami()
+  if (!identity.personalSpaceId) {
+    throw new RefusalError(
+      refusal('ssh.publish.personal-space-missing', 'record session has no personal space', {
+        kind: 'command',
+        argv: [PLATFORM_SLUG, 'record', 'sign-in'],
+      }),
+    )
+  }
+  const trust = await verifiedTrustLogForSpace(deps.client, identity.personalSpaceId, deps.env)
+  if (!trust.state) {
+    throw new RefusalError(
+      refusal(
+        'ssh.publish.trust-log-unverified',
+        'refusing SSH host publish: personal space has no verified trust log',
+        {
+          kind: 'edit',
+          text: `anchor the personal space trust log, then retry ${PLATFORM_SLUG} machine update`,
+        },
+      ),
+    )
+  }
+  const signing = readMachineSigningKey(deps.env)
+  if (!signing) {
+    throw new RefusalError(
+      refusal('ssh.publish.signing-key-missing', 'machine signing key is not initialized', {
+        kind: 'edit',
+        text: `run ${credentialMachineTrustCommands({ space: '<slug>' }).init}, then retry ${PLATFORM_SLUG} machine update`,
+      }),
+    )
+  }
+  const signer = signerId(trust.state, signing.publicKey)
+  if (!signer) {
+    throw new RefusalError(
+      refusal(
+        'ssh.publish.signer-untrusted',
+        'refusing SSH host publish: this machine signing key is not trusted',
+        {
+          kind: 'edit',
+          text: `approve this machine in the personal space, then retry ${PLATFORM_SLUG} machine update`,
+        },
+      ),
+    )
+  }
+  return { spaceId: identity.personalSpaceId, signer, signing }
+}
+
 /** Publish this machine without changing the record when its signed content is unchanged. */
 export async function publishCurrentMachineSshHost(
   deps: PublishDependencies = dependencies(),
 ): Promise<SshPublishResult> {
-  const identity = await deps.client.whoami()
-  if (!identity.personalSpaceId) throw new Error('record session has no personal space')
-  const trust = await verifiedTrustLogForSpace(deps.client, identity.personalSpaceId, deps.env)
-  if (!trust.state) throw new Error('refusing SSH host publish: personal space has no verified trust log')
-  const signing = readMachineSigningKey(deps.env)
-  if (!signing) throw new Error(`machine signing key is not initialized; run ${PLATFORM_SLUG} machine trust init`)
-  const signer = signerId(trust.state, signing.publicKey)
-  if (!signer) throw new Error('refusing SSH host publish: this machine signing key is not trusted')
+  const { signer, signing, spaceId } = await publishingAuthority(deps)
 
   const existing = (await listAcceptedSshHosts(deps.client, deps.env)).find(
     (host) => host.machineId === machineId() && host.status === 'accepted',
@@ -86,19 +130,19 @@ export async function publishCurrentMachineSshHost(
   ]
   const currentUser = deps.user()
   const currentLogin: SshLogin = {
-    kind: 'bottega',
+    kind: PLATFORM_SLUG,
     user: currentUser,
     default: true,
     allowedMachineIds: 'all',
     approval: 'none',
   }
   const preserved = (existing?.logins ?? []).filter(
-    (login) => !(login.kind === 'bottega' && login.user === currentUser),
+    (login) => !(login.kind === PLATFORM_SLUG && login.user === currentUser),
   )
   const now = deps.now()
   const unsigned: UnsignedSshHostEntry = {
     id: existing?.id ?? Bun.randomUUIDv7(),
-    spaceId: identity.personalSpaceId,
+    spaceId,
     machineId: machineId(),
     name: machineNames().shortName,
     addresses,
@@ -114,8 +158,15 @@ export async function publishCurrentMachineSshHost(
     return { status: 'unchanged', name: unsigned.name }
   }
   if (existing && now <= existing.signedAt) {
-    throw new Error(
-      `refusing SSH host publish: this clock is behind the current signed entry; correct the clock, then retry ${PLATFORM_SLUG} machine update`,
+    throw new RefusalError(
+      refusal(
+        'ssh.publish.clock-behind',
+        'refusing SSH host publish: this clock is behind the current signed entry',
+        {
+          kind: 'edit',
+          text: `correct the clock, then retry ${PLATFORM_SLUG} machine update`,
+        },
+      ),
     )
   }
   if (!deps.client.writeSshHost) {

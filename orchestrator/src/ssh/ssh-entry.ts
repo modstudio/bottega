@@ -4,11 +4,12 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { encode } from 'cbor2'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 
 export type SshAddress = { network: string; host: string; port: number }
 export type SshLogin = {
-  kind: 'bottega' | 'external'
+  kind: typeof PLATFORM_SLUG | 'external'
   user: string
   default: boolean
   allowedMachineIds: string[] | 'all'
@@ -31,7 +32,7 @@ export type UnsignedSshHostEntry = {
 export type SignedSshHostEntry = UnsignedSshHostEntry & { signature: Uint8Array }
 
 export type RememberedSshHost = { signedAt: number; contentHash: string }
-export type SshEntryRefusal =
+type SshEntryRefusal =
   | 'no-verified-trust-log'
   | 'signer-not-trusted'
   | 'invalid-signature'
@@ -43,7 +44,7 @@ export type SshEntryDecision =
   | { accepted: true; remembered: RememberedSshHost }
   | { accepted: false; reason: SshEntryRefusal }
 
-const SSH_ENTRY_DOMAIN = 'bottega:ssh-host-entry'
+const SSH_ENTRY_DOMAIN = `${PLATFORM_SLUG}:ssh-host-entry`
 const SSH_ENTRY_VERSION = 1
 const dcbor = { dcbor: true, rejectDuplicateKeys: true, preferMap: true } as const
 
@@ -66,7 +67,7 @@ function loginMap(login: SshLogin): Map<number, unknown> {
 }
 
 /** Encode every security-relevant field under a host-specific domain and version. */
-export function encodeUnsignedSshHostEntry(entry: UnsignedSshHostEntry): Uint8Array {
+function encodeUnsignedSshHostEntry(entry: UnsignedSshHostEntry): Uint8Array {
   return encode(
     new Map<number, unknown>([
       [1, SSH_ENTRY_DOMAIN],

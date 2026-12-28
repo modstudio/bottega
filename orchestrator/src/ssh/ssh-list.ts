@@ -1,14 +1,13 @@
 // concern: SSH host listing service
 /** Reads every page and verified trust state before presenting accepted signed entries. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { StoredSshHost } from '../record/record-api-client-ssh-host.ts'
-import {
-  collidingSshHostIds,
-  decideSshHostEntry,
-  type SignedSshHostEntry,
-} from './ssh-entry.ts'
+import { RefusalError } from '../refusal-error.ts'
+import { collidingSshHostIds, decideSshHostEntry, type SignedSshHostEntry } from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
 
 export type ListedSshHost = StoredSshHost & { status: 'accepted' | 'refused'; reason?: string }
@@ -29,7 +28,8 @@ async function readEveryHost(
     }
     hosts.push(...page.hosts)
     cursor = page.nextCursor ?? undefined
-    if (cursor && cursors.has(cursor)) throw new Error(`hosted record repeated SSH host cursor ${cursor}`)
+    if (cursor && cursors.has(cursor))
+      throw new Error(`hosted record repeated SSH host cursor ${cursor}`)
     if (cursor) cursors.add(cursor)
   } while (cursor)
   return hosts
@@ -45,11 +45,26 @@ export async function listAcceptedSshHosts(
   env: Record<string, string | undefined> = process.env,
 ): Promise<ListedSshHost[]> {
   const identity = await client.whoami()
-  if (!identity.personalSpaceId) throw new Error('record session has no personal space')
+  if (!identity.personalSpaceId) {
+    throw new RefusalError(
+      refusal('ssh.list.personal-space-missing', 'record session has no personal space', {
+        kind: 'command',
+        argv: [PLATFORM_SLUG, 'record', 'sign-in'],
+      }),
+    )
+  }
   const [hosts, trust] = await Promise.all([
     readEveryHost(client),
     verifiedTrustLogForSpace(client, identity.personalSpaceId, env),
   ])
+  if (!trust.state) {
+    throw new RefusalError(
+      refusal('ssh.list.trust-log-unverified', 'personal space has no verified trust log', {
+        kind: 'edit',
+        text: `anchor the personal space trust log, then retry ${PLATFORM_SLUG} ssh list`,
+      }),
+    )
+  }
   const collisions = collidingSshHostIds(hosts)
   const remembered = readRememberedSshHosts(env)
   let changed = false
@@ -80,7 +95,9 @@ export function formatSshHostList(hosts: readonly ListedSshHost[], json: boolean
     .map((host) => {
       if (host.status === 'refused') return `${host.name}\trefused: ${host.reason}`
       const addresses = host.addresses.length
-        ? host.addresses.map(({ network, host: value, port }) => `${network}=${value}:${port}`).join(',')
+        ? host.addresses
+            .map(({ network, host: value, port }) => `${network}=${value}:${port}`)
+            .join(',')
         : 'no address'
       const users = host.logins.map(({ user }) => user).join(',')
       return `${host.name}\t${addresses}\t${users}\t${host.hostKey}`
