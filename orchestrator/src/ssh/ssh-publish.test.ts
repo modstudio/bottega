@@ -55,8 +55,8 @@ function unsigned(overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHos
     name: 'machine-new',
     addresses: [{ network: 'public', host: 'host.example', port: 22 }],
     logins: [bottegaLogin],
-    sshPublicKey: 'ssh-ed25519 QUFBQQ== machine',
-    hostKey: 'ssh-ed25519 QkJCQg== host',
+    sshPublicKey: 'ssh-ed25519 QUFBQQ==',
+    hostKey: 'ssh-ed25519 QkJCQg==',
     tunnelPublicKeys: [],
     wakeProvider: null,
     signer,
@@ -101,8 +101,8 @@ function fixture(
       env: {},
       now: () => options.now ?? 200,
       user: () => 'shmuel',
-      machineKey: () => 'ssh-ed25519 QUFBQQ== machine',
-      hostKey: () => 'ssh-ed25519 QkJCQg== host',
+      machineKey: () => 'ssh-ed25519 QUFBQQ==',
+      hostKey: () => 'ssh-ed25519 QkJCQg==',
       providerAddress: () => options.providerAddress ?? null,
       identity: () => ({
         id: machineId,
@@ -209,7 +209,7 @@ describe('current machine SSH host publication', () => {
           bottegaLogin,
           { ...bottegaLogin, kind: 'external', user: 'unverified', default: false },
         ],
-        tunnelPublicKeys: ['ssh-ed25519 Q0NDQw== tunnel'],
+        tunnelPublicKeys: ['ssh-ed25519 Q0NDQw=='],
       }),
     )
     bad.signature = Buffer.alloc(64).toString('base64url')
@@ -223,7 +223,7 @@ describe('current machine SSH host publication', () => {
 
   test('clock behind refuses without writing', async () => {
     const { deps, writes } = fixture({
-      existing: stored(unsigned({ signedAt: 300, hostKey: 'ssh-ed25519 Q0NDQw== old' })),
+      existing: stored(unsigned({ signedAt: 300, hostKey: 'ssh-ed25519 Q0NDQw==' })),
       now: 300,
     })
     await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow('clock is behind')

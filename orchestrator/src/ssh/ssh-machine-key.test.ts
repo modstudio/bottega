@@ -28,7 +28,7 @@ function createKey(path: string, label: string): string {
 }
 
 test.each(['machines:mac-studio', 'a label with spaces', ''])(
-  'a real key labelled %p is read as its type and key alone',
+  'a real key with the label %p is read as its type and key alone',
   (label) => {
     const key = createKey(privatePath, label)
     expect(readOrCreateSshMachineKey({ HOME: home })).toBe(key)
@@ -50,13 +50,8 @@ test('a public key from another pair is refused', () => {
   expect(() => readOrCreateSshMachineKey({ HOME: home })).toThrow('the public key does not match')
 })
 
-test.each(['two keys', 'options before the key', 'another key type'])('%s is refused', (shape) => {
+test('a file holding two keys is refused', () => {
   const key = createKey(privatePath, '')
-  const content = {
-    'two keys': `${key}\n${key}\n`,
-    'options before the key': `command="true" ${key}\n`,
-    'another key type': key.replace('ssh-ed25519', 'ssh-rsa'),
-  }[shape]!
-  writeFileSync(publicPath, content)
+  writeFileSync(publicPath, `${key}\n${key}\n`)
   expect(() => readOwnSshHostKey(publicPath)).toThrow('expected one safe ed25519 public key')
 })

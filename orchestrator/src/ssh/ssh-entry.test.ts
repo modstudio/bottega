@@ -33,8 +33,8 @@ const unsigned = (overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHos
       approval: 'none',
     },
   ],
-  sshPublicKey: 'ssh-ed25519 AAAA machine',
-  hostKey: 'ssh-ed25519 BBBB host',
+  sshPublicKey: 'ssh-ed25519 AAAA',
+  hostKey: 'ssh-ed25519 BBBB',
   tunnelPublicKeys: [],
   wakeProvider: null,
   signer,
@@ -182,7 +182,7 @@ describe('signed SSH host acceptance', () => {
     ).toEqual({ accepted: false, reason: 'older-entry' })
     expect(
       decideSshHostEntry({
-        entry: signSshHostEntry(unsigned({ hostKey: 'ssh-ed25519 CCCC other' }), privateKey),
+        entry: signSshHostEntry(unsigned({ hostKey: 'ssh-ed25519 CCCC' }), privateKey),
         trustState: trust(),
         remembered,
         colliding: false,
