@@ -225,7 +225,10 @@ export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
         excluded,
       })
     } catch (error) {
-      if (!(error instanceof ProvisionClaimTaken) || input.existingBranch || retry >= 4) throw error
+      if (error instanceof ProvisionClaimTaken && !input.existingBranch && retry < 4) continue
+      if (error instanceof Error && !('treeCreated' in error))
+        Object.assign(error, { treeCreated: false })
+      throw error
     }
   }
 }

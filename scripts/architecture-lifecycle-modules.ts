@@ -501,6 +501,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/lifecycle/lifecycle-service.ts',
     allowed: [
       'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-api-client-response.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',

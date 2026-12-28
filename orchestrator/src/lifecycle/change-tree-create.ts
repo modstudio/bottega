@@ -49,7 +49,8 @@ export type ChangeTreeCreatePorts = {
   sleep(ms: number): Promise<void>
 }
 
-export const isGitLockFailure = (error: unknown) => /\.lock(?:['":]|\s|$)/.test(String(error))
+export const isGitLockFailure = (error: unknown) =>
+  /could not lock config file [^\n]+: File exists|\.lock(?:['":]|\s|$)/.test(String(error))
 
 class UnsettledAdd extends Error {}
 
@@ -213,6 +214,7 @@ async function recordPresentIntent(
     epoch: number
     machine: string
   },
+  adopted: boolean,
 ) {
   const { ports, identity } = input
   return writePresentResourceIntent(

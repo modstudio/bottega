@@ -44,7 +44,7 @@ export function readTreeRecipeSnapshot(runId: string) {
   if (stored.snapshot) return stored
   const run = db()
     .query<{ worktree: string | null; project_record_id: string | null }, [string]>(
-      'SELECT worktree, project_record_id FROM run WHERE record_id=?',
+      "SELECT worktree, project_record_id FROM run WHERE record_id=? AND worktree_source='recipe'",
     )
     .get(runId)
   if (!run?.worktree || !run.project_record_id) return stored

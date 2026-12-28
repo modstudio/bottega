@@ -362,7 +362,7 @@ test('a config lock failure after branch creation can retry the add', async () =
       tip = input.base
       if (fail) {
         fail = false
-        throw new Error("Unable to create '.git/config.lock': File exists")
+        throw new Error('could not lock config file .git/config: File exists')
       }
       add(input)
     },
@@ -467,7 +467,7 @@ test('a failed add keeps a branch that moved away from the selected base', async
     },
     add: () => {
       branch.tip = 'unique-commit'
-      throw new Error("Unable to create '.git/config.lock': File exists")
+      throw new Error('could not lock config file .git/config: File exists')
     },
   }
   await expect(

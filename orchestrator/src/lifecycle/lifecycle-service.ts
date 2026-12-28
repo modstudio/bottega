@@ -8,6 +8,7 @@ import type {
   RecordedChangeBranches,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import {
   latestAttemptByStage,
   latestFailedForwardAttempts,
@@ -140,36 +141,78 @@ async function listChangesWithForwardFailures(
   return { items, nextCursor: page.nextCursor }
 }
 
-async function openOrReuseChange(
+type OpenChangeInput = {
+  projectId: string
+  taskKey: string
+  mode: string
+  session: string
+  machine: string
+  ttlSeconds: number
+  renewOwnedLease?: boolean
+}
+
+type ChangeDestination = Parameters<RecordLifecycleClient['listLifecycleChanges']>[1]
+
+function taskChanges(
   client: RecordLifecycleClient,
-  input: {
-    projectId: string
-    taskKey: string
-    mode: string
-    session: string
-    machine: string
-    ttlSeconds: number
-    renewOwnedLease?: boolean
-  },
-  destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
-  reuse: (
-    changes: readonly LifecycleChangeRecord[],
-    recordedBranches: RecordedChangeBranches,
-  ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
-): Promise<LifecycleChangeRecord> {
-  const changes = await readAll((after) =>
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+) {
+  return readAll((after) =>
     client.listLifecycleChanges(
       { projectId: input.projectId, taskKey: input.taskKey, after },
       destination,
     ),
   )
+}
+
+function nextChangeNumber(changes: readonly LifecycleChangeRecord[]) {
+  return changes.reduce((latest, change) => Math.max(latest, change.attempt), 0) + 1
+}
+
+async function openUnboundChange(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+  observed: readonly LifecycleChangeRecord[],
+): Promise<LifecycleChangeRecord> {
+  let expected = nextChangeNumber(observed)
+  for (let retry = 0; ; retry += 1) {
+    try {
+      return await client.openLifecycleChange(
+        { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
+        destination,
+      )
+    } catch (error) {
+      if (
+        !input.renewOwnedLease ||
+        retry >= 4 ||
+        !(error instanceof RecordApiRequestError) ||
+        error.status !== 500
+      )
+        throw error
+      // The route masks insert conflicts as 500. Retry only after finding the new row.
+      const current = await taskChanges(client, input, destination)
+      if (!current.some((change) => change.attempt === expected)) throw error
+      expected = nextChangeNumber(current)
+    }
+  }
+}
+
+async function openOrReuseChange(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+  reuse: (
+    changes: readonly LifecycleChangeRecord[],
+    recordedBranches: RecordedChangeBranches,
+  ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
+): Promise<LifecycleChangeRecord> {
+  const changes = await taskChanges(client, input, destination)
   const recordedBranches = await recordedTreeBranches(client, changes, destination)
   const change =
     (await reuse(changes, recordedBranches)) ??
-    (await client.openLifecycleChange(
-      { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
-      destination,
-    ))
+    (await openUnboundChange(client, input, destination, changes))
   const liveOwned =
     input.renewOwnedLease &&
     change.ownerSession === input.session &&

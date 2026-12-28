@@ -47,257 +47,257 @@ test('change tree claim keeps the existing base and branch precedence', () => {
 
 test.each(['kept override', 'parallel attempt writes'] as const)(
   'fresh dispatch allocates a separate change for %s',
-  async (scenario) => {
-    const parallel = scenario === 'parallel attempt writes'
-    const repository = gitRepository('fresh-change-attempt')
-    const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
-    const projectId = addProject(projectName, repository)
-    const priorSession = process.env.CLAUDE_CODE_SESSION_ID
-    const first = lifecycleChange(projectId, 1)
-    const second = lifecycleChange(projectId, 2)
-    const recipePath = `${PLATFORM_SLUG}.jsonc`
-    writeFileSync(
-      join(repository, recipePath),
-      JSON.stringify({
-        worktree: {
-          create: [
-            {
-              name: 'record launch values',
-              run: {
-                command: 'bun',
-                args: [
-                  '-e',
-                  'await Bun.write(process.argv[1], process.argv[2] + "\\n" + process.argv[3])',
-                  '{path}/launch-values',
-                  '{seed}',
-                  '{key}',
-                ],
-              },
-            },
-          ],
-        },
-      }),
-    )
-    git(repository, 'add', recipePath)
-    git(repository, 'commit', '-m', 'tracked recipe fixture')
-    const tool = { branch: '{key}-orch-{id}', recipePath }
-    const firstIdentity = treeIdentity(first, { path: repository, branchTemplate: tool.branch })
-    const secondIdentity = treeIdentity(second, { path: repository, branchTemplate: tool.branch })
-    const runId = addRun({
-      agent: 'codex',
-      job: 'implement',
-      status: 'running',
-      repo: projectName,
-      projectRecordId: projectId,
-    })
-    try {
-      process.env.CLAUDE_CODE_SESSION_ID = 'fresh-change-attempt-session'
-      db()
-        .query('UPDATE project SET settings=? WHERE record_id=?')
-        .run(
-          JSON.stringify({
-            trunk: 'main',
-            space: 'space-a',
-            worktree: { create_through_change: true, branch: tool.branch, recipe: {} },
-          }),
-          projectId,
-        )
-      const keptOverrideBranch = 'legacy-run-branch'
-      git(repository, 'branch', keptOverrideBranch, 'HEAD')
-      const priorTree = {
-        id: newRecordId(),
-        changeId: first.id,
-        parentId: null,
-        name: null,
-        machine: 'test-machine',
-        kind: 'tree',
-        path: firstIdentity.path,
-        branch: keptOverrideBranch,
-        desired: 'released',
-        observed: 'absent',
-        observedAt: null,
-        epoch: first.epoch,
-        undo: null,
-        createdAt: first.createdAt,
-        updatedAt: first.updatedAt,
-      } satisfies LifecycleResourceRecord
-      const resources = new Map<string, LifecycleResourceRecord>(
-        parallel ? [] : [[priorTree.id, priorTree]],
-      )
-      const started = Promise.withResolvers<void>()
-      let arrivals = 0
-      const attempts = new Map<string, LifecycleAttemptRecord>()
-      const leaseUntil = new Date(Date.now() + 60_000).toISOString()
-      const client = createMemoryRecordApiClient()
-      installRecordApiClient({
-        ...client,
-        whoami: async () => ({
-          user: { id: 'user-a' },
-          activeSpaceId: 'space-a',
-          personalSpaceId: 'space-a',
-          memberships: [
-            { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
-          ],
-        }),
-        listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
-        openLifecycleChange: async () => second,
-        takeLifecycleLease: async () => ({
-          epoch: second.epoch,
-          leaseUntil: '2026-12-19T01:00:00.000Z',
-        }),
-        getLifecycleChange: async () => ({
-          ...first,
-          ownerSession: 'fresh-change-attempt-session',
-          ownerMachine: machineId(),
-          leaseUntil,
-        }),
-        listLifecycleAttempts: async ({ changeId }) => ({
-          items: [...attempts.values()].filter((row) => row.changeId === changeId),
-          nextCursor: null,
-        }),
-        listLifecycleResources: async (input) => ({
-          items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
-          nextCursor: null,
-        }),
-        listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
-        writeLifecycleAttempt: async (changeId, input) => {
-          if (parallel && changeId === first.id && input.status === 'running') {
-            arrivals += 1
-            if (arrivals === 2) started.resolve()
-            await started.promise
-            if (attempts.has(changeId))
-              throw new RecordApiRequestError(
-                'lifecycle write lost its lease or requested a disallowed transition',
-                'refused',
-                409,
-                'lifecycle_write_fenced',
-              )
-          }
-          const row = {
-            ...input,
-            changeId,
-            id: crypto.randomUUID(),
-            createdAt: first.createdAt,
-            updatedAt: first.updatedAt,
-          } as LifecycleAttemptRecord
-          attempts.set(changeId, row)
-          return row
-        },
-        writeLifecycleResourceIntent: async (changeId, input) => {
-          const resource = {
-            id: newRecordId(),
-            changeId,
-            parentId: input.parentId ?? null,
-            name: input.name ?? null,
-            machine: input.machine,
-            kind: input.kind,
-            path: input.path ?? null,
-            branch: input.branch ?? null,
-            desired: input.desired,
-            observed: input.observed,
-            observedAt: null,
-            epoch: input.epoch,
-            undo: input.undo ?? null,
-            createdAt: second.createdAt,
-            updatedAt: second.updatedAt,
-          } satisfies LifecycleResourceRecord
-          resources.set(resource.id, resource)
-          return resource
-        },
-        writeLifecycleResourceObservation: async (id, input) => {
-          const resource = resources.get(id)!
-          const updated = {
-            ...resource,
-            desired: input.desired ?? resource.desired,
-            observed: input.observed,
-          }
-          resources.set(id, updated)
-          return updated
-        },
-        takeLifecycleClaim: async (resourceId, input) => ({
-          id: newRecordId(),
-          resourceId,
-          holderKind: input.holderKind,
-          holderId: input.holderId,
-          machine: input.machine,
-          liveUntil: input.liveUntil ?? null,
-          createdAt: second.createdAt,
-          clearedAt: null,
-        }),
-        clearLifecycleClaim: async () => ({}) as never,
-      })
-      const project = projectAt(repository)!
-
-      const input = {
-        seed: '--bundle=minimal',
-        project,
-        launchKey: 'DEV-2928',
-        callerCwd: repository,
-        repoRoot: repository,
-        tool,
-        explicitBase: 'HEAD',
-        existingBranch: false,
-        runId,
-        conversationRootId: runId,
-        runProjectId: projectId,
-        prepareBranch: () => {},
-        record: () => {},
-        recordRecipeResource: () => {},
-        claimRecipePort: () => 41_000,
-      }
-      const firstLaunch = claimRunChangeTree(input)
-      const results = parallel
-        ? await Promise.all([
-            firstLaunch,
-            claimRunChangeTree({
-              ...input,
-              runId: addRun({
-                agent: 'codex',
-                job: 'implement',
-                status: 'running',
-                repo: projectName,
-                projectRecordId: projectId,
-              }),
-            }),
-          ])
-        : [await firstLaunch]
-      expect(results.map((result) => result.changeId).sort()).toEqual(
-        (parallel ? [first.id, second.id] : [second.id]).sort(),
-      )
-      if (parallel) expect(arrivals).toBe(2)
-      const claimed = results.find((result) => result.changeId === second.id)!
-
-      expect(
-        db()
-          .query(
-            'SELECT provisioning_kind, provisioning_ms, provisioning_outcome FROM run WHERE record_id=?',
-          )
-          .get(runId),
-      ).toEqual({
-        provisioning_kind: 'writer',
-        provisioning_ms: expect.any(Number),
-        provisioning_outcome: 'ok',
-      })
-      expect(claimed.changeId).toBe(second.id)
-      expect(claimed.worktree.branch).toBe(secondIdentity.branch)
-      expect(readFileSync(join(claimed.worktree.path, 'launch-values'), 'utf8')).toBe(
-        '--bundle=minimal\nDEV-2928',
-      )
-      expect(git(repository, 'show-ref', '--verify', `refs/heads/${keptOverrideBranch}`)).toContain(
-        keptOverrideBranch,
-      )
-      expect(
-        git(repository, 'show-ref', '--verify', `refs/heads/${secondIdentity.branch}`),
-      ).toContain(secondIdentity.branch)
-    } finally {
-      if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
-      else process.env.CLAUDE_CODE_SESSION_ID = priorSession
-      removeGitRepository(firstIdentity.path)
-      removeGitRepository(secondIdentity.path)
-      removeGitRepository(repository)
-    }
-  },
+  verifyFreshDispatch,
 )
+
+async function verifyFreshDispatch(scenario: 'kept override' | 'parallel attempt writes') {
+  const parallel = scenario === 'parallel attempt writes'
+  const repository = gitRepository('fresh-change-attempt')
+  const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
+  const projectId = addProject(projectName, repository)
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  const first = lifecycleChange(projectId, 1)
+  const second = lifecycleChange(projectId, 2)
+  const recipePath = `${PLATFORM_SLUG}.jsonc`
+  writeFileSync(
+    join(repository, recipePath),
+    JSON.stringify({
+      worktree: {
+        create: [
+          {
+            name: 'record launch values',
+            run: {
+              command: 'bun',
+              args: [
+                '-e',
+                'await Bun.write(process.argv[1], process.argv[2] + "\\n" + process.argv[3])',
+                '{path}/launch-values',
+                '{seed}',
+                '{key}',
+              ],
+            },
+          },
+        ],
+      },
+    }),
+  )
+  git(repository, 'add', recipePath)
+  git(repository, 'commit', '-m', 'tracked recipe fixture')
+  const tool = { branch: '{key}-orch-{id}', recipePath }
+  const firstIdentity = treeIdentity(first, { path: repository, branchTemplate: tool.branch })
+  const secondIdentity = treeIdentity(second, { path: repository, branchTemplate: tool.branch })
+  const runId = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'running',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  try {
+    process.env.CLAUDE_CODE_SESSION_ID = 'fresh-change-attempt-session'
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(
+        JSON.stringify({
+          trunk: 'main',
+          space: 'space-a',
+          worktree: { create_through_change: true, branch: tool.branch, recipe: {} },
+        }),
+        projectId,
+      )
+    const keptOverrideBranch = 'legacy-run-branch'
+    git(repository, 'branch', keptOverrideBranch, 'HEAD')
+    const priorTree = {
+      id: newRecordId(),
+      changeId: first.id,
+      parentId: null,
+      name: null,
+      machine: 'test-machine',
+      kind: 'tree',
+      path: firstIdentity.path,
+      branch: keptOverrideBranch,
+      desired: 'released',
+      observed: 'absent',
+      observedAt: null,
+      epoch: first.epoch,
+      undo: null,
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+    } satisfies LifecycleResourceRecord
+    const resources = new Map<string, LifecycleResourceRecord>(
+      parallel ? [] : [[priorTree.id, priorTree]],
+    )
+    const started = Promise.withResolvers<void>()
+    let arrivals = 0
+    const attempts = new Map<string, LifecycleAttemptRecord>()
+    const leaseUntil = new Date(Date.now() + 60_000).toISOString()
+    const client = createMemoryRecordApiClient()
+    installRecordApiClient({
+      ...client,
+      whoami: async () => ({
+        user: { id: 'user-a' },
+        activeSpaceId: 'space-a',
+        personalSpaceId: 'space-a',
+        memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+      }),
+      listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
+      openLifecycleChange: async () => second,
+      takeLifecycleLease: async () => ({
+        epoch: second.epoch,
+        leaseUntil: '2026-12-19T01:00:00.000Z',
+      }),
+      getLifecycleChange: async () => ({
+        ...first,
+        ownerSession: 'fresh-change-attempt-session',
+        ownerMachine: machineId(),
+        leaseUntil,
+      }),
+      listLifecycleAttempts: async ({ changeId }) => ({
+        items: [...attempts.values()].filter((row) => row.changeId === changeId),
+        nextCursor: null,
+      }),
+      listLifecycleResources: async (input) => ({
+        items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
+        nextCursor: null,
+      }),
+      listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
+      writeLifecycleAttempt: async (changeId, input) => {
+        if (parallel && changeId === first.id && input.status === 'running') {
+          arrivals += 1
+          if (arrivals === 2) started.resolve()
+          await started.promise
+          if (attempts.has(changeId))
+            throw new RecordApiRequestError(
+              'lifecycle write lost its lease or requested a disallowed transition',
+              'refused',
+              409,
+              'lifecycle_write_fenced',
+            )
+        }
+        const row = {
+          ...input,
+          changeId,
+          id: crypto.randomUUID(),
+          createdAt: first.createdAt,
+          updatedAt: first.updatedAt,
+        } as LifecycleAttemptRecord
+        attempts.set(changeId, row)
+        return row
+      },
+      writeLifecycleResourceIntent: async (changeId, input) => {
+        const resource = {
+          id: newRecordId(),
+          changeId,
+          parentId: input.parentId ?? null,
+          name: input.name ?? null,
+          machine: input.machine,
+          kind: input.kind,
+          path: input.path ?? null,
+          branch: input.branch ?? null,
+          desired: input.desired,
+          observed: input.observed,
+          observedAt: null,
+          epoch: input.epoch,
+          undo: input.undo ?? null,
+          createdAt: second.createdAt,
+          updatedAt: second.updatedAt,
+        } satisfies LifecycleResourceRecord
+        resources.set(resource.id, resource)
+        return resource
+      },
+      writeLifecycleResourceObservation: async (id, input) => {
+        const resource = resources.get(id)!
+        const updated = {
+          ...resource,
+          desired: input.desired ?? resource.desired,
+          observed: input.observed,
+        }
+        resources.set(id, updated)
+        return updated
+      },
+      takeLifecycleClaim: async (resourceId, input) => ({
+        id: newRecordId(),
+        resourceId,
+        holderKind: input.holderKind,
+        holderId: input.holderId,
+        machine: input.machine,
+        liveUntil: input.liveUntil ?? null,
+        createdAt: second.createdAt,
+        clearedAt: null,
+      }),
+      clearLifecycleClaim: async () => ({}) as never,
+    })
+    const project = projectAt(repository)!
+
+    const input = {
+      seed: '--bundle=minimal',
+      project,
+      launchKey: 'DEV-2928',
+      callerCwd: repository,
+      repoRoot: repository,
+      tool,
+      explicitBase: 'HEAD',
+      existingBranch: false,
+      runId,
+      conversationRootId: runId,
+      runProjectId: projectId,
+      prepareBranch: () => {},
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => 41_000,
+    }
+    const firstLaunch = claimRunChangeTree(input)
+    const results = parallel
+      ? await Promise.all([
+          firstLaunch,
+          claimRunChangeTree({
+            ...input,
+            runId: addRun({
+              agent: 'codex',
+              job: 'implement',
+              status: 'running',
+              repo: projectName,
+              projectRecordId: projectId,
+            }),
+          }),
+        ])
+      : [await firstLaunch]
+    expect(results.map((result) => result.changeId).sort()).toEqual(
+      (parallel ? [first.id, second.id] : [second.id]).sort(),
+    )
+    if (parallel) expect(arrivals).toBe(2)
+    const claimed = results.find((result) => result.changeId === second.id)!
+
+    expect(
+      db()
+        .query(
+          'SELECT provisioning_kind, provisioning_ms, provisioning_outcome FROM run WHERE record_id=?',
+        )
+        .get(runId),
+    ).toEqual({
+      provisioning_kind: 'writer',
+      provisioning_ms: expect.any(Number),
+      provisioning_outcome: 'ok',
+    })
+    expect(claimed.changeId).toBe(second.id)
+    expect(claimed.worktree.branch).toBe(secondIdentity.branch)
+    expect(readFileSync(join(claimed.worktree.path, 'launch-values'), 'utf8')).toBe(
+      '--bundle=minimal\nDEV-2928',
+    )
+    expect(git(repository, 'show-ref', '--verify', `refs/heads/${keptOverrideBranch}`)).toContain(
+      keptOverrideBranch,
+    )
+    expect(
+      git(repository, 'show-ref', '--verify', `refs/heads/${secondIdentity.branch}`),
+    ).toContain(secondIdentity.branch)
+  } finally {
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    removeGitRepository(firstIdentity.path)
+    removeGitRepository(secondIdentity.path)
+    removeGitRepository(repository)
+  }
+}
 
 function lifecycleChange(projectId: string, attempt: number): LifecycleChangeRecord {
   return {
