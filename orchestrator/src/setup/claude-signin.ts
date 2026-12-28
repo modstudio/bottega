@@ -32,6 +32,10 @@ import type { Project } from '../project/projects.ts'
 
 export const CLAUDE_SIGNIN_START = `# >>> ${PLATFORM_SLUG} claude wrapper >>>`
 export const CLAUDE_SIGNIN_END = `# <<< ${PLATFORM_SLUG} claude wrapper <<<`
+const nonInteractiveMarker = (marker: string): string =>
+  marker.replace('claude wrapper', 'claude wrapper for non-interactive shells')
+export const CLAUDE_SIGNIN_EARLY_START = nonInteractiveMarker(CLAUDE_SIGNIN_START)
+export const CLAUDE_SIGNIN_EARLY_END = nonInteractiveMarker(CLAUDE_SIGNIN_END)
 
 export type ClaudeSigninPlanFact = {
   enabled: boolean
@@ -197,30 +201,87 @@ ${loginPreference}${configExecution}
   }
 }
 
-function managedBlockRange(text: string): { start: number; end: number } | null {
-  const start = text.indexOf(CLAUDE_SIGNIN_START)
+function managedBlockRange(
+  text: string,
+  startMarker: string,
+  endMarker: string,
+): { start: number; end: number } | null {
+  const start = text.indexOf(startMarker)
   if (start === -1) return null
-  const markerEnd = text.indexOf(CLAUDE_SIGNIN_END, start + CLAUDE_SIGNIN_START.length)
+  const markerEnd = text.indexOf(endMarker, start + startMarker.length)
   if (markerEnd === -1) {
     throw new Error(
-      `claude wrapper block is incomplete; repair ${CLAUDE_SIGNIN_END}, then re-run ${PLATFORM_SLUG} machine setup apply`,
+      `claude wrapper block is incomplete; repair ${endMarker}, then re-run ${PLATFORM_SLUG} machine setup apply`,
     )
   }
-  return { start, end: markerEnd + CLAUDE_SIGNIN_END.length }
+  return { start, end: markerEnd + endMarker.length }
 }
 
 export function installClaudeSigninBlock(text: string, block: string): ManagedBlockEdit {
-  const range = managedBlockRange(text)
+  const range = managedBlockRange(text, CLAUDE_SIGNIN_START, CLAUDE_SIGNIN_END)
   const next = range
     ? `${text.slice(0, range.start)}${block}${text.slice(range.end)}`
     : `${text}${text.length > 0 && !text.endsWith('\n') ? '\n' : ''}${block}\n`
   return { text: next, changed: next !== text }
 }
 
+const SHELL_FLAGS = String.raw`["']?\$(?:-|\{-\})["']?`
+const SHELL_PROMPT = String.raw`["']?\$(?:PS1|\{PS1(?::?-)?\})["']?`
+const INTERACTIVE_PATTERN = String.raw`["']?\*["']?i["']?\*["']?`
+const TEST_OPEN = String.raw`(?:\[\[?|test)[ \t]+`
+const TEST_CLOSE = String.raw`(?:[ \t]+\]\]?)?[ \t]*`
+const RETURNS = String.raw`[ \t]*return(?![\w-])`
+const INTERACTIVE_GUARD = new RegExp(
+  `^(?:${[
+    String.raw`case[ \t]+${SHELL_FLAGS}[ \t]+in(?![\w-])`,
+    String.raw`${TEST_OPEN}(?:-z[ \t]+${SHELL_PROMPT}|${SHELL_FLAGS}[ \t]+!=[ \t]+${INTERACTIVE_PATTERN})${TEST_CLOSE}&&${RETURNS}`,
+    String.raw`${TEST_OPEN}(?:-n[ \t]+${SHELL_PROMPT}|${SHELL_FLAGS}[ \t]+==?[ \t]+${INTERACTIVE_PATTERN})${TEST_CLOSE}\|\|${RETURNS}`,
+  ].join('|')})`,
+  'm',
+)
+
+/** Offset of the first unindented early return; an indented match sits inside a function or branch. */
+export function interactiveGuardOffset(text: string): number | null {
+  return INTERACTIVE_GUARD.exec(text)?.index ?? null
+}
+
+function removeEarlyBlock(text: string): string {
+  const range = managedBlockRange(text, CLAUDE_SIGNIN_EARLY_START, CLAUDE_SIGNIN_EARLY_END)
+  if (!range) return text
+  const end = text[range.end] === '\n' ? range.end + 1 : range.end
+  return `${text.slice(0, range.start)}${text.slice(end)}`
+}
+
+function installEarlyBlock(text: string, block: string): string {
+  const early = block
+    .replace(CLAUDE_SIGNIN_START, CLAUDE_SIGNIN_EARLY_START)
+    .replace(CLAUDE_SIGNIN_END, CLAUDE_SIGNIN_EARLY_END)
+  // Reinserted each time, so a guard added above an existing block cannot strand it.
+  const rest = removeEarlyBlock(text)
+  const guard = interactiveGuardOffset(rest)
+  if (guard === null) return rest
+  return `${rest.slice(0, guard)}${early}\n${rest.slice(guard)}`
+}
+
+/** A .bashrc also needs the block above its guard, where an ssh command still reads it. */
+export function installClaudeSigninBashrcBlocks(text: string, block: string): ManagedBlockEdit {
+  const next = installEarlyBlock(installClaudeSigninBlock(text, block).text, block)
+  return { text: next, changed: next !== text }
+}
+
+function installSigninFileBlocks(path: string, text: string, block: string): ManagedBlockEdit {
+  return basename(path) === '.bashrc'
+    ? installClaudeSigninBashrcBlocks(text, block)
+    : installClaudeSigninBlock(text, block)
+}
+
 export function removeClaudeSigninBlock(text: string): ManagedBlockEdit {
-  const range = managedBlockRange(text)
-  if (!range) return { text, changed: false }
-  return { text: `${text.slice(0, range.start)}${text.slice(range.end)}`, changed: true }
+  const withoutEarly = removeEarlyBlock(text)
+  const range = managedBlockRange(withoutEarly, CLAUDE_SIGNIN_START, CLAUDE_SIGNIN_END)
+  const next = range
+    ? `${withoutEarly.slice(0, range.start)}${withoutEarly.slice(range.end)}`
+    : withoutEarly
+  return { text: next, changed: next !== text }
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -252,7 +313,9 @@ async function existsOrUninspectable(path: string): Promise<boolean> {
 
 async function rcHasResidueOrIsUninspectable(path: string): Promise<boolean> {
   try {
-    return (await readIfPresent(path))?.includes(CLAUDE_SIGNIN_START) ?? false
+    const text = await readIfPresent(path)
+    if (text === null) return false
+    return text.includes(CLAUDE_SIGNIN_START) || text.includes(CLAUDE_SIGNIN_EARLY_START)
   } catch {
     return true
   }
@@ -389,7 +452,8 @@ export async function applyClaudeSignin(
     changed = true
   }
   for (const rc of await selectedSigninFiles(home, environment.SHELL)) {
-    if (await updateRc(rc, (text) => installClaudeSigninBlock(text, rendered.block))) changed = true
+    if (await updateRc(rc, (text) => installSigninFileBlocks(rc, text, rendered.block)))
+      changed = true
   }
   return { status: changed ? 'applied' : 'unchanged', message: null }
 }
@@ -441,9 +505,12 @@ export async function inspectClaudeSigninInstallation(
       environmentFile: paths.environmentFile,
     })
     const shimExecutable = ((await stat(paths.shim)).mode & 0o111) !== 0
-    const blocksMatch = rcTexts.every(
-      (text) => text !== null && installClaudeSigninBlock(text, rendered.block).changed === false,
-    )
+    const blocksMatch = rcFiles.every((path, index) => {
+      const text = rcTexts[index]
+      return (
+        typeof text === 'string' && !installSigninFileBlocks(path, text, rendered.block).changed
+      )
+    })
     return shim === rendered.shim &&
       environmentFile === rendered.environment &&
       shimExecutable &&
