@@ -268,3 +268,27 @@ describe('lifecycleService.openOrReuse', () => {
     expect(leased).toEqual([opened.id])
   })
 })
+
+test('a fresh caller renews a lease already held by the same session without fencing a provisioner', async () => {
+  const held = {
+    ...change(1),
+    ownerSession: 'session',
+    ownerMachine: 'machine',
+    epoch: 4,
+    leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+  }
+  const fixture = client([held])
+  fixture.takeLifecycleLease = async () => ({ epoch: 5, leaseUntil: held.leaseUntil })
+  fixture.renewLifecycleLease = async () => ({ leaseUntil: held.leaseUntil })
+  const options = {
+    projectId: held.projectId,
+    taskKey: held.taskKey,
+    mode: held.mode,
+    session: 'session',
+    machine: 'machine',
+    ttlSeconds: 900,
+    renewOwnedLease: true,
+  }
+  const result = await lifecycleService(fixture).openOrReuse(options, destination, () => held)
+  expect(result.epoch).toBe(4)
+})

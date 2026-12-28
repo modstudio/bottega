@@ -19,6 +19,7 @@ import {
 import { db } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
 import * as processInventory from '../resources/process-inventory.ts'
+import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
@@ -670,4 +671,28 @@ test('a cursor opened after the first release decision stops teardown', async ()
     rmSync(path, { recursive: true, force: true })
     rmSync(repository, { recursive: true, force: true })
   }
+})
+
+test('a requested release with a hosted port child still runs recipe teardown before removal', async () => {
+  await withRequestedRelease(async ({ path }) => {
+    const tornDown: boolean[] = []
+    const undo = spyOn(worktreeRemove, 'teardownChangeTreeChildren').mockImplementation(
+      ({ worktree }) => {
+        tornDown.push(existsSync(worktree.path))
+        return { ok: true }
+      },
+    )
+    try {
+      const release = await releaseChangeTreeByPath({
+        path,
+        authority: 'hold',
+        readTreeHolders: noTreeHolders,
+      })
+      expect(release.matched).toBeTrue()
+      expect(tornDown).toEqual([true])
+      expect(existsSync(path)).toBeFalse()
+    } finally {
+      undo.mockRestore()
+    }
+  })
 })

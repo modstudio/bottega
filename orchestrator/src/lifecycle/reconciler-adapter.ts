@@ -7,7 +7,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
-  LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
@@ -22,7 +21,7 @@ import { requireProjectRecordDestination } from '../record/record-project-destin
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
-import { branchTip, removeBranch, teardownChangeTreeChildren } from '../worktree/worktree-remove.ts'
+import { branchTip, removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
 import {
@@ -41,8 +40,8 @@ import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
   teardownChangeTree,
-  teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
+import { undoChangeTree } from './change-tree-undo.ts'
 import { leasedChangeTreeReleaseResult } from './leased-change-tree-release-result.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, runTreeHolderDecision } from './may-release.ts'
@@ -548,39 +547,27 @@ function changeTreeTeardownPorts(input: {
           ? await input.service.resources({ changeId: input.row.change.id }, input.row.destination)
           : []
       ).filter((resource) => resource.parentId === input.row.tree.id)
-      const result = children.length
-        ? await teardownHostedChangeTreeChildren({
-            children,
-            projectRoot: input.row.projectPath,
-            treeId: input.row.tree.id,
-            observe: async (child) => {
-              await input.service.writeResourceObservation(
-                child.id,
-                {
-                  session: input.ownerSession,
-                  epoch: input.row.change.epoch,
-                  machine: input.machine,
-                  observed: 'absent',
-                  desired: 'released',
-                },
-                input.row.destination,
-              )
+      await undoChangeTree({
+        children,
+        worktree: worktree(input.row),
+        changeId: input.row.change.id,
+        projectRoot: input.row.projectPath,
+        treeId: input.row.tree.id,
+        runRecipe: true,
+        observe: async (child) => {
+          await input.service.writeResourceObservation(
+            child.id,
+            {
+              session: input.ownerSession,
+              epoch: input.row.change.epoch,
+              machine: input.machine,
+              observed: 'absent',
+              desired: 'released',
             },
-          })
-        : teardownChangeTreeChildren({
-            worktree: worktree(input.row),
-            changeId: input.row.change.id,
-            treeId: input.row.tree.id,
-          })
-      if (!result.ok) {
-        const child =
-          'child' in result
-            ? (result.child as LifecycleResourceRecord)
-            : children.find((resource) => resource.observed !== 'absent')
-        throw new Error(
-          `keep(child ${child?.kind ?? 'unknown'} ${child?.name ?? '(unnamed)'}: ${result.step}: ${result.detail}); retry ${PLATFORM_SLUG} change reconcile`,
-        )
-      }
+            input.row.destination,
+          )
+        },
+      })
     },
     archiveBranch: () => archive(input.row),
     refreshDecision: input.refreshDecision,

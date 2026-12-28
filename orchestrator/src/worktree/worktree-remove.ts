@@ -130,17 +130,19 @@ export function teardownChangeTreeChildren(input: {
   worktree: Worktree
   changeId: string
   treeId?: string
+  hosted?: boolean
 }): { ok: true } | { ok: false; step: string; detail: string } {
   const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
   const owner = db()
     .query<{ record_id: string }, [string]>(
-      'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
+      'SELECT record_id FROM run WHERE worktree=? ORDER BY recipe_snapshot IS NOT NULL DESC, number DESC LIMIT 1',
     )
     .get(input.worktree.path)
   if (tool?.recipePath && owner) {
     const teardown = teardownTrackedRecipe({
       runId: owner.record_id,
       worktree: input.worktree,
+      hosted: input.hosted,
       remove: () => ({ removed: true, detail: 'change tree children released' }),
     })
     if (!teardown.removed) return { ok: false, step: 'tracked recipe', detail: teardown.detail }

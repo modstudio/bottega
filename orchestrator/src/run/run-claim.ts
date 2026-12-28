@@ -635,6 +635,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
    */
   let worktree: Worktree | null = opts.resume?.worktree ?? null
   let lifecycleChangeId: string | null = null
+  let adoptedClaim: (() => Promise<void>) | undefined
   let carried: CarriedWorkingState | null = null
   let isolatedCwd: string | null = null
   let removeIsolatedCwd: (() => void) | null = null
@@ -754,9 +755,10 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                   band: RECIPE_PORT_BAND,
                 }),
           )
-        const finishCreated = (created: Worktree): Worktree => {
+        const finishCreated = (created: Worktree, treeCreated = true): Worktree => {
           const finished = finishClaimedRunTree({
             created,
+            treeCreated,
             resumePlan,
             runId: claim.id,
             callerCwd,
@@ -789,7 +791,8 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
               claimRecipePort: claimRecipeServePort,
             })
             lifecycleChangeId = claimedTree.changeId
-            return finishCreated(claimedTree.worktree)
+            if (!claimedTree.treeCreated) adoptedClaim = claimedTree.clearClaim
+            return finishCreated(claimedTree.worktree, claimedTree.treeCreated)
           },
           () =>
             withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
@@ -1048,7 +1051,9 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
       // must publish the child and roll its outcome up to a continuation root.
       recordRunStartupFailure(claim.id, why, started, carriedRefusalFailure(e))
     } finally {
-      teardownTerminalRunResources(db(), claim.id)
+      if (adoptedClaim) await adoptedClaim()
+      else if (!(e instanceof Error && 'treeCreated' in e && e.treeCreated === false))
+        teardownTerminalRunResources(db(), claim.id)
     }
     throw Object.assign(new Error(`run ${claim.id} could not start: ${why}`), { runId: claim.id })
   }

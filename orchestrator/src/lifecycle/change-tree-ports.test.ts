@@ -11,6 +11,8 @@ import type {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import type { WorktreeTool } from '../project/projects.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
+
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { type ChangeTreeWorktreeState, changeTreeCreatePorts } from './change-tree-ports.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
@@ -154,7 +156,7 @@ test.each([
       },
     })
 
-    await expect(ports.provision({} as LifecycleResourceRecord)).rejects.toBe(failure)
+    await expect(ports.provision({} as LifecycleResourceRecord, 'setup')).rejects.toBe(failure)
     expect(provisioned).toBeFalse()
   },
 )
@@ -323,4 +325,76 @@ test('change tree add reads relativePaths from an existing branch instead of bas
   } finally {
     rmSync(repoRoot, { recursive: true, force: true })
   }
+})
+
+test('a provision winner retries its next write at the new same-session epoch', async () => {
+  const runId = crypto.randomUUID()
+  const change = {
+    id: crypto.randomUUID(),
+    epoch: 1,
+    ownerMachine: 'machine',
+  } as LifecycleChangeRecord
+  const identity = treeIdentity(change, { path: '/repo' })
+  let actualEpoch = 1
+  const writes: number[] = []
+  const service = {
+    get: async () => ({
+      ...change,
+      ownerSession: 'session',
+      leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+      epoch: actualEpoch,
+    }),
+    attempts: async () => [
+      { status: 'running', stage: 'provision', attempt: 1, idempotencyKey: runId },
+    ],
+    writeAttempt: async () => ({}),
+    writeResourceIntent: async (_id: string, input: { epoch: number }) => {
+      writes.push(input.epoch)
+      if (input.epoch !== actualEpoch)
+        throw new RecordApiRequestError(
+          'lifecycle write lost its lease',
+          'refused',
+          409,
+          'lifecycle_write_fenced',
+        )
+      return { observed: 'unknown' }
+    },
+  } as unknown as LifecycleService
+  const ports = changeTreeCreatePorts({
+    seed: undefined,
+    startMainStack: () => {},
+    projectName: 'fixture',
+    repoRoot: '/repo',
+    runId,
+    tool: null,
+    change,
+    ownerSession: 'session',
+    destination: { destinationSpaceId: 'space' },
+    service,
+    identity,
+    state: { worktree: null },
+    resolveBase: async () => ({ base: 'base' }),
+    fallbackBase: () => 'base',
+    record: () => {},
+    recordRecipeResource: () => {},
+    claimRecipePort: () => 1,
+  })
+  await ports.writeAttempt({
+    stage: 'provision',
+    attempt: 1,
+    status: 'running',
+    idempotencyKey: runId,
+  })
+  actualEpoch = 2
+  await expect(
+    ports.recordIntent({
+      session: 'session',
+      epoch: 1,
+      machine: 'machine',
+      kind: 'tree',
+      desired: 'present',
+      observed: 'unknown',
+    }),
+  ).resolves.toMatchObject({ observed: 'unknown' })
+  expect(writes).toEqual([1, 2])
 })

@@ -36,3 +36,18 @@ export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(
   )
   return tree
 }
+
+export function clearChangeTreeAttemptClaim(input: {
+  service: LifecycleService
+  resourceId: string
+  holderId: string
+  machine: string
+  destination: Destination
+}) {
+  return async () => {
+    const claims = await input.service.claims({ resourceId: input.resourceId }, input.destination)
+    for (const claim of claims)
+      if (claim.holderKind === 'attempt' && claim.holderId === input.holderId)
+        await input.service.clearClaim(claim.id, { machine: input.machine }, input.destination)
+  }
+}

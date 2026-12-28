@@ -2,6 +2,7 @@
 /** Binds change tree creation to the hosted record, narrow git lock, and provisioning. */
 
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { tryWriteContention } from '../database/db.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
@@ -10,6 +11,7 @@ import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import { trackedWorktreeAddOptions } from '../recipe/tracked-worktree-add.ts'
+import { runLeaseState } from '../run/run-lease.ts'
 import { finishProvisioningMeasurement } from '../worktree/provisioning-measurement.ts'
 import {
   addChangeWorktreeUnlocked,
@@ -19,10 +21,13 @@ import {
   type RecordWorktree,
   relockChangeWorktreeUnlocked,
 } from '../worktree/worktree-create.ts'
-import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
+import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ChangeTreeCreatePorts } from './change-tree-create.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
+import { removeFailedChangeTree, undoSetup } from './change-tree-undo-ports.ts'
+import { provisionWriteFence } from './change-tree-write-fence.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import type { ChangeTreeIdentity } from './tree-identity.ts'
 
@@ -77,7 +82,10 @@ export function changeTreeCreatePorts(input: {
   recordRecipeResource: RecordRecipeResource
   claimRecipePort: ClaimRecipePort
 }): ChangeTreeCreatePorts {
-  const { change, service, destination } = input
+  const { change, destination, repoRoot } = input
+  const service = provisionWriteFence({ ...input, session: input.ownerSession })
+  const found = () =>
+    input.state.worktree ?? adoptedWorktree(input.identity, input.fallbackBase(), repoRoot)
   return {
     startProvisioningMeasurement: () => startProvisioningMeasurement(input.runId, input.state),
     readAttempts: () => service.attempts({ changeId: change.id }, destination),
@@ -130,12 +138,35 @@ export function changeTreeCreatePorts(input: {
         relativePaths,
       })
     },
+    observeBranch: (branch) => ({
+      tip: observeBranchRef(repoRoot, branch).exactTip,
+      checkedOut: observedChangeWorktrees(worktreeListPorcelainZ(repoRoot)).some(
+        (tree) => tree.branch === branch,
+      ),
+    }),
+    deleteBranch: (branch, expected) => {
+      removeBranch(repoRoot, branch, expected)
+    },
+    attach: () => {
+      const worktree = found()
+      input.record(worktree)
+      input.state.worktree = worktree
+    },
+    attemptAlive: (runId) => runLeaseState(runId) === 'held',
+    undo: async (resource, previous) =>
+      undoSetup({ ...input, service, resource, previous, worktree: found() }),
+    removeCreated: (identity, base, existingBranch) =>
+      removeFailedChangeTree({
+        identity,
+        repoRoot,
+        base,
+        existingBranch,
+        observed: observedChangeWorktree(worktreeListPorcelainZ(repoRoot), identity.path),
+      }),
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
     provision: async (treeResource) => {
       input.startMainStack()
-      const worktree =
-        input.state.worktree ??
-        adoptedWorktree(input.identity, input.fallbackBase(), input.repoRoot)
+      const worktree = found()
       if (!input.tool?.recipePath) {
         input.state.worktree = provisionChangeWorktree({
           worktree,
@@ -150,6 +181,7 @@ export function changeTreeCreatePorts(input: {
       }
       input.state.worktree = await provisionTrackedChangeTree({
         seed: input.seed,
+        compensate: false,
         key: input.change.taskKey,
         worktree,
         tree: treeResource,

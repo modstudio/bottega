@@ -165,12 +165,13 @@ export function lifecycleService(client: RecordLifecycleClient) {
         session: string
         machine: string
         ttlSeconds: number
+        renewOwnedLease?: boolean
       },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
       reuse: (
         changes: readonly LifecycleChangeRecord[],
         recordedBranches: RecordedChangeBranches,
-      ) => LifecycleChangeRecord | null,
+      ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
     ): Promise<LifecycleChangeRecord> {
       const changes = await readAll((after) =>
         client.listLifecycleChanges(
@@ -180,20 +181,39 @@ export function lifecycleService(client: RecordLifecycleClient) {
       )
       const recordedBranches = await recordedTreeBranches(client, changes, destination)
       const change =
-        reuse(changes, recordedBranches) ??
+        (await reuse(changes, recordedBranches)) ??
         (await client.openLifecycleChange(
           { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
           destination,
         ))
-      const lease = await client.takeLifecycleLease(
-        change.id,
-        {
-          session: input.session,
-          machine: input.machine,
-          ttlSeconds: input.ttlSeconds,
-        },
-        destination,
-      )
+      const liveOwned =
+        input.renewOwnedLease &&
+        change.ownerSession === input.session &&
+        change.ownerMachine === input.machine &&
+        change.leaseUntil &&
+        Date.parse(change.leaseUntil) >= Date.now()
+      const lease = liveOwned
+        ? {
+            epoch: change.epoch,
+            ...(await client.renewLifecycleLease(
+              change.id,
+              {
+                session: input.session,
+                epoch: change.epoch,
+                ttlSeconds: input.ttlSeconds,
+              },
+              destination,
+            )),
+          }
+        : await client.takeLifecycleLease(
+            change.id,
+            {
+              session: input.session,
+              machine: input.machine,
+              ttlSeconds: input.ttlSeconds,
+            },
+            destination,
+          )
       return {
         ...change,
         ownerSession: input.session,

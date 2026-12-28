@@ -29,9 +29,10 @@ export function restoreResumeIfNeeded(
   created: Worktree,
   plan: RecreateResumeTreePlan | undefined,
   runId: string,
+  treeCreated: boolean,
 ): Worktree {
   if (!plan) return created
-  if (plan.action === 'recreate-then-restore') {
+  if (treeCreated && plan.action === 'recreate-then-restore') {
     try {
       git(['reset', '--hard', plan.tip], created.path)
     } catch {
@@ -40,6 +41,10 @@ export function restoreResumeIfNeeded(
   }
   const actual = gitContext(created.path, 'rev-parse', '--verify', 'HEAD^{commit}')
   if (actual !== plan.tip) {
+    if (!treeCreated)
+      throw new Error(
+        `resumed tree postcondition failed: expected ${plan.tip}, got ${actual ?? '(unresolved)'}; kept adopted tree ${created.path}`,
+      )
     const cleanup = removeFor(created, created.repoRoot, false, true, runId)
     throw new Error(
       `resumed tree postcondition failed: expected ${plan.tip}, got ${actual ?? '(unresolved)'}; ` +

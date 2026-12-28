@@ -27,6 +27,7 @@ import {
   executeTrackedCreateSteps,
   executeTrackedPreSteps,
   executeTrackedRefreshSteps,
+  provisionTrackedRecipeInExistingTree,
   type RecipeSnapshot,
   recipeAllocationEnvironment,
   renderTrackedRecipeNotes,
@@ -1027,4 +1028,53 @@ describe('tracked recipe env writes', () => {
     expect(failure?.detail).toContain('.env')
     expect(readFileSync(target, 'utf8')).toBe(old)
   })
+})
+
+test('change provisioning records the tree and allocations before the first pre step', () => {
+  const { project, tree } = temporaryTree()
+  git(['init', '--initial-branch=main'], project)
+  const recipePath = `${PLATFORM_SLUG}.jsonc`
+  writeFileSync(
+    join(project, recipePath),
+    JSON.stringify({ worktree: { pre: [step('pre')], create: [] } }),
+  )
+  git(['add', recipePath], project)
+  git(
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'baseline'],
+    project,
+  )
+  const runId = addRun({ agent: 'codex', job: 'implement' })
+  let attributed = false
+  expect(() =>
+    provisionTrackedRecipeInExistingTree(
+      {
+        tool: { recipePath },
+        repoRoot: project,
+        runId,
+        branch: 'fixture',
+        existingBranch: 'fixture',
+        name: 'tree-name',
+        path: tree,
+        browserHost: 'localhost',
+        attribute: () => {
+          attributed = true
+        },
+        verify: () => {},
+        remove: () => ({ removed: false, detail: 'fixture' }),
+        removeProvisioned: () => ({ removed: false, detail: 'fixture' }),
+      },
+      (item) => {
+        const row = db()
+          .query<{ recipe_snapshot: string | null }, [string]>(
+            'SELECT recipe_snapshot FROM run WHERE record_id=?',
+          )
+          .get(runId)
+        expect(attributed).toBeTrue()
+        expect(JSON.parse(row?.recipe_snapshot ?? 'null')).toMatchObject({
+          allocations: { index: expect.any(Number) },
+        })
+        return result(item.name, 'run', false)
+      },
+    ),
+  ).toThrow('pre broke')
 })

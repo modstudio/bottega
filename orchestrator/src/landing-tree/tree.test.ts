@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
@@ -241,7 +242,10 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
         }),
         listLifecycleResources: async () => ({ items: [tree], nextCursor: null }),
         listLifecycleClaims: async () => ({ items: claims, nextCursor: null }),
-        listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+        listLifecycleAttempts: async () => ({
+          items: [{ stage: 'provision', status: 'done', attempt: 1 } as LifecycleAttemptRecord],
+          nextCursor: null,
+        }),
         writeLifecycleAttempt: async () => ({}) as never,
         writeLifecycleResourceIntent: async () => tree,
         writeLifecycleResourceObservation: async () => tree,
@@ -349,6 +353,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
     git(repository, 'branch', runBranch, 'HEAD')
 
     const client = createMemoryRecordApiClient()
+    const attempts = new Map<number, LifecycleAttemptRecord>()
     installRecordApiClient({
       ...client,
       whoami: async () => ({
@@ -371,8 +376,12 @@ test('tree open twice reuses the first override change and recorded branch', asy
         nextCursor: null,
       }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
-      listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
-      writeLifecycleAttempt: async () => ({}) as never,
+      listLifecycleAttempts: async () => ({ items: [...attempts.values()], nextCursor: null }),
+      writeLifecycleAttempt: async (_changeId, input) => {
+        const attempt = input as LifecycleAttemptRecord
+        attempts.set(input.attempt, attempt)
+        return attempt
+      },
       writeLifecycleResourceIntent: async (changeId, input) => {
         const existing = [...resources.values()].find(
           (resource) => resource.changeId === changeId && resource.kind === input.kind,
@@ -499,6 +508,12 @@ test('a createChangeTree failure tagged treeCreated releases the failed landing 
     add: () => {
       present = true
     },
+    observeBranch: () => ({ tip: null, checkedOut: false }),
+    deleteBranch: () => {},
+    attach: () => {},
+    attemptAlive: () => false,
+    undo: async () => {},
+    removeCreated: () => {},
     relock: () => {},
     provision: async () => {
       throw new Error('provision failed')

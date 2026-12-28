@@ -431,6 +431,7 @@ function prepareTrackedCreate(
   input: TrackedCreateInput,
   allocator: TrackedAllocator,
   runStep: StepRunner,
+  beforePre?: (base: string, snapshot: RecipeSnapshot) => void,
 ): {
   base: string
   recipe: TrackedRecipe
@@ -476,6 +477,12 @@ function prepareTrackedCreate(
     )
   }
   const vars = trackedRecipeVars(staticVars, allocations, owner.rootRunId, compose)
+  const snapshot = {
+    ...loaded.snapshot,
+    recipe: recordedRecipe(loaded.snapshot.recipe),
+    allocations,
+  }
+  if (beforePre) beforePre(loaded.base, snapshot)
   executeTrackedPreSteps(
     loaded.recipe,
     { treeRoot: input.repoRoot, vars: { ...vars, tree_exists: 'false' } },
@@ -486,11 +493,7 @@ function prepareTrackedCreate(
   return {
     base: loaded.base,
     recipe: loaded.recipe,
-    snapshot: {
-      ...loaded.snapshot,
-      recipe: recordedRecipe(loaded.snapshot.recipe),
-      allocations,
-    },
+    snapshot,
     vars,
     allocationAttempt,
     projectName: owner.projectName ?? input.projectName ?? '(unregistered)',
@@ -834,12 +837,10 @@ export function provisionTrackedRecipeInExistingTree(
 ): Worktree {
   if (!existsSync(input.path))
     throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
-  const prepared = prepareTrackedCreate(input, allocator, runStep)
-  prepared.snapshot.composeProjectName = input.composeProjectName
   const worktree: Worktree = {
     path: input.path,
     branch: input.branch,
-    base: prepared.base,
+    base: '',
     repoRoot: input.repoRoot,
     source: 'recipe',
     mintedBranch:
@@ -849,8 +850,12 @@ export function provisionTrackedRecipeInExistingTree(
           : input.branch
         : input.mintedBranch,
   }
-  input.attribute(worktree)
-  writeSnapshot(input.runId, prepared.snapshot)
+  const prepared = prepareTrackedCreate(input, allocator, runStep, (base, snapshot) => {
+    worktree.base = base
+    snapshot.composeProjectName = input.composeProjectName
+    input.attribute(worktree)
+    writeSnapshot(input.runId, snapshot)
+  })
   try {
     const provisioned = runTrackedProvisioning({
       createInput: input,
@@ -908,6 +913,7 @@ function runTrackedTeardown(input: {
     projectName?: string | null
   }
   treeExists: boolean
+  hosted?: boolean
   runStep: StepRunner
   runUndo: StepRunner
 }): { results: StepResult[]; stopFailure: string | null; stopNote: string | null } {
@@ -941,7 +947,10 @@ function runTrackedTeardown(input: {
     results.push(...serveUndoPlan(stored.snapshot.recipe).map((step) => runUndo(step, context)))
     for (const { step, phase } of destroyPlan(stored.snapshot.recipe))
       results.push(phase === 'run' ? runStep(step, context) : runUndo(step, context))
-    if (stored.snapshot.recipe.compose) {
+    if (input.hosted)
+      for (const step of [...(stored.snapshot.recipe.pre ?? [])].reverse())
+        if (step.undo) results.push(runUndo(step, context))
+    if (!input.hosted && stored.snapshot.recipe.compose) {
       const preparedComposeContext = composeContext({
         runId,
         treeRoot: worktree.path,
@@ -959,18 +968,19 @@ function runTrackedTeardown(input: {
           : preparedComposeContext.failure,
       )
     }
-    results.push(
-      ...dropProvisionedDatabases(
-        stored.snapshot.recipe,
-        {
-          projectRoot: worktree.repoRoot,
-          treeRoot: worktree.path,
-          commandRoot: context.treeRoot,
-          allocations: stored.snapshot.allocations?.databases ?? {},
-        },
-        stored.snapshot.databaseOwnership,
-      ),
-    )
+    if (!input.hosted)
+      results.push(
+        ...dropProvisionedDatabases(
+          stored.snapshot.recipe,
+          {
+            projectRoot: worktree.repoRoot,
+            treeRoot: worktree.path,
+            commandRoot: context.treeRoot,
+            allocations: stored.snapshot.allocations?.databases ?? {},
+          },
+          stored.snapshot.databaseOwnership,
+        ),
+      )
     for (const step of stored.snapshot.recipe.verifyDown ?? []) results.push(runStep(step, context))
   } finally {
     if (temporaryCwd) rmSync(temporaryCwd, { recursive: true, force: true })
@@ -996,6 +1006,7 @@ export function teardownTrackedRecipe(
       projectName?: string | null
     }
     treeExists?: boolean
+    hosted?: boolean
     liveDatabaseClaims?: number
   },
   runStep: StepRunner = kernelRunStep,
@@ -1024,6 +1035,7 @@ export function teardownTrackedRecipe(
     worktree: input.worktree,
     stored: { ...stored, snapshot: stored.snapshot },
     treeExists,
+    hosted: input.hosted,
     runStep,
     runUndo,
   })

@@ -11,7 +11,10 @@ import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
-import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
+import {
+  claimChangeTreeAttempt,
+  clearChangeTreeAttemptClaim,
+} from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
@@ -281,6 +284,7 @@ async function finishCreatedLandingTree(input: {
   database: Database
   startedAt: string
   changeId?: string | null
+  treeCreated: boolean
 }): Promise<OpenedLandingTree> {
   const actualBranch = branchOf(input.created.path)
   const actualTip = gitContext(input.created.path, 'rev-parse', '--verify', 'HEAD^{commit}')
@@ -299,7 +303,8 @@ async function finishCreatedLandingTree(input: {
     recorded.branch !== input.branch ||
     recorded.base_commit !== input.tip ||
     recorded.minted_branch !== null ||
-    inspectTreeOwnership(input.created.path, input.projectPath, [input.runRecordId]) !== 'owned'
+    (input.treeCreated &&
+      inspectTreeOwnership(input.created.path, input.projectPath, [input.runRecordId]) !== 'owned')
   ) {
     throw new Error(
       `landing tree postcondition failed: expected ${input.branch} at ${input.tip} with run ${input.runRecordId} ownership`,
@@ -334,7 +339,12 @@ async function createChangeOwnedLandingTree(
     branch: string
     retryCommand: string
   } & ChangeOwnedLandingInput,
-): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
+): Promise<{
+  created: Worktree
+  changeId: string
+  treeCreated: boolean
+  clearClaim: () => Promise<void>
+}> {
   if (!input.root.launch_key)
     throw new Error('change-owned landing tree creation requires the source task key')
   const ownerSession = sessionId()
@@ -392,6 +402,7 @@ async function createChangeOwnedLandingTree(
           session: ownerSession,
           machine: ownerMachine,
           existingBranch: true,
+          runId: input.runRecordId,
           ports: changeTreeCreatePorts({
             seed: input.effectiveSeed,
             startMainStack: () => {
@@ -420,7 +431,18 @@ async function createChangeOwnedLandingTree(
     })
     treeCreated = result.treeCreated
     if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
-    return { created: state.worktree, changeId: change.id, treeCreated }
+    return {
+      created: state.worktree,
+      changeId: change.id,
+      treeCreated,
+      clearClaim: clearChangeTreeAttemptClaim({
+        service,
+        resourceId: result.id,
+        holderId: input.runRecordId,
+        machine: ownerMachine,
+        destination,
+      }),
+    }
   } catch (error) {
     const failure = error instanceof Error ? error : new Error(String(error))
     if (!('treeCreated' in failure)) Object.assign(failure, { treeCreated })
@@ -633,6 +655,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       effectiveSeed,
     })
   let treeCreated = !project.settings.worktree?.create_through_change
+  let adoptedClaim: (() => Promise<void>) | undefined
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
@@ -665,8 +688,10 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
           }),
           changeId: null,
         }
-    if ('treeCreated' in result && typeof result.treeCreated === 'boolean')
+    if ('treeCreated' in result) {
       treeCreated = result.treeCreated
+      if (!treeCreated) adoptedClaim = result.clearClaim
+    }
     return await finishCreatedLandingTree({
       created: result.created,
       branch,
@@ -678,10 +703,12 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       database,
       startedAt,
       changeId: result.changeId,
+      treeCreated,
     })
   } catch (error) {
     recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
+    if (adoptedClaim) await adoptedClaim()
+    else await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
     throw error
   }
 }

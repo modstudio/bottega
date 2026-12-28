@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import type {
+  LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -50,7 +51,8 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
   let lockHeld = false
   const ports: ChangeTreeCreatePorts = {
     startProvisioningMeasurement: () => () => {},
-    readAttempts: async () => [],
+    readAttempts: async () =>
+      initial === 'present' ? [{ ...attempt('running'), idempotencyKey: 'dead-run' }] : [],
     writeAttempt: async (input) => void events.push(`attempt:${input.attempt}:${input.status}`),
     recordIntent: async () => {
       events.push('intent')
@@ -81,6 +83,12 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
       events.push('git')
       observed = true
     },
+    observeBranch: () => ({ tip: null, checkedOut: false }),
+    deleteBranch: () => {},
+    attach: () => {},
+    attemptAlive: () => false,
+    undo: async () => {},
+    removeCreated: () => {},
     relock: () => events.push('relock'),
     provision: async () => void events.push(`provision:${lockHeld}`),
     sleep: async () => {},
@@ -103,7 +111,7 @@ describe('createChangeTree', () => {
       }
       ports.readAttempts = async () => {
         events.push('attempts:read')
-        return []
+        return initial === 'present' ? [attempt('done')] : []
       }
 
       await createChangeTree({
@@ -231,11 +239,10 @@ describe('createChangeTree', () => {
       existingBranch: true,
       ports,
     })
-    expect(events.slice(0, 4)).toEqual([
-      'attempt:1:running',
+    expect(events.slice(0, 3)).toEqual([
+      'attempt:2:running',
       'intent:released',
       'observe:present:present',
-      'base',
     ])
   })
 
@@ -336,4 +343,115 @@ describe('createChangeTree', () => {
       }
     },
   )
+})
+
+test('a config lock failure after branch creation can retry the add', async () => {
+  const { ports: basePorts } = fixture()
+  const add = basePorts.add
+  let tip: string | null = null
+  let fail = true
+  const ports = {
+    ...basePorts,
+    observeBranch: () => ({ tip, checkedOut: false }),
+    deleteBranch: (_branch: string, expected: string) => {
+      if (tip !== expected) throw new Error('ref moved')
+      tip = null
+    },
+    add: (input: Parameters<typeof add>[0]) => {
+      if (tip) throw new Error('a branch named X already exists')
+      tip = input.base
+      if (fail) {
+        fail = false
+        throw new Error("Unable to create '.git/config.lock': File exists")
+      }
+      add(input)
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).resolves.toMatchObject({ observed: 'present', treeCreated: true })
+})
+
+function attempt(status: LifecycleAttemptRecord['status']): LifecycleAttemptRecord {
+  return {
+    id: crypto.randomUUID(),
+    changeId: change.id,
+    stage: 'provision',
+    step: null,
+    attempt: 1,
+    status,
+    epoch: change.epoch,
+    outputs: {},
+    error: null,
+    remedy: null,
+    idempotencyKey: null,
+    waitName: null,
+    waitPayload: null,
+    startedAt: null,
+    endedAt: null,
+    createdAt: change.createdAt,
+    updatedAt: change.updatedAt,
+  }
+}
+
+test('adopting a completed tree attributes it without provisioning', async () => {
+  const { events, ports: basePorts } = fixture('present')
+  const ports = {
+    ...basePorts,
+    readAttempts: async () => [attempt('done')],
+    attach: () => {
+      events.push('attach')
+    },
+    provision: async () => {
+      throw new Error('already has databases')
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    }),
+  ).resolves.toMatchObject({ observed: 'present', treeCreated: false })
+  expect(events).toContain('attach')
+})
+
+test('failed provisioning undoes children before removing a tree minted by this attempt', async () => {
+  const { events, ports: basePorts } = fixture()
+  const ports = {
+    ...basePorts,
+    provision: async () => {
+      throw new Error('database setup failed')
+    },
+    undo: async () => {
+      events.push('undo database')
+    },
+    removeCreated: () => {
+      events.push('remove tree and base branch')
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).rejects.toThrow('database setup failed')
+  expect(events.filter((event) => event.startsWith('undo') || event.startsWith('remove'))).toEqual([
+    'undo database',
+    'remove tree and base branch',
+  ])
 })

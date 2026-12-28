@@ -97,7 +97,7 @@ export function provisionChangeWorktree(input: {
     throw new Error(
       'change-owned command-template creation is not implemented; use a tracked recipe until lifecycle slice 6 lands',
     )
-  attributeWorktree(input.worktree, input.runId, input.record)
+  attributeWorktree(input.worktree, input.runId, input.record, false)
   const steps = runRecordedRecipe(
     input.worktree,
     input.tool.recipe ?? {},
@@ -107,36 +107,9 @@ export function provisionChangeWorktree(input: {
     input.changeId,
   )
   const failed = steps.find((step) => !step.ok)
-  if (failed) {
-    removeFor(
-      input.worktree,
-      input.worktree.repoRoot,
-      false,
-      false,
-      input.runId,
-      false,
-      false,
-      false,
-      input.changeId,
-    )
+  if (failed)
     throw new Error(`worktree setup failed at "${failed.step}":\n${failed.detail.slice(-1200)}`)
-  }
-  try {
-    verifyFreshWorktree(input.worktree)
-  } catch (error) {
-    removeFor(
-      input.worktree,
-      input.worktree.repoRoot,
-      false,
-      false,
-      input.runId,
-      false,
-      false,
-      false,
-      input.changeId,
-    )
-    throw error
-  }
+  verifyFreshWorktree(input.worktree)
   return input.worktree
 }
 
@@ -327,10 +300,12 @@ export function attributeWorktree(
   worktree: Worktree,
   runId: string,
   record?: RecordWorktree,
+  removeOnFailure = true,
 ): void {
   try {
     record?.(worktree)
   } catch (e) {
+    if (!removeOnFailure) throw e
     const cleanup = removeFor(worktree, worktree.repoRoot, false, false, runId)
     throw new Error(
       `${String((e as Error)?.message ?? e)}\n` +
@@ -341,6 +316,7 @@ export function attributeWorktree(
     status: string
   } | null
   if (recorded?.status === 'stopped') {
+    if (!removeOnFailure) throw new Error(`run ${runId} stopped during worktree creation`)
     const cleanup = removeFor(worktree, worktree.repoRoot, false, false, runId)
     settleCreateTimeBranchCleanup(worktree, runId)
     if (cleanup.removed) {
