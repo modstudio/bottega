@@ -121,6 +121,7 @@ describe('hostedRouter', () => {
       'record.docRevisions',
       'record.docSearch',
       'record.docs',
+      'record.documentVersions',
       'record.done',
       'record.flight',
       'record.grantConfigAccess',

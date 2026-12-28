@@ -145,7 +145,7 @@ describe('task documents', () => {
         body: 'stale',
         expectedVersion: document.version,
       }),
-    ).rejects.toThrow(`task document ${document.id} changed since version ${document.version}`)
+    ).rejects.toThrow(`${document.label} changed since version ${document.version}`)
 
     await deleteTaskDocument(document.id)
     await expect(getTaskDocument(document.id)).rejects.toThrow(`no task document ${document.id}`)

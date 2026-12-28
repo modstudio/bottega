@@ -121,9 +121,16 @@ test('Commander binds scalar, repeatable, and presence options without losing ta
       { task: child.key, title: FILED_ISSUE_REPORT_TITLE, role: 'handoff' },
       {},
     )
-    expect(await run(createHubProgram(), ['task', 'doc', 'set', document.label, '--no-role'])).toBe(
-      0,
-    )
+    const unrole = [
+      'task',
+      'doc',
+      'set',
+      document.label,
+      '--no-role',
+      '--version',
+      document.version,
+    ]
+    expect(await run(createHubProgram(), unrole)).toBe(0)
     expect((await getTaskDocument(document.label, {})).role).toBeNull()
   } finally {
     if (hostedUrl !== undefined) process.env.BOTTEGA_HOSTED_URL = hostedUrl
