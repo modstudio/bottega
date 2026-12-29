@@ -760,7 +760,7 @@ test('worker entry receives the stripped arguments and typed space', async () =>
   }
   expect(
     await dispatchBinary(
-      ['workflow', 'text', 'show', 'attached-text:id', '--space', 'fixture', '--json'],
+      ['--space', 'fixture', 'workflow', 'text', 'show', 'attached-text:id', '--json'],
       dispatch,
       () => '',
     ),
