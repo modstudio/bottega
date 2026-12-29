@@ -87,7 +87,7 @@ test('released rule times survive when settings add a second ask login', () => {
         '',
       ].join('\n'),
     )
-    const plan = planSettingsSshApprovals({ hooks: {} }, recorded, env)
+    const plan = planSettingsSshApprovals({ permissions: {}, hooks: {} }, recorded, env)
     const lastDuringWrite = plan.apply(() => {
       writeFileSync(join(home, 'settings.json'), JSON.stringify(plan.settings))
       expect(readRecordedSshRules(env).times.get('Bash(ssh backup@box)')).toBeNull()
