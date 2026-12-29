@@ -1,4 +1,5 @@
 import type { RecordLifecycleRouteDeps } from '../orchestrator/src/record/record-api-lifecycle-routes.ts'
+import type { RecordIdentity } from '../orchestrator/src/record/record-auth.ts'
 import type { RecordProjectUpsertInput } from '../orchestrator/src/record/record-projects.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
@@ -10,8 +11,12 @@ export const SMOKE_RECORD_SPACE = 'smoke-record'
 export const SMOKE_TASK_PREFIX = 'PROBE'
 export const SMOKE_TASK_KEY = `${SMOKE_TASK_PREFIX}-1091`
 const spaceId = '01990000-0000-7000-8000-000000000001'
-const identity = {
-  user: { id: 'smoke-user', email: 'smoke@example.invalid' },
+const identity: RecordIdentity = {
+  user: {
+    id: '01990000-0000-7000-8000-000000000002',
+    email: 'smoke@example.invalid',
+    emailVerified: true,
+  },
   activeSpaceId: spaceId,
   personalSpaceId: spaceId,
   memberships: [
@@ -19,8 +24,8 @@ const identity = {
       space_id: spaceId,
       slug: SMOKE_RECORD_SPACE,
       name: 'Smoke Record',
-      role: 'owner' as const,
-      permission: 'write' as const,
+      role: 'owner',
+      permission: 'write',
     },
   ],
 }
@@ -93,6 +98,8 @@ export function serveSmokeRecord(hostname: string, writingProject: string) {
       ...idleSubjectDeps(),
       ...idleRecordApiDeps(),
       ...lifecycleRoutes(lifecycle, () => projects.get(writingProject)?.id),
+      listTaskFlowStages: async () => ({ items: [], truncated: false, nextCursor: null }),
+      readQuestions: async () => ({ items: [] }),
       readProjects: async () => [...projects.values()],
       upsertProject: async (input: RecordProjectUpsertInput) => {
         const row = projectRow(input)
@@ -106,7 +113,18 @@ export function serveSmokeRecord(hostname: string, writingProject: string) {
     },
   )
   return {
-    server: Bun.serve({ hostname, port: 0, fetch: (request) => app.fetch(request) }),
+    server: Bun.serve({
+      hostname,
+      port: 0,
+      fetch: async (request) => {
+        const response = await app.fetch(request)
+        if (!response.ok)
+          console.error(
+            `smoke record: ${request.method} ${request.url} answered ${response.status} ${await response.clone().text()}`,
+          )
+        return response
+      },
+    }),
     trees: lifecycle.trees,
   }
 }
