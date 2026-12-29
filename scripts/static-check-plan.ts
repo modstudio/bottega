@@ -167,6 +167,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-machine-state.ts', run),
   script('scripts/check-machine-name-declarations.ts', run),
   script('scripts/check-keystore-writes.ts', run),
+  script('scripts/check-migration-drops.ts', run),
   script('scripts/check-doc-local-sql-authority.ts', run),
   script(
     'scripts/check-cascade-preservation.ts',

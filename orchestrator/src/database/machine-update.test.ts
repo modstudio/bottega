@@ -964,3 +964,49 @@ test('distribution update hands post-update work to the installed target once', 
     },
   ])
 })
+
+test('machine update refuses a declared live drop before the checkout or store moves', async () => {
+  const database = db()
+  database.exec(
+    'CREATE TABLE update_drop_fixture(id INTEGER); INSERT INTO update_drop_fixture VALUES (1)',
+  )
+  const snapshot = () => ({
+    schema: database.query('SELECT * FROM sqlite_master ORDER BY name').all(),
+    rows: database.query('SELECT * FROM update_drop_fixture').all(),
+    version: database.query('PRAGMA user_version').get(),
+    journal: database.query('SELECT * FROM orch_migrations ORDER BY id').all(),
+  })
+  const before = snapshot()
+  let head = 'before'
+  const incoming = incomingAdditiveMigration()
+  Object.assign(incoming.pending, {
+    compatibility: 'fenced',
+    drops: [
+      {
+        target: 'update_drop_fixture',
+        live: 'SELECT count(*) FROM update_drop_fixture',
+        clearedBy: { kind: 'edit', text: 'Drain fixture' },
+      },
+    ],
+  })
+  const deps = successfulMachineUpdateDeps()
+  try {
+    await expect(
+      machineUpdateCommand(
+        { log: () => {} },
+        {
+          ...deps,
+          git: (cwd, args) => {
+            if (args[0] === 'show') return JSON.stringify({ entries: incoming.journal })
+            if (args.includes('pull')) head = 'after'
+            return deps.git(cwd, args)
+          },
+        },
+      ),
+    ).rejects.toThrow(/update_drop_fixture: 1 live rows[\s\S]*migration\.live-rows/)
+    expect(head).toBe('before')
+    expect(snapshot()).toEqual(before)
+  } finally {
+    database.exec('DROP TABLE update_drop_fixture')
+  }
+})

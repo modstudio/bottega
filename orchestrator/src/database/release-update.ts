@@ -36,6 +36,7 @@ import {
 import { machineUpdateLockHeldEnvironment } from '../../../shared/update-lock.ts'
 import { MACHINE_JOURNAL_SCHEMA, MACHINE_JOURNAL_SCHEMA_VERSION } from '../machine-journal.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { appliedMigrations } from './applied-migrations.ts'
 import { withSynchronousDatabaseForMigrationStep } from './db.ts'
 import {
   clearMachineUpdateIntent,
@@ -49,6 +50,11 @@ import {
   type SwappedUpdateState,
 } from './machine-update-recovery.ts'
 import type { MigrationJournalEntryWithHash } from './migration-compatibility.ts'
+import {
+  type MigrationDropResult,
+  migrationDropExitCode,
+  migrationDropReportSchema,
+} from './migration-drop-decision.ts'
 import {
   type CandidateStoreDecision,
   candidateIdentityRefusal,
@@ -70,6 +76,7 @@ const releaseDownloadFetch = boundedFetch('release-download')
 type PreparedReleaseUpdate = {
   decision: Extract<CandidateStoreDecision, { state: 'positioned' }>
   pendingMigration: string | null
+  probeDrops(): MigrationDropResult[]
   apply(): void
   cleanup(): void
 }
@@ -183,21 +190,41 @@ function candidateJournal(
   }
 }
 
-function appliedMigrations(): { when: number; hash: string }[] {
-  return withSynchronousDatabaseForMigrationStep((database) => {
-    const table = database
-      .query<{ present: number }, []>(
-        "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='orch_migrations'",
-      )
-      .get()
-    if (!table) return []
-    return database
-      .query<{ created_at: number; hash: string }, []>(
-        'SELECT created_at,hash FROM orch_migrations ORDER BY id',
-      )
-      .all()
-      .map((row) => ({ when: Number(row.created_at), hash: row.hash }))
-  })
+export function stagedMigrationDropReport(result: {
+  exitCode: number
+  stdout: string
+}): MigrationDropResult[] | null {
+  try {
+    const report = migrationDropReportSchema.parse(JSON.parse(result.stdout))
+    return result.exitCode === migrationDropExitCode(report.drops) ? report.drops : null
+  } catch {
+    return null
+  }
+}
+
+function probeStagedMigrationDrops(
+  staged: string,
+  presentation: Presentation,
+): MigrationDropResult[] {
+  try {
+    const result = startBoundedSync([staged, 'machine', 'migrate', '--dry-run', '--json'], {
+      budget: 'machine-update',
+      env: databaseOverrideFreeEnvironment(),
+    })
+    const drops = stagedMigrationDropReport(result)
+    if (drops) return drops
+  } catch {
+    // Older candidates and failed probes leave the transaction check as the authority.
+  }
+  presentation.log('staged migration drop counts are undecided')
+  return []
+}
+
+function storeHistory(): { when: number; hash: string }[] {
+  return withSynchronousDatabaseForMigrationStep(appliedMigrations).map((row) => ({
+    when: Number(row.created_at),
+    hash: row.hash,
+  }))
 }
 
 export function migrateInstalledBinary(target: string): void {
@@ -387,7 +414,7 @@ export async function prepareReleaseUpdate(input: {
     })
     if (identityRefusal) throw new Error(identityRefusal)
     const journal = candidate.journal
-    const decision = candidateStoreDecision(appliedMigrations(), journal)
+    const decision = candidateStoreDecision(storeHistory(), journal)
     if (decision.state === 'ahead') {
       throw new Error(storeAheadRefusal(resolution.version, input.manifest.version))
     }
@@ -397,6 +424,10 @@ export async function prepareReleaseUpdate(input: {
       update: {
         decision,
         pendingMigration: journal[decision.position]?.tag ?? null,
+        probeDrops: () =>
+          decision.position < journal.length
+            ? probeStagedMigrationDrops(staged, input.presentation)
+            : [],
         apply() {
           applyStagedRelease({
             staged,

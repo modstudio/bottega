@@ -415,6 +415,13 @@ export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[
     detail: 'SQLite migration preflights operate on the unguarded migration-step handle',
   },
   {
+    pattern: /^orchestrator\/src\/database\/migration-drop-check\.ts$/,
+    functionName: 'countLiveRows',
+    expectedSites: 1,
+    reason: 'migration',
+    detail: 'Journal live counts are read-only and run on the local migration schema',
+  },
+  {
     pattern:
       /^orchestrator\/src\/record\/(?:record-context-items|record-question-(?:number|read|write)|record-task-flow(?:-write)?)\.ts$/,
     reason: 'hosted-record',

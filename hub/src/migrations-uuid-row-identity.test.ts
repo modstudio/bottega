@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MIGRATIONS_FOLDER, stripSqlComments } from './migrations.ts'
+import { stripSqlComments } from '../../shared/migration-source.ts'
+import { MIGRATIONS_FOLDER } from './migrations.ts'
 
 function applyUuidIdentityMigration(database: Database) {
   const source = readFileSync(join(MIGRATIONS_FOLDER, '0017_uuid_row_identity.sql'), 'utf8')

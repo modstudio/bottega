@@ -96,12 +96,10 @@ program.hook('preAction', async (root) => {
     flags.disposition === undefined
   )
     return
-  const [{ applyOverrideFlags }, { db }, { readStoredPermissionLists }] = await Promise.all([
-    import('../refusal-override/refusal-override-pass.ts'),
-    import('../database/db.ts'),
-    import('../refusal-override/refusal-override-rules.ts'),
-  ])
-  await applyOverrideFlags(flags, db, readStoredPermissionLists)
+  const { applyCommandOverrideFlags } = await import(
+    '../refusal-override/refusal-override-entry.ts'
+  )
+  await applyCommandOverrideFlags(flags)
 })
 
 registerReview(program)

@@ -1,13 +1,8 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { splitMigrationSource } from '../../shared/migration-source.ts'
-import {
-  MIGRATIONS_FOLDER,
-  migrationJournal,
-  sqlQuoteState,
-  stripSqlComments,
-} from './migrations.ts'
+import { splitMigrationSource, stripSqlComments } from '../../shared/migration-source.ts'
+import { MIGRATIONS_FOLDER, migrationJournal, sqlQuoteState } from './migrations.ts'
 
 function sqlStatements(source: string): string[] {
   const statements: string[] = []

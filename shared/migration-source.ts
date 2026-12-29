@@ -36,3 +36,14 @@ export function splitMigrationSource(source: string): MigrationSourceParts {
   )
   return { ddl, backfill: backfillBlocks.map(({ sql }) => sql).join('\n'), backfillBlocks }
 }
+
+/**
+ * Strip SQL comments outside string literals. The stripped text is what reaches exec, so the
+ * pattern consumes each string literal whole: a quoted '--' or '/*' is kept. Single-quoted
+ * literals with '' escapes are the only string form these journals use.
+ */
+export function stripSqlComments(source: string): string {
+  return source.replace(/'(?:[^']|'')*(?:'|$)|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (token) =>
+    token.startsWith("'") ? token : '',
+  )
+}

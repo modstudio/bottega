@@ -81,6 +81,7 @@ export function isStoreFreeInvocation(
     argv[0] === 'mcp-relay' ||
     (argv[0] === 'mcp' && argv[1] === 'relay') ||
     argv[0] === 'journal' ||
+    (argv[0] === 'migrate' && argv.includes('--dry-run')) ||
     argv[0] === 'store-path' ||
     (argv[0] === 'load' && argv[1] === 'sample') ||
     (argv[0] === 'config' && (argv[1] === 'get' || argv[1] === 'list')) ||
@@ -138,12 +139,10 @@ async function registerFrontDoorRuntime(): Promise<void> {
 /** Installs the leading override flags; the request reads the store, so the runtime registers first. */
 export async function applyLeadingOverrideFlags(flags: OverrideFlags): Promise<void> {
   await registerFrontDoorRuntime()
-  const { applyOverrideFlags } = await import('../refusal-override/refusal-override-pass.ts')
-  const { db } = await import('../database/db.ts')
-  const { readStoredPermissionLists } = await import(
-    '../refusal-override/refusal-override-rules.ts'
+  const { applyCommandOverrideFlags } = await import(
+    '../refusal-override/refusal-override-entry.ts'
   )
-  await applyOverrideFlags(flags, db, readStoredPermissionLists)
+  await applyCommandOverrideFlags(flags)
 }
 
 export async function keylessCursorIdleAdmission(

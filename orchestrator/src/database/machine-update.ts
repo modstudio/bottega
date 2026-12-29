@@ -33,6 +33,7 @@ import { DATABASE_RESOLUTION, missingDatabaseMessage } from './database-location
 import {
   DB_PATH,
   migrationAuthorityRefusal,
+  openReadOnlyDatabase,
   withSynchronousDatabaseForMigrationStep,
 } from './db.ts'
 import { migrateRetiredMachineConfiguration } from './machine-config-migration.ts'
@@ -59,6 +60,9 @@ import {
 } from './migration-drain.ts'
 import { decideMigrationDrain } from './migration-drain-decision.ts'
 import { waitForMigrationDrain } from './migration-drain-wait.ts'
+import { countMigrationDrops } from './migration-drop-check.ts'
+import { withMigrationDropPreflight } from './migration-drop-update.ts'
+import { runWithCleanup, runWithCleanupAsync } from './migration-guard-cleanup.ts'
 import { ORCHESTRATOR_MIGRATION_JOURNAL_SOURCE } from './migration-journal-sources.ts'
 import { claimMigrationWindow, clearMigrationWindow } from './migration-window.ts'
 import { migrationJournal, migrationState, storeJournalPosition } from './migrations.ts'
@@ -134,44 +138,6 @@ function runDependencyInstall(cwd: string): void {
 /** Decide whether a pulled path list requires refreshing checkout dependencies. */
 export function pulledRangeChangesPackageJson(paths: readonly string[]): boolean {
   return paths.some((path) => /(^|\/)package\.json$/.test(path))
-}
-
-function cleanupFailureMessage(failure: unknown, cleanupError: unknown): string {
-  const original = failure instanceof Error ? failure.message : String(failure)
-  const cleanup = cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-  return `${original}; clearing the migration guard also failed: ${cleanup}`
-}
-
-function runWithCleanup(apply: () => void, cleanup: () => void): void {
-  let failure: unknown
-  try {
-    apply()
-  } catch (error) {
-    failure = error
-  }
-  try {
-    cleanup()
-  } catch (cleanupError) {
-    if (failure) throw new Error(cleanupFailureMessage(failure, cleanupError))
-    throw cleanupError
-  }
-  if (failure) throw failure
-}
-
-async function runWithCleanupAsync(apply: () => Promise<void>, cleanup: () => void): Promise<void> {
-  let failure: unknown
-  try {
-    await apply()
-  } catch (error) {
-    failure = error
-  }
-  try {
-    cleanup()
-  } catch (cleanupError) {
-    if (failure) throw new Error(cleanupFailureMessage(failure, cleanupError))
-    throw cleanupError
-  }
-  if (failure) throw failure
 }
 
 function applyImmediateUpdate(input: { migration: string | null; apply: () => void }): void {
@@ -280,13 +246,16 @@ async function updateDistribution(input: {
       assertNoActiveDrain(
         withSynchronousDatabaseForMigrationStep((database) => migrationDrainForUpdate(database)),
       )
-      await applyWithMigrationGuard({
-        presentation: input.presentation,
-        decision: prepared.update.decision.drain,
-        pendingMigration: prepared.update.pendingMigration,
-        apply: prepared.update.apply,
-        deps: input.deps,
-      })
+      const drops = prepared.update.probeDrops()
+      await withMigrationDropPreflight(drops, input.presentation, () =>
+        applyWithMigrationGuard({
+          presentation: input.presentation,
+          decision: prepared.update.decision.drain,
+          pendingMigration: prepared.update.pendingMigration,
+          apply: prepared.update.apply,
+          deps: input.deps,
+        }),
+      )
     } finally {
       prepared.update.cleanup()
     }
@@ -310,13 +279,16 @@ async function updateDistribution(input: {
     }
   })
   assertNoActiveDrain(migration.activeDrain)
-  await applyWithMigrationGuard({
-    presentation: input.presentation,
-    decision: migration.decision,
-    pendingMigration: migration.pendingMigration,
-    apply: () => migrateInstalledBinary(realpathSync(process.execPath)),
-    deps: input.deps,
-  })
+  const drops = readUpdateDropCounts(runningState.pending)
+  await withMigrationDropPreflight(drops, input.presentation, () =>
+    applyWithMigrationGuard({
+      presentation: input.presentation,
+      decision: migration.decision,
+      pendingMigration: migration.pendingMigration,
+      apply: () => migrateInstalledBinary(realpathSync(process.execPath)),
+      deps: input.deps,
+    }),
+  )
   input.presentation.log(current.message)
 }
 
@@ -521,6 +493,16 @@ function applyCheckoutPull(input: {
   return before
 }
 
+function readUpdateDropCounts(pending: readonly MigrationJournalEntry[]) {
+  if (!pending.some((entry) => entry.drops?.length)) return []
+  const database = openReadOnlyDatabase()
+  try {
+    return countMigrationDrops(database, pending)
+  } finally {
+    database.close()
+  }
+}
+
 async function updateCheckout(presentation: Presentation, deps: UpdateDependencies): Promise<void> {
   const target = deps.cwd ?? installRoot()
   const callerCwd = deps.callerCwd ?? process.cwd()
@@ -564,23 +546,26 @@ async function updateCheckout(presentation: Presentation, deps: UpdateDependenci
   assertNoActiveDrain(initial.activeDrain)
   let beforePull = ''
   try {
-    await applyWithMigrationGuard({
-      presentation,
-      decision: initial.decision,
-      pendingMigration: initial.pendingMigration,
-      deps,
-      apply: () => {
-        beforePull = applyCheckoutPull({
-          target,
-          branch,
-          journal,
-          initialStoreVersion: initial.storeVersion,
-          runGit,
-          install,
-          migrate,
-        })
-      },
-    })
+    const drops = readUpdateDropCounts(journal.slice(initial.storeVersion))
+    await withMigrationDropPreflight(drops, presentation, () =>
+      applyWithMigrationGuard({
+        presentation,
+        decision: initial.decision,
+        pendingMigration: initial.pendingMigration,
+        deps,
+        apply: () => {
+          beforePull = applyCheckoutPull({
+            target,
+            branch,
+            journal,
+            initialStoreVersion: initial.storeVersion,
+            runGit,
+            install,
+            migrate,
+          })
+        },
+      }),
+    )
   } finally {
     clearMachineUpdateIntent()
   }
