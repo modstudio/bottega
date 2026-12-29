@@ -18,7 +18,7 @@ import {
   codexProjectServersFromSelection,
   codexTransportMcpScope,
 } from '../sandbox/codex-mcp-scope.ts'
-import { prepareCodexHome } from '../sandbox/sandbox.ts'
+import { prepareCodexHome, workerDenyReadPaths } from '../sandbox/sandbox.ts'
 import { harnessCollectsQuotaReadings } from '../transport/codex-quota.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import type {
@@ -33,6 +33,7 @@ import type { WritingProbeConfinement } from './agent-writing-probe.ts'
 import type { Agent } from './agents.ts'
 import { claudeOAuthTokenEnvironment } from './claude-oauth-token.ts'
 import { endpointApiKeyForProject } from './endpoint-api-key.ts'
+import { workerHarnessName } from './worker-launch-env.ts'
 
 type ProbeTurnInput = {
   name: string
@@ -215,6 +216,9 @@ async function startProbeTransport(
     startedAt: started,
     write: true,
     sandbox: 'workspace-write',
+    ...(input.transport.name === 'cli' && workerHarnessName(input.agent) === 'codex'
+      ? { denyReadPaths: workerDenyReadPaths(null) }
+      : {}),
     writingAcp: Boolean(input.writing),
     home: input.writing?.workerHomeDir,
     session: input.session,

@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -51,6 +52,7 @@ import {
   sandboxReasonPrefix,
   sandboxRuntimeConfig,
   withoutRegisteredOrchAskServer,
+  workerDenyReadPaths,
 } from './sandbox.ts'
 import { treeServiceProfile as buildTreeServiceProfile } from './tree-service-profile.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
@@ -1019,4 +1021,20 @@ describe('readonly-lens sandbox profile', () => {
       ).toEqual({ sandbox: 'host', profile: null, reason: null })
     }
   })
+})
+
+test('the shared deny list includes the target of a registered secret link', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'worker-deny-read-'))
+  try {
+    const target = join(directory, 'private')
+    const link = join(directory, 'alias')
+    mkdirSync(target)
+    symlinkSync(target, link)
+    const project = { ...fixtureProject({ secretPaths: ['alias'] }), path: directory }
+    expect(workerDenyReadPaths(project, { HOME: directory })).toEqual(
+      expect.arrayContaining([link, realpathSync(target)]),
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

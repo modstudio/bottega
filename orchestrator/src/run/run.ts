@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs'
 import { basename } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { requireAgent } from '../agent/agent-registry.ts'
-import { minimumCliVersionRefusal } from '../agent/agents.ts'
 import { ensureLocalHealth, tryWake } from '../agent/model-host.ts'
 import { applyOpenRouterBudgetToAuthFailure } from '../agent/openrouter-auth-failure.ts'
 import { checkOpenRouterKeyBudget } from '../agent/openrouter-key-budget.ts'
@@ -53,7 +52,6 @@ import { pick } from '../route/route.ts'
 import { runningRunCountForHarness } from '../route/running-runs.ts'
 import { runTemporaryDirectory as tempDir } from '../run-owned-paths.ts'
 import { type CodexMcpCatalogue, codexMcpSetupHeader } from '../sandbox/codex-mcp-scope.ts'
-import { decideCodexSandbox } from '../sandbox/codex-sandbox.ts'
 import {
   isWritingAcpRun,
   removeNewSandboxHomeAfterFailure,
@@ -64,14 +62,9 @@ import {
   srtLauncher,
 } from '../sandbox/sandbox.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
-import {
-  assertAcpReady,
-  EMPTY_VENDOR_USAGE,
-  selectAgentForTransport,
-} from '../transport/transport.ts'
+import { EMPTY_VENDOR_USAGE, selectAgentForTransport } from '../transport/transport.ts'
 import { toolFor } from '../worktree/worktree-preflight.ts'
 import { sha } from './prompt-sha.ts'
-import { assertAcpPolicyAllowed } from './run-acp-policy.ts'
 import * as acpWriter from './run-acp-writer.ts'
 import { capacityStartupFailure, selectAgentWithCapacityEvents } from './run-agent-capacity.ts'
 import { pruneRuns, RUNS_DIR, unclaimedPaths } from './run-artifacts.ts'
@@ -142,6 +135,7 @@ import { admitNewRunReference } from './run-task-reference.ts'
 import type { TerminalInput } from './run-terminal.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
 import { resolveRunBound } from './run-timeout.ts'
+import { prepareRunTransport } from './run-transport-preflight.ts'
 import { bindRecordedTreeServiceInstruction } from './run-tree-service-contract.ts'
 import type { RunResult } from './run-types.ts'
 import * as workerHome from './run-worker-home.ts'
@@ -416,20 +410,20 @@ export async function run(
   const transportName = launch.useRequestedTransport ? requestedTransport : a.defaultTransport
   const writingAcp = isWritingAcpRun(transportName, writesJob)
   const { agent: name, reason } = launch
-  prompt = bindCodexMcpToolInstruction(prompt, workerHarnessName(a))
-  const codexSandbox = decideCodexSandbox()
+  const codexSandbox = prepareRunTransport({
+    agent: a,
+    transport: transportName,
+    job: requestedJob,
+    project: runProject,
+    reserveId: opts.reserveId,
+    agentExplicit: opts.agentExplicit,
+    firstTurn: resume.isFirstTurn,
+  })
+  prompt = acpWriter.bindContract(
+    bindCodexMcpToolInstruction(prompt, workerHarnessName(a)),
+    writingAcp,
+  )
   const boundMs = resolveRunBound(requestedJob, a, timeoutMinutes, opts.reserveId)
-  if (transportName === 'acp') {
-    try {
-      assertAcpPolicyAllowed(opts.job, a.name, a, opts.agentExplicit, resume.isFirstTurn)
-      assertAcpReady(name, a)
-    } catch (e) {
-      recordRunStartupFailure(opts.reserveId, e)
-      throw e
-    }
-  }
-  prompt = acpWriter.bindContract(prompt, writingAcp)
-  if (name === 'codex') enforceRunStartupRefusal(opts.reserveId, minimumCliVersionRefusal(a))
   const { decideMcpLaunchRuling, usesLegacyMcpAttachment: isLegacyMcp } = mcpAttachment
   const mcpLaunchRuling = decideMcpLaunchRuling(mcpRequest, requiredMcp, a, transportPin)
   enforceRunStartupRefusal(opts.reserveId, mcpLaunchRuling.refusalReason)

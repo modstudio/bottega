@@ -112,12 +112,25 @@ export const READONLY_LENS_DENY_WRITE_PATHS = ['/tmp/claude', '/private/tmp/clau
 /** Loopback TCP is allowed on every readonly-lens SRT profile. */
 export const READONLY_LENS_ALLOW_LOCAL_BINDING = true
 
-/** Reads denied by every SRT profile, including profiles outside normal runs. */
-function mandatorySrtDenyRead(environment: ConfigEnvironment = process.env): string[] {
-  return [
+/** Private paths denied by both worker sandboxes, including symlink targets. */
+export function workerDenyReadPaths(
+  project: Project | null,
+  environment: ConfigEnvironment = process.env,
+): string[] {
+  const paths = [
     ...READONLY_LENS_DENY_PATHS.map(expandHome).map((path) => resolve(path)),
     ...fileBackedSecretPaths(environment),
+    ...resolveSecretPaths(project),
   ]
+  const denied = new Set(paths)
+  for (const path of paths) {
+    try {
+      denied.add(realpathSync(path))
+    } catch {
+      // Keep the lexical denial even when the path has no resolvable target.
+    }
+  }
+  return [...denied]
 }
 
 /** Construct an SRT profile while preserving the mandatory read denials. */
@@ -131,7 +144,7 @@ export function createSandboxRuntimeConfig(
     filesystem: {
       ...profile.filesystem,
       denyRead: [
-        ...new Set([...mandatorySrtDenyRead(environment), ...profile.filesystem.denyRead]),
+        ...new Set([...workerDenyReadPaths(null, environment), ...profile.filesystem.denyRead]),
       ],
     },
   }
@@ -183,17 +196,7 @@ export function readonlyLensDeniesLoginKeychain(
   )
 }
 
-function protectedDenyPaths(project: Project | null, environment: ConfigEnvironment): string[] {
-  return [
-    ...new Set([
-      ...mandatorySrtDenyRead(environment),
-      ...readonlyLensLoginKeychainDenyPaths(READONLY_LENS_LOGIN_KEYCHAIN_PATHS.map(expandHome)),
-      ...resolveSecretPaths(project),
-    ]),
-  ]
-}
-
-/** Resolved deny lists a confinement report needs; the report itself reads no home. */
+/** Collect deny paths for the report, resolving link targets on the host without reading file contents. */
 export function readonlyLensReportInputs(
   environment: ConfigEnvironment,
   project: Project | null = null,
@@ -204,7 +207,7 @@ export function readonlyLensReportInputs(
   keychainPaths: string[]
 } {
   return {
-    denyRead: [...protectedDenyPaths(project, environment), ...socketDenyPaths],
+    denyRead: [...workerDenyReadPaths(project, environment), ...socketDenyPaths],
     envFilePaths: readonlyLensOperatorEnvFileDenyPaths([
       expandHome(READONLY_LENS_OPERATOR_ENV_FILE),
     ]),
@@ -277,7 +280,7 @@ export function readonlyLensProfile(input: {
       ),
     ),
   ]
-  const protectedDenies = protectedDenyPaths(input.project, environment)
+  const protectedDenies = workerDenyReadPaths(input.project, environment)
   const installLayout = input.installLayout ?? resolveRunningInstallLayout(environment)
   const runningInstallRoot = resolveRunningInstallLayout(environment).root
   refuseProtectedOverlap('readonly-lens', protectedDenies, worktree, runtimeDir)
@@ -474,7 +477,7 @@ export function probeSandboxProfile(input: {
   const allowWrite = resolve(input.allowWriteDir)
   const cwd = resolve(input.cwd)
   const environment = input.environment ?? process.env
-  const protectedDenies = protectedDenyPaths(input.project, environment)
+  const protectedDenies = workerDenyReadPaths(input.project, environment)
   refuseProtectedOverlap('probe', protectedDenies, cwd, allowWrite)
   const areas = areaReadPolicy({
     worktree: cwd,

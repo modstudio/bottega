@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { codexAskServerCommand, codexScopeArgs } from '../sandbox/codex-mcp-scope.ts'
-import { codexLaunchUsesApproveForMe } from '../sandbox/codex-sandbox.ts'
+import { codexLaunchUsesApproveForMe, codexPermissionArgs } from '../sandbox/codex-sandbox.ts'
 import { grokAskCommandFromConfig } from '../sandbox/sandbox.ts'
 import type { ArgvOpts } from '../transport/transport.ts'
 import type { AgentBilling } from '../transport/vendor-usage.ts'
@@ -272,27 +272,6 @@ export function resumePromptByteLimit(agent: Agent): number {
 const rawReply = (stdout: string) => ({ text: stdout.trim(), tokens: null, costUsd: null })
 
 /**
- * The flags codex needs on a first turn and a resumed one alike.
- *
- * Shared because the two must not drift: a resume that dropped `--json` would
- * lose the thread id, and one that dropped `-s workspace-write` would hand a
- * half-finished implementation a read-only disk and report success having
- * changed nothing.
- *
- * `--json` is now unconditional. It was only ever needed for the thread id, but
- * it also carries `turn.completed.usage`, which is a better source for token
- * spend than scraping "tokens used" off stderr.
- *
- * THE SANDBOX AND MCP ARE ENTANGLED, and not by us. `--approve-for-me` is
- * required for MCP tool calls — `exec` defaults to `approval_policy=never` and
- * refuses them outright — and it is mutually exclusive with `--sandbox` because
- * it already implies workspace-write. So a job that asks for `mcp` gets a
- * writable disk whether or not it asked for one.
- *
- * Repository jobs are safe under that implication because run() gives each one
- * a disposable worktree and grants only its linked metadata directory.
- */
-/**
  * Variables pinned inside the worker's tool shell, not only the Codex process
  * environment: a variable the process received does not reliably reach the
  * shell the worker runs its commands in.
@@ -308,14 +287,35 @@ function codexShellEnvironmentArgs(
   )
 }
 
-function codexSandboxArgs(
-  mcp: boolean | undefined,
-  sandbox: 'read-only' | 'workspace-write' | typeof CODEX_EXEC_SANDBOX,
-  repository: boolean | undefined,
-): string[] {
-  return codexLaunchUsesApproveForMe({ mcp, sandbox, repository })
-    ? ['--approve-for-me']
-    : ['-s', sandbox]
+function codexSandboxArgs(o: Omit<ArgvOpts, 'prompt'>): string[] {
+  if (o.sandbox === 'exec') {
+    return [
+      ...(o.writableRoots?.length
+        ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(o.writableRoots)}`]
+        : []),
+      ...(o.networkEnabled ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
+      ...(o.mcp ? ['--approve-for-me'] : ['-s', CODEX_EXEC_SANDBOX]),
+    ]
+  }
+
+  if (o.denyReadPaths === undefined)
+    throw new Error('Codex permission profile requires denyReadPaths')
+  const sandbox = o.write || o.sandbox === 'workspace-write' ? 'workspace-write' : 'read-only'
+  // An explicit -s replaces the named profile. Approval can be enabled alongside
+  // the command-line profile and is needed for MCP calls on first turns and resumes.
+  return [
+    ...codexPermissionArgs({
+      profileName: PLATFORM_SLUG,
+      sandbox,
+      writableRoots: sandbox === 'workspace-write' ? (o.writableRoots ?? []) : [],
+      denyRead: o.denyReadPaths,
+      networkEnabled: o.networkEnabled === true,
+      excludeTempWrites: !o.write && sandbox === 'workspace-write',
+    }),
+    ...(codexLaunchUsesApproveForMe({ mcp: o.mcp, sandbox, repository: o.write })
+      ? ['--approve-for-me']
+      : []),
+  ]
 }
 
 function codexCommon(o: Omit<ArgvOpts, 'prompt'>): string[] {
@@ -333,39 +333,8 @@ function codexCommon(o: Omit<ArgvOpts, 'prompt'>): string[] {
     o.model ?? BUILTIN_AGENTS.codex!.model,
     ...codexScopeArgs(o),
   ]
-  /**
-   * `--approve-for-me` is required for MCP tool calls and is mutually exclusive
-   * with `--sandbox`; it implies the same workspace-write sandbox repository
-   * jobs already receive. Every repository job therefore uses it for the
-   * always-present bottega-ask channel, whether or not project MCP was requested.
-   * No-repository jobs use an explicit workspace-write sandbox, so bottega-ask
-   * tools without a read-only annotation still cannot run without approval.
-   */
-  if (o.writableRoots?.length) {
-    a.push('-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(o.writableRoots)}`)
-  }
-  if (o.sandboxWorkspaceWriteNetworkAccess) {
-    // Probe established on 2026-09-21 that Codex reaches the Docker socket
-    // through this network_access switch. It also opens outbound network for
-    // the run, which the ruling accepts for projects that declare the flag.
-    a.push('-c', 'sandbox_workspace_write.network_access=true')
-  }
   a.push(...codexShellEnvironmentArgs(o.gitConfigEnvironment, o.recipeEnvironment))
-  const sandbox =
-    o.sandbox === 'exec'
-      ? CODEX_EXEC_SANDBOX
-      : o.write || o.sandbox === 'workspace-write'
-        ? 'workspace-write'
-        : 'read-only'
-  if (!o.write && sandbox === 'workspace-write') {
-    a.push(
-      '-c',
-      'sandbox_workspace_write.exclude_slash_tmp=true',
-      '-c',
-      'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-    )
-  }
-  a.push(...codexSandboxArgs(o.mcp, sandbox, o.write))
+  a.push(...codexSandboxArgs(o))
   if (o.schema) a.push('--output-schema', o.schema)
   return a
 }
@@ -411,12 +380,9 @@ export const BUILTIN_AGENTS: Record<string, Agent> = {
   codex: {
     name: 'codex',
     bin: 'codex',
-    // The official Configuration Reference documents this as "Additional
-    // environment variables to whitelist for an MCP stdio server" but names
-    // no introducing release. 0.153.4 is therefore the installed version on
-    // which the env_vars overlay and --strict-config were verified together.
-    // https://developers.openai.com/codex/config-reference#mcp_serversidenv_vars
-    minimumCliVersion: '0.153.4',
+    // 0.174.0 on Linux enforced read denials and extra writable roots with
+    // both named profile bases, including when a denied path did not exist.
+    minimumCliVersion: '0.174.0',
     model: process.env.BOTTEGA_CODEX_MODEL ?? 'gpt-6.2-sol',
     billing: 'subscription',
     operatedBy: 'vendor',
@@ -461,11 +427,8 @@ export const BUILTIN_AGENTS: Record<string, Agent> = {
     /**
      * FLAGS BEFORE THE SUBCOMMAND, always.
      *
-     * `codex exec resume <id> -s read-only` is rejected outright — "unexpected
-     * argument '-s' found" — because parsing stops at the subcommand. The
-     * working order is `codex exec <flags> resume <id> <prompt>`, which reads
-     * backwards and is exactly the kind of thing that gets helpfully "tidied"
-     * into the broken form by someone who has not tried it.
+     * Keep the common launch flags before resume so the same profile and
+     * approval policy apply to the resumed turn.
      *
      * The prompt goes on argv here rather than stdin: `resume` takes it
      * positionally, and a ruling on a design question is a sentence or two, so

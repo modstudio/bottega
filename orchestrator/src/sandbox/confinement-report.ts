@@ -1,11 +1,15 @@
 // concern: confinement-report
 /**
- * Pure measurement of what a worker shape can reach. Calls the same sandbox,
- * child-env, worker-home, and resolver decisions dispatch uses. Must not probe
- * homes, sockets, or secret values.
+ * Reports what a worker shape can reach using dispatch's sandbox and environment decisions.
+ * The caller resolves denied link targets on the host. This module uses those paths
+ * to render access without probing sockets or reading secret values.
  */
 
-import { type CodexSandboxRuling, decideCodexSandbox } from './codex-sandbox.ts'
+import {
+  type CodexSandboxRuling,
+  codexAcpConfinementRefusal,
+  decideCodexSandbox,
+} from './codex-sandbox.ts'
 import {
   RECORD_CONNECTION_ENV_NAMES,
   RECORD_CONNECTION_WORKER_REFUSAL,
@@ -85,7 +89,6 @@ export type ConfinementReportInput = {
 const OPEN = 'orchestrator has no denial'
 const JOB_KINDS: readonly ConfinementJobKind[] = CONFINEMENT_JOB_KINDS
 const MCP_VALUES = [false, true] as const
-const CODEX_NO_READ_DENIAL = 'orchestrator passes codex no read denial'
 
 export function confinementJobKindFromNeeds(needs: {
   readsRepo?: boolean
@@ -158,20 +161,19 @@ function confinementReason(
 }
 
 function envFileAccess(
-  outerSandbox: RunSandbox,
+  sandbox: ConfinementSandbox,
   harness: string,
-  agent: string,
   denyRead: readonly string[],
   envFilePaths: readonly string[],
 ): ConfinementAccess {
-  if (agent === 'codex') return { access: 'open', reason: CODEX_NO_READ_DENIAL }
   const linksEnvFile = workerHomeLinksEnvFile(harness)
-  if (outerSandbox === 'srt' && readonlyLensDeniesOperatorEnvFile(denyRead, envFilePaths)) {
+  if (sandbox !== 'host' && readonlyLensDeniesOperatorEnvFile(denyRead, envFilePaths)) {
+    const source = sandbox === 'srt' ? 'srt denyRead' : 'codex permission profile'
     return {
       access: 'denied',
       reason: linksEnvFile
-        ? 'srt denyRead includes the operator env file; the worker-home link resolves to it'
-        : 'srt denyRead includes the operator env file',
+        ? `${source} includes the operator env file; the worker-home link resolves to it`
+        : `${source} includes the operator env file`,
     }
   }
   if (linksEnvFile) {
@@ -181,30 +183,29 @@ function envFileAccess(
 }
 
 function keychainAccess(
-  outerSandbox: RunSandbox,
-  agent: string,
+  sandbox: ConfinementSandbox,
   denyRead: readonly string[],
   keychainPaths: readonly string[],
 ): ConfinementAccess {
-  if (agent === 'codex') return { access: 'open', reason: CODEX_NO_READ_DENIAL }
-  if (outerSandbox === 'host') return { access: 'open', reason: OPEN }
+  if (sandbox === 'host') return { access: 'open', reason: OPEN }
   if (readonlyLensDeniesLoginKeychain(denyRead, keychainPaths)) {
-    return { access: 'denied', reason: 'srt denyRead includes the login keychain' }
+    const source = sandbox === 'srt' ? 'srt denyRead' : 'codex permission profile'
+    return { access: 'denied', reason: `${source} includes the login keychain` }
   }
   return { access: 'open', reason: OPEN }
 }
 
 function codexLoopbackAccess(): ConfinementAccess {
   const ruling = decideCodexSandbox()
-  if (ruling.workspaceWriteNetworkAccess) {
-    return { access: 'open', reason: 'codex workspace-write network_access' }
+  if (ruling.networkEnabled) {
+    return { access: 'open', reason: 'codex permission profile network' }
   }
-  return { access: 'denied', reason: 'codex workspace-write has network_access off' }
+  return { access: 'denied', reason: 'codex permission profile has network disabled' }
 }
 
-function loopbackAccess(outerSandbox: RunSandbox, agent: string): ConfinementAccess {
-  if (agent === 'codex') return codexLoopbackAccess()
-  if (outerSandbox === 'host') return { access: 'open', reason: OPEN }
+function loopbackAccess(sandbox: ConfinementSandbox): ConfinementAccess {
+  if (sandbox === 'workspace-write' || sandbox === 'read-only') return codexLoopbackAccess()
+  if (sandbox === 'host') return { access: 'open', reason: OPEN }
   return {
     access: READONLY_LENS_ALLOW_LOCAL_BINDING ? 'open' : 'denied',
     reason: READONLY_LENS_ALLOW_LOCAL_BINDING
@@ -230,7 +231,7 @@ function okConfinement(
   writingAcp: boolean,
   kind: { sandbox: RunSandbox; reason: string | null },
 ): ConfinementReportOkRow['confinement'] {
-  if (agent.name === 'codex') {
+  if (agent.harness === 'codex' && agent.transport !== 'acp') {
     const ruling = decideCodexSandbox()
     return { sandbox: ruling.sandbox, reason: 'codex native sandbox' }
   }
@@ -251,29 +252,36 @@ function reportRow(
     return { agent: agent.name, job, mcp, status: 'refused', refusal }
   }
   const writesRepo = job === 'writing'
-  const writingAcp = isWritingAcpRun(agent.transport ?? 'cli', writesRepo)
-  const kind = selectReadonlySandboxKind({
+  const transport = agent.transport ?? 'cli'
+  const facts = {
     agent: agent.name,
     readsRepo: true,
     writesRepo,
-    worktreePresent: true,
     projectPresent: true,
     override: input.sandboxOverride,
-    writingAcp,
-  })
-  const outer = kind.sandbox
+  }
+  const denied = codexAcpConfinementRefusal({ ...facts, harness: agent.harness, transport })
+  if (denied) return { agent: agent.name, job, mcp, status: 'refused', refusal: denied }
+  const writingAcp = isWritingAcpRun(transport, writesRepo)
+  const kind = selectReadonlySandboxKind({ ...facts, worktreePresent: true, writingAcp })
+  const confinement = okConfinement(agent, writesRepo, writingAcp, kind)
   return {
     agent: agent.name,
     job,
     mcp,
     status: 'ok',
     refusal: null,
-    confinement: okConfinement(agent, writesRepo, writingAcp, kind),
+    confinement,
     withheldForwarded: withheldClassNamesForwardedFrom(input.parentEnvNames),
-    envFile: envFileAccess(outer, agent.harness, agent.name, input.srtDenyRead, input.envFilePaths),
-    keychain: keychainAccess(outer, agent.name, input.srtDenyRead, input.keychainPaths),
+    envFile: envFileAccess(
+      confinement.sandbox,
+      agent.harness,
+      input.srtDenyRead,
+      input.envFilePaths,
+    ),
+    keychain: keychainAccess(confinement.sandbox, input.srtDenyRead, input.keychainPaths),
     namedSecret: namedSecretAccess(),
-    loopback: loopbackAccess(outer, agent.name),
+    loopback: loopbackAccess(confinement.sandbox),
   }
 }
 

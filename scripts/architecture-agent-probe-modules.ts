@@ -165,5 +165,6 @@ export const agentProbeModules = [
     './claude-oauth-token.ts',
     './endpoint-api-key.ts',
     './agent-writing-probe.ts',
+    './worker-launch-env.ts',
   ]),
 ]
