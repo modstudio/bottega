@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { namedTaskKeys, relationsFromRows } from './task-relations.ts'
+import { namedTaskKeys, relationsFromRows } from './task-relation-rows.ts'
 
 const row = (key: string, parentKey: string | null = null) => ({
   record_id: `record-${key}`,

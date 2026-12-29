@@ -164,13 +164,19 @@ function useTaskQuery(
   return hostedMode ? hosted : local
 }
 
+/** A hosted task address names its space before the key, as `<space>:<key>`. */
+export function hostedTaskInput(address: string): { key: string; spaceId: string | undefined } {
+  const separator = address.indexOf(':')
+  return {
+    key: separator > 0 ? address.slice(separator + 1) : address,
+    spaceId: separator > 0 ? address.slice(0, separator) : undefined,
+  }
+}
+
 export function useTask(key: string, recordId?: string) {
   const hostedMode = isHostedMode()
-  const separator = key.indexOf(':')
-  const spaceId = separator > 0 ? key.slice(0, separator) : undefined
-  const taskKey = separator > 0 ? key.slice(separator + 1) : key
-  const localInput = { key: taskKey, scope: recordId ? { recordId } : {} }
-  const hostedInput = { key: taskKey, spaceId }
+  const hostedInput = hostedTaskInput(key)
+  const localInput = { key: hostedInput.key, scope: recordId ? { recordId } : {} }
   const query = useTaskQuery(hostedMode, localInput, hostedInput)
   const detail = (query.data ?? null) as TaskRecordResponse | null
 

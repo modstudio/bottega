@@ -532,6 +532,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/task-print.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/context-item-vocabulary.ts',
       '../../shared/task-document-shape.ts',
       './task-document-revision.ts',
       './task-document-types.ts',
@@ -539,7 +540,20 @@ export const hubModuleSpecs = [
       './task-types.ts',
     ],
   },
-  { file: 'hub/src/task-relations.ts', allowed: ['../../shared/prose/prose-mask.ts', './task.ts'] },
+  { file: 'hub/src/task-relations.ts', allowed: ['./task.ts', './task-relation-rows.ts'] },
+  { file: 'hub/src/task-relation-rows.ts', allowed: ['../../shared/prose/prose-mask.ts'] },
+  {
+    file: 'hub/src/hosted-task-page.ts',
+    allowed: [
+      '@trpc/server',
+      'bun',
+      '../../shared/task-missing.ts',
+      './hosted-tenant.ts',
+      './hosted-tasks.ts',
+      './record-client.ts',
+      './task-relation-rows.ts',
+    ],
+  },
   {
     file: 'hub/src/task-state.ts',
     allowed: ['./orch.ts', '../../shared/context-item-vocabulary.ts'],
@@ -869,6 +883,7 @@ export const hubModuleSpecs = [
       './task-hosted-cli.ts',
       './task-machine-attribution.ts',
       './task-print.ts',
+      './task-state.ts',
       './task-import.ts',
       './tracker-new.ts',
       './tracker-task-cli.ts',

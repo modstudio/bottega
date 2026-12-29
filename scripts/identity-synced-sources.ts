@@ -483,6 +483,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'configEntries',
     'configAccess',
     'configSecrets',
+    'contextItems',
     'credentialPreferences',
     'doc',
     'docRevisions',

@@ -1,5 +1,6 @@
 // concern: record-api-context-items
 /** Validates and routes hosted context-item reads and writes. */
+
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -8,10 +9,10 @@ import {
   type ContextItemHolderGroup,
   splitContextHolder,
 } from '../../../shared/context-item-vocabulary.ts'
+import { RECORD_CONTEXT_ITEMS_ROUTE } from '../../../shared/record-routes.ts'
 import {
   CONTEXT_ITEM_HOLDER_BATCH_LIMIT,
   RECORD_CONTEXT_ITEM_HOLDERS_ROUTE,
-  RECORD_CONTEXT_ITEMS_ROUTE,
 } from './record-api-client-paths.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import type { RecordContextItem, RecordContextItemInput } from './record-context-items.ts'

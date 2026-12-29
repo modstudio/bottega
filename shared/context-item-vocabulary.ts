@@ -9,6 +9,15 @@ export type ContextItemKind = (typeof CONTEXT_ITEM_KINDS)[number]
 export const survivesBulkRemoval = (item: { kind: ContextItemKind }): boolean =>
   item.kind === 'ruling'
 
+/** How each item kind is named wherever a task's stored items are shown. */
+export const CONTEXT_ITEM_LABELS: Record<ContextItemKind, string> = {
+  ruling: 'You',
+  position: 'Agent',
+  fact: 'Fact',
+  pointer: 'Pointer',
+  handoff: 'Handoff',
+}
+
 /** A task has at most one handoff, because a handoff item is only written at this id. */
 export const HANDOFF_ITEM_ID = 'handoff'
 

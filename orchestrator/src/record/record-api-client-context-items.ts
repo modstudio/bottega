@@ -1,9 +1,11 @@
 // concern: record-api-client-context-items
 /** Builds hosted context-item point-read methods and paths. */
+
 import type {
   ContextHolderKind,
   ContextItemHolderGroup,
 } from '../../../shared/context-item-vocabulary.ts'
+import { RECORD_CONTEXT_ITEMS_ROUTE } from '../../../shared/record-routes.ts'
 import type {
   RecordClientRequest,
   RecordRequestDestination,
@@ -12,7 +14,6 @@ import type {
 import {
   CONTEXT_ITEM_HOLDER_BATCH_LIMIT,
   RECORD_CONTEXT_ITEM_HOLDERS_ROUTE,
-  RECORD_CONTEXT_ITEMS_ROUTE,
   recordPathSegment,
 } from './record-api-client-paths.ts'
 import type { RecordContextItem, RecordContextItemInput } from './record-context-items.ts'

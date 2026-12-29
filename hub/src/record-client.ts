@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { CONTEXT_ITEM_KINDS } from '../../shared/context-item-vocabulary.ts'
 import {
   CREDENTIAL_BINDINGS,
   CREDENTIAL_ENVIRONMENTS,
@@ -32,6 +33,7 @@ import { tracedRecordFetch } from '../../shared/record-call-trace.ts'
 import { RecordProjectsSchema } from '../../shared/record-project-contract.ts'
 import { hostedRequestSafety, hostedRequestSafetyStatement } from '../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../shared/record-request-headers.ts'
+import { RECORD_CONTEXT_ITEMS_ROUTE } from '../../shared/record-routes.ts'
 import type { RunDetailReviewLens } from '../../shared/review-presentation.ts'
 import { SubjectOutputSchema } from '../../shared/subjects.ts'
 import {
@@ -201,6 +203,15 @@ export const recordRunDetailSchema = runSchema.passthrough().extend({
   error: z.string().nullable(),
   reviews: z.array(runDetailReviewLensSchema),
 })
+
+const contextItemsSchema = z.array(
+  z.object({
+    id: z.string(),
+    kind: z.enum(CONTEXT_ITEM_KINDS),
+    body: z.string(),
+    updatedAt: z.string(),
+  }),
+)
 
 const whoamiSchema = z.object({
   user: z.object({ id: z.string() }).passthrough(),
@@ -947,6 +958,10 @@ export function createRecordClient(options: RecordClientOptions) {
         method: 'POST',
         headers: recordWriteDestinationHeaders(spaceId),
         body: JSON.stringify(voidInputSchema.parse(input)),
+      }),
+    contextItems: (holder: string, spaceId: string) =>
+      request(options, query(RECORD_CONTEXT_ITEMS_ROUTE, { holder }), contextItemsSchema, {
+        headers: recordRequestHeaders({ destinationSpaceId: spaceId }),
       }),
     reviews: (input: RecordReviewListInput = {}) =>
       request(

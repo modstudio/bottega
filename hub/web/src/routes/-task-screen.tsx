@@ -227,9 +227,12 @@ function LoadedTask({
   onClose: () => void
 }) {
   const { task } = detail
-  const state = useTaskState(task.key)
+  const state = useTaskState(task.key, taskKey)
   const versions = useOpenVersions(taskKey, detail, openDoc)
-  const { relations, failed: relationsFailed } = useTaskRelations(task.key, task.recordId)
+  const { relations, failed: relationsFailed } = useTaskRelations(task.key, task.recordId, taskKey)
+  // A related task is in the open task's space, which a hosted address carries before the key.
+  const openRelated = (key: string, recordId: string) =>
+    onOpenTask(`${taskKey.slice(0, taskKey.indexOf(':') + 1)}${key}`, recordId)
   return (
     <TaskPage
       crumbs={[
@@ -267,7 +270,7 @@ function LoadedTask({
       docs={taskDocs(detail)}
       state={
         <>
-          <TaskRelationsTable relations={relations} failed={relationsFailed} onOpen={onOpenTask} />
+          <TaskRelationsTable relations={relations} failed={relationsFailed} onOpen={openRelated} />
           <TaskState items={state.items} failed={state.failed} />
         </>
       }
@@ -281,7 +284,7 @@ function LoadedTask({
       list={list}
       taskId={task.recordId}
       relations={
-        relations ? <TaskRelationsOutline relations={relations} onOpen={onOpenTask} /> : null
+        relations ? <TaskRelationsOutline relations={relations} onOpen={openRelated} /> : null
       }
       openDoc={openDoc}
       onOpenDoc={onOpenDoc}

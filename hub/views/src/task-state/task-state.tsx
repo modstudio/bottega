@@ -1,5 +1,6 @@
 import { relativeTime } from '@bottega/hub-util/format'
 import {
+  CONTEXT_ITEM_LABELS,
   type ContextItemKind,
   survivesBulkRemoval,
 } from '../../../../shared/context-item-vocabulary.ts'
@@ -13,21 +14,13 @@ export type TaskStateItem = {
   updatedAt: string
 }
 
-const LABELS: Record<ContextItemKind, string> = {
-  ruling: 'You',
-  position: 'Agent',
-  fact: 'Fact',
-  pointer: 'Pointer',
-  handoff: 'Handoff',
-}
-
 function Items({ items }: { items: readonly TaskStateItem[] }) {
   return (
     <ul className={taskStateStyles().list()}>
       {items.map((item) => (
         <li key={item.id} className={taskStateStyles().item()}>
           <span className={taskStateStyles().meta()}>
-            <span className={taskStateStyles().who()}>{LABELS[item.kind]}</span>
+            <span className={taskStateStyles().who()}>{CONTEXT_ITEM_LABELS[item.kind]}</span>
             <time dateTime={item.updatedAt}>{relativeTime(item.updatedAt)}</time>
           </span>
           <Markdown content={item.body} />
