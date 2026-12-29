@@ -475,7 +475,9 @@ function registerMachineSleepCommand(program: Command): void {
 function registerMachineWakeCommand(program: Command): void {
   program
     .command('wake <machine>')
-    .description('wake by machine UUID, current short name or former short name and wait for SSH')
+    .description(
+      'wake by machine UUID, current short name or former short name and wait for SSH. Waking needs the hosted record for the provider credential.',
+    )
     .option('--quiet', 'print nothing on success and one stderr line on refusal')
     .allowExcessArguments(false)
     .action(async (machine, options) => {

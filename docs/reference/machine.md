@@ -1205,7 +1205,7 @@ update the installed release, or update a checkout after draining runs
 
 **Synopsis:** `bottega machine wake <machine> [--quiet]`
 
-wake by machine UUID, current short name or former short name and wait for SSH
+wake by machine UUID, current short name or former short name and wait for SSH. Waking needs the hosted record for the provider credential.
 
 ### Options
 
