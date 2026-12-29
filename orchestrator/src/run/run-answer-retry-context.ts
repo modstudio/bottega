@@ -8,6 +8,7 @@ import {
   continuationInstructionsForFreshRetry,
 } from './run-control.ts'
 import { resolveWritingRetryWorkspace } from './run-retry-workspace.ts'
+import { admitRebuiltRunTree } from './run-tree-admission.ts'
 
 type RetryContextRow = {
   root_record_id: string
@@ -42,13 +43,6 @@ export async function freshRetryContext(input: {
     worktree: string | null
     base_commit: string | null
   }
-  const checkout = continuationCheckoutForRetry(input.neverStarted, {
-    rootId: input.row.root_record_id,
-    requiresRepo: input.readsRepo,
-    latestCwd: latestCheckout.cwd,
-    rootCwd: input.row.root_cwd,
-    rootRepo: input.row.repo,
-  })
   const instructions = continuationInstructionsForFreshRetry(
     input.writesRepo,
     input.id,
@@ -60,6 +54,7 @@ export async function freshRetryContext(input: {
         rootId: input.row.root_record_id,
         job: input.row.job,
         launchKey: input.row.launch_key,
+        admitRebuild: (project) => admitRebuiltRunTree(project, input.row.launch_key),
         repo: input.row.repo,
         projectId: input.row.project_record_id,
         branchKept: input.row.branch_kept,
@@ -69,6 +64,13 @@ export async function freshRetryContext(input: {
         cursorTreeAttribution: input.cursorTreeAttribution,
       })
     : null
+  const checkout = continuationCheckoutForRetry(input.neverStarted, {
+    rootId: input.row.root_record_id,
+    requiresRepo: input.readsRepo,
+    latestCwd: latestCheckout.cwd,
+    rootCwd: input.row.root_cwd,
+    rootRepo: input.row.repo,
+  })
   return {
     latestCheckout,
     checkout,

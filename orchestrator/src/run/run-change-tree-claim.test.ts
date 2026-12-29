@@ -289,7 +289,6 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
     const createLock = spyOn(projectLock, 'withWorktreeCreateLock')
     const input = {
       seed: '--bundle=minimal',
-      destination: { destinationSpaceId: 'space-a' },
       project,
       launchKey: 'DEV-2928',
       callerCwd: repository,

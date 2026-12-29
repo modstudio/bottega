@@ -330,6 +330,7 @@ async function adoptOrphanFindings(input: {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
   for (const project of projectsIncludingRetired()) {
+    if (project.retiredAt && !existsSync(project.path)) continue
     const destination = await projectReconcileDestination(project, client)
     if (destination)
       reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))

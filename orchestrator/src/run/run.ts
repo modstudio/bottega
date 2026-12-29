@@ -165,7 +165,11 @@ export async function run(
   const requestedTransport = resolveRunTransport(opts)
   const callerCwd = opts.cwd ?? process.cwd(),
     runProjectName = opts.repo ?? repoOf(callerCwd)
-  const { startedByUserId, verifiedTreeDestination } = await prepareRunTreeAdmission(opts, callerCwd, writesJob)
+  const { startedByUserId, verifiedTreeDestination } = await prepareRunTreeAdmission(
+    opts,
+    callerCwd,
+    writesJob,
+  )
   const { reviewTarget, seed, implicitReview } = prepareRunPreflight(
     opts,
     callerCwd,

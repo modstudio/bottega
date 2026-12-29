@@ -803,6 +803,11 @@ function installLandingRecoveryRecord(projectId: string) {
   })
 }
 
+function restoreLandingTestSession(priorSession: string | undefined) {
+  if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+  else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+}
+
 test.each([
   'ahead',
   'pushed newer',
@@ -901,8 +906,7 @@ test.each([
   } finally {
     stderr.mockRestore()
     installRecordApiClient(null)
-    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
-    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    restoreLandingTestSession(priorSession)
     removeGitRepository(repository)
     removeGitRepository(origin)
   }

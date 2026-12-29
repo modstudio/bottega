@@ -5,8 +5,8 @@ import {
   type VerifiedTreeDestination,
 } from '../lifecycle/tree-creation-admission.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
-import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { startedByUserIdForRun } from '../record/record-attribution.ts'
+import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { inheritedRunFacts } from './run-claim-inheritance.ts'
 import type { RunOptions } from './run-options.ts'
 import { resumeFacts } from './run-resume-kind.ts'
@@ -37,13 +37,16 @@ export function admitRunTree(input: {
 
 export async function prepareRunTreeAdmission(opts: RunOptions, cwd: string, writesJob: boolean) {
   const admission = await admitRunTree({
-    cwd, writesJob, options: opts,
+    cwd,
+    writesJob,
+    options: opts,
     attaches: Boolean(opts.resume?.worktree ?? opts.resolvedTaskBranch?.worktree),
     verified: opts.verifiedTreeDestination,
   })
   const verifiedTreeDestination = admission.kind === 'change' ? admission.destination : undefined
-  const startedByUserId = opts.reserveId ? null
-    : verifiedTreeDestination?.userId ?? await startedByUserIdForRun(false)
+  const startedByUserId = opts.reserveId
+    ? null
+    : (verifiedTreeDestination?.userId ?? (await startedByUserIdForRun(false)))
   return { verifiedTreeDestination, startedByUserId }
 }
 
@@ -52,4 +55,12 @@ export function assertNonChangeBranchHasNoAliveOwner(
   input: Parameters<typeof assertBranchHasNoAliveOwner>[0],
 ) {
   if (creation.kind !== 'change') assertBranchHasNoAliveOwner(input)
+}
+
+export async function admitRebuiltRunTree(
+  project: Parameters<typeof admitTreeCreation>[0]['project'],
+  key: string | null,
+) {
+  const creation = await admitTreeCreation({ writesJob: true, attaches: false, project, key })
+  return creation.kind === 'change' ? creation.destination : undefined
 }

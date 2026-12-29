@@ -5,6 +5,7 @@ import {
   parseSettingsPatch,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import { projectLifecycleForm } from './project-worktree-resolution.ts'
 
 describe('parseSettingsPatch', () => {
   test('accepts a JSON object', () => {
@@ -71,10 +72,17 @@ test('a stored creation switch is accepted and ignored by writer settings', () =
     const stored = JSON.parse(
       `{"trunk":"main","worktree":{"branch":"{key}-{id}","create_through_change":${enabled}}}`,
     )
-    expect(parseProjectSettings(JSON.stringify(stored))).toMatchObject({
+    const loaded = parseProjectSettings(JSON.stringify(stored))
+    expect(loaded).toMatchObject({
       trunk: 'main',
       worktree: { branch: '{key}-{id}' },
     })
+    expect(projectLifecycleForm({ path: '/fixture', settings: loaded }, () => false)).toBe(
+      projectLifecycleForm(
+        { path: '/fixture', settings: { worktree: { branch: '{key}-{id}' } } },
+        () => false,
+      ),
+    )
     expect(mergeProjectSettings(stored, { trunk: 'other' }).worktree).toEqual(stored.worktree)
   }
 })

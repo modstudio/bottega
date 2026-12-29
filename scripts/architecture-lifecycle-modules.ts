@@ -3,6 +3,18 @@ import type { ArchitectureModule } from './architecture.ts'
 export const lifecycleModules: ArchitectureModule[] = [
   { file: 'orchestrator/src/lifecycle/change-lease.ts', allowed: [] },
   {
+    file: 'orchestrator/src/lifecycle/tree-creation-admission.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/record-remedies.ts',
+      'shared/refusal.ts',
+      'orchestrator/src/project/declared-record-space.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-close-decision.ts',
     allowed: [
       'shared/lifecycle-contract.ts',

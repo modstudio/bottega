@@ -3,6 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { reviewReply } from '../../test/fixtures/replies.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
@@ -70,6 +74,7 @@ beforeEach(() => {
   process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = '1 /tmp/orch-heartbeat.sh orch-test-session'
 })
 afterEach(() => {
+  installRecordApiClient(null)
   if (priorEnv.CLAUDE_CODE_SESSION_ID === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
   else process.env.CLAUDE_CODE_SESSION_ID = priorEnv.CLAUDE_CODE_SESSION_ID
   if (priorEnv.BOTTEGA_DEPTH === undefined) delete process.env.BOTTEGA_DEPTH
@@ -171,6 +176,17 @@ describe('run continuation', () => {
     // The shape run 19165 was left in: git stops with the conflict half-applied.
     expect(gitOk(['rebase', 'side'], repository)).toBeNull()
     return { repository, branch }
+  }
+
+  function registerWritingContinuation(root: string, path: string, key: string, seeds?: string[]) {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'continuation-fixture',
+      path,
+      settings: { space: 'fixture', ...(seeds ? { worktree: { seeds } } : {}) },
+    })
+    db().query('UPDATE run SET launch_key=? WHERE record_id=?').run(key, root)
+    installRecordApiClient(createMemoryRecordApiClient({ taskFlowStages: [] }))
   }
 
   test('a continuation resumes from the newest turn that started, numbered past every turn', () => {
@@ -465,7 +481,7 @@ describe('run continuation', () => {
     expect(
       Bun.spawnSync(['git', 'branch', 'DEV-1570-checkpoint'], { cwd: repository }).exitCode,
     ).toBe(0)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1570')
     const originalPrompt = trackResidue(join(dir, `continue-checkpoint-${root}.prompt.txt`))
     writeFileSync(originalPrompt, 'ORIGINAL SPEC')
     db()
@@ -501,7 +517,7 @@ describe('run continuation', () => {
       repo: 'continuation-fixture',
     })
     const { repository, branch } = stoppedRebaseRepository(root)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1691')
     const originalPrompt = trackResidue(join(dir, `continue-rebase-${root}.prompt.txt`))
     writeFileSync(originalPrompt, 'ORIGINAL SPEC')
     db()
@@ -560,7 +576,7 @@ describe('run continuation', () => {
       repo: 'continuation-fixture',
     })
     const { repository, branch } = stoppedRebaseRepository(root)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1691')
     db()
       .query(
         `UPDATE run SET vendor_session=?,cwd=?,worktree=?,branch=?,prompt_path=? WHERE record_id=?`,
@@ -619,12 +635,7 @@ describe('run continuation', () => {
     if (initialized.exitCode !== 0) {
       throw new Error(initialized.stderr.toString().trim() || 'git init failed')
     }
-    upsertProject({
-      recordId: newRecordId(),
-      name: 'continuation-fixture',
-      path: projectPath,
-      settings: { worktree: { seeds: ['minimal'] } },
-    })
+    registerWritingContinuation(root, projectPath, 'DEV-1560', ['minimal'])
     db()
       .query(
         `UPDATE run SET vendor_session=?,cwd=?,worktree=?,branch=?,branch_kept_tip=? WHERE record_id=?`,

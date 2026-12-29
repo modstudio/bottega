@@ -864,11 +864,12 @@ test.each(['unlocked', 'locked', 'unreachable'] as const)(
   'reconciler distinguishes an unavailable project destination from a failed read (%s)',
   async (scenario) => {
     const repository = gitRepository('missing-record-destination')
+    const hostedRepository = gitRepository('hosted-record-destination')
     const treePath = join(repository, '.claude', 'worktrees', 'held')
     const priorSession = process.env.CLAUDE_CODE_SESSION_ID
     const name = `no-destination-${crypto.randomUUID()}`
     const projectA = addProject(name, repository)
-    const projectB = addProject(`hosted-${crypto.randomUUID()}`, `${repository}-hosted`)
+    const projectB = addProject(`hosted-${crypto.randomUUID()}`, hostedRepository)
     process.env.CLAUDE_CODE_SESSION_ID = 'test-destination-reconcile'
     db()
       .query('UPDATE project SET settings=? WHERE record_id=?')
@@ -930,6 +931,7 @@ test.each(['unlocked', 'locked', 'unreachable'] as const)(
       else process.env.CLAUDE_CODE_SESSION_ID = priorSession
       db().query('DELETE FROM project WHERE record_id IN (?,?)').run(projectA, projectB)
       removeGitRepository(repository)
+      removeGitRepository(hostedRepository)
     }
   },
 )

@@ -184,6 +184,7 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       './resume-tree.ts',
       './run-resume-prompt.ts',
       './run-authority.ts',
+      './run-tree-admission.ts',
       './run-dispatch.ts',
       './run-liveness.ts',
       './shared-git-config-run.ts',

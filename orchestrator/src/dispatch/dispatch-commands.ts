@@ -257,7 +257,8 @@ async function prepareDispatchContext(
   const project = assertDispatchableProject(
     explicitRepo,
     callerCwd,
-    Boolean(requestedCwd) && !requested.needs.writesRepo,
+    Boolean(requestedCwd),
+    Boolean(requested.needs.writesRepo),
   )
   const projectName = project?.name ?? null
   const key = await taskKeyForDispatch(
@@ -563,22 +564,28 @@ function assertDispatchableProject(
   explicitRepo: string | undefined,
   callerCwd: string,
   requestedCwd: boolean,
+  writesJob: boolean,
 ): ReturnType<typeof projectAt> {
   const cwdProject = projectAt(callerCwd)
   if (!cwdProject) {
     const retiredHere = retiredProjectAt(callerCwd)
     if (retiredHere) throw new Error(retiredProjectRefusal(retiredHere.name))
-    if (requestedCwd) throw new Error(`--cwd is not inside a registered project: ${callerCwd}`)
+    if (requestedCwd && !writesJob)
+      throw new Error(`--cwd is not inside a registered project: ${callerCwd}`)
   }
-  if (explicitRepo && !projectByName(explicitRepo)) {
-    if (retiredProjectByName(explicitRepo)) throw new Error(retiredProjectRefusal(explicitRepo))
-    throw new Error(`unknown repo "${explicitRepo}". Registered: ${projectNames()}`)
+  return explicitRepo ? requireNamedDispatchProject(explicitRepo, writesJob) : cwdProject
+}
+
+function requireNamedDispatchProject(repo: string, writesJob: boolean) {
+  const project = projectByName(repo)
+  if (!project) {
+    if (retiredProjectByName(repo)) throw new Error(retiredProjectRefusal(repo))
+    if (writesJob) return null
+    throw new Error(`unknown repo "${repo}". Registered: ${projectNames()}`)
   }
-  if (explicitRepo) {
-    const refusal = projectRepositoryRefusal(projectByName(explicitRepo)!)
-    if (refusal) throw new Error(refusal)
-  }
-  return explicitRepo ? projectByName(explicitRepo) : cwdProject
+  const refusal = projectRepositoryRefusal(project)
+  if (refusal) throw new Error(refusal)
+  return project
 }
 
 function prepareDispatchTarget(input: {
@@ -744,7 +751,8 @@ async function prepareDispatchAdmission(
       writesRepo: Boolean(requested.needs.writesRepo),
       key: flag('key'),
     },
-    (key, branch, report) => presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
+    (key, branch, report) =>
+      presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
   )
   const verifiedTreeDestination = await presentation.admitTree?.({
     writesJob: Boolean(requested.needs.writesRepo),
@@ -782,7 +790,6 @@ export async function dispatchCommand(
     resolveDispatchOptions,
     recordRunWarning,
     detach,
-    follow,
   } = presentation
   const jobName = requestedJobName(argv, usage, doUsage)
   if (!jobName) return
@@ -793,9 +800,8 @@ export async function dispatchCommand(
   const reviewRole = reviewRoleForDispatch(requested.findings, has('supplementary'))
   const { agent, agentExplicit, transport, transportExplicit, avoid, distinctModels } = resolved
   const probeOverrides = probeLaunchOverrides(flags, resolved, Boolean(requested.findings))
-  const { context, resolvedTaskBranch, verifiedTreeDestination, cursor } = await prepareDispatchAdmission(
-    flags, presentation, requested, porcelain, binding,
-  )
+  const { context, resolvedTaskBranch, verifiedTreeDestination, cursor } =
+    await prepareDispatchAdmission(flags, presentation, requested, porcelain, binding)
   flag = context.resolvedFlags.flag
   const taskKeyWarning = await taskWarningFor(context.resolvedFlags, presentation, context.project)
   const lens = flag('lens')
@@ -884,41 +890,80 @@ export async function dispatchCommand(
   const detachByDefault = !has('follow')
   const detachedPresentation = has('detach') || detachByDefault
   const id = await detach(jobName, prompt, !detachedPresentation, {
-      ...cursorRunOptions(cursor, detachedPresentation ? { agent, agentExplicit } : { agent, agentExplicit, schema, lens }),
-      ...(detachedPresentation ? { schema, noWaitCapacity: has('no-wait-capacity') } : {}),
-      label: flag('label'),
-      lens,
-      reviewRole,
-      mcp: resolved.mcp,
-      model: flag('model'),
-      probe: has('probe'),
-      probeContextLimit: probeOverrides.contextLimit,
-      probeReaderSuites: probeOverrides.readerSuites,
-      seed,
-      key: flag('key'),
-      repo: context.projectName ?? undefined,
-      base,
-      avoid,
-      distinctModels,
-      ...(transportExplicit ? { transport, transportPinSource: resolved.transportPinSource } : {}),
-      noFailover: has('no-failover'),
-      carry: has('carry'),
-      ...reviewDetachFields(reviewRef, resolvedReviewTarget),
-      cwd: context.callerCwd,
-      launchCwd: context.launchCwd,
-      deliverables,
-      timeoutMinutes,
-      resolvedTaskBranch,
-      ...(verifiedTreeDestination ? { verifiedTreeDestination } : {}),
-      lensInputs,
-    })
+    ...cursorRunOptions(
+      cursor,
+      detachedPresentation ? { agent, agentExplicit } : { agent, agentExplicit, schema, lens },
+    ),
+    ...(detachedPresentation ? { schema, noWaitCapacity: has('no-wait-capacity') } : {}),
+    label: flag('label'),
+    lens,
+    reviewRole,
+    mcp: resolved.mcp,
+    model: flag('model'),
+    probe: has('probe'),
+    probeContextLimit: probeOverrides.contextLimit,
+    probeReaderSuites: probeOverrides.readerSuites,
+    seed,
+    key: flag('key'),
+    repo: context.projectName ?? undefined,
+    base,
+    avoid,
+    distinctModels,
+    ...(transportExplicit ? { transport, transportPinSource: resolved.transportPinSource } : {}),
+    noFailover: has('no-failover'),
+    carry: has('carry'),
+    ...reviewDetachFields(reviewRef, resolvedReviewTarget),
+    cwd: context.callerCwd,
+    launchCwd: context.launchCwd,
+    deliverables,
+    timeoutMinutes,
+    resolvedTaskBranch,
+    ...(verifiedTreeDestination ? { verifiedTreeDestination } : {}),
+    lensInputs,
+  })
   recordDispatchWarnings(id, [taskKeyWarning, cursor.warning], recordRunWarning)
+  await presentDispatchResult({
+    id,
+    jobName,
+    presentation,
+    detachedPresentation,
+    detachByDefault,
+    explicitlyDetached: has('detach'),
+    quiet: has('quiet'),
+    porcelain,
+    json,
+  })
+}
+
+async function presentDispatchResult(input: {
+  id: string
+  jobName: string
+  presentation: DispatchPresentation
+  detachedPresentation: boolean
+  detachByDefault: boolean
+  explicitlyDetached: boolean
+  quiet: boolean
+  porcelain: boolean
+  json: boolean
+}) {
+  const {
+    id,
+    jobName,
+    presentation,
+    detachedPresentation,
+    detachByDefault,
+    explicitlyDetached,
+    quiet,
+    porcelain,
+    json,
+  } = input
+  const { error, follow } = presentation
   if (detachedPresentation) {
     presentation.detachedResult(id, json)
-    if (!has('quiet') && !porcelain) {
+    if (!quiet && !porcelain) {
       error(detachedRunCollectRemedy(id, presentation.runNumber))
     }
-    if (detachByDefault && !has('detach') && !has('quiet') && !porcelain) {
+    if (detachByDefault && !explicitlyDetached && !quiet && !porcelain) {
       error(
         `\n— ${jobName} detached by default; collect it when it finishes.` +
           `\n  ${PLATFORM_SLUG} run wait ${presentation.runNumber(id)}      then:  ${PLATFORM_SLUG} run result ${presentation.runNumber(id)}` +
@@ -929,5 +974,5 @@ export async function dispatchCommand(
     return
   }
 
-  await follow(id, has('quiet'))
+  await follow(id, quiet)
 }

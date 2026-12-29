@@ -15,6 +15,7 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { clearMigrationDrain, setMigrationDrain } from '../database/migration-drain.ts'
 import { upsertProject } from '../project/projects.ts'
+import { run } from './run.ts'
 import { RUNS_DIR, writeDispatchState } from './run-artifacts.ts'
 import { detach, spawnCwd } from './run-dispatch.ts'
 import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
@@ -361,6 +362,8 @@ test.each([
   'a writing probe refuses missing %s before detaching',
   async (missing, cwd, facts, remedy) => {
     const prompt = `refused writing probe ${remedy}`
+    const callerCwd = cwd === dir ? cwd : gitRepository('unregistered-cli-writing-probe')
+    if (callerCwd !== cwd) temporary.push(callerCwd)
     if ('space' in facts) {
       db()
         .query('UPDATE project SET settings=? WHERE name=?')
@@ -383,7 +386,7 @@ test.each([
     try {
       await expect(
         detach('implement', prompt, {
-          cwd,
+          cwd: callerCwd,
           repo: cwd === dir ? 'dispatch-fixture' : undefined,
           key: facts.key,
           probe: true,
@@ -420,4 +423,22 @@ test('a read-only probe starts without a project, hosted record or key', async (
   expect(
     db().query('SELECT project_record_id, launch_key FROM run WHERE record_id=?').get(id),
   ).toEqual({ project_record_id: null, launch_key: null })
+})
+
+test('a direct writing run refuses before making prompt artifacts', async () => {
+  const cwd = gitRepository('direct-writing-admission')
+  temporary.push(cwd)
+  const count = db().query('SELECT count(*) AS total FROM run').get()
+  const files = existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null
+  await expect(
+    run({
+      job: 'implement',
+      prompt: 'direct writing test',
+      cwd,
+      key: 'DEV-3086',
+      probe: true,
+    }),
+  ).rejects.toThrow(/registered project.*tree\.legacy-path-retired.*project add/)
+  expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(count)
+  expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
 })

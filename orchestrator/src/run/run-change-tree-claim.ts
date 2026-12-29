@@ -24,6 +24,7 @@ import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { ensureProjectMainStack } from '../resources/main-stack.ts'
 import {
   assertCallerAncestry,
@@ -201,7 +202,7 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
 }
 
 type ClaimRunChangeTreeInput = {
-  destination: { destinationSpaceId: string }
+  destination?: { destinationSpaceId: string }
   seed: string | undefined
   project: Project
   launchKey: string
@@ -223,7 +224,13 @@ type ClaimRunChangeTreeInput = {
 
 export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
   const hosted = recordApiClient()
-  const { destination } = input
+  const destination = input.destination ?? {
+    destinationSpaceId: await requireProjectRecordDestination(
+      input.project.name,
+      input.project.settings,
+      hosted,
+    ),
+  }
   const service = lifecycleService(hosted)
   const ownerSession = requireChangeTreeSession('worktree')
   const ownerMachine = machineId()

@@ -258,10 +258,7 @@ export function preflight(
   if (!writesJob && seed !== undefined) {
     throw new Error('--seed is only valid for writing runs; seeds belong to writing runs')
   }
-  // A key is required only when a writing worktree's branch template names it,
-  // and a seed belongs only to a writing worktree. Read-only jobs bypass both
-  // declarations. A resumed turn works in the tree its parent already has, so
-  // demanding either again blocks every ruling.
+  // Attached turns keep their recorded seed and skip project creation checks.
   if (reusesWorktree) return seed
   const project = projectAt(cwd)
   if (project?.settings.worktree) assertRegisterBranches(project)

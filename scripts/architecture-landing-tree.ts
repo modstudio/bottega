@@ -62,6 +62,7 @@ export const landingTreeModules = [
       '../resources/recipe-claim-recorders.ts',
       '../resources/resource-claims.ts',
       '../resources/resource-ownership.ts',
+      '../run/branch-owner-guard.ts',
       '../run/run-resume-claim.ts',
       '../run/run-number.ts',
       '../run/run-status.ts',

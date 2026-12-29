@@ -35,6 +35,7 @@ import { recordApiClient } from '../record/record-api-client.ts'
 import { ensureProjectMainStack } from '../resources/main-stack.ts'
 import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
+import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { readPushedTip, resumeOriginFacts } from '../run/resume-origin.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
 import { nextRunNumber } from '../run/run-number.ts'
@@ -112,18 +113,24 @@ async function terminalOwnerKeepText(
  * own reason and remedy instead, the one answer close-out gives for the same tree.
  */
 async function refuseExistingLandingTree(
-  projectPath: string,
+  project: NonNullable<ReturnType<typeof projectAt>>,
   branch: string,
   retryCommand: string,
 ): Promise<{ path: string; warning: string } | null> {
-  const path = checkedOutWorktree(projectPath, branch)
+  const path = checkedOutWorktree(project.path, branch)
   if (!path) return null
   if (
     parseChangeTreeLockReason(
-      observedChangeWorktree(worktreeListPorcelainZ(projectPath), path)?.lockReason ?? null,
+      observedChangeWorktree(worktreeListPorcelainZ(project.path), path)?.lockReason ?? null,
     )
   )
     return null
+  assertBranchHasNoAliveOwner({
+    branch,
+    conversationRootId: null,
+    projectId: project.recordId,
+    retryCommand,
+  })
   const terminalRun = terminalRunAt(path)
   const keep = terminalRun ? await terminalOwnerKeepText(path, terminalRun) : null
   if (keep) return { path, warning: keep }
@@ -185,15 +192,14 @@ async function resolveLandingTarget(
     rootBranch: root.branch_kept,
   })
   const branch = branchPlan.branch
-  const missingBranch = landingTreeOpeningRefusal({ branch })
-  if (missingBranch) throw new Error(`run ${runId}: ${missingBranch}`)
-  if (!branch) throw new Error(`run ${runId}: conversation branch resolution failed`)
   const liveTip =
-    branch === latest.branch
-      ? latestBranchTip
-      : gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
-  const existing = await refuseExistingLandingTree(project.path, branch, retryCommand)
-  if (existing && liveTip) return { existing: { ...existing, branch, tip: liveTip } } as const
+    branch && branch !== latest.branch
+      ? gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
+      : latestBranchTip
+  if (branch && liveTip) {
+    const existing = await refuseExistingLandingTree(project, branch, retryCommand)
+    if (existing) return { existing: { ...existing, branch, tip: liveTip } } as const
+  }
   const creation = await admitTreeCreation({
     writesJob: true,
     attaches: false,
@@ -202,20 +208,43 @@ async function resolveLandingTarget(
     landingBranch: branch,
   })
   if (creation.kind !== 'change') throw new Error('landing tree admission requires a hosted change')
+  const missingBranch = landingTreeOpeningRefusal({ branch })
+  if (missingBranch) throw new Error(`run ${runId}: ${missingBranch}`)
+  if (!branch) throw new Error(`run ${runId}: conversation branch resolution failed`)
   const tool = resolvedWorktreeTool(project)
+  const plan = await planLandingResume({
+    runId,
+    root,
+    projectPath: project.path,
+    branch,
+    liveTip,
+    retryCommand,
+  })
+  return { project, branch, plan, tool, creation } as const
+}
+
+async function planLandingResume(input: {
+  runId: string
+  root: LandingTreeRunRow
+  projectPath: string
+  branch: string
+  liveTip: string | null
+  retryCommand: string
+}) {
+  const { runId, root, projectPath, branch, liveTip, retryCommand } = input
   const tips = {
     branchTip: liveTip,
     retainedTip: gitContext(
-      project.path,
+      projectPath,
       'rev-parse',
       '--verify',
       `refs/orch/retained/${root.record_id}^{commit}`,
     ),
     recordedTip: root.branch_kept_tip,
   }
-  const pushed = checkedOutWorktree(project.path, branch)
+  const pushed = checkedOutWorktree(projectPath, branch)
     ? { source: 'absent' as const, tip: null }
-    : await readPushedTip(project.path, branch)
+    : await readPushedTip(projectPath, branch)
   const plan = resumeTreePlan({
     rootId: root.record_id,
     branch,
@@ -223,7 +252,7 @@ async function resolveLandingTarget(
     commandTemplate: false,
     retryCommand,
     ...tips,
-    ...resumeOriginFacts(project.path, tips, pushed),
+    ...resumeOriginFacts(projectPath, tips, pushed),
   })
   if (plan.action === 'refuse') {
     if (plan.notice) console.error(plan.notice)
@@ -238,7 +267,7 @@ async function resolveLandingTarget(
       `run ${runId} branch ${branch} has no recoverable tip; restore refs/heads/${branch} or refs/orch/retained/${root.record_id}, then retry`,
     )
   }
-  return { project, branch, plan, tool, creation } as const
+  return plan
 }
 
 async function finishLandingTreeOpen(
