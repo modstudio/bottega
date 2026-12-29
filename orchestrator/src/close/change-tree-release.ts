@@ -7,12 +7,11 @@ import {
   reconcileMachineChangeTrees as reconcile,
   releaseChangeTreeByPath as release,
 } from '../lifecycle/reconciler-adapter.ts'
-import { holdersForNamers } from '../lifecycle/run-tree-namers.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import type { ReleaseChangeTree } from './close-out-change-tree.ts'
 import type { CloseOutTaskFlowClient } from './close-out-preparation.ts'
 import type { CloseOutResult } from './close-out-report.ts'
-import { treeKeepNamers } from './tree-keep.ts'
+import { treeHolders } from './tree-keep.ts'
 import { closeOutIntentAuthority } from './tree-keep-decision.ts'
 
 function unreadableCursors(cause: unknown): ReturnType<TreeHolderSnapshot> {
@@ -40,7 +39,7 @@ function cursorHolderReader(
   return async () => {
     try {
       const cursors = await openCursorWorktrees(undefined, taskFlowClient)
-      return (path) => holdersForNamers(treeKeepNamers(path, excludedRoot, cursors), null)
+      return (path) => treeHolders(path, excludedRoot, cursors)
     } catch (cause) {
       return () => unreadableCursors(cause)
     }

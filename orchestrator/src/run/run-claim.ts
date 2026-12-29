@@ -70,6 +70,7 @@ import {
   changeTreeOptions,
   chooseRunTree,
   claimRunChangeTree,
+  finishClaimedChangeRunTree,
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
 import { requiredOwnerSession } from './run-claim-boundaries.ts'
@@ -752,21 +753,17 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                   band: RECIPE_PORT_BAND,
                 }),
           )
-        const finishCreated = (created: Worktree, treeCreated = true): Worktree => {
-          const finished = finishClaimedRunTree({
-            created,
-            treeCreated,
-            resumePlan,
-            runId: claim.id,
-            callerCwd,
-            options: opts,
-            resolvedTaskBranch,
-            reviewTarget,
-          })
-          carried = finished.carried
-          return finished.worktree
-        }
-        worktree = await chooseRunTree(
+        const finishInput = (created: Worktree, treeCreated: boolean) => ({
+          created,
+          treeCreated,
+          resumePlan,
+          runId: claim.id,
+          callerCwd,
+          options: opts,
+          resolvedTaskBranch,
+          reviewTarget,
+        })
+        const finished = await chooseRunTree(
           changeTreeClaimProject(writesJob, callerProject),
           launchKey,
           async (changeProject, changeLaunchKey) => {
@@ -789,7 +786,10 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             })
             lifecycleChangeId = claimedTree.changeId
             if (!claimedTree.treeCreated) adoptedClaim = claimedTree.clearClaim
-            return finishCreated(claimedTree.worktree, claimedTree.treeCreated)
+            return finishClaimedChangeRunTree(
+              finishInput(claimedTree.worktree, claimedTree.treeCreated),
+              resumePlan?.rootId ?? claim.id,
+            )
           },
           () =>
             withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
@@ -832,9 +832,11 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                 provisionTimeoutMs: timeoutMs,
                 ...sharingOptions,
               })
-              return finishCreated(created)
+              return finishClaimedRunTree(finishInput(created, true))
             }),
         )
+        carried = finished.carried
+        worktree = finished.worktree
         break
       }
       case 'caller':

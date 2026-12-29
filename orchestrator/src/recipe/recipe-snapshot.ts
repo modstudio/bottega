@@ -38,6 +38,22 @@ export function recordedWriterProvisions(runId: string) {
   return readSnapshot(runId).snapshot?.recipe?.provision ?? []
 }
 
+/** Selects the recorded run responsible for setup at this path. */
+export function treeSetupOwner(path: string, projectId?: string) {
+  return db()
+    .query<
+      { record_id: string; has_snapshot: number },
+      [string, string | null, string | null, string | null]
+    >(
+      `SELECT run.record_id, root.recipe_snapshot IS NOT NULL AS has_snapshot FROM run
+       JOIN run root ON root.record_id=COALESCE(run.parent_run_record_id,run.record_id)
+       WHERE run.worktree=? AND (? IS NULL OR run.project_record_id=?)
+       ORDER BY (run.record_id = ? AND root.recipe_snapshot IS NOT NULL) DESC,
+                has_snapshot DESC, run.number DESC LIMIT 1`,
+    )
+    .get(path, projectId ?? null, projectId ?? null, worktreeNameRunId(path))
+}
+
 /** Reuse the setup owner's allocations while keeping this conversation's run label. */
 export function readTreeRecipeSnapshot(runId: string) {
   const stored = readSnapshot(runId)
@@ -48,10 +64,8 @@ export function readTreeRecipeSnapshot(runId: string) {
     )
     .get(runId)
   if (!run?.worktree || !run.project_record_id) return stored
-  const ownerId = worktreeNameRunId(run.worktree)
-  if (!ownerId) return stored
-  const owner = db()
-    .query('SELECT 1 FROM run WHERE record_id=? AND worktree=? AND project_record_id=?')
-    .get(ownerId, run.worktree, run.project_record_id)
-  return owner ? { ...stored, snapshot: readSnapshot(ownerId).snapshot } : stored
+  const owner = treeSetupOwner(run.worktree, run.project_record_id)
+  return owner?.has_snapshot
+    ? { ...stored, snapshot: readSnapshot(owner.record_id).snapshot }
+    : stored
 }

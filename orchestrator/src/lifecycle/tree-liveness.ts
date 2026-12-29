@@ -8,7 +8,7 @@ import { runAlive } from '../run/run-alive.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import type { ReleaseClaim } from './may-release.ts'
 
-/** Setup can still be running before its coordinator has acquired a run lease. */
+/** Setup can precede the run lease. Keep the attempt when the row, PID, or liveness is unknown. */
 export function provisionAttemptAlive(runId: string): boolean {
   try {
     const row = db()

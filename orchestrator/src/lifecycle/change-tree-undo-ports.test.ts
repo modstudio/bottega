@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -11,6 +11,10 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { db } from '../database/db.ts'
+import * as trackedRecipe from '../recipe/tracked-recipe.ts'
+import { ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
 import { undoSetup } from './change-tree-undo-ports.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
@@ -82,3 +86,44 @@ test.each([true, false])(
     }
   },
 )
+
+test('an interrupted undo retries the setup owned by the marker run', async () => {
+  const repoRoot = gitRepository('retry-change-tree-undo')
+  const path = `${repoRoot}-tree`
+  const teardown = spyOn(trackedRecipe, 'teardownTrackedRecipe')
+    .mockReturnValueOnce({ removed: false, detail: 'undo interrupted' })
+    .mockReturnValue({ removed: true, detail: 'undone' })
+  try {
+    const base = git(repoRoot, 'rev-parse', 'HEAD')
+    git(repoRoot, 'worktree', 'add', '-b', 'fixture', path)
+    const owner = addRun({ agent: 'codex', job: 'implement' })
+    const retry = addRun({ agent: 'codex', job: 'implement' })
+    db()
+      .query('UPDATE run SET worktree=?, recipe_snapshot=? WHERE record_id=?')
+      .run(path, JSON.stringify({ recipe: { create: [] } }), owner)
+    db().query('UPDATE run SET worktree=? WHERE record_id=?').run(path, retry)
+    writeFileSync(join(path, ORCH_RUN_MARKER), `${owner}\n${path}\nsource: recipe\n`)
+    const undo = (idempotencyKey: string) =>
+      undoSetup({
+        service: { resources: async () => [] } as unknown as LifecycleService,
+        destination: { destinationSpaceId: 'space' },
+        runId: retry,
+        previous: { status: 'running', idempotencyKey } as LifecycleAttemptRecord,
+        worktree: { repoRoot, path, branch: 'fixture', base },
+        resource: {
+          id: crypto.randomUUID(),
+          changeId: crypto.randomUUID(),
+        } as LifecycleResourceRecord,
+        ownerSession: 'session',
+        tool: { recipePath: 'recipe.jsonc' },
+        projectName: 'fixture',
+      })
+    await expect(undo(owner)).rejects.toThrow('undo interrupted')
+    await expect(undo(retry)).resolves.toBeUndefined()
+    expect(teardown.mock.calls.map(([input]) => input.runId)).toEqual([owner, owner])
+  } finally {
+    teardown.mockRestore()
+    removeGitRepository(path)
+    removeGitRepository(repoRoot)
+  }
+})

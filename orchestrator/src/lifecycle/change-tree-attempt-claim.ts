@@ -24,7 +24,7 @@ async function assertNoLiveAttempt(input: ClaimIdentity): Promise<void> {
     const live = await liveClaimsForTree({
       claims: await input.service.claims({ resourceId: recordedTree.id }, input.destination),
       excludeAttemptHolderId: input.holderId,
-      attemptAlive: input.fresh ? provisionAttemptAlive : undefined,
+      attemptAlive: provisionAttemptAlive,
     })
     if (live.liveClaims.length) {
       const ErrorType = input.fresh ? ProvisionClaimTaken : Error
@@ -36,29 +36,42 @@ async function assertNoLiveAttempt(input: ClaimIdentity): Promise<void> {
 }
 
 export async function claimChangeTreeAttempt<T extends LifecycleResourceRecord>(
-  input: ClaimIdentity & { machine: string; createTree(): Promise<T> },
+  input: ClaimIdentity & {
+    machine: string
+    createTree(claim: (tree: LifecycleResourceRecord) => Promise<void>): Promise<T>
+  },
 ): Promise<T> {
   await assertNoLiveAttempt(input)
-  const tree = await input.createTree()
+  let resourceId: string | undefined
   try {
-    await input.service.takeClaim(
-      tree.id,
-      { holderKind: 'attempt', holderId: input.holderId, machine: input.machine },
-      input.destination,
-    )
-  } catch (error) {
-    const clear = clearChangeTreeAttemptClaim({ ...input, resourceId: tree.id })
-    let message = String((error as Error)?.message ?? error)
-    try {
-      await clear()
-    } catch (cleanup) {
-      message += `; could not clear this run's tree claim: ${String(cleanup)}`
-    }
-    throw Object.assign(new Error(message, { cause: error }), {
-      ...('treeCreated' in tree ? { treeCreated: tree.treeCreated } : {}),
+    return await input.createTree(async (tree) => {
+      resourceId = tree.id
+      try {
+        await input.service.takeClaim(
+          tree.id,
+          { holderKind: 'attempt', holderId: input.holderId, machine: input.machine },
+          input.destination,
+        )
+      } catch (error) {
+        // A claim refusal is separate from a failed lifecycle write fence.
+        throw new Error(String((error as Error)?.message ?? error), { cause: error })
+      }
     })
+  } catch (error) {
+    if (!resourceId) throw error
+    try {
+      await clearChangeTreeAttemptClaim({ ...input, resourceId })()
+    } catch (cleanup) {
+      throw Object.assign(
+        new Error(
+          `${String((error as Error)?.message ?? error)}; could not clear this run's tree claim: ${String(cleanup)}`,
+          { cause: error },
+        ),
+        error,
+      )
+    }
+    throw error
   }
-  return tree
 }
 
 export function clearChangeTreeAttemptClaim(input: {

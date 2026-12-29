@@ -19,6 +19,7 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import * as changeTreeRelease from '../close/change-tree-release.ts'
 import { db } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { projectAt } from '../project/projects.ts'
@@ -28,6 +29,7 @@ import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import {
   changeTreeOptions,
   claimRunChangeTree,
+  finishClaimedChangeRunTree,
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
 
@@ -429,3 +431,47 @@ test.each(['mismatch', 'stopped', 'ancestry'] as const)(
     }
   },
 )
+
+test('a stop after setup uses the guarded release for a newly created change tree', async () => {
+  const repoRoot = gitRepository('stopped-locked-change-tree')
+  const path = `${repoRoot}-tree`
+  const release = spyOn(changeTreeRelease, 'releaseChangeTreeByPath').mockResolvedValue({
+    matched: true,
+    result: { reports: [{ kind: 'released' }] },
+  })
+  const remove = spyOn(worktreeRemove, 'removeFor').mockReturnValue({
+    removed: false,
+    detail: 'locked',
+  })
+  try {
+    const base = git(repoRoot, 'rev-parse', 'HEAD')
+    const changeId = newRecordId()
+    git(repoRoot, 'worktree', 'add', '-b', 'fixture', path)
+    git(repoRoot, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${changeId} e1`, path)
+    const runId = addRun({ agent: 'codex', job: 'implement', status: 'stopped' })
+    await expect(
+      Promise.resolve().then(() =>
+        finishClaimedChangeRunTree(
+          {
+            created: { path, repoRoot, base, branch: 'fixture' },
+            treeCreated: true,
+            resumePlan: undefined,
+            runId,
+            callerCwd: repoRoot,
+            options: {},
+            resolvedTaskBranch: null,
+            reviewTarget: null,
+          },
+          runId,
+        ),
+      ),
+    ).rejects.toThrow('was stopped')
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ path, holderId: runId }))
+    expect(remove).not.toHaveBeenCalled()
+  } finally {
+    release.mockRestore()
+    remove.mockRestore()
+    removeGitRepository(path)
+    removeGitRepository(repoRoot)
+  }
+})

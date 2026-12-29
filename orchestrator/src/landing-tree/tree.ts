@@ -7,7 +7,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
-import { ownedTreeKeepText } from '../close/tree-keep.ts'
+import { ownedTreeKeepText, terminalRunAt } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
@@ -29,12 +29,10 @@ import {
   recordCreatedWorktreeClaims,
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
-import { worktreePathSpellings } from '../resources/resource-ownership.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
-import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
 import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import { bindCursorArguments } from '../workflow/workflow-cursor-binding.ts'
@@ -97,19 +95,6 @@ export function landingTreeSourceRun(runId: string): {
 }
 
 export type OpenedLandingTree = { path: string; branch: string; tip: string; warning?: string }
-
-function terminalRunAt(path: string): { recordId: string; job: string } | null {
-  const spellings = worktreePathSpellings(db(), path)
-  if (spellings.length === 0) return null
-  const rows = db()
-    .query(
-      `SELECT owner.record_id recordId,owner.job,owner.status status FROM run owner
-       JOIN run root ON root.record_id=COALESCE(owner.parent_run_record_id,owner.record_id)
-       WHERE owner.worktree IN (${spellings.map(() => '?').join(',')}) ORDER BY owner.number DESC`,
-    )
-    .all(...spellings) as { recordId: string; job: string; status: string }[]
-  return rows.find(({ status }) => TERMINAL_RUN_STATUS_SET.has(status)) ?? null
-}
 
 async function terminalOwnerKeepText(
   path: string,
@@ -421,8 +406,9 @@ async function createChangeOwnedLandingTree(
       fresh: false,
       machine: ownerMachine,
       destination,
-      createTree: async () => {
+      createTree: async (claim) => {
         const tree = await createChangeTreeForRun({
+          claim,
           existingBranch: true,
           ownerMachine,
 
@@ -629,6 +615,7 @@ export async function releaseFailedLandingTreeAfterError(
   release: typeof releaseFailedLandingTree = releaseFailedLandingTree,
 ) {
   try {
+    if (error instanceof Error && 'preserveTree' in error && error.preserveTree === true) return
     await release(runId, failedChangeTreeWasCreated(error, treeCreated))
   } catch (cleanupError) {
     throw new Error(

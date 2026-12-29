@@ -22,11 +22,19 @@ export async function settleFailedClaimStartup(
       } catch (cleanup) {
         why += `; could not clear this run's tree claim: ${String(cleanup)}`
       }
-    } else if (!(error instanceof Error && 'treeCreated' in error && error.treeCreated === false)) {
+    } else if (!preservesTree(error)) {
       teardownTerminalRunResources(db(), runId)
     }
   }
   return Object.assign(new Error(`run ${runId} could not start: ${why}`, { cause: error }), {
     runId,
   })
+}
+
+function preservesTree(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (('treeCreated' in error && error.treeCreated === false) ||
+      ('preserveTree' in error && error.preserveTree === true))
+  )
 }

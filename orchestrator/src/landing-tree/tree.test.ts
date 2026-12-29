@@ -521,6 +521,7 @@ test('a createChangeTree failure tagged treeCreated releases the failed landing 
     readChildren: async () => [],
     releaseHolders: async () => [],
     acceptsTreeRemove: () => false,
+    terminalOwner: () => null,
     attemptAlive: () => false,
     undo: async () => {},
     removeCreated: () => {},

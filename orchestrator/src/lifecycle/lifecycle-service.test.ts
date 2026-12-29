@@ -294,6 +294,37 @@ test('a fresh caller renews a lease already held by the same session without fen
   expect(result.epoch).toBe(4)
 })
 
+test('an owned lease renewal recovers once at the current epoch', async () => {
+  const held = {
+    ...change(1),
+    ownerSession: 'session',
+    ownerMachine: 'machine',
+    epoch: 4,
+    leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+  }
+  const fixture = client([held])
+  fixture.takeLifecycleLease = async () => ({ epoch: 5, leaseUntil: held.leaseUntil })
+  const epochs: number[] = []
+  fixture.getLifecycleChange = async () => ({ ...held, epoch: 5 })
+  fixture.renewLifecycleLease = async (_id, input) => {
+    epochs.push(input.epoch)
+    if (input.epoch === 4) throw new RecordApiRequestError('lease fenced', 'refused', 409)
+    return { leaseUntil: held.leaseUntil }
+  }
+  const options = {
+    projectId: held.projectId,
+    taskKey: held.taskKey,
+    mode: held.mode,
+    session: 'session',
+    machine: 'machine',
+    ttlSeconds: 900,
+    renewOwnedLease: true,
+  }
+  const result = await lifecycleService(fixture).openOrReuse(options, destination, () => held)
+  expect(result.epoch).toBe(5)
+  expect(epochs).toEqual([4, 5])
+})
+
 test('fresh concurrent opens recover the next change after a masked unique violation', async () => {
   const fixture = client([])
   const rows: LifecycleChangeRecord[] = []

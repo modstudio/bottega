@@ -35,13 +35,14 @@ import {
   type StepResult,
   teardownRecipe,
 } from '../recipe/recipe.ts'
+import { treeSetupOwner } from '../recipe/recipe-snapshot.ts'
 import { teardownTrackedRecipe } from '../recipe/tracked-recipe.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guard.ts'
 import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resource-claims.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
-import { extractWorktree, ORCH_RUN_MARKER, worktreeNameRunId } from './worktree-attribution.ts'
+import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { observedChangeWorktree } from './worktree-inventory.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
@@ -132,14 +133,7 @@ export function teardownChangeTreeChildren(input: {
   treeId?: string
 }): { ok: true } | { ok: false; step: string; detail: string } {
   const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
-  const owner = db()
-    .query<{ record_id: string; has_snapshot: number }, [string, string | null]>(
-      `SELECT run.record_id, root.recipe_snapshot IS NOT NULL AS has_snapshot FROM run
-       JOIN run root ON root.record_id=COALESCE(run.parent_run_record_id,run.record_id)
-       WHERE run.worktree=?
-       ORDER BY (run.record_id = ?) DESC, has_snapshot DESC, run.number DESC LIMIT 1`,
-    )
-    .get(input.worktree.path, worktreeNameRunId(input.worktree.path))
+  const owner = treeSetupOwner(input.worktree.path)
   if (owner && (owner.has_snapshot || tool?.recipePath)) {
     const teardown = teardownTrackedRecipe({
       runId: owner.record_id,
@@ -696,6 +690,18 @@ function removeByLifecycle(input: {
 }
 
 /** Remove a tree through the lifecycle declared by its registered project. */
+export function changeLockedTreeRefusal(w: Worktree): { removed: false; detail: string } | null {
+  if (!existsSync(w.path)) return null
+  const found = observedChangeWorktree(worktreeListPorcelainZ(w.repoRoot), w.path)
+  const changeId = parseChangeTreeLockReason(found?.lockReason ?? null)?.changeId
+  return changeId
+    ? {
+        removed: false,
+        detail: `${w.path} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
+      }
+    : null
+}
+
 export function removeFor(
   w: Worktree,
   repoRoot: string,
@@ -709,6 +715,8 @@ export function removeFor(
 ): WorktreeRemovalResult {
   const cwdRefusal = removalWorkingDirectoryRefusal(w.path, repoRoot)
   if (cwdRefusal) return { removed: false, detail: cwdRefusal }
+  const changeLock = changeLockedTreeRefusal(w)
+  if (changeLock) return changeLock
   // The marker identifies who created a tree; it does not transfer that run's
   // branch ownership to a later attacher. Cleanup names only the discarding
   // run's minted branch.
@@ -777,13 +785,8 @@ export function removeWorktree(
       }
     )
   }
-  const found = observedChangeWorktree(worktreeListPorcelainZ(w.repoRoot), w.path)
-  const changeId = parseChangeTreeLockReason(found?.lockReason ?? null)?.changeId
-  if (changeId)
-    return {
-      removed: false,
-      detail: `${w.path} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
-    }
+  const changeLock = changeLockedTreeRefusal(w)
+  if (changeLock) return changeLock
   const cwdRefusal = removalWorkingDirectoryRefusal(w.path, w.repoRoot)
   if (cwdRefusal) return { removed: false, detail: cwdRefusal }
   // REPORTED, not swallowed. This function's own comment says a removal that

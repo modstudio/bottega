@@ -199,6 +199,31 @@ async function openUnboundChange(
   }
 }
 
+async function renewOwnedLease(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  change: LifecycleChangeRecord,
+  destination: ChangeDestination,
+) {
+  const renew = async (epoch: number) => ({
+    epoch,
+    ...(await client.renewLifecycleLease(
+      change.id,
+      { session: input.session, epoch, ttlSeconds: input.ttlSeconds },
+      destination,
+    )),
+  })
+  try {
+    return await renew(change.epoch)
+  } catch (error) {
+    if (!(error instanceof RecordApiRequestError) || error.status !== 409) throw error
+    const current = await client.getLifecycleChange(change.id, destination)
+    if (current?.ownerSession !== input.session || current.ownerMachine !== input.machine)
+      throw error
+    return renew(current.epoch)
+  }
+}
+
 async function openOrReuseChange(
   client: RecordLifecycleClient,
   input: OpenChangeInput,
@@ -220,18 +245,7 @@ async function openOrReuseChange(
     change.leaseUntil &&
     Date.parse(change.leaseUntil) >= Date.now()
   const lease = liveOwned
-    ? {
-        epoch: change.epoch,
-        ...(await client.renewLifecycleLease(
-          change.id,
-          {
-            session: input.session,
-            epoch: change.epoch,
-            ttlSeconds: input.ttlSeconds,
-          },
-          destination,
-        )),
-      }
+    ? await renewOwnedLease(client, input, change, destination)
     : await client.takeLifecycleLease(
         change.id,
         {

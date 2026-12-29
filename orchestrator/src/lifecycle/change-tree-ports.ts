@@ -2,9 +2,12 @@
 /** Binds change tree creation to the hosted record, narrow git lock, and provisioning. */
 
 import { existsSync } from 'node:fs'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { observeBranchRef } from '../branch/branch-ref-guard.ts'
-import { treeKeepNamers } from '../close/tree-keep.ts'
+import { terminalRunAt, treeHolders } from '../close/tree-keep.ts'
 import { db, tryWriteContention } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
@@ -29,13 +32,16 @@ import {
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { type ChangeTreeCreatePorts, createChangeTree } from './change-tree-create.ts'
+import {
+  ambiguousSetupRemedy,
+  type ChangeTreeCreatePorts,
+  createChangeTree,
+} from './change-tree-create.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
 import { removeFailedChangeTree, undoSetup } from './change-tree-undo-ports.ts'
 import { provisionWriteFence } from './change-tree-write-fence.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import type { RunTreeHolderFact } from './run-tree-holder.ts'
-import { holdersForNamers } from './run-tree-namers.ts'
 import type { ChangeTreeIdentity } from './tree-identity.ts'
 import { provisionAttemptAlive } from './tree-liveness.ts'
 
@@ -116,7 +122,11 @@ function addTrackedWorktree(
 }
 
 export function createChangeTreeForRun(
-  input: CreatePortsInput & { existingBranch: boolean; ownerMachine: string },
+  input: CreatePortsInput & {
+    existingBranch: boolean
+    ownerMachine: string
+    claim(tree: LifecycleResourceRecord): Promise<void>
+  },
 ) {
   return createChangeTree({
     change: input.change,
@@ -126,6 +136,7 @@ export function createChangeTreeForRun(
     existingBranch: input.existingBranch,
     runId: input.runId,
     ports: changeTreeCreatePorts(input),
+    claim: input.claim,
   })
 }
 
@@ -150,7 +161,7 @@ function withMeasuredCreateLock(input: CreatePortsInput, run: () => void) {
 
 async function releaseHolders(path: string): Promise<readonly RunTreeHolderFact[]> {
   try {
-    return holdersForNamers(treeKeepNamers(path, null, await openCursorWorktrees()), null)
+    return treeHolders(path, null, await openCursorWorktrees())
   } catch (error) {
     return [{ kind: 'unreadable', what: `worktree holders (${String(error)})` }]
   }
@@ -167,6 +178,24 @@ function acceptsTreeRemove(path: string): boolean {
     .filter((row) => realpathOrSpelled(row.worktree) === canonical)
   const owners = recorded.length ? recorded : runsClaimingWorktreePath(database, canonical)
   return owners.some(({ job }) => job === HOOK_TREE_JOB || job === LANDING_TREE_JOB)
+}
+
+const releaseFacts = { releaseHolders, acceptsTreeRemove, terminalOwner: terminalRunAt }
+
+function setupUndoPort(
+  input: CreatePortsInput,
+  service: LifecycleService,
+  found: () => Worktree,
+): ChangeTreeCreatePorts['undo'] {
+  return (resource, previous) =>
+    undoSetup({
+      ...input,
+      service,
+      resource,
+      previous,
+      worktree: found(),
+      setupRemedy: (path) => ambiguousSetupRemedy(releaseFacts, path),
+    })
 }
 
 export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreatePorts {
@@ -193,8 +222,7 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
       (await service.resources({ changeId: change.id }, destination)).filter(
         (resource) => resource.parentId === treeId,
       ),
-    releaseHolders,
-    acceptsTreeRemove,
+    ...releaseFacts,
     inspect: async (path) => observedChangeWorktree(worktreeListPorcelainZ(input.repoRoot), path),
     withCreateLock: (run) => withMeasuredCreateLock(input, run),
     add: ({ identity, base, existingBranch }) => {
@@ -215,8 +243,7 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
       input.state.worktree = worktree
     },
     attemptAlive: provisionAttemptAlive,
-    undo: async (resource, previous) =>
-      undoSetup({ ...input, service, resource, previous, worktree: found() }),
+    undo: setupUndoPort(input, service, found),
     removeCreated: (identity, base, existingBranch) =>
       removeFailedChangeTree({
         identity,

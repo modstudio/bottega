@@ -547,6 +547,17 @@ function changeTreeTeardownPorts(input: {
           ? await input.service.resources({ changeId: input.row.change.id }, input.row.destination)
           : []
       ).filter((resource) => resource.parentId === input.row.tree.id)
+      await input.service.writeResourceObservation(
+        input.row.tree.id,
+        {
+          session: input.ownerSession,
+          epoch: input.row.change.epoch,
+          machine: input.machine,
+          observed: 'unknown',
+          desired: 'released',
+        },
+        input.row.destination,
+      )
       await undoChangeTree({
         children,
         worktree: worktree(input.row),
