@@ -194,7 +194,11 @@ export function pairPartners(runId: string, sid: string | null): PairPartner[] {
 }
 
 /** Each recent, scored, comparable pair once, oriented toward the newer run. */
-export function unrecordedPairsForSession(sid: string | null): UnrecordedPair[] {
+export function unrecordedPairsForSession(
+  sid: string | null,
+  owner = { sql: '1', args: [] as (string | number)[] },
+  partner = owner,
+): UnrecordedPair[] {
   if (!sid) return []
   return db()
     .query(
@@ -221,10 +225,10 @@ export function unrecordedPairsForSession(sid: string | null): UnrecordedPair[] 
         AND ${sameChangeSql('newer_review', 'older_review')}
         AND datetime(newer_score.scored_at) >= datetime('now', '-24 hours')
         AND datetime(older_score.scored_at) >= datetime('now', '-24 hours')
-        AND compared.run_a_record_id IS NULL
+        AND compared.run_a_record_id IS NULL AND ${owner.sql} AND ${partner.sql}
       ORDER BY newer.number, older.number`,
     )
-    .all(sid) as UnrecordedPair[]
+    .all(sid, ...owner.args, ...partner.args) as UnrecordedPair[]
 }
 
 /** The directed duel evidence, grouped into one agent-by-agent matrix per job. */

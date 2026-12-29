@@ -4,9 +4,15 @@
 import type { Database } from 'bun:sqlite'
 import type { BoardPurpose } from '../../../shared/board-purpose.ts'
 import { db, writableDb } from '../database/db.ts'
+import {
+  type BoardCommandSpace,
+  hostedBoardSpaceFilter,
+  localBoardSpaceFilter,
+} from './board-command-space.ts'
 
 import {
   BOARD_READ_REFRESH_BUDGET_MS,
+  cachedHostedBoardMessages,
   claimCachedHosted,
   claimCachedHostedForPush,
   hostedBoardVerificationWarning,
@@ -25,6 +31,7 @@ import {
 import { architectIdentity, OPERATOR_READER } from './board-policy.ts'
 import { BOARD_CONTEXT_LINE, boardDeliveryForm } from './board-render.ts'
 import {
+  claimNotices,
   claimPushNotices,
   claimRunPushNotices,
   localBoardRows,
@@ -95,12 +102,57 @@ export const deliveryWarning = (...warnings: Array<string | null>): string | nul
   return unique.length ? unique.join(' ') : null
 }
 
+function readScopedLocalNotices(
+  all: boolean,
+  env: Record<string, string | undefined>,
+  space: BoardCommandSpace,
+) {
+  const database = writableDb()
+  const now = Date.now()
+  const rows = localBoardRows(database)
+  const scope = localBoardSpaceFilter(rows, space)
+  const notices = claimNotices(all, env, now, database, rows).filter(({ recordId }) =>
+    scope.includes(recordId),
+  )
+  scope.report()
+  markNoticesDelivered(
+    notices.map(({ recordId }) => recordId),
+    env,
+    now,
+    database,
+    rows,
+  )
+  return notices
+}
+
+function claimScopedLocalNotices(
+  all: boolean,
+  env: Record<string, string | undefined>,
+  space: BoardCommandSpace,
+) {
+  const database = writableDb()
+  const rows = localBoardRows(database)
+  const scope = localBoardSpaceFilter(rows, space)
+  const result = claimPushNotices(
+    all,
+    env,
+    Date.now(),
+    database,
+    true,
+    rows,
+    ({ recordId }, eligible) => scope.includes(recordId, eligible),
+  )
+  scope.report()
+  return result
+}
+
 export async function claimBoardNotices(
   all = false,
   input: {
     env?: Record<string, string | undefined>
     budgetMs?: number
     refresh?: typeof refreshHostedBoard
+    space?: BoardCommandSpace
   } = {},
 ) {
   const env = input.env ?? process.env
@@ -115,7 +167,9 @@ export async function claimBoardNotices(
       boardDeliveryForm(notice.purpose, 'session-start') === 'full' ? notice.text : notice.oneLine,
   })
   if (refreshed.status === 'local') {
-    const local = claimPushNotices(all, env)
+    const local = input.space
+      ? claimScopedLocalNotices(all, env, input.space)
+      : claimPushNotices(all, env)
     return {
       notices: local.notices.map(deliveryNotice).map(sessionStartNotice),
       warning: local.warning,
@@ -126,6 +180,7 @@ export async function claimBoardNotices(
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
+  const scope = input.space && hostedBoardSpaceFilter(cachedHostedBoardMessages(), input.space)
   const hosted = await claimCachedHostedForPush(
     sessionReader(env),
     all,
@@ -135,7 +190,9 @@ export async function claimBoardNotices(
     null,
     undefined,
     refreshed.claims,
+    scope?.includes,
   )
+  scope?.report()
   return {
     notices: hosted.notices.map(deliveryNotice).map(sessionStartNotice),
     warning: deliveryWarning(hosted.warning, hostedBoardVerificationWarning()),
@@ -149,6 +206,7 @@ export async function readBoardNotices(
     env?: Record<string, string | undefined>
     budgetMs?: number
     refresh?: typeof refreshHostedBoard
+    space?: BoardCommandSpace
   } = {},
 ) {
   const withContextLine = (notices: BoardDeliveryNotice[]): BoardDeliveryNotice[] =>
@@ -162,19 +220,27 @@ export async function readBoardNotices(
     env,
     claims: true,
   })
-  if (refreshed.status === 'local')
-    return { notices: withContextLine(readNotices(all, env).map(deliveryNotice)), warning: null }
+  if (refreshed.status === 'local') {
+    const notices = input.space
+      ? readScopedLocalNotices(all, env, input.space)
+      : readNotices(all, env)
+    return { notices: withContextLine(notices.map(deliveryNotice)), warning: null }
+  }
   if (refreshed.status !== 'success' || refreshed.claimsError)
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
+  const scope = input.space && hostedBoardSpaceFilter(cachedHostedBoardMessages(), input.space)
   const hosted = await claimCachedHosted(
     sessionReader(env),
     all,
     Date.now(),
     undefined,
     refreshed.claims,
+    undefined,
+    scope?.includes,
   )
+  scope?.report()
   await markCachedHostedDelivered(
     sessionReader(env),
     hosted.map((notice) => notice.id),

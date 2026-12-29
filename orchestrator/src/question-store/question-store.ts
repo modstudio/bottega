@@ -29,7 +29,9 @@ const HOSTED_QUESTION_STORE_REUSE_MS = 5 * 60_000
 
 const hostedStores = new WeakMap<Database, { store: RecordQuestionStore; at: number }>()
 
-export function questionStore(database: Database): QuestionStore {
+export function questionStore(database: Database, listSpaceId?: string): QuestionStore {
+  if (listSpaceId)
+    return new RecordQuestionStore({ database, client: recordApiClient(), listSpaceId })
   const decision = currentRecordWriteDecision(database)
   throwIfRecordRefused(decision)
   if (decision.verdict !== 'hosted') return new SqliteQuestionStore(database)

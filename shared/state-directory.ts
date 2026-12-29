@@ -167,8 +167,12 @@ export function claudeMcpPlacementPath(env: StateEnvironment): string {
 }
 
 /** Create a 0700 directory, refusing a symlink, a non-directory or one this user does not own. */
-export function ensureOwnedPrivateDirectory(directory: string, noun: string): string {
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
+export function ensureOwnedPrivateDirectory(
+  directory: string,
+  noun: string,
+  readOnly = false,
+): string {
+  if (!readOnly) mkdirSync(directory, { recursive: true, mode: 0o700 })
   const pathStat = lstatSync(directory)
   if (pathStat.isSymbolicLink() || !pathStat.isDirectory()) {
     throw new Error(`${noun} path is not a directory: ${directory}`)
@@ -185,7 +189,9 @@ export function ensureOwnedPrivateDirectory(directory: string, noun: string): st
     if (!descriptorStat.isDirectory() || descriptorStat.uid !== uid) {
       throw new Error(`${noun} directory is not owned by the current user: ${directory}`)
     }
-    fchmodSync(descriptor, 0o700)
+    if (!readOnly) fchmodSync(descriptor, 0o700)
+    else if (descriptorStat.mode & 0o077)
+      throw new Error(`${noun} directory is not private: run chmod 700 on ${directory}, then retry`)
   } finally {
     closeSync(descriptor)
   }
@@ -198,8 +204,8 @@ export function ensureHubLoginTokenDirectory(env: StateEnvironment): string {
 }
 
 /** Ensure the harness-session publication directory exists and belongs to this user. */
-export function ensureHarnessSessionDirectory(env: StateEnvironment): string {
-  return ensureOwnedPrivateDirectory(harnessSessionDirectory(env), 'harness session')
+export function ensureHarnessSessionDirectory(env: StateEnvironment, readOnly = false): string {
+  return ensureOwnedPrivateDirectory(harnessSessionDirectory(env), 'harness session', readOnly)
 }
 
 export function resolveOrchestratorDatabase(env: StateEnvironment): string {

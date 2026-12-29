@@ -4,6 +4,7 @@
 import { type Command, InvalidArgumentError, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { collect, HEARTBEAT_UNARMED_ENTRY, log } from './support.ts'
 
@@ -139,6 +140,10 @@ function registerBrief(session: Command): void {
         )
       }
       if (options.all) {
+        if (requestedSpace() !== undefined)
+          throw new Error(
+            `session brief --all spans spaces; retry without --space or use ${PLATFORM_SLUG} session brief <session> --space <space>`,
+          )
         const { briefAllOpenSessions } = await import('../session/session-brief-all.ts')
         const report = await briefAllOpenSessions()
         log(report.lines.join('\n'))
@@ -146,7 +151,7 @@ function registerBrief(session: Command): void {
         return
       }
       const { writeSessionBrief } = await import('../session/session-brief.ts')
-      const result = await writeSessionBrief(sessionId)
+      const result = await writeSessionBrief(sessionId, { space: requestedSpace() })
       log(
         `wrote resume brief ${result.brief.subject}/${result.brief.slug} without session ${sessionId}`,
       )

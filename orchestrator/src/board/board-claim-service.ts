@@ -3,6 +3,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { claimBoundToOpenCursor } from './board-claim-cursor-binding.ts'
 import {
@@ -495,6 +496,23 @@ export function listClaims(
   return { claims }
 }
 
+export function listLocalClaimsInSpace(
+  space: LocalRowSpaceFilter,
+  all: boolean,
+  env: Environment = process.env,
+  database = db(),
+  clock = Date.now(),
+): ClaimView[] {
+  requireLocalBoardRead(env, database)
+  const filter = localRowSpaceFilter('project_record_id', space)
+  const rows = database
+    .query(
+      `SELECT ${CLAIM_COLUMNS} FROM board_claim WHERE ${filter.sql} ORDER BY taken_at,record_id`,
+    )
+    .all(...filter.args) as ClaimRow[]
+  return rows.map((row) => view(row, clock, database)).filter((row) => all || row.live)
+}
+
 /** Every subject a session holds by a live claim, across every project. */
 export function liveClaimsOfSession(
   session: string,
@@ -523,6 +541,19 @@ export function localClaimSubject(
       'SELECT subject_kind,subject_value FROM board_claim WHERE record_id=?',
     )
     .get(recordId)
+}
+
+export function localBoardClaimProject(
+  recordId: string,
+  environment: Environment,
+  database = db(),
+) {
+  requireLocalBoardRead(environment, database)
+  return database
+    .query<{ project_record_id: string | null }, [string]>(
+      'SELECT project_record_id FROM board_claim WHERE record_id=?',
+    )
+    .get(recordId)?.project_record_id
 }
 
 /** Release the live claims held by a swept session; lapsed rows stay for the existing lapse path. */

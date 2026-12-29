@@ -2,11 +2,18 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import {
   fixtureRecordId,
   ingestRunFixtures,
+  questionFixture,
   resetFixtureStore,
   runFixture,
 } from '../test/run-fixtures.ts'
 import { db } from './db.ts'
-import { listOpenRulings, measureRulings, rulingsPayload, rulingsStaleAfter } from './rulings.ts'
+import {
+  listOpenRulings,
+  measureRulings,
+  rulingsPayload,
+  rulingsStaleAfter,
+  rulingsStatsPayload,
+} from './rulings.ts'
 
 beforeAll(resetFixtureStore)
 
@@ -358,4 +365,33 @@ describe('ruling-loop measures', () => {
       },
     })
   })
+})
+
+test('typed ruling stats and open rows exclude other spaces and unknown legacy rows', async () => {
+  const recent = '2026-12-15T07:00:00.000Z'
+  await ingestRunFixtures(
+    runFixture({
+      id: 2089,
+      questions: [
+        questionFixture({
+          id: 2090,
+          run_id: 2089,
+          asked_at: recent,
+          space_id: fixtureRecordId(2100),
+        }),
+        questionFixture({
+          id: 2091,
+          run_id: 2089,
+          asked_at: recent,
+          space_id: fixtureRecordId(2101),
+        }),
+        questionFixture({ id: 2092, run_id: 2089, asked_at: recent, space_id: null }),
+      ],
+    }),
+  )
+  const now = Date.parse('2026-12-15T08:00:00.000Z')
+  const selected = fixtureRecordId(2101)
+  expect(rulingsPayload(now, selected).questions.map((row) => row.question_id)).toEqual([2091])
+  expect(rulingsStatsPayload(1, now, selected).stats.questions_asked.total).toBe(1)
+  expect(rulingsStatsPayload(1, now).stats.questions_asked.total).toBe(3)
 })

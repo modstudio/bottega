@@ -5,6 +5,11 @@ import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { db } from '../database/db.ts'
 import { adoptHostedBoard } from './board-adoption.ts'
 import { registerBoardClaimCommands } from './board-claim-commands.ts'
+import {
+  boardCommandSpace,
+  checkBoardMessageCommandSpace,
+  checkBoardPostingProjectSpace,
+} from './board-command-space.ts'
 import { claimBoardNotices, markBoardNoticesDelivered, readBoardNotices } from './board-delivery.ts'
 import { BOARD_READ_REFRESH_BUDGET_MS } from './board-hosted-cache.ts'
 import { resolveLocalBoardMessageIdentifier } from './board-message-identifier.ts'
@@ -175,6 +180,7 @@ function registerBoardPostCommand(board: Command): void {
     .action(async (options) => {
       if (options.deadline && !options.ackRequired)
         throw new Error('--deadline requires --ack-required')
+      await checkBoardPostingProjectSpace()
       console.log(
         JSON.stringify(
           await boardPost({
@@ -205,7 +211,8 @@ function registerBoardSuggestionCommands(board: Command): void {
     .option('--task <key>', 'replace the suggested task tag')
     .addOption(collectedOption('--path <glob>', 'replace repository-relative path globs'))
     .addOption(collectedOption('--topic <name>', 'replace controlled board topics'))
-    .action((id, options) => {
+    .action(async (id, options) => {
+      await checkBoardMessageCommandSpace([String(id)], true)
       console.log(
         JSON.stringify(
           (() => {
@@ -228,7 +235,10 @@ function registerBoardSuggestionCommands(board: Command): void {
   suggestion
     .command('decline <id>')
     .description(BOARD_DESCRIPTIONS.suggestionDecline)
-    .action((id) => declineBoardSuggestion(resolveLocalBoardMessageIdentifier(db(), String(id))))
+    .action(async (id) => {
+      await checkBoardMessageCommandSpace([String(id)], true)
+      declineBoardSuggestion(resolveLocalBoardMessageIdentifier(db(), String(id)))
+    })
 }
 
 function registerBoardReplyCommand(board: Command): void {
@@ -240,7 +250,8 @@ function registerBoardReplyCommand(board: Command): void {
       'participants, acknowledged, audience, operator, or session:<id>; session:<id> loops that session into the thread',
     )
     .requiredOption('--body <text>', 'set the reply body')
-    .action(async (id, options) =>
+    .action(async (id, options) => {
+      await checkBoardMessageCommandSpace([String(id)])
       console.log(
         JSON.stringify(
           await boardReply(
@@ -250,8 +261,35 @@ function registerBoardReplyCommand(board: Command): void {
             options.audience === undefined ? null : parseReplyAudienceOption(options.audience),
           ),
         ),
-      ),
-    )
+      )
+    })
+}
+
+function registerBoardListCommand(board: Command): void {
+  board
+    .command('list')
+    .description(BOARD_DESCRIPTIONS.list)
+    .option('--kind <kind>', 'limit to notice or question', (value: string) => {
+      if (value !== 'notice' && value !== 'question')
+        throw new Error('--kind must be notice or question')
+      return value
+    })
+    .option('--open', 'list unanswered questions only')
+    .option('--include-ended', 'include withdrawn and expired roots')
+    .action(async (options) => {
+      console.log(
+        JSON.stringify(
+          await listBoardOverview(
+            {
+              kind: options.kind,
+              open: Boolean(options.open),
+              includeEnded: Boolean(options.includeEnded),
+            },
+            { space: await boardCommandSpace() },
+          ),
+        ),
+      )
+    })
 }
 
 export function registerBoardCommands(program: Command): void {
@@ -290,27 +328,7 @@ export function registerBoardCommands(program: Command): void {
       }
     })
   registerBoardWatchCommand(board)
-  board
-    .command('list')
-    .description(BOARD_DESCRIPTIONS.list)
-    .option('--kind <kind>', 'limit to notice or question', (value: string) => {
-      if (value !== 'notice' && value !== 'question')
-        throw new Error('--kind must be notice or question')
-      return value
-    })
-    .option('--open', 'list unanswered questions only')
-    .option('--include-ended', 'include withdrawn and expired roots')
-    .action(async (options) => {
-      console.log(
-        JSON.stringify(
-          await listBoardOverview({
-            kind: options.kind,
-            open: Boolean(options.open),
-            includeEnded: Boolean(options.includeEnded),
-          }),
-        ),
-      )
-    })
+  registerBoardListCommand(board)
   board
     .command('ask')
     .description(BOARD_DESCRIPTIONS.ask)
@@ -322,6 +340,7 @@ export function registerBoardCommands(program: Command): void {
     .addOption(collectedOption('--topic <name>', 'add a controlled board topic', []))
     .option('--expires <duration>', 'set how long the question remains live')
     .action(async (options) => {
+      await checkBoardPostingProjectSpace()
       console.log(
         JSON.stringify(
           await boardAsk({
@@ -340,11 +359,15 @@ export function registerBoardCommands(program: Command): void {
   board
     .command('thread <id>')
     .description(BOARD_DESCRIPTIONS.thread)
-    .action(async (id) => console.log(JSON.stringify(await boardThread(String(id)))))
+    .action(async (id) => {
+      await checkBoardMessageCommandSpace([String(id)])
+      console.log(JSON.stringify(await boardThread(String(id))))
+    })
   board
     .command('accept <question-id> <reply-id>')
     .description(BOARD_DESCRIPTIONS.accept)
     .action(async (questionId, replyId) => {
+      await checkBoardMessageCommandSpace([String(questionId), String(replyId)])
       const accepted = await boardAccept(String(questionId), String(replyId))
       console.log(JSON.stringify(accepted))
     })
@@ -352,6 +375,7 @@ export function registerBoardCommands(program: Command): void {
     .command('file-note <question-id>')
     .description(BOARD_DESCRIPTIONS.fileNote)
     .action(async (questionId) => {
+      await checkBoardMessageCommandSpace([String(questionId)])
       console.log(JSON.stringify(await boardFileNote(String(questionId))))
     })
   board
@@ -360,9 +384,10 @@ export function registerBoardCommands(program: Command): void {
     .option('--all', 'include notices already delivered to this session')
     .option('--claim', 'read without stamping delivery (for the session-start hook)')
     .action(async (options) => {
+      const space = await boardCommandSpace()
       const delivery = options.claim
-        ? await claimBoardNotices(Boolean(options.all))
-        : await readBoardNotices(Boolean(options.all))
+        ? await claimBoardNotices(Boolean(options.all), { space })
+        : await readBoardNotices(Boolean(options.all), { space })
       console.log(
         JSON.stringify({
           ...delivery,
@@ -373,14 +398,23 @@ export function registerBoardCommands(program: Command): void {
   board
     .command('ack <id>')
     .description(BOARD_DESCRIPTIONS.acknowledge)
-    .action(async (id) => console.log(JSON.stringify(await boardAcknowledge(String(id)))))
+    .action(async (id) => {
+      await checkBoardMessageCommandSpace([String(id)])
+      console.log(JSON.stringify(await boardAcknowledge(String(id))))
+    })
   board
     .command('status <id>')
     .description(BOARD_DESCRIPTIONS.status)
-    .action(async (id) => console.log(JSON.stringify(await boardStatus(String(id)))))
+    .action(async (id) => {
+      await checkBoardMessageCommandSpace([String(id)])
+      console.log(JSON.stringify(await boardStatus(String(id))))
+    })
   board
     .command('withdraw <id>')
     .description(BOARD_DESCRIPTIONS.withdraw)
-    .action(async (id) => console.log(JSON.stringify(await boardWithdraw(String(id)))))
+    .action(async (id) => {
+      await checkBoardMessageCommandSpace([String(id)])
+      console.log(JSON.stringify(await boardWithdraw(String(id))))
+    })
   registerBoardSuggestionCommands(board)
 }

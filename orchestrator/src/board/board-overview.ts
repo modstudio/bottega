@@ -1,8 +1,14 @@
 // concern: board-overview
 /** Builds the operator's side-effect-free overview from local and hosted-cache roots. */
+
 import { db } from '../database/db.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
+import {
+  type BoardCommandSpace,
+  hostedBoardSpaceFilter,
+  localBoardSpaceFilter,
+} from './board-command-space.ts'
 import {
   BOARD_READ_REFRESH_BUDGET_MS,
   cachedHostedBoardMessages,
@@ -126,13 +132,16 @@ function statusEntry(
     : { ...base, kind: 'notice' }
 }
 
-async function localEntries(clock: number): Promise<GatheredBoardOverviewRow[]> {
-  const roots = messageRows().filter(
+async function localEntries(
+  clock: number,
+  rows = messageRows(),
+): Promise<GatheredBoardOverviewRow[]> {
+  const roots = rows.filter(
     (row) =>
       row.thread_root_record_id === null && (row.kind === 'notice' || row.kind === 'question'),
   )
   const replyCounts = new Map<string, number>()
-  for (const row of messageRows()) {
+  for (const row of rows) {
     if (row.kind !== 'reply' || row.thread_root_record_id === null) continue
     replyCounts.set(
       row.thread_root_record_id,
@@ -190,6 +199,7 @@ export async function listBoardOverview(
     budgetMs?: number
     client?: RecordApiClient
     refresh?: typeof refreshHostedBoard
+    space?: BoardCommandSpace
   } = {},
 ): Promise<{ messages: BoardOverviewEntry[]; warning: string | null }> {
   const clock = input.clock ?? Date.now()
@@ -202,12 +212,18 @@ export async function listBoardOverview(
     throw new Error(
       hostedBoardStoppedMessage('overview', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
-  const rows =
-    refreshed.status === 'local'
-      ? await localEntries(clock)
-      : hostedEntries(cachedHostedBoardMessages(db()), clock)
-  return {
-    messages: boardOverview(rows, filters),
-    warning: refreshed.status === 'local' ? null : hostedBoardVerificationWarning(),
+  if (refreshed.status === 'local') {
+    const rows = messageRows()
+    const messages = boardOverview(await localEntries(clock, rows), filters)
+    const scope = input.space && localBoardSpaceFilter(rows, input.space)
+    const selected = scope ? messages.filter(({ recordId }) => scope.includes(recordId)) : messages
+    scope?.report()
+    return { messages: selected, warning: null }
   }
+  const rows = cachedHostedBoardMessages(db())
+  const messages = boardOverview(hostedEntries(rows, clock), filters)
+  const scope = input.space && hostedBoardSpaceFilter(rows, input.space)
+  const selected = scope ? messages.filter(({ recordId }) => scope.includes(recordId)) : messages
+  scope?.report()
+  return { messages: selected, warning: hostedBoardVerificationWarning() }
 }

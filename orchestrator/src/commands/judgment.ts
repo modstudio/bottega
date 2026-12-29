@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import type { CleanupPresentation } from '../cleanup/cleanup.ts'
 import { db } from '../database/db.ts'
 import { NOT_EVIDENCE } from '../failure/failure.ts'
@@ -18,6 +19,7 @@ import {
   REVIEW_OVERLAP,
   REVIEW_REPRODUCED,
 } from '../review/review-vocabulary.ts'
+import { checkRunCommandSpace } from '../run/run-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import type { CliFlags } from './support.ts'
 import { collect, log, optionFlags, write } from './support.ts'
@@ -191,8 +193,20 @@ export function register(program: Command): void {
         import('../judgment.ts'),
       ])
     const flags = resolveDuplicateRunIds(resolveComparisonRunIds(optionFlags(options)))
-    writableDb()
+    if (requestedSpace() === undefined) writableDb()
     const runId = resolveRunIdentifier(db(), id)
+    if (requestedSpace() !== undefined) {
+      function* namedRuns() {
+        yield runId
+        for (const name of comparisonFlags) {
+          const value = flags.flag(name)
+          if (value) yield* value.split(',')
+        }
+        for (const value of flags.values('duplicate')) yield parseDuplicateFinding(value).otherRunId
+      }
+      await checkRunCommandSpace(namedRuns())
+      writableDb()
+    }
     const given = (name: string) =>
       name === 'finding' || name === 'duplicate' ? flags.values(name).length > 0 : flags.has(name)
     if (scorePathForJob(rootJob(runId), given) === 'judge') {

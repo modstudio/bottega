@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { messageIsLive } from './board-policy.ts'
+import type { BoardTag } from './board-tags.ts'
 
 export const hostedMessageIsLive = (message: HostedBoardMessage, clock: number): boolean =>
   messageIsLive(
@@ -55,5 +56,27 @@ export function cachedHostedBoardReceiptFacts(
     readerRunRecordId: row.reader_run_record_id,
     audienceAtPosting: row.audience_at_posting === 1,
     acknowledgedAt: row.acknowledged_at,
+  }))
+}
+
+export function attachCachedTags<T extends { id: string; payload: string }>(
+  database: Database,
+  messages: T[],
+): Array<
+  { message: HostedBoardMessage; tags: BoardTag[]; successor?: number } & Omit<T, 'id' | 'payload'>
+> {
+  const tags = database
+    .query('SELECT message_id,kind,value,origin FROM hosted_board_message_tag_cache ORDER BY rowid')
+    .all() as Array<BoardTag & { message_id: string }>
+  const tagsByMessage = new Map<string, BoardTag[]>()
+  for (const { message_id: messageId, ...tag } of tags) {
+    const existing = tagsByMessage.get(messageId)
+    if (existing) existing.push(tag)
+    else tagsByMessage.set(messageId, [tag])
+  }
+  return messages.map(({ id, payload, ...rest }) => ({
+    ...rest,
+    message: JSON.parse(payload) as HostedBoardMessage,
+    tags: tagsByMessage.get(id) ?? [],
   }))
 }

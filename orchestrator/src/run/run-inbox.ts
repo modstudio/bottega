@@ -1,5 +1,8 @@
 // concern: run-inbox
+
 import type { Database } from 'bun:sqlite'
+import { localRowCommandSpace, localRowSpaceFilter } from '../record/local-row-command-space.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 /** Knows asking-run and ruling inbox. Must not know run control, transports, routing, the CLI, or worktrees. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -167,6 +170,7 @@ export async function queryInbox(
   input: InboxQuery,
   database: Database = db(),
   callerSessionId: string | null = sessionId(),
+  spaceId?: string,
 ): Promise<{ questions: Array<InboxQuestion | WorkflowInboxQuestion> }> {
   const sid = callerSessionId
   const mine = input.scope === 'session' || !input.all
@@ -175,7 +179,7 @@ export async function queryInbox(
   const scopedFilter = scopedProjectFilter(scoped, scopedProject)
   const defaultProject =
     input.scope === 'cli-default' && !scoped && mine ? projectAt(process.cwd()) : null
-  const inbox = await inboxQuestionGroups(database)
+  const inbox = await inboxQuestionGroups(database, spaceId)
   const queriedRows = inbox.run as QueriedInboxQuestion[]
   const isLive = (question: (typeof queriedRows)[number]) =>
     answerRunLivenessRefusal(
@@ -344,14 +348,20 @@ async function presentJsonInbox(
   flags: RunInboxFlags,
   presentation: RunInboxPresentation,
   requestedCwd?: string,
+  spaceId?: string,
 ): Promise<boolean> {
   if (!flags.has('json')) return false
-  const result = await queryInbox({
-    scope: 'cli-default',
-    all: flags.has('all'),
-    activeOnly: flags.has('active'),
-    requestedCwd,
-  })
+  const result = await queryInbox(
+    {
+      scope: 'cli-default',
+      all: flags.has('all'),
+      activeOnly: flags.has('active'),
+      requestedCwd,
+    },
+    undefined,
+    undefined,
+    spaceId,
+  )
   const scopedProjectName =
     requestedCwd === undefined ? undefined : (projectAt(requestedCwd)?.name ?? null)
   presentation.log(inboxJson(result.questions, scopedProjectName))
@@ -395,12 +405,64 @@ function presentQuestionDetails(
   if (question.recommendation) log(`        ${recommendationLabel}: ${question.recommendation}`)
 }
 
+async function inboxCommandSpace(requestedCwd: string | undefined) {
+  const selected = await localRowCommandSpace()
+  if (selected && requestedCwd !== undefined)
+    await checkCommandProjectSpace(projectAt(requestedCwd))
+  return selected
+}
+
+function recoverableInboxRows({
+  space,
+  scoped,
+  mine,
+  project,
+  sid,
+  chainHasPendingDelivery,
+  queriedRows,
+}: {
+  space: Awaited<ReturnType<typeof inboxCommandSpace>>
+  scoped: boolean
+  mine: boolean
+  project: ReturnType<typeof projectAt>
+  sid: string | null
+  chainHasPendingDelivery: RunInboxPresentation['chainHasPendingDelivery']
+  queriedRows: QueriedInboxQuestion[]
+}) {
+  const owner = localRowSpaceFilter('root.project_record_id', space)
+  return (
+    db()
+      .query(
+        `SELECT root.record_id, root.number, root.agent, root.job, root.repo, root.project_record_id, root.session_id, root.status
+       FROM run root
+      WHERE root.parent_run_record_id IS NULL AND ${owner.sql}
+        ${!scoped && mine ? (project ? 'AND (root.project_record_id = ? OR root.session_id = ?)' : 'AND root.session_id = ?') : ''}
+        AND NOT EXISTS (
+          SELECT 1 FROM run active
+           WHERE active.parent_run_record_id = root.record_id AND active.status = 'running'
+        )
+      ORDER BY root.number`,
+      )
+      .all(
+        ...owner.args,
+        ...(!scoped && mine ? (project ? [project.recordId, sid] : [sid]) : []),
+      ) as RecoverableInboxRow[]
+  ).filter(
+    (root) =>
+      (root.status === 'asking' || chainHasPendingDelivery(root.record_id)) &&
+      !queriedRows.some(
+        (question) => question.root_id === root.record_id && question.answered_at === null,
+      ),
+  )
+}
+
 export async function runInboxCommand(
   flags: RunInboxFlags,
   presentation: RunInboxPresentation,
   requestedCwd?: string,
 ): Promise<void> {
-  if (await presentJsonInbox(flags, presentation, requestedCwd)) return
+  const space = await inboxCommandSpace(requestedCwd)
+  if (await presentJsonInbox(flags, presentation, requestedCwd, space?.spaceId)) return
   const { has } = flags
   const { log, dur, chainHasPendingDelivery, strandedRecovery } = presentation
   const sid = sessionId()
@@ -411,7 +473,7 @@ export async function runInboxCommand(
   const scopedFilter = scopedProjectFilter(scoped, scopedProject)
   const project = scoped ? scopedProject : mine ? projectAt(process.cwd()) : null
   const header = await rulingsHeader(project)
-  const inbox = await inboxQuestionGroups(db())
+  const inbox = await inboxQuestionGroups(db(), space?.spaceId)
   const queriedRows = inbox.run as QueriedInboxQuestion[]
   const isLive = (question: (typeof queriedRows)[number]) =>
     answerRunLivenessRefusal(
@@ -437,29 +499,15 @@ export async function runInboxCommand(
   const visible = active.filter((q) => !canAnswer(q.session_id))
   presentLines(presentHeader(header), log)
 
-  const queriedRecoverable = (
-    db()
-      .query(
-        `SELECT root.record_id, root.number, root.agent, root.job, root.repo, root.project_record_id, root.session_id, root.status
-       FROM run root
-      WHERE root.parent_run_record_id IS NULL
-        ${!scoped && mine ? (project ? 'AND (root.project_record_id = ? OR root.session_id = ?)' : 'AND root.session_id = ?') : ''}
-        AND NOT EXISTS (
-          SELECT 1 FROM run active
-           WHERE active.parent_run_record_id = root.record_id AND active.status = 'running'
-        )
-      ORDER BY root.number`,
-      )
-      .all(
-        ...(!scoped && mine ? (project ? [project.recordId, sid] : [sid]) : []),
-      ) as RecoverableInboxRow[]
-  ).filter(
-    (root) =>
-      (root.status === 'asking' || chainHasPendingDelivery(root.record_id)) &&
-      !queriedRows.some(
-        (question) => question.root_id === root.record_id && question.answered_at === null,
-      ),
-  )
+  const queriedRecoverable = recoverableInboxRows({
+    space,
+    scoped,
+    mine,
+    project,
+    sid,
+    chainHasPendingDelivery,
+    queriedRows,
+  })
   const recoverable = rowsForInboxView(queriedRecoverable, scopedFilter, null, false, sid)
 
   if (!rows.length && !recoverable.length && !workflowRows.length) {

@@ -1,4 +1,5 @@
 // concern: review
+
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
@@ -9,6 +10,7 @@ import {
   readReviewLensInputArtifact,
   unavailableStatus,
 } from '../database/review-lens-input-artifact.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { nextReviewNumber } from './review-number.ts'
 import { enqueueReview } from './review-outbox.ts'
 
@@ -330,9 +332,11 @@ function listReviewCoverage(
 export function listReviews(
   filter: ReviewListFilter = {},
   database: Database = db(),
+  space?: LocalRowSpaceFilter,
 ): ReviewListRow[] {
-  const where: string[] = []
-  const params: SQLQueryBindings[] = []
+  const owner = localRowSpaceFilter('r.project_record_id', space)
+  const where: string[] = space ? [owner.sql] : []
+  const params: SQLQueryBindings[] = [...owner.args]
   if (filter.state === 'open')
     where.push(
       '(r.completed_at IS NULL OR EXISTS (SELECT 1 FROM review_finding open_f WHERE open_f.review_record_id=r.record_id AND open_f.disposition IS NULL))',
@@ -340,7 +344,9 @@ export function listReviews(
   if (filter.state === 'complete') where.push('r.completed_at IS NOT NULL')
   if (filter.project) {
     where.push(
-      'EXISTS (SELECT 1 FROM review_lens project_l JOIN run project_run ON project_run.record_id=project_l.run_record_id WHERE project_l.review_record_id=r.record_id AND project_run.project_record_id=(SELECT record_id FROM project WHERE name=?))',
+      space
+        ? 'r.project_record_id=(SELECT record_id FROM project WHERE name=?)'
+        : 'EXISTS (SELECT 1 FROM review_lens project_l JOIN run project_run ON project_run.record_id=project_l.run_record_id WHERE project_l.review_record_id=r.record_id AND project_run.project_record_id=(SELECT record_id FROM project WHERE name=?))',
     )
     params.push(filter.project)
   }

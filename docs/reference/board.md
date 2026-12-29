@@ -68,9 +68,13 @@ the architects' board
 
 ## bottega board accept
 
-**Synopsis:** `bottega board accept <question-id> <reply-id>`
+**Synopsis:** `bottega board accept <question-id> <reply-id> [--space <slug|id>]`
 
 accept a reply as the answer to a question
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -78,9 +82,13 @@ accept a reply as the answer to a question
 
 ## bottega board ack
 
-**Synopsis:** `bottega board ack <id>`
+**Synopsis:** `bottega board ack <id> [--space <slug|id>]`
 
 acknowledge a board notice
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -103,7 +111,7 @@ move eligible machine-local board records to the hosted board
 
 ## bottega board ask
 
-**Synopsis:** `bottega board ask --audience <expr> --title <text> --body <text> [--task <key>] [--path <glob>] [--topic <name>] [--expires <duration>]`
+**Synopsis:** `bottega board ask --audience <expr> --title <text> --body <text> [--task <key>] [--path <glob>] [--topic <name>] [--expires <duration>] [--space <slug|id>]`
 
 ask a question on the architects board
 
@@ -116,6 +124,7 @@ ask a question on the architects board
 - `--path <glob>`: add a repository-relative path glob
 - `--topic <name>`: add a controlled board topic
 - `--expires <duration>`: set how long the question remains live
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -159,7 +168,7 @@ display help for command
 
 ## bottega board claim list
 
-**Synopsis:** `bottega board claim list [--project <name>] [--all]`
+**Synopsis:** `bottega board claim list [--project <name>] [--all] [--space <slug|id>]`
 
 list board claims
 
@@ -167,6 +176,7 @@ list board claims
 
 - `--project <name>`: limit claims to this project
 - `--all`: include claims that are not live
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -174,9 +184,13 @@ list board claims
 
 ## bottega board claim release
 
-**Synopsis:** `bottega board claim release <id>`
+**Synopsis:** `bottega board claim release <id> [--space <slug|id>]`
 
 release a path or resource claim; workflow abandon releases a task claim
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -184,7 +198,7 @@ release a path or resource claim; workflow abandon releases a task claim
 
 ## bottega board claim release-task
 
-**Synopsis:** `bottega board claim release-task <key> --project <name> [--json]`
+**Synopsis:** `bottega board claim release-task <key> --project <name> [--json] [--space <slug|id>]`
 
 repair a task claim after its cursor has closed
 
@@ -192,6 +206,7 @@ repair a task claim after its cursor has closed
 
 - `--project <name>`: name the task project
 - `--json`: write the released claims as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -199,9 +214,13 @@ repair a task claim after its cursor has closed
 
 ## bottega board claim renew
 
-**Synopsis:** `bottega board claim renew <id>`
+**Synopsis:** `bottega board claim renew <id> [--space <slug|id>]`
 
 extend a live claim
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -209,7 +228,7 @@ extend a live claim
 
 ## bottega board claim take
 
-**Synopsis:** `bottega board claim take <subject> [--for <duration>] [--run <id>] [--note <text>] [--project <name>] [--force]`
+**Synopsis:** `bottega board claim take <subject> [--for <duration>] [--run <id>] [--note <text>] [--project <name>] [--force] [--space <slug|id>]`
 
 claim a path or resource; task claims follow workflow compose and renew with workflow next
 
@@ -220,6 +239,7 @@ claim a path or resource; task claims follow workflow compose and renew with wor
 - `--note <text>`: record context for the claim
 - `--project <name>`: claim the subject in this project
 - `--force`: supersede a conflicting live claim
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -244,9 +264,13 @@ record board messages emitted by a delivery hook
 
 ## bottega board file-note
 
-**Synopsis:** `bottega board file-note <question-id>`
+**Synopsis:** `bottega board file-note <question-id> [--space <slug|id>]`
 
 file the accepted answer as a note
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -264,7 +288,7 @@ display help for command
 
 ## bottega board list
 
-**Synopsis:** `bottega board list [--kind <kind>] [--open] [--include-ended]`
+**Synopsis:** `bottega board list [--kind <kind>] [--open] [--include-ended] [--space <slug|id>]`
 
 list board notices and questions
 
@@ -273,6 +297,7 @@ list board notices and questions
 - `--kind <kind>`: limit to notice or question
 - `--open`: list unanswered questions only
 - `--include-ended`: include withdrawn and expired roots
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -297,7 +322,7 @@ list messages due for delivery to a session
 
 ## bottega board post
 
-**Synopsis:** `bottega board post --audience <expr> --title <text> --body <text> [--purpose <purpose>] [--task <key>] [--path <glob>] [--topic <name>] [--ack-required] [--deadline <duration>] [--expires <duration>]`
+**Synopsis:** `bottega board post --audience <expr> --title <text> --body <text> [--purpose <purpose>] [--task <key>] [--path <glob>] [--topic <name>] [--ack-required] [--deadline <duration>] [--expires <duration>] [--space <slug|id>]`
 
 post a notice to the architects board
 
@@ -313,6 +338,7 @@ post a notice to the architects board
 - `--ack-required`: require acknowledgement for an operator post, an architect post to its own project, or a platform-topic request or standing post from the platform project to architects:all
 - `--deadline <duration>`: set the acknowledgement deadline
 - `--expires <duration>`: set how long the notice remains live
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -350,7 +376,7 @@ measure board-message reach and acknowledgement
 
 ## bottega board read
 
-**Synopsis:** `bottega board read [--all] [--claim]`
+**Synopsis:** `bottega board read [--all] [--claim] [--space <slug|id>]`
 
 read board notices addressed to this session
 
@@ -358,6 +384,7 @@ read board notices addressed to this session
 
 - `--all`: include notices already delivered to this session
 - `--claim`: read without stamping delivery (for the session-start hook)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -365,7 +392,7 @@ read board notices addressed to this session
 
 ## bottega board reply
 
-**Synopsis:** `bottega board reply <root-id> [--audience <choice>] --body <text>`
+**Synopsis:** `bottega board reply <root-id> [--audience <choice>] --body <text> [--space <slug|id>]`
 
 reply to a board notice or question
 
@@ -373,6 +400,7 @@ reply to a board notice or question
 
 - `--audience <choice>`: participants, acknowledged, audience, operator, or session:<id>; session:<id> loops that session into the thread
 - `--body <text>`: set the reply body
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -380,9 +408,13 @@ reply to a board notice or question
 
 ## bottega board status
 
-**Synopsis:** `bottega board status <id>`
+**Synopsis:** `bottega board status <id> [--space <slug|id>]`
 
 show a board message and its delivery status
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -403,9 +435,13 @@ dispose of worker board suggestions
 
 ## bottega board suggestion decline
 
-**Synopsis:** `bottega board suggestion decline <id>`
+**Synopsis:** `bottega board suggestion decline <id> [--space <slug|id>]`
 
 decline and withdraw a worker suggestion
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -423,7 +459,7 @@ display help for command
 
 ## bottega board suggestion post
 
-**Synopsis:** `bottega board suggestion post <id> --audience <expr> [--title <text>] [--body <text>] [--task <key>] [--path <glob>] [--topic <name>]`
+**Synopsis:** `bottega board suggestion post <id> --audience <expr> [--title <text>] [--body <text>] [--task <key>] [--path <glob>] [--topic <name>] [--space <slug|id>]`
 
 post a worker suggestion to the board
 
@@ -435,6 +471,7 @@ post a worker suggestion to the board
 - `--task <key>`: replace the suggested task tag
 - `--path <glob>`: replace repository-relative path globs
 - `--topic <name>`: replace controlled board topics
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -442,9 +479,13 @@ post a worker suggestion to the board
 
 ## bottega board thread
 
-**Synopsis:** `bottega board thread <id>`
+**Synopsis:** `bottega board thread <id> [--space <slug|id>]`
 
 show a board thread and its replies
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -462,9 +503,13 @@ hold the hosted board stream and refresh the local cache
 
 ## bottega board withdraw
 
-**Synopsis:** `bottega board withdraw <id>`
+**Synopsis:** `bottega board withdraw <id> [--space <slug|id>]`
 
 withdraw a live board notice or question
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

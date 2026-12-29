@@ -30,6 +30,14 @@ export const recordInvariantModules = [
     './record-api-client.ts',
     './record-space.ts',
   ]),
+  module('orchestrator/src/record/local-row-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../../../shared/record-write-space.ts',
+    '../project/declared-record-space.ts',
+    '../project/projects.ts',
+    './record-command-space.ts',
+    'bun:sqlite',
+  ]),
   module('orchestrator/src/record/record-identity-memo.ts', [
     '../../../shared/config-read-memo.ts',
     '../../../shared/record-routes.ts',

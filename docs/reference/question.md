@@ -33,11 +33,13 @@ open worker questions and rulings
 
 ## bottega question answer
 
-**Synopsis:** `bottega question answer <id> [message...]`
+**Synopsis:** `bottega question answer <id> [message...] [--space <slug|id>]`
 
 record rulings for a worker and resume its run
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -47,13 +49,14 @@ Options are documented by `--help`.
 
 ## bottega question close
 
-**Synopsis:** `bottega question close <id> --reason <text>`
+**Synopsis:** `bottega question close <id> --reason <text> [--space <slug|id>]`
 
 close a question without recording a ruling
 
 ### Options
 
 - `--reason <text>`: record why the question is closed
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -75,7 +78,7 @@ Options are documented by `--help`.
 
 ## bottega question inbox
 
-**Synopsis:** `bottega question inbox [--all] [--active] [--cwd <path>] [--json]`
+**Synopsis:** `bottega question inbox [--all] [--active] [--cwd <path>] [--json] [--space <slug|id>]`
 
 list worker and workflow questions needing rulings
 
@@ -85,6 +88,7 @@ list worker and workflow questions needing rulings
 - `--active`: include only unanswered questions on live work
 - `--cwd <path>`: scope questions to the project at this path
 - `--json`: write the question inbox as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -106,7 +110,7 @@ inspect and preserve recorded rulings
 
 ## bottega question ruling file
 
-**Synopsis:** `bottega question ruling file <question-id> --as <kind> [--scope <doc-scope>] [--subject <subject>] [--title <title>] [--from-operator] [--channel <channel>] [--json]`
+**Synopsis:** `bottega question ruling file <question-id> --as <kind> [--scope <doc-scope>] [--subject <subject>] [--title <title>] [--from-operator] [--channel <channel>] [--json] [--space <slug|id>]`
 
 file a recorded ruling as a document or canon proposal
 
@@ -119,6 +123,7 @@ file a recorded ruling as a document or canon proposal
 - `--from-operator`: attribute the filing to the operator
 - `--channel <channel>`: record the channel that requested the filing
 - `--json`: write the filing result as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -136,7 +141,7 @@ display help for command
 
 ## bottega question ruling list
 
-**Synopsis:** `bottega question ruling list [--since <ISO>] [--changed-after <sequence>] [--kind <kind>] [--json]`
+**Synopsis:** `bottega question ruling list [--since <ISO>] [--changed-after <sequence>] [--kind <kind>] [--json] [--space <slug|id>]`
 
 list recorded run and workflow rulings
 
@@ -146,6 +151,7 @@ list recorded run and workflow rulings
 - `--changed-after <sequence>`: include source rows changed after this cursor
 - `--kind <kind>`: workflow, run, or all (default: all)
 - `--json`: write the rulings as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -153,7 +159,7 @@ list recorded run and workflow rulings
 
 ## bottega question ruling overturn
 
-**Synopsis:** `bottega question ruling overturn <question-id> --because <reason> [--replacement <ruling>] [--replacement-file <path>] [--from-operator]`
+**Synopsis:** `bottega question ruling overturn <question-id> --because <reason> [--replacement <ruling>] [--replacement-file <path>] [--from-operator] [--space <slug|id>]`
 
 overturn a recorded ruling
 
@@ -163,6 +169,7 @@ overturn a recorded ruling
 - `--replacement <ruling>`: record this replacement ruling
 - `--replacement-file <path>`: read the replacement ruling from this file
 - `--from-operator`: attribute the overturn to the operator
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -170,7 +177,7 @@ overturn a recorded ruling
 
 ## bottega question stats
 
-**Synopsis:** `bottega question stats [--json] [--stats] [--days <N>]`
+**Synopsis:** `bottega question stats [--json] [--stats] [--days <N>] [--space <slug|id>]`
 
 open questions ingested from orch, with age
 
@@ -179,6 +186,7 @@ open questions ingested from orch, with age
 - `--json`: one JSON document: {stale_after, questions}
 - `--stats`: report ruling-loop measurements instead of open questions
 - `--days <N>`: measure rulings over this many days (default: 14)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

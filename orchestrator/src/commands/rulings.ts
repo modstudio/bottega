@@ -3,12 +3,16 @@
 
 import { readFileSync } from 'node:fs'
 import type { Command } from 'commander'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { FILING_DOC_SCOPES, type FilingDocScope } from '../../../shared/docs.ts'
 import {
   ANSWER_CHANNEL_CLI,
   ANSWER_CHANNEL_VALUES,
   type AnswerChannel,
 } from '../../../shared/question-vocabulary.ts'
+import { projectAt, projectByName } from '../project/projects.ts'
+import { checkCommandProjectSpace, explicitCommandSpace } from '../record/record-command-space.ts'
+import { checkQuestionCommandSpace } from '../run/question-command-space.ts'
 import type { RulingFileStores } from '../run/ruling-file.ts'
 import { log, parseChangedAfter } from './support.ts'
 
@@ -39,19 +43,34 @@ function filingChannel(value: string | undefined): AnswerChannel {
 }
 
 async function rulingFileStores(): Promise<RulingFileStores> {
-  const [docs, revisions, notes] = await Promise.all([
+  const [docs, revisions, notes, documentSpace] = await Promise.all([
     import('../doc/docs.ts'),
     import('../doc/doc-revision-store.ts'),
     import('../mcp/hub-notes.ts'),
+    import('../doc/doc-write-allowed.ts'),
   ])
   return {
     writeDoc: async (input) => {
-      const doc = await docs.setDoc(input)
+      const project = documentSpace.docWriteProjectName(input.scope, input.subject ?? null)
+      const selected = await explicitCommandSpace(
+        project
+          ? () => {
+              const row = projectByName(project)
+              if (!row) throw new Error(`unknown project ${project}`)
+              return row
+            }
+          : null,
+      )
+      const doc = await docs.setDoc(input, selected)
       const revision = doc.revision ? revisions.getStoredDocRevision(doc.revision) : null
       if (!revision) throw new Error('filed ruling document has no revision')
       return { id: doc.record_id, revision: revision.record_id, revisionNumber: revision.number }
     },
-    fileNote: notes.fileNote,
+    fileNote: async (value, options) => {
+      if (requestedSpace() !== undefined)
+        await checkCommandProjectSpace(projectAt(options?.cwd ?? process.cwd()))
+      return notes.fileNote(value, options)
+    },
   }
 }
 
@@ -85,11 +104,14 @@ async function printRulings(options: {
     json: options.json,
   })
   const { listRulingChanges, listRulings } = await import('../run/ruling-list.ts')
+  const spaceId = (await explicitCommandSpace())?.spaceId
   if (changedAfter === null) {
-    log(JSON.stringify(await listRulings({ since: options.since, kind })))
+    log(JSON.stringify(await listRulings({ since: options.since, kind, spaceId })))
     return
   }
-  log(JSON.stringify(await listRulingChanges({ since: options.since, changedAfter, kind })))
+  log(
+    JSON.stringify(await listRulingChanges({ since: options.since, changedAfter, kind, spaceId })),
+  )
 }
 
 function registerOverturn(ruling: Command): void {
@@ -117,8 +139,10 @@ function registerOverturn(ruling: Command): void {
         options.replacementFile === undefined
           ? (options.replacement ?? null)
           : readFileSync(options.replacementFile, 'utf8')
+      const resolvedQuestion = await identity.resolveQuestionIdentifier(database.db(), questionId)
+      await checkQuestionCommandSpace([resolvedQuestion])
       const result = await overturn.overturnRuling({
-        questionId: await identity.resolveQuestionIdentifier(database.db(), questionId),
+        questionId: resolvedQuestion,
         reason: requiredText(options.because, '--because'),
         replacement: replacement === null ? null : requiredText(replacement, 'replacement'),
         fromOperator: Boolean(options.fromOperator),
@@ -153,9 +177,11 @@ function registerFiling(ruling: Command): void {
         import('../run/question-identifier.ts'),
         import('../run/ruling-file.ts'),
       ])
+      const resolvedQuestion = await identity.resolveQuestionIdentifier(database.db(), questionId)
+      await checkQuestionCommandSpace([resolvedQuestion])
       const result = await rulingModule.fileRuling(
         {
-          questionId: await identity.resolveQuestionIdentifier(database.db(), questionId),
+          questionId: resolvedQuestion,
           as: rulingFileAs(options.as),
           scope: filingScope(options.scope),
           subject: options.subject,
@@ -189,6 +215,7 @@ export function register(program: Command): void {
         import('../run/question-close.ts'),
       ])
       const questionId = await identity.resolveQuestionIdentifier(database.db(), id)
+      await checkQuestionCommandSpace([questionId])
       await closeQuestionByOperator(questionId, requiredText(options.reason, '--reason'))
       log(`closed question ${questionId}`)
     })

@@ -44,6 +44,7 @@ type HostedBoardOrigin = {
   harness: string | null
   project: string | null
   projectStored?: boolean
+  projectId?: string | null
   runId: string | null
 }
 

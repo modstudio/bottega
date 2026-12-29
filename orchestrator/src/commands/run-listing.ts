@@ -99,10 +99,10 @@ export function register(program: Command): void {
       const [state, database, identifier, costs] = await Promise.all([
         import('../state/serve.ts'),
         import('../database/db.ts'),
-        import('../run/run-identifier.ts'),
+        import('../run/run-command-space.ts'),
         import('../run/run-subscription-prices.ts'),
       ])
-      const runId = identifier.resolveRunIdentifier(database.db(), id)
+      const runId = await identifier.checkedRunIdentifier(id, database.db())
       const detail = await state.runDetail(runId, Boolean(options.receipt), {
         subscriptionCost: await costs.loadSubscriptionCostContext(),
       })

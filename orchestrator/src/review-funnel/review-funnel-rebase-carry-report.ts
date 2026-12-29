@@ -2,7 +2,8 @@
 /** Recomputes recorded rebase re-owes under the exact-hunks carry rule. */
 
 import type { Database } from 'bun:sqlite'
-import { projectByName } from '../project/projects.ts'
+import { projectByName, projectByRecordId } from '../project/projects.ts'
+import type { LocalRowSpaceFilter } from '../record/local-row-command-space.ts'
 import {
   compareReplayedReviewFacts,
   type RebaseCarryDecision,
@@ -89,13 +90,18 @@ export function summarizeRebaseCarryRows(
 }
 
 /** Read the local decision log and compare each old re-owe with current exact-hunks policy. */
-export function reviewFunnelRebaseCarryReport(database: Database): RebaseCarryReport {
-  return summarizeRebaseCarryRows(reviewFunnelRebaseCarryRows(database), (row) => {
+export function reviewFunnelRebaseCarryReport(
+  database: Database,
+  space?: LocalRowSpaceFilter,
+): RebaseCarryReport {
+  return summarizeRebaseCarryRows(reviewFunnelRebaseCarryRows(database, space), (row) => {
     const postFix = row.facts.postFix
     if (postFix.completed === null || !('reviewedTip' in postFix) || !postFix.reviewedTip) {
       throw new Error('recorded decision has no reviewed tip')
     }
-    const project = projectByName(row.facts.change.project, database)
+    const project = space
+      ? row.projectRecordId && projectByRecordId(row.projectRecordId, database)
+      : projectByName(row.facts.change.project, database)
     if (!project) throw new Error(`project ${row.facts.change.project} is not registered`)
     const trunk = project.settings.trunk?.trim()
     if (!trunk) throw new Error(`project ${project.name} has no trunk configured`)

@@ -64,8 +64,12 @@ function notificationDetails(item: OperatorWaitingItem): OperatorNotification {
 export async function claimOperatorNotifications(
   d: Database = db(),
   only?: { kind: OperatorInboxKind; id: string | number },
+  spaceId?: string,
 ): Promise<ClaimedOperatorNotification[]> {
-  const [workflows, runQuestions] = await Promise.all([waitingQuestions(d), inboxRunQuestions(d)])
+  const [workflows, runQuestions] = await Promise.all([
+    waitingQuestions(d, spaceId),
+    inboxRunQuestions(d, spaceId),
+  ])
   return writeTransaction(() => {
     const items = operatorWaitingWithEpisodes(workflows, runQuestions).filter(({ item }) => {
       if (!only || item.kind !== only.kind) return !only
@@ -118,6 +122,7 @@ async function openQuestions(runId: string, d: Database) {
     answered_at: string | null
     closed_at: string | null
     awaiting_operator_at: string | null
+    space_id?: string | null
   }[]
   return { authority, rows }
 }
@@ -132,6 +137,7 @@ export async function relayQuestion(
     id: string | number,
     d: Database,
   ) => void | Promise<void> = notifyWaitingItem,
+  checkQuestionSpace?: (spaceId: string | null | undefined) => Promise<void>,
 ): Promise<{ id: number; recordId: string }> {
   let { authority, rows } = await openQuestions(runId, d)
   if (questionId !== undefined) {
@@ -149,6 +155,7 @@ export async function relayQuestion(
       )
   }
   const selected = rows[0]!
+  await checkQuestionSpace?.(selected.space_id)
   writeTransaction(() => {
     authority = adoptRunMutation(authority, 'relay', d)
   }, d)
@@ -251,7 +258,13 @@ function operatorWaitingWithEpisodes(
   )
 }
 
-export async function operatorWaiting(d: Database = db()): Promise<OperatorWaitingItem[]> {
-  const [workflows, runQuestions] = await Promise.all([waitingQuestions(d), inboxRunQuestions(d)])
+export async function operatorWaiting(
+  d: Database = db(),
+  spaceId?: string,
+): Promise<OperatorWaitingItem[]> {
+  const [workflows, runQuestions] = await Promise.all([
+    waitingQuestions(d, spaceId),
+    inboxRunQuestions(d, spaceId),
+  ])
   return operatorWaitingWithEpisodes(workflows, runQuestions).map(({ item }) => item)
 }

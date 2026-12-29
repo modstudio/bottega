@@ -10,11 +10,13 @@ verdicts on runs
 
 ## bottega score
 
-**Synopsis:** `bottega score <run-id> [words...]`
+**Synopsis:** `bottega score <run-id> [words...] [--space <slug|id>]`
 
 verdicts on runs
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -25,9 +27,13 @@ Options are documented by `--help`.
 
 ## bottega score pending
 
-**Synopsis:** `bottega score pending`
+**Synopsis:** `bottega score pending [--space <slug|id>]`
 
 list your runs awaiting verdicts or comparisons
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

@@ -249,6 +249,8 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
     'run-inbox-boundary',
     'orchestrator/src/run/run-inbox.ts',
     [
+      '../record/local-row-command-space.ts',
+      '../record/record-command-space.ts',
       '../../../shared/brand.ts',
       '../../../shared/session-liveness.ts',
       'bun:sqlite',
@@ -295,6 +297,8 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       '../database/db.ts',
       '../evidence/pending-score-sql.ts',
       '../outcome.ts',
+      '../record/local-row-command-space.ts',
+      './run-command-space.ts',
       '../events.ts',
       '../idle-kill.ts',
       '../process-resource-sampler.ts',

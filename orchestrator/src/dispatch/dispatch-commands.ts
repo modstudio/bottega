@@ -174,6 +174,7 @@ type DispatchPresentation = {
     carry?: boolean,
     launchKey?: string,
   ): ResolvedReviewTarget | null
+  checkProjectSpace?(project: Project | null): Promise<void>
   resolveCallerCheckout(
     cwd?: string,
     repo?: string,
@@ -261,6 +262,7 @@ async function prepareDispatchContext(
     Boolean(requestedCwd),
     Boolean(requested.needs.writesRepo),
   )
+  await presentation.checkProjectSpace?.(project)
   const projectName = project?.name ?? null
   const unregisteredWritingCwd = requestedCwd && !project && requested.needs.writesRepo
   const key = await taskKeyForDispatch(

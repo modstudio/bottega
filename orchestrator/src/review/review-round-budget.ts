@@ -1,8 +1,10 @@
 // concern: review-round-budget
 /** Knows the per-tier round ceiling and measures branch use from eligible review evidence. */
+
 import { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { DB_PATH } from '../database/db.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { admissionReviewRunEvidenceSql } from './review-evidence-sql.ts'
 import { provenanceSubjectFacts } from './review-group.ts'
 import { lensProvenanceSubject } from './review-lens-provenance.ts'
@@ -121,7 +123,9 @@ export function eligibleReviewRoundRows(
   database: Database,
   since?: string,
   target?: { project: string; branch: string },
+  space?: LocalRowSpaceFilter,
 ): ReviewBudgetProvenanceRow[] {
+  const owner = localRowSpaceFilter('r.project_record_id', space)
   const lineage = target ? reviewLineage(database, target.project, target.branch) : []
   const targetFilter = target
     ? `AND run.project_record_id=(SELECT record_id FROM project WHERE name=?)
@@ -141,13 +145,14 @@ export function eligibleReviewRoundRows(
          LEFT JOIN project p ON p.record_id=r.project_record_id
         WHERE ${admissionReviewRunEvidenceSql('run', 'rl')}
           AND (? IS NULL OR r.recorded_at >= ?)
-          ${targetFilter}
+          ${targetFilter} AND ${owner.sql}
         ORDER BY r.recorded_at,r.number,run.number`,
     )
     .all(
       since ?? null,
       since ?? null,
       ...(target ? [target.project, ...lineage] : []),
+      ...owner.args,
     ) as ReviewBudgetProvenanceRow[]
   return rows.filter((row) => reviewCountsAsRound(row.role))
 }
@@ -172,11 +177,12 @@ function lineageRoot(
 function reviewBudgetReportEvidence(
   database: Database,
   since?: string,
+  space?: LocalRowSpaceFilter,
 ): Map<string, BranchEvidence> {
   const branches = new Map<string, BranchEvidence>()
   const lineageRoots = new Map<string, string>()
   const grouped = new Map<string, ReviewBudgetProvenanceRow[]>()
-  for (const row of eligibleReviewRoundRows(database, since)) {
+  for (const row of eligibleReviewRoundRows(database, since, undefined, space)) {
     if (!row.branch) continue
     const evidenceBranch = lineageRoot(database, lineageRoots, row.run_repo, row.branch)
     const key = branchKey(row.run_repo, evidenceBranch)
@@ -200,8 +206,12 @@ function reviewBudgetReportEvidence(
   return branches
 }
 
-export function reviewBudgetReport(database: Database, since?: string): ReviewBudgetReport {
-  const evidence = reviewBudgetReportEvidence(database, since)
+export function reviewBudgetReport(
+  database: Database,
+  since?: string,
+  space?: LocalRowSpaceFilter,
+): ReviewBudgetReport {
+  const evidence = reviewBudgetReportEvidence(database, since, space)
   const classified = [...evidence.entries()].filter(
     (entry): entry is [string, BranchEvidence & { tier: ReviewTierNumber }] =>
       entry[1].tier !== null,
@@ -275,6 +285,7 @@ export function reviewBudgetCommand(
   argv: string[],
   flags: Flags,
   presentation: Presentation,
+  space?: LocalRowSpaceFilter,
 ): void {
   if (argv.length !== 2)
     throw new Error(`${PLATFORM_SLUG} review budget [--since <ISO date>] [--json]`)
@@ -282,7 +293,7 @@ export function reviewBudgetCommand(
   if (since && !Number.isFinite(Date.parse(since))) throw new Error('--since must be an ISO date')
   const database = new Database(DB_PATH, { readonly: true })
   try {
-    const report = reviewBudgetReport(database, since)
+    const report = reviewBudgetReport(database, since, space)
     presentation.log(flags.has('json') ? JSON.stringify(report) : renderReviewBudgetHuman(report))
   } finally {
     database.close()

@@ -1,9 +1,11 @@
 // concern: cli
 /** Registers review and confinement adapters. Must not own their behavior. */
+
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { resolveReviewCommandCwd } from '../review/review-command-cwd.ts'
+import { checkReviewCommandTarget, reviewListCommandSpace } from '../review/review-command-space.ts'
 import { amendReviewFindingCommand } from '../review/review-finding-amend-command.ts'
 import { restoreReviewFindingsCommand } from '../review/review-finding-restore.ts'
 import { recordArchitectReadCommand } from '../review/review-read.ts'
@@ -154,12 +156,13 @@ type ReviewHandler = (
 ) => void | Promise<void>
 type ReviewRunner = (command: Command, handler: ReviewHandler) => void | Promise<void>
 
-function runReviewCommand(
+async function runReviewCommand(
   command: Command,
   handler: ReviewHandler,
   presentation = reviewPresentation,
-): void | Promise<void> {
+): Promise<void> {
   const flags = reviewFlags(command)
+  await checkReviewCommandTarget(command.name(), command.args, flags.flag('cwd'))
   return handler(reviewArgv(command), flags, presentation)
 }
 
@@ -174,7 +177,9 @@ function registerReviewQueries(review: Command, run: ReviewRunner): void {
     .option('--complete', 'include only completed reviews')
     .option('--json', 'write the review rows as JSON')
     .action((_options, command) =>
-      run(command, (_argv, flags, output) => listReviewCommand(flags, output)),
+      run(command, async (_argv, flags, output) =>
+        listReviewCommand(flags, output, await reviewListCommandSpace(flags.flag('project'))),
+      ),
     )
 
   review
@@ -198,9 +203,10 @@ function registerReviewQueries(review: Command, run: ReviewRunner): void {
     .option('--agent <value>', 'include only evidence from this agent')
     .option('--json', 'write the yield report as JSON')
     .action((_options, command) =>
-      run(command, async (_argv, flags, output) =>
-        yieldReviewCommand(flags, output, await loadSubscriptionCostContext()),
-      ),
+      run(command, async (_argv, flags, output) => {
+        const space = await reviewListCommandSpace(flags.flag('project'))
+        await yieldReviewCommand(flags, output, await loadSubscriptionCostContext(), space)
+      }),
     )
 
   review
@@ -209,7 +215,13 @@ function registerReviewQueries(review: Command, run: ReviewRunner): void {
     .allowExcessArguments(true)
     .option('--json', 'write the scope proposal as JSON')
     .action((_options, command) =>
-      run(command, (_argv, flags, output) => scopeProposalReviewCommand(flags, output)),
+      run(command, async (_argv, flags, output) =>
+        scopeProposalReviewCommand(
+          flags,
+          output,
+          await reviewListCommandSpace(flags.flag('project')),
+        ),
+      ),
     )
 
   review
@@ -233,7 +245,13 @@ function registerReviewQueries(review: Command, run: ReviewRunner): void {
     .allowExcessArguments(true)
     .option('--json', 'write the audit as JSON')
     .action((_options, command) =>
-      run(command, (_argv, flags, output) => coverageAuditReviewCommand(flags, output)),
+      run(command, async (_argv, flags, output) =>
+        coverageAuditReviewCommand(
+          flags,
+          output,
+          await reviewListCommandSpace(flags.flag('project')),
+        ),
+      ),
     )
 }
 
@@ -244,14 +262,26 @@ function registerReviewFunnel(review: Command, run: ReviewRunner): void {
     .description('report review-funnel outcomes by project and stack')
     .option('--json', 'write the report as JSON')
     .action((_options, command) =>
-      run(command, (_argv, flags, output) => reportReviewFunnelCommand(flags, output)),
+      run(command, async (_argv, flags, output) =>
+        reportReviewFunnelCommand(
+          flags,
+          output,
+          await reviewListCommandSpace(flags.flag('project')),
+        ),
+      ),
     )
   funnel
     .command('rebase-carry')
     .description('report past rebase changed-file re-owes under exact-hunks carry')
     .option('--json', 'write the report as JSON')
     .action((_options, command) =>
-      run(command, (_argv, flags, output) => rebaseCarryReviewFunnelCommand(flags, output)),
+      run(command, async (_argv, flags, output) =>
+        rebaseCarryReviewFunnelCommand(
+          flags,
+          output,
+          await reviewListCommandSpace(flags.flag('project')),
+        ),
+      ),
     )
   funnel
     .command('replay')
@@ -357,7 +387,9 @@ function registerReviewOperations(review: Command, run: ReviewRunner): void {
     .option('--since <value>', 'include reviews at or after this ISO date')
     .option('--json', 'write the budget report as JSON')
     .action((_options, command) =>
-      run(command, (argv, flags, output) => reviewBudgetCommand(argv, flags, output)),
+      run(command, async (argv, flags, output) =>
+        reviewBudgetCommand(argv, flags, output, await reviewListCommandSpace()),
+      ),
     )
 
   review
@@ -459,10 +491,11 @@ function registerConfinement(program: Command): void {
       const [{ clearConfinement }, database, identifier] = await Promise.all([
         import('../confinement/confinement-ruling.ts'),
         import('../database/db.ts'),
-        import('../run/run-identifier.ts'),
+        import('../run/run-command-space.ts'),
       ])
       const flags = optionFlags(options)
-      const id = runId === undefined ? null : identifier.resolveRunIdentifier(database.db(), runId)
+      const id =
+        runId === undefined ? null : await identifier.checkedRunIdentifier(runId, database.db())
       const writer = flags.flag('writer')?.trim()
       const note = flags.flag('note')?.trim()
       if (!id || !writer || !note) throw new Error(CLEAR_USAGE)

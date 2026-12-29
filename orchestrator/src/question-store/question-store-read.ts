@@ -97,8 +97,11 @@ export async function unlinkedWorkflowQuestions(
   ).items as Record<string, unknown>[]
 }
 
-export async function waitingQuestions(database: Database): Promise<TaskFlowWaitingQuestionRow[]> {
-  return (await questionStore(database).read({ read: 'waiting' }))
+export async function waitingQuestions(
+  database: Database,
+  spaceId?: string,
+): Promise<TaskFlowWaitingQuestionRow[]> {
+  return (await questionStore(database, spaceId).read({ read: 'waiting' }))
     .items as TaskFlowWaitingQuestionRow[]
 }
 
@@ -110,19 +113,25 @@ export async function openQuestionStages(
     .items as TaskFlowOpenSessionStageRow[]
 }
 
-export async function inboxQuestionGroups(database: Database): Promise<{
+export async function inboxQuestionGroups(
+  database: Database,
+  spaceId?: string,
+): Promise<{
   workflow: TaskFlowInboxQuestionRow[]
   run: QueriedInboxQuestion[]
 }> {
-  const items = (await questionStore(database).read({ read: 'inbox' })).items
+  const items = (await questionStore(database, spaceId).read({ read: 'inbox' })).items
   return {
     workflow: items.filter((row) => 'cursor_record_id' in row) as TaskFlowInboxQuestionRow[],
     run: items.filter((row) => 'run_record_id' in row) as QueriedInboxQuestion[],
   }
 }
 
-export async function inboxRunQuestions(database: Database): Promise<Record<string, unknown>[]> {
-  return (await inboxQuestionGroups(database)).run
+export async function inboxRunQuestions(
+  database: Database,
+  spaceId?: string,
+): Promise<Record<string, unknown>[]> {
+  return (await inboxQuestionGroups(database, spaceId)).run
 }
 
 export async function questionsForRun(
@@ -285,17 +294,20 @@ export async function questionRulings(
     since?: string
     limit?: number
     changedAfter?: string
+    spaceId?: string
   },
 ) {
-  const result = await questionStore(database).read({ read: 'rulings', ...input })
+  const { spaceId, ...query } = input
+  const result = await questionStore(database, spaceId).read({ read: 'rulings', ...query })
   return { ...result, items: result.items as Record<string, unknown>[] }
 }
 
 export async function allQuestionRulingsPaged(
   database: Database,
   kind: 'workflow' | 'run' | 'all',
+  spaceId?: string,
 ): Promise<Record<string, unknown>[]> {
-  return questionRulingsPaged(questionStore(database), kind)
+  return questionRulingsPaged(questionStore(database, spaceId), kind)
 }
 
 export async function questionRulingsPaged(

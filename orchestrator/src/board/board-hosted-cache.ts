@@ -18,7 +18,7 @@ import {
   type HostedBoardMessage,
 } from '../record/record-board-contract.ts'
 import type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
-import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
+import { attachCachedTags, hostedMessageIsLive } from './board-hosted-cache-readers.ts'
 import { renderCachedHostedMessage } from './board-hosted-cache-render.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
 import {
@@ -383,26 +383,6 @@ type CachedRow = { message: HostedBoardMessage; tags: BoardTag[]; successor?: nu
 
 type HostedClaimFacts = { rootAuthorReceivedReply: boolean; successorClaimed: boolean }
 
-function attachCachedTags<T extends { id: string; payload: string }>(
-  database: Database,
-  messages: T[],
-): Array<CachedRow & Omit<T, 'id' | 'payload'>> {
-  const tags = database
-    .query('SELECT message_id,kind,value,origin FROM hosted_board_message_tag_cache ORDER BY rowid')
-    .all() as Array<BoardTag & { message_id: string }>
-  const tagsByMessage = new Map<string, BoardTag[]>()
-  for (const { message_id: messageId, ...tag } of tags) {
-    const existing = tagsByMessage.get(messageId)
-    if (existing) existing.push(tag)
-    else tagsByMessage.set(messageId, [tag])
-  }
-  return messages.map(({ id, payload, ...rest }) => ({
-    ...rest,
-    message: JSON.parse(payload) as HostedBoardMessage,
-    tags: tagsByMessage.get(id) ?? [],
-  }))
-}
-
 function loadCachedRows(database: Database): CachedRow[] {
   const messages = database
     .query('SELECT id,payload FROM hosted_board_message_cache ORDER BY rowid')
@@ -731,6 +711,21 @@ export async function cachedMessageAddressed(
   return messageAddressed(row, loadClaimContext(database, reader, true, clock, row, null, claims))
 }
 
+function cachedReadClaims(
+  database: Database,
+  client?: RecordApiClient,
+  claims?: HostedBoardClaim[],
+) {
+  return (
+    claims ??
+    prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    })
+  )
+}
 export async function claimCachedHosted(
   reader: string,
   all = false,
@@ -738,19 +733,13 @@ export async function claimCachedHosted(
   database: Database = db(),
   hostedClaims?: HostedBoardClaim[],
   client?: RecordApiClient,
+  include?: (id: string, eligible: boolean) => boolean,
 ): Promise<HostedCacheNotice[]> {
-  const claims =
-    hostedClaims ??
-    (await prefetchHostedTaskClaims({
-      messages: cachedRows(database).map((row) => row.message),
-      database,
-      client,
-      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
-    }))
+  const claims = await cachedReadClaims(database, client, hostedClaims)
   return claimCachedHostedFromContext(
     loadClaimContext(database, reader, all, clock, undefined, null, claims),
     false,
-  )
+  ).filter(({ id }) => !include || include(id, true))
 }
 
 function claimCachedHostedFromContext(
@@ -824,20 +813,14 @@ export async function claimCachedHostedForPush(
   readerRunRecordId: string | null = null,
   client?: RecordApiClient,
   hostedClaims?: HostedBoardClaim[],
+  include?: (id: string, eligible: boolean) => boolean,
 ): Promise<{
   notices: HostedCacheNotice[]
   withheldOlderCount: number
   deferredReplySuccessors: DeferredReplySuccessor[]
   warning: string | null
 }> {
-  const claims =
-    hostedClaims ??
-    (await prefetchHostedTaskClaims({
-      messages: cachedRows(database).map((row) => row.message),
-      database,
-      client,
-      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
-    }))
+  const claims = await cachedReadClaims(database, client, hostedClaims)
   const context = loadClaimContext(
     database,
     reader,
@@ -853,6 +836,7 @@ export async function claimCachedHostedForPush(
     claimCachedHostedFromContext(context, true),
     clock,
     claimReplySuccessors,
+    include && (({ id }, eligible) => include(id, eligible)),
   )
   const notices: HostedCacheNotice[] = []
   const deferred: DeferredReplySuccessor[] = selected.deferredReplySuccessors.map((notice) => ({

@@ -10,6 +10,16 @@ const module = (file: string, allowed: string[]): ReviewModule => ({
 })
 
 export const reviewModules: ReviewModule[] = [
+  module('orchestrator/src/review/review-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../database/db.ts',
+    '../project/projects.ts',
+    '../record/local-row-command-space.ts',
+    '../record/record-command-space.ts',
+    '../run/run-command-space.ts',
+    './review-command-cwd.ts',
+    './review-identifier.ts',
+  ]),
   module('orchestrator/src/lens/lens-commands.ts', [
     '../../../shared/command-space.ts',
     '../record/record-cache-lens.ts',
@@ -30,6 +40,7 @@ export const reviewModules: ReviewModule[] = [
     './review-triage.ts',
   ]),
   module('orchestrator/src/review/review-coverage.ts', [
+    '../record/local-row-command-space.ts',
     '../../../shared/git-path-list.ts',
     '../database/db.ts',
     '../lineage/lineage-git.ts',

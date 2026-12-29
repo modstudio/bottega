@@ -2,7 +2,7 @@
 /** Normalizes local and hosted board operation rows into their public result shape. */
 
 import type { BoardWriteDropped } from '../../../shared/board-write-result.ts'
-import type { HostedBoardClaim } from '../record/record-board-contract.ts'
+import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import type { ClaimView } from './board-claim-service.ts'
 
 export type BoardPostResult = {
@@ -34,6 +34,13 @@ export type BoardClaimResult = {
 }
 
 const stringId = (value: number | string | null) => (value === null ? null : String(value))
+
+export function boardResultOrigin({
+  projectId: _projectId,
+  ...origin
+}: HostedBoardMessage['origin']) {
+  return origin
+}
 
 export function claimResult(value: ClaimView | HostedBoardClaim): BoardClaimResult {
   const hosted = !('recordId' in value)

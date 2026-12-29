@@ -21,6 +21,7 @@ import { UNSCORED_WHERE } from '../evidence/pending-score-sql.ts'
 import { failureReason, type OutcomeRow, outcomeOf } from '../outcome.ts'
 import type { ProcessSample } from '../process-resource-sampler.ts'
 import { questionRulings } from '../question-store/question-store-read.ts'
+import { localRowCommandSpace, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { publishChangeCursor } from './collect-change.ts'
 import { liveMemberStall } from './live-run-member.ts'
 import { questionsForRunChains } from './question-open.ts'
@@ -32,6 +33,7 @@ import type {
   QuestionDeliveryOutcome,
 } from './question-vocabulary.ts'
 import { currentRunMemberJoin } from './run-chain.ts'
+import { checkRunCommandSpace } from './run-command-space.ts'
 import { classifyRunIdentifier, resolveRunIdentifierOrNull } from './run-identifier.ts'
 import { parseRunListSince } from './run-listing-since.ts'
 import {
@@ -550,10 +552,11 @@ async function applySinceListingFilter(
   since: string | undefined,
   where: string[],
   args: Array<string | number>,
+  spaceId?: string,
 ): Promise<void> {
   if (!since) return
   const questionRootIds = rootIdsForQuestionRows(
-    (await questionRulings(db(), { kind: 'run', since })).items,
+    (await questionRulings(db(), { kind: 'run', since, spaceId })).items,
   )
   where.push(`(
     EXISTS (
@@ -569,6 +572,7 @@ async function applyChangedAfterFilter(
   after: string | null,
   where: string[],
   args: Array<string | number>,
+  spaceId?: string,
 ): Promise<string | null> {
   if (after === null) return null
   const position = decodeRunChangeCursor(after)
@@ -576,6 +580,7 @@ async function applyChangedAfterFilter(
     ? await questionRulings(db(), {
         kind: 'run',
         changedAfter: position.questions,
+        spaceId,
       })
     : null
   const snapshot =
@@ -771,6 +776,35 @@ function publishHumanListing(
     log(`${String(id).padStart(4)}  unknown run id`)
 }
 
+async function applyListingSpace(
+  requestedIds: string[],
+  where: string[],
+  args: (string | number)[],
+) {
+  const space = await localRowCommandSpace()
+  if (!space) return
+  await checkRunCommandSpace(requestedIds)
+  const owner = localRowSpaceFilter('r.project_record_id', space)
+  where.push(owner.sql)
+  args.push(...owner.args)
+  return space.spaceId
+}
+
+function unknownListingIds(requestedIds: string[]) {
+  const knownIds = requestedIds.length
+    ? new Set(
+        (
+          db()
+            .query(
+              `SELECT record_id FROM run WHERE record_id IN (${requestedIds.map(() => '?').join(',')})`,
+            )
+            .all(...requestedIds) as { record_id: string }[]
+        ).map((row) => row.record_id),
+      )
+    : new Set<string>()
+  return requestedIds.filter((id) => !knownIds.has(id))
+}
+
 export async function runListingCommand(
   options: { jsonV1: boolean; changedAfter: string | null },
   flags: RunListingFlags,
@@ -794,11 +828,12 @@ export async function runListingCommand(
   const sinceFlag = parseRunListSince(flag('since'))
   const requested = resolveRequestedRunIds(values('id'))
   const { ids: requestedIds, unknown: unknownRecordIds } = requested
+  const spaceId = await applyListingSpace(requestedIds, where, args)
   // Runs normally presents one canonical row per resumed conversation. If a caller names a child
   // turn, return that conversation rather than falsely reporting an existing run id as unknown.
   applyRequestedRunFilter(requested, sinceFlag, where, args)
-  await applySinceListingFilter(sinceFlag, where, args)
-  const changeSnapshot = await applyChangedAfterFilter(options.changedAfter, where, args)
+  await applySinceListingFilter(sinceFlag, where, args, spaceId)
+  const changeSnapshot = await applyChangedAfterFilter(options.changedAfter, where, args, spaceId)
   where.push(...liveListingClauses(has('live')))
   const limit = listingLimit(flag('limit'), json, has('live'), options.changedAfter)
   let rows = db()
@@ -842,18 +877,7 @@ export async function runListingCommand(
   // Unknown means absent from orch, not merely absent from this presentation
   // (for example because an id names a child turn or another filter excludes
   // it). Omission and non-existence are different facts for machine callers.
-  const knownIds = requestedIds.length
-    ? new Set(
-        (
-          db()
-            .query(
-              `SELECT record_id FROM run WHERE record_id IN (${requestedIds.map(() => '?').join(',')})`,
-            )
-            .all(...requestedIds) as { record_id: string }[]
-        ).map((row) => row.record_id),
-      )
-    : new Set<string>()
-  const unknownIds = requestedIds.filter((id) => !knownIds.has(id))
+  const unknownIds = unknownListingIds(requestedIds)
   if (requestedIds.length) {
     const rootByRequested = new Map(
       (

@@ -117,7 +117,7 @@ test('a fixture inventory renders the fixed command shape', () => {
   )
   expect(page).toContain(`## ${PLATFORM_SLUG} run show`)
   expect(page).toContain(
-    `**Synopsis:** \`${PLATFORM_SLUG} run show [id] [--format <name>] [--cwd <path>] [--home <path>]\``,
+    `**Synopsis:** \`${PLATFORM_SLUG} run show [id] [--format <name>] [--cwd <path>] [--home <path>] [--space <slug|id>]\``,
   )
   expect(page).toContain('show one run')
   expect(page).toContain('- `--format <name>`: select the output format (default: json)')

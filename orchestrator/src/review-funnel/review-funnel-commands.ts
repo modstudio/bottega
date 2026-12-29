@@ -2,6 +2,7 @@
 /** Thin command services for reporting, replaying, and changing the global funnel policy. */
 import { readFileSync } from 'node:fs'
 import { db } from '../database/db.ts'
+import type { LocalRowSpaceFilter } from '../record/local-row-command-space.ts'
 import type { ReviewFunnelFacts, ReviewFunnelVerdict } from './decide-review-funnel.ts'
 import {
   activeReviewFunnelPolicy,
@@ -17,11 +18,15 @@ import { reviewFunnelDecisionRows, reviewFunnelFindingRows } from './review-funn
 type Flags = { has(name: string): boolean; flag(name: string): string | undefined }
 type Presentation = { log(...values: unknown[]): void }
 
-export function reportReviewFunnelCommand(flags: Flags, { log }: Presentation): void {
+export function reportReviewFunnelCommand(
+  flags: Flags,
+  { log }: Presentation,
+  space?: LocalRowSpaceFilter,
+): void {
   const database = db()
   const report = reviewFunnelReport(
-    reviewFunnelDecisionRows(database),
-    reviewFunnelFindingRows(database),
+    reviewFunnelDecisionRows(database, space),
+    reviewFunnelFindingRows(database, space),
   )
   if (flags.has('json')) {
     log(JSON.stringify(report))
@@ -39,8 +44,12 @@ export function reportReviewFunnelCommand(flags: Flags, { log }: Presentation): 
     )
 }
 
-export function rebaseCarryReviewFunnelCommand(flags: Flags, { log }: Presentation): void {
-  const report = reviewFunnelRebaseCarryReport(db())
+export function rebaseCarryReviewFunnelCommand(
+  flags: Flags,
+  { log }: Presentation,
+  space?: LocalRowSpaceFilter,
+): void {
+  const report = reviewFunnelRebaseCarryReport(db(), space)
   if (flags.has('json')) {
     log(JSON.stringify(report))
     return

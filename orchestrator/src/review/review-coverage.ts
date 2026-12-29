@@ -1,9 +1,11 @@
 // concern: review-coverage
+
 import type { Database } from 'bun:sqlite'
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db } from '../database/db.ts'
 import { forkPoint } from '../lineage/lineage-git.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { changeIdentity } from './change-identity.ts'
 import { reviewLineageRunner } from './review-lineage-git.ts'
 import { git, reviewGit, targetGitEnvironment } from './review-pins.ts'
@@ -346,7 +348,11 @@ export type CoverageAudit = {
 }
 
 /** Find completed reviews whose lenses measured trunk at their own worktree cut. */
-export function coverageAudit(database: Database = db()): CoverageAudit {
+export function coverageAudit(
+  database: Database = db(),
+  space?: LocalRowSpaceFilter,
+): CoverageAudit {
+  const owner = localRowSpaceFilter('review.project_record_id', space)
   const projects = database.query('SELECT name, path, settings FROM project').all() as {
     name: string
     path: string
@@ -369,10 +375,10 @@ export function coverageAudit(database: Database = db()): CoverageAudit {
        FROM review
        JOIN review_lens ON review_lens.review_record_id=review.record_id
        JOIN run ON run.record_id=review_lens.run_record_id
-      WHERE review.completed_at IS NOT NULL AND run.review_ref IS NULL
+      WHERE review.completed_at IS NOT NULL AND run.review_ref IS NULL AND ${owner.sql}
       ORDER BY review.number, review_lens.record_id`,
     )
-    .all() as {
+    .all(...owner.args) as {
     review_record_id: string
     repo: string | null
     started_at: string

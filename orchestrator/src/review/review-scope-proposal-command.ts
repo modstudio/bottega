@@ -6,6 +6,7 @@ import { readdirSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { categorizeFile } from '../../../shared/file-kind.ts'
 import { DB_PATH } from '../database/database-location.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import {
   parseStoredReviewPathSet,
   parseStoredReviewSettings,
@@ -48,10 +49,16 @@ function topLevelDirectories(project: string, path: string): string[] {
   }
 }
 
-function reviewScopeProposal(database: Database): ReturnType<typeof proposeReviewScopes> {
+function reviewScopeProposal(
+  database: Database,
+  space?: LocalRowSpaceFilter,
+): ReturnType<typeof proposeReviewScopes> {
+  const projectOwner = localRowSpaceFilter('record_id', space)
   const projects = database
-    .query('SELECT name,path,settings FROM project WHERE retired_at IS NULL ORDER BY name')
-    .all() as ProjectRow[]
+    .query(
+      `SELECT name,path,settings FROM project WHERE retired_at IS NULL AND ${projectOwner.sql} ORDER BY name`,
+    )
+    .all(...projectOwner.args) as ProjectRow[]
   const evidence = database
     .query(
       `SELECT p.name AS project,rl.record_id AS lens_id,rl.lens,r.completed_at,r.path_set,
@@ -97,10 +104,11 @@ function reviewScopeProposal(database: Database): ReturnType<typeof proposeRevie
 export function scopeProposalReviewCommand(
   flags: ScopeProposalFlags,
   { log }: ScopeProposalPresentation,
+  space?: LocalRowSpaceFilter,
 ): void {
   const database = new Database(DB_PATH, { readonly: true })
   try {
-    const report = reviewScopeProposal(database)
+    const report = reviewScopeProposal(database, space)
     log(flags.has('json') ? JSON.stringify(report) : renderReviewScopeProposalHuman(report))
   } finally {
     database.close()

@@ -22,6 +22,7 @@ import {
   REVIEW_OVERLAP,
   REVIEW_REPRODUCED,
 } from '../review/review-vocabulary.ts'
+import { checkedRunIdentifier, checkedRunIdentifiers } from '../run/run-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { SHIP_CLEANUP_RESIDUE_EXIT_CODE } from '../ship-cleanup/ship-cleanup-decision.ts'
 import { registerTreeReclaimCommand } from './change.ts'
@@ -224,14 +225,14 @@ const reparsedArgs = (positionals: unknown[], options: OptionValues): string[] =
   ...productArgv('reparse', [], options).slice(1),
   ...values(positionals),
 ]
-const tellByIdentifier = (
+const tellByIdentifier = async (
   id: string,
   message: unknown[],
   command: Command,
   options: OptionValues,
 ) =>
   tellCommand(
-    localRunId(id),
+    await checkedRunIdentifier(id),
     reparsedArgs(message, options),
     Boolean(options.ping),
     presentation,
@@ -272,29 +273,22 @@ const answerByIdentifier = async (
 const relayByIdentifier = async (id: string, command: Command, options: OptionValues) => {
   const { resolveQuestionIdentifier } = await import('../run/question-identifier.ts')
   return relayCommand(
-    localRunId(id),
+    await checkedRunIdentifier(id),
     reparsedArgs(command.args.slice(1), options),
     options.note,
     presentation,
     (question) => resolveQuestionIdentifier(db(), question),
   )
 }
-const resultByIdentifier = (id: string, options: OptionValues) =>
+const resultByIdentifier = async (id: string, options: OptionValues) =>
   resultCommand(
     db(),
-    productArgv('result', [String(localRunId(id))], options),
+    productArgv('result', [String(await checkedRunIdentifier(id))], options),
     scoreSuffix,
     presentation,
   )
-const waitByIdentifiers = (ids: string[], options: OptionValues) =>
-  waitCommand(
-    db(),
-    productArgv(
-      'wait',
-      ids.map((id) => String(localRunId(id))),
-      options,
-    ),
-  )
+const waitByIdentifiers = async (ids: string[], options: OptionValues) =>
+  waitCommand(db(), productArgv('wait', await checkedRunIdentifiers(ids), options))
 
 type LogicDependencies = {
   continuationFindingsForRun?: typeof import('../review/review-continuation-findings.ts').continuationFindingsForRun
@@ -383,9 +377,9 @@ function registerCloseOut(program: Command): void {
     .option('--non-blocking', 'refuse instead of waiting for the cleanup lock')
     .option('--json', 'write the close-out result as JSON')
     .allowExcessArguments(false)
-    .action((id, options) =>
+    .action(async (id, options) =>
       closeOutCommand(
-        localRunId(id),
+        await checkedRunIdentifier(id),
         Boolean(options.nonBlocking),
         presentation,
         Boolean(options.json),
@@ -726,7 +720,7 @@ function registerRunResults(program: Command): void {
   describedCommand(program, 'finish <id>', 'record the reply from a harness-executed run')
     .allowExcessArguments(false)
     .action(async (id) => {
-      const result = await finishHarnessRun(localRunId(id), {
+      const result = await finishHarnessRun(await checkedRunIdentifier(id), {
         renewTaskClaim: (await import('../workflow/workflow-task-claim.ts')).renewTaskClaim,
       })
       presentation.printRunId(result.record_id)
@@ -906,9 +900,9 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     .option('--events <value>', 'include this many recent events')
     .option('--json', 'write the run summary as JSON')
     .allowExcessArguments(false)
-    .action((id, options) =>
+    .action(async (id, options) =>
       peekCommand(
-        localRunId(id),
+        await checkedRunIdentifier(id),
         {
           events: options.events === undefined ? undefined : Number(options.events),
           json: Boolean(options.json),
@@ -920,10 +914,10 @@ export function register(program: Command, dependencies: LogicDependencies = {})
   describedCommand(program, 'wait <ids...>', 'wait for artifacts or finalizer grace expiry')
     .option('--timeout <value>', 'stop waiting after this duration')
     .action(async (ids, options) => waitByIdentifiers(ids, options))
-  retryCommandDefinition(program).action((id, options) => {
+  retryCommandDefinition(program).action(async (id, options) => {
     refuseRemovedFlags(options, 'run retry')
     return retryCommand(
-      localRunId(id),
+      await checkedRunIdentifier(id),
       { agent: options.agent, model: options.model, flags: runFlags(options) },
       presentation,
       keyedTurnOptions(options),
@@ -938,7 +932,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     const defaultFindings = (await import('../review/review-continuation-findings.ts'))
       .continuationFindingsForRun
     return continueCommand(
-      localRunId(parsed.identifier),
+      await checkedRunIdentifier(parsed.identifier),
       parsed,
       Boolean(options.findings),
       runFlags(options),
@@ -990,7 +984,13 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     .action((options) => spawnsCommand(Number(options.limit ?? 15), presentation))
   describedCommand(program, 'pending', 'list your runs awaiting verdicts or comparisons')
     .allowExcessArguments(false)
-    .action(() => pendingCommand(pairHint, presentation))
+    .action(async () =>
+      pendingCommand(
+        pairHint,
+        presentation,
+        await (await import('../record/local-row-command-space.ts')).localRowCommandSpace(),
+      ),
+    )
   registerMetricCommands(program)
   program
     .command('epic <key>')

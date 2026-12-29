@@ -159,8 +159,8 @@ function printTasks(hours = '48', selected?: ReadonlySet<string>): void {
   )
 }
 
-function printRulingStats(days: number | undefined): void {
-  const payload = days === undefined ? rulingsStatsPayload() : rulingsStatsPayload(days)
+function printRulingStats(days: number | undefined, spaceId?: string): void {
+  const payload = rulingsStatsPayload(days, undefined, spaceId)
   const stats = payload.stats
   const wait = (value: number | null) => (value == null ? 'n/a' : human(value))
   const rate = (value: number | null) => (value == null ? 'n/a' : `${(value * 100).toFixed(1)}%`)
@@ -433,21 +433,22 @@ function registerRulingCommands(program: Command): void {
     .option('--json', 'one JSON document: {stale_after, questions}')
     .option('--stats', 'report ruling-loop measurements instead of open questions')
     .option('--days <N>', 'measure rulings over this many days', String(DEFAULT_STATS_DAYS))
-    .action((options: { json?: boolean; stats?: boolean; days: string }) => {
+    .action(async (options: { json?: boolean; stats?: boolean; days: string }) => {
       requireDatabase()
+      const spaceId = (await hubCommandSpace())?.spaceId
       if (options.stats) {
         const days = Number(options.days)
         if (!Number.isInteger(days) || days <= 0)
           throw new Error('--days must be a positive integer')
-        if (options.json) console.log(JSON.stringify(rulingsStatsPayload(days)))
-        else printRulingStats(days)
+        if (options.json) console.log(JSON.stringify(rulingsStatsPayload(days, undefined, spaceId)))
+        else printRulingStats(days, spaceId)
         return
       }
       if (options.json) {
-        console.log(JSON.stringify(rulingsPayload()))
+        console.log(JSON.stringify(rulingsPayload(undefined, spaceId)))
         return
       }
-      const rows = listOpenRulings()
+      const rows = listOpenRulings(undefined, spaceId)
       if (!rows.length) console.log('no open rulings')
       else
         for (const row of rows)

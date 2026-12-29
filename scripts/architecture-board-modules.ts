@@ -132,6 +132,7 @@ export const boardModules: BoardModule[] = [
   ]),
   module('orchestrator/src/board/board-hosted-refresh-message.ts', ['./board-hosted-cache.ts']),
   module('orchestrator/src/board/board-hosted-cache-readers.ts', [
+    './board-tags.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/record-board-contract.ts',
@@ -233,6 +234,7 @@ export const boardModules: BoardModule[] = [
     './board-render.ts',
   ]),
   module('orchestrator/src/board/board-delivery.ts', [
+    './board-command-space.ts',
     '../../../shared/board-purpose.ts',
     '../database/db.ts',
     './board-hosted-cache.ts',
@@ -341,6 +343,7 @@ export const boardModules: BoardModule[] = [
     './board-reach.ts',
   ]),
   module('orchestrator/src/board/board-overview.ts', [
+    './board-command-space.ts',
     '../../../shared/board-purpose.ts',
     '../database/db.ts',
     '../record/record-api-client.ts',
@@ -353,6 +356,7 @@ export const boardModules: BoardModule[] = [
     './board-thread-policy.ts',
   ]),
   module('orchestrator/src/board/board-operations.ts', [
+    './board-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/board-duration.ts',
     '../../../shared/board-purpose.ts',
@@ -491,6 +495,7 @@ export const boardModules: BoardModule[] = [
     '../../../shared/refusal.ts',
     '../database/db.ts',
     '../project/projects.ts',
+    '../record/local-row-command-space.ts',
     '../refusal-error.ts',
     './board-claim-policy.ts',
     './board-claim-cursor-binding.ts',
@@ -499,9 +504,10 @@ export const boardModules: BoardModule[] = [
     './board-store.ts',
   ]),
   module('orchestrator/src/board/board-claim-commands.ts', [
+    './board-command-space.ts',
+    './board-claim-space-list.ts',
     'commander',
-    '../database/db.ts',
-    '../run/run-identifier.ts',
+    '../run/run-command-space.ts',
     './board-operations.ts',
   ]),
   module('orchestrator/src/board/board-thread-service.ts', [
@@ -540,7 +546,30 @@ export const boardModules: BoardModule[] = [
     './board-text-preparation.ts',
     './board-text-secret.ts',
   ]),
+  module('orchestrator/src/board/board-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../../../shared/record-write-space.ts',
+    '../database/db.ts',
+    '../project/declared-record-space.ts',
+    '../project/projects.ts',
+    '../record/record-api-client.ts',
+    '../record/record-board-contract.ts',
+    '../record/record-command-space.ts',
+    './board-claim-service.ts',
+    './board-claim-space-list.ts',
+    './board-message-identifier.ts',
+    './board-store.ts',
+  ]),
+  module('orchestrator/src/board/board-claim-space-list.ts', [
+    '../record/record-api-client.ts',
+    '../record/record-api-client-board-claims.ts',
+    '../record/record-board-contract.ts',
+    './board-claim-service.ts',
+    './board-mode.ts',
+    './board-operation-results.ts',
+  ]),
   module('orchestrator/src/board/board-commands.ts', [
+    './board-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/cli-repeat-guard.ts',
     'commander',

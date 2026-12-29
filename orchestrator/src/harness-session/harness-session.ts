@@ -163,7 +163,7 @@ export function reapHarnessSessions(
   const env = options.env ?? process.env
   const candidateDirectory = harnessSessionDirectory(env)
   if (!existsSync(candidateDirectory)) return { reaped: 0, publications: [] }
-  const directory = ensureHarnessSessionDirectory(env)
+  const directory = ensureHarnessSessionDirectory(env, options.dryRun)
   const identity = options.identity ?? pidRecordIdentity
   const publications = storedPublications(env)
   let reaped = 0

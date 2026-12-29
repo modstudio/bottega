@@ -132,11 +132,11 @@ function registerDiscard(program: Command): void {
       const [{ discardRun }, databaseModule, identifier] = await Promise.all([
         import('../cleanup/cleanup.ts'),
         import('../database/db.ts'),
-        import('../run/run-identifier.ts'),
+        import('../run/run-command-space.ts'),
       ])
       const database = databaseModule.db()
       const flags = optionFlags(options)
-      const runId = identifier.resolveRunIdentifier(database, id)
+      const runId = await identifier.checkedRunIdentifier(id, database)
       await discardRun(runId, {
         force: flags.has('force'),
         auditReason: auditReason(flags),
@@ -177,12 +177,12 @@ function registerStop(program: Command): void {
           import('../run/run-process.ts'),
           import('../run/shared-git-config-run.ts'),
           import('../database/db.ts'),
-          import('../run/run-identifier.ts'),
+          import('../run/run-command-space.ts'),
         ],
       )
       const database = databaseModule.db()
       await stopRun(
-        identifier.resolveRunIdentifier(database, id),
+        await identifier.checkedRunIdentifier(id, database),
         { force: false, auditReason: null, presentation: cleanupPresentation(database) },
         {
           lifecycleCheckpoint,
@@ -211,12 +211,12 @@ function registerAbandon(program: Command): void {
         import('../run/run-stop.ts'),
         import('../run/shared-git-config-run.ts'),
         import('../database/db.ts'),
-        import('../run/run-identifier.ts'),
+        import('../run/run-command-space.ts'),
       ])
       const database = databaseModule.db()
       const flags = optionFlags(options)
       await abandonRun(
-        identifier.resolveRunIdentifier(database, id),
+        await identifier.checkedRunIdentifier(id, database),
         {
           force: flags.has('force'),
           note: flags.flag('note'),

@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { type SubscriptionCostContext, withReportedCost } from '../run/run-subscription-cost.ts'
 import { median } from '../state/statistics.ts'
 import { applicableReview } from './review-applicability.ts'
@@ -185,14 +186,15 @@ function classifyRounds(
   return result
 }
 
-const reviewFindingRows = (database: Database): FindingRow[] =>
+const reviewFindingRows = (database: Database, space?: LocalRowSpaceFilter): FindingRow[] =>
   database
     .query(
-      `SELECT record_id,review_record_id,review_lens_record_id,severity,triaged_severity,disposition,
+      `SELECT finding.record_id,review_record_id,review_lens_record_id,severity,triaged_severity,disposition,
               duplicate_of_finding_record_id
-       FROM review_finding ORDER BY review_lens_record_id,ordinal`,
+       FROM review_finding finding JOIN review ON review.record_id=finding.review_record_id
+       WHERE ${localRowSpaceFilter('review.project_record_id', space).sql} ORDER BY review_lens_record_id,ordinal`,
     )
-    .all() as FindingRow[]
+    .all(...localRowSpaceFilter('review.project_record_id', space).args) as FindingRow[]
 
 function lensMatchesFilters(
   row: ReviewRoundEvidenceRow,
@@ -240,7 +242,9 @@ export function reviewYield(
   filters: ReviewYieldFilters,
   database: Database,
   subscriptionCost: SubscriptionCostContext,
+  space?: LocalRowSpaceFilter,
 ): ReviewYieldReport {
+  const owner = localRowSpaceFilter('r.project_record_id', space)
   const lensRows = database
     .query(
       `SELECT rl.record_id AS lens_id, run.record_id AS run_id, r.record_id AS review_record_id, r.recorded_at, r.completed_at, r.tier, r.role, r.tier_risk, r.tier_size, r.tier_insertions, r.tier_deletions, r.tier_reasons, r.patch_id, r.path_set, p.name AS project,
@@ -256,11 +260,11 @@ export function reviewYield(
        LEFT JOIN agent ON agent.name=run.agent
        LEFT JOIN score s ON s.run_record_id=run.record_id
        LEFT JOIN project p ON p.record_id=r.project_record_id
-      WHERE ${routingReviewRunEvidenceSql('run', 'rl')}
+      WHERE ${routingReviewRunEvidenceSql('run', 'rl')} AND ${owner.sql}
       ORDER BY r.recorded_at,r.record_id,rl.record_id`,
     )
-    .all() as ReviewRoundEvidenceRow[]
-  const findingRows = reviewFindingRows(database)
+    .all(...owner.args) as ReviewRoundEvidenceRow[]
+  const findingRows = reviewFindingRows(database, space)
   const findings = new Map<string, FindingRow[]>()
   for (const row of findingRows)
     findings.set(row.review_lens_record_id, [

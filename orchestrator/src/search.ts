@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { allQuestionRulingsPaged } from './question-store/question-store-read.ts'
+import { localRowCommandSpace, localRowSpaceFilter } from './record/local-row-command-space.ts'
 
 type RecordSource = 'score' | 'ruling' | 'review' | 'output'
 
@@ -46,8 +47,8 @@ function matchedResult(row: Candidate, query: string, includeFull: boolean): Rec
   }
 }
 
-async function rulingCandidates(d: Database): Promise<Record<string, unknown>[]> {
-  return (await allQuestionRulingsPaged(d, 'run'))
+async function rulingCandidates(d: Database, spaceId?: string): Promise<Record<string, unknown>[]> {
+  return (await allQuestionRulingsPaged(d, 'run', spaceId))
     .filter(({ answer }) => answer !== null)
     .map((row) => {
       const { number, ...rest } = row as Record<string, unknown> & { number: number }
@@ -63,7 +64,10 @@ async function rulingCandidates(d: Database): Promise<Record<string, unknown>[]>
     })
 }
 
-function scoreCandidates(d: Database): Record<string, unknown>[] {
+function scoreCandidates(
+  d: Database,
+  owner: ReturnType<typeof localRowSpaceFilter>,
+): Record<string, unknown>[] {
   return d
     .query(
       `SELECT s.number AS id, r.number AS run_number, r.record_id AS run_record_id,
@@ -71,9 +75,9 @@ function scoreCandidates(d: Database): Record<string, unknown>[] {
           root.launch_key AS task_key, r.started_at, s.note
        FROM score s JOIN run r ON r.record_id=s.run_record_id
        JOIN run root ON root.record_id=COALESCE(r.parent_run_record_id,r.record_id)
-      WHERE s.note IS NOT NULL AND trim(s.note) <> ''`,
+      WHERE s.note IS NOT NULL AND trim(s.note) <> '' AND ${owner.sql}`,
     )
-    .all() as Record<string, unknown>[]
+    .all(...owner.args) as Record<string, unknown>[]
 }
 
 /** A compact excerpt around the first literal match. Never returns the whole record by default. */
@@ -125,9 +129,12 @@ export async function searchRecords(
     }
   }
 
-  add('score', scoreCandidates(d), (row) => String(row.note))
+  const space = await localRowCommandSpace(d)
+  const runOwner = localRowSpaceFilter('r.project_record_id', space)
+  const reviewOwner = localRowSpaceFilter('review.project_record_id', space)
+  add('score', scoreCandidates(d, runOwner), (row) => String(row.note))
 
-  add('ruling', await rulingCandidates(d), (row) =>
+  add('ruling', await rulingCandidates(d, space?.spaceId), (row) =>
     [row.question, row.options, row.recommendation, row.why, row.answer]
       .filter((value) => value !== null)
       .join('\n'),
@@ -148,9 +155,10 @@ export async function searchRecords(
        JOIN review_lens rl ON rl.record_id=rf.review_lens_record_id
        JOIN review ON review.record_id=rf.review_record_id
        JOIN run r ON r.record_id=rl.run_record_id
-       JOIN run root ON root.record_id=COALESCE(r.parent_run_record_id, r.record_id)`,
+       JOIN run root ON root.record_id=COALESCE(r.parent_run_record_id, r.record_id)
+       WHERE ${reviewOwner.sql}`,
       )
-      .all() as Record<string, unknown>[],
+      .all(...reviewOwner.args) as Record<string, unknown>[],
     (row) =>
       [
         row.severity,
@@ -172,9 +180,9 @@ export async function searchRecords(
             root.record_id AS root_run_record_id,
             root.launch_key AS task_key, r.started_at, r.output_path
        FROM run r JOIN run root ON root.record_id=COALESCE(r.parent_run_record_id, r.record_id)
-      WHERE r.output_path IS NOT NULL`,
+      WHERE r.output_path IS NOT NULL AND ${runOwner.sql}`,
     )
-    .all() as Record<string, unknown>[]
+    .all(...runOwner.args) as Record<string, unknown>[]
   for (const row of outputRows) {
     const path = String(row.output_path)
     if (!existsSync(path)) {
