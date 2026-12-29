@@ -1,5 +1,12 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -27,6 +34,8 @@ import { db } from '../database/db.ts'
 import { removeHookTree } from '../hook-tree/tree.ts'
 import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
+import * as processInventory from '../resources/process-inventory.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { LANDING_TREE_JOB } from './landing-tree.ts'
@@ -270,7 +279,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
   },
 )
 
-test('tree open twice reuses the first override change and recorded branch', async () => {
+test('tree open reuses the override change and releases its port block on removal', async () => {
   const repository = gitRepository('landing-override-twice')
   const projectName = `landing-override-twice-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
@@ -280,6 +289,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
     join(repository, recipePath),
     JSON.stringify({
       worktree: {
+        allocate: { ports: ['web', 'api'] },
         create: [
           {
             name: 'record launch seed',
@@ -299,6 +309,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
   )
   git(repository, 'add', recipePath)
   git(repository, 'commit', '-m', 'tracked recipe fixture')
+  git(repository, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
   const originalChange: LifecycleChangeRecord = {
     id: newRecordId(),
     projectId,
@@ -327,6 +338,14 @@ test('tree open twice reuses the first override change and recorded branch', asy
   const priorSession = process.env.CLAUDE_CODE_SESSION_ID
   const changes = [originalChange]
   const resources = new Map<string, LifecycleResourceRecord>()
+  const processes = spyOn(processInventory, 'processWorkingDirectories').mockReturnValue({
+    values: new Map(),
+    error: null,
+  })
+  const processTable = spyOn(processInventory, 'processTableSnapshot').mockReturnValue({
+    facts: [],
+    error: null,
+  })
   try {
     process.env.CLAUDE_CODE_SESSION_ID = 'landing-override-twice'
     db()
@@ -363,7 +382,10 @@ test('tree open twice reuses the first override change and recorded branch', asy
         personalSpaceId: 'space-a',
         memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
       }),
-      listLifecycleChanges: async () => ({ items: [...changes], nextCursor: null }),
+      listLifecycleChanges: async ({ projectId }) => ({
+        items: changes.filter((change) => change.projectId === projectId),
+        nextCursor: null,
+      }),
       openLifecycleChange: async () => {
         changes.push(overrideChange)
         return overrideChange
@@ -372,6 +394,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
         epoch: id === overrideChange.id ? overrideChange.epoch : originalChange.epoch,
         leaseUntil: '2026-12-19T01:00:00.000Z',
       }),
+      releaseLifecycleLease: async () => ({ released: true }),
       listLifecycleResources: async (input) => ({
         items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
         nextCursor: null,
@@ -421,6 +444,7 @@ test('tree open twice reuses the first override change and recorded branch', asy
           desired: input.desired ?? resource.desired,
           observed: input.observed,
           epoch: input.epoch,
+          undo: input.undo ?? resource.undo,
         }
         resources.set(id, updated)
         return updated
@@ -458,7 +482,25 @@ test('tree open twice reuses the first override change and recorded branch', asy
     expect([...resources.values()].find((resource) => resource.kind === 'tree')?.branch).toBe(
       runBranch,
     )
+    const portClaim = () =>
+      db()
+        .query(
+          "SELECT allocation_key, identity FROM resource_claim WHERE project_record_id=? AND kind='port' AND state='claimed'",
+        )
+        .all(projectId)
+    expect(portClaim()).toEqual([
+      {
+        allocation_key: expect.stringMatching(/^ports:\d+$/),
+        identity: expect.stringContaining(`"size":${PORT_BLOCK_SIZE}`),
+      },
+    ])
+    unlinkSync(join(first.path, 'launch-seed'))
+    await removeHookTree(first.path)
+    expect(existsSync(first.path)).toBeFalse()
+    expect(portClaim()).toEqual([])
   } finally {
+    processTable.mockRestore()
+    processes.mockRestore()
     installRecordApiClient(null)
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession

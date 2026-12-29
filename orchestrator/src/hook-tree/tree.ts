@@ -11,14 +11,13 @@ import { closeOutRun } from '../close/close-out.ts'
 import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
+import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
+import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import {
-  claimRecipePort,
-  RECIPE_PORT_BAND,
   recordCreatedWorktreeClaims,
-  recordDatabaseClaim,
   runsClaimingWorktreePath,
 } from '../resources/resource-claims.ts'
 import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
@@ -31,7 +30,7 @@ import {
   openCursorWorktrees,
 } from '../workflow/workflow-cursor-worktrees.ts'
 import { unownedProjectTreeRemovalRemedy } from '../worktree/snapshotless-tracked-recipe.ts'
-import { createWithTool, type RecordRecipeResource } from '../worktree/worktree-create.ts'
+import { createWithTool } from '../worktree/worktree-create.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { projectSeedPreflight, validateProjectSeed } from '../worktree/worktree-seed.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -229,17 +228,13 @@ function startHookTreeRun(
 export async function createHookTree(input: HookTreeOptions & { key: string }): Promise<string> {
   const prepared = prepareHookTree(input, input.key)
   const { project, tool, callerCwd, seed } = prepared
+  requireChangeTreeSession('worktree')
   const { runId, startedAt, record } = startHookTreeRun(input, prepared, input.key)
-  const claimIdentity = () => ({
+  const { recordRecipeResource, claimRecipeServePort } = recipeClaimRecorders({
     rootRunId: runId,
     runId,
     projectId: project.recordId,
-    claimedAt: nowIso(),
   })
-  const recordRecipeResource: RecordRecipeResource = (resource) =>
-    writeTransaction(() => recordDatabaseClaim(db(), { ...claimIdentity(), ...resource }))
-  const claimRecipeServePort = () =>
-    writeTransaction(() => claimRecipePort(db(), { ...claimIdentity(), band: RECIPE_PORT_BAND }))
 
   let runLease: ReturnType<typeof acquireRunLease> | null = null
   try {

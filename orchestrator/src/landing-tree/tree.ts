@@ -16,6 +16,7 @@ import {
   clearChangeTreeAttemptClaim,
 } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
+import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -23,12 +24,8 @@ import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { ensureProjectMainStack } from '../resources/main-stack.ts'
-import {
-  claimRecipePort,
-  RECIPE_PORT_BAND,
-  recordCreatedWorktreeClaims,
-  recordDatabaseClaim,
-} from '../resources/resource-claims.ts'
+import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
+import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { readPushedTip, resumeOriginFacts } from '../run/resume-origin.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
@@ -40,7 +37,6 @@ import { bindCursorArguments } from '../workflow/workflow-cursor-binding.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { createWorkerWorktree } from '../worktree/worktree.ts'
 import { inspectTreeOwnership } from '../worktree/worktree-attribution.ts'
-import type { RecordRecipeResource } from '../worktree/worktree-create.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { projectSeedPreflight, validateProjectSeed } from '../worktree/worktree-seed.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -336,9 +332,7 @@ type ChangeOwnedLandingInput = {
   tool: ReturnType<typeof resolvedWorktreeTool>
   runRecordId: string
   record: (created: Worktree) => void
-  recordRecipeResource: RecordRecipeResource
-  claimRecipeServePort: () => number
-}
+} & ReturnType<typeof recipeClaimRecorders>
 
 async function selectLandingChange(input: {
   projectPath: string
@@ -394,9 +388,7 @@ async function createChangeOwnedLandingTree(
 }> {
   if (!input.root.launch_key)
     throw new Error('change-owned landing tree creation requires the source task key')
-  const ownerSession = sessionId()
-  if (!ownerSession)
-    throw new Error('change-owned landing tree creation requires an active session identity')
+  const ownerSession = requireChangeTreeSession('landing tree')
   const ownerMachine = machineId()
   const hosted = recordApiClient()
   const destination = {
@@ -551,28 +543,12 @@ function startLandingTreeRun(input: {
         claimedAt: nowIso(),
       })
     })
-  const recordRecipeResource: RecordRecipeResource = (resource) =>
-    writeTransaction(() =>
-      recordDatabaseClaim(db(), {
-        rootRunId: inserted.record_id,
-        runId: inserted.record_id,
-        projectId: input.project.recordId,
-        claimedAt: nowIso(),
-        provider: resource.provider,
-        name: resource.name,
-      }),
-    )
-  const claimRecipeServePort = () =>
-    writeTransaction(() =>
-      claimRecipePort(db(), {
-        rootRunId: inserted.record_id,
-        runId: inserted.record_id,
-        projectId: input.project.recordId,
-        claimedAt: nowIso(),
-        band: RECIPE_PORT_BAND,
-      }),
-    )
-  return { database, startedAt, inserted, record, recordRecipeResource, claimRecipeServePort }
+  const recorders = recipeClaimRecorders({
+    rootRunId: inserted.record_id,
+    runId: inserted.record_id,
+    projectId: input.project.recordId,
+  })
+  return { database, startedAt, inserted, record, ...recorders }
 }
 
 function createLegacyLandingTree(

@@ -26,6 +26,7 @@ import { db, nowIso } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { upsertProject } from '../project/projects.ts'
 import * as recipeLoader from '../recipe/recipe-loader.ts'
+import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
@@ -193,7 +194,7 @@ describe('tree create through a change', () => {
   let record: ReturnType<typeof hookTreeRecordFixture>
 
   const recipePath = `${PLATFORM_SLUG}.jsonc`
-  const recipe = { hookBranch: 'hook/{name}', create: [] }
+  const recipe = { hookBranch: 'hook/{name}', allocate: { ports: ['web', 'api'] }, create: [] }
   let template: string
   let loadBase: ReturnType<typeof spyOn<typeof recipeLoader, 'loadRecipeAtBase'>>
 
@@ -312,6 +313,16 @@ describe('tree create through a change', () => {
     })
   })
 
+  test('a missing session refuses before recording or making a tree', async () => {
+    process.env.CLAUDE_CODE_SESSION_ID = 'operator:reserved'
+    const refs = git(repo, 'for-each-ref', 'refs/heads')
+    await expect(create()).rejects.toThrow('run the command from an agent session')
+    expect(runRows()).toEqual([])
+    expect(record.changes).toEqual([])
+    expect(git(repo, 'for-each-ref', 'refs/heads')).toBe(refs)
+    expect(existsSync(join(repo, '.claude', 'worktrees'))).toBeFalse()
+  })
+
   test('failed provisioning removes the tree, settles its claim, and allows a retry', async () => {
     record.failNextCompletion(setupError)
     const refs = git(repo, 'for-each-ref', 'refs/heads')
@@ -338,12 +349,25 @@ describe('tree create through a change', () => {
     expect(runRows().at(-1)).toMatchObject({ status: 'ok', worktree: retried })
   })
 
-  test('tree remove releases the change tree, its empty branch, and its claim', async () => {
+  test('tree create reserves a port block and tree remove releases it with the tree and empty branch', async () => {
     const path = await create()
     const change = record.changes[0]
     const run = runRows()[0] as { record_id: string }
     expect(record.openClaims()).toEqual([
       expect.objectContaining({ holderKind: 'attempt', holderId: run.record_id }),
+    ])
+
+    expect(
+      db()
+        .query(
+          "SELECT allocation_key, identity FROM resource_claim WHERE run_record_id=? AND kind='port' AND state='claimed'",
+        )
+        .all(run.record_id),
+    ).toEqual([
+      {
+        allocation_key: expect.stringMatching(/^ports:\d+$/),
+        identity: JSON.stringify({ runId: run.record_id, projectId, size: PORT_BLOCK_SIZE }),
+      },
     ])
 
     const processes = spyOn(processInventory, 'processWorkingDirectories').mockReturnValue({
@@ -380,6 +404,7 @@ describe('tree create through a change', () => {
 function hookTreeRecordFixture() {
   const changes: LifecycleChangeRecord[] = []
   const trees = new Map<string, LifecycleResourceRecord>()
+  const children = new Map<string, LifecycleResourceRecord>()
   const attempts: LifecycleAttemptRecord[] = []
   const claims = new Map<string, LifecycleClaimRecord>()
   const stamp = { createdAt: nowIso(), updatedAt: nowIso() }
@@ -425,7 +450,7 @@ function hookTreeRecordFixture() {
     },
     renewLifecycleLease: async () => ({ leaseUntil: new Date(Date.now() + 60_000).toISOString() }),
     listLifecycleResources: async ({ changeId }) => ({
-      items: [...trees.values()].filter((tree) => tree.changeId === changeId),
+      items: [...trees.values(), ...children.values()].filter((tree) => tree.changeId === changeId),
       nextCursor: null,
     }),
     listLifecycleAttempts: async ({ changeId }) => ({
@@ -461,7 +486,9 @@ function hookTreeRecordFixture() {
       return attempt
     },
     writeLifecycleResourceIntent: async (changeId, input) => {
-      const tree = trees.get(changeId) ?? {
+      const resources = input.kind === 'tree' ? trees : children
+      const key = input.kind === 'tree' ? changeId : `${changeId}:${input.kind}:${input.name}`
+      const tree = resources.get(key) ?? {
         ...stamp,
         ...input,
         id: newRecordId(),
@@ -469,16 +496,16 @@ function hookTreeRecordFixture() {
         observedAt: null,
         path: input.path ?? null,
         branch: input.branch ?? null,
-        parentId: null,
-        name: null,
-        undo: null,
+        parentId: input.parentId ?? null,
+        name: input.name ?? null,
+        undo: input.undo ?? null,
       }
-      trees.set(changeId, tree)
+      resources.set(key, tree)
       return tree
     },
-    writeLifecycleResourceObservation: async (id, { observed, desired }) => {
-      const tree = [...trees.values()].find((row) => row.id === id)!
-      Object.assign(tree, { observed, desired: desired ?? tree.desired })
+    writeLifecycleResourceObservation: async (id, { observed, desired, undo }) => {
+      const tree = [...trees.values(), ...children.values()].find((row) => row.id === id)!
+      Object.assign(tree, { observed, desired: desired ?? tree.desired, undo: undo ?? tree.undo })
       return tree
     },
     listLifecycleClaims: async ({ resourceId }) => ({
