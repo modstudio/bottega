@@ -9,12 +9,19 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
+import { upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
 import { requiredHostedCommandSpace } from '../record/record-command-space.ts'
 import { forkCatalogueCommand } from './workflow-catalogue-commands.ts'
 import { setWorkflowCommand } from './workflow-commands.ts'
-import { listWorkflowCommand } from './workflow-definition-commands.ts'
+import {
+  catalogueVersionsCommand,
+  listWorkflowCommand,
+  showCatalogueCommand,
+  showWorkflowCommand,
+  workflowVersionsCommand,
+} from './workflow-definition-commands.ts'
 import { registerCurrentWorkflowProject } from './workflow-store.fixture.ts'
 
 test('a local-only workflow write needs no space and makes no hosted call', async () => {
@@ -62,13 +69,57 @@ test('workflow set refuses a missing owner before any hosted call', async () => 
   }
 })
 
-test('workflow list reads an uncached member space live and refuses a failed live read', async () => {
+test('workflow definitions read the typed space from inside a project in another space', async () => {
   const client = createMemoryRecordApiClient()
   const active = newRecordId()
   const other = newRecordId()
-  const owner = newRecordId()
+  const cwd = '/tmp/workflow-read-owner'
   const at = '2026-10-18T12:00:00.000Z'
-  const output: unknown[] = []
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'workflow-read-owner',
+    path: cwd,
+    settings: { space: 'active' },
+  })
+  const identity = (slug: string) => ({
+    id: newRecordId(),
+    spaceId: other,
+    slug,
+    generation: 1,
+    createdAt: at,
+    updatedAt: at,
+  })
+  const workflow = identity('live-flow')
+  const catalogue = identity('shared')
+  const production = (parent: ReturnType<typeof identity>, definition: object) => ({
+    id: newRecordId(),
+    spaceId: other,
+    ownerId: parent.id,
+    n: 1,
+    status: 'production',
+    definition: JSON.stringify(definition),
+    author: 'test',
+    reason: 'fixture',
+    createdAt: at,
+    promotedAt: at,
+    retiredAt: null,
+    updatedAt: at,
+  })
+  const rows = {
+    workflow: [workflow],
+    workflow_version: [
+      production(workflow, {
+        title: 'Live flow',
+        description: '',
+        arguments: [],
+        modes: [],
+      }),
+    ],
+    workflow_event: [],
+    step_catalogue: [catalogue],
+    step_catalogue_version: [production(catalogue, { steps: [], sequences: [] })],
+    step_catalogue_event: [],
+  }
   let failure = false
   installRecordApiClient({
     ...client,
@@ -83,61 +134,36 @@ test('workflow list reads an uncached member space live and refuses a failed liv
     async listWorkflowCatalogue(table, _query, destination) {
       expect(destination?.destinationSpaceId).toBe(other)
       if (failure) throw new Error('record unreachable')
-      const items =
-        table === 'workflow'
-          ? [
-              {
-                id: owner,
-                spaceId: other,
-                slug: 'live-flow',
-                generation: 1,
-                createdAt: at,
-                updatedAt: at,
-              },
-            ]
-          : table === 'workflow_version'
-            ? [
-                {
-                  id: newRecordId(),
-                  spaceId: other,
-                  ownerId: owner,
-                  n: 1,
-                  status: 'production',
-                  definition: JSON.stringify({
-                    title: 'Live flow',
-                    description: '',
-                    arguments: [],
-                    modes: [],
-                  }),
-                  author: 'test',
-                  reason: 'fixture',
-                  createdAt: at,
-                  promotedAt: at,
-                  retiredAt: null,
-                  updatedAt: at,
-                },
-              ]
-            : []
-      return { items, nextCursor: null }
+      return { items: rows[table], nextCursor: null }
     },
   })
-  const read = () =>
-    withRequestedSpace('other', () =>
-      listWorkflowCommand((value) => output.push(value), { cwd: tmpdir() }),
-    )
+  const output: unknown[] = []
+  const print = (value: unknown) => output.push(value)
+  const options = { cwd }
+  const list = () => listWorkflowCommand(print, options)
   try {
     const local = db()
     const before = local.serialize()
-    await read()
-    expect(output).toEqual([
+    await withRequestedSpace('other', async () => {
+      await list()
+      await showWorkflowCommand(['workflow', 'show', 'live-flow'], print, options)
+      await workflowVersionsCommand(['workflow', 'versions', 'live-flow'], print, options)
+      await showCatalogueCommand(['catalogue', 'show'], print, options)
+      await catalogueVersionsCommand(print, options)
+    })
+    expect(output).toMatchObject([
       [{ slug: 'live-flow', title: 'Live flow', production_n: 1, draft_n: null }],
+      { n: 1, space_id: other },
+      [{ n: 1, status: 'production', reason: 'fixture' }],
+      { n: 1, space_id: other },
+      [{ n: 1, status: 'production', reason: 'fixture' }],
     ])
     expect(local.serialize()).toEqual(before)
     failure = true
-    await expect(read()).rejects.toThrow(
+    await expect(withRequestedSpace('other', list)).rejects.toThrow(
       'could not read the workflow catalogue in space other: record unreachable',
     )
-    expect(output).toHaveLength(1)
+    expect(output).toHaveLength(5)
     expect(local.serialize()).toEqual(before)
   } finally {
     installRecordApiClient(null)

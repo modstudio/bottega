@@ -1,6 +1,7 @@
 // concern: review
 /** Owns lens registry command decisions. Must not know CLI grammar. */
 import { readFileSync } from 'node:fs'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { type Project, projectAt, projectByName } from '../project/projects.ts'
@@ -103,7 +104,7 @@ const profileProject = (argv: string[], cwd: string): Project | null => {
     if (!project) throw new Error(`no project "${named}"`)
     return project
   }
-  return projectAt(cwd)
+  return requestedSpace() === undefined ? projectAt(cwd) : null
 }
 
 export async function listProfilesCommand(

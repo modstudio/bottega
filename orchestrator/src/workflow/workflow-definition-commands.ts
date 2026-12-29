@@ -1,6 +1,7 @@
 /** Reads the selected workflow and step catalogue and presents the existing command shapes. */
 import type { Database } from 'bun:sqlite'
 import { resolve } from 'node:path'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { type Project, projectAt, projects } from '../project/projects.ts'
@@ -31,7 +32,7 @@ async function readDefinitions<T>(
   options: WorkflowCommandOptions,
   read: (database: Database, project: string | null, spaceId?: string) => T,
 ): Promise<T> {
-  const project = inspectionProject(options)
+  const project = requestedSpace() === undefined ? inspectionProject(options) : null
   const space = await explicitCommandSpace(project)
   return space
     ? readLiveCatalogue('workflow', space, (database, spaceId) => read(database, null, spaceId))
