@@ -639,6 +639,7 @@ const declaredModules: ArchitectureModule[] = [
     '../project/project-settings.ts',
     '../project/projects.ts',
     '../resources/resource-claims.ts',
+    '../run/run-change-tree-claim.ts',
     '../run/run-lease.ts',
     '../run/run-number.ts',
     '../run/run-terminal-lifecycle-store.ts',

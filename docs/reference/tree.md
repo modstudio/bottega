@@ -110,14 +110,14 @@ delete branches proven safe to reclaim
 
 ## bottega tree create
 
-**Synopsis:** `bottega tree create --name <text> [--key <KEY>] [--base <ref>] [--seed <value>] [--cwd <path>]`
+**Synopsis:** `bottega tree create --name <text> --key <KEY> [--base <ref>] [--seed <value>] [--cwd <path>]`
 
-create a project worktree and print its path
+create a task worktree with the change’s branch and folder names, and print its path
 
 ### Options
 
-- `--name <text>`: name the worktree
-- `--key <KEY>`: attribute the worktree to this task and its default branch name
+- `--name <text>`: label the worktree run
+- `--key <KEY>`: create the change and worktree for this task
 - `--base <ref>`: create the worktree from this revision
 - `--seed <value>`: provision the worktree from this project seed
 - `--cwd <path>`: select the project from this working directory (default: the current working directory)

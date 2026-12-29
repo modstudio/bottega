@@ -10,31 +10,35 @@ export async function treeCreateCommand(
   options: { cwd: string; name: string; key?: string; base?: string; seed?: string },
   presentation: { writePath(path: string): void; error(message: string): void },
 ): Promise<void> {
+  const key = options.key
+  if (!key)
+    throw new Error(
+      `a task key is required; run ${PLATFORM_SLUG} tree create --name <text> --key <KEY>`,
+    )
   const project = projectAt(options.cwd)
   if (!project) {
     throw new Error(
       `cwd ${options.cwd} is not inside a registered project; run ${PLATFORM_SLUG} project list and retry with --cwd inside one of its paths`,
     )
   }
-  const path = createHookTree(options)
+  const path = await createHookTree({ ...options, key })
   presentation.writePath(path)
-  if (!options.key) return
   let result: Awaited<ReturnType<typeof bindTaskKeyWorktree>>
   try {
     result = await bindTaskKeyWorktree({
       project: project.name,
-      key: options.key,
+      key,
       worktree: path,
     })
   } catch (error) {
     presentation.error(
-      `workflow cursor for task ${options.key} argument binding failed: ${String((error as Error)?.message ?? error)}`,
+      `workflow cursor for task ${key} argument binding failed: ${String((error as Error)?.message ?? error)}`,
     )
     return
   }
   if (result.action === 'ambiguous') {
     presentation.error(
-      `worktree was not bound: task ${options.key} has multiple open workflow cursors (${result.cursors.join(', ')})`,
+      `worktree was not bound: task ${key} has multiple open workflow cursors (${result.cursors.join(', ')})`,
     )
   }
   if (result.action === 'refused') presentation.error(result.warning)
