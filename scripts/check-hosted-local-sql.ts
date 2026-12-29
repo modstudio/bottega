@@ -66,7 +66,6 @@ const HOSTED_LOCAL_SQL_CANNOT_JUDGE: readonly CannotJudgeSite[] = [
     fingerprint: '7463683474865ece',
     count: 1,
   },
-  { file: 'orchestrator/src/database/migrations.ts', fingerprint: 'c2bcd7e2f8124e6b', count: 1 },
   { file: 'orchestrator/src/database/migrations.ts', fingerprint: 'b73e4bb83e0e7c33', count: 1 },
   { file: 'orchestrator/src/database/migrations.ts', fingerprint: '27903a21e6eb16ab', count: 1 },
   { file: 'orchestrator/src/database/migrations.ts', fingerprint: 'c6a80514323db339', count: 1 },

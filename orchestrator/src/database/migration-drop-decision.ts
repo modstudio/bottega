@@ -61,7 +61,7 @@ export function decideMigrationDrop(
 }
 
 export const MIGRATION_DROP_BLOCKED_EXIT = 76
-export const MIGRATION_DROP_UNDECIDED_EXIT = 77
+const MIGRATION_DROP_UNDECIDED_EXIT = 77
 
 /** The dry run's exit code for a report; the updater accepts a report only with this code. */
 export function migrationDropExitCode(drops: readonly MigrationDropResult[]): number {

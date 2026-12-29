@@ -115,7 +115,10 @@ export const databaseModules: ArchitectureModule[] = [
     './release-update.ts',
   ]),
   module('orchestrator/src/database/post-pull-step.ts', ['../../../shared/bounded-process.ts']),
-  module('orchestrator/src/database/applied-migration-compatibilities.ts', ['bun:sqlite']),
+  module('orchestrator/src/database/applied-migration-compatibilities.ts', [
+    'bun:sqlite',
+    './migration-compatibility.ts',
+  ]),
   module('orchestrator/src/database/migration-drop-decision.ts', ['zod']),
   module('orchestrator/src/database/migration-drop-check.ts', [
     'bun:sqlite',
@@ -131,6 +134,7 @@ export const databaseModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/install-root.ts',
     '../../../shared/store-ahead-remedy.ts',
+    './applied-migration-compatibilities.ts',
     './db.ts',
     './migration-compatibility.ts',
     './migration-drop-check.ts',

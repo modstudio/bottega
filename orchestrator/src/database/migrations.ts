@@ -23,6 +23,7 @@ import {
 import { RefusalError } from '../refusal-error.ts'
 import { assertAgentPortBaselineIdentities } from './agent-port-baseline-uuid-migration-preflight.ts'
 import {
+  appliedMigrations,
   hasMigrationCompatibilityColumn,
   MIGRATIONS_TABLE,
 } from './applied-migration-compatibilities.ts'
@@ -167,16 +168,6 @@ function tableExists(d: Database, table: string): boolean {
   return !!d.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)
 }
 
-type AppliedMigration = { hash: string; created_at: number; version: string | null }
-
-function appliedMigrations(d: Database): AppliedMigration[] {
-  return d
-    .query<AppliedMigration, []>(
-      `SELECT hash, created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`,
-    )
-    .all()
-}
-
 export function migrationState(
   d: Database,
   folder = MIGRATIONS_FOLDER,
@@ -222,30 +213,6 @@ export function storeJournalPosition(
   return index < 0
     ? { state: 'pending-not-found', migration: firstPending.tag }
     : { state: 'positioned', index }
-}
-
-/**
- * The entries of another checkout's journal this store has not applied. Its SQL may not be on
- * this machine, so a migration is matched by journal time and tag instead of hash. It refuses a
- * journal that lacks a migration this store already applied.
- */
-export function pendingInJournal(
-  d: Database,
-  journal: readonly MigrationJournalEntry[],
-): MigrationJournalEntry[] {
-  if (!tableExists(d, MIGRATIONS_TABLE)) return [...journal]
-  const applied = appliedMigrations(d)
-  const known = new Map(journal.map((entry) => [entry.when, entry.tag]))
-  const unknown = applied.find((row) => {
-    const tag = known.get(Number(row.created_at))
-    return tag === undefined || (row.version !== null && row.version !== tag)
-  })
-  if (unknown)
-    throw new Error(
-      `journal does not contain applied migration ${unknown.version ?? unknown.created_at}; use a journal from a newer checkout`,
-    )
-  const done = new Set(applied.map((row) => Number(row.created_at)))
-  return journal.filter((entry) => !done.has(entry.when))
 }
 
 export function storeMigrationState(
