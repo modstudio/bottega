@@ -44,12 +44,14 @@ export function assertNewDocumentShape(
   )
 }
 
-/** A title or body sent unchanged is not judged; a role, and the title under it, are judged whenever the write names one. */
+/** A title or body sent unchanged is not judged, except that a new type judges the body it receives; a role, and the title under it, are judged whenever the write names one. */
 export function assertChangedDocumentShape(
   before: { label: string; title: string; role: string | null; body: string; version: string },
   changes: { title?: string; body?: string; role?: string | null },
 ): void {
   const role = changes.role === undefined ? before.role : changes.role
+  const retyped = isTaskDocumentType(role) && role !== before.role
+  const changedBody = changes.body === before.body ? undefined : changes.body
   assertShape(
     {
       title: changes.title ?? before.title,
@@ -58,9 +60,9 @@ export function assertChangedDocumentShape(
         changes.role !== undefined ||
         (changes.title !== undefined && changes.title !== before.title),
       type: changes.role,
-      body: changes.body === before.body ? undefined : changes.body,
+      body: retyped ? (changes.body ?? before.body) : changedBody,
     },
     (violation) =>
-      `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? typeArguments(role) : '--body-file <path>'} --version ${before.version}`,
+      `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? typeArguments(role) : `${retyped ? `${typeArguments(role)} ` : ''}--body-file <path>`} --version ${before.version}`,
   )
 }

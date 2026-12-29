@@ -20,7 +20,7 @@ const document = (number: number, role: string | null, title: string): TaskDocum
   updated_at: '',
 })
 
-test('each document outside the four types takes one class and a reason', () => {
+test('each document outside the document types takes one class and a reason', () => {
   const report = measureTaskDocumentShape([
     document(1, 'plan', 'attached-text: typed, so not listed'),
     document(2, null, 'attached-text:abc'),
@@ -44,7 +44,7 @@ test('each document outside the four types takes one class and a reason', () => 
     untyped: 1,
   })
   const text = formatTaskDocumentShapeReport(report)
-  expect(text).toContain('5 of 6 documents are outside the four types')
+  expect(text).toContain('5 of 6 documents are outside the document types')
   expect(text).toContain('DEV-1/5  app  Notes')
   expect(report.outside.every((found) => found.reason.length > 0)).toBe(true)
 })

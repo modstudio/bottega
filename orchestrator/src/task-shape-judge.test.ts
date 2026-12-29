@@ -112,12 +112,18 @@ test('a tracker document is typed by its title and bounded by the document rules
       content: '## Status',
     })
     expect(refused.counted).toEqual(['task.document-type', 'task.document-shape'])
-    expect(refused.findings.join('\n')).toContain('Requirements, Plan, Research or Acceptance')
+    expect(refused.findings.join('\n')).toContain(
+      'Requirements, Plan, Research, Acceptance, Decisions, Sketch',
+    )
     expect(judge(create, { task_id: 'STAR-1', content: 'x' }).counted).toEqual([
       'task.document-type',
     ])
     expect(judge(create, { title: 'Plan', type: 'decisions' }).status).toBe('ok')
     expect(judge(create, { title: 'Plan', type: 'requirements' }).status).toBe('refused')
+    expect(judge(create, { title: 'Decisions', content: '## Why' }).status).toBe('ok')
+    expect(judge(create, { title: 'Sketch', content: 'x'.repeat(10_001) }).counted).toEqual([
+      'task.document-shape',
+    ])
   }
 })
 

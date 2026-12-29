@@ -193,7 +193,7 @@ create a filed issue report document on a task
 
 - `--project <X>`: resolve the task in this project
 - `--title <text>`: set the document title
-- `--role <role>`: none is accepted: requirements, plan, research, acceptance are written with put, a handoff with agent context set
+- `--role <role>`: none is accepted: requirements, plan, research, acceptance, sketch are written with put, a handoff with agent context set
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 - `--space <slug|id>`: select a record space by slug or id
@@ -211,7 +211,7 @@ write a task's document of one type: create it, or revise the one it has
 ### Options
 
 - `--project <X>`: resolve the task in this project
-- `--role <role>`: the document's type, required: requirements, plan, research, acceptance
+- `--role <role>`: the document's type, required: requirements, plan, research, acceptance, sketch
 - `--version <token>`: the current version, required to revise
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
@@ -246,7 +246,7 @@ change fields on a task document
 
 - `--project <X>`: resolve the document in this project
 - `--title <text>`: replace the document title
-- `--role <role>`: replace the document role: requirements, plan, research, acceptance
+- `--role <role>`: replace the document role: requirements, plan, research, acceptance, sketch
 - `--no-role`: clear the document role
 - `--version <token>`: the current document version, required
 - `--body <text>`: use this text as the task body
@@ -261,7 +261,7 @@ change fields on a task document
 
 **Synopsis:** `bottega task doc shape [--project <X>] [--json] [--space <slug|id>]`
 
-count and list the task documents outside the four types, by class
+count and list the task documents outside the document types, by class
 
 ### Options
 

@@ -151,7 +151,7 @@ export const hubTaskDocument = pgTable.withRLS(
       ),
     check(
       'hub_task_document_role_check',
-      sql`${table.role} IS NULL OR ${table.role} IN ('requirements', 'plan', 'research', 'acceptance', 'handoff')`,
+      sql`${table.role} IS NULL OR ${table.role} IN ('requirements', 'plan', 'research', 'acceptance', 'sketch', 'handoff')`,
     ),
     ...tenantPolicies(HOSTED_DOCUMENT_TABLE, table.spaceId),
   ],
