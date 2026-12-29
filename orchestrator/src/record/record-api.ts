@@ -829,8 +829,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     const dekId = idSchema.safeParse(context.req.param('dekId'))
     if (!dekId.success) return context.json({ error: 'invalid data key id' }, 422)
     try {
-      await deps.retireDataKey({ ...active, dekId: dekId.data })
-      return context.json({ retired: true })
+      return context.json(await deps.retireDataKey({ ...active, dekId: dekId.data }))
     } catch (error) {
       return writeError(context, error)
     }

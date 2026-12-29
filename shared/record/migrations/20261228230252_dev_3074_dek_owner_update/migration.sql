@@ -1,0 +1,1 @@
+CREATE POLICY "secret_dek_owner_update" ON "secret_dek" AS PERMISSIVE FOR UPDATE TO "record_owner" USING ("secret_dek"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) WITH CHECK ("secret_dek"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid);

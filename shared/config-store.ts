@@ -56,6 +56,35 @@ export function assertConfigTypeFitsPath(path: string, type: ConfigType): void {
     )
 }
 
+export function configValueKeyName(address: { path: string; mode: string; environment: string }) {
+  return `${address.path}#${address.mode}@${address.environment}`
+}
+
+export function configValueEnvelopeContext(
+  address: { path: string; mode: string; environment: string; scope: 'user' | 'space' },
+  context: { spaceId: string; userId: string; dekId: string; rowVersion: number },
+) {
+  return {
+    spaceId: context.spaceId,
+    userId: address.scope === 'user' ? context.userId : null,
+    keyName: configValueKeyName(address),
+    environment: address.environment,
+    dekId: context.dekId,
+    rowVersion: context.rowVersion,
+  }
+}
+
+export const DATA_KEY_ABSENT_OR_RETIRED = 'data key is absent or retired'
+
+export function isDataKeyAbsentOrRetired(error: {
+  status?: number
+  error?: string
+  message: string
+}): boolean {
+  const refusal = 'error' in error ? error.error : error.message
+  return error.status === 422 && (refusal?.includes(DATA_KEY_ABSENT_OR_RETIRED) ?? false)
+}
+
 export function configVariable(path: string): string {
   return parseConfigPath(path)
     .map((segment) => segment.replaceAll('-', '_').toUpperCase())

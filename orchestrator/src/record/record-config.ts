@@ -4,6 +4,7 @@
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
+import { postgresServerMessage, postgresSqlState } from '../../../shared/record/postgres-error.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
 import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
@@ -15,6 +16,11 @@ import {
   sealClaimChallenge,
 } from '../../../shared/secret-envelope.ts'
 import { assertConfigAccessRemovalSafe } from './record-config-access-removal.ts'
+import {
+  assertSecretWritePreconditions,
+  currentWritableDataKey,
+  lockWritableDataKey,
+} from './record-config-dek-write.ts'
 import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
@@ -404,6 +410,7 @@ export async function putConfigSecret(
     scope: ConfigScope
     dekId: string
     envelope: Uint8Array
+    expectedRowId?: string
     expectedRowVersion: number | null
     projectId?: string | null
     provider?: string | null
@@ -424,16 +431,7 @@ export async function putConfigSecret(
     )
   try {
     return await tenant(input, async (tx) => {
-      const deks = await tx`
-      SELECT id FROM secret_dek
-      WHERE space_id=${input.spaceId}::uuid AND id=${input.dekId}::uuid AND retired_at IS NULL
-    `
-      if (!deks[0]) {
-        throw new ConfigServiceError(
-          'data key is absent or retired; GET /v1/config/data-keys/current or POST /v1/config/data-keys',
-          422,
-        )
-      }
+      const keyVersion = await lockWritableDataKey(tx, input.spaceId, input.dekId)
       if (input.projectId) {
         const projects =
           await tx`SELECT 1 FROM project WHERE id=${input.projectId}::uuid AND space_id=${input.spaceId}::uuid`
@@ -449,6 +447,13 @@ export async function putConfigSecret(
         input.scope,
         true,
         input.projectId,
+      )
+      await assertSecretWritePreconditions(
+        tx,
+        input.spaceId,
+        existing,
+        input.expectedRowId,
+        keyVersion,
       )
       const occupancy = configOccupancy({
         existing,
@@ -538,13 +543,8 @@ export async function currentDataKey(
   return tenant(input, async (tx) => {
     await refuseRevokedRecipient(tx, input)
     await requireConfigAccess(tx, input)
-    const rows = await tx`
-      SELECT * FROM secret_dek
-      WHERE space_id=${input.spaceId}::uuid AND retired_at IS NULL
-      ORDER BY version DESC LIMIT 1
-    `
-    if (!rows[0]) return null
-    const row = rows[0] as Record<string, unknown>
+    const row = await currentWritableDataKey(tx, input.spaceId)
+    if (!row) return null
     const wraps = await tx`
       SELECT recipient_key_id, sender_key_id, enc, ciphertext
       FROM secret_dek_wrap
@@ -779,19 +779,22 @@ export async function addDataKeyWraps(
   })
 }
 
-export async function retireDataKey(input: ConfigTenant & { dekId: string }): Promise<void> {
+export async function retireDataKey(input: ConfigTenant & { dekId: string }) {
   return tenant(input, async (tx) => {
-    const rows = await tx`
-      UPDATE secret_dek SET retired_at=COALESCE(retired_at, now())
-      WHERE space_id=${input.spaceId}::uuid AND id=${input.dekId}::uuid
-      RETURNING id
+    const [row] = await tx`
+      SELECT retired, waiting FROM public.record_retire_data_key(${input.spaceId}::uuid, ${input.dekId}::uuid)
     `
-    if (!rows[0]) {
+    if (!row)
       throw new ConfigServiceError(
         'data key not found; GET /v1/config/data-keys/current or POST /v1/config/data-keys',
         404,
       )
-    }
+    return { retired: Boolean(row.retired), waiting: Number(row.waiting) }
+  }).catch((error: unknown) => {
+    const message = postgresServerMessage(error)
+    if (postgresSqlState(error) === '42501' && message.startsWith('data key retirement requires'))
+      throw new ConfigServiceError(message, 403)
+    throw error
   })
 }
 

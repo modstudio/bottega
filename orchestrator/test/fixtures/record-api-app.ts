@@ -94,7 +94,7 @@ export const recordApiTestApp = (
     getDataKey: async () => null,
     createDataKey: async () => ({ id, version: 1 }),
     addDataKeyWraps: async () => undefined,
-    retireDataKey: async () => undefined,
+    retireDataKey: async () => ({ retired: true, waiting: 0 }),
     deleteDataKeyWraps: async () => undefined,
     listMachineKeys: async () => [],
     registerMachineKey: unused,

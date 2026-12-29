@@ -29,7 +29,7 @@ export type RecordConfigRouteDeps = {
   getConfigValue(
     input: Tenant & Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
   ): Promise<ConfigValueRecord | null>
-  putConfigValue(input: Tenant & ConfigValueWrite): Promise<ConfigValueRecord>
+  putConfigValue(input: Tenant & ConfigValueWrite): Promise<ConfigValueRecord & { behind?: number }>
   deleteConfigValue(
     input: Tenant &
       Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'> & {
@@ -81,6 +81,7 @@ export type RecordConfigRouteDeps = {
       scope: ConfigScope
       dekId: string
       envelope: Uint8Array
+      expectedRowId?: string
       expectedRowVersion: number | null
       projectId?: string | null
       provider?: string | null
@@ -106,7 +107,7 @@ export type RecordConfigRouteDeps = {
     input: Tenant & { dekId: string; version: number; wraps: ConfigWrapInput[] },
   ): Promise<{ id: string; version: number }>
   addDataKeyWraps(input: Tenant & { dekId: string; wraps: ConfigWrapInput[] }): Promise<number>
-  retireDataKey(input: Tenant & { dekId: string }): Promise<void>
+  retireDataKey(input: Tenant & { dekId: string }): Promise<{ retired: boolean; waiting: number }>
   deleteDataKeyWraps(input: Tenant & { recipientKeyId: string }): Promise<void>
   listMachineKeys(input: Tenant): Promise<MachineKey[]>
   registerMachineKey(

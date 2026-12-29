@@ -27,6 +27,7 @@ import {
   getConfigEntry,
   setConfigEntry,
 } from '../config/machine-settings.ts'
+import { RotationStoppedError } from '../config/rotation-finish.ts'
 import {
   configDeleteCommand,
   parseConfigMigrationMapping,
@@ -232,6 +233,74 @@ async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
     program.parseAsync(['bun', PLATFORM_SLUG, ...args]),
   )
 }
+
+test('config set presents the save before a failed finish and warns without failing', async () => {
+  const state = fixture()
+  const store = state.ports.store()
+  state.ports.store = () => ({
+    ...store,
+    async setConfig(input) {
+      const saved = await store.setConfig(input)
+      return {
+        ...saved,
+        finish: async () => {
+          expect(state.output.map((line) => JSON.parse(line).path)).toEqual(['fixture/url'])
+          throw new RotationStoppedError(
+            `rotation stopped: user:local:fixture/other/token#live: row version conflict; run ${PLATFORM_SLUG} config set fixture/url --type url again.`,
+          )
+        },
+      }
+    },
+  })
+  await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)
+  expect(state.warnings).toEqual([
+    `saved fixture/url; rotation stopped: user:local:fixture/other/token#live: row version conflict; run ${PLATFORM_SLUG} config set fixture/url --type url again. Give the value on stdin again.`,
+  ])
+  expect(state.refused()).toBeFalse()
+})
+
+test.each([
+  { source: 'stdin', flags: [], retryFlags: '' },
+  { source: 'environment', flags: [], retryFlags: " --from-env 'FIXTURE_INPUT'" },
+  { source: 'stdin', flags: ['--project', 'fixture'], retryFlags: " --project 'fixture'" },
+  {
+    source: 'stdin',
+    flags: ['--space', 'target', '--mode', 'live', '--shared'],
+    retryFlags: " --space 'target' --mode 'live' --shared",
+  },
+  {
+    source: 'environment',
+    flags: ['--reach', 'target,another', '--mode', 'test', '--account'],
+    retryFlags: " --reach 'target,another' --mode 'test' --from-env 'FIXTURE_INPUT' --account",
+  },
+])(
+  'config set prints finish warnings for a value from $source with flags $flags',
+  async ({ source, flags, retryFlags }) => {
+    const state = fixture()
+    const fromEnv = source === 'environment' ? ['--from-env', 'FIXTURE_INPUT'] : []
+    state.ports.environment = { FIXTURE_INPUT: 'https://example.test' }
+    const store = state.ports.store()
+    state.ports.store = () => ({
+      ...store,
+      async setConfig(input) {
+        return {
+          ...(await store.setConfig(input)),
+          finish: async (retry: string) => [
+            `1 visible secret is still on the old key; run ${retry} again.`,
+            '2 secrets of other members are still on the old key.',
+          ],
+        }
+      },
+    })
+    await invoke(['config', 'set', 'fixture/url', '--type', 'url', ...flags, ...fromEnv], state)
+    const command = `${PLATFORM_SLUG} config set fixture/url --type url${retryFlags}`
+    const stdin = fromEnv.length ? '' : ' Give the value on stdin again.'
+    expect(state.warnings).toEqual([
+      `1 visible secret is still on the old key; run ${command} again.${stdin}`,
+      '2 secrets of other members are still on the old key.',
+    ])
+  },
+)
 
 test('config verbs pass parsed inputs and present service results without secret argv', async () => {
   const state = fixture()

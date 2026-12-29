@@ -57,6 +57,7 @@ export type Ports = {
   pollMs?: number
   signal?: AbortSignal
   output?: (line: string) => void
+  warn?: (line: string) => void
 }
 type RelayMessage = { side: string; phase: string; body: Uint8Array }
 type RegisteredKey = Awaited<ReturnType<ConfigClient['listMachineKeys']>>[number]
@@ -418,7 +419,7 @@ export async function approveAndWrap(
       )
     : null
   try {
-    await trustMachine(
+    const { warnings } = await trustMachine(
       joiner.keyId,
       encoded(joiner.publicKey),
       joiner.label,
@@ -426,6 +427,7 @@ export async function approveAndWrap(
       ports.client,
       ports.env,
     )
+    for (const warning of warnings) ports.warn?.(warning)
   } catch (error) {
     if (head)
       return {

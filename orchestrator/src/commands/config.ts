@@ -130,7 +130,8 @@ function registerMachineTrustCommands(machine: Command): void {
       }
       const client = hostedConfigClient()
       const selected = await machineCommandSpace('machine config machine trust', client)
-      const added = await trustMachine(keyId, publicKey, label, selected, client)
+      const { added, warnings } = await trustMachine(keyId, publicKey, label, selected, client)
+      for (const warning of warnings) console.error(warning)
       for (const line of machineTrustLines(added, keyId)) log(line)
     })
   machine
@@ -139,6 +140,7 @@ function registerMachineTrustCommands(machine: Command): void {
     .action(async (keyId) => {
       const { machineRevoke } = await import('../config/machine-identity.ts')
       const result = await machineRevoke(keyId, undefined, requestedSpace())
+      for (const line of result.warnings ?? []) console.error(line)
       if (!result.credentialDeleted) console.error(`no machine credential was found for ${keyId}`)
       log(
         `revoked ${keyId}; re-sealed ${result.resealed.length} row(s)${result.resealed.length ? `: ${result.resealed.join(', ')}` : ''}`,

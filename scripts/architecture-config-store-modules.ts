@@ -85,8 +85,29 @@ export const configStoreModules = [
     './config-value-address.ts',
     './service.ts',
   ]),
+  module('orchestrator/src/config-store/typed-rotation.ts', [
+    '../../../shared/config-store.ts',
+    '../../../shared/config-store-read.ts',
+    './record-client.ts',
+  ]),
+  module('orchestrator/src/config-store/hosted-typed-rotation.ts', [
+    '../../../shared/bounded-fetch.ts',
+    '../../../shared/config-client.ts',
+    '../../../shared/config-directory.ts',
+    '../../../shared/config-store-read.ts',
+    '../../../shared/record-api-url.ts',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-session.ts',
+    './record-client.ts',
+    './typed-rotation.ts',
+  ]),
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',
+    '../../../shared/hosted-secret-row.ts',
+    '../../../shared/trust-log-keys.ts',
+    '../config/data-key-access.ts',
+    '../config/rotation-finish.ts',
+    './hosted-typed-rotation.ts',
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/config-store-read.ts',
@@ -106,12 +127,14 @@ export const configStoreModules = [
   ]),
 ]
 
-const configConsumerImportAllowance = [] as const
+const configConsumerImportAllowance = ['orchestrator/src/config-store/typed-rotation.ts'] as const
 
 // These modules implement key custody or legacy key rotation rather than consuming config values.
 const configCryptoLayerImportAllowance = [
   'orchestrator/src/config/data-key-access.ts',
   'orchestrator/src/config/machine-identity.ts',
+  'orchestrator/src/config/rotation-finish.ts',
+  'orchestrator/src/config-store/hosted-typed-rotation.ts',
   'orchestrator/src/record/record-api-machine-key-claim-routes.ts',
   'orchestrator/src/record/record-config.ts',
   'shared/hosted-secret-opening.ts',

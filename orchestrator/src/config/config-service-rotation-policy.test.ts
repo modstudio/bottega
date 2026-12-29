@@ -1,14 +1,10 @@
 import { expect, test } from 'bun:test'
-import { planRotation, shouldRotateAfterRevocation } from './config-service-rotation-policy.ts'
+import {
+  olderDataKeyIds,
+  rowsBehind,
+  shouldRotateAfterRevocation,
+} from './config-service-rotation-policy.ts'
 
-const row = (key: string, dekId: string) => ({
-  key,
-  dekId,
-  environment: 'default',
-  scope: 'space' as const,
-  rowVersion: 1,
-  updatedAt: '2026-09-18T12:00:00.000Z',
-})
 const key = (id: string, version: number, retiredAt: string | null = null) => ({
   id,
   version,
@@ -17,18 +13,21 @@ const key = (id: string, version: number, retiredAt: string | null = null) => ({
   wraps: [],
 })
 
-test('rotation plan re-seals only rows on older DEKs and retires each old DEK once', () => {
-  const current = '01990000-0000-7000-8000-000000000003'
+test('rotation asks about all older keys, including keys already marked retired', () => {
+  const current = key('current', 3)
   expect(
-    planRotation(
-      [row('a', 'old-b'), row('b', current), row('c', 'old-a'), row('d', 'old-b')],
-      key(current, 3),
-      [key('old-a', 1), key('old-b', 2), key(current, 3)],
-    ),
-  ).toEqual({
-    reseal: [row('a', 'old-b'), row('c', 'old-a'), row('d', 'old-b')],
-    retireDekIds: ['old-a', 'old-b'],
-  })
+    olderDataKeyIds(current, [
+      key('old-b', 2, current.createdAt),
+      current,
+      key('old-a', 1),
+      key('newer', 4),
+    ]),
+  ).toEqual(['old-a', 'old-b'])
+})
+
+test('rows behind share the same filter for both kinds of secret', () => {
+  const older = { dekId: 'old' }
+  expect(rowsBehind([older, { dekId: 'current' }, { dekId: null }], 'current')).toEqual([older])
 })
 
 test('revocation rotation policy compares only revocation and data-key timestamps', () => {

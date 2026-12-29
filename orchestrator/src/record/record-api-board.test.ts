@@ -100,7 +100,7 @@ function appWith(session: RecordIdentity | null, overrides: Record<string, unkno
     getDataKey: async () => null,
     createDataKey: async () => ({ id: 'x', version: 1 }),
     addDataKeyWraps: async () => 0,
-    retireDataKey: async () => undefined,
+    retireDataKey: async () => ({ retired: true, waiting: 0 }),
     deleteDataKeyWraps: async () => undefined,
     listMachineKeys: async () => [],
     registerMachineKey: async () => {

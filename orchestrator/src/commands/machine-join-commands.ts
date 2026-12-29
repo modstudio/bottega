@@ -52,6 +52,7 @@ function registerApprove(machine: Command): void {
           client,
           env: process.env,
           output: log,
+          warn: console.error,
         })
         log(`approved ${approvedAll.label} (${approvedAll.keyId}) in every space`)
         return
@@ -61,6 +62,7 @@ function registerApprove(machine: Command): void {
         client,
         env: process.env,
         output: log,
+        warn: console.error,
       })
       log(`approved ${approved.label} (${approved.keyId})`)
       if (!approved.anchored) log(join.unanchoredApprovalNotice(selected.slug))

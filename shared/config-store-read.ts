@@ -8,6 +8,7 @@ import {
   type ConfigCandidate,
   type ConfigType,
   configResolutionScope,
+  configValueKeyName,
   isSecretConfigType,
   parseConfigPath,
   resolveConfigCandidate,
@@ -350,11 +351,14 @@ export async function getConfig(
   return { ...selected, value: await openSelectedConfigValue(selected, openSecret) }
 }
 
-export function createHostedConfigValueOpener(client: ConfigClient): ConfigValueOpener {
+export function createHostedConfigValueOpener(
+  client: ConfigClient,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ConfigValueOpener {
   return async (input) => {
     if (!input.row.envelope || !input.row.dekId)
       throw new Error('config secret response has no envelope or data key')
-    const machine = await localMachine()
+    const machine = await localMachine(env)
     const identity = await hostedSecretIdentity(
       client,
       { destinationSpaceId: input.spaceId },
@@ -364,9 +368,9 @@ export function createHostedConfigValueOpener(client: ConfigClient): ConfigValue
       client.getDataKey(input.row.dekId, machine.keyId, {
         destinationSpaceId: input.spaceId,
       }),
-      trustedKeysForSpace(client, input.spaceId),
+      trustedKeysForSpace(client, input.spaceId, env),
     ])
-    const keyName = `${input.row.path}#${input.row.mode}@${input.row.environment}`
+    const keyName = configValueKeyName(input.row)
     const plaintext = await openHostedSecret({
       row: {
         key: keyName,

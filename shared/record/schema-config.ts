@@ -130,6 +130,12 @@ export const secretDek = pgTable.withRLS(
       to: RECORD_OWNER_ROLE,
       using: sql`true`,
     }),
+    pgPolicy('secret_dek_owner_update', {
+      for: 'update',
+      to: RECORD_OWNER_ROLE,
+      using: sql`${table.spaceId} = ${currentSpace}`,
+      withCheck: sql`${table.spaceId} = ${currentSpace}`,
+    }),
     pgPolicy('secret_dek_owner_delete', {
       for: 'delete',
       to: RECORD_OWNER_ROLE,

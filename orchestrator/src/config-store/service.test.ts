@@ -32,6 +32,34 @@ async function resolvedValue(
   )
 }
 
+test.each([undefined, 0, 1])(
+  'save only exposes a finish when the server reports a backlog (%s)',
+  async (behind) => {
+    let calls = 0
+    const { store } = fixture({
+      behind,
+      finishAfterSave: async () => {
+        calls++
+        return ['finish result']
+      },
+    })
+    const row = await store.setConfig({
+      project: project(),
+      path: 'fixture/url',
+      type: 'url',
+      value: 'https://example.test',
+      scope: 'personal',
+    })
+    expect(calls).toBe(0)
+    if (behind) {
+      expect(await row.finish?.('repeat the save')).toEqual(['finish result'])
+      expect(calls).toBe(1)
+    } else {
+      expect(row.finish).toBeUndefined()
+    }
+  },
+)
+
 test('exact comparison returns absent, equal, and different without exposing plain or secret values', async () => {
   const { store } = fixture()
   const target = project()

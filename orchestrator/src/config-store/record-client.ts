@@ -20,6 +20,7 @@ export type ConfigValueWrite = ConfigValueAddress &
     envelope?: string | null
     dekId?: string | null
     hint?: string | null
+    expectedRowId?: string
     expectedRowVersion: number | null
   }
 
@@ -53,7 +54,7 @@ export function createConfigValueRecordClient(input: {
   return {
     ...reader,
     put(value: ConfigValueWrite, destination: ConfigValueDestination) {
-      return request<ConfigValue>('/v1/config/value', {
+      return request<ConfigValue & { behind?: number }>('/v1/config/value', {
         ...destination,
         method: 'PUT',
         body: JSON.stringify(value),

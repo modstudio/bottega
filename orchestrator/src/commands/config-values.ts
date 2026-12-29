@@ -11,10 +11,12 @@ import {
   type ConfigType,
   parseConfigPath,
 } from '../../../shared/config-store.ts'
+import { configSetRemedy } from '../../../shared/config-store-read.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
@@ -24,6 +26,7 @@ import {
   listEntries,
   setConfigEntry,
 } from '../config/machine-settings.ts'
+import { RotationStoppedError } from '../config/rotation-finish.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
 import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
@@ -407,6 +410,44 @@ async function setSettingName(
     )
 }
 
+function retryConfigSave(path: string, type: ConfigType, options: SetConfigOptions) {
+  const command = [configSetRemedy(path, type)]
+  for (const [flag, value] of [
+    ['space', options.space],
+    ['project', options.project],
+    ['reach', options.reach],
+    ['mode', options.mode === 'default' ? undefined : options.mode],
+    ['from-env', options.fromEnv],
+  ]) {
+    if (value) command.push(`--${flag}`, shellQuote(value))
+  }
+  if (options.account) command.push('--account')
+  if (options.shared) command.push('--shared')
+  return command.join(' ')
+}
+
+async function finishConfigSave(
+  path: string,
+  type: ConfigType,
+  options: SetConfigOptions,
+  finish: (retry: string) => Promise<string[]>,
+  warn: ConfigCommandPorts['warn'],
+) {
+  const retry = retryConfigSave(path, type, options)
+  const stdin = options.fromEnv ? '' : ' Give the value on stdin again.'
+  try {
+    for (const warning of await finish(retry)) {
+      warn(warning.includes(retry) ? warning + stdin : warning)
+    }
+  } catch (error) {
+    const detail =
+      error instanceof RotationStoppedError
+        ? error.message
+        : `re-sealing stopped, run ${retry} again.`
+    warn(`saved ${path}; ${detail.replace(/\s*[\r\n]+\s*/g, ' ')}${stdin}`)
+  }
+}
+
 async function setValuePath(
   route: Extract<ReturnType<typeof routeConfigName>, { kind: 'value' }>,
   value: string | undefined,
@@ -436,6 +477,7 @@ async function setValuePath(
     environment: options.env,
   })
   ports.present(JSON.stringify(presentConfigValue(row)))
+  if (row.finish) await finishConfigSave(route.path, type, options, row.finish, ports.warn)
 }
 
 function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): void {

@@ -25,7 +25,12 @@ function deleteFixtureRow(
 }
 
 export function configStoreFixture(
-  input: { preferences?: CredentialPreferencePayload[]; failOpen?: boolean } = {},
+  input: {
+    preferences?: CredentialPreferencePayload[]
+    failOpen?: boolean
+    behind?: number
+    finishAfterSave?: (spaceId: string, retry: string) => Promise<string[]>
+  } = {},
 ) {
   const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
   let next = 0
@@ -82,7 +87,7 @@ export function configStoreFixture(
       if (existing) rows.splice(rows.indexOf(existing), 1, written)
       else rows.push(written)
       const { ownerSpaceId: _owner, ...row } = written
-      return row
+      return { ...row, behind: input.behind }
     },
     async delete(
       address: Pick<ConfigValue, 'path' | 'scope' | 'projectId' | 'mode' | 'environment'>,
@@ -93,6 +98,7 @@ export function configStoreFixture(
   }
   const store = createConfigStore({
     record: record as never,
+    finishAfterSave: input.finishAfterSave,
     identity: async () => ({ userId: 'fixture-user', personalSpaceId: 'personal-space' }),
     readCredentialPreferences: async () => input.preferences ?? [],
     crypto: {

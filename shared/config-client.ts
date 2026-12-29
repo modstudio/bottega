@@ -387,6 +387,7 @@ function configValueClient(request: Request, query: Query) {
         mode?: CredentialMode | null
         dekId: string
         envelope: string
+        expectedRowId?: string
         expectedRowVersion: number | null
         projectId?: string | null
         provider?: CredentialMetadataFields['provider'] | null
@@ -507,10 +508,13 @@ function configKeyClient(request: Request, query: Query) {
         body: JSON.stringify({ wraps }),
       }),
     retireDataKey: (dekId: string, destination: ConfigDestination = {}) =>
-      request<{ retired: true }>(`/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`, {
-        ...destination,
-        method: 'POST',
-      }),
+      request<{ retired: boolean; waiting?: number }>(
+        `/v1/config/data-keys/${encodeURIComponent(dekId)}/retire`,
+        {
+          ...destination,
+          method: 'POST',
+        },
+      ),
     listMachineKeys: (destination: ConfigDestination = {}) =>
       request<{ items: WireMachineKey[] }>('/v1/config/machine-keys', destination).then((x) =>
         x.items.map(machineKey),
