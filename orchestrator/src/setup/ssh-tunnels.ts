@@ -12,7 +12,7 @@ import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
-import { acceptedEntries, type ListedSshHost, listAcceptedSshHosts } from '../ssh/ssh-list.ts'
+import { type ListedSshHost, listAcceptedSshHosts, refreshableSshEntries } from '../ssh/ssh-list.ts'
 import {
   readOrCreateSshTunnelKey,
   removeSshTunnelKey,
@@ -34,6 +34,7 @@ import {
   type NamedTunnelTarget,
   namedIds,
   namedRemovals,
+  namedTunnelRefusal,
   namedTunnelUnitName,
   parseTunnelMarker,
   parseTunnels,
@@ -653,7 +654,13 @@ export async function applySshTunnels(
     validateTunnelMachineNames(legacy, await registeredTunnelNames(deps), deps.ownShortName())
   const collisions = legacyCollisions(named, installed)
   if (refresh) refuseLegacyCollision(collisions[0], deps.platform)
-  const targets = await namedTargets(named, installedNamed, deps, refresh, hasNamedState)
+  const { targets, missing } = await namedTargets(
+    named,
+    installedNamed,
+    deps,
+    refresh,
+    hasNamedState,
+  )
   const routes = tunnelBrowserRoutes(legacy, targets)
   const declared = deps.declaredSubdomains()
   const legacyState = refresh
@@ -668,7 +675,10 @@ export async function applySshTunnels(
   const removeNames = new Set([
     ...legacyState.remove,
     ...collisions.map(({ unit }) => unit.name),
-    ...namedRemovals(refresh ? named : tunnels, installedNamed),
+    ...namedRemovals(
+      refresh ? targets.map(({ declaration }) => declaration) : tunnels,
+      installedNamed,
+    ),
   ])
   const desired = [...legacyState.resolved.tunnels, ...resolved]
   const owned = refresh ? installedNamed : installed
@@ -690,7 +700,12 @@ export async function applySshTunnels(
       removedNamedKey ||
       removedLegacyKeys,
     message: refresh
-      ? null
+      ? missing
+          .map(
+            (declaration) =>
+              `SSH tunnel ${tunnelDeclarationText(declaration)} stopped. It returns with the host. Edit machine.tunnels to drop it.`,
+          )
+          .join('\n') || null
       : setupMessages(legacyState.resolved, hasRoutes, declared, proxy.automatic),
   }
 }
@@ -712,16 +727,34 @@ async function namedTargets(
   deps: SshTunnelApplyDependencies,
   refresh: Extract<TunnelScope, { kind: 'refresh' }> | null,
   hasNamedState: boolean,
-): Promise<NamedTunnelTarget[]> {
+) {
   const entries = refresh?.entries ?? (hasNamedState ? await deps.listHosts() : [])
-  const accepted = acceptedEntries(entries)
-  if (!named.length) return []
-  return resolveNamedTunnelTargets(
-    named,
-    accepted,
-    namedIds(named, installed),
-    refresh?.machineId ?? deps.machineId(),
-  )
+  if (refresh && !entries.length) throw new Error('the record has no SSH host entries')
+  const accepted = refreshableSshEntries(entries)
+  if (!named.length) return { targets: [], missing: [] }
+  const ids = namedIds(named, installed)
+  const missing: NamedSshTunnel[] = []
+  const available = named.filter((declaration) => {
+    const text = tunnelDeclarationText(declaration)
+    const id = ids.get(text)
+    if (accepted.some((host) => host.name === declaration.name || host.id === id)) return true
+    if (!refresh) {
+      if (
+        entries.some(
+          (host) =>
+            host.reason === 'signer-revoked' && (host.name === declaration.name || host.id === id),
+        )
+      )
+        throw namedTunnelRefusal(text, 'targets a retired host')
+      return true
+    }
+    missing.push(declaration)
+    return false
+  })
+  const targets = available.length
+    ? resolveNamedTunnelTargets(available, accepted, ids, refresh?.machineId ?? deps.machineId())
+    : []
+  return { targets, missing }
 }
 
 function prepareNamedUnits(

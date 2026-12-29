@@ -117,3 +117,34 @@ test('refresh shares the caller’s remembered block and reapplies it when the s
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('external refresh drops a revoked peer from the authorized keys block', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-revoke-'))
+  const peer = {
+    ...own,
+    id: server.id,
+    machineId: server.id,
+    name: 'peer',
+    sshPublicKey: 'ssh-ed25519 CCCC',
+  }
+  const bodies: Array<string | null> = []
+  const refresh = (entry: ListedSshHost) =>
+    refreshExternalKeyBlocks({
+      root,
+      machineId,
+      entries: [own, server, entry],
+      async apply({ body }) {
+        bodies.push(body)
+      },
+    })
+  try {
+    await refresh(peer)
+    await refresh({ ...peer, status: 'refused', reason: 'signer-revoked' })
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0]).toContain('CCCC')
+    expect(bodies[1]).not.toContain('CCCC')
+    expect(bodies[1]).toContain('AAAA')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -587,3 +587,27 @@ test('refresh stops a named tunnel redeclared in the old form and leaves the res
     await rm(f.root, { recursive: true, force: true })
   }
 })
+
+test.each(['signer-revoked', 'absent'])(
+  'refresh stops a tunnel when its host is %s',
+  async (reason) => {
+    const f = await refreshFixture()
+    const declarations = parseTunnels('box:1081')
+    try {
+      await applySshTunnels(declarations, f.deps, f.scope)
+      const entries: ListedSshHost[] = [ownHost]
+      if (reason !== 'absent') entries.push({ ...boxHost, status: 'refused', reason })
+      await expect(
+        applySshTunnels(declarations, f.deps, { ...f.scope, entries }),
+      ).resolves.toMatchObject({
+        changed: true,
+        message: expect.stringContaining('box:1081 stopped'),
+      })
+      expect(existsSync(f.unit)).toBeFalse()
+      await applySshTunnels(declarations, f.deps, f.scope)
+      expect(existsSync(f.unit)).toBeTrue()
+    } finally {
+      await rm(f.root, { recursive: true, force: true })
+    }
+  },
+)

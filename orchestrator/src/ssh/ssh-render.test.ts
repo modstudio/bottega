@@ -269,3 +269,42 @@ test('declared subdomains have no effect on any of the four files without publis
   const input = fixture('/tmp/ssh-test')
   expect(renderSshFiles({ ...input, tunnelSubdomains: ['web'] })).toEqual(renderSshFiles(input))
 })
+
+test('revoked signer drops the host and keys while another peer remains', () => {
+  const revoked = {
+    ...remote,
+    sshPublicKey: 'ssh-ed25519 CCCC',
+    tunnelPublicKeys: ['ssh-ed25519 EEEE'],
+  }
+  const kept = {
+    ...remote,
+    id: 'kept-id',
+    machineId: 'kept-id',
+    name: 'kept-box',
+    sshPublicKey: 'ssh-ed25519 DDDD',
+  }
+  const before = renderSshFiles(fixture('/tmp', [own, revoked, kept]))
+  const input = fixture('/tmp', [
+    own,
+    { ...revoked, status: 'refused', reason: 'signer-revoked' },
+    kept,
+  ])
+  input.authorized.text = before.authorized
+  const after = renderSshFiles(input)
+  expect(after.hosts).not.toContain(revoked.name)
+  expect(after.authorized).not.toContain('CCCC')
+  expect(after.authorized).not.toContain('EEEE')
+  expect(after.authorized).toContain('DDDD')
+  expect(() =>
+    renderSshFiles(
+      fixture('/tmp', [
+        own,
+        {
+          ...revoked,
+          status: 'refused',
+          reason: 'invalid-signature',
+        },
+      ]),
+    ),
+  ).toThrow('invalid-signature')
+})
