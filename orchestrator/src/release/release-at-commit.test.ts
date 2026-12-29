@@ -5,7 +5,7 @@ import type { Project } from '../project/projects.ts'
 import {
   ensureCommitWithGit,
   type ReleaseAtCommitDependencies,
-  type ReleaseTreeLifecycle,
+  type ReleaseCheckoutLifecycle,
   releaseAtCommit,
 } from './release-at-commit.ts'
 import type { CheckoutReleaseTarget, ReleaseResult } from './release-service.ts'
@@ -42,6 +42,7 @@ function dependencies(
     },
     ensureCommit: (_project, commit, rungBranch) => {
       calls.push(`ensure:${commit}:${rungBranch}`)
+      return commit === 'short-id' ? 'complete-commit' : commit
     },
     deploy: (_target, checkout, commit) => {
       calls.push(`deploy:${checkout}:${commit}`)
@@ -55,16 +56,18 @@ function dependencies(
 
 function lifecycle(
   calls: string[],
-  overrides: Partial<ReleaseTreeLifecycle> = {},
-): ReleaseTreeLifecycle {
+  overrides: Partial<ReleaseCheckoutLifecycle> = {},
+): ReleaseCheckoutLifecycle {
   return {
-    create: (_projectPath, treeName, commit) => {
+    create: async (_projectPath, treeName, commit) => {
       calls.push(`create:${treeName}:${commit}`)
-      return path
-    },
-    remove: async (checkout) => {
-      calls.push(`remove:${checkout}`)
-      return { outcome: 'released' }
+      return {
+        path,
+        async finish() {
+          calls.push(`remove:${path}`)
+          return { outcome: 'released' }
+        },
+      }
     },
     ...overrides,
   }
@@ -88,6 +91,19 @@ test('releaseAtCommit provisions the requested commit, deploys from it, and remo
     'deploy:/projects/fixture/.claude/worktrees/release:merge-commit',
     'remove:/projects/fixture/.claude/worktrees/release',
   ])
+})
+
+test('releaseAtCommit uses the full commit after resolving a short id', async () => {
+  const calls: string[] = []
+  await releaseAtCommit({
+    project: 'fixture',
+    rung: 'production',
+    commit: 'short-id',
+    lifecycle: lifecycle(calls),
+    dependencies: dependencies(calls),
+  })
+  expect(calls).toContain('create:release-production-tree-id:complete-commit')
+  expect(calls).toContain('deploy:/projects/fixture/.claude/worktrees/release:complete-commit')
 })
 
 test('releaseAtCommit stops before provisioning when the commit cannot be ensured', async () => {
@@ -136,7 +152,10 @@ test('releaseAtCommit preserves a proved deploy when removal leaves residue', as
     rung: 'production',
     commit: 'merge-commit',
     lifecycle: lifecycle(calls, {
-      remove: async () => ({ outcome: 'kept', reason: 'untracked build output remains' }),
+      create: async () => ({
+        path,
+        finish: async () => ({ outcome: 'kept', reason: 'untracked build output remains' }),
+      }),
     }),
     dependencies: dependencies(calls),
   })
@@ -151,6 +170,7 @@ function commitRunner(
   fetchFailure?: (branch: string) => unknown,
 ): Parameters<typeof ensureCommitWithGit>[3] {
   return {
+    resolve: () => 'complete-commit',
     observe: (cwd, ref) => {
       calls.push(`observe:${cwd}:${ref}`)
       return observations.shift() ?? { outcome: 'absent' }

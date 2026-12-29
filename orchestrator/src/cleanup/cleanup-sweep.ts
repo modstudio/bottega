@@ -34,6 +34,7 @@ import {
   orphansWithOwnershipEvidence,
   reclaimOrphanProcess,
 } from '../reclaim/orphan-process-reclaim.ts'
+import { adoptReleaseCheckout } from '../release/release-checkout-tree.ts'
 import type { DockerResource } from '../resources/docker-resources.ts'
 import { sweepIdleMainStacks } from '../resources/main-stack.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
@@ -50,7 +51,7 @@ import {
 } from '../run/run-lease.ts'
 import { backfillRunRecordsForSweep } from '../run/run-outbox.ts'
 import { TERMINAL_RUN_STATUS_SET, TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { LANDING_TREE_JOB, RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import type { GrokTrustObservation } from '../sandbox/grok-trust.ts'
 import type { ProjectTaskListReader } from '../workflow/project-task-list.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
@@ -662,13 +663,10 @@ function landingInFlightForSweep(r: SweepCandidate): boolean {
   return Boolean(project && landingInFlight(db(), project, r.branch))
 }
 
-function landingTreeSweepRuling(
-  r: SweepCandidate,
-): { approved: true } | { approved: false; reason: string } {
-  const decision = landingTreeSweepDecision(r)
-  return decision.action === 'release'
-    ? { approved: true }
-    : { approved: false, reason: decision.reason }
+function lifecycleSweepHoldReason(row: SweepCandidate): string | null {
+  if (row.job !== LANDING_TREE_JOB) return null
+  const decision = landingTreeSweepDecision(row)
+  return decision.action === 'release' ? null : decision.reason
 }
 
 async function sweepRecordedRow(
@@ -698,13 +696,12 @@ async function sweepRecordedRow(
     pointerUnchanged: current?.worktree === r.worktree,
   })
   if (pointerRuling.action === 'skip') return
-  if (r.job === LANDING_TREE_JOB) {
-    const landing = landingTreeSweepRuling(r)
-    if (!landing.approved) {
-      keep(`${r.record_id}  held: ${r.worktree}`, landing.reason)
-      if (projectName) state.addHold(projectName, r.worktree)
-      return
-    }
+  const adoption = r.job === RELEASE_TREE_JOB ? adoptReleaseCheckout(r.record_id, dry) : null
+  const lifecycleHold = adoption?.kind === 'held' ? adoption.reason : lifecycleSweepHoldReason(r)
+  if (lifecycleHold) {
+    keep(`${r.record_id}  held: ${r.worktree}`, lifecycleHold)
+    if (projectName) state.addHold(projectName, r.worktree)
+    return
   }
   let preInventory: 'unavailable' | 'ok' | 'not-needed' = 'not-needed'
   let preInventoryReason: string | null = null
@@ -726,7 +723,12 @@ async function sweepRecordedRow(
     )
     return
   }
-  const closed = await closeOutRun(r.record_id, { intent: 'sweep', dryRun: dry, releaseChangeTree })
+  const closed = await closeOutRun(r.record_id, {
+    intent: 'sweep',
+    dryRun: dry,
+    releaseChangeTree,
+    releaseCheckoutAdoptionPreview: adoption?.kind === 'would-adopt' ? adoption.path : undefined,
+  })
   const closeRuling = decideRecordedRunCloseOut({
     dry,
     outcome: closed.outcome,

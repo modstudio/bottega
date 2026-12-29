@@ -13,6 +13,7 @@ import {
   waitForRunHostCapacity,
 } from './run-host-capacity.ts'
 import { RUN_HOST_WAIT_MAX_MS } from './run-liveness-policy.ts'
+import { RELEASE_TREE_JOB } from './synthetic-lifecycle-job.ts'
 
 const loaded = (): HostLoad => ({
   gates: 0,
@@ -82,6 +83,15 @@ describe('run host capacity', () => {
       expect(details).toContain('run_running_repository_idx')
       expect(details).not.toMatch(/SCAN run(?! USING)/)
     }
+  })
+
+  test('a running release checkout does not count as repository work', () => {
+    const ordinary = repositoryRun()
+    const release = addRun({ agent: '(release)', job: RELEASE_TREE_JOB, status: 'running' })
+    db().query('UPDATE run SET worktree=? WHERE record_id=?').run('/worktrees/release', release)
+    expect(db().query(RUNNING_REPOSITORY_FACTS_SQL).all('other-run')).toEqual([
+      { record_id: ordinary },
+    ])
   })
 
   test('the named reservation sample query accepts an agent set', () => {

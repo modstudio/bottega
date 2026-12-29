@@ -3,7 +3,6 @@ import { VERSION_2_REFUSED_KEYS } from './phased-recipe-validation.ts'
 import {
   allocationEnvironmentVariable,
   configDocumentSchema,
-  hookBranchName,
   recipeSchema,
   stepPlaceholders,
 } from './recipe-schema.ts'
@@ -682,18 +681,6 @@ describe('tracked recipe refusal rules', () => {
 })
 
 describe('project config document', () => {
-  test('decides keyed, unkeyed, and declared hook branches', () => {
-    const defaulted = configDocumentSchema.parse({ worktree: minimal() }).worktree!
-    expect(hookBranchName(defaulted.hookBranch, 'alice', 'DEV-2137')).toBe('DEV-2137-alice')
-    expect(hookBranchName(defaulted.hookBranch, 'alice', undefined)).toBe('worktree-alice')
-
-    const declared = configDocumentSchema.parse({
-      worktree: { ...minimal(), hookBranch: 'session/{key}/{name}' },
-    }).worktree!
-    expect(hookBranchName(declared.hookBranch, 'alice', 'DEV-2137')).toBe('session/DEV-2137/alice')
-    expect(() => hookBranchName(declared.hookBranch, 'alice', undefined)).toThrow('--key')
-  })
-
   test('accepts {key} in hookBranch and refuses unrecognized placeholders', () => {
     expect(
       configDocumentSchema.safeParse({

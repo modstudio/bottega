@@ -99,6 +99,7 @@ export const monitorModules: MonitorModule[] = [
     './monitor-run-idle-conditions.ts',
   ]),
   module('orchestrator/src/monitor/monitor-run-idle-conditions.ts', [
+    '../run/synthetic-lifecycle-job.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/process-identity.ts',

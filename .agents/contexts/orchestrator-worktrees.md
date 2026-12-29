@@ -32,5 +32,7 @@ A folder whose run ownership cannot be named is held for the seven-day expiry wi
 
 **Architect trees are changes too.** `bottega tree create` needs a task key and an agent session, and claims a fresh change as a writing run does; `--name` only labels it. Every creator records ports and databases through `recipe-claim-recorders.ts:recipeClaimRecorders`, because a hand-written recorder loses the port block.
 
+**A release deploys from a detached checkout.** `release-checkout-tree.ts:createReleaseCheckout` makes it at the full commit, with no branch, key or change, and removes it after the deploy, whether or not that succeeded. Its run row stays running with the lease held until the deploy ends, so sweep keeps a live release and releases a dead one. Until the ownership marker exists, the Git lock reason proves the owner; sweep adopts only an exact match and reports anything else.
+
 **Land from a project-provisioned tree.** `bottega tree open <run>` opens an architect-owned tree on a finished run's branch through the project's lifecycle; a command-template `create` must accept `{branch}`. `bottega tree remove` releases it; sweep only when it is clean and landed. Never land from a hand-made `git worktree add`.
 

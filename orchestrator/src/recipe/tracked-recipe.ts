@@ -11,6 +11,7 @@ import { git } from '../git/git-environment.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
+import { isReleaseCheckoutRun } from '../run/release-checkout-run-store.ts'
 import {
   appendProvisioningPhases,
   measureProvisioningPhase,
@@ -43,7 +44,6 @@ import { loadRecipeAtBase } from './recipe-loader.ts'
 import {
   allocationEnvironmentVariable,
   creationRecipeSteps,
-  hookBranchName,
   type TrackedRecipe,
 } from './recipe-schema.ts'
 import { readSnapshot, readTreeRecipeSnapshot } from './recipe-snapshot.ts'
@@ -144,22 +144,6 @@ function writeTrackedEnvironment(
   return measureProvisioningPhase(input.runId, 'env', 'env files', () =>
     writeTrackedEnvFiles(recipe, context, input.repoRoot, secrets),
   )
-}
-
-/** Read the same tracked config used by creation and decide its hook branch. */
-export function trackedHookBranch(input: {
-  tool: ResolvedWorktreeTool
-  repoRoot: string
-  baseRef?: string
-  name: string
-  key?: string
-}): string {
-  const { recipe } = loadRecipeAtBase({
-    ...input,
-    recipePath: input.tool.recipePath!,
-    recipeInferred: input.tool.recipeInferred,
-  })
-  return hookBranchName(recipe.hookBranch, input.name, input.key)
 }
 
 function renderedPlaceholder(name: string): string {
@@ -459,11 +443,22 @@ function prepareTrackedCreate(
     main: input.repoRoot,
     browser_host: input.browserHost,
   }
-  const allocationAttempt = allocator.allocate({
-    runId: input.runId,
-    recipe: loaded.recipe,
-    staticVars,
-  })
+  const allocate = () => {
+    const allocationAttempt = allocator.allocate({
+      runId: input.runId,
+      recipe: loaded.recipe,
+      staticVars,
+    })
+    const snapshot = {
+      ...loaded.snapshot,
+      recipe: recordedRecipe(loaded.snapshot.recipe),
+      allocations: allocationAttempt.allocations,
+    }
+    if (input.detached && beforePre) beforePre(loaded.base, snapshot)
+    return { allocationAttempt, snapshot }
+  }
+  const { allocationAttempt, snapshot } =
+    input.detached && beforePre ? writeTransaction(allocate) : allocate()
   const { allocations } = allocationAttempt
   const owner = readSnapshot(input.runId)
   const composeIdentity = composeVariableIdentity(loaded.recipe, owner.projectName, owner.rootRunId)
@@ -477,12 +472,7 @@ function prepareTrackedCreate(
     )
   }
   const vars = trackedRecipeVars(staticVars, allocations, owner.rootRunId, compose)
-  const snapshot = {
-    ...loaded.snapshot,
-    recipe: recordedRecipe(loaded.snapshot.recipe),
-    allocations,
-  }
-  if (beforePre) beforePre(loaded.base, snapshot)
+  if (!input.detached && beforePre) beforePre(loaded.base, snapshot)
   executeTrackedPreSteps(
     loaded.recipe,
     { treeRoot: input.repoRoot, vars: { ...vars, tree_exists: 'false' } },
@@ -711,7 +701,11 @@ function runTrackedProvisioning(input: {
     allocations: prepared.snapshot.allocations!.databases,
   }
   const databases = phase('database', 'provisioned databases', () =>
-    createProvisionedDatabases(prepared.recipe, databaseContext),
+    createProvisionedDatabases(prepared.recipe, databaseContext, undefined, (key, owned) => {
+      prepared.snapshot.databaseOwnership ??= {}
+      prepared.snapshot.databaseOwnership[key] = owned
+      writeSnapshot(createInput.runId, prepared.snapshot)
+    }),
   )
   prepared.snapshot.databaseOwnership = databases.ownership
   const composeDown = () =>
@@ -839,12 +833,13 @@ export function provisionTrackedRecipeInExistingTree(
     throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
   const worktree: Worktree = {
     path: input.path,
-    branch: input.branch,
+    branch: input.detached ? '' : input.branch,
     base: '',
     repoRoot: input.repoRoot,
     source: 'recipe',
-    mintedBranch:
-      input.mintedBranch === undefined
+    mintedBranch: input.detached
+      ? null
+      : input.mintedBranch === undefined
         ? input.existingBranch
           ? null
           : input.branch
@@ -865,11 +860,13 @@ export function provisionTrackedRecipeInExistingTree(
       composeSpawn,
       measured: false,
     })
-    if (!provisioned.ok)
-      throw compensatedFailure(
-        provisioned.creation.failure.detail,
-        provisioned.creation.compensation,
-      )
+    if (!provisioned.ok) {
+      const { failure, compensation } = provisioned.creation
+      const detail = input.detached
+        ? `worktree setup failed at "${failure.name}": ${failure.detail}`
+        : failure.detail
+      throw compensatedFailure(detail, compensation)
+    }
     input.verify(worktree)
     return worktree
   } catch (error) {
@@ -990,6 +987,7 @@ function runTrackedTeardown(input: {
           allocations: stored.snapshot.allocations?.databases ?? {},
         },
         stored.snapshot.databaseOwnership,
+        { verifyUnownedAbsent: isReleaseCheckoutRun(db(), runId) },
       ),
     )
     for (const step of stored.snapshot.recipe.verifyDown ?? []) results.push(runStep(step, context))

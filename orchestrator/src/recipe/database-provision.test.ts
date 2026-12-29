@@ -253,15 +253,15 @@ describe('database provision adapter', () => {
       recipe,
       databaseContext,
       { reused: false, owned: true },
-      spawn,
+      { spawn },
     )
     const teardown = dropProvisionedDatabases(
       recipe,
       databaseContext,
       { reused: false, owned: true },
-      spawn,
+      { spawn },
     )
-    const legacy = dropProvisionedDatabases(recipe, databaseContext, undefined, spawn)
+    const legacy = dropProvisionedDatabases(recipe, databaseContext, undefined, { spawn })
 
     expect([...compensate, ...teardown].filter((step) => step.name === 'database reused')).toEqual([
       expect.objectContaining({ status: 'ok', detail: expect.stringContaining('kept') }),

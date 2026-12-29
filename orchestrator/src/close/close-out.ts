@@ -458,15 +458,19 @@ function treeArchivePlan(
   tree: Parameters<typeof prepareUnknownOwnershipCloseOut>[0]['tree'],
   gone: Extract<ReturnType<typeof prepareGonePointerCloseOut>, { kind: 'proceed' }>,
   conversationIds: readonly string[],
-  dryRun: boolean,
+  options: Pick<CloseOutOptions, 'dryRun' | 'releaseCheckoutAdoptionPreview'>,
 ) {
-  const ownership = prepareUnknownOwnershipCloseOut({
-    tree,
-    treeMissing: gone.treeMissing,
-    conversationIds,
-    sharerRunIds: tree.sharerRunIds,
-    dryRun,
-  })
+  const dryRun = Boolean(options.dryRun)
+  const ownership =
+    dryRun && options.releaseCheckoutAdoptionPreview === tree.treePath
+      ? { kind: 'ordinary' as const }
+      : prepareUnknownOwnershipCloseOut({
+          tree,
+          treeMissing: gone.treeMissing,
+          conversationIds,
+          sharerRunIds: tree.sharerRunIds,
+          dryRun,
+        })
   if (ownership.kind === 'result') return { result: ownership.result }
   const ownerArchiver = ownership.kind === 'archive' ? ownership.archiver : null
   return {
@@ -498,15 +502,7 @@ type CloseOutRunRow = {
 /** One cleanup path for terminalisation, explicit close-out, and sweep. */
 function attemptCloseOutRun(
   runId: string,
-  options: {
-    intent: CloseOutIntent
-    dryRun?: boolean
-    lockTimeoutMs?: number
-    extraPids?: number[]
-    pgid?: number | null
-    keepTreeDecision: ConversationKeepTreeHold
-    cursorWorktrees: CloseOutPreparation['cursorWorktrees']
-  },
+  options: CloseOutPreparedOptions & { keepTreeDecision: ConversationKeepTreeHold },
 ): CloseOutAttemptResult {
   const row = db()
     .query(
@@ -604,7 +600,7 @@ function attemptCloseOutRun(
   }
   const gone = prepareGonePointerCloseOut(goneTree, Boolean(options.dryRun), treeAbsent)
   if (gone.kind === 'result') return gone.result
-  const archival = treeArchivePlan(goneTree, gone, conversationIds, Boolean(options.dryRun))
+  const archival = treeArchivePlan(goneTree, gone, conversationIds, options)
   if (archival.result) return archival.result
   const { treeArchiver, plannedTreeMissing } = archival
   const liveRows = () => {

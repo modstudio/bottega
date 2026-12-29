@@ -221,7 +221,7 @@ export async function mergePullRequestCommand(
   const postLanding = postLandingModule.cliPostLandingAdapter((input) =>
     release.releaseRequiredRungsBeforeMainMove({
       ...input,
-      releaseAt: releaseTree.releaseAtCommitFromHookTree,
+      releaseAt: releaseTree.releaseAtCommitFromCheckout,
     }),
   )
   const outcome = await merge.mergePullRequest(

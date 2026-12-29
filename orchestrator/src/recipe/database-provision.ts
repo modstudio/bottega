@@ -474,6 +474,7 @@ export function createDatabase(
   allocation: Allocation,
   context: ProvisionContext,
   spawn: DatabaseSpawn = defaultSpawn,
+  recordOwnership: (owned: boolean) => void = () => {},
 ): CreateOutcome {
   const prepared = preparedPlan(key, allocation, context)
   if ('status' in prepared) return { step: prepared, owned: false }
@@ -488,7 +489,9 @@ export function createDatabase(
     plan,
     inspectExists(plan, exec, connection, cwd, spawn),
   )
-  return inspected ?? runCreatePlan({ key, plan, context, exec, connection, cwd, spawn })
+  if (inspected) return inspected
+  recordOwnership(true)
+  return runCreatePlan({ key, plan, context, exec, connection, cwd, spawn })
 }
 
 export function dropAndVerifyDatabase(
@@ -543,6 +546,7 @@ export function createProvisionedDatabases(
   recipe: TrackedRecipe,
   context: ProvisionContext,
   spawn?: DatabaseSpawn,
+  recordOwnership?: (key: string, owned: boolean) => void,
 ): {
   failure: StepResult | null
   compensation: StepResult[]
@@ -556,7 +560,9 @@ export function createProvisionedDatabases(
   const ownedEntries: [string, Allocation][] = []
   const ownership: DatabaseOwnership = {}
   for (const [key, allocation] of entries) {
-    const outcome = createDatabase(key, allocation, context, spawn)
+    const outcome = createDatabase(key, allocation, context, spawn, (owned) =>
+      recordOwnership?.(key, owned),
+    )
     ownership[key] = outcome.owned
     if (outcome.owned) ownedEntries.push([key, allocation])
     if (outcome.step.status !== 'ok') {
@@ -576,13 +582,17 @@ export function dropProvisionedDatabases(
   recipe: TrackedRecipe,
   context: ProvisionContext,
   ownership?: DatabaseOwnership,
-  spawn?: DatabaseSpawn,
+  {
+    spawn,
+    verifyUnownedAbsent = false,
+  }: { spawn?: DatabaseSpawn; verifyUnownedAbsent?: boolean } = {},
 ): StepResult[] {
   return provisionedDatabases(recipe)
     .reverse()
     .map(([key, allocation]) => {
       if (ownership?.[key]) return dropAndVerifyDatabase(key, allocation, context, spawn)
       const name = context.allocations[key] ?? key
+      if (verifyUnownedAbsent) return verifyUnownedDatabaseAbsent(key, allocation, context, spawn)
       return result(
         key,
         'undo',
@@ -592,4 +602,31 @@ export function dropProvisionedDatabases(
           : `database ${name} has no recorded ownership and was kept`,
       )
     })
+}
+
+function verifyUnownedDatabaseAbsent(
+  key: string,
+  allocation: Allocation,
+  context: ProvisionContext,
+  spawn: DatabaseSpawn = defaultSpawn,
+): StepResult {
+  const name = context.allocations[key] ?? key
+  const prepared = preparedPlan(key, allocation, context)
+  if (!('status' in prepared)) {
+    const { plan, connection } = prepared
+    const cwd = context.commandRoot ?? context.treeRoot
+    if (plan.engine === 'sqlite' && rootIsMissing(context.treeRoot))
+      return result(key, 'verify', 'ok', `database ${name} is absent`)
+    if (
+      !sqlitePathProblem(plan, context) &&
+      inspectExists(plan, allocation.provision!.exec, connection, cwd, spawn) === false
+    )
+      return result(key, 'verify', 'ok', `database ${name} is absent`)
+  }
+  return result(
+    key,
+    'undo',
+    'refused',
+    `database ${name} has no recorded ownership and could not be proved absent; verify it and retry teardown`,
+  )
 }

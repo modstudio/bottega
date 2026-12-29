@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { workerHarnessName } from '../agent/worker-launch-env.ts'
 import { db } from '../database/db.ts'
+import { excludeReleaseCheckoutSql } from '../run/synthetic-lifecycle-job.ts'
 
 export type RunningRunsByAgent = Map<string, string[]>
 export type RunningRunCounts = Record<string, number>
@@ -11,7 +12,7 @@ export type RunningRunCounts = Record<string, number>
  * The live-run predicate both queries share. The capacity waiter compares a
  * snapshot's counts with fresh counts, so the two must define live identically.
  */
-const LIVE_RUN = "status='running' AND probe=0"
+const LIVE_RUN = `status='running' AND ${excludeReleaseCheckoutSql('job')} AND probe=0`
 
 /** One routing-pass snapshot, grouped without issuing a query per registry row. */
 export function runningRunsByAgent(database: Database = db()): RunningRunsByAgent {

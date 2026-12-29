@@ -33,7 +33,6 @@ import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import {
   absentClaimedHookTreeDecision,
   createHookTree,
-  createReleaseTree,
   hookTreeSeedRequest,
   removeHookTree,
   removeHookTreeResult,
@@ -312,19 +311,6 @@ describe('tree create through a change', () => {
       worktrees,
       treeDirectory: false,
     })
-  })
-
-  test('a release tree needs no key, makes no change, and is removed', async () => {
-    const path = createReleaseTree({ cwd: repo, name: 'release-label', base })
-    expect(git(path, 'rev-parse', 'HEAD')).toBe(base)
-    expect(record.changes).toEqual([])
-    expect(runRows()).toEqual([
-      expect.objectContaining({ worktree: path, branch: 'hook/release-label', status: 'ok' }),
-    ])
-    await expect(removeHookTreeResult(path, 'operator-removal')).resolves.toMatchObject({
-      outcome: 'released',
-    })
-    expect(existsSync(path)).toBeFalse()
   })
 
   test('a missing session refuses before recording or making a tree', async () => {

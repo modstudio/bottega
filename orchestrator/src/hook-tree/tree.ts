@@ -10,11 +10,9 @@ import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
-import { git } from '../git/git-environment.ts'
 import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
-import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
 import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import {
   recordCreatedWorktreeClaims,
@@ -30,7 +28,6 @@ import {
   openCursorWorktrees,
 } from '../workflow/workflow-cursor-worktrees.ts'
 import { unownedProjectTreeRemovalRemedy } from '../worktree/snapshotless-tracked-recipe.ts'
-import { createWithTool } from '../worktree/worktree-create.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { projectSeedPreflight, validateProjectSeed } from '../worktree/worktree-seed.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -260,51 +257,6 @@ export async function createHookTree(input: HookTreeOptions & { key: string }): 
     return worktree.path
   } catch (error) {
     recordHookTreeFailure(runId, startedAt, String((error as Error)?.message ?? error))
-    throw error
-  } finally {
-    runLease?.release()
-  }
-}
-
-export function createReleaseTree(input: HookTreeOptions): string {
-  const prepared = prepareHookTree(input)
-  const { project, tool, seed } = prepared
-  const hookBranch = trackedHookBranch({
-    tool,
-    repoRoot: project.path,
-    baseRef: input.base,
-    ...input,
-  })
-  try {
-    git(['check-ref-format', '--branch', hookBranch], project.path)
-  } catch {
-    throw new Error(
-      `name "${input.name}" produces invalid hook branch "${hookBranch}"; git check-ref-format --branch refused it`,
-    )
-  }
-  const { runId, startedAt, record } = startHookTreeRun(input, prepared)
-  let runLease: ReturnType<typeof acquireRunLease> | null = null
-  try {
-    runLease = acquireRunLease(runId)
-    const created = createWithTool(
-      tool,
-      project.path,
-      runId,
-      seed,
-      undefined,
-      input.base,
-      record,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      hookBranch,
-    )
-    recordHookTreeSuccess(runId, startedAt)
-    return created.path
-  } catch (error) {
-    const detail = String((error as Error)?.message ?? error)
-    recordHookTreeFailure(runId, startedAt, detail)
     throw error
   } finally {
     runLease?.release()

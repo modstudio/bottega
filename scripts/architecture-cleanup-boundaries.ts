@@ -605,6 +605,8 @@ export const cleanupBoundarySpecs = [
     name: 'cleanup-sweep-boundary',
     file: 'orchestrator/src/cleanup/cleanup-sweep.ts',
     allowed: [
+      '../release/release-checkout-tree.ts',
+      '../run/synthetic-lifecycle-job.ts',
       '../../../shared/brand.ts',
       'node:fs',
       'node:path',
