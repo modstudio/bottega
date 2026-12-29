@@ -21,6 +21,13 @@ import { BOTTEGA_ENTRY_PROTOCOL } from '../shared/self-spawn.ts'
 import { buildHostBinary } from './build-binary.ts'
 import { FAKE_HARNESS_SCRIPT } from './fake-harness.ts'
 import { run, stripInheritedOverrides } from './release-support.ts'
+import {
+  SMOKE_RECORD_SPACE,
+  SMOKE_RECORD_TOKEN,
+  SMOKE_TASK_KEY,
+  SMOKE_TASK_PREFIX,
+  serveSmokeRecord,
+} from './smoke-record.ts'
 
 const scratch = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-smoke-`))
 let recordApiUrl: string | undefined
@@ -47,7 +54,8 @@ function smokeEnvironment(stateHome: string): Record<string, string | undefined>
   env.CLAUDE_CODE_SESSION_ID = 'DEV-997-binary-smoke'
   env.BOTTEGA_EMBED_URL = 'http://127.0.0.1:1/v1/embeddings'
   env.BOTTEGA_RERANK_URL = 'http://127.0.0.1:1/v1/rerank'
-  if (recordApiEnabled && recordApiUrl) env.BOTTEGA_RECORD_API_URL = recordApiUrl
+  env.BOTTEGA_RECORD_API_URL = recordApiEnabled ? recordApiUrl : undefined
+  if (recordApiEnabled) env.BOTTEGA_KEYSTORE = 'file'
   delete env.BOTTEGA_HOSTED_URL
   delete env.BOTTEGA_HUB_DB
   return env
@@ -160,7 +168,7 @@ try {
   securityBin = join(scratch, 'security-bin')
   mkdirSync(securityBin)
   const security = join(securityBin, 'security')
-  writeFileSync(security, '#!/bin/sh\nprintf smoke-record-token\n')
+  writeFileSync(security, `#!/bin/sh\nprintf '%s' '${SMOKE_RECORD_TOKEN}'\n`)
   chmodSync(security, 0o755)
   harnessBin = join(scratch, 'harness-bin')
   mcpState = join(scratch, 'mcp-state')
@@ -173,17 +181,7 @@ try {
     writeFileSync(executable, fakeHarness)
     chmodSync(executable, 0o755)
   }
-  recordApi = Bun.serve({
-    port: await freePort(),
-    hostname: '127.0.0.1',
-    fetch: async (request) => {
-      if (request.method !== 'PUT' || new URL(request.url).pathname !== '/v1/projects') {
-        return Response.json({ error: 'not found' }, { status: 404 })
-      }
-      const body = (await request.json()) as { name?: string }
-      return Response.json({ name: body.name })
-    },
-  })
+  recordApi = serveSmokeRecord('127.0.0.1', 'binary-smoke').server
   recordApiUrl = `http://127.0.0.1:${recordApi.port}`
   const binary = await buildHostBinary('v0.1.0', output)
   console.log(`binary size ${statSync(binary).size} bytes`)
@@ -227,6 +225,9 @@ try {
     'TASK-1',
   )
   await smoke(binary, ['task', 'list', '--project', 'tasks'], stateHome, 'TASK-1')
+  const sessionDirectory = join(stateHome, 'record')
+  mkdirSync(sessionDirectory, { recursive: true, mode: 0o700 })
+  writeFileSync(join(sessionDirectory, 'session'), SMOKE_RECORD_TOKEN, { mode: 0o600 })
   recordApiEnabled = true
   const setupFacts = JSON.parse(
     await smoke(binary, ['machine', 'setup', 'facts', '--json'], stateHome),
@@ -368,7 +369,13 @@ try {
       .query(
         'INSERT INTO project (record_id, name, path, stack, canon, settings) VALUES (?, ?, ?, ?, 0, ?)',
       )
-      .run(newRecordId(), 'binary-smoke', realpathSync(probeRepository), 'fixture', '{}')
+      .run(
+        newRecordId(),
+        'binary-smoke',
+        realpathSync(probeRepository),
+        'fixture',
+        JSON.stringify({ trunk: 'main', keyPrefixes: [SMOKE_TASK_PREFIX] }),
+      )
     const codexCaps = JSON.parse(
       (smokeStore.query('SELECT caps FROM agent WHERE name = ?').get('codex') as { caps: string })
         .caps,
@@ -397,12 +404,16 @@ try {
     0,
     probeRepository,
   )
+  recordApiEnabled = true
+  await smoke(binary, ['project', 'set', 'binary-smoke', '--space', SMOKE_RECORD_SPACE], stateHome)
   await smoke(
     binary,
     [
       'run',
       'start',
       'implement',
+      '--key',
+      SMOKE_TASK_KEY,
       '--agent',
       'codex',
       '--base',
@@ -417,6 +428,7 @@ try {
     0,
     probeRepository,
   )
+  recordApiEnabled = false
   const writingWorktree = readFileSync(join(mcpState, 'writing-worktree'), 'utf8').trim()
   const writingHooks = resolve(readFileSync(join(mcpState, 'writing-hooks'), 'utf8').trim())
   if (writingHooks.startsWith(`${resolve(writingWorktree)}/`)) {
