@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { parseFiledNoteOutput } from './hub-notes.ts'
+import { fileNoteArgs, parseFiledNoteOutput } from './hub-notes.ts'
 
 test('the note filer reads the UUID, label, and candidate identities from JSON', () => {
   expect(
@@ -25,4 +25,9 @@ test('the note filer reads the UUID, label, and candidate identities from JSON',
     noteLabel: 'workshop#7',
     candidateNotes: [{ recordId: '01990000-0000-7000-8000-000000000003', label: 'workshop#3' }],
   })
+})
+
+test('every filing through fileNote is automated, so it answers no duplicate pair', () => {
+  expect(fileNoteArgs({ text: 'point', new: true })).toContain('--automated')
+  expect(fileNoteArgs({ text: 'point', same_as: 'project#1' })).toContain('--automated')
 })

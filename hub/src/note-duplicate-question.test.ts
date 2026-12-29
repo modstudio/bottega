@@ -196,9 +196,37 @@ test('filing without answering records no answer for an asked pair', async () =>
   expect(noteDuplicateLabel(db(), `${existing}:${hash}`)).toBeNull()
 })
 
+test('a filing no surface marks as answering records nothing, --same-as included', async () => {
+  const cwd = '/fixtures/repos/workshop'
+  const existing = (await createNote({ text: `automated target ${newRecordId()}`, cwd })).note
+  const text = `automated sighting ${newRecordId()}`
+  seedPairs(text, [])
+  const hash = createHash('sha256').update(text).digest('hex').slice(0, 16)
+  writeTransaction((database) => {
+    database
+      .query(
+        `INSERT INTO typed_question_answer
+         (record_id,question_id,question_version,subject_kind,subject_ref,state_sha,answer_json,
+          latency_ms,created_at)
+         VALUES (?,?,?,'note-pair',?,'state','{"noul":0.9}',1,'2026-01-01T00:00:00Z')`,
+      )
+      .run(
+        newRecordId(),
+        NOTE_DUPLICATE_QUESTION.id,
+        NOTE_DUPLICATE_QUESTION.version,
+        `${existing.record_id}:${hash}`,
+      )
+  })
+  await createNote({ text, cwd, sameAs: existing.record_id })
+  expect(noteDuplicateLabel(db(), `${existing.record_id}:${hash}`)).toBeNull()
+  await createNote({ text, cwd, sameAs: existing.record_id, answersPairs: true })
+  expect(noteDuplicateAnswer(db(), `${existing.record_id}:${hash}`)).toBeTrue()
+})
+
 test('filing with --new records no only for the pairs the filer was shown', async () => {
   const text = `shown pair repeats ${newRecordId()}`
-  const shown = (await createNote({ text, cwd: '/fixtures/repos/workshop', forceNew: true })).note
+  const file = { cwd: '/fixtures/repos/workshop', forceNew: true, answersPairs: true }
+  const shown = (await createNote({ text, ...file })).note
   const unshown = newRecordId()
   const again = `${text} again`
   seedPairs(again, [[unshown, 'workshop']])
@@ -218,8 +246,10 @@ test('filing with --new records no only for the pairs the filer was shown', asyn
         `${shown.record_id}:${hash}`,
       )
   })
-  const filed = await createNote({ text: again, cwd: '/fixtures/repos/workshop', forceNew: true })
-  expect(filed.candidates.map((candidate) => candidate.record_id)).toEqual([shown.record_id])
+  await createNote({ text: again, cwd: '/fixtures/repos/workshop', forceNew: true })
+  expect(noteDuplicateAnswer(db(), `${shown.record_id}:${hash}`)).toBeNull()
+  const filed = await createNote({ text: again, ...file })
+  expect(filed.candidates.map((candidate) => candidate.record_id)).toContain(shown.record_id)
   expect(noteDuplicateAnswer(db(), `${shown.record_id}:${hash}`)).toBeFalse()
   expect(noteDuplicateAnswer(db(), `${unshown}:${hash}`)).toBeNull()
 })

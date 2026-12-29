@@ -132,6 +132,11 @@ export type CreateNoteInput = {
   area?: string
   sameAs?: string
   forceNew?: boolean
+  /**
+   * The filer chose sameAs or forceNew with the candidates in front of them, so it answers those
+   * duplicate pairs. Off unless a surface says so: a program answers nothing.
+   */
+  answersPairs?: boolean
   anchor?: NoteAnchor
   project?: string
 }
@@ -350,9 +355,10 @@ export async function mergeNote(
 function completedNoteCreation(
   note: NoteRow,
   candidates: NoteCandidate[],
-  input: { text: string; sameAs?: string; forceNew?: boolean },
+  input: { text: string; sameAs?: string; forceNew?: boolean; answersPairs?: boolean },
   project: string,
 ): CreateNoteResult {
+  if (!input.answersPairs) return { note, candidates, outside: false }
   if (input.sameAs)
     recordNoteDuplicateOutcomes(input.text, project, {
       source: 'same-as',

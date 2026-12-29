@@ -26,7 +26,7 @@ An architect's answer to a typed question records its value, inferred from a lea
 
 **A question needs a label before it may change behavior.** Its label is a recorded outcome that settles whether an answer was right, such as `specUnsettledLabel` or `findingDuplicateLabel`. A question with no label is measured by nothing, so it is not built.
 
-**A duplicate suggestion counts only when answered.** Precision is confirmed over answered suggestions; silence is reported as not looked at and is never a no. A note pair is answered by `bottega note same`, `note distinct`, `--same-as`, or `--new` over a pair the filer was shown; a finding pair by the `--duplicate` link or `bottega review distinct`. An answer never blocks filing or collection.
+**A duplicate suggestion counts only when answered.** Precision is confirmed over answered suggestions; silence is reported as not looked at and is never a no. A note pair is answered by `bottega note same`, `note distinct`, `--same-as`, or `--new` over a pair the filer was shown, and a program filing with `--automated` answers nothing; a finding pair by the `--duplicate` link or `bottega review distinct`. An answer never blocks filing or collection.
 
 **A version with answers is frozen.** Changed instructions, context or threshold make a new version. Older versions stay declared in `TYPED_QUESTION_DECLARATIONS` so reports and backtests can read their answers.
 

@@ -44,8 +44,24 @@ export async function hubOutput(args: string[], cwd = process.cwd()): Promise<st
   return spawnOutput(PLATFORM_SLUG, args, cwd)
 }
 
+type FileNoteInput = { text: string; project?: string; same_as?: string; new?: boolean }
+
+/** Always `--automated`: nobody filing through here read the candidates on the CLI. */
+export function fileNoteArgs(input: FileNoteInput, anchor?: FiledNoteAnchor): string[] {
+  return [
+    'note',
+    'new',
+    input.text,
+    ...(input.project ? ['--project', input.project] : []),
+    ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),
+    ...(anchor ? ['--anchor-json', JSON.stringify(anchor)] : []),
+    '--automated',
+    '--json',
+  ]
+}
+
 export async function fileNote(
-  input: { text: string; project?: string; same_as?: string; new?: boolean },
+  input: FileNoteInput,
   options: { cwd?: string; anchor?: FiledNoteAnchor } = {},
 ) {
   if (input.same_as && input.new) throw new Error('same_as and new are mutually exclusive')
@@ -62,16 +78,8 @@ export async function fileNote(
     if (worker?.launch_cwd) cwd = worker.launch_cwd
   }
   if (!projectAt(cwd)) throw new Error(`cannot file note: no registered project contains ${cwd}`)
-  const args = [
-    'note',
-    'new',
-    input.text,
-    ...(input.project ? ['--project', input.project] : []),
-    ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),
-    ...(options.anchor ? ['--anchor-json', JSON.stringify(options.anchor)] : []),
-    '--json',
-  ]
-  return parseFiledNoteOutput((await hubOutput(args, cwd)).trim())
+  const output = await hubOutput(fileNoteArgs(input, options.anchor), cwd)
+  return parseFiledNoteOutput(output.trim())
 }
 
 export function parseFiledNoteOutput(output: string) {

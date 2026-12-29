@@ -41,6 +41,7 @@ type NoteOptions = {
   actionable?: boolean
   anchorJson?: string
   area?: string
+  automated?: boolean
   disable?: boolean
   dryRun?: boolean
   enable?: boolean
@@ -173,6 +174,7 @@ async function newNoteCommand(text: string, options: NoteOptions): Promise<void>
     area: options.area,
     sameAs: same ? await reference(same, options.project) : undefined,
     forceNew: Boolean(options.new),
+    answersPairs: !options.automated,
     anchor: explicitNoteAnchor(options.anchorJson),
     project: options.project,
   })
@@ -229,6 +231,7 @@ async function resolveDuplicateNote(
           text,
           area: options.area,
           sameAs: await reference(answer, options.project),
+          answersPairs: !options.automated,
           project: options.project,
         })
       : answer === 'new'
@@ -236,6 +239,7 @@ async function resolveDuplicateNote(
             text,
             area: options.area,
             forceNew: true,
+            answersPairs: !options.automated,
             project: options.project,
           })
         : result
@@ -490,6 +494,7 @@ export function registerNoteCommands(program: Command): void {
     .option('--project <name>', 'file the note for this project')
     .option('--same-as <reference>', 'record a sighting of this existing note')
     .option('--new', 'file a distinct note despite possible duplicates')
+    .option('--automated', 'a program is filing: record no answer about duplicate pairs')
     .option('--area <area>', 'classify the note under this area')
     .option('--anchor-json <json>', 'use this explicit provenance anchor')
     .option('--json', 'write the filed note and candidates as JSON')
