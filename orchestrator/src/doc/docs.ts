@@ -41,7 +41,6 @@ import {
   assertLocalArticleDelivery,
   type DocWriteContext,
   type DocWriteInput,
-  hostedArticleWriteFields,
   hostedDocWriteFields,
   localRevisionArticleFields,
   localRevisionArticleReferences,
@@ -59,6 +58,7 @@ import { assertDocBodyCommands, assertStoredDocBodyCommands } from './doc-comman
 import { resolveConsumeDocTarget } from './doc-consume-target.ts'
 import { exportDocFiles, importDocFiles } from './doc-files.ts'
 import { contextTaskOwner, hostedDocClient } from './doc-hosted-client.ts'
+import { restoreHostedDocument } from './doc-hosted-restore.ts'
 import { hostedUnmirroredDoc } from './doc-hosted-unmirrored.ts'
 import {
   assertDocWriteRevisionForAuthority,
@@ -995,60 +995,17 @@ export async function restoreDoc(
       }),
     hosted: async () => {
       const client = await hostedExistingDocClient(scope, subject, slug, target)
-      let recordId = current?.record_id
-      let hostedExpected = context.expectedRevision
-      if (!recordId) {
-        const listed = await client.listDocs({
-          scope,
-          subject,
-          includeDeleted: true,
-          limit: 100,
-        })
-        const match = listed.items.find(
-          (row) =>
-            String(row.slug) === slug &&
-            (row.subject ?? null) === subject &&
-            (row.owner ?? null) === owner,
-        )
-        recordId = match && typeof match.id === 'string' ? match.id : undefined
-      }
-      if (!recordId) {
-        const created = await client.upsertDoc({
-          scope,
-          subject,
-          owner,
-          slug,
-          title: revision.title,
-          body: revision.body,
-          delivery: revision.delivery,
-          audiences: revision.audiences,
-          parentRecordId: localParentRecordId({
-            scope,
-            subject,
-            owner,
-            parent_record_id: tree.parentId,
-            parent_slug: tree.parentSlug,
-          }),
-          position: revision.position,
-          featured: revision.featured,
-          status: revision.status,
-          kind: revision.kind,
-          ...hostedArticleWriteFields(localRevisionArticleReferences(revision), {
-            ...localRevisionArticleFields(revision),
-          }),
-          replacementSlug: revision.replacement_slug,
-          projectName,
-          ...hostedDocWriteIdentity(identity),
-          op: 'restore',
-        })
-        recordId = created.id
-        hostedExpected = created.revisionId
-      }
-      const hosted = await client.restoreDoc(recordId, {
-        revisionId: revision.record_id ?? recordId,
-        ...hostedDocWriteIdentity(identity),
-        expectedRevision: hostedExpected,
-      })
+      const hosted = await restoreHostedDocument(
+        client,
+        { scope, subject, slug, owner, projectName },
+        {
+          current,
+          revision,
+          tree,
+          identity,
+          expectedRevision: context.expectedRevision,
+        },
+      )
       return commitDocRestore({
         scope,
         subject,

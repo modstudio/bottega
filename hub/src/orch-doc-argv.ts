@@ -146,21 +146,26 @@ function docSetFlags(input: DocArgvInput): string[] {
   ]
 }
 
+function docListArgv(input: DocArgvInput, space: string[]): string[] {
+  return [
+    'doc',
+    'list',
+    ...docAddressFlags(input),
+    ...space,
+    ...(input.audience ? ['--audience', input.audience] : []),
+    ...(input.status ? ['--status', input.status] : []),
+    ...(input.kind ? ['--kind', input.kind] : []),
+    ...(input.match !== undefined ? ['--match', input.match] : []),
+    ...(input.bodyMatch !== undefined ? ['--body-match', input.bodyMatch] : []),
+    '--json',
+  ]
+}
+
 export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
+  const space = input.space ? ['--space', input.space] : []
   switch (op) {
     case 'list':
-      return [
-        'doc',
-        'list',
-        ...docAddressFlags(input),
-        ...(input.space ? ['--space', input.space] : []),
-        ...(input.audience ? ['--audience', input.audience] : []),
-        ...(input.status ? ['--status', input.status] : []),
-        ...(input.kind ? ['--kind', input.kind] : []),
-        ...(input.match !== undefined ? ['--match', input.match] : []),
-        ...(input.bodyMatch !== undefined ? ['--body-match', input.bodyMatch] : []),
-        '--json',
-      ]
+      return docListArgv(input, space)
     case 'get':
       return [
         'doc',
@@ -176,7 +181,7 @@ export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
         'set',
         input.slug!,
         ...docAddressFlags(input),
-        ...(input.space ? ['--space', input.space] : []),
+        ...space,
         '--title',
         input.title!,
         '--reason',

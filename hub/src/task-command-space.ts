@@ -17,7 +17,7 @@ import {
 } from './task-hosted-record.ts'
 import { projectOwningTaskKey } from './task-identity.ts'
 
-export function requireTaskCommandHosting(): void {
+function requireTaskCommandHosting(): void {
   if (!resolveHostedUrl()) throw new Error(MISSING_HOSTED_URL_REMEDY)
 }
 

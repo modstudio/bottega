@@ -785,17 +785,18 @@ test('worker entry receives the stripped arguments and typed space', async () =>
 })
 
 test.each([
-  ['--space', 'fixture', 'doc', 'list'],
-  ['doc', 'list', '--space', 'fixture'],
-  ['doc', 'list', '--space', 'fixture', '--help'],
-])('entry installs the space for doc list %j', async (...argv) => {
+  { argv: ['--space', 'fixture', 'doc', 'list'] },
+  { argv: ['doc', 'list', '--space', 'fixture'] },
+  { argv: ['doc', 'list', '--space', 'fixture', '--help'] },
+])('entry installs the space for doc list $argv', async ({ argv }) => {
+  const words: string[] = [...argv]
   const dispatch = entries([])
   dispatch.orch = async (args) => {
-    expect(args).toEqual(['doc', 'list', ...(argv.includes('--help') ? ['--help'] : [])])
+    expect(args).toEqual(['doc', 'list', ...(words.includes('--help') ? ['--help'] : [])])
     expect(requestedSpace()).toBe('fixture')
     return 0
   }
-  expect(await dispatchBinary(argv, dispatch, () => '')).toBe(0)
+  expect(await dispatchBinary(words, dispatch, () => '')).toBe(0)
 })
 
 test.each([

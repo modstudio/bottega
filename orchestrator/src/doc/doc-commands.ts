@@ -559,13 +559,22 @@ async function handleSetDocCommand(
       target,
     ),
   )
-  const root = repoRootForDoc(doc, canonTree?.root)
+  printSetDocResult(doc, canonTree?.root, body, has('json'), presentation)
+  return true
+}
+
+function printSetDocResult(
+  doc: Awaited<ReturnType<typeof setDocFromCommand>>,
+  tree: string | undefined,
+  body: string,
+  json: boolean,
+  presentation: DocPresentation,
+) {
+  const root = repoRootForDoc(doc, tree)
   const warnings = root ? checkDoc(body, { repoRoot: root }) : []
   const lintWarnings = storedDocWarnings(doc)
-  if (has('json'))
-    presentation.log(
-      JSON.stringify({ ...doc, lintFindings: lintWarnings, warnings, tree: canonTree?.root }),
-    )
+  if (json)
+    presentation.log(JSON.stringify({ ...doc, lintFindings: lintWarnings, warnings, tree: tree }))
   else {
     presentation.log(`set ${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`)
     printDocWriteWarnings(doc.writeWarnings, presentation)
@@ -573,7 +582,6 @@ async function handleSetDocCommand(
       presentation.error(`warning: line ${warning.line}: ${warning.message}`)
     for (const warning of warnings) presentation.error(`warning: ${warning.message}`)
   }
-  return true
 }
 
 function printDocWriteWarnings(

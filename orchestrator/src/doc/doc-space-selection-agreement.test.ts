@@ -287,16 +287,17 @@ test('typed addresses act on a misplaced row, name a different space, and refuse
   })
   const misplaced = {
     ...hostedRow('team-space', 'Team docs'),
+    slug: 'misplaced-doc',
     scope: 'project',
     subject: PLATFORM_SLUG,
   }
   const fixture = installHostedRows([misplaced])
 
-  await expect(
-    removeCommand('project', misplaced.slug as string, PLATFORM_SLUG, 'Personal'),
-  ).rejects.toThrow('retry with --space Team docs')
+  await expect(removeCommand('project', misplaced.slug, PLATFORM_SLUG, 'Personal')).rejects.toThrow(
+    'retry with --space Team docs',
+  )
   expect(fixture.deletes).toEqual([])
-  await removeCommand('project', misplaced.slug as string, PLATFORM_SLUG, 'Team docs')
+  await removeCommand('project', misplaced.slug, PLATFORM_SLUG, 'Team docs')
   expect(fixture.deletes).toEqual([{ id: misplaced.id, destination: 'team-space' }])
 
   await expect(removeCommand('project', 'missing', PLATFORM_SLUG, 'Team docs')).rejects.toThrow(

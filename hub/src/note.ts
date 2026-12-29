@@ -250,13 +250,8 @@ export async function acknowledgeNote(
   const at = nowIso()
   if (mode === 'hosted-configured') {
     const acknowledgement = await sendHostedNoteAcknowledgement(note, sessionId, at, options.hosted)
-    const cacheAcknowledgement = () =>
+    if (!options.hosted?.explicitRecordSpace)
       writeTransaction((conn) => {
-        if (
-          options.hosted?.explicitRecordSpace &&
-          !conn.query('SELECT 1 FROM note WHERE record_id=?').get(note.record_id)
-        )
-          return
         conn
           .query(
             `INSERT INTO note_acknowledgement (record_id,note_record_id,session_id,acknowledged_at,sightings)
@@ -272,12 +267,6 @@ export async function acknowledgeNote(
             acknowledgement.sightings,
           )
       })
-    if (options.hosted?.explicitRecordSpace)
-      applyHostedWriteLocally(
-        `note ${note.label} was acknowledged in the record; its local copy will arrive on the next record pull`,
-        cacheAcknowledgement,
-      )
-    else cacheAcknowledgement()
     return { note, alreadyAcknowledged: false }
   }
   const existingSightings = localNoteAcknowledgementSightings(note.record_id, sessionId)

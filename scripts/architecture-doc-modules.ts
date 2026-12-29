@@ -20,6 +20,13 @@ export const privateDocImports = [
 ] as const
 
 export const docModules: DocModule[] = [
+  module('orchestrator/src/doc/doc-hosted-restore.ts', [
+    './doc-article-fields.ts',
+    './doc-hosted-client.ts',
+    './doc-authoritative-read.ts',
+    './doc-write-identity.ts',
+    './local-doc-tree-service.ts',
+  ]),
   module('orchestrator/src/doc/doc-command-space.ts', [
     '../../../shared/command-space.ts',
     '../record/record-command-space.ts',

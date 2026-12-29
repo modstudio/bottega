@@ -90,7 +90,7 @@ test.each([
 
 test('confined workflow text read refuses a typed space and keeps the usual remedy without one', async () => {
   const argv = ['workflow', 'text', 'show', 'attached-text:id']
-  expect(await dispatchWorkerRecordRead(argv, 'fixture')).toBe(1)
+  expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBe(1)
   expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
 
   expect(await dispatchWorkerRecordRead(argv)).toBe(1)
@@ -98,10 +98,10 @@ test('confined workflow text read refuses a typed space and keeps the usual reme
 })
 
 test.each([
-  ['task', 'show', 'DEV-2618'],
-  ['task', 'doc', 'show', 'DEV-2618/1'],
-])('confined task read refuses a typed space %j', async (...argv) => {
-  expect(await dispatchWorkerRecordRead(argv, 'fixture')).toBe(1)
+  { argv: ['task', 'show', 'DEV-2618'] },
+  { argv: ['task', 'doc', 'show', 'DEV-2618/1'] },
+])('confined task read refuses a typed space $argv', async ({ argv }) => {
+  expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBe(1)
   expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
 })
 

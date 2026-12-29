@@ -37,7 +37,7 @@ export async function documentCommandTarget(
   const target = await readSelectedDocTarget(scope, subject, slug, owner, selected, includeDeleted)
   if (target.doc) return target
   const { memberships } = await recordMemberships()
-  for (const space of []) {
+  for (const space of memberships) {
     if (space.spaceId === selected.spaceId) continue
     if ((await readSelectedDocTarget(scope, subject, slug, owner, space, includeDeleted)).doc)
       throw new Error(
