@@ -701,6 +701,11 @@ export async function applySshTunnels(
       removedLegacyKeys,
     message: refresh
       ? missing
+          .filter((declaration) =>
+            installedNamed.some(
+              ({ named }) => named?.declaration === tunnelDeclarationText(declaration),
+            ),
+          )
           .map(
             (declaration) =>
               `SSH tunnel ${tunnelDeclarationText(declaration)} stopped. It returns with the host. Edit machine.tunnels to drop it.`,

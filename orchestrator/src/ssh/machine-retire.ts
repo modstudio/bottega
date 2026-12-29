@@ -151,24 +151,46 @@ async function prepareRetirement(
   return { target, keyId, affected, replacements, notices }
 }
 
+/** One space that cannot be revoked must not leave the key trusted in the spaces after it. */
+async function revokeEverywhere(
+  keyId: string,
+  spaces: readonly RetirementSpace[],
+  request: RetirementRequest,
+  deps: RetirementPorts,
+): Promise<void> {
+  const failures: string[] = []
+  for (const { spaceId, slug } of spaces) {
+    try {
+      for (const warning of await deps.revoke(keyId, spaceId)) request.log(warning)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      failures.push(`${slug}: ${message}. Space retry: ${revokeRetry(keyId, slug)}`)
+    }
+  }
+  if (failures.length) throw new Error(failures.join('\n'))
+}
+
 export async function retireMachine(
   request: RetirementRequest,
   deps: RetirementPorts = dependencies(request.log),
 ): Promise<void> {
-  const retry = [
-    PLATFORM_SLUG,
-    'machine',
-    'retire',
-    shellQuote(request.target),
-    ...(request.keyId !== undefined ? ['--key', shellQuote(request.keyId)] : []),
-    ...(request.yes ? ['--yes'] : []),
-  ].join(' ')
+  // Once the key is known the retry names it, because a rerun may no longer have the entry to infer it from.
+  let retryKey = request.keyId
+  const retry = () =>
+    [
+      PLATFORM_SLUG,
+      'machine',
+      'retire',
+      shellQuote(request.target),
+      ...(retryKey !== undefined ? ['--key', shellQuote(retryKey)] : []),
+      ...(request.yes ? ['--yes'] : []),
+    ].join(' ')
   const step: RetirementStep = async (name, work) => {
     try {
       return await work()
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Machine retirement at ${name}: ${message}\nRetry: ${retry}`, {
+      throw new Error(`Machine retirement at ${name}: ${message}\nRetry: ${retry()}`, {
         cause: error,
       })
     }
@@ -184,6 +206,7 @@ export async function retireMachine(
     deps,
     step,
   )
+  retryKey = keyId
   if (!request.yes)
     await step('confirm retirement', async () => {
       if (
@@ -200,25 +223,14 @@ export async function retireMachine(
   if (keyId) {
     for (const entry of replacements)
       await step(`re-sign SSH entry ${entry.name}`, () => deps.resign(entry))
-    for (const { spaceId, slug } of affected) {
-      await step(`revoke trust in ${slug}`, async () => {
-        try {
-          for (const warning of await deps.revoke(keyId, spaceId)) request.log(warning)
-        } catch (error) {
-          throw new Error(
-            `${error instanceof Error ? error.message : String(error)}. Space retry: ${revokeRetry(keyId, slug)}`,
-            { cause: error },
-          )
-        }
-      })
-    }
+    await step('revoke trust', () => revokeEverywhere(keyId, affected, request, deps))
     if (target) await step(`delete SSH entry ${target.name}`, () => deps.remove(target))
   } else request.log('No SSH host entry was present. No trust key was revoked.')
   if (!machine.retired) await step('set retired_at', () => deps.retire(machine.id))
-  await step('refresh SSH files', deps.refresh)
   request.log(`Retired ${machine.shortName ?? machine.id} (${machine.id}).`)
   if (keyId)
     request.log(
       'Other machines drop the key at their next refresh. Offline machines refresh after they wake.',
     )
+  await step('refresh SSH files', deps.refresh)
 }

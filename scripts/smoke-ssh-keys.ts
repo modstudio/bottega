@@ -302,7 +302,7 @@ async function proveRetiredKey(input: {
   const knownHosts = join(root, 'retirement-known-hosts')
   writeFileSync(knownHosts, `managed-key-write ${target.hostKey}\n`)
   const probe = (identity: string) =>
-    startBoundedSync(['ssh', ...pinnedSshArgs({ target, knownHosts, identity }), 'true'], {
+    startBoundedSync([...pinnedSshArgs({ target, knownHosts, identity }), 'true'], {
       budget: 'setup-command',
     })
   assert.equal((await refresh()).status, 'refreshed')

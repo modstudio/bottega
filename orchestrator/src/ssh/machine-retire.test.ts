@@ -199,6 +199,22 @@ test.each([
   if (name === 'absent entry') expect(f.logs.join('\n')).toContain('No trust key was revoked')
 })
 
+test('a space that cannot be revoked leaves the others revoked and the retry names the key', async () => {
+  const f = fixture('revoke:personal')
+  const failure = await retireMachine(f.request, f.deps).catch((error: Error) => error.message)
+  expect(failure).toContain('personal: interrupted')
+  expect(failure).toContain(`--key '${targetKey}'`)
+  expect(f.events).toContain('revoke:team')
+  expect(f.events).not.toContain('remove')
+  expect(f.events).not.toContain('retire')
+})
+
+test('a failed refresh still reports the finished retirement', async () => {
+  const f = fixture('refresh')
+  await expect(retireMachine(f.request, f.deps)).rejects.toThrow('refresh SSH files')
+  expect(f.logs.join('\n')).toContain('Retired target')
+})
+
 test('a revoked server is reported for manual recovery and retirement completes', async () => {
   const f = fixture()
   const trust = state()

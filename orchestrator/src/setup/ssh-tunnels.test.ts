@@ -604,6 +604,8 @@ test.each(['signer-revoked', 'absent'])(
         message: expect.stringContaining('box:1081 stopped'),
       })
       expect(existsSync(f.unit)).toBeFalse()
+      const repeated = await applySshTunnels(declarations, f.deps, { ...f.scope, entries })
+      expect(repeated.message).toBeNull()
       await applySshTunnels(declarations, f.deps, f.scope)
       expect(existsSync(f.unit)).toBeTrue()
     } finally {
