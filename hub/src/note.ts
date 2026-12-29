@@ -353,9 +353,16 @@ function completedNoteCreation(
   input: { text: string; sameAs?: string; forceNew?: boolean },
   project: string,
 ): CreateNoteResult {
-  if (input.sameAs) recordNoteDuplicateOutcomes(input.text, project, 'same-as', input.sameAs)
-  else if (input.forceNew) recordNoteDuplicateOutcomes(input.text, project, 'new')
-  else recordNoteDuplicateOutcomes(input.text, project, 'filed')
+  if (input.sameAs)
+    recordNoteDuplicateOutcomes(input.text, project, {
+      source: 'same-as',
+      existingId: input.sameAs,
+    })
+  else if (input.forceNew)
+    recordNoteDuplicateOutcomes(input.text, project, {
+      source: 'new',
+      shownIds: candidates.map((candidate) => candidate.record_id),
+    })
   return { note, candidates, outside: false }
 }
 

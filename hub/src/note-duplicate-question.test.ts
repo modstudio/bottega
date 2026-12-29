@@ -1,7 +1,9 @@
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { newRecordId } from '../../shared/record-id.ts'
+import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
+import { createNote } from './note.ts'
 import {
   NOTE_DUPLICATE_CANDIDATES,
   noteDuplicateQuestionCandidates,
@@ -10,11 +12,15 @@ import {
   askNoteDuplicateQuestions,
   jevOnlyDuplicateCandidates,
   NOTE_DUPLICATE_QUESTION,
+  noteDuplicateAnswer,
   noteDuplicateLabel,
   recordNoteDuplicateDistinct,
   recordNoteDuplicateMerge,
   recordNoteDuplicateOutcomes,
 } from './note-duplicate-question.ts'
+
+beforeAll(resetFixtureStore)
+afterAll(resetFixtureStore)
 
 const note = (recordId: string, project: string, text: string, staleAt: string | null = null) => ({
   record_id: recordId,
@@ -106,7 +112,7 @@ function seedPairs(text: string, notes: readonly (readonly [string, string])[]):
       database
         .query(
           `INSERT INTO note (record_id,number,project,text,anchors,created_at,last_seen_at)
-           VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM note WHERE project=?),?,?,'[]',?,?)`,
+           VALUES (?,(SELECT COALESCE(MAX(number),1000)+1 FROM note WHERE project=?),?,?,'[]',?,?)`,
         )
         .run(recordId, project, project, 'existing', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
       database
@@ -136,7 +142,7 @@ test('a --new filing labels only pairs whose existing note is in its project', (
     [here, 'project-here'],
     [elsewhere, 'project-elsewhere'],
   ])
-  recordNoteDuplicateOutcomes(text, 'project-here', 'new')
+  recordNoteDuplicateOutcomes(text, 'project-here', { source: 'new', shownIds: [here, elsewhere] })
   expect(noteDuplicateLabel(db(), `${here}:${hash}`)).toBeFalse()
   expect(noteDuplicateLabel(db(), `${elsewhere}:${hash}`)).toBeNull()
 })
@@ -149,7 +155,7 @@ test('a --same-as filing labels only the named pair as a repeat', () => {
     [named, 'project-same'],
     [sibling, 'project-same'],
   ])
-  recordNoteDuplicateOutcomes(text, 'project-same', 'same-as', named)
+  recordNoteDuplicateOutcomes(text, 'project-same', { source: 'same-as', existingId: named })
   expect(noteDuplicateLabel(db(), `${named}:${hash}`)).toBeTrue()
   expect(noteDuplicateLabel(db(), `${sibling}:${hash}`)).toBeNull()
 })
@@ -172,18 +178,50 @@ test('a merge asks an unasked pair and records only when an answer is available'
   expect(noteDuplicateLabel(db(), `${unasked}:${hash}`)).toBeTrue()
 })
 
-test('a filing with no refusal labels its asked pairs as not repeats until a merge says otherwise', async () => {
-  const text = `fresh observation ${newRecordId()}`
-  const first = newRecordId()
-  const second = newRecordId()
-  const hash = seedPairs(text, [
-    [first, 'project-filed'],
-    [second, 'project-filed'],
-  ])
-  recordNoteDuplicateOutcomes(text, 'project-filed', 'filed')
-  await recordNoteDuplicateMerge(second, text)
-  expect(noteDuplicateLabel(db(), `${first}:${hash}`)).toBeFalse()
-  expect(noteDuplicateLabel(db(), `${second}:${hash}`)).toBeTrue()
+test('an old automatic filed row still labels a pair but is nobody answer', async () => {
+  const subject = newRecordId()
+  outcome(subject, false, 'filed', '2026-01-01T00:00:00Z')
+  expect(noteDuplicateLabel(db(), subject)).toBeFalse()
+  expect(noteDuplicateAnswer(db(), subject)).toBeNull()
+  outcome(subject, true, 'same-as', '2025-12-01T00:00:00Z')
+  expect(noteDuplicateAnswer(db(), subject)).toBeTrue()
+})
+
+test('filing without answering records no answer for an asked pair', async () => {
+  const text = `unrelated observation ${newRecordId()}`
+  const existing = newRecordId()
+  const hash = seedPairs(text, [[existing, 'workshop']])
+  const filed = await createNote({ text, cwd: '/fixtures/repos/workshop' })
+  expect(filed.note).not.toBeNull()
+  expect(noteDuplicateLabel(db(), `${existing}:${hash}`)).toBeNull()
+})
+
+test('filing with --new records no only for the pairs the filer was shown', async () => {
+  const text = `shown pair repeats ${newRecordId()}`
+  const shown = (await createNote({ text, cwd: '/fixtures/repos/workshop', forceNew: true })).note
+  const unshown = newRecordId()
+  const again = `${text} again`
+  seedPairs(again, [[unshown, 'workshop']])
+  const hash = createHash('sha256').update(again).digest('hex').slice(0, 16)
+  writeTransaction((database) => {
+    database
+      .query(
+        `INSERT INTO typed_question_answer
+         (record_id,question_id,question_version,subject_kind,subject_ref,state_sha,answer_json,
+          latency_ms,created_at)
+         VALUES (?,?,?,'note-pair',?,'state','{"noul":0.1}',1,'2026-01-01T00:00:00Z')`,
+      )
+      .run(
+        newRecordId(),
+        NOTE_DUPLICATE_QUESTION.id,
+        NOTE_DUPLICATE_QUESTION.version,
+        `${shown.record_id}:${hash}`,
+      )
+  })
+  const filed = await createNote({ text: again, cwd: '/fixtures/repos/workshop', forceNew: true })
+  expect(filed.candidates.map((candidate) => candidate.record_id)).toEqual([shown.record_id])
+  expect(noteDuplicateAnswer(db(), `${shown.record_id}:${hash}`)).toBeFalse()
+  expect(noteDuplicateAnswer(db(), `${unshown}:${hash}`)).toBeNull()
 })
 
 test('distinct uses the older note as existing and outranks later inference', async () => {

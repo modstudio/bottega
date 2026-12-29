@@ -8,6 +8,10 @@ export type TypedQuestionReportBlock = Omit<TypedQuestionMetrics, 'labeled' | 'p
   threshold: number | null
   labeled: number | null
   pending: number | null
+  /** Suggestions somebody answered, those answered yes, and those nobody answered. */
+  judged: number | null
+  confirmed: number | null
+  notLookedAt: number | null
 }
 
 type Presentation = { log(value: string): void }
@@ -31,6 +35,9 @@ export function renderTypedQuestionBlock(
     ['brier', formatMetricValue(block.brier)],
     ['logLoss', formatMetricValue(block.logLoss)],
     ['ece', formatMetricValue(block.ece)],
+    ['judged', block.judged === null ? 'none' : String(block.judged)],
+    ['confirmed', block.confirmed === null ? 'none' : String(block.confirmed)],
+    ['notLookedAt', block.notLookedAt === null ? 'none' : String(block.notLookedAt)],
     ['precision', formatMetricValue(block.precision)],
     ['recall', formatMetricValue(block.recall)],
     ['warnedRate', formatMetricValue(block.warnedRate)],

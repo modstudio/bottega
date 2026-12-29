@@ -10,6 +10,7 @@ import type { TypedQuestionReportBlock } from '../../../shared/typed-question/ty
 import { db } from '../database/db.ts'
 import { questionsForRunChain } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
+import { findingDuplicateAnswer } from './finding-distinct.ts'
 import { FINDING_DUPLICATE_QUESTION } from './finding-duplicate-question.ts'
 import {
   SPEC_UNSETTLED_QUESTION,
@@ -136,6 +137,10 @@ export async function typedQuestionReport(
             ? (subjectRef) => findingDuplicateLabel(database, subjectRef)
             : null,
       threshold: declaredThreshold(questionId, questionVersion),
+      answer:
+        questionId === FINDING_DUPLICATE_QUESTION.id
+          ? (subjectRef) => findingDuplicateAnswer(database, subjectRef)
+          : undefined,
     }
   })
 }

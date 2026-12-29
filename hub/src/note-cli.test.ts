@@ -1,10 +1,12 @@
 import { beforeEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { noteHostedFetch } from '../test/note-hosted-fetch.ts'
 import { fixtureRecordId, resetFixtureStore } from '../test/run-fixtures.ts'
 import { writeTransaction } from './db.ts'
 import { noteCuratorPrompt } from './note.ts'
 import {
   NOTE_DUPLICATE_PROMPT,
+  noteAnswerLine,
   noteCandidateLine,
   noteDropLine,
   noteFiledJson,
@@ -275,4 +277,10 @@ test('local and hosted promoted-to and reference filters include live and stale 
       undefined,
     ),
   ).rejects.toThrow('--reference cannot be combined with --actionable')
+})
+
+test('a shown pair says how to answer it either way', () => {
+  expect(noteAnswerLine('workshop#7', 'workshop#9')).toBe(
+    `  same: ${PLATFORM_SLUG} note same workshop#7 workshop#9; distinct: ${PLATFORM_SLUG} note distinct workshop#7 workshop#9`,
+  )
 })

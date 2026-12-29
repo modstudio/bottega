@@ -181,7 +181,10 @@ async function newNoteCommand(text: string, options: NoteOptions): Promise<void>
   if (result.outside) return writeOutsideNoteResult(result.note, result.candidates, options.json)
   if (options.json) console.log(JSON.stringify(noteFiledJson(result.note, result.candidates)))
   else {
-    for (const candidate of result.candidates) console.log(`near ${noteCandidateLine(candidate)}`)
+    for (const candidate of result.candidates) {
+      console.log(`near ${noteCandidateLine(candidate)}`)
+      console.log(noteAnswerLine(candidate.label, result.note.label))
+    }
     for (const line of noteFiledOutput(result.note)) console.log(line)
   }
 }
@@ -570,6 +573,10 @@ export const noteCandidateLine = (note: {
   note.probability === undefined
     ? `${note.label} score ${note.score.toFixed(3)}  ${notePoint(note.text)}`
     : `${note.label} probability ${note.probability.toFixed(2)}  ${notePoint(note.text)}`
+
+/** How to answer a shown pair; both commands need both notes, so only after filing. */
+export const noteAnswerLine = (existing: string, filed: string) =>
+  `  same: ${PLATFORM_SLUG} note same ${existing} ${filed}; distinct: ${PLATFORM_SLUG} note distinct ${existing} ${filed}`
 
 export function noteFiledJson(
   note: {

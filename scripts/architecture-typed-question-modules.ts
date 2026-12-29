@@ -47,6 +47,16 @@ export const typedQuestionModules = [
     './cited-context.ts',
   ]),
   module('orchestrator/src/typed-question/cited-context.ts', []),
+  module('orchestrator/src/review/review-finding-lookup.ts', ['bun:sqlite']),
+  module('orchestrator/src/typed-question/finding-distinct.ts', [
+    'bun:sqlite',
+    '../../../shared/record-id.ts',
+    '../database/db.ts',
+    '../review/review-duplicate-link.ts',
+    '../review/review-finding-lookup.ts',
+    '../run/run-identifier.ts',
+    './finding-duplicate-question.ts',
+  ]),
   module('orchestrator/src/typed-question/finding-duplicate-question.ts', [
     '../../../shared/typed-question/registry.ts',
     './backtest-source-name.ts',
@@ -58,6 +68,7 @@ export const typedQuestionModules = [
     '../database/db.ts',
     '../run/question-open.ts',
     '../run/run-status.ts',
+    './finding-distinct.ts',
     './finding-duplicate-question.ts',
     './spec-unsettled-question.ts',
   ]),
@@ -174,6 +185,7 @@ export const typedQuestionModules = [
   ]),
   module('orchestrator/src/collect/finding-duplicate-suggestions.ts', [
     'bun:sqlite',
+    '../../../shared/brand.ts',
     '../../../shared/typed-question/client.ts',
     '../../../shared/typed-question/state-identity.ts',
     '../jobs/jobs.ts',

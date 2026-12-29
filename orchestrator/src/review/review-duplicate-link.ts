@@ -21,6 +21,16 @@ export function parseDuplicateFinding(value: string): ParsedDuplicateFinding {
   }
 }
 
+export type FindingReference = { runId: string; ordinal: number }
+
+export function parseFindingReference(value: string): FindingReference {
+  const matched = value.match(/^([^#]+)#(\d+)$/)
+  if (!matched) {
+    throw new Error(`bad finding ${JSON.stringify(value)}; use <findings-run>#<finding-number>`)
+  }
+  return { runId: matched[1]!, ordinal: Number(matched[2]) }
+}
+
 export type DuplicateFindingFacts = {
   currentRunId: string
   currentFindingId: string | null

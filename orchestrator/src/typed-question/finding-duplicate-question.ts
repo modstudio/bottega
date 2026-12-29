@@ -5,6 +5,11 @@ import type { BacktestSourceName } from './backtest-source-name.ts'
 /** The subject kind of a pair of review findings, live and in a backtest. */
 export const FINDING_PAIR_SUBJECT_KIND = 'finding-pair'
 
+/** One subject per unordered pair of findings, live, ruled and reported. */
+export function findingPairSubjectRef(firstFindingId: string, secondFindingId: string): string {
+  return [firstFindingId, secondFindingId].sort((a, b) => a.localeCompare(b)).join(':')
+}
+
 export const FINDING_DUPLICATE_QUESTION = {
   id: 'finding_duplicate',
   version: 1,

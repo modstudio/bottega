@@ -34,6 +34,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'machine join status': 'space',
   'machine anchor': 'space',
   'machine recover': 'space',
+  'review distinct': 'none',
   'review lens list': 'space',
   'review lens profile list': 'project-or-space',
   'review lens profile set': 'project-or-space',

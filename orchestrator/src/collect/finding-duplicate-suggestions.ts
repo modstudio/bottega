@@ -2,12 +2,14 @@
 /** Selects, asks, and presents duplicate-finding candidates without blocking collection. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { noulProbability } from '../../../shared/typed-question/client.ts'
 import { typedQuestionStateIdentity } from '../../../shared/typed-question/state-identity.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import {
   FINDING_DUPLICATE_QUESTION,
   FINDING_PAIR_SUBJECT_KIND,
+  findingPairSubjectRef,
 } from '../typed-question/finding-duplicate-question.ts'
 import {
   type AskTypedQuestionDependencies,
@@ -65,7 +67,7 @@ function pairFor(
   const sorted = [current, other].sort((a, b) =>
     a.findingRecordId.localeCompare(b.findingRecordId),
   ) as [DuplicateFindingRow, DuplicateFindingRow]
-  const subjectRef = sorted.map((row) => row.findingRecordId).join(':')
+  const subjectRef = findingPairSubjectRef(current.findingRecordId, other.findingRecordId)
   const state = { findings: sorted.map(findingState) as [FindingState, FindingState] }
   const stateSha = typedQuestionStateIdentity(state)
   return {
@@ -109,12 +111,14 @@ function probability(answerJson: string | undefined): number | null | undefined 
   return answerJson === undefined ? undefined : noulProbability(answerJson)
 }
 
-/** Exact score flag for a suggestion oriented to the run being collected. */
+/** Both answers for a suggestion oriented to the run being collected. */
 export function duplicateSuggestionLine(pair: FindingDuplicatePair, noul: number): string {
+  const current = `${pair.current.runNumber}#${pair.current.ordinal}`
+  const other = `${pair.other.runNumber}#${pair.other.ordinal}`
   return (
-    `likely duplicate ${noul.toFixed(2)}: ${pair.current.runNumber}#${pair.current.ordinal} and ` +
-    `${pair.other.runNumber}#${pair.other.ordinal} — ` +
-    `--duplicate ${pair.current.ordinal}=${pair.other.runNumber}#${pair.other.ordinal}`
+    `likely duplicate ${noul.toFixed(2)}: ${current} and ${other} — ` +
+    `same: ${PLATFORM_SLUG} score ${pair.current.runNumber} --duplicate ${pair.current.ordinal}=${other} (with its verdict); ` +
+    `distinct: ${PLATFORM_SLUG} review distinct ${current} ${other}`
   )
 }
 

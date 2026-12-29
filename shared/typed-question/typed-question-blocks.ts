@@ -19,6 +19,37 @@ export type TypedQuestionAnswerRow = {
 export type TypedQuestionJudgment = {
   label: ((subjectRef: string, subjectKind: string) => boolean | null) | null
   threshold: number | null
+  /**
+   * For a question that suggests: what somebody answered about a suggested subject, or null when
+   * nobody looked. When present, precision counts answered suggestions only.
+   */
+  answer?: (subjectRef: string) => boolean | null
+}
+
+/** Of the subjects at or above the threshold, how many were answered and how many confirmed. */
+function suggestionCounts(
+  answers: readonly TypedQuestionAnswerRow[],
+  metricRows: readonly TypedQuestionMetricRow[],
+  threshold: number,
+  answerOf: (subjectRef: string) => boolean | null,
+) {
+  const suggested = new Set(
+    answers
+      .filter((_, index) => {
+        const row = metricRows[index]!
+        return row.error === null && row.probability !== null && row.probability >= threshold
+      })
+      .map((answer) => answer.subject_ref),
+  )
+  const given = [...suggested].map(answerOf)
+  const judged = given.filter((value) => value !== null).length
+  const confirmed = given.filter((value) => value === true).length
+  return {
+    judged,
+    confirmed,
+    notLookedAt: given.length - judged,
+    precision: judged ? confirmed / judged : null,
+  }
 }
 
 /** Group answers by question and version and measure each group; the caller supplies the outcomes. */
@@ -31,7 +62,11 @@ export function typedQuestionBlocks(
   )
   return [...groups.values()].map((answers) => {
     const first = answers[0]!
-    const { label, threshold } = judgment(first.question_id, first.question_version)
+    const {
+      label,
+      threshold,
+      answer: answerOf,
+    } = judgment(first.question_id, first.question_version)
     const metricRows: TypedQuestionMetricRow[] = answers.map((answer) => ({
       probability: answer.answer_json === null ? null : noulProbability(answer.answer_json),
       label: label ? label(answer.subject_ref, answer.subject_kind) : null,
@@ -51,6 +86,9 @@ export function typedQuestionBlocks(
       pending: label ? metrics.pending : null,
       baseRate: label ? metrics.baseRate : null,
       auc: label ? metrics.auc : null,
+      ...(answerOf && threshold !== null
+        ? suggestionCounts(answers, metricRows, threshold, answerOf)
+        : { judged: null, confirmed: null, notLookedAt: null }),
     }
   })
 }
