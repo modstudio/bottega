@@ -6,6 +6,7 @@ import { constants } from 'node:os'
 import { join } from 'node:path'
 import { startParentBound } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { managedSshFiles } from './ssh-file-layout.ts'
 import { sshOpenArgv } from './ssh-open-policy.ts'
 
 export async function openSsh(
@@ -14,7 +15,7 @@ export async function openSsh(
   env: Record<string, string | undefined> = process.env,
 ): Promise<number> {
   if (!env.HOME) throw new Error('HOME is unset; set HOME before opening SSH')
-  const path = join(env.HOME, '.ssh', `${PLATFORM_SLUG}_hosts`)
+  const path = join(env.HOME, '.ssh', managedSshFiles.hosts)
   let contents: string
   try {
     contents = readFileSync(path, 'utf8')

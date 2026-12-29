@@ -3,17 +3,12 @@
 
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { machineSshKey, managedSshFiles } from '../ssh/ssh-file-layout.ts'
 import { carveBackOutsideProtected } from './area-read-policy.ts'
 
 export function sshDenyWritePaths(home: string): string[] {
   const directory = join(home, '.ssh')
-  return [
-    directory,
-    ...['config', 'authorized_keys', `${PLATFORM_SLUG}_hosts`, `known_hosts_${PLATFORM_SLUG}`].map(
-      (name) => join(directory, name),
-    ),
-  ]
+  return [directory, ...Object.values(managedSshFiles).map((name) => join(directory, name))]
 }
 
 function resolvedSshPaths(paths: readonly string[]): string[] {
@@ -35,7 +30,7 @@ export function protectSshTargets(
     allowWrite: string[]
   },
 ) {
-  const keyPath = join(home, '.ssh', 'machines_ed25519')
+  const keyPath = join(home, '.ssh', machineSshKey)
   const privateKey = [keyPath, ...resolvedSshPaths([keyPath])]
   const managedPaths = sshDenyWritePaths(home)
   return {

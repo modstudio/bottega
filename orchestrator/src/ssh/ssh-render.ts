@@ -3,14 +3,18 @@
 
 import { isIP } from 'node:net'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { SerializedSshHostEntry, SshLogin } from '../../../shared/ssh-host-entry.ts'
+import {
+  type SerializedSshHostEntry,
+  SSH_HOST_TOKEN_PATTERN,
+  type SshLogin,
+} from '../../../shared/ssh-host-entry.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
+import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 import { hostsHeader, metadataLine, type OpenHost } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
 const closing = `# <<< ${PLATFORM_SLUG} ssh`
-const knownHostsFilename = `known_hosts_${PLATFORM_SLUG}`
 
 function block(
   base: string,
@@ -61,12 +65,12 @@ function stanza(host: OpenHost, address: { host: string; port: number }, alias: 
     `  HostName ${address.host}`,
     `  Port ${address.port}`,
     `  User ${host.logins[0]?.user}`,
-    '  IdentityFile ~/.ssh/machines_ed25519',
+    `  IdentityFile ~/.ssh/${machineSshKey}`,
     '  IdentitiesOnly yes',
     '  IdentityAgent none',
     '  ForwardAgent no',
     `  HostKeyAlias ${alias}`,
-    `  UserKnownHostsFile ~/.ssh/${knownHostsFilename}`,
+    `  UserKnownHostsFile ~/.ssh/${managedSshFiles.knownHosts}`,
     '  GlobalKnownHostsFile /dev/null',
     '  StrictHostKeyChecking yes',
     '  UpdateHostKeys no',
@@ -82,7 +86,7 @@ function literalHostNames(text: string): Set<string> {
     for (const token of patterns.match(/"[^"]*"|[^\s"#]+|#/g) ?? []) {
       if (token === '#') break
       const name = token.replace(/^"|"$/g, '')
-      if (/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(name)) names.add(name)
+      if (SSH_HOST_TOKEN_PATTERN.test(name)) names.add(name)
     }
   }
   return names
@@ -150,14 +154,16 @@ export function renderSshFiles(input: {
   const entries = acceptedEntries(input.entries)
   const own = entries.find(({ machineId }) => machineId === input.machineId)
   if (!own) throw new Error('this machine has no accepted SSH host entry')
-  const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
-  const networks = new Set(own.addresses.map(({ network }) => network))
-  const rendered = renderPeers(peers, input.machineId, networks)
   const ownLogin = orderedLogins(own.logins).find(
     ({ user, kind }) => user === input.user && kind === PLATFORM_SLUG,
   )
+  if (!ownLogin)
+    throw new Error(`this machine has no ${PLATFORM_SLUG} SSH login for user ${input.user}`)
+  const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
+  const networks = new Set(own.addresses.map(({ network }) => network))
+  const rendered = renderPeers(peers, input.machineId, networks)
   const incoming = peers
-    .filter(({ machineId }) => machineId && ownLogin && allowed(ownLogin, machineId))
+    .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
     .map((host) => authorizedKey(host, networks))
   const manual = literalHostNames(block(input.config.text, input.config.path, null, 'top'))
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))

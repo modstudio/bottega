@@ -10,6 +10,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue, storedMachineNames } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
@@ -567,7 +568,7 @@ export async function applySshTunnels(
   const lines = resolved.tunnels.flatMap((tunnel) =>
     tunnel.keyCreated
       ? [
-          `${tunnel.name} authorized_keys: ${tunnelAuthorizedKeysLine(tunnel, tunnel.publicKey, declared.subdomains)}`,
+          `${tunnel.name} ${managedSshFiles.authorizedKeys}: ${tunnelAuthorizedKeysLine(tunnel, tunnel.publicKey, declared.subdomains)}`,
           `${tunnel.name} remote /etc/hosts: ${tunnelRemoteHostsLine(tunnel, declared.subdomains)}`,
         ]
       : [],

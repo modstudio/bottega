@@ -3,8 +3,10 @@
 
 import { z } from 'zod'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
+import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
 
-const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+const token = z.string().regex(SSH_HOST_TOKEN_PATTERN)
 const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
 const host = z.strictObject({ name: token, logins: z.array(login).min(1) })
 const metadata = z.strictObject({ self: token, hosts: z.array(host) })
@@ -43,15 +45,11 @@ function readMetadata(text: string): z.infer<typeof metadata> {
   }
 }
 
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`
-}
-
 function remoteCommand(args: readonly string[], kind: z.infer<typeof login>['kind']): string[] {
   if (!args.length) return []
-  const text = args.length === 1 ? args[0]! : args.map(quote).join(' ')
+  const text = args.length === 1 ? args[0]! : args.map(shellQuote).join(' ')
   if (kind === 'external') return [text]
-  return [`"\${SHELL:-/bin/sh}" -lc ${quote(`export PATH="$HOME/.local/bin:$PATH"; ${text}`)}`]
+  return [`"\${SHELL:-/bin/sh}" -lc ${shellQuote(`export PATH="$HOME/.local/bin:$PATH"; ${text}`)}`]
 }
 
 export function sshOpenArgv(

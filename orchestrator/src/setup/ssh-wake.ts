@@ -8,6 +8,7 @@ import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
+import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
 
 export const SSH_WAKE_START = `# >>> ${PLATFORM_SLUG} machine wake >>>`
 export const SSH_WAKE_END = `# <<< ${PLATFORM_SLUG} machine wake <<<`
@@ -70,7 +71,7 @@ export function planSshWakeText(
   )
   if (!planned.ok)
     throw new Error(
-      `${planned.reason}; repair ~/.ssh/config, then retry ${PLATFORM_SLUG} machine setup`,
+      `${planned.reason}; repair ~/.ssh/${managedSshFiles.config}, then retry ${PLATFORM_SLUG} machine setup`,
     )
   return planned.text
 }
@@ -78,7 +79,7 @@ export function planSshWakeText(
 function sshConfigPath(environment: Record<string, string | undefined> = process.env): string {
   const home = environment.HOME
   if (!home) throw new Error(`HOME is unset; set HOME, then retry ${PLATFORM_SLUG} machine setup`)
-  return join(home, '.ssh', 'config')
+  return join(home, '.ssh', managedSshFiles.config)
 }
 
 export async function gatherSshWakePlanFact(

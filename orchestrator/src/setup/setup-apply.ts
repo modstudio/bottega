@@ -483,20 +483,12 @@ async function applySetupSshPublish(environment: SetupEnvironmentService): Promi
 }> {
   const retryCommand = `${PLATFORM_SLUG} machine setup apply`
   const sessionPresent = environment.recordSessionPresent()
-  const publish = await import('../ssh/ssh-publish.ts')
-  const outcome = !sessionPresent
-    ? await publish.bestEffortPublishCurrentMachineSshHost(retryCommand, {
-        sessionPresent: false,
-      })
-    : environment.publishSshHost
-      ? await environment.publishSshHost(retryCommand, true)
-      : await publish.bestEffortPublishCurrentMachineSshHost(retryCommand)
-  const refresh =
-    sessionPresent && !environment.publishSshHost
-      ? await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles({
-          sessionPresent: true,
-        })
-      : null
+  const publish = environment.publishSshHost?.bind(environment, retryCommand, true)
+  const { bestEffortPublishAndRefreshSsh } = await import('../ssh/ssh-publish-refresh.ts')
+  const { publication: outcome, refresh } = await bestEffortPublishAndRefreshSsh(retryCommand, {
+    sessionPresent,
+    publish,
+  })
   const message = refresh ? `${outcome.message}\n${refresh}` : outcome.message
   if (outcome.status === 'published' || outcome.status === 'unchanged') {
     return {

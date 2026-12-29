@@ -66,8 +66,15 @@ test('stock SSH resolves case-only names independently and honors an exact handw
   const home = mkdtempSync(join(tmpdir(), 'ssh-render-'))
   try {
     const entries = [
-      own,
-      remote,
+      { ...own, logins: [{ ...login, allowedMachineIds: [peer] }] },
+      { ...remote, sshPublicKey: 'ssh-ed25519 DDDD' },
+      {
+        ...remote,
+        id: '10000000-0000-4000-8000-000000000004',
+        machineId: '10000000-0000-4000-8000-000000000004',
+        name: 'denied-peer',
+        sshPublicKey: 'ssh-ed25519 EEEE',
+      },
       {
         ...remote,
         id: '10000000-0000-4000-8000-000000000003',
@@ -94,7 +101,9 @@ test('stock SSH resolves case-only names independently and honors an exact handw
     expect(direct).toContain('hostname 100.64.0.2\n')
     expect(direct).toContain('identityagent none\n')
     expect(direct).toContain('port 2222\n')
-    expect(plan.authorized).toContain('from="192.0.2.20,100.64.0.2" ssh-ed25519 AAAA')
+    const managedKeys = plan.authorized.split(`# >>> ${PLATFORM_SLUG} ssh\n`)[1]
+    expect(managedKeys).toContain('from="192.0.2.20,100.64.0.2" ssh-ed25519 DDDD')
+    expect(managedKeys).not.toContain('ssh-ed25519 EEEE')
     expect(plan.authorized).not.toContain('CCCC')
   } finally {
     rmSync(home, { recursive: true, force: true })

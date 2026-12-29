@@ -107,7 +107,7 @@ export const confinementModules: ConfinementModule[] = [
   module('orchestrator/src/sandbox/ssh-protected-paths.ts', [
     'node:fs',
     'node:path',
-    '../../../shared/brand.ts',
+    '../ssh/ssh-file-layout.ts',
     './area-read-policy.ts',
   ]),
   module('orchestrator/src/sandbox/sandbox-area-read-profile.ts', ['./area-read-policy.ts']),

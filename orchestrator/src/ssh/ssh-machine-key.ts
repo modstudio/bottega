@@ -7,6 +7,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { sshPublicKeyWithoutLabel } from '../../../shared/ssh-host-entry.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { machineSshKey } from './ssh-file-layout.ts'
 
 function requireHome(env: Record<string, string | undefined>): string {
   if (!env.HOME) throw new Error('HOME is unset; set HOME before publishing the SSH host entry')
@@ -32,7 +33,7 @@ export function readOrCreateSshMachineKey(
   spawn: typeof startBoundedSync = startBoundedSync,
 ): string {
   const directory = join(requireHome(env), '.ssh')
-  const privatePath = join(directory, 'machines_ed25519')
+  const privatePath = join(directory, machineSshKey)
   const publicPath = `${privatePath}.pub`
   const privateExists = existsSync(privatePath)
   const publicExists = existsSync(publicPath)

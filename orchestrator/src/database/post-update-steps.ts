@@ -150,15 +150,12 @@ async function publishSshHostAfterUpdate(
   publish?: (retryCommand: string) => Promise<BestEffortSshPublishOutcome>,
 ): Promise<void> {
   const retryCommand = `${PLATFORM_SLUG} machine update`
-  const run =
-    publish ??
-    (async (command: string) =>
-      (await import('../ssh/ssh-publish.ts')).bestEffortPublishCurrentMachineSshHost(command))
-  presentation.log((await run(retryCommand)).message)
-  if (!publish) {
-    const refresh = await (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles()
-    if (refresh) presentation.log(refresh)
-  }
+  const { bestEffortPublishAndRefreshSsh } = await import('../ssh/ssh-publish-refresh.ts')
+  const { publication, refresh } = await bestEffortPublishAndRefreshSsh(retryCommand, {
+    publish: publish && (() => publish(retryCommand)),
+  })
+  presentation.log(publication.message)
+  if (refresh) presentation.log(refresh)
 }
 
 /** Run the shared ordered post-update list inside the installed version. */
