@@ -5,6 +5,7 @@ import {
   refusedTaskDocument,
   type TaskDocumentViolation,
   type TaskDocumentWrite,
+  TRACKER_DOCUMENT_TITLES,
   taskDocumentRefusal,
 } from '../../shared/task-document-shape.ts'
 import {
@@ -99,7 +100,7 @@ function documentWrite(toolName: string, input: Record<string, unknown>): Docume
   const create = DOCUMENT_TOOLS[toolName.split('__').at(-1) ?? '']
   if (create === undefined) return null
   const unjudged: string[] = []
-  const write: TaskDocumentWrite = {}
+  const write: TaskDocumentWrite = { tracker: true }
 
   const title = writtenTitle(input.title, create && ('title' in input || 'content' in input))
   if (typeof title === 'string')
@@ -138,7 +139,7 @@ const fix = (violation: TaskShapeViolation, titleField: string): string =>
 
 const documentFix = (violation: TaskDocumentViolation): string =>
   violation.code === 'task.document-type'
-    ? "call the tool again with 'title' as Requirements, Plan, Research or Acceptance (a task key may lead it), and no 'type' naming another"
+    ? `call the tool again with 'title' as one of ${TRACKER_DOCUMENT_TITLES.join(', ')} (a task key may lead it), and no 'type' naming another`
     : "call the tool again with 'content' as markdown that keeps the document rules"
 
 /** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */

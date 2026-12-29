@@ -9,12 +9,45 @@ import {
   STATUS_SECTION,
 } from './task-shape.ts'
 
-export const TASK_DOCUMENT_MAX = 20_000
+/**
+ * Every document type with its body cap and the sections suggested for it, which are never
+ * checked. A type marked `trackerOnly` is written only into another tracker's task: a tracker
+ * write accepts it, and no verb or store of this platform does.
+ */
+const TYPE_SHAPES = {
+  requirements: {
+    max: 12_000,
+    suggested: 'Rules, Wording, Edge cases, Help articles, Open questions',
+    trackerOnly: false,
+  },
+  plan: { max: 15_000, suggested: 'Current state, Approach, Steps, Risks', trackerOnly: false },
+  research: {
+    max: 12_000,
+    suggested: 'What was checked, Evidence, Not established',
+    trackerOnly: false,
+  },
+  acceptance: {
+    max: 10_000,
+    suggested: 'Results for each criterion with proof, Not verified',
+    trackerOnly: false,
+  },
+  decisions: { max: 10_000, suggested: 'Decision, Why, Options considered', trackerOnly: true },
+  sketch: { max: 10_000, suggested: 'One heading per screen or state', trackerOnly: false },
+} as const
+
+type TypeShapes = typeof TYPE_SHAPES
+type TrackerDocumentType = keyof TypeShapes
+type TaskDocumentType = {
+  [Type in TrackerDocumentType]: TypeShapes[Type]['trackerOnly'] extends true ? never : Type
+}[TrackerDocumentType]
+const TRACKER_TYPES = Object.keys(TYPE_SHAPES) as TrackerDocumentType[]
 /** The types a person or agent writes, as Bottega roles. */
-export const TASK_DOCUMENT_TYPES = ['requirements', 'plan', 'research', 'acceptance'] as const
-type TaskDocumentType = (typeof TASK_DOCUMENT_TYPES)[number]
+export const TASK_DOCUMENT_TYPES = TRACKER_TYPES.filter(
+  (type): type is TaskDocumentType => !TYPE_SHAPES[type].trackerOnly,
+)
 export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
   (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
+const LARGEST_MAX = Math.max(...TRACKER_TYPES.map((type) => TYPE_SHAPES[type].max))
 /** Only a Requirements or Plan document keeps previous versions. */
 export const keepsPreviousVersions = (role: string | null): boolean =>
   role === 'requirements' || role === 'plan'
@@ -31,20 +64,27 @@ export function groupTaskDocuments<T extends { role: string | null }>(
   return { typed, older: documents.filter((document) => !isTaskDocumentType(document.role)) }
 }
 /** The one title a document of this type has. */
-export const taskDocumentTitle = (type: TaskDocumentType): string =>
+export const taskDocumentTitle = (type: TrackerDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`
 const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(taskDocumentTitle)
+/** The titles a write into another tracker may give a document. */
+export const TRACKER_DOCUMENT_TITLES: readonly string[] = TRACKER_TYPES.map(taskDocumentTitle)
+
+const count = (value: number): string => value.toLocaleString('en-US')
+
+/** One line for each type, tracker-only ones included: its title, cap and suggested sections. */
+export const taskDocumentShapeLines = (types: readonly TrackerDocumentType[] = TRACKER_TYPES) =>
+  types.map((type) => {
+    const { max, suggested, trackerOnly } = TYPE_SHAPES[type]
+    const only = trackerOnly ? '; only for a task held in another tracker' : ''
+    return `  ${taskDocumentTitle(type)} (max ${count(max)}${only}): ${suggested}`
+  })
 /** Sections a task description owns. */
 const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', STATUS_SECTION]
+/** The one of those sections a Plan may hold. */
+const PLAN_SECTION = 'Current state'
 /** Sections stored context, rulings and comments own. */
-const RECORD_SECTIONS = [
-  'Status',
-  'Current state',
-  'Progress',
-  'Next steps',
-  'Decisions',
-  'Handoff',
-]
+const RECORD_SECTIONS = ['Status', PLAN_SECTION, 'Progress', 'Next steps', 'Decisions', 'Handoff']
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
 /** A tracker title may lead with its task key, as workflow steps name documents. */
 const KEY_PREFIX = /^[A-Z][A-Z0-9]*-\d+ /
@@ -52,10 +92,11 @@ const KEY_PREFIX = /^[A-Z][A-Z0-9]*-\d+ /
 /** The rules as the write verbs state them in their help. */
 export const TASK_DOCUMENT_RULES = [
   'Document rules:',
-  '  A document has one type, set by --role: requirements, plan, research or acceptance; one of each per task.',
+  `  A document has one type, set by --role: ${TASK_DOCUMENT_TYPES.join(', ')}; one of each per task.`,
   `  A typed document is titled by its type (${TYPES.join(', ')}); '${PLATFORM_SLUG} task doc put' writes it.`,
-  `  The body is at most ${TASK_DOCUMENT_MAX} characters.`,
-  `  No level-2 heading named ${FORBIDDEN.join(', ')}.`,
+  '  Each type caps its body. Its sections are suggestions; none is required.',
+  ...taskDocumentShapeLines(TASK_DOCUMENT_TYPES).map((line) => `  ${line}`),
+  `  No level-2 heading named ${FORBIDDEN.join(', ')}; a Plan may hold '${PLAN_SECTION}'.`,
   `  A handoff is no document: write it with '${PLATFORM_SLUG} agent context set --kind handoff'.`,
   `  Earlier handoff documents and the '${FILED_ISSUE_REPORT_TITLE}' document are the system's and are not judged.`,
   `  For long material, ${LONG_MATERIAL_GUIDANCE}.`,
@@ -77,14 +118,22 @@ export type TaskDocumentWrite = {
   declaredType?: unknown
   /** The body this write changes. */
   body?: string
+  /** True for a write into another tracker's task, which names no role. */
+  tracker?: boolean
 }
 
-function typeRule({ type, declaredType }: TaskDocumentWrite): string | null {
+/** The type a role or title names, whether or not a tracker title leads with its task key. */
+function namedType(name: string | null | undefined): TrackerDocumentType | undefined {
+  const key = name?.replace(KEY_PREFIX, '').toLowerCase()
+  return TRACKER_TYPES.find((type) => type === key)
+}
+
+function typeRule({ type, declaredType, tracker }: TaskDocumentWrite): string | null {
   if (type === undefined) return null
-  const key = type?.replace(KEY_PREFIX, '').toLowerCase()
-  if (!TYPES.some((name) => name.toLowerCase() === key))
-    return `a document has a type: ${TYPES.join(', ')}`
-  if ((declaredType === 'requirements' || declaredType === 'plan') && declaredType !== key)
+  const named = namedType(type)
+  if (!named || (!tracker && TYPE_SHAPES[named].trackerOnly))
+    return `a document has a type: ${(tracker ? TRACKER_DOCUMENT_TITLES : TYPES).join(', ')}`
+  if ((declaredType === 'requirements' || declaredType === 'plan') && declaredType !== named)
     return `the type argument '${declaredType}' names another type than '${type}'`
   return null
 }
@@ -95,16 +144,25 @@ function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
   return `the ${role} document is titled '${taskDocumentTitle(role)}'`
 }
 
-function bodyRule(body: string | undefined): string | null {
+/**
+ * The body is judged as the type the write sets, else the one its role or title already names.
+ * An unknown type takes the largest cap; a tracker's may be a Plan, so it may hold its section.
+ */
+function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): string | null {
   if (body === undefined) return null
-  if (body.length > TASK_DOCUMENT_MAX)
-    return `a document is at most ${TASK_DOCUMENT_MAX} characters (this one has ${body.length})`
+  const judged = namedType(type) ?? namedType(role) ?? namedType(title)
+  const max = judged ? TYPE_SHAPES[judged].max : LARGEST_MAX
+  if (body.length > max)
+    return `a ${judged ? `${judged} ` : ''}document is at most ${max} characters (this one has ${body.length})`
   const keys = levelTwoHeadingKeys(body)
-  const found = FORBIDDEN.find((name) => keys.includes(name.toLowerCase()))
+  const plan = judged === 'plan' || (tracker && !judged)
+  const found = FORBIDDEN.find(
+    (name) => !(plan && name === PLAN_SECTION) && keys.includes(name.toLowerCase()),
+  )
   if (!found) return null
-  const owner = DESCRIPTION_SECTIONS.includes(found)
-    ? 'the task description'
-    : 'stored context, rulings and comments'
+  let owner = 'stored context, rulings and comments'
+  if (DESCRIPTION_SECTIONS.includes(found)) owner = 'the task description'
+  if (found === PLAN_SECTION) owner = 'a Plan document'
   return `a document has no '## ${found}' section; that belongs to ${owner}`
 }
 
@@ -117,7 +175,7 @@ function systemDocument({ role, title = '' }: TaskDocumentWrite): boolean {
 export function taskDocumentViolations(write: TaskDocumentWrite): TaskDocumentViolation[] {
   const system = systemDocument(write)
   const type = titleRule(write) ?? (system ? null : typeRule(write))
-  const body = system ? null : bodyRule(write.body)
+  const body = system ? null : bodyRule(write)
   return [
     ...(type ? [{ code: 'task.document-type' as const, rule: type }] : []),
     ...(body ? [{ code: 'task.document-shape' as const, rule: body }] : []),

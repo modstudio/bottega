@@ -372,7 +372,7 @@ test('hosted role writes refuse another holder before posting a document or chan
     { project: 'gamma' },
     options,
   )
-  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research|acceptance> --title <type> --version ${holder.version}\` and retry`
+  const refusal = `role 'handoff' on task ${task.key} is held by ${holder.label} "Current handoff"; edit that document with \`${PLATFORM_SLUG} task doc set ${holder.label} --body-file <path> --version ${holder.version}\`, or give it another role with \`${PLATFORM_SLUG} task doc set ${holder.label} --role <requirements|plan|research|acceptance|sketch> --title <type> --version ${holder.version}\` and retry`
 
   const createError = await createTaskDocument(
     { task: task.key, title: 'Duplicate handoff', role: 'handoff' },

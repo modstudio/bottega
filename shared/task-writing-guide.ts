@@ -1,6 +1,6 @@
 // concern: task writing guide
-/** The guide a writer reads before writing a task. Pure; its limits, section names, required marks and document type names are the ones the shape checks enforce, and only the one-line hints are its own. */
-import { TASK_DOCUMENT_TYPES, taskDocumentTitle } from './task-document-shape.ts'
+/** The guide a writer reads before writing a task. Pure; its limits, section names, required marks and document types with their caps and suggested sections are the ones the shape checks hold, and only the one-line section hints are its own. */
+import { taskDocumentShapeLines } from './task-document-shape.ts'
 import {
   REQUIRED_SECTIONS,
   SECTIONS,
@@ -19,13 +19,6 @@ const SECTION_HINTS: Record<(typeof SECTIONS)[number], string> = {
   Context: 'why now, who asked, links to start from',
 }
 
-/** A type with no hint is not one a writer is pointed to for long material. */
-const DOCUMENT_HINTS: Partial<Record<(typeof TASK_DOCUMENT_TYPES)[number], string>> = {
-  requirements: 'specs, exact text',
-  plan: 'approach, design',
-  research: 'findings, evidence',
-}
-
 const count = (value: number): string => value.toLocaleString('en-US')
 
 export function taskWritingGuide(): string {
@@ -34,19 +27,15 @@ export function taskWritingGuide(): string {
     const required = REQUIRED_SECTIONS.includes(name) ? ' (required)' : ''
     return `  ## ${name.padEnd(width)}  ${SECTION_HINTS[name]}${required}`
   })
-  const documents = TASK_DOCUMENT_TYPES.flatMap((type) => {
-    const hint = DOCUMENT_HINTS[type]
-    return hint ? [`${taskDocumentTitle(type)} (${hint})`] : []
-  })
   return [
     'Writing a task',
     `Title (max ${count(TASK_TITLE_MAX)}): the outcome, in one line. No history, no detail.`,
     `Description (max ${count(TASK_DESCRIPTION_MAX)}), these sections in this order:`,
     ...sections,
     `A description may also carry '## ${STATUS_SECTION}' once, anywhere: an epic’s short “where we are” (max ${count(STATUS_SECTION_MAX)}), with detail in the hand-off (resume) document.`,
-    'Longer material goes in a document, written before or with the task:',
-    `  ${documents.join(', ')}`,
-    `Comment (max ${count(TASK_COMMENT_MAX)}): one event with pointers. Decisions and progress are not documents.`,
+    'Longer material goes in a document, written before or with the task; one of each type, and its sections are suggestions:',
+    ...taskDocumentShapeLines(),
+    `Comment (max ${count(TASK_COMMENT_MAX)}): one event with pointers. Progress is not a document.`,
   ].join('\n')
 }
 
