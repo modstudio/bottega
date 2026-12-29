@@ -795,6 +795,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../lifecycle/lifecycle-next.ts',
     '../lifecycle/lifecycle-service.ts',
     '../lifecycle/tree-liveness.ts',
+    '../project/declared-record-space.ts',
     '../project/project-read.ts',
     '../project/projects.ts',
     '../record/machine-identity.ts',

@@ -19,6 +19,7 @@ import type { ChangeCloseFacts } from '../lifecycle/change-close-decision.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { liveClaimsForTree, provisionAttemptAlive } from '../lifecycle/tree-liveness.ts'
+import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { type Project, projectByName, projects } from '../project/project-read.ts'
 import { projectForTaskKey } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -66,24 +67,23 @@ function readLocalRuns(database: Database, projectId?: string): LocalRun[] {
     .all(...(projectId === undefined ? [] : [projectId]))
 }
 
+/** Every project with a hosted record: closing an existing change never depends on the creation switch. */
 function selectedProjects(options: CloseSelection, database: Database): Project[] {
   if (options.project) {
     const project = projectByName(options.project, database)
     if (!project) throw new Error(`unknown project ${options.project}`)
-    return !options.changeId && !options.branch && !project.settings.worktree?.create_through_change
-      ? []
-      : [project]
+    return declaredRecordSpace(project.settings) ? [project] : []
   }
   const registered = projects(undefined, database)
   if (options.taskKey) {
     const project = projectForTaskKey(options.taskKey, registered)
-    if (!project?.settings.worktree?.create_through_change)
+    if (!project)
       throw new Error(
-        `cannot resolve a change-managed project for ${options.taskKey}; inspect ${PLATFORM_SLUG} project list`,
+        `cannot resolve a project for ${options.taskKey}; inspect ${PLATFORM_SLUG} project list`,
       )
     return [project]
   }
-  return registered.filter((project) => project.settings.worktree?.create_through_change)
+  return registered.filter((project) => declaredRecordSpace(project.settings))
 }
 
 async function projectEvidence(

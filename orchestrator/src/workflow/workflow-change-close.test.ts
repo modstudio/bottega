@@ -57,8 +57,14 @@ const database = testDatabaseFixture((d) => {
     JSON.stringify({
       keyPrefixes: ['DEV'],
       space: 'fixture-space',
-      worktree: { create_through_change: true },
+      worktree: { create_through_change: false },
     }),
+  )
+  d.query('INSERT INTO project (record_id, name, path, settings) VALUES (?, ?, ?, ?)').run(
+    newRecordId(),
+    'local-only',
+    '/local-only',
+    JSON.stringify({ keyPrefixes: ['LOC'] }),
   )
 })
 
@@ -254,6 +260,18 @@ test.each([
     })
   },
 )
+
+test('the full pass closes a change after its project stops creating through changes, and skips a local-only project', async () => {
+  await withCloseFixture({}, async ({ options, state }) => {
+    expect(await closeFinishedChanges({ ...options, taskKey: undefined })).toEqual({
+      done: 1,
+      abandoned: 0,
+      keep: 0,
+      failed: 0,
+    })
+    expect(state.outcome).toBe('done')
+  })
+})
 
 test('a live resource claim keeps the change without taking a lease', async () => {
   const claim: LifecycleClaimRecord = {
