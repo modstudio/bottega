@@ -6,6 +6,7 @@ import type {
   UnsignedSshHostEntry,
 } from '../../../shared/ssh-host-entry.ts'
 import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
+import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
@@ -52,6 +53,7 @@ const dependencies = {
   listAcceptedSshHosts,
   externalRecord,
   noteExternalKeyBlock,
+  trustHead: readRememberedTrustLogHead,
   openKeySession,
   probeKeyLogin,
   verifyWriteLogin,
@@ -137,7 +139,13 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
 
 function rememberBlock(ctx: Context, id: string, user: string, body: string | null) {
   try {
-    ctx.deps.noteExternalKeyBlock(resolveStateRoot(ctx.env), id, user, body)
+    ctx.deps.noteExternalKeyBlock(
+      resolveStateRoot(ctx.env),
+      id,
+      user,
+      body,
+      ctx.deps.trustHead(ctx.authority.spaceId, ctx.env),
+    )
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     ctx.request.log(

@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
@@ -16,7 +17,7 @@ import { applySshTunnels } from '../setup/ssh-tunnels.ts'
 import { refreshExternalKeyBlocks } from './ssh-external-refresh.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile, writeSshFiles } from './ssh-files.ts'
-import { listAcceptedSshHosts } from './ssh-list.ts'
+import { listAcceptedSshHosts, refreshableSshEntries } from './ssh-list.ts'
 import { renderSshFiles, tunnelLoopbackNote } from './ssh-render.ts'
 
 type RefreshOptions = {
@@ -79,10 +80,14 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
       { ...config, next: plan.config, backup: true },
       { ...authorized, next: plan.authorized, backup: true },
     ])
+    const ownSpace = refreshableSshEntries(entries).find(
+      (entry) => entry.machineId === identity.id,
+    )?.spaceId
     const failures = await (options.external ?? refreshExternalKeyBlocks)({
       entries,
       machineId: identity.id,
       root,
+      trustHead: ownSpace ? readRememberedTrustLogHead(ownSpace, env) : null,
     })
     let tunnelMessage: string | null = null
     try {

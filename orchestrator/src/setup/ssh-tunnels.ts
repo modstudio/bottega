@@ -18,7 +18,11 @@ import {
   removeSshTunnelKey,
   sshTunnelKeyPath,
 } from '../ssh/ssh-tunnel-key.ts'
-import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from '../ssh/ssh-tunnel-targets.ts'
+import {
+  namedTunnelHost,
+  resolveNamedTunnelTargets,
+  tunnelBrowserRoutes,
+} from '../ssh/ssh-tunnel-targets.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
@@ -739,18 +743,12 @@ async function namedTargets(
   if (!named.length) return { targets: [], missing: [] }
   const ids = namedIds(named, installed)
   const missing: NamedSshTunnel[] = []
+  const retired = entries.filter(({ reason }) => reason === 'signer-revoked')
   const available = named.filter((declaration) => {
-    const text = tunnelDeclarationText(declaration)
-    const id = ids.get(text)
-    if (accepted.some((host) => host.name === declaration.name || host.id === id)) return true
+    if (namedTunnelHost(declaration, accepted, ids)) return true
     if (!refresh) {
-      if (
-        entries.some(
-          (host) =>
-            host.reason === 'signer-revoked' && (host.name === declaration.name || host.id === id),
-        )
-      )
-        throw namedTunnelRefusal(text, 'targets a retired host')
+      if (namedTunnelHost(declaration, retired, ids))
+        throw namedTunnelRefusal(tunnelDeclarationText(declaration), 'targets a retired host')
       return true
     }
     missing.push(declaration)

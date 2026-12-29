@@ -1,13 +1,53 @@
 // concern: retirement key selection and SSH entry disposition
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  parseRecordSpaceMemberships,
+  type RecordSpaceMembership,
+} from '../../../shared/record-space-membership.ts'
+import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
+import {
   deserializeSshHostEntry,
   type SerializedSshHostEntry,
 } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
+import type { MachineRetirementMatch } from '../record/machine-name-resolution.ts'
 import { verifySshHostSignature } from './ssh-entry.ts'
 
 export type RetirementSpace = { spaceId: string; slug: string; state: TrustState | null }
+export type RetirementSpaces<T = RetirementSpace> = { personal: T; others: T[] }
+
+/** The spaces whose trust this user can change. The personal one decides SSH access, so it stands apart. */
+export function retirementSpaces(identity: {
+  personalSpaceId?: string | null
+  memberships?: unknown
+}): RetirementSpaces<Omit<RetirementSpace, 'state'>> {
+  const id = identity.personalSpaceId
+  if (!id) throw new Error('record session has no personal space')
+  const memberships = parseRecordSpaceMemberships(identity.memberships)
+  const space = ({ spaceId, slug }: RecordSpaceMembership) => ({ spaceId, slug })
+  const personal = memberships.find(({ spaceId }) => spaceId === id)
+  return {
+    personal: personal ? space(personal) : { spaceId: id, slug: id },
+    others: memberships
+      .filter(
+        ({ spaceId }) =>
+          spaceId !== id && recordSpaceAccessDecision('write', spaceId, memberships).allowed,
+      )
+      .map(space),
+  }
+}
+
+export function uniqueRetirementTarget(
+  target: string,
+  matches: readonly MachineRetirementMatch[],
+): MachineRetirementMatch {
+  if (!matches.length) throw new Error(`unknown machine ${target}`)
+  if (matches.length > 1)
+    throw new Error(
+      `machine name ${target} is ambiguous. Retry with one of these UUIDs: ${matches.map(({ id }) => id).join(', ')}`,
+    )
+  return matches[0]!
+}
 
 export function heldKey(space: RetirementSpace, keyId: string): boolean {
   return Boolean(space.state?.keys.has(keyId) || space.state?.revoked.has(keyId))
@@ -22,10 +62,11 @@ export function retirementKey(input: {
   explicit?: string
   target?: SerializedSshHostEntry
   entries: readonly SerializedSshHostEntry[]
-  spaces: readonly RetirementSpace[]
+  spaces: RetirementSpaces
 }): string {
-  const { ownKey, explicit, target, entries, spaces } = input
-  const personal = spaces[0]?.state
+  const { ownKey, explicit, target, entries } = input
+  const personal = input.spaces.personal.state
+  const spaces = [input.spaces.personal, ...input.spaces.others]
   if (explicit !== undefined) {
     if (explicit === ownKey) throw new Error('cannot revoke this machine’s own key')
     if (!spaces.some((space) => heldKey(space, explicit)))

@@ -1,7 +1,6 @@
 // concern: ordered, repeatable machine retirement
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
-import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
@@ -13,11 +12,14 @@ import { recordApiClient } from '../record/record-api-client.ts'
 import {
   heldKey,
   type RetirementSpace,
+  type RetirementSpaces,
   retirementEntries,
   retirementKey,
+  retirementSpaces,
+  uniqueRetirementTarget,
 } from './machine-retire-plan.ts'
-import { entryFields, externalRecord, settleExternalRecord } from './ssh-external-record.ts'
-import { listAcceptedSshHosts, readEverySshHost } from './ssh-list.ts'
+import { entryFields, externalRecord } from './ssh-external-record.ts'
+import { readEverySshHost } from './ssh-list.ts'
 import { refreshSshFiles } from './ssh-refresh.ts'
 
 export type RetirementConfirmation = {
@@ -40,7 +42,7 @@ type RetirementPorts = {
   localKeyId(): Promise<string>
   lookup(target: string): Promise<MachineRetirementMatch[]>
   entries(): Promise<SerializedSshHostEntry[]>
-  spaces(): Promise<Array<Omit<RetirementSpace, 'state'>>>
+  spaces(): Promise<RetirementSpaces<Omit<RetirementSpace, 'state'>>>
   trust(spaceId: string): Promise<RetirementSpace['state']>
   resign(entry: SerializedSshHostEntry): Promise<void>
   revoke(keyId: string, spaceId: string): Promise<string[]>
@@ -61,18 +63,7 @@ function dependencies(log: RetirementRequest['log']): RetirementPorts {
       return client.lookupMachineRetirement(target)
     },
     entries: () => readEverySshHost(client),
-    async spaces() {
-      const identity = await client.whoami()
-      if (!identity.personalSpaceId) throw new Error('record session has no personal space')
-      const writable = parseRecordSpaceMemberships(identity.memberships).filter(
-        ({ permission }) => permission === 'write',
-      )
-      const personal = writable.find(({ spaceId }) => spaceId === identity.personalSpaceId)
-      return [
-        personal ?? { spaceId: identity.personalSpaceId, slug: identity.personalSpaceId },
-        ...writable.filter(({ spaceId }) => spaceId !== identity.personalSpaceId),
-      ]
-    },
+    spaces: async () => retirementSpaces(await client.whoami()),
     trust: async (space) => (await verifiedTrustLogForSpace(config, space)).state,
     async resign(entry) {
       const authority = await externalRecord(client)
@@ -84,14 +75,8 @@ function dependencies(log: RetirementRequest['log']): RetirementPorts {
       return (await machineRevoke(key, config, space)).warnings ?? []
     },
     async remove(entry) {
-      const remove = client.removeSshHost
-      if (!remove) throw new Error('update the record service to enable SSH host removal')
-      const result = await settleExternalRecord({
-        id: entry.id,
-        signed: null,
-        write: () => remove(entry.id, entry.spaceId),
-        read: () => listAcceptedSshHosts(client),
-      })
+      const authority = await externalRecord(client)
+      const result = await authority.prepare(entry, null)()
       if (result.outcome !== 'written')
         throw new Error(result.writeError ?? 'host removal could not be verified')
     },
@@ -108,15 +93,6 @@ function dependencies(log: RetirementRequest['log']): RetirementPorts {
   }
 }
 
-function uniqueTarget(target: string, matches: MachineRetirementMatch[]): MachineRetirementMatch {
-  if (!matches.length) throw new Error(`unknown machine ${target}`)
-  if (matches.length > 1)
-    throw new Error(
-      `machine name ${target} is ambiguous. Retry with one of these UUIDs: ${matches.map(({ id }) => id).join(', ')}`,
-    )
-  return matches[0]!
-}
-
 type RetirementStep = <T>(name: string, work: () => T | Promise<T>) => Promise<T>
 
 async function prepareRetirement(
@@ -127,11 +103,13 @@ async function prepareRetirement(
 ) {
   const entries = await step('read SSH entries', deps.entries)
   const target = entries.find(({ machineId }) => machineId === machine.id)
-  const spaces: RetirementSpace[] = []
-  for (const space of await step('list writable spaces', deps.spaces)) {
-    const state = await step(`read trust for ${space.slug}`, () => deps.trust(space.spaceId))
-    spaces.push({ ...space, state })
-  }
+  const listed = await step('list writable spaces', deps.spaces)
+  const withTrust = async (space: Omit<RetirementSpace, 'state'>) => ({
+    ...space,
+    state: await step(`read trust for ${space.slug}`, () => deps.trust(space.spaceId)),
+  })
+  const spaces: RetirementSpaces = { personal: await withTrust(listed.personal), others: [] }
+  for (const space of listed.others) spaces.others.push(await withTrust(space))
   const keyId =
     target || request.keyId !== undefined
       ? await step('identify trust key', async () =>
@@ -144,9 +122,12 @@ async function prepareRetirement(
           }),
         )
       : undefined
-  const affected = keyId ? spaces.filter((space) => heldKey(space, keyId)) : []
+  // Personal first: it is the one other machines read before they accept an SSH key.
+  const affected = keyId
+    ? [spaces.personal, ...spaces.others].filter((space) => heldKey(space, keyId))
+    : []
   const { replacements, notices } = keyId
-    ? retirementEntries(entries, machine.id, keyId, spaces[0]?.state ?? null)
+    ? retirementEntries(entries, machine.id, keyId, spaces.personal.state)
     : { replacements: [], notices: [] }
   return { target, keyId, affected, replacements, notices }
 }
@@ -196,7 +177,7 @@ export async function retireMachine(
     }
   }
   const machine = await step('resolve machine', async () => {
-    const match = uniqueTarget(request.target, await deps.lookup(request.target))
+    const match = uniqueRetirementTarget(request.target, await deps.lookup(request.target))
     if (match.id === deps.localId()) throw new Error('cannot retire this machine from itself')
     return match
   })
@@ -224,9 +205,10 @@ export async function retireMachine(
     for (const entry of replacements)
       await step(`re-sign SSH entry ${entry.name}`, () => deps.resign(entry))
     await step('revoke trust', () => revokeEverywhere(keyId, affected, request, deps))
-    if (target) await step(`delete SSH entry ${target.name}`, () => deps.remove(target))
   } else request.log('No SSH host entry was present. No trust key was revoked.')
+  // Retired first: from then on the record refuses the entry, so a concurrent edit cannot bring it back.
   if (!machine.retired) await step('set retired_at', () => deps.retire(machine.id))
+  if (target && keyId) await step(`delete SSH entry ${target.name}`, () => deps.remove(target))
   request.log(`Retired ${machine.shortName ?? machine.id} (${machine.id}).`)
   if (keyId)
     request.log(

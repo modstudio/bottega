@@ -103,6 +103,7 @@ test('whole-server removal keeps the second and third logins recorded when the s
         async probeKeyLogin({ user }) {
           return files.get(user) === unmanaged ? 'denied' : 'accepted'
         },
+        trustHead: () => null,
         noteExternalKeyBlock(root, id, user, body) {
           remembered.push([root, id, user, body])
         },
@@ -183,6 +184,7 @@ test.each(['second@fixture-server', 'fixture-server'])(
             async probeKeyLogin() {
               throw new Error('unexpected login probe')
             },
+            trustHead: () => null,
             noteExternalKeyBlock() {
               throw new Error('unexpected state write')
             },

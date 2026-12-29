@@ -269,6 +269,28 @@ async function readMachineClaims(
   return [...names]
 }
 
+/** Every machine that claims a name, at most one in each space. */
+async function readNameClaimants(
+  tx: SQL,
+  userId: string,
+  spaceIds: readonly string[],
+  shortName: string,
+): Promise<HostedNameMatch[]> {
+  const matches = new Map<string, HostedNameMatch>()
+  for (const spaceId of spaceIds) {
+    await bindPrincipal(tx, { userId, spaceId })
+    const rows: HostedNameMatch[] = await tx`
+      SELECT m.id,m.short_name,m.retired_at FROM machine m
+      JOIN machine_name_claim c ON c.machine_id=m.id
+      WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
+        AND c.short_name=${shortName}
+      LIMIT 1
+    `
+    for (const match of rows) matches.set(match.id, match)
+  }
+  return [...matches.values()]
+}
+
 export async function resolveHostedMachineName(
   input: { url: string; identity: RecordIdentity; shortName: string },
   postgres = recordPool(input.url),
@@ -276,20 +298,8 @@ export async function resolveHostedMachineName(
   const userId = input.identity.user.id
   const spaceIds = [...new Set(writableSpaces(input.identity))]
   return postgres.begin(async (tx) => {
-    const matches = new Map<string, HostedNameMatch>()
-    for (const spaceId of spaceIds) {
-      await bindPrincipal(tx, { userId, spaceId })
-      const rows: HostedNameMatch[] = await tx`
-        SELECT m.id,m.short_name,m.retired_at FROM machine m
-        JOIN machine_name_claim c ON c.machine_id=m.id
-        WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
-          AND c.short_name=${input.shortName}
-        LIMIT 1
-      `
-      const match = rows[0]
-      if (match) matches.set(match.id, match)
-    }
-    const result = decideMachineNameResolution(input.shortName, [...matches.values()])
+    const matches = await readNameClaimants(tx, userId, spaceIds, input.shortName)
+    const result = decideMachineNameResolution(input.shortName, matches)
     if (result.status !== 'found') return result
     return {
       ...result,
@@ -317,22 +327,13 @@ export async function lookupHostedMachineRetirement(
     ORDER BY id LIMIT ${MACHINE_NAME_CLAIM_LIMIT + 1}
   `
   const matches = new Map(direct.map((match) => [match.id, match]))
-  if (!id)
-    await postgres.begin(async (tx) => {
-      for (const spaceId of new Set(writableSpaces(input.identity))) {
-        if (matches.size > MACHINE_NAME_CLAIM_LIMIT) break
-        await bindPrincipal(tx, { userId, spaceId })
-        const rows: HostedNameMatch[] = await tx`
-        SELECT m.id,m.short_name,m.retired_at FROM machine m
-        JOIN machine_name_claim c ON c.machine_id=m.id
-        WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
-          AND c.short_name=${input.target}
-        LIMIT 1
-      `
-        const match = rows[0]
-        if (match) matches.set(match.id, match)
-      }
-    })
+  if (!id) {
+    const spaceIds = [...new Set(writableSpaces(input.identity))]
+    const claimants = await postgres.begin((tx) =>
+      readNameClaimants(tx, userId, spaceIds, input.target),
+    )
+    for (const match of claimants) matches.set(match.id, match)
+  }
   if (matches.size > MACHINE_NAME_CLAIM_LIMIT)
     throw new Error('too many machine name matches. Retry machine retire with a machine UUID')
   return [...matches.values()].map((row) => ({

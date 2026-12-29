@@ -4,6 +4,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { deserializeSshHostEntry, serializeSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import { retireMachine } from './machine-retire.ts'
+import { retirementSpaces, uniqueRetirementTarget } from './machine-retire-plan.ts'
 import { decideSshHostEntry, signSshHostEntry } from './ssh-entry.ts'
 
 const id = '01990000-0000-7000-8000-000000000001'
@@ -103,10 +104,10 @@ function fixture(failAfter?: string) {
       event('entries')
       return entries
     },
-    spaces: async () => [
-      { spaceId: 'personal', slug: 'personal' },
-      { spaceId: 'team', slug: 'team' },
-    ],
+    spaces: async () => ({
+      personal: { spaceId: 'personal', slug: 'personal' },
+      others: [{ spaceId: 'team', slug: 'team' }],
+    }),
     trust: async (space) => {
       event(`trust:${space}`)
       return states.get(space)!
@@ -175,7 +176,8 @@ test.each([
   expect(f.events.at(-1)).toBe('refresh')
   expect(f.events.indexOf('resign')).toBeLessThan(f.events.indexOf('revoke:personal'))
   expect(f.events.indexOf('revoke:personal')).toBeLessThan(f.events.indexOf('revoke:team'))
-  expect(f.events.indexOf('revoke:team')).toBeLessThan(f.events.indexOf('remove'))
+  expect(f.events.indexOf('revoke:team')).toBeLessThan(f.events.indexOf('retire'))
+  expect(f.events.indexOf('retire')).toBeLessThan(f.events.indexOf('remove'))
   expect(f.events.filter((event) => event === 'resign')).toHaveLength(1)
 })
 
@@ -197,6 +199,28 @@ test.each([
   await call
   expect(f.events).toContain('retire')
   if (name === 'absent entry') expect(f.logs.join('\n')).toContain('No trust key was revoked')
+})
+
+test('retirement covers the personal space and every other writable one', () => {
+  const memberships = [
+    { space_id: server, slug: 'team', permission: 'write' },
+    { space_id: id, slug: 'mine', permission: 'write' },
+    { space_id: peer, slug: 'readable', permission: 'read' },
+  ]
+  expect(retirementSpaces({ personalSpaceId: id, memberships })).toEqual({
+    personal: { spaceId: id, slug: 'mine' },
+    others: [{ spaceId: server, slug: 'team' }],
+  })
+  expect(() => retirementSpaces({ personalSpaceId: null, memberships })).toThrow('personal space')
+})
+
+test('a name shared by two machines is refused with their UUIDs', () => {
+  const match = { id, shortName: 'target', retired: true }
+  expect(uniqueRetirementTarget('target', [match])).toBe(match)
+  expect(() => uniqueRetirementTarget('target', [])).toThrow('unknown machine target')
+  expect(() => uniqueRetirementTarget('target', [match, { ...match, id: peer }])).toThrow(
+    `${id}, ${peer}`,
+  )
 })
 
 test('a space that cannot be revoked leaves the others revoked and the retry names the key', async () => {
