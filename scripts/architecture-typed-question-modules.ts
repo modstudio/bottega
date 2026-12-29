@@ -46,7 +46,7 @@ export const typedQuestionModules = [
     './backtest-source-name.ts',
     './cited-context.ts',
   ]),
-  module('orchestrator/src/typed-question/cited-context.ts', ['node:fs', 'node:path']),
+  module('orchestrator/src/typed-question/cited-context.ts', []),
   module('orchestrator/src/typed-question/finding-duplicate-question.ts', [
     '../../../shared/typed-question/registry.ts',
     './backtest-source-name.ts',
@@ -170,6 +170,7 @@ export const typedQuestionModules = [
     '../../../shared/typed-question/registry.ts',
     '../../../shared/typed-question/state-identity.ts',
     './typed-question-answer-store.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/collect/finding-duplicate-suggestions.ts', [
     'bun:sqlite',

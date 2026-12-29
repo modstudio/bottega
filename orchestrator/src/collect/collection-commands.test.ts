@@ -2,10 +2,14 @@ import { expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
-import { db } from '../database/db.ts'
+import { db, withReadOnlyDatabaseAccess } from '../database/db.ts'
+import { FINDING_DUPLICATE_QUESTION } from '../typed-question/finding-duplicate-question.ts'
+import { recordTypedQuestionAnswer } from '../typed-question/typed-question-answer-store.ts'
 import { resultCommand } from './collection-commands.ts'
+import { findingDuplicateSuggestions } from './finding-duplicate-suggestions.ts'
 
 const trackResidue = trackedTestResidue()
 
@@ -113,4 +117,84 @@ test('result explains why a released writing branch remains and how to prune it'
   expect(lines.join('\n')).toContain(
     `prune:     ${PLATFORM_SLUG} tree branch prune --project fixture-project --key DEV-1199`,
   )
+})
+
+/** Two review runs of one review with one finding each, so collecting either asks about one pair. */
+function seedFindingPair(): string {
+  const reviewId = newRecordId()
+  db()
+    .query('INSERT INTO review (record_id,number,recorded_at) VALUES (?,1,?)')
+    .run(reviewId, new Date().toISOString())
+  const runIds = [1, 2].map((ordinal) => {
+    const runId = addRun({ agent: 'codex', job: 'review-lens' })
+    const lensId = newRecordId()
+    db()
+      .query(
+        `INSERT INTO review_lens
+         (record_id,review_record_id,run_record_id,lens,agent,standards_read,files_covered,
+          commands_run,could_not_verify)
+         VALUES (?,?,?,'correctness','codex','[]','[]','[]','[]')`,
+      )
+      .run(lensId, reviewId, runId)
+    db()
+      .query(
+        `INSERT INTO review_finding
+         (record_id,review_record_id,review_lens_record_id,ordinal,severity,location,evidence,
+          proposed_correction)
+         VALUES (?,?,?,?,'high','file.ts:1','evidence','fix')`,
+      )
+      .run(newRecordId(), reviewId, lensId, ordinal)
+    return runId
+  })
+  return runIds[0]!
+}
+
+const answeringAsk = async () => ({
+  kind: 'answer' as const,
+  answer: { noul: 0.95 },
+  model: 'jev',
+  inputTokens: 1,
+  latencyMs: 1,
+})
+
+const answerCount = () =>
+  db()
+    .query('SELECT COUNT(*) AS count FROM typed_question_answer WHERE question_id=?')
+    .get(FINDING_DUPLICATE_QUESTION.id)
+
+test('a read-only result records the duplicate answer and suggests the pair', async () => {
+  const id = seedFindingPair()
+  const lines: string[] = []
+
+  await withReadOnlyDatabaseAccess(() =>
+    resultCommand(
+      db(),
+      ['result', String(id)],
+      () => '',
+      {
+        log: (...values) => lines.push(values.join(' ')),
+        error: (...values) => lines.push(values.join(' ')),
+        exit: (code) => {
+          throw new Error(`unexpected exit ${code}`)
+        },
+      },
+      answeringAsk,
+    ),
+  )
+
+  expect(answerCount()).toEqual({ count: 1 })
+  expect(lines.join('\n')).toContain('likely duplicate 0.95')
+})
+
+test('a read-only command that records through the ordinary writer is refused, not ignored', async () => {
+  const id = seedFindingPair()
+
+  await expect(
+    withReadOnlyDatabaseAccess(() =>
+      findingDuplicateSuggestions(db(), id, {
+        ask: answeringAsk,
+        record: recordTypedQuestionAnswer,
+      }),
+    ),
+  ).rejects.toThrow('database.write-from-read-only-command')
 })

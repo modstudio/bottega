@@ -2,8 +2,6 @@
 /** Knows dispatch command preflight and run dispatch. Must not know transports, routing by value, worktrees, the CLI, or reviews. */
 import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { TypedQuestionAnswer } from '../../../shared/typed-question/client.ts'
-import type { TypedQuestion } from '../../../shared/typed-question/registry.ts'
 import {
   mechanicallyEnforcedChecks,
   resolveMechanicalChecks,
@@ -24,13 +22,6 @@ import {
 import type { ReviewRole } from '../review/review-role.ts'
 import type { ResolvedReviewTarget } from '../review/review-target.ts'
 import type { DetachSpec } from '../route/failover.ts'
-import { checkoutFileReader } from '../typed-question/cited-context.ts'
-import {
-  DISPATCH_SPEC_QUESTIONS,
-  SPEC_UNSETTLED_QUESTION,
-  specQuestionState,
-  specSubjectKind,
-} from '../typed-question/spec-unsettled-question.ts'
 import { keepTreeExemptionFromOption } from '../worktree/keep-tree-hold.ts'
 import { preflight, resolvedFindingsLens } from './dispatch-preflight.ts'
 import { executionRequirementRefusal } from './execution-requirement.ts'
@@ -163,13 +154,6 @@ type DispatchPresentation = {
   doUsage(): never
   error(...values: unknown[]): void
   readPrompt(): Promise<string>
-  askTypedQuestion(input: {
-    question: TypedQuestion
-    subjectKind: string
-    subjectRef: string
-    state: string | Record<string, unknown>
-  }): Promise<TypedQuestionAnswer | null>
-  specIdentity(state: string): string
   validateSchema(path: string): unknown
   warnCallerDrift(cwd: string, baseRef?: string): void
   warnTaskBranchBypass(cwd: string, key: string | null, base: string | undefined): void
@@ -366,78 +350,16 @@ const cursorRunOptions = <T extends object>(
   specFromWorkflowStep: cursor.specFromWorkflowStep,
 })
 
-type SpecWarningInput = {
-  jobName: string
-  continuation: boolean
-  cwd?: string
-  spec: string
-  specIdentity: string
-}
-
-/** Bounds the wait for answers only; a dispatch version with cited context reads its files before this wait starts. */
-const SPEC_QUESTION_WAIT_MS = 3_000
-
-/** Settle each ask on its own against one shared deadline, so a slow ask never discards a fast one. */
-async function settledByDeadline(
-  asks: readonly Promise<TypedQuestionAnswer | null>[],
-  waitMs: number,
-): Promise<(TypedQuestionAnswer | null)[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<null>((resolveDeadline) => {
-    timer = setTimeout(() => resolveDeadline(null), waitMs)
-  })
-  const settled = await Promise.all(asks.map((ask) => Promise.race([ask, deadline])))
-  if (timer) clearTimeout(timer)
-  return settled
-}
-
-/** Ask each dispatch version about every new job spec; only implement warns, from v1's answer. */
-export async function warnForUnsettledSpec(
-  input: SpecWarningInput,
-  ask: DispatchPresentation['askTypedQuestion'],
-  warn: DispatchPresentation['error'],
-  waitMs = SPEC_QUESTION_WAIT_MS,
-): Promise<void> {
-  if (input.continuation) return
-  const common = { subjectKind: specSubjectKind(input.jobName), subjectRef: input.specIdentity }
-  const readFile = checkoutFileReader(input.cwd ?? process.cwd())
-  const answers = await settledByDeadline(
-    DISPATCH_SPEC_QUESTIONS.map((question) =>
-      ask({ question, ...common, state: specQuestionState(question, input.spec, readFile) }),
-    ),
-    waitMs,
-  )
-  const answer = answers[DISPATCH_SPEC_QUESTIONS.indexOf(SPEC_UNSETTLED_QUESTION)]
-  if (
-    input.jobName === 'implement' &&
-    answer &&
-    'noul' in answer &&
-    answer.noul >= SPEC_UNSETTLED_QUESTION.threshold
-  ) {
-    warn(
-      `! this spec likely leaves a choice unsettled (p=${answer.noul.toFixed(2)}): ` +
-        'a worker will probably stop and ask; settle it first or dispatch anyway',
-    )
-  }
-}
-
 export async function composeDispatchPrompt(input: {
   presentation: Pick<
     DispatchPresentation,
-    | 'readPrompt'
-    | 'askTypedQuestion'
-    | 'error'
-    | 'specIdentity'
-    | 'earlierReviewRejections'
-    | 'reviewLensInputs'
+    'readPrompt' | 'earlierReviewRejections' | 'reviewLensInputs'
   >
   project: Project | null
   requested: ReturnType<typeof job>
   lens: string | undefined
   cwd: string
   reviewBranch: string | null
-  jobName: string
-  continuation: boolean
   key?: string
 }): Promise<{ prompt: string; lensInputs?: ReviewLensPackInputs }> {
   const spec = await input.presentation.readPrompt()
@@ -455,17 +377,6 @@ export async function composeDispatchPrompt(input: {
     spec,
     lensInputs,
   )
-  await warnForUnsettledSpec(
-    {
-      jobName: input.jobName,
-      continuation: input.continuation,
-      cwd: input.cwd,
-      spec,
-      specIdentity: input.presentation.specIdentity(prompt),
-    },
-    input.presentation.askTypedQuestion,
-    input.presentation.error,
-  )
   return { prompt, ...(lensInputs ? { lensInputs } : {}) }
 }
 
@@ -476,8 +387,6 @@ function composePromptForDispatch(
   lens: string | undefined,
   cwd: string,
   reviewBranch: string | null,
-  jobName: string,
-  continuation: boolean,
   key?: string,
 ) {
   return composeDispatchPrompt({
@@ -487,8 +396,6 @@ function composePromptForDispatch(
     lens,
     cwd,
     reviewBranch,
-    jobName,
-    continuation,
     key,
   })
 }
@@ -927,8 +834,6 @@ export async function dispatchCommand(
     lens,
     context.callerCwd,
     resolvedReviewTarget?.branch ?? null,
-    jobName,
-    Boolean(flag('continue')),
     flag('key'),
   )
   const keepTree = dispatchKeepTree(flags)

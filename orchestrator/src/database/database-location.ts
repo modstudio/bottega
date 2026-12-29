@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -31,6 +31,24 @@ export type DatabaseResolution = {
   linkedWorktreeBinary: boolean
   /** The default per-user store, or the explicit store when no state root can be resolved. */
   mainStorePath: string
+}
+
+/**
+ * Two paths name one file when their real paths agree. The file may not exist
+ * yet, so the directory is what gets resolved and the name is appended: a
+ * parent-directory alias or /tmp against /private/tmp then agrees before the
+ * file is created, which is what "whatever names the path" requires.
+ */
+export function sameStore(a: string, b: string): boolean {
+  const real = (path: string) => {
+    const dir = dirname(path)
+    try {
+      return join(realpathSync(dir), basename(path))
+    } catch {
+      return resolve(path)
+    }
+  }
+  return real(a) === real(b)
 }
 
 /** Resolve the running orchestrator root lazily so import can report a bad compiled root cleanly. */

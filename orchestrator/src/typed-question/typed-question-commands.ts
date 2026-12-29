@@ -64,7 +64,7 @@ export async function typedQuestionCommand(
     presentation.log(
       filters.length
         ? `no typed-question answers recorded for ${filters.join(' in ')}; run without the filter to see every recorded question`
-        : `no typed-question answers recorded — record them with: ${PLATFORM_SLUG} run start implement`,
+        : `no typed-question answers recorded — record them with: ${PLATFORM_SLUG} run result <review run id>`,
     )
   } else {
     for (const block of report) renderTypedQuestionBlock(block, presentation)

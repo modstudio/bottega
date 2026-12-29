@@ -8,7 +8,6 @@ import { resolveLens } from '../lens/lenses.ts'
 import { upsertProject } from '../project/projects.ts'
 import { sha } from '../run/prompt-sha.ts'
 import { detach as detachRun } from '../run/run-dispatch.ts'
-import { SPEC_UNSETTLED_QUESTION } from '../typed-question/spec-unsettled-question.ts'
 import {
   composeDispatchPrompt,
   dispatchCommand,
@@ -19,7 +18,6 @@ import {
   reviewRoleForDispatch,
   taskKeyForDispatch,
   validateContinueBranchOptions,
-  warnForUnsettledSpec,
 } from './dispatch-commands.ts'
 import { harnessCursorAdapter } from './keyed-run-cursor-admission-adapter.ts'
 
@@ -89,8 +87,6 @@ describe('a keyed run-start dispatch under a held cursor writes its current step
           },
           error: () => {},
           readPrompt: async () => 'Read the current implementation.',
-          askTypedQuestion: async () => null,
-          specIdentity: () => 'binding-test',
           validateSchema: () => {},
           warnCallerDrift: () => {},
           warnTaskBranchBypass: () => {},
@@ -225,8 +221,6 @@ describe('an unkeyed dispatch carries cursor binding separately from spec proven
       },
       error: () => {},
       readPrompt: async () => 'Inspect the current implementation.',
-      askTypedQuestion: async () => null,
-      specIdentity: () => 'keyless-dispatch-test',
       validateSchema: () => {},
       warnCallerDrift: () => {},
       warnTaskBranchBypass: () => {},
@@ -323,8 +317,6 @@ test('a keyed refusal passed through the entry detaches and records its warning 
       },
       error: () => {},
       readPrompt: async () => 'Survey this task.',
-      askTypedQuestion: async () => null,
-      specIdentity: () => 'spec-fixture',
       validateSchema: () => {},
       warnCallerDrift: () => {},
       warnTaskBranchBypass: () => {},
@@ -415,8 +407,6 @@ test('a keyless run naming a lifecycle change dispatches with the change task ke
       },
       error: () => {},
       readPrompt: async () => 'Survey this task.',
-      askTypedQuestion: async () => null,
-      specIdentity: () => 'change-key-fixture',
       validateSchema: () => {},
       warnCallerDrift: () => {},
       warnTaskBranchBypass: () => {},
@@ -549,129 +539,46 @@ test('explicit branch continuation is limited to keyed implement and fix without
   )
 })
 
-test.each([
-  [0.85, true],
-  [0.84, false],
-] as const)('unsettled-spec warning at probability %p reports=%p', async (probability, reports) => {
-  const warnings: unknown[][] = []
-  await warnForUnsettledSpec(
-    {
-      jobName: 'implement',
-      continuation: false,
-      spec: 'Choose a reasonable implementation.',
-      specIdentity: '0123456789abcdef',
-    },
-    async (asked) => {
-      expect(asked).toMatchObject({
-        question: { id: 'spec_unsettled' },
-        subjectKind: 'spec:implement',
-        subjectRef: '0123456789abcdef',
-      })
-      if (asked.question.version === 1) {
-        expect(asked.state).toBe('Choose a reasonable implementation.')
-        return { noul: probability }
-      }
+test('composing a dispatch prompt asks no spec question and prints no warning', async () => {
+  const asked: unknown[] = []
+  const printed: unknown[][] = []
+  const presentation = {
+    readPrompt: async () => '  Implement this behavior.  ',
+    askTypedQuestion: async (input: unknown) => {
+      asked.push(input)
       return { noul: 1 }
     },
-    (...values) => warnings.push(values),
-  )
-
-  expect(warnings).toHaveLength(reports ? 1 : 0)
-  if (reports) {
-    expect(warnings[0]?.[0]).toBe(
-      '! this spec likely leaves a choice unsettled (p=0.85): a worker will probably stop and ask; settle it first or dispatch anyway',
-    )
+    error: (...values: unknown[]) => printed.push(values),
+    specIdentity: sha,
+    earlierReviewRejections: noEarlierReviewRejections,
+    reviewLensInputs: noLensInputs,
   }
-})
-
-test('unsettled-spec warning stays silent on no answer', async () => {
-  const warnings: unknown[][] = []
-  await warnForUnsettledSpec(
-    {
-      jobName: 'implement',
-      continuation: false,
-      spec: 'Complete spec.',
-      specIdentity: 'spec-sha',
-    },
-    async () => null,
-    (...values) => warnings.push(values),
-  )
-  expect(warnings).toEqual([])
-})
-
-test('a continuation does not ask', async () => {
-  let asks = 0
-  await warnForUnsettledSpec(
-    { jobName: 'implement', continuation: true, spec: 'spec', specIdentity: 'spec-sha' },
-    async () => {
-      asks += 1
-      return { noul: 1 }
-    },
-    () => {},
-  )
-  expect(asks).toBe(0)
-})
-
-test('every new job asks only v1 and only implement warns', async () => {
-  for (const jobName of ['diagnose', 'implement']) {
-    const versions: number[] = []
-    const warnings: unknown[][] = []
-    await warnForUnsettledSpec(
-      { jobName, continuation: false, spec: 'spec', specIdentity: 'spec-sha' },
-      async ({ question }) => {
-        versions.push(question.version)
-        return { noul: 1 }
-      },
-      (...values) => warnings.push(values),
-    )
-    expect(versions).toEqual([SPEC_UNSETTLED_QUESTION.version])
-    expect(warnings).toHaveLength(jobName === 'implement' ? 1 : 0)
-  }
-})
-
-test('unsettled-spec evidence uses the composed prompt identity and raw spec state', async () => {
-  const rawSpec = '  Implement this behavior.  '
-  const asked: Parameters<
-    Parameters<typeof composeDispatchPrompt>[0]['presentation']['askTypedQuestion']
-  >[0][] = []
   const { prompt } = await composeDispatchPrompt({
-    presentation: {
-      readPrompt: async () => rawSpec,
-      askTypedQuestion: async (input) => {
-        asked.push(input)
-        return null
-      },
-      error: () => {},
-      specIdentity: sha,
-      earlierReviewRejections: noEarlierReviewRejections,
-      reviewLensInputs: noLensInputs,
-    },
+    presentation,
     project: null,
     requested: job('implement'),
     lens: undefined,
     cwd: '/fixture',
     reviewBranch: null,
-    jobName: 'implement',
-    continuation: false,
   })
 
   expect(prompt).toBe('Implement this behavior.')
-  expect(asked).toHaveLength(1)
-  expect(asked[0]).toMatchObject({ subjectRef: sha(prompt), state: rawSpec })
+  expect(asked).toEqual([])
+  expect(printed).toEqual([])
+  expect(
+    db()
+      .query(
+        "SELECT COUNT(*) AS count FROM typed_question_answer WHERE question_id='spec_unsettled'",
+      )
+      .get(),
+  ).toEqual({ count: 0 })
 })
 
-test('an empty implementation spec is refused before asking the typed question', async () => {
-  let asks = 0
+test('an empty implementation spec is refused', async () => {
   await expect(
     composeDispatchPrompt({
       presentation: {
         readPrompt: async () => '   ',
-        askTypedQuestion: async () => {
-          asks += 1
-          return null
-        },
-        error: () => {},
-        specIdentity: sha,
         earlierReviewRejections: noEarlierReviewRejections,
         reviewLensInputs: noLensInputs,
       },
@@ -680,20 +587,6 @@ test('an empty implementation spec is refused before asking the typed question',
       lens: undefined,
       cwd: '/fixture',
       reviewBranch: null,
-      jobName: 'implement',
-      continuation: false,
     }),
   ).rejects.toThrow('empty prompt')
-  expect(asks).toBe(0)
-})
-
-test('dispatch stops waiting for an answer at the deadline and does not warn', async () => {
-  const warnings: unknown[][] = []
-  await warnForUnsettledSpec(
-    { jobName: 'implement', continuation: false, spec: 'spec', specIdentity: 'spec-sha' },
-    () => new Promise<null>(() => {}),
-    (...values) => warnings.push(values),
-    20,
-  )
-  expect(warnings).toHaveLength(0)
 })

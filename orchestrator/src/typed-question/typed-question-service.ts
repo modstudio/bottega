@@ -7,6 +7,7 @@ import {
 } from '../../../shared/typed-question/client.ts'
 import type { TypedQuestion } from '../../../shared/typed-question/registry.ts'
 import { typedQuestionStateIdentity } from '../../../shared/typed-question/state-identity.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   recordTypedQuestionAnswer,
   type TypedQuestionAnswerRow,
@@ -19,7 +20,7 @@ type AskTypedQuestionInput = {
   state: string | Record<string, unknown>
 }
 
-type AskTypedQuestionDependencies = {
+export type AskTypedQuestionDependencies = {
   ask: typeof askTypedQuestionClient
   record(row: TypedQuestionAnswerRow): void
 }
@@ -29,7 +30,22 @@ const serviceDependencies: AskTypedQuestionDependencies = {
   record: recordTypedQuestionAnswer,
 }
 
-/** Fail open for every client or recording failure; an absent key is not evidence. */
+/**
+ * A write refused because the command opened the store read-only is a defect in that command, so
+ * no fail-open catch may hide it.
+ */
+export function rethrowReadOnlyWriteRefusal(error: unknown): void {
+  if (
+    error instanceof RefusalError &&
+    error.refusalDetail.code === 'database.write-from-read-only-command'
+  )
+    throw error
+}
+
+/**
+ * Fail open for every client or recording failure except a read-only write refusal; an absent key
+ * is not evidence.
+ */
 export async function askTypedQuestion(
   input: AskTypedQuestionInput,
   dependencies: AskTypedQuestionDependencies = serviceDependencies,
@@ -63,7 +79,8 @@ export async function askTypedQuestion(
       error: null,
     })
     return result.answer
-  } catch {
+  } catch (error) {
+    rethrowReadOnlyWriteRefusal(error)
     return null
   }
 }
