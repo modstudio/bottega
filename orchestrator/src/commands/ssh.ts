@@ -6,6 +6,13 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { rawArgv } from './support.ts'
 
+function approvalOption() {
+  return new Option(
+    '--approval <mode>',
+    'control whether a supported agent asks before connecting',
+  ).choices(['none', 'ask'])
+}
+
 function addressOption(description: string) {
   return repeatable(
     new Option('--address <network=address>', description).argParser(
@@ -53,6 +60,7 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
     .command('add <user@name>')
     .description('register or repair an external login after a fresh machine-key login succeeds')
     .addOption(addressOption('declare a server address (repeatable)'))
+    .addOption(approvalOption())
     .option('--machines <name,...|all>', 'choose the permitted machines')
     .option('--host-key <SHA256:...>', 'confirm the new server ed25519 fingerprint')
     .option('--via <destination>', 'use an existing SSH login as the same remote user')
@@ -73,6 +81,7 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
     .command('set <user@name>')
     .description('update an external login or its server addresses')
     .addOption(addressOption('replace the server address list (repeatable)'))
+    .addOption(approvalOption())
     .option('--machines <name,...|all>', 'replace the permitted machines')
     .option('--default', 'make this login the server default')
     .option('--via <destination>', 'use an existing SSH login as the same remote user')

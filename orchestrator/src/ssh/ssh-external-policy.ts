@@ -85,7 +85,9 @@ export function selectsUnmanagedKey(contents: string, publicKey: string): boolea
 
 type Mutation = {
   verb: 'add' | 'set' | 'remove'
+  destination?: string
   machines?: string
+  approval?: SshLogin['approval']
   address?: string[]
   default?: boolean
   hostKey?: string
@@ -119,10 +121,19 @@ export function nextLogin(
     throw new Error(
       `the login already exists; use ${PLATFORM_SLUG} ssh set to change --machines, or omit --machines to repair`,
     )
+  if (
+    previous &&
+    verb === 'add' &&
+    request.approval !== undefined &&
+    request.approval !== previous.approval
+  )
+    throw new Error(
+      `change approval with ${PLATFORM_SLUG} ssh set ${user}@${request.destination?.split('@').at(-1) ?? '<name>'} --approval ${request.approval}`,
+    )
   return {
     user,
     kind: 'external',
-    approval: 'none',
+    approval: request.approval ?? previous?.approval ?? 'none',
     allowedMachineIds: selection ?? previous?.allowedMachineIds ?? 'all',
     default: Boolean(request.default || previous?.default || !host.logins.length),
   }
@@ -149,9 +160,10 @@ export function validateMutation(
     request.verb === 'set' &&
     !request.address &&
     request.machines === undefined &&
-    !request.default
+    !request.default &&
+    request.approval === undefined
   )
-    throw new Error('set requires --address, --machines, or --default')
+    throw new Error('set requires --address, --machines, --default, or --approval')
 }
 
 export function removalLogins(

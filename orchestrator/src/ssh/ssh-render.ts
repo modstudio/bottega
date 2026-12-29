@@ -121,7 +121,7 @@ function stanza(host: OpenHost, address: { host: string; port: number }, alias: 
   ].join('\n')
 }
 
-function literalHostNames(text: string): Set<string> {
+export function literalHostNames(text: string): Set<string> {
   const names = new Set<string>()
   for (const line of text.split('\n')) {
     const patterns = line.match(/^\s*Host(?:\s*=\s*|\s+)(.*)$/i)?.[1]

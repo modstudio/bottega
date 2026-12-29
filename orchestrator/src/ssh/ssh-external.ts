@@ -1,5 +1,7 @@
 // concern: external SSH login write entry point
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { isWorkerEnvironment } from '../../../shared/caller-classification.ts'
 import type {
   SerializedSshHostEntry,
   SshLogin,
@@ -25,6 +27,8 @@ import {
 } from './ssh-external-policy.ts'
 import { entryFields, externalRecord } from './ssh-external-record.ts'
 import { noteExternalKeyBlock } from './ssh-external-state.ts'
+import { managedSshFiles } from './ssh-file-layout.ts'
+import { snapshotSshFile } from './ssh-files.ts'
 import { transactKeyBlock } from './ssh-key-transaction.ts'
 import {
   KeyConnectionError,
@@ -33,13 +37,14 @@ import {
   verifyWriteLogin,
 } from './ssh-key-transport.ts'
 import { acceptedEntries, listAcceptedSshHosts } from './ssh-list.ts'
-import { allowedMachineHosts, planSshBlock } from './ssh-render.ts'
+import { allowedMachineHosts, literalHostNames, planSshBlock } from './ssh-render.ts'
 import { confirmSshHostKey } from './ssh-server-host-key.ts'
 
 type Request = {
   verb: 'add' | 'set' | 'remove'
   destination: string
   machines?: string
+  approval?: SshLogin['approval']
   address?: string[]
   default?: boolean
   hostKey?: string
@@ -122,6 +127,52 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
   if (!existing) host.hostKey = await confirmSshHostKey(address, request.hostKey, request.log)
   const target = { address, user, hostKey: host.hostKey }
   const record = ctx.authority.prepare(existing, { ...host, logins })
+  if (
+    existing &&
+    request.verb === 'set' &&
+    request.approval !== undefined &&
+    request.machines === undefined &&
+    request.address === undefined &&
+    !request.default &&
+    !request.via
+  ) {
+    const outcome = await record()
+    if (outcome.outcome !== 'written')
+      throw new Error(
+        `could not verify SSH approval update; retry ${PLATFORM_SLUG} ssh set ${request.destination} --approval ${request.approval}`,
+      )
+  } else {
+    await updateExternalKeys(ctx, host, login, target, record)
+  }
+  request.log(`SSH login ${user}@${name} ${request.verb === 'add' ? 'added' : 'updated'}`)
+  if (request.approval !== undefined) reportApproval(ctx, name, login)
+}
+
+function reportApproval(ctx: Context, name: string, login: SshLogin) {
+  ctx.request.log(
+    'SSH approval changes take effect with each machine’s next session after it refreshes SSH hosts.',
+  )
+  if (ctx.request.verb !== 'set' || login.approval !== 'ask' || !ctx.env.HOME) return
+  const path = join(ctx.env.HOME, '.ssh', managedSshFiles.config)
+  try {
+    const unmanaged = planSshBlock(snapshotSshFile(path).text, path, null, 'top')
+    if (literalHostNames(unmanaged).has(name))
+      ctx.request.log(
+        `Plain ssh uses the handwritten entry for ${name} on this machine. Other tools using that entry are not refused.`,
+      )
+  } catch (error) {
+    ctx.request.log(`Could not check for a handwritten SSH entry: ${String(error)}`)
+  }
+}
+
+async function updateExternalKeys(
+  ctx: Context,
+  host: UnsignedSshHostEntry,
+  login: SshLogin,
+  target: Parameters<typeof openKeySession>[0],
+  record: ReturnType<Context['authority']['prepare']>,
+) {
+  const { request } = ctx
   const body = externalKeyBody(ctx.hosts, host, login)
   await transactKeyBlock({
     open: () => ctx.deps.openKeySession(target, request.via),
@@ -133,8 +184,7 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
     record,
     retry: `${PLATFORM_SLUG} ssh ${request.verb} ${request.destination}`,
   })
-  rememberBlock(ctx, host.id, user, body)
-  request.log(`SSH login ${user}@${name} ${request.verb === 'add' ? 'added' : 'updated'}`)
+  rememberBlock(ctx, host.id, login.user, body)
 }
 
 function rememberBlock(ctx: Context, id: string, user: string, body: string | null) {
@@ -247,6 +297,8 @@ export async function editExternalSsh(
   deps = dependencies,
   env: StateEnvironment = process.env,
 ): Promise<void> {
+  if (isWorkerEnvironment(env))
+    throw new Error('SSH login edits require an operator outside the worker run')
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
   const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
