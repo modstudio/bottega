@@ -16,7 +16,6 @@ const DISPATCH_PROOFS: ReadonlyMap<string, readonly string[]> = new Map([
   ['apply-findings', ['no-accepted-findings']],
   ['fix-defect-fix', ['change-built']],
   ['implement-fix', ['change-built']],
-  ['release-dispatch', []],
   ['review-lenses', ['no-lens-owed']],
   ['start', ['no-ship', 'change-built']],
 ])
