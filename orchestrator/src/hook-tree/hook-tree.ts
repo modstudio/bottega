@@ -25,7 +25,7 @@ function isHookTree(run: HookTreeIdentity): boolean {
   return run.job === HOOK_TREE_JOB
 }
 
-/** Hook trees are held indefinitely; bounded ordinary run holds remain unchanged. */
+/** Hook trees stay held while their recorded tree exists. */
 export function hookTreeHoldDecision<T>(run: HookTreeHoldFacts, ordinary: T): T | HookTreeHold {
   return isHookTree(run) && run.treeExists
     ? {

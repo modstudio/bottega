@@ -40,7 +40,6 @@ import {
 import { agentsIneligibleForTransport, pick } from '../route/route.ts'
 import { AgentCapacityError } from '../route/routing-refusal.ts'
 import type { TransportName } from '../transport/transport.ts'
-import type { KeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import type { Changes } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { closeRunChainQuestions, QUESTION_CLOSE_CHAIN_TERMINAL } from './question-close.ts'
@@ -89,7 +88,6 @@ type SuccessorOptions = {
   review: string | undefined
   deliverables: string[]
   timeoutMinutes: number | undefined
-  keepTree: KeepTreeExemption | undefined
   resolvedReviewTarget: ResolvedReviewTarget | undefined
 }
 
@@ -115,7 +113,6 @@ export type CloseInput = {
   repoJob: boolean
   declaredDeliverables: string[]
   timeoutMinutes: number | undefined
-  keepTree: KeepTreeExemption | undefined
   reason: string
   output: string
   started: number
@@ -369,7 +366,6 @@ export async function closeRun(input: CloseInput): Promise<RunResult> {
     repoJob,
     declaredDeliverables,
     timeoutMinutes,
-    keepTree,
     reason,
     output,
     started,
@@ -532,7 +528,6 @@ export async function closeRun(input: CloseInput): Promise<RunResult> {
             review: first.review_ref ?? undefined,
             deliverables: declaredDeliverables,
             timeoutMinutes,
-            keepTree,
             resolvedReviewTarget:
               first.review_ref && first.base_commit && first.head_commit
                 ? {

@@ -28,7 +28,7 @@ describe('hook-tree lifecycle decisions', () => {
     const explicit = {
       held: true as const,
       until: '2099-01-01T00:00:00.000Z',
-      reason: 'explicit --keep-tree',
+      reason: 'ordinary hold',
     }
     expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: false }, explicit)).toBe(explicit)
   })

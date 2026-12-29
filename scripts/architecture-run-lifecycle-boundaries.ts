@@ -67,7 +67,6 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       '../route/failover.ts',
       '../refusal-error.ts',
       '../jobs/jobs.ts',
-      '../worktree/keep-tree-hold.ts',
       '../mcp/mcp-preflight.ts',
       '../prose-service.ts',
       '../outcome.ts',

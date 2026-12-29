@@ -39,6 +39,7 @@ export type MayReleaseDecision =
         | 'leased'
         | 'live-run'
         | 'cursor-names-tree'
+        | 'issue-lease'
         | 'cwd-inside'
         | 'multiple-claims'
         | 'pointer-gone'

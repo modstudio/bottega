@@ -222,18 +222,15 @@ export function decideRecordedRunCloseOut(
       cleanupFailed: false,
     }
   }
-  const keepReason = facts.detail.startsWith('held by explicit --keep-tree')
-    ? `held by explicit --keep-tree; clear with ${PLATFORM_SLUG} run discard <run-id>`
-    : facts.detail
   if (facts.outcome === 'failed') {
     return {
       action: 'fail',
-      keepReason,
+      keepReason: facts.detail,
       presentationError: facts.detail,
       cleanupFailed: true,
     }
   }
-  return { action: 'keep', keepReason, cleanupFailed: false }
+  return { action: 'keep', keepReason: facts.detail, cleanupFailed: false }
 }
 
 export type RecordedRunPostInventoryFacts = {

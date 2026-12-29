@@ -1,8 +1,6 @@
 // concern: close-out report
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { HookTreeHold } from '../hook-tree/hook-tree.ts'
 import type { HeldTreeHoldKind } from '../landing-tree/landing-tree.ts'
-import type { KeepTreeHoldDecision } from '../worktree/keep-tree-hold.ts'
 import type { RunResidue } from './run-residue.ts'
 
 type ConversationHoldReport = {
@@ -12,10 +10,15 @@ type ConversationHoldReport = {
   suppressBlock?: boolean
 }
 
-export type ConversationKeepTreeHold =
-  | ((KeepTreeHoldDecision | HookTreeHold) & ConversationHoldReport)
-  | ({ held: true; until: null; reason: string } & ConversationHoldReport)
+export type LandingOrHookTreeHold =
+  | (HookTreeHold & ConversationHoldReport)
+  | ({ held: true; reason: string; hold: HeldTreeHoldKind } & ConversationHoldReport)
+  | { held: false }
   | { held: false; kept: true; reason: string }
+
+export type CloseOutTreeHold =
+  | LandingOrHookTreeHold
+  | { held: true; reason: string; hold?: never; inFlightRef?: never; suppressBlock?: never }
 
 /** Separates the clean landing tree's report word from its persisted outcome. */
 export function cleanLandingTreeCloseOutResult(runId: string, worktree: string, detail: string) {
@@ -68,16 +71,13 @@ export function hasHeldInFlightAnnotation(result: CloseOutReportResult): boolean
 export function heldConversationCloseOutResult(
   runId: string,
   worktree: string,
-  hold: Extract<ConversationKeepTreeHold, { held: true }>,
+  hold: Extract<CloseOutTreeHold, { held: true }>,
 ): HeldConversationCloseOutResult {
   return {
     runId,
     worktree,
     outcome: 'held',
-    detail: (hold.until === null
-      ? hold.reason
-      : `held by ${hold.reason} until ${hold.until}; clear with ${PLATFORM_SLUG} run discard ${runId}`
-    ).replaceAll('<path>', worktree),
+    detail: hold.reason.replaceAll('<path>', worktree),
     hold: hold.hold,
     inFlightRef: hold.inFlightRef,
     suppressBlock: hold.suppressBlock,

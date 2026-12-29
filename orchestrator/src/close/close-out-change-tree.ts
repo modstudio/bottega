@@ -17,6 +17,7 @@ export type ReleaseChangeTree = (input: {
   excludedRoot: string
   intent: CloseOutIntent
   landingProven: boolean
+  releaseOwnIssueLease?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
 }) => Promise<{
   matched: boolean
@@ -58,6 +59,7 @@ export async function releaseChangeTreeBeforeCloseOut(input: {
   release: ReleaseChangeTree
   naming: TreeKeepDecision
   intent: CloseOutIntent
+  releaseOwnIssueLease?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
 }): Promise<CloseOutResult | null> {
   if (input.dryRun || input.naming.action === 'hold') return null
@@ -70,6 +72,7 @@ export async function releaseChangeTreeBeforeCloseOut(input: {
     intent: input.intent,
     landingProven: input.intent === 'landed' && input.naming.action === 'proceed-named',
     taskFlowClient: input.taskFlowClient,
+    releaseOwnIssueLease: input.releaseOwnIssueLease,
   })
   if (!changeTree.matched) return null
   const report = changeTree.result?.reports[0]

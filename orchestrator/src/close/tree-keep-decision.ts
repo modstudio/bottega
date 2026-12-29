@@ -53,11 +53,14 @@ export function decideTreeKeep(input: {
   namers: TreeNamer[]
   landed?: boolean | null
 }): TreeKeepDecision {
-  if (input.namers.length === 0) return { action: 'proceed' }
   const { namedTree } = closeOutIntentAuthority(input.intent)
-  if (passesNamedTree(namedTree, input.landed === true))
-    return { action: 'proceed-named', namers: input.namers }
-  return { action: 'hold', namers: input.namers }
+  const namers =
+    namedTree === 'hold'
+      ? input.namers
+      : input.namers.filter((namer) => namer.kind !== 'issue-lease')
+  if (namers.length === 0) return { action: 'proceed' }
+  if (passesNamedTree(namedTree, input.landed === true)) return { action: 'proceed-named', namers }
+  return { action: 'hold', namers }
 }
 
 /**
@@ -82,7 +85,7 @@ export function heldTreeText(
 ): string {
   const decision = namedTreeHolderDecision(namers, terminalOwnerRunId)
   if (decision?.kind !== 'keep')
-    throw new Error('heldTreeText needs at least one cursor or live run that names the tree')
+    throw new Error('heldTreeText needs at least one holder that names the tree')
   return `${decision.reason}${extra}; ${decision.remedy}`
 }
 

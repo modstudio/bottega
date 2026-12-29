@@ -17,7 +17,6 @@ import type { ResolvedReviewTarget } from '../review/review-target.ts'
 import type { ContinuationMessageBinding } from '../run/continuation-message.ts'
 import type { ResumeTreePlan } from '../run/resume-tree.ts'
 import type { TaskBranchNominatingRun } from '../run/run-types.ts'
-import type { KeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import type { RoutedSelection } from './route.ts'
 
 type TransportName = 'cli' | 'acp'
@@ -82,7 +81,6 @@ export type DetachSpec = {
   ownerSession?: string | null
   deliverables?: string[]
   timeoutMinutes?: number
-  keepTree?: KeepTreeExemption
   resolvedTaskBranch?: ResolvedTaskBranch | null
   resume?: {
     kind: 'continue' | 'fresh-session' | 'retry-root'
@@ -183,7 +181,6 @@ function completeDetachSpec(spec: DetachSpec) {
     resume: spec.resume,
     deliverables: spec.deliverables,
     timeoutMinutes: spec.timeoutMinutes,
-    keepTree: spec.keepTree,
     resolvedTaskBranch: spec.resolvedTaskBranch,
   }
   return complete
@@ -225,7 +222,6 @@ export function detachedRunOptions(
     resume,
     deliverables,
     timeoutMinutes,
-    keepTree,
     resolvedTaskBranch,
   } = spec
   const consumed = completeDetachSpec(spec)
@@ -264,7 +260,6 @@ export function detachedRunOptions(
     resume,
     deliverables,
     timeoutMinutes,
-    keepTree,
     resolvedTaskBranch,
   }
 }

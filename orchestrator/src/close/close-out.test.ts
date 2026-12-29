@@ -13,10 +13,7 @@ import {
   spawnResult,
   unmatchedChangeTreeRelease,
 } from './close-out.fixture.ts'
-import {
-  clearConversationKeepTreeHold,
-  closeOutRun as closeOutRunWithOptions,
-} from './close-out.ts'
+import { closeOutRun as closeOutRunWithOptions } from './close-out.ts'
 import { closeOutCommand } from './close-out-command.ts'
 import type { CloseOutOptions } from './close-out-options.ts'
 import { formatCloseOutReport } from './close-out-report.ts'
@@ -680,24 +677,6 @@ test('absent landing-tree close-out rechecks conversation liveness before cleari
   } finally {
     rmSync(repo, { recursive: true, force: true })
   }
-})
-
-test('clearing a keep-tree hold lets terminal close-out proceed', async () => {
-  const id = addRun({ agent: 'codex', job: 'diagnose', status: 'ok' })
-  db()
-    .query(
-      'UPDATE run SET worktree=?, keep_tree=1, keep_tree_until=?, keep_tree_reason=? WHERE record_id=?',
-    )
-    .run(
-      '/no-such-keep-tree-hold',
-      '2099-01-01T00:00:00.000Z',
-      'filed-issue coordinator verifies this tree',
-      id,
-    )
-
-  expect((await closeOutRun(id, { intent: 'terminal' })).outcome).toBe('held')
-  clearConversationKeepTreeHold(id)
-  expect((await closeOutRun(id, { intent: 'terminal' })).outcome).toBe('absent')
 })
 
 function absentRecipeFixture() {

@@ -328,7 +328,6 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../hook-tree/hook-tree.ts',
     '../landing-tree/landing-tree.ts',
-    '../worktree/keep-tree-hold.ts',
     './run-residue.ts',
   ]),
   ...residueModules,
@@ -474,8 +473,14 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../run/synthetic-lifecycle-job.ts',
   ]),
+  module('orchestrator/src/issue/issue-lease.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/brand.ts',
+    '../project/project-lock.ts',
+    '../project/projects.ts',
+  ]),
   ...landingTreeModules.map((spec) => module(spec.file, [...spec.allowed])),
-  module('orchestrator/src/worktree/keep-tree-hold.ts', []),
   module('orchestrator/src/agent/model-host.ts', [
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',

@@ -17,9 +17,13 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import { releaseChangeTreeByPath as closeOutRelease } from '../close/change-tree-release.ts'
-import { closeOutRun } from '../close/close-out.ts'
+import {
+  releaseChangeTreeByPath as closeOutRelease,
+  reconcileMachineChangeTrees as reconcileForSweep,
+} from '../close/change-tree-release.ts'
+import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
+import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
@@ -748,3 +752,54 @@ test('reconcile settles stale present observation after the folder has gone', as
     expect(tree().observed).toBe('absent')
   })
 })
+
+test.each([false, true])(
+  'close-out and change reconciliation hold a live issue lease until release (coordinator release: %s)',
+  async (coordinatorRelease) => {
+    await withRequestedRelease(async ({ path, tree, projectId }) => {
+      const platform = addProject(PLATFORM_SLUG, path)
+      const id = addRun({
+        agent: 'codex',
+        job: 'issue-worker',
+        status: 'ok',
+        projectRecordId: projectId,
+      })
+      const issue = 'DEV-3083'
+      const lease = acquireIssueLease(issue)
+      if (!lease) throw new Error('could not acquire fixture issue lease')
+      try {
+        db()
+          .query('UPDATE run SET worktree=?, label=? WHERE record_id=?')
+          .run(path, `issue ${issue} fix`, id)
+        if (coordinatorRelease) {
+          const closed = await closeOutRun(id, {
+            intent: 'terminal',
+            releaseChangeTree: closeOutRelease,
+          })
+          expect(closed).toMatchObject({
+            outcome: 'held',
+            detail: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+          })
+          expect(existsSync(path)).toBeTrue()
+          expect(await releaseRunFailoverAttempts(id)).toMatchObject([{ outcome: 'absent' }])
+        } else {
+          tree().desired = 'released'
+          expect((await reconcileForSweep(tree().changeId)).reports).toContainEqual(
+            expect.objectContaining({
+              kind: 'keep',
+              reason: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+            }),
+          )
+          expect(existsSync(path)).toBeTrue()
+          lease.release()
+          expect((await reconcileForSweep(tree().changeId)).outcomes.released).toBe(1)
+        }
+        expect(existsSync(path)).toBeFalse()
+      } finally {
+        lease.release()
+        db().query('DELETE FROM run WHERE record_id=?').run(id)
+        db().query('DELETE FROM project WHERE record_id=?').run(platform)
+      }
+    })
+  },
+)

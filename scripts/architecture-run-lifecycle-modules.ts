@@ -215,7 +215,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
       '../route/failover.ts',
       '../route/route.ts',
       '../transport/transport.ts',
-      '../worktree/keep-tree-hold.ts',
       './run-resume-options.ts',
     ],
     [
@@ -429,7 +428,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../jobs/jobs.ts',
     '../route/failover.ts',
     '../git/git-environment.ts',
-    '../worktree/keep-tree-hold.ts',
     '../mcp/mcp-preflight.ts',
     '../project/project-lock.ts',
     '../project/projects.ts',
@@ -576,7 +574,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
       '../route/billing-key-hold.ts',
       '../failure/failure.ts',
       '../jobs/jobs.ts',
-      '../worktree/keep-tree-hold.ts',
       '../mcp/mcp-preflight.ts',
       '../project/projects.ts',
       '../review/review-calibration.ts',
@@ -827,7 +824,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/run/run-claim-types.ts', [
     '../mcp/mcp-preflight.ts',
-    '../worktree/keep-tree-hold.ts',
     '../worktree/worktree-mcp.ts',
     '../worktree/worktree-remove.ts',
     '../worktree/worktree-types.ts',

@@ -53,11 +53,10 @@ describe('resource claim decisions', () => {
     liveTurn: false,
     liveProcess: false,
     worktreeState: 'released' as const,
-    keepTree: false,
     directoryExists: true,
   }
 
-  test('sandbox release keeps every live or explicitly held conversation resource', () => {
+  test('sandbox release keeps every live or held conversation resource', () => {
     expect(sandboxDirectoryRelease({ ...releasableSandbox, terminal: false })).toBe(
       'keep:conversation is not terminal',
     )
@@ -66,9 +65,6 @@ describe('resource claim decisions', () => {
     )
     expect(sandboxDirectoryRelease({ ...releasableSandbox, liveProcess: true })).toBe(
       'keep:conversation has a live process',
-    )
-    expect(sandboxDirectoryRelease({ ...releasableSandbox, keepTree: true })).toBe(
-      'keep:held by explicit --keep-tree',
     )
     expect(sandboxDirectoryRelease({ ...releasableSandbox, worktreeState: 'claimed' })).toBe(
       'keep:worktree is still held',

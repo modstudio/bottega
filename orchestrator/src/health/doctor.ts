@@ -71,7 +71,6 @@ import {
   neededHarnesses,
 } from '../setup/harness-install-prerequisites.ts'
 import { type HarnessName, harnessInstallRoute } from '../setup/setup-mcp.ts'
-import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
 import { configuredDelegationDoctorLines } from './delegation-doctor.ts'
 import { reportRecordDoctor } from './doctor-record.ts'
@@ -128,10 +127,6 @@ export function doctorRegisterBranchProblems(
   project: Pick<Project, 'name' | 'path' | 'settings'>,
 ): BranchInspection {
   return addProblem(registerBranchCheck(project), missingProjectLandingBranchProblem(project))
-}
-
-function heldWorktreesLine(explicit: number, dirty: number): string {
-  return `held worktrees ${explicit + dirty} (${dirty} dirty, ${explicit} --keep-tree)`
 }
 
 type RegisteredMainCheckoutInspection<T extends RegisteredCheckout> = {
@@ -897,31 +892,15 @@ export async function doctorCommand(
   const claimedStrings = claims.byKind.find(({ kind }) => kind === 'string')?.count ?? 0
   log(`allocations: ${claimedIndexes} index, ${claimedStrings} string claims live`)
   const heldCandidates = db()
-    .query(
-      `SELECT worktree, MAX(keep_tree) keep_tree, MAX(keep_tree_until) keep_tree_until,
-              MIN(started_at) started_at FROM run
-      WHERE worktree IS NOT NULL AND status IN ${TERMINAL_RUN_STATUS_SQL}
-      GROUP BY worktree`,
+    .query<{ worktree: string }, []>(
+      `SELECT DISTINCT worktree FROM run
+       WHERE worktree IS NOT NULL AND status IN ${TERMINAL_RUN_STATUS_SQL}`,
     )
-    .all() as {
-    worktree: string
-    keep_tree: number
-    keep_tree_until: string | null
-    started_at: string
-  }[]
-  let explicitHolds = 0
-  let dirtyHolds = 0
-  for (const held of heldCandidates) {
-    const hold = keepTreeHold({
-      keepTree: held.keep_tree,
-      keepTreeUntil: held.keep_tree_until,
-      startedAt: held.started_at,
-      now: new Date().toISOString(),
-    })
-    if (hold.held) explicitHolds++
-    else if (existsSync(held.worktree) && worktreeDirty(held.worktree).dirty) dirtyHolds++
-  }
-  log(heldWorktreesLine(explicitHolds, dirtyHolds))
+    .all()
+  const dirtyHolds = heldCandidates.filter(
+    ({ worktree }) => existsSync(worktree) && worktreeDirty(worktree).dirty,
+  ).length
+  log(`held worktrees ${dirtyHolds} (${dirtyHolds} dirty)`)
   const { mainCheckoutFacts, mainCheckoutInvariant } = await import(
     '../project/main-checkout-invariant.ts'
   )

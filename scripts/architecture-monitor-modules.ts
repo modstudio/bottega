@@ -315,7 +315,6 @@ export const monitorModules: MonitorModule[] = [
     '../host-pressure/host-pressure-service.ts',
     '../resources/docker-resources.ts',
     '../resources/git-locks.ts',
-    '../worktree/keep-tree-hold.ts',
     '../mcp/mcp.ts',
     './monitor-conditions.ts',
     './monitor-condition-append.ts',

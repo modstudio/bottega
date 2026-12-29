@@ -110,7 +110,6 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/jobs/jobs.ts',
       'orchestrator/src/doc/doc-authoritative-read.ts',
       'orchestrator/src/settings/settings-machine-mcp-guard.ts',
-      'orchestrator/src/worktree/keep-tree-hold.ts',
       'orchestrator/src/agent/model-host.ts',
       'orchestrator/src/resources/resource-claims.ts',
       'orchestrator/src/resources/resource-ownership.ts',

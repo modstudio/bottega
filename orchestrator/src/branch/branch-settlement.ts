@@ -23,8 +23,6 @@ export type ReclaimRun = {
   session_id: string | null
   session_last_seen: string | null
   scored: number
-  keep_tree: number
-  keep_tree_until: string | null
   started_at: string
   executor: 'external' | 'harness'
   job: string
@@ -42,7 +40,7 @@ export function branchRows(
             r.branch_kept_tip, r.minted_branch,
             r.base_commit, r.worktree_source, r.status, r.pid, r.agent_pid,
             r.session_id, seen.last_seen session_last_seen, r.executor, r.job,
-            ${EVIDENCE_CLOSED_SQL} AS scored, r.keep_tree, r.keep_tree_until, r.started_at
+            ${EVIDENCE_CLOSED_SQL} AS scored, r.started_at
        FROM run r ${chainScoreJoin('r', 's')}
        LEFT JOIN session_seen seen ON seen.session_id=r.session_id
       WHERE r.project_record_id=(SELECT record_id FROM project WHERE name=?)

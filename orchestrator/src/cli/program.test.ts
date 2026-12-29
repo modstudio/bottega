@@ -458,3 +458,24 @@ test('the root preAction leaves an installed override alone unless its own argv 
     installOverrideRequest(null)
   }
 })
+
+test.each(['--keep-tree', '--keep-tree-reason', '--unknown-run-start-option'])(
+  'run start refuses %s as unknown and gives the reopening remedy only for a removed hold option',
+  async (flag) => {
+    const stderr = spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      expect(
+        await run(['do', 'implement', flag], {
+          ownerPath: ['do'],
+          publicPath: ['run', 'start'],
+        }),
+      ).toBe(2)
+      const output = stderr.mock.calls.map(([message]) => String(message)).join('')
+      expect(output).toContain(`unknown option '${flag}'`)
+      if (flag === '--unknown-run-start-option') expect(output).not.toContain('tree open <run>')
+      else expect(output).toContain('tree open <run>')
+    } finally {
+      stderr.mockRestore()
+    }
+  },
+)

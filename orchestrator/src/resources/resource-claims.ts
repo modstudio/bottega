@@ -68,7 +68,6 @@ export type SandboxDirectoryReleaseInput = {
   liveTurn: boolean
   liveProcess: boolean | null
   worktreeState: ResourceClaimState | 'no-tree'
-  keepTree: boolean
   directoryExists: boolean
 }
 export type SandboxDirectoryReleaseDecision = 'release' | 'absent' | `keep:${string}`
@@ -462,7 +461,6 @@ export function sandboxDirectoryRelease(
   if (input.liveTurn) return 'keep:conversation has a live turn'
   if (input.liveProcess === null) return 'keep:process liveness could not be established'
   if (input.liveProcess) return 'keep:conversation has a live process'
-  if (input.keepTree) return 'keep:held by explicit --keep-tree'
   if (input.worktreeState === 'claimed' || input.worktreeState === 'retained') {
     return 'keep:worktree is still held'
   }

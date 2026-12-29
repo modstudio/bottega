@@ -35,11 +35,16 @@ export function unreadableCloseOutResult(
 function cursorHolderReader(
   excludedRoot: string | null = null,
   taskFlowClient?: CloseOutTaskFlowClient,
+  releaseOwnIssueLease = false,
+  observeIssueLeases = true,
 ): ReadTreeHolders {
   return async () => {
     try {
       const cursors = await openCursorWorktrees(undefined, taskFlowClient)
-      return (path) => treeHolders(path, excludedRoot, cursors)
+      return (path) => {
+        const holders = treeHolders(path, excludedRoot, cursors, releaseOwnIssueLease)
+        return observeIssueLeases ? holders : holders.filter(({ kind }) => kind !== 'issue-lease')
+      }
     } catch (cause) {
       return () => unreadableCursors(cause)
     }
@@ -60,7 +65,12 @@ export const releaseChangeTreeByPath: ReleaseChangeTree = (input) => {
     path: input.path,
     holderId: input.holderId,
     authority: namedTree === 'landed' && input.landingProven ? 'proceed' : namedTree,
-    readTreeHolders: cursorHolderReader(input.excludedRoot, input.taskFlowClient),
+    readTreeHolders: cursorHolderReader(
+      input.excludedRoot,
+      input.taskFlowClient,
+      input.releaseOwnIssueLease,
+      namedTree === 'hold',
+    ),
   })
 }
 

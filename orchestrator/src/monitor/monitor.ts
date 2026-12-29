@@ -36,7 +36,6 @@ import { currentOrphanProcesses } from '../resources/process-inventory.ts'
 import { terminalDockerRetentionReasonForRun } from '../resources/resource-ownership.ts'
 import { TERMINAL_RUN_STATUS_SET, TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { grokTrustHeadings, grokTrustPathFromHeading } from '../sandbox/grok-trust.ts'
-import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
 import { missingPrunableWorktrees } from '../worktree/worktree-porcelain.ts'
 import { observeCollectorLegFailures } from './collector-leg-conditions.ts'
@@ -842,8 +841,7 @@ export async function monitor(
 
     const heldTrees = database
       .query(
-        `SELECT MIN(number) number, worktree, MAX(keep_tree) keep_tree,
-                MAX(keep_tree_until) keep_tree_until, MAX(keep_tree_reason) keep_tree_reason,
+        `SELECT MIN(number) number, worktree,
                 MIN(started_at) started_at
          FROM run WHERE project_record_id=? AND worktree IS NOT NULL
           AND status IN ${TERMINAL_RUN_STATUS_SQL}
@@ -852,33 +850,19 @@ export async function monitor(
       .all(project.recordId) as {
       number: number
       worktree: string
-      keep_tree: number
-      keep_tree_until: string | null
-      keep_tree_reason: string | null
       started_at: string
     }[]
     for (const held of heldTrees) {
       if (!existsSync(held.worktree)) continue
-      const hold = keepTreeHold({
-        keepTree: held.keep_tree,
-        keepTreeUntil: held.keep_tree_until,
-        startedAt: held.started_at,
-        now: new Date(clock).toISOString(),
-      })
-      const dirty = hold.held ? null : worktreeDirty(held.worktree)
-      if (!hold.held && !dirty?.dirty) continue
+      const dirty = worktreeDirty(held.worktree)
+      if (!dirty.dirty) continue
       const ageMs = age(held.started_at, clock)
-      const explicit = hold.held
       add({
-        kind: explicit ? 'explicitly-held-worktree' : 'held-worktree',
+        kind: 'held-worktree',
         subject: held.worktree,
         since: held.started_at,
-        detail: explicit
-          ? `run ${held.number} retained by ${held.keep_tree_reason ?? 'explicit --keep-tree'} until ${hold.until}`
-          : `run ${held.number} ${dirty!.detail}`,
-        action: explicit
-          ? `clear with ${PLATFORM_SLUG} run discard ${held.number}`
-          : `commit or remove the work, then run ${PLATFORM_SLUG} run close-out ${held.number}`,
+        detail: `run ${held.number} ${dirty.detail}`,
+        action: `commit or remove the work, then run ${PLATFORM_SLUG} run close-out ${held.number}`,
         severity: ageMs !== null && ageMs >= 48 * 60 * 60 * 1000 ? 'attention' : 'informational',
       })
     }
