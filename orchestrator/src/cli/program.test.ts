@@ -2,7 +2,7 @@ import { expect, spyOn, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { type Command, CommanderError } from 'commander'
-import { FROZEN_ENV_NAMES } from '../../../shared/brand.ts'
+import { FROZEN_ENV_NAMES, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { PublicCommandInvocation } from '../../../shared/commander-public-path.ts'
 import { CALLER_ENVIRONMENT_KEY, recordCallerToken } from '../../../shared/record-caller.ts'
 import { refusal } from '../../../shared/refusal.ts'
@@ -459,7 +459,13 @@ test('the root preAction leaves an installed override alone unless its own argv 
   }
 })
 
-test.each(['--keep-tree', '--keep-tree-reason', '--unknown-run-start-option'])(
+test.each([
+  '--keep-tree',
+  '--keep-tree=4',
+  '--keep-tree-reason',
+  '--keep-tree-reason=inspection',
+  '--keep-tree-unknown',
+])(
   'run start refuses %s as unknown and gives the reopening remedy only for a removed hold option',
   async (flag) => {
     const stderr = spyOn(process.stderr, 'write').mockImplementation(() => true)
@@ -472,8 +478,9 @@ test.each(['--keep-tree', '--keep-tree-reason', '--unknown-run-start-option'])(
       ).toBe(2)
       const output = stderr.mock.calls.map(([message]) => String(message)).join('')
       expect(output).toContain(`unknown option '${flag}'`)
-      if (flag === '--unknown-run-start-option') expect(output).not.toContain('tree open <run>')
-      else expect(output).toContain('tree open <run>')
+      const remedy = `${PLATFORM_SLUG} tree open <run>`
+      if (flag === '--keep-tree-unknown') expect(output).not.toContain(remedy)
+      else expect(output).toContain(remedy)
     } finally {
       stderr.mockRestore()
     }

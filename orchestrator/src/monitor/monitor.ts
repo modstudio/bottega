@@ -301,7 +301,7 @@ function worktreesWithoutLiveRuns(input: {
       action = `reported; reclaim refused by monitor scope: ${input.project.name} is outside invoked project ${input.reclaimProject?.name ?? 'unknown'}`
     } else {
       try {
-        action = reclaimWorktree(path, { clock: input.clock, dryRun: true }).action
+        action = reclaimWorktree(path, { dryRun: true }).action
       } catch (cause) {
         action = `reported; reclaim errored: ${String((cause as Error).message ?? cause)}`
       }

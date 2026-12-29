@@ -53,7 +53,6 @@ import { reclaimDirtyTreeRefusal } from './reclaim-worktree-dirty.ts'
 export type ReclaimResult = { ok: boolean; action: string }
 type ReclaimWorktreeOptions = {
   dryRun?: boolean
-  clock?: number
   allowDirty?: boolean
   beforeLockedProof?: () => void
 }
@@ -343,7 +342,7 @@ function proveWorktree(path: string, allowDirty = false): WorktreeProof {
 /** Prove containment, terminal ownership, retention, and git state without answering liveness or claim questions. */
 export function proveWorktreeReconstructible(
   requestedPath: string,
-  options: { clock?: number; allowDirty?: boolean } = {},
+  options: { allowDirty?: boolean } = {},
 ): ReclaimResult {
   const path = existsSync(requestedPath) ? realpathSync(requestedPath) : resolve(requestedPath)
   return proveWorktree(path, options.allowDirty).result
