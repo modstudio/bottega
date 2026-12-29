@@ -97,21 +97,33 @@ export async function projectChangeRows(input: {
   return rows
 }
 
-export function lockedChangeIds(projectPath: string): string[] {
-  const ids = new Set<string>()
-  const treeRoot = realpathOrSpelled(
-    resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS),
-  )
+export function lockedChangeWorktrees(projectPath: string): { path: string; changeId: string }[] {
   let inventory: string
   try {
     inventory = worktreeListPorcelainZ(projectPath)
   } catch {
     return []
   }
-  for (const found of observedChangeWorktrees(inventory)) {
-    if (!found.path.startsWith(`${treeRoot}/`)) continue
+  return observedChangeWorktrees(inventory).flatMap((found) => {
     const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
-    if (owner) ids.add(owner.changeId)
-  }
-  return [...ids]
+    return owner ? [{ path: found.path, changeId: owner.changeId }] : []
+  })
+}
+
+export function hasLockedChangeWorktreeAtPath(projectPath: string, path: string): boolean {
+  const absolute = resolve(path)
+  const canonical = realpathOrSpelled(absolute)
+  return lockedChangeWorktrees(projectPath).some(
+    (tree) => tree.path === absolute || tree.path === canonical,
+  )
+}
+
+export function lockedChangeIds(projectPath: string): string[] {
+  const treeRoot = realpathOrSpelled(
+    resolve(projectPath, ...MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS),
+  )
+  const ids = lockedChangeWorktrees(projectPath)
+    .filter((found) => found.path.startsWith(`${treeRoot}/`))
+    .map((found) => found.changeId)
+  return [...new Set(ids)]
 }

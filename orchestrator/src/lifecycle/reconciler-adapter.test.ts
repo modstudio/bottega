@@ -27,6 +27,7 @@ import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
@@ -36,6 +37,7 @@ import {
   childOrphanReports,
   executeForcedReclaim,
   guardedPlainRemoval,
+  isChangeTreePath,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
   reconcileMachineChangeTrees,
@@ -230,6 +232,7 @@ const tree: LifecycleResourceRecord = {
 
 async function withRequestedRelease(
   run: (fixture: {
+    repository: string
     path: string
     projectId: string
     tree: () => LifecycleResourceRecord
@@ -302,6 +305,7 @@ async function withRequestedRelease(
       },
     })
     await run({
+      repository,
       path,
       projectId,
       tree: () => treeRecord,
@@ -757,6 +761,81 @@ test('reconcile settles stale present observation after the folder has gone', as
   })
 })
 
+test('close-out holds a locked change tree when its project loses record membership', async () => {
+  await withRequestedRelease(async ({ repository, path, tree, projectId }) => {
+    const branch = tree().branch!
+    const id = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'ok',
+      projectRecordId: projectId,
+    })
+    try {
+      db()
+        .query('UPDATE run SET worktree=?, minted_branch=? WHERE record_id=?')
+        .run(path, branch, id)
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
+      await expect(
+        closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
+      ).rejects.toThrow(ProjectRecordDestinationRefusal)
+      expect(existsSync(path)).toBeTrue()
+      expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
+        git(path, 'rev-parse', 'HEAD'),
+      )
+      expect(git(repository, 'worktree', 'list', '--porcelain')).toContain(
+        `locked ${PLATFORM_SLUG} ${tree().changeId} e2`,
+      )
+      await expect(reclaimMachineChangeTree(tree().changeId)).rejects.toThrow(
+        /requested-release-.*lost-space/,
+      )
+    } finally {
+      db().query('DELETE FROM run WHERE record_id=?').run(id)
+    }
+  })
+})
+
+test('close-out releases project B’s change tree while project A’s locked tree is unreadable', async () => {
+  await withRequestedRelease(async ({ path, tree, projectId }) => {
+    const repositoryA = gitRepository('lost-membership')
+    const pathA = `${repositoryA}-tree`
+    const projectA = addProject(`lost-membership-${crypto.randomUUID()}`, repositoryA)
+    const id = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'ok',
+      projectRecordId: projectId,
+    })
+    try {
+      db().query('UPDATE run SET worktree=? WHERE record_id=?').run(path, id)
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectA)
+      git(repositoryA, 'worktree', 'add', '--detach', pathA, 'HEAD')
+      git(
+        repositoryA,
+        'worktree',
+        'lock',
+        '--reason',
+        `${PLATFORM_SLUG} ${crypto.randomUUID()} e2`,
+        pathA,
+      )
+
+      await closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease })
+      expect(tree().observed).toBe('absent')
+      expect(existsSync(path)).toBeFalse()
+      await expect(isChangeTreePath(pathA)).rejects.toThrow(ProjectRecordDestinationRefusal)
+      await expect(isChangeTreePath(repositoryA)).resolves.toBeFalse()
+    } finally {
+      db().query('DELETE FROM run WHERE record_id=?').run(id)
+      db().query('DELETE FROM project WHERE record_id=?').run(projectA)
+      removeGitRepository(pathA)
+      removeGitRepository(repositoryA)
+    }
+  })
+})
+
 test.each([
   'coordinator',
   'sweep',
@@ -767,6 +846,9 @@ test.each([
 ] as const)('%s respects its authority over a live issue lease', async (operation) => {
   await withRequestedRelease(async ({ path, tree, projectId }) => {
     const platform = addProject(PLATFORM_SLUG, path)
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), platform)
     const id = addRun({
       agent: 'codex',
       job: 'issue-worker',
