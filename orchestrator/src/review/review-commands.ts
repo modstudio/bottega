@@ -1,5 +1,6 @@
 // concern: review-commands
 /** Knows review command semantics and presentation. Must not know runs, transports, routing by value, the CLI, or worktrees by value. */
+
 import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -16,9 +17,12 @@ import { job } from '../jobs/jobs.ts'
 import { formatLensProfileSource, resolveLens } from '../lens/lenses.ts'
 import { forkPoint } from '../lineage/lineage-git.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import type { LocalRowSpaceFilter } from '../record/local-row-command-space.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { recordReviewFunnelDecision } from '../review-funnel/review-funnel-decision-log.ts'
 import { budgetedReviewPlanForResolvedChange } from '../review-funnel/review-funnel-plan-service.ts'
 import { reviewFunnelVerdictForChange } from '../review-funnel/review-funnel-verdict-service.ts'
+import { checkRunCommandSpace } from '../run/run-command-space.ts'
 import { classifyRunIdentifier, resolveRunIdentifier } from '../run/run-identifier.ts'
 import { getReview, listReviews, parseReviewOutput, recordReviews } from './review.ts'
 import { reviewCalibration, reviewCalibrationFleet } from './review-calibration.ts'
@@ -138,67 +142,67 @@ function resolveTierBranch(repo: string, cwd: string, value: string): string {
   throw new Error('review tier accepts a branch, task key, run id, or explicit <from>..<to> range')
 }
 
-function resolveTierTarget(value: string, cwd: string): ResolvedTierTarget {
+async function resolveTierTarget(value: string, cwd: string): Promise<ResolvedTierTarget> {
   if (classifyRunIdentifier(value)) {
-    return (() => {
-      const runId = resolveRunIdentifier(db(), value)
-      const row = db().query(TIER_RUN_SQL).get(runId) as {
-        repo: string | null
-        job: string
-        branch: string | null
-        base_commit: string | null
-        input_tree: string | null
-        head_commit: string | null
-      } | null
-      if (!row) throw new Error(`no run ${runId}`)
-      const project = row.repo ? projectByName(row.repo) : null
-      if (!project) throw new Error(`run ${runId} has no registered project`)
-      // Measure a live writer at its tip; otherwise classify the recorded input tree.
-      const writer = (() => {
-        try {
-          return job(row.job).needs.writesRepo
-        } catch {
-          return false
-        }
-      })()
-      const branchLive =
-        writer &&
-        row.branch &&
-        startBoundedSync(['git', 'show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`], {
-          budget: 'git-plumbing',
-          cwd: project.path,
-          env: targetGitEnvironment(project.path),
-        }).exitCode === 0
-      const reviewed = branchLive ? `refs/heads/${row.branch}` : (row.input_tree ?? row.head_commit)
-      if (!reviewed) throw new Error(`run ${runId} has no recorded input tree or head commit`)
-      const trunk = project.settings.trunk?.trim()
-      if (!trunk) throw new Error(`project ${project.name} has no trunk configured`)
-      const reviewedTip = branchLive
-        ? resolveTierTargetCommit(project.path, reviewed)
-        : (row.head_commit ?? reviewed)
-      const from = (() => {
-        try {
-          return resolveReviewBase(project.path, reviewedTip, trunk)
-        } catch {
-          return null
-        }
-      })()
-      if (!from) {
-        throw new Error(
-          `cannot find merge-base between reviewed tip ${reviewedTip} and trunk ${trunk}`,
-        )
-      }
-      return {
-        repo: project.path,
-        from,
-        to: branchLive ? reviewedTip : reviewed,
-        branch: row.branch ?? reviewedTip,
-        project,
+    const runId = resolveRunIdentifier(db(), value)
+    await checkRunCommandSpace([runId])
+    const row = db().query(TIER_RUN_SQL).get(runId) as {
+      repo: string | null
+      job: string
+      branch: string | null
+      base_commit: string | null
+      input_tree: string | null
+      head_commit: string | null
+    } | null
+    if (!row) throw new Error(`no run ${runId}`)
+    const project = row.repo ? projectByName(row.repo) : null
+    if (!project) throw new Error(`run ${runId} has no registered project`)
+    // Measure a live writer at its tip; otherwise classify the recorded input tree.
+    const writer = (() => {
+      try {
+        return job(row.job).needs.writesRepo
+      } catch {
+        return false
       }
     })()
+    const branchLive =
+      writer &&
+      row.branch &&
+      startBoundedSync(['git', 'show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`], {
+        budget: 'git-plumbing',
+        cwd: project.path,
+        env: targetGitEnvironment(project.path),
+      }).exitCode === 0
+    const reviewed = branchLive ? `refs/heads/${row.branch}` : (row.input_tree ?? row.head_commit)
+    if (!reviewed) throw new Error(`run ${runId} has no recorded input tree or head commit`)
+    const trunk = project.settings.trunk?.trim()
+    if (!trunk) throw new Error(`project ${project.name} has no trunk configured`)
+    const reviewedTip = branchLive
+      ? resolveTierTargetCommit(project.path, reviewed)
+      : (row.head_commit ?? reviewed)
+    const from = (() => {
+      try {
+        return resolveReviewBase(project.path, reviewedTip, trunk)
+      } catch {
+        return null
+      }
+    })()
+    if (!from) {
+      throw new Error(
+        `cannot find merge-base between reviewed tip ${reviewedTip} and trunk ${trunk}`,
+      )
+    }
+    return {
+      repo: project.path,
+      from,
+      to: branchLive ? reviewedTip : reviewed,
+      branch: row.branch ?? reviewedTip,
+      project,
+    }
   }
   const project = projectAt(cwd)
   if (!project) throw new Error('review tier target is not inside a registered project')
+  await checkCommandProjectSpace(project)
   const repo = gitToplevel(cwd)
   if (!repo) {
     throw new Error(
@@ -231,13 +235,7 @@ function resolveTierTarget(value: string, cwd: string): ResolvedTierTarget {
   }
 }
 
-async function reviewTierOutputForTarget({
-  repo,
-  from,
-  to,
-  branch,
-  project,
-}: ReturnType<typeof resolveTierTarget>) {
+async function reviewTierOutputForTarget({ repo, from, to, branch, project }: ResolvedTierTarget) {
   const funnelResult = await reviewFunnelVerdictForChange({
     database: db(),
     cwd: repo,
@@ -459,7 +457,11 @@ const basisLabel = (basis: string | null | undefined): string => (basis ? `  bas
 const reasonLabel = (reason: string | null | undefined): string =>
   reason ? `  reason: ${reason}` : ''
 
-export function listReviewCommand(flags: ReviewFlags, presentation: ReviewPresentation): void {
+export function listReviewCommand(
+  flags: ReviewFlags,
+  presentation: ReviewPresentation,
+  space?: LocalRowSpaceFilter,
+): void {
   const { has, flag } = flags
   const { log } = presentation
   if (has('open') && has('complete'))
@@ -468,11 +470,15 @@ export function listReviewCommand(flags: ReviewFlags, presentation: ReviewPresen
   if (since && !z.iso.datetime().safeParse(since).success) {
     throw new Error('--since must be an ISO datetime (for example 2026-01-01T00:00:00Z)')
   }
-  const rows = listReviews({
-    state: has('open') ? 'open' : has('complete') ? 'complete' : undefined,
-    project: flag('project'),
-    since,
-  })
+  const rows = listReviews(
+    {
+      state: has('open') ? 'open' : has('complete') ? 'complete' : undefined,
+      project: flag('project'),
+      since,
+    },
+    undefined,
+    space,
+  )
   if (has('json')) log(JSON.stringify(rows))
   else if (!rows.length) log('no reviews')
   else {
@@ -521,6 +527,7 @@ export async function yieldReviewCommand(
   flags: ReviewFlags,
   { log }: ReviewPresentation,
   subscriptionCost: ReviewYieldCostContext,
+  space?: LocalRowSpaceFilter,
 ): Promise<void> {
   const since = flags.flag('since')
   if (since && !z.iso.datetime().safeParse(since).success) {
@@ -546,6 +553,7 @@ export async function yieldReviewCommand(
       },
       database,
       subscriptionCost,
+      space,
     )
     log(flags.has('json') ? JSON.stringify(report) : renderReviewYieldHuman(report))
   } finally {
@@ -554,7 +562,7 @@ export async function yieldReviewCommand(
 }
 
 export async function reviewTierCommandOutput(value: string, cwd: string) {
-  const target = resolveTierTarget(value, cwd)
+  const target = await resolveTierTarget(value, cwd)
   return {
     cwd: target.project.path,
     branch: target.branch,
@@ -563,10 +571,14 @@ export async function reviewTierCommandOutput(value: string, cwd: string) {
   }
 }
 
-export function coverageAuditReviewCommand(flags: ReviewFlags, { log }: ReviewPresentation): void {
+export function coverageAuditReviewCommand(
+  flags: ReviewFlags,
+  { log }: ReviewPresentation,
+  space?: LocalRowSpaceFilter,
+): void {
   const database = new Database(DB_PATH, { readonly: true })
   try {
-    const audit = coverageAudit(database)
+    const audit = coverageAudit(database, space)
     if (flags.has('json')) log(JSON.stringify(audit))
     else
       log(

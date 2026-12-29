@@ -157,6 +157,8 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review-funnel/review-funnel-rebase-carry-report.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../project/projects.ts',
       '../review/review-post-fix.ts',
       '../review/review-target.ts',
@@ -166,7 +168,11 @@ export const reviewModuleSpecs = [
   },
   {
     file: 'orchestrator/src/review-funnel/review-funnel-store.ts',
-    allowed: ['../evidence/evidence-query.ts', '../review/review-evidence-sql.ts'],
+    allowed: [
+      '../record/local-row-command-space.ts',
+      '../evidence/evidence-query.ts',
+      '../review/review-evidence-sql.ts',
+    ],
     typeOnlyAllowed: ['bun:sqlite', './decide-review-funnel.ts', './review-funnel-report.ts'],
   },
   {
@@ -194,6 +200,8 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review-funnel/review-funnel-commands.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       'node:fs',
       '../database/db.ts',
       './decide-review-funnel.ts',
@@ -285,6 +293,8 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review/review-yield.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       'bun:sqlite',
       '../database/db.ts',
       '../run/run-subscription-cost.ts',
@@ -325,6 +335,8 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review/review-scope-proposal-command.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../../../shared/brand.ts',
       '../../../shared/file-kind.ts',
       'bun:sqlite',
@@ -463,6 +475,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-funnel-rebase-carry-report-boundary',
     file: 'orchestrator/src/review-funnel/review-funnel-rebase-carry-report.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../project/projects.ts',
       '../review/review-post-fix.ts',
       '../review/review-target.ts',
@@ -474,7 +488,11 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
   {
     name: 'review-funnel-store-boundary',
     file: 'orchestrator/src/review-funnel/review-funnel-store.ts',
-    allowed: ['../evidence/evidence-query.ts', '../review/review-evidence-sql.ts'],
+    allowed: [
+      '../record/local-row-command-space.ts',
+      '../evidence/evidence-query.ts',
+      '../review/review-evidence-sql.ts',
+    ],
     typeOnlyAllowed: ['bun:sqlite', './decide-review-funnel.ts', './review-funnel-report.ts'],
     reason: 'Keep report evidence SQL in the funnel store adapter.',
   },
@@ -505,6 +523,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-funnel-command-boundary',
     file: 'orchestrator/src/review-funnel/review-funnel-commands.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       'node:fs',
       '../database/db.ts',
       './decide-review-funnel.ts',
@@ -532,6 +552,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-scope-proposal-command-boundary',
     file: 'orchestrator/src/review/review-scope-proposal-command.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../../../shared/brand.ts',
       '../../../shared/file-kind.ts',
       'bun:sqlite',
@@ -547,6 +569,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-yield-boundary',
     file: 'orchestrator/src/review/review-yield.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       'bun:sqlite',
       '../database/db.ts',
       '../run/run-subscription-cost.ts',
@@ -618,6 +642,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-boundary',
     file: 'orchestrator/src/review/review.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../../../shared/brand.ts',
       '../../../shared/record/schema.ts',
       '../database/db.ts',
@@ -642,6 +668,10 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-commands-boundary',
     file: 'orchestrator/src/review/review-commands.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+      '../record/record-command-space.ts',
+      '../run/run-command-space.ts',
+
       '../../../shared/brand.ts',
       '../../../shared/reference.ts',
       'bun:sqlite',
@@ -749,6 +779,8 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     name: 'review-round-budget-boundary',
     file: 'orchestrator/src/review/review-round-budget.ts',
     allowed: [
+      '../record/local-row-command-space.ts',
+
       '../../../shared/brand.ts',
       'bun:sqlite',
       '../database/db.ts',

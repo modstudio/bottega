@@ -73,7 +73,7 @@ review runs, lenses, tiers, and confinement
 
 ## bottega review amend
 
-**Synopsis:** `bottega review amend [review-id] [finding] [disposition] [--category <value>] [--severity <value>] [--reason <value>]`
+**Synopsis:** `bottega review amend [review-id] [finding] [disposition] [--category <value>] [--severity <value>] [--reason <value>] [--space <slug|id>]`
 
 amend the disposition of a finding on a completed review
 
@@ -82,6 +82,7 @@ amend the disposition of a finding on a completed review
 - `--category <value>`: record the amended rejection category
 - `--severity <value>`: record the amended triaged severity
 - `--reason <value>`: explain why the completed finding is amended
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -89,7 +90,7 @@ amend the disposition of a finding on a completed review
 
 ## bottega review budget
 
-**Synopsis:** `bottega review budget [--since <value>] [--json]`
+**Synopsis:** `bottega review budget [--since <value>] [--json] [--space <slug|id>]`
 
 report review lineages whose eligible review rounds exceed their tier ceiling
 
@@ -97,6 +98,7 @@ report review lineages whose eligible review rounds exceed their tier ceiling
 
 - `--since <value>`: include reviews at or after this ISO date
 - `--json`: write the budget report as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -118,9 +120,13 @@ show reviewer precision and grading distributions
 
 ## bottega review complete
 
-**Synopsis:** `bottega review complete [review-id]`
+**Synopsis:** `bottega review complete [review-id] [--space <slug|id>]`
 
 mark a fully triaged review complete
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -140,7 +146,7 @@ inspect or clear review-run confinement findings
 
 ## bottega review confinement clear
 
-**Synopsis:** `bottega review confinement clear [run-id] [--writer <value>] [--note <value>] [--tip <value>]`
+**Synopsis:** `bottega review confinement clear [run-id] [--writer <value>] [--note <value>] [--tip <value>] [--space <slug|id>]`
 
 clear one confinement finding with an architect ruling
 
@@ -149,6 +155,7 @@ clear one confinement finding with an architect ruling
 - `--writer <value>`: name the writer whose change was inspected
 - `--note <value>`: record the confinement ruling
 - `--tip <value>`: record the current branch tip
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -174,13 +181,14 @@ report sandbox inputs and execute real filesystem probes
 
 ## bottega review coverage-audit
 
-**Synopsis:** `bottega review coverage-audit [--json]`
+**Synopsis:** `bottega review coverage-audit [--json] [--space <slug|id>]`
 
 audit completed reviews whose evidence covered trunk
 
 ### Options
 
 - `--json`: write the audit as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -237,13 +245,14 @@ show or set the global review-funnel policy
 
 ## bottega review funnel rebase-carry
 
-**Synopsis:** `bottega review funnel rebase-carry [--json]`
+**Synopsis:** `bottega review funnel rebase-carry [--json] [--space <slug|id>]`
 
 report past rebase changed-file re-owes under exact-hunks carry
 
 ### Options
 
 - `--json`: write the report as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -267,13 +276,14 @@ replay logged facts through a policy
 
 ## bottega review funnel report
 
-**Synopsis:** `bottega review funnel report [--json]`
+**Synopsis:** `bottega review funnel report [--json] [--space <slug|id>]`
 
 report review-funnel outcomes by project and stack
 
 ### Options
 
 - `--json`: write the report as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -417,7 +427,7 @@ show a review lens
 
 ## bottega review list
 
-**Synopsis:** `bottega review list [--project <value>] [--since <value>] [--open] [--complete] [--json]`
+**Synopsis:** `bottega review list [--project <value>] [--since <value>] [--open] [--complete] [--json] [--space <slug|id>]`
 
 list recorded reviews and their triage state
 
@@ -428,6 +438,7 @@ list recorded reviews and their triage state
 - `--open`: include only incomplete reviews
 - `--complete`: include only completed reviews
 - `--json`: write the review rows as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -449,7 +460,7 @@ list or prune the refs that pin reviewed commits
 
 ## bottega review project-record
 
-**Synopsis:** `bottega review project-record [branch] [--cwd <value>] [--reason <value>]`
+**Synopsis:** `bottega review project-record [branch] [--cwd <value>] [--reason <value>] [--space <slug|id>]`
 
 run the project's declared review-record command
 
@@ -457,6 +468,7 @@ run the project's declared review-record command
 
 - `--cwd <value>`: project worktree in which to run the record command
 - `--reason <value>`: one-line reason for the review record
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -464,7 +476,7 @@ run the project's declared review-record command
 
 ## bottega review read
 
-**Synopsis:** `bottega review read [--cwd <value>] [--sha <value>] [--note <value>]`
+**Synopsis:** `bottega review read [--cwd <value>] [--sha <value>] [--note <value>] [--space <slug|id>]`
 
 record the branch owner's architectural read of the current change
 
@@ -473,6 +485,7 @@ record the branch owner's architectural read of the current change
 - `--cwd <value>`: measure the change in this checkout
 - `--sha <value>`: record this branch tip instead of HEAD
 - `--note <value>`: one-line account of the architectural read
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -480,11 +493,13 @@ record the branch owner's architectural read of the current change
 
 ## bottega review record
 
-**Synopsis:** `bottega review record [run-id...]`
+**Synopsis:** `bottega review record [run-id...] [--space <slug|id>]`
 
 record one review from one or more completed lens runs
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -526,13 +541,14 @@ restore missing triage on completed-review findings from outbox rows
 
 ## bottega review scope-proposal
 
-**Synopsis:** `bottega review scope-proposal [--json]`
+**Synopsis:** `bottega review scope-proposal [--json] [--space <slug|id>]`
 
 propose path scopes for currently unscoped review lenses
 
 ### Options
 
 - `--json`: write the scope proposal as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -540,13 +556,14 @@ propose path scopes for currently unscoped review lenses
 
 ## bottega review show
 
-**Synopsis:** `bottega review show [id] [--json]`
+**Synopsis:** `bottega review show [id] [--json] [--space <slug|id>]`
 
 show one review with its lenses, grading, and findings
 
 ### Options
 
 - `--json`: write the review as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -554,7 +571,7 @@ show one review with its lenses, grading, and findings
 
 ## bottega review tier
 
-**Synopsis:** `bottega review tier [target] [--cwd <value>] [--json]`
+**Synopsis:** `bottega review tier [target] [--cwd <value>] [--json] [--space <slug|id>]`
 
 classify review tier and round budget for a branch, task, run, or range
 
@@ -562,6 +579,7 @@ classify review tier and round budget for a branch, task, run, or range
 
 - `--cwd <value>`: resolve the target from this project checkout
 - `--json`: write the classification as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -569,7 +587,7 @@ classify review tier and round budget for a branch, task, run, or range
 
 ## bottega review triage
 
-**Synopsis:** `bottega review triage [review-id] [finding] [disposition] [--category <value>] [--severity <value>]`
+**Synopsis:** `bottega review triage [review-id] [finding] [disposition] [--category <value>] [--severity <value>] [--space <slug|id>]`
 
 set the disposition of one finding on an incomplete review
 
@@ -577,6 +595,7 @@ set the disposition of one finding on an incomplete review
 
 - `--category <value>`: record the rejection category
 - `--severity <value>`: record the triaged severity
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -584,7 +603,7 @@ set the disposition of one finding on an incomplete review
 
 ## bottega review yield
 
-**Synopsis:** `bottega review yield [--project <value>] [--since <value>] [--until <value>] [--task <value>] [--key <value>] [--lens <value>] [--agent <value>] [--json]`
+**Synopsis:** `bottega review yield [--project <value>] [--since <value>] [--until <value>] [--task <value>] [--key <value>] [--lens <value>] [--agent <value>] [--json] [--space <slug|id>]`
 
 report the measured yield of completed review evidence
 
@@ -598,6 +617,7 @@ report the measured yield of completed review evidence
 - `--lens <value>`: include only evidence from this lens
 - `--agent <value>`: include only evidence from this agent
 - `--json`: write the yield report as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
