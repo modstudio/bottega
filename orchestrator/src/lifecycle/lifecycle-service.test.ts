@@ -45,6 +45,7 @@ const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptR
 
 function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
+    closeLifecycleChange: async () => ({ kind: 'ok' }),
     openLifecycleChange: async () => change(1),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
     listLifecycleStageFailures: async () => [],

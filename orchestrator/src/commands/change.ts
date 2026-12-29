@@ -236,6 +236,27 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
   change
+    .command('close [task-key]')
+    .description('close finished changes whose resources are gone')
+    .option('--dry-run', 'report each decision without taking a lease or writing')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. A held change names the remaining resource, run, cursor, lease or branch. Finish cleanup with ${PLATFORM_SLUG} change reconcile, finish the named cursor or run, or retry on the owning machine. For an unreadable project, run ${PLATFORM_SLUG} record doctor and retry.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
+    )
+    .action(async (key: string | undefined, options: { dryRun?: boolean }) => {
+      const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
+      const counts = await closeFinishedChanges({
+        taskKey: key?.toUpperCase(),
+        dryRun: options.dryRun,
+        print: log,
+      })
+      log(
+        `done ${counts.done}, abandoned ${counts.abandoned}, keep ${counts.keep}, failed ${counts.failed}`,
+      )
+      if (counts.failed) process.exitCode = 1
+    })
+  change
     .command('list')
     .description('list one bounded page of hosted lifecycle changes')
     .option('--project <name>', "list this registered project's changes")

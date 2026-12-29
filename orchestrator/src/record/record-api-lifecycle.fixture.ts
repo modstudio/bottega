@@ -4,6 +4,7 @@ const unused = (): Promise<never> =>
   Promise.reject(new Error('hosted lifecycle is unused in this fixture'))
 
 export const idleLifecycle = () => ({
+  closeLifecycleChange: unused,
   openLifecycleChange: unused,
   listLifecycleChanges: unused,
   listLifecycleStageFailures: async () => [],
@@ -23,6 +24,7 @@ export const idleLifecycle = () => ({
 
 export const unusedLifecycle = (): Pick<
   RecordApiClient,
+  | 'closeLifecycleChange'
   | 'openLifecycleChange'
   | 'listLifecycleChanges'
   | 'listLifecycleStageFailures'

@@ -21,6 +21,8 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import * as changeTreeRelease from '../close/change-tree-release.ts'
 import { db } from '../database/db.ts'
+import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import * as projectLock from '../project/project-lock.ts'
 import { projectAt } from '../project/projects.ts'
@@ -32,6 +34,7 @@ import {
   claimRunChangeTree,
   finishClaimedChangeRunTree,
   finishClaimedRunTree,
+  freshCandidates,
 } from './run-change-tree-claim.ts'
 
 afterEach(() => installRecordApiClient(null))
@@ -491,4 +494,56 @@ test('a stop after setup uses the guarded release for a newly created change tre
     removeGitRepository(path)
     removeGitRepository(repoRoot)
   }
+})
+
+test('a fresh tree uses a new change and branch while the landed change is still open', async () => {
+  const landed = lifecycleChange(newRecordId(), 1)
+  const next = lifecycleChange(landed.projectId, 2)
+  const projectTree = { path: '/no-tree', branchTemplate: '{key}-orch-{id}' }
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listLifecycleChanges: async () => ({ items: [landed], nextCursor: null }),
+    listLifecycleAttempts: async () => ({
+      items: [{ stage: 'land', status: 'done', attempt: 1 } as LifecycleAttemptRecord],
+      nextCursor: null,
+    }),
+    listLifecycleResources: async () => ({ items: [], nextCursor: null }),
+    openLifecycleChange: async () => next,
+    takeLifecycleLease: async () => ({ epoch: 2, leaseUntil: new Date().toISOString() }),
+  }
+  const service = lifecycleService(client)
+  const destination = { destinationSpaceId: 'space' }
+  const selected = await service.openOrReuse(
+    {
+      projectId: landed.projectId,
+      taskKey: landed.taskKey,
+      mode: landed.mode,
+      session: 'caller',
+      machine: 'local',
+      ttlSeconds: 60,
+    },
+    destination,
+    async (changes, branches) =>
+      selectChangeBinding(
+        await freshCandidates({
+          changes,
+          service,
+          destination,
+          projectTree,
+          excluded: new Set(),
+          runId: 'next-run',
+        }),
+        projectTree,
+        branches,
+        { kind: 'fresh' },
+        () => false,
+      ).change,
+  )
+  expect(selected.id).toBe(next.id)
+  expect(boundTreeIdentity(selected, projectTree, null).branch).toBe(
+    treeIdentity(next, projectTree).branch,
+  )
+  expect(boundTreeIdentity(selected, projectTree, null).branch).not.toBe(
+    treeIdentity(landed, projectTree).branch,
+  )
 })

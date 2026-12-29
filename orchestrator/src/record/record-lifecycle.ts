@@ -10,6 +10,8 @@ import {
   type LifecycleClaimClear,
   type LifecycleClaimRecord,
   type LifecycleClaimTake,
+  type LifecycleCloseResult,
+  type LifecycleCloseWrite,
   type LifecycleResourceIntentWrite,
   type LifecycleResourceObservationWrite,
   type LifecycleResourceRecord,
@@ -103,6 +105,7 @@ export type LifecycleResourceWriteResult =
   | { kind: 'fenced' }
   | { kind: 'wrong-machine' }
   | { kind: 'conflict' }
+  | { kind: 'closed' }
 
 async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise<T>): Promise<T> {
   return recordPool(input.url).begin(async (tx) => {
@@ -134,6 +137,7 @@ export async function listLifecycleChanges(
     projectId: string
     taskKey?: string | null
     after?: string | null
+    open?: boolean
     failedAfterLand?: boolean
     limit: number
   },
@@ -144,6 +148,7 @@ export async function listLifecycleChanges(
       WHERE space_id=${input.spaceId}::uuid AND project_id=${input.projectId}::uuid
         AND (${input.taskKey ?? null}::text IS NULL OR task_key=${input.taskKey ?? null})
         AND (${input.after ?? null}::uuid IS NULL OR id>${input.after ?? null}::uuid)
+        AND (${input.open ?? false}=false OR outcome IS NULL)
         AND (${input.failedAfterLand ?? false}=false OR EXISTS (
           SELECT 1 FROM lifecycle_stage_attempt latest
           WHERE latest.change_id=lifecycle_change.id
@@ -184,6 +189,52 @@ export async function getLifecycleChange(
       WHERE space_id=${input.spaceId}::uuid AND id=${input.id}::uuid
     `
     return rows[0] ? changeRow(rows[0] as Record<string, unknown>) : null
+  })
+}
+
+export async function closeLifecycleChange(
+  input: LifecycleTenant & LifecycleCloseWrite & { id: string },
+): Promise<LifecycleCloseResult> {
+  return tenant(input, async (tx) => {
+    const [change] = await tx`
+      SELECT task_key, outcome, owner_session, epoch, lease_until >= clock_timestamp() AS live
+      FROM lifecycle_change
+      WHERE space_id=${input.spaceId}::uuid AND id=${input.id}::uuid
+      FOR UPDATE
+    `
+    if (!change) return { kind: 'not-found' }
+    const taskKey = String(change.task_key)
+    if (change.outcome !== null)
+      return change.outcome === input.outcome
+        ? { kind: 'ok' }
+        : { kind: 'different-outcome', taskKey, outcome: change.outcome }
+    if (
+      change.owner_session !== input.session ||
+      Number(change.epoch) !== input.epoch ||
+      !change.live
+    )
+      return { kind: 'fenced', taskKey }
+
+    // Read after locking so a resource committed while the lock was awaited is visible.
+    const resources = await tx`
+      SELECT id, kind, COALESCE(path, name, branch, id::text) AS label
+      FROM lifecycle_resource WHERE change_id=${input.id}::uuid
+        AND (observed <> 'absent' OR observed_at IS NULL)
+      ORDER BY id
+    `
+    if (resources.length)
+      return {
+        kind: 'resources-left',
+        taskKey,
+        resources: resources.map((row: Record<string, unknown>) => `${row.kind} ${row.label}`),
+      }
+    const updated = await tx`
+      UPDATE lifecycle_change
+      SET outcome=${input.outcome}, owner_session=NULL, owner_machine=NULL, lease_until=NULL, updated_at=now()
+      WHERE id=${input.id}::uuid AND lease_until >= clock_timestamp()
+      RETURNING id
+    `
+    return updated.length ? { kind: 'ok' } : { kind: 'fenced', taskKey }
   })
 }
 
@@ -297,9 +348,10 @@ export async function writeLifecycleResourceIntent(
 ): Promise<LifecycleResourceWriteResult> {
   return tenant(input, async (tx) => {
     const valid = await tx`
-      SELECT id FROM lifecycle_change
+      SELECT outcome FROM lifecycle_change
       WHERE id=${input.changeId}::uuid AND epoch=${input.epoch}
         AND owner_session=${input.session} AND lease_until >= now()
+      FOR SHARE
     `
     if (!valid[0]) return { kind: 'fenced' }
     const existing = await tx`
@@ -311,6 +363,7 @@ export async function writeLifecycleResourceIntent(
       ORDER BY id LIMIT 1
     `
     if (existing[0]) return { kind: 'ok', resource: resourceRow(existing[0]) }
+    if (valid[0].outcome !== null && input.desired !== 'released') return { kind: 'closed' }
     const rows = await tx`
       INSERT INTO lifecycle_resource
         (id,space_id,project_id,change_id,parent_id,name,machine,kind,path,branch,desired,observed,
@@ -346,6 +399,7 @@ export async function writeLifecycleResourceObservation(
       SELECT r.* FROM lifecycle_resource r
       JOIN lifecycle_change c ON c.id=r.change_id
       WHERE r.id=${input.id}::uuid AND c.space_id=${input.spaceId}::uuid
+      FOR SHARE OF c
     `
     if (!current[0]) return { kind: 'not-found' }
     if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }

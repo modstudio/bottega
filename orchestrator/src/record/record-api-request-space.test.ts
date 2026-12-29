@@ -469,6 +469,7 @@ POST /v1/lifecycle/changes/:id/lease
 POST /v1/lifecycle/changes/:id/lease/renew
 POST /v1/lifecycle/changes/:id/lease/release
 POST /v1/lifecycle/changes/:id/attempts
+POST /v1/lifecycle/changes/:id/close
 POST /v1/lifecycle/changes/:id/resources
 POST /v1/lifecycle/resources/:id/observation
 POST /v1/lifecycle/resources/:id/claims

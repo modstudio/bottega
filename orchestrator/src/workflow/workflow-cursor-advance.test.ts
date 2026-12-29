@@ -811,3 +811,50 @@ describe('ruling outcomes and bounded re-entry', () => {
     ])
   })
 })
+
+test('a bound change closes only after workflow finish, and failure keeps the cursor finished', async () => {
+  const d = database()
+  const slug = 'finish-bound-change'
+  installFlowFixture(d, slug, [flowStep('first'), flowStep('last')], ['first', 'last'])
+  await open(d, slug)
+  const cursor = d.query<{ record_id: string }, []>('SELECT record_id FROM workflow_cursor').get()!
+  await bindCursorArguments({ cursorRecordId: cursor.record_id, change: 'change-1422' }, d)
+  const states: unknown[] = []
+  const probe = d
+    .query<{ number: number }, [string]>(
+      `INSERT INTO probe (record_id,number,command,cwd,head_commit,exit_code,output_tail,created_at)
+       VALUES (?,1,'["true"]','/tmp','abc',0,'','2026-10-20') RETURNING number`,
+    )
+    .get(newRecordId())!
+  const advance = () =>
+    nextWorkflowStep(
+      slug,
+      'fixture',
+      'default',
+      args,
+      'closed the step',
+      {
+        ...context,
+        closeCursorChange: async (id) => {
+          states.push({ id, cursor: d.query('SELECT state FROM workflow_cursor').get() })
+          throw new Error('close route unavailable')
+        },
+      },
+      d,
+      { artifacts: [`probe:${probe.number}`] },
+      testPorts,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async () => null,
+      { read: async () => ({ met: true, description: 'implementation complete', remedy: '' }) },
+      lifecycleAttemptPorts,
+    )
+  await advance()
+  expect(states).toEqual([])
+  const result = await advance()
+  expect(states).toEqual([{ id: 'change-1422', cursor: { state: 'done' } }])
+  expect(result).toContain(`retry ${PLATFORM_SLUG} change close DEV-1422`)
+  expect(d.query('SELECT state FROM workflow_cursor').get()).toEqual({ state: 'done' })
+})

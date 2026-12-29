@@ -6,6 +6,7 @@ import type {
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
+  LifecycleCloseWrite,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -50,13 +51,24 @@ export type RecordLifecycleClient = {
     destination: RecordWriteDestination,
   ): Promise<LifecycleChangeRecord>
   listLifecycleChanges(
-    input: { projectId: string; taskKey?: string; after?: string; failedAfterLand?: boolean },
+    input: {
+      projectId: string
+      taskKey?: string
+      after?: string
+      failedAfterLand?: boolean
+      open?: boolean
+    },
     destination: RecordWriteDestination,
   ): Promise<Page<LifecycleChangeRecord>>
   listLifecycleStageFailures(
     input: { projectId: string; since: string },
     destination: RecordWriteDestination,
   ): Promise<LifecycleStageFailureCount[]>
+  closeLifecycleChange(
+    id: string,
+    input: LifecycleCloseWrite,
+    destination: RecordWriteDestination,
+  ): Promise<{ kind: 'ok' }>
   getLifecycleChange(
     id: string,
     destination: RecordWriteDestination,
@@ -134,6 +146,20 @@ const takeLease =
       ...destination(target),
     })
 
+const listChanges =
+  (request: RecordClientRequest): RecordLifecycleClient['listLifecycleChanges'] =>
+  (input, target) => {
+    const query = new URLSearchParams({
+      projectId: input.projectId,
+      limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT),
+    })
+    if (input.taskKey) query.set('taskKey', input.taskKey)
+    if (input.after) query.set('after', input.after)
+    if (input.open) query.set('open', 'true')
+    if (input.failedAfterLand) query.set('failedAfterLand', 'true')
+    return request(`/v1/lifecycle/changes?${query}`, destination(target))
+  }
+
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
     openLifecycleChange: (input, target) =>
@@ -142,20 +168,17 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         body: JSON.stringify(input),
         ...destination(target),
       }),
-    listLifecycleChanges: (input, target) => {
-      const query = new URLSearchParams({
-        projectId: input.projectId,
-        limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT),
-      })
-      if (input.taskKey) query.set('taskKey', input.taskKey)
-      if (input.after) query.set('after', input.after)
-      if (input.failedAfterLand) query.set('failedAfterLand', 'true')
-      return request(`/v1/lifecycle/changes?${query}`, destination(target))
-    },
+    listLifecycleChanges: listChanges(request),
     listLifecycleStageFailures: (input, target) => {
       const query = new URLSearchParams(input)
       return request(`/v1/lifecycle/stage-failures?${query}`, destination(target))
     },
+    closeLifecycleChange: (id, input, target) =>
+      request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/close`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
     getLifecycleChange: (id, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}`, destination(target)),
     listLifecycleAttempts: (input, target) => {

@@ -2,6 +2,14 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/lifecycle/change-close-decision.ts',
+    allowed: ['shared/lifecycle-contract.ts', 'shared/lifecycle-stages.ts', 'shared/tracker-status-category.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-close.ts',
+    allowed: ['shared/lifecycle-contract.ts', 'orchestrator/src/lifecycle/change-close-decision.ts'],
+  },
+  {
     file: 'orchestrator/src/close/change-tree-release.ts',
     allowed: [
       'orchestrator/src/lifecycle/reconciler-adapter.ts',
@@ -605,6 +613,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/commands/support.ts',
       'orchestrator/src/workflow/workflow-change-resume.ts',
+      'orchestrator/src/workflow/workflow-change-close.ts',
       'orchestrator/src/workflow/workflow-cursor-format.ts',
     ],
   },

@@ -4,6 +4,7 @@ import type { Command } from 'commander'
 export type CommandSpace = 'space' | 'owner' | 'none' | 'project-or-space'
 
 export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
+  'change close': 'none',
   'config get': 'project-or-space',
   'config list': 'project-or-space',
   'config check': 'project-or-space',

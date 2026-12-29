@@ -33,6 +33,21 @@ export type LifecycleChangeRecord = {
   updatedAt: string
 }
 
+export type LifecycleCloseOutcome = 'done' | 'abandoned'
+
+export type LifecycleCloseWrite = {
+  session: string
+  epoch: number
+  outcome: LifecycleCloseOutcome
+}
+
+export type LifecycleCloseResult =
+  | { kind: 'ok' }
+  | { kind: 'not-found' }
+  | { kind: 'fenced'; taskKey: string }
+  | { kind: 'resources-left'; taskKey: string; resources: string[] }
+  | { kind: 'different-outcome'; taskKey: string; outcome: LifecycleChangeOutcome }
+
 export type RecordedChangeBranches = ReadonlyMap<LifecycleChangeRecord['id'], string | null>
 
 export type LifecycleAttemptRecord = {

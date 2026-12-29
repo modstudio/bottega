@@ -53,6 +53,13 @@ export function register(program: Command): void {
           ? JSON.stringify(result)
           : `${result.project}:${result.branch}: archived at ${result.archiveRef} until ${result.archiveExpiresAt} and disposed`,
       )
+      const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
+      await closeFinishedChanges({
+        project: result.project,
+        branch: result.branch,
+        automatic: true,
+        print: (line) => console.error(line),
+      })
     })
 
   branches

@@ -20,7 +20,10 @@ const projectTaskListSurfaces = {
     'orchestrator/src/cleanup/cleanup-sweep.ts',
     'orchestrator/src/cleanup/cleanup-sweep-hub-tasks.ts',
   ],
-  projectLifecycle: ['orchestrator/src/project/default-local-project-retirement.ts'],
+  projectLifecycle: [
+    'orchestrator/src/project/default-local-project-retirement.ts',
+    'orchestrator/src/workflow/workflow-change-close.ts',
+  ],
 } as const
 
 const exactPath = (path: string) => `^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
