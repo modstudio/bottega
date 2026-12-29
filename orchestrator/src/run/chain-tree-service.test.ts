@@ -694,54 +694,72 @@ test('a writing continuation refuses leaked database state before recreating a m
   )
 })
 
-test('continue and retry recover the pushed tip of a missing local branch', async () => {
-  const repository = trackResidue(gitRepository('chain-resume-origin'))
-  const origin = trackResidue(mkdtempSync(join(tmpdir(), 'chain-resume-remote-')))
-  const branch = 'DEV-3073-chain'
-  const recorded = git(['rev-parse', 'HEAD'], repository)
-  fixtureGit(repository, 'commit', '--allow-empty', '-qm', 'advance')
-  const pushed = git(['rev-parse', 'HEAD'], repository)
-  fixtureGit(repository, 'clone', '--bare', '--shared', repository, origin)
-  fixtureGit(origin, 'branch', branch, pushed)
-  fixtureGit(repository, 'remote', 'add', 'origin', origin)
-  const projectName = `chain-resume-${newRecordId()}`
-  const projectId = addProject(projectName, repository)
-  const root = addRun({
-    agent: 'codex',
-    job: 'implement',
-    status: 'failed',
-    repo: projectName,
-    projectRecordId: projectId,
-  })
-  db()
-    .query('UPDATE run SET cwd=?,branch=?,branch_kept_tip=? WHERE record_id=?')
-    .run(repository, branch, recorded, root)
-  const results = await Promise.allSettled([
-    continuationChainTree({
+test.each(['recipe', 'create and recipe', 'create'] as const)(
+  'continue and retry handle a pushed branch with lifecycle %s',
+  async (lifecycle) => {
+    const repository = trackResidue(gitRepository('chain-resume-origin'))
+    const origin = trackResidue(mkdtempSync(join(tmpdir(), 'chain-resume-remote-')))
+    const branch = 'DEV-3073-chain'
+    const recorded = git(['rev-parse', 'HEAD'], repository)
+    fixtureGit(repository, 'commit', '--allow-empty', '-qm', 'advance')
+    const pushed = git(['rev-parse', 'HEAD'], repository)
+    fixtureGit(repository, 'clone', '--bare', '--shared', repository, origin)
+    fixtureGit(origin, 'branch', branch, pushed)
+    fixtureGit(repository, 'remote', 'add', 'origin', origin)
+    const projectName = `chain-resume-${newRecordId()}`
+    const projectId = addProject(projectName, repository)
+    const root = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'failed',
+      repo: projectName,
+      projectRecordId: projectId,
+    })
+    db()
+      .query('UPDATE run SET cwd=?,branch=?,branch_kept_tip=? WHERE record_id=?')
+      .run(repository, branch, recorded, root)
+    const worktree = {
+      ...(lifecycle !== 'recipe' ? { create: 'true' } : {}),
+      ...(lifecycle !== 'create' ? { recipe: {} } : {}),
+    }
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', worktree }), projectId)
+    const retry = () =>
+      resolveWritingRetryWorkspace({
+        id: root,
+        rootId: root,
+        job: 'implement',
+        launchKey: 'DEV-3073',
+        repo: projectName,
+        projectId,
+        branchKept: branch,
+        branchKeptTip: recorded,
+        strandedRecordOnly: false,
+      })
+    if (lifecycle === 'recipe') {
+      expect((await retry()).treePlan).toMatchObject({ action: 'recreate-on-branch', tip: pushed })
+    } else {
+      const refs = git(['show-ref'], repository)
+      await expect(retry()).rejects.toThrow(
+        'its command-template lifecycle cannot open an existing branch',
+      )
+      expect(git(['show-ref'], repository)).toBe(refs)
+    }
+    const result = await continuationChainTree({
       rootId: root,
       rootBranch: branch,
       rootBranchTip: recorded,
       latest: { record_id: root, branch },
       project: projectByName(projectName),
       writesRepo: true,
-    }).then((result) => result.plan?.tip),
-    resolveWritingRetryWorkspace({
-      id: root,
-      rootId: root,
-      job: 'implement',
-      launchKey: 'DEV-3073',
-      repo: projectName,
-      projectId,
-      branchKept: branch,
-      branchKeptTip: recorded,
-      strandedRecordOnly: false,
-    }).then((result) => result.commit),
-  ])
-  expect(results).toEqual([
-    { status: 'fulfilled', value: pushed },
-    { status: 'fulfilled', value: pushed },
-  ])
-})
+    })
+    expect(result.plan).toMatchObject({
+      action: lifecycle === 'recipe' ? 'recreate-on-branch' : 'recreate-then-restore',
+      tip: pushed,
+    })
+  },
+)
 
 test.each(['recorded', 'pushed'] as const)(
   'retry accepts the %s branch recovery command',

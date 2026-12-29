@@ -8,6 +8,7 @@ import { db } from '../database/db.ts'
 import { gitContext } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
+import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
@@ -194,7 +195,7 @@ function retryResumeTreePlan(
     rootId: input.rootId,
     branch,
     recordedTreeMatches: false,
-    hasCreate: false,
+    commandTemplate: false,
     retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
     ...tips,
     ...resumeOriginFacts(project.path, tips, pushed),
@@ -208,7 +209,7 @@ function requireRetryLifecycle(
   startOver: string,
 ) {
   const tool = resolvedWorktreeTool(project)
-  if (tool?.create && !tool.recipe && !tool.recipePath) {
+  if (resolveWorktreeLifecycle(tool).form === 'command-templates') {
     throw new Error(
       `run ${id} cannot reopen branch ${branch}: its command-template lifecycle cannot open an existing branch; ` +
         `start over with ${startOver}`,
@@ -298,19 +299,20 @@ export async function resolveWritingRetryWorkspace(
   const attachedTree = attachment?.tree ?? null
   if (!attachedTree) requireRetryLifecycle(project, input.id, branch, startOver)
   const pushed = await readRetryOrigin(project.path, branch, Boolean(attachedTree), relation)
-  const recoveryNotice = retryRecoveryNotice(
+  const { pushedTipRecoversBranch, recoveryNotice } = retryPushedRecovery(
     project.path,
     branch,
-    liveTip,
     recordedTip,
+    liveTip,
     relation,
-    pushed,
+    pushed.tip,
   )
   const latestTreeLive = recordedRetryTreeIsLive(latest, input.strandedRecordOnly)
   const decision = decideWritingRetryWorkspace({
     treeExists: Boolean(attachedTree),
     treeLive: attachedTree?.ownerRunId === latest.record_id ? latestTreeLive : false,
-    branchTipRelation: recoveryNotice || (!liveTip && pushed.tip) ? 'descendant' : relation,
+    branchTipRelation: relation,
+    pushedTipRecoversBranch,
   })
   if (decision.action === 'refuse-branch') {
     const notice = resumeOriginNotice(branch, pushed)
@@ -397,18 +399,35 @@ function rebuildRetryWorkspace(options: {
   }
 }
 
-function retryRecoveryNotice(
+function retryPushedRecovery(
   projectPath: string,
   branch: string,
-  liveTip: string | null,
   recordedTip: string,
+  liveTip: string | null,
   relation: RetryBranchTipRelation,
-  pushed: PushedTip,
-): string | undefined {
-  if (relation !== 'diverged' || !liveTip || !pushed.tip) return undefined
-  if (liveTip !== pushed.tip && !isAncestorOrThrow(projectPath, pushed.tip, liveTip))
-    return undefined
-  return `retrying on branch ${branch} at ${liveTip}; recorded tip ${recordedTip} is not included`
+  pushedTip: string | null,
+) {
+  const liveTipContainsPushed =
+    relation === 'diverged' && liveTipContainsPushedTip(projectPath, liveTip, pushedTip)
+  return {
+    pushedTipRecoversBranch:
+      liveTipContainsPushed || (relation === 'missing' && Boolean(pushedTip)),
+    recoveryNotice: liveTipContainsPushed
+      ? `retrying on branch ${branch} at ${liveTip}; recorded tip ${recordedTip} is not included`
+      : undefined,
+  }
+}
+
+function liveTipContainsPushedTip(
+  projectPath: string,
+  liveTip: string | null,
+  pushedTip: string | null,
+): boolean {
+  return Boolean(
+    liveTip &&
+      pushedTip &&
+      (liveTip === pushedTip || isAncestorOrThrow(projectPath, pushedTip, liveTip)),
+  )
 }
 
 function readRetryOrigin(

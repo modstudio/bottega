@@ -61,12 +61,11 @@ export function decideWritingRetryWorkspace(input: {
   treeExists: boolean
   treeLive: boolean
   branchTipRelation: RetryBranchTipRelation
+  pushedTipRecoversBranch: boolean
 }): RetryPathDecision {
-  if (input.branchTipRelation === 'missing') {
-    return { action: 'refuse-branch', relation: 'missing' }
-  }
-  if (input.branchTipRelation === 'diverged') {
-    return { action: 'refuse-branch', relation: 'diverged' }
+  const relation = input.branchTipRelation
+  if (!input.pushedTipRecoversBranch && (relation === 'missing' || relation === 'diverged')) {
+    return { action: 'refuse-branch', relation }
   }
   if (input.treeLive) return { action: 'refuse-live-owner' }
   return input.treeExists ? { action: 'reuse-tree' } : { action: 'open-tree' }

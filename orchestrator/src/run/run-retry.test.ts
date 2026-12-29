@@ -16,6 +16,7 @@ const writing = {
   treeExists: true,
   treeLive: false,
   branchTipRelation: 'recorded' as const,
+  pushedTipRecoversBranch: false,
 }
 
 describe('retry path decision', () => {
@@ -45,6 +46,19 @@ describe('retry path decision', () => {
       { action: 'refuse-branch', relation: 'diverged' },
     ],
     [{ ...writing, branchTipRelation: 'descendant' as const }, { action: 'reuse-tree' }],
+    [
+      { ...writing, branchTipRelation: 'diverged' as const, pushedTipRecoversBranch: true },
+      { action: 'reuse-tree' },
+    ],
+    [
+      {
+        ...writing,
+        treeExists: false,
+        branchTipRelation: 'missing' as const,
+        pushedTipRecoversBranch: true,
+      },
+      { action: 'open-tree' },
+    ],
   ])('selects the expected outcome for %#', (facts, expected) => {
     expect(decideWritingRetryWorkspace(facts)).toEqual(expected as RetryPathDecision)
   })

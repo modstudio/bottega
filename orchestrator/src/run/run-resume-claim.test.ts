@@ -26,9 +26,10 @@ test.each(['advance', 'moved', 'checked out'] as const)(
         recordedTip: null,
         pushed: { source: 'fresh', tip: pushedTip },
         pushedRelation: 'pushed-ahead',
-        pushedNewer: false,
+        pushedCommitterDate: null,
+        candidateCommitterDate: null,
         recordedTreeMatches: false,
-        hasCreate: false,
+        commandTemplate: false,
         retryCommand: `${PLATFORM_SLUG} tree open run`,
       })
       if (plan.action !== 'recreate-on-branch') throw new Error('expected to recreate the branch')
@@ -42,7 +43,15 @@ test.each(['advance', 'moved', 'checked out'] as const)(
         prepareResumeBranchIfNeeded(repository, plan)
         expect(git(repository, 'rev-parse', branch)).toBe(pushedTip)
       } else {
-        expect(() => prepareResumeBranchIfNeeded(repository, plan)).toThrow()
+        const refusal = () => prepareResumeBranchIfNeeded(repository, plan)
+        if (scenario === 'checked out') {
+          const path = git(repository, 'rev-parse', '--show-toplevel')
+          expect(refusal).toThrow(`checked out at ${path}`)
+          expect(refusal).toThrow('switch --detach')
+        } else {
+          expect(refusal).toThrow(`expected ${oldTip}, found ${before}`)
+          expect(refusal).toThrow(`Run ${PLATFORM_SLUG} tree open run again`)
+        }
         expect(git(repository, 'rev-parse', branch)).toBe(before)
       }
     } finally {

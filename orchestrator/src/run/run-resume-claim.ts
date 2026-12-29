@@ -4,6 +4,7 @@
 import { assertBranchRefMayBeCreated, observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { checkedOutWorktree, git, gitContext } from '../git/git-environment.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { heldBranchRemedy } from './held-branch-remedy.ts'
 import type { ResumeTreePlan } from './resume-tree.ts'
 
 type RecreateResumeTreePlan = Extract<
@@ -16,13 +17,8 @@ export function prepareResumeBranchIfNeeded(
   plan: RecreateResumeTreePlan | undefined,
 ): void {
   if (!plan) return
-  if (plan.advanceFrom) {
-    const holdingPath = checkedOutWorktree(repoRoot, plan.branch)
-    if (holdingPath)
-      throw new Error(`cannot advance branch ${plan.branch}: it is checked out at ${holdingPath}`)
-    assertBranchRefMayBeCreated(repoRoot, plan.branch)
-    // branch-ref-guard: assertBranchRefMayBeCreated
-    git(['update-ref', `refs/heads/${plan.branch}`, plan.tip, plan.advanceFrom], repoRoot)
+  if (plan.advance) {
+    advanceResumeBranch(repoRoot, plan, plan.advance)
     return
   }
   if (plan.action !== 'recreate-on-branch') return
@@ -32,6 +28,33 @@ export function prepareResumeBranchIfNeeded(
     git(
       ['update-ref', `refs/heads/${plan.branch}`, plan.tip, '0'.repeat(plan.tip.length)],
       repoRoot,
+    )
+  }
+}
+
+function advanceResumeBranch(
+  repoRoot: string,
+  plan: RecreateResumeTreePlan,
+  advance: NonNullable<RecreateResumeTreePlan['advance']>,
+): void {
+  const holdingPath = checkedOutWorktree(repoRoot, plan.branch)
+  if (holdingPath) {
+    throw new Error(
+      `cannot advance branch ${plan.branch}: it is checked out at ${holdingPath}. ` +
+        `Release it with ${heldBranchRemedy(holdingPath)}, then run ${advance.retryCommand} again`,
+    )
+  }
+  assertBranchRefMayBeCreated(repoRoot, plan.branch)
+  try {
+    // branch-ref-guard: assertBranchRefMayBeCreated
+    git(['update-ref', `refs/heads/${plan.branch}`, plan.tip, advance.from], repoRoot)
+  } catch (error) {
+    const current = observeBranchRef(repoRoot, plan.branch).exactTip
+    if (current === advance.from) throw error
+    throw new Error(
+      `cannot advance branch ${plan.branch}: expected ${advance.from}, found ${current ?? 'no local ref'}. ` +
+        `Run ${advance.retryCommand} again`,
+      { cause: error },
     )
   }
 }

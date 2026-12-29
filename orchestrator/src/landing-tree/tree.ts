@@ -190,6 +190,8 @@ async function resolveLandingTarget(
     branch === latest.branch
       ? latestBranchTip
       : gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
+  const tool = resolvedWorktreeTool(project)
+  const templateBase = landingTemplateBase(project, tool)
   const tips = {
     branchTip: liveTip,
     retainedTip: gitContext(
@@ -207,7 +209,7 @@ async function resolveLandingTarget(
     rootId: root.record_id,
     branch,
     recordedTreeMatches: false,
-    hasCreate: false,
+    commandTemplate: false,
     retryCommand,
     ...tips,
     ...resumeOriginFacts(project.path, tips, pushed),
@@ -225,7 +227,7 @@ async function resolveLandingTarget(
       `run ${runId} branch ${branch} has no recoverable tip; restore refs/heads/${branch} or refs/orch/retained/${root.record_id}, then retry`,
     )
   }
-  return { project, branch, plan }
+  return { project, branch, plan, tool, templateBase }
 }
 
 async function finishLandingTreeOpen(
@@ -660,24 +662,33 @@ async function settleLandingOpenFailure(
   else await releaseFailedLandingTreeAfterError(runId, treeCreated, error)
 }
 
+function resolveLandingSeed(
+  input: Parameters<typeof landingTreeSeedRequest>[0] & {
+    project: Awaited<ReturnType<typeof resolveLandingTarget>>['project']
+  },
+) {
+  const decision = projectSeedPreflight(landingTreeSeedRequest(input))
+  if (decision.refusal) throw new Error(`project ${input.project.name}: ${decision.refusal}`)
+  validateProjectSeed(input.project, decision.seed)
+  return decision.seed
+}
+
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
   const retryCommand = `${PLATFORM_SLUG} tree open ${runId}${seed ? ` --seed ${seed}` : ''}`
   const { root, latest } = landingTreeSourceRun(runId),
-    { project, branch, plan } = await resolveLandingTarget(runId, root, latest, retryCommand)
-  const tool = resolvedWorktreeTool(project)
-  const seedDecision = projectSeedPreflight(
-    landingTreeSeedRequest({
-      requested: seed,
-      recordedLaunchSeed: root.launch_seed,
-      project,
-      tool,
-      baseRef: plan.tip,
-    }),
-  )
-  if (seedDecision.refusal) throw new Error(`project ${project.name}: ${seedDecision.refusal}`)
-  const effectiveSeed = seedDecision.seed
-  validateProjectSeed(project, effectiveSeed)
-  const templateBase = landingTemplateBase(project, tool)
+    { project, branch, plan, tool, templateBase } = await resolveLandingTarget(
+      runId,
+      root,
+      latest,
+      retryCommand,
+    )
+  const effectiveSeed = resolveLandingSeed({
+    requested: seed,
+    recordedLaunchSeed: root.launch_seed,
+    project,
+    tool,
+    baseRef: plan.tip,
+  })
   if (!project.settings.worktree?.create_through_change) {
     assertBranchHasNoAliveOwner({
       branch,

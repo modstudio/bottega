@@ -225,6 +225,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../git/git-environment.ts',
     '../worktree/worktree-remove.ts',
     '../worktree/worktree-types.ts',
+    './held-branch-remedy.ts',
     './resume-tree.ts',
   ]),
   module('orchestrator/src/run/run-claim-inheritance.ts', [

@@ -241,6 +241,7 @@ type ClaimRunChangeTreeInput = {
   runId: string
   conversationRootId: string
   runProjectId: string | null
+  prepareBranchChangesRef?: boolean
   prepareBranch(): void
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
@@ -343,7 +344,8 @@ async function claimSelectedRunTree(
     landingBranch: input.project.settings.trunk ?? 'main',
   })
   const state = { worktree: null as Worktree | null }
-  if (input.existingBranch) withWorktreeCreateLock(input.repoRoot, input.prepareBranch)
+  if (input.existingBranch || input.prepareBranchChangesRef)
+    withWorktreeCreateLock(input.repoRoot, input.prepareBranch)
   else input.prepareBranch()
   let tree: Awaited<ReturnType<typeof createChangeTreeForRun>>
   try {

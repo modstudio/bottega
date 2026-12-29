@@ -16,13 +16,14 @@ const base: ResumeTreeFacts = {
   rootId: '3970',
   branch: 'technical/ADN-123-orch-3970',
   recordedTreeMatches: false,
-  hasCreate: false,
+  commandTemplate: false,
   branchTip: 'branch-tip',
   retainedTip: 'retained-tip',
   recordedTip: 'recorded-tip',
   pushed: { source: 'absent', tip: null },
   pushedRelation: null,
-  pushedNewer: false,
+  pushedCommitterDate: null,
+  candidateCommitterDate: null,
   retryCommand: `${PLATFORM_SLUG} tree open 3970`,
 }
 
@@ -238,7 +239,7 @@ describe('resume tree decision', () => {
   })
 
   test('recreates through the declared lifecycle before restoring the tip', () => {
-    expect(resumeTreePlan({ ...base, hasCreate: true })).toEqual({
+    expect(resumeTreePlan({ ...base, commandTemplate: true })).toEqual({
       action: 'recreate-then-restore',
       branch: 'technical/ADN-123-orch-3970',
       existingBranch: 'technical/ADN-123-orch-3970',
@@ -300,7 +301,7 @@ describe('continuation branch decision', () => {
 })
 
 describe('resume creation decision', () => {
-  const plan = resumeTreePlan({ ...base, hasCreate: true })
+  const plan = resumeTreePlan({ ...base, commandTemplate: true })
   if (
     plan.action === 'attach-recorded' ||
     plan.action === 'attach-cursor-tree' ||
@@ -338,46 +339,62 @@ describe('resume creation decision', () => {
 })
 
 test.each([
-  ['local fast-forward', 'local', 'pushed-ahead', false, 'pushed', { advanceFrom: 'local' }],
+  [
+    'local fast-forward',
+    'local',
+    'pushed-ahead',
+    101,
+    'pushed',
+    { advance: { from: 'local', retryCommand: base.retryCommand } },
+  ],
   [
     'local diverged',
     'local',
     'diverged',
-    false,
+    101,
     'local',
     { notice: expect.stringContaining('pushed') },
   ],
-  ['local ahead', 'local', 'candidate-ahead', false, 'local', {}],
-  ['snapshot ahead', null, 'candidate-ahead', false, 'retained-tip', {}],
-  ['snapshot equal', null, 'same', false, 'retained-tip', {}],
-  ['snapshot behind', null, 'pushed-ahead', false, 'pushed', {}],
-  ['snapshot unavailable', null, null, false, 'pushed', {}],
+  ['local ahead', 'local', 'candidate-ahead', 101, 'local', {}],
+  ['snapshot ahead', null, 'candidate-ahead', 101, 'retained-tip', {}],
+  ['snapshot equal', null, 'same', 101, 'retained-tip', {}],
+  ['snapshot behind', null, 'pushed-ahead', 101, 'pushed', {}],
+  ['snapshot unavailable', null, null, 101, 'pushed', {}],
   [
     'newer pushed',
     null,
     'diverged',
-    true,
+    99,
     'pushed',
-    { notice: expect.stringContaining('retained-tip') },
+    { notice: expect.stringContaining('retained ref retained-tip') },
   ],
   [
-    'snapshot newer or tied',
+    'snapshot newer',
     null,
     'diverged',
-    false,
+    101,
+    null,
+    { reason: expect.stringContaining('retained ref retained-tip') },
+  ],
+  [
+    'equal committer dates',
+    null,
+    'diverged',
+    100,
     null,
     { reason: expect.stringContaining('git branch technical/ADN-123-orch-3970 pushed') },
   ],
 ] as const)(
   'plans recovery with %s from plain facts',
-  (_label, branchTip, pushedRelation, pushedNewer, tip, details) => {
+  (_label, branchTip, pushedRelation, candidateCommitterDate, tip, details) => {
     expect(
       resumeTreePlan({
         ...base,
         branchTip,
         pushed: { source: 'fresh', tip: 'pushed' },
         pushedRelation,
-        pushedNewer,
+        pushedCommitterDate: 100,
+        candidateCommitterDate,
       }),
     ).toMatchObject({ tip, ...details })
   },

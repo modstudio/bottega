@@ -4,7 +4,12 @@
 import { startBounded } from '../../../shared/bounded-process.ts'
 import { git, gitContext, targetGitEnvironment } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import type { PushedTip, ResumeTreeFacts, TipRelation } from './resume-tree.ts'
+import {
+  type PushedTip,
+  type ResumeTreeFacts,
+  resumeTipCandidate,
+  type TipRelation,
+} from './resume-tree.ts'
 
 export async function readPushedTip(repoRoot: string, branch: string): Promise<PushedTip> {
   if (!git(['remote'], repoRoot).split('\n').includes('origin'))
@@ -54,18 +59,21 @@ export function resumeOriginFacts(
   repoRoot: string,
   tips: Pick<ResumeTreeFacts, 'branchTip' | 'retainedTip' | 'recordedTip'>,
   pushed: PushedTip,
-): Pick<ResumeTreeFacts, 'pushed' | 'pushedRelation' | 'pushedNewer'> {
-  if (!pushed.tip) return { pushed, pushedRelation: null, pushedNewer: false }
-  const candidate = tips.branchTip ?? tips.retainedTip ?? tips.recordedTip
+): Pick<
+  ResumeTreeFacts,
+  'pushed' | 'pushedRelation' | 'candidateCommitterDate' | 'pushedCommitterDate'
+> {
+  const noDates = { candidateCommitterDate: null, pushedCommitterDate: null }
+  if (!pushed.tip) return { pushed, pushedRelation: null, ...noDates }
+  const candidate = resumeTipCandidate(tips).tip
   const resolved =
     candidate && gitContext(repoRoot, 'rev-parse', '--verify', `${candidate}^{commit}`)
-  if (!resolved) return { pushed, pushedRelation: null, pushedNewer: false }
+  if (!resolved) return { pushed, pushedRelation: null, ...noDates }
   const pushedRelation = pushedTipRelation(repoRoot, resolved, pushed.tip)
   const date = (tip: string) => Number(git(['show', '-s', '--format=%ct', tip], repoRoot))
-  return {
-    pushed,
-    pushedRelation,
-    pushedNewer:
-      !tips.branchTip && pushedRelation === 'diverged' && date(pushed.tip) > date(resolved),
-  }
+  const dates =
+    !tips.branchTip && pushedRelation === 'diverged'
+      ? { candidateCommitterDate: date(resolved), pushedCommitterDate: date(pushed.tip) }
+      : noDates
+  return { pushed, pushedRelation, ...dates }
 }

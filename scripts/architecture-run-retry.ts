@@ -19,6 +19,7 @@ export const runRetryModuleSpecs = [
       '../git/git-environment.ts',
       '../lineage/lineage-git.ts',
       '../project/projects.ts',
+      '../worktree/worktree-lifecycle.ts',
       '../worktree/worktree-types.ts',
       './branch-owner-guard.ts',
       './chain-database-guard.ts',

@@ -17,13 +17,14 @@ export type ResumeTreeFacts = {
   rootId: string
   branch: string
   recordedTreeMatches: boolean
-  hasCreate: boolean
+  commandTemplate: boolean
   branchTip: string | null
   retainedTip: string | null
   recordedTip: string | null
   pushed: PushedTip
   pushedRelation: TipRelation | null
-  pushedNewer: boolean
+  candidateCommitterDate: number | null
+  pushedCommitterDate: number | null
   retryCommand: string
 }
 
@@ -49,7 +50,7 @@ export type ResumeTreePlan =
       existingBranch: string
       tip: string
       tipSource: Exclude<ResumeTipSource, null>
-      advanceFrom?: string
+      advance?: { from: string; retryCommand: string }
       notice?: string
       rootId: string
     }
@@ -219,7 +220,10 @@ export function continuationBranchPlan(input: {
   return { branch: null, tip: null, source: 'none' }
 }
 
-function snapshotTip(facts: ResumeTreeFacts) {
+type CandidateTips = Pick<ResumeTreeFacts, 'branchTip' | 'retainedTip' | 'recordedTip'>
+
+export function resumeTipCandidate(facts: CandidateTips) {
+  if (facts.branchTip) return { tip: facts.branchTip, source: 'branch ref' as const }
   if (facts.retainedTip) return { tip: facts.retainedTip, source: 'retained ref' as const }
   if (facts.recordedTip)
     return { tip: facts.recordedTip, source: 'recorded close-out tip' as const }
@@ -233,10 +237,15 @@ export function resumeOriginNotice(branch: string, pushed: PushedTip): string | 
     : `could not refresh origin/${branch}; no last fetched tip is available`
 }
 
-function divergedRefusal(facts: ResumeTreeFacts, snapshot: string, pushed: string): string {
+function divergedRefusal(
+  facts: ResumeTreeFacts,
+  snapshot: string,
+  source: Exclude<ResumeTipSource, null>,
+  pushed: string,
+): string {
   const branch = /^[a-zA-Z0-9_./-]+$/.test(facts.branch) ? facts.branch : shellQuote(facts.branch)
   return (
-    `branch ${facts.branch} has diverged: recorded tip ${snapshot}, pushed tip ${pushed}. ` +
+    `branch ${facts.branch} has diverged: ${source} ${snapshot}, pushed tip ${pushed}. ` +
     `In the main checkout run git branch ${branch} ${snapshot} or git branch ${branch} ${pushed}, ` +
     `then run ${facts.retryCommand} again`
   )
@@ -252,13 +261,15 @@ function recreate(
     .filter(Boolean)
     .join('. ')
   return {
-    action: facts.hasCreate ? 'recreate-then-restore' : 'recreate-on-branch',
+    action: facts.commandTemplate ? 'recreate-then-restore' : 'recreate-on-branch',
     rootId: facts.rootId,
     branch: facts.branch,
     existingBranch: facts.branch,
     tip,
     tipSource,
-    ...(details.advanceFrom ? { advanceFrom: details.advanceFrom } : {}),
+    ...(details.advanceFrom
+      ? { advance: { from: details.advanceFrom, retryCommand: facts.retryCommand } }
+      : {}),
     ...(notice ? { notice } : {}),
   }
 }
@@ -287,26 +298,35 @@ function recreateFromLocal(facts: ResumeTreeFacts, local: string): ResumeTreePla
   return recreate(facts, local, 'branch ref', { notice })
 }
 
+function pushedIsNewer(facts: ResumeTreeFacts): boolean {
+  const { pushedCommitterDate, candidateCommitterDate } = facts
+  return (
+    pushedCommitterDate !== null &&
+    candidateCommitterDate !== null &&
+    pushedCommitterDate > candidateCommitterDate
+  )
+}
+
 /** Choose a recoverable tip from observations supplied by the caller. */
 export function resumeTreePlan(facts: ResumeTreeFacts): ResumeTreePlan {
-  const snapshot = snapshotTip(facts)
+  const snapshot = resumeTipCandidate(facts)
   if (facts.recordedTreeMatches) {
     return {
       action: 'attach-recorded',
       rootId: facts.rootId,
       branch: facts.branch,
-      tip: facts.branchTip ?? snapshot.tip,
-      tipSource: facts.branchTip ? 'branch ref' : snapshot.source,
+      tip: snapshot.tip,
+      tipSource: snapshot.source,
     }
   }
   if (facts.branchTip) return recreateFromLocal(facts, facts.branchTip)
   const pushed = facts.pushed.tip
-  if (pushed && snapshot.tip && facts.pushedRelation === 'diverged') {
-    return facts.pushedNewer
+  if (pushed && snapshot.tip && snapshot.source && facts.pushedRelation === 'diverged') {
+    return pushedIsNewer(facts)
       ? recreate(facts, pushed, 'pushed tip', {
-          notice: `pushed tip ${pushed} does not include recorded tip ${snapshot.tip}`,
+          notice: `pushed tip ${pushed} does not include ${snapshot.source} ${snapshot.tip}`,
         })
-      : refuse(facts, divergedRefusal(facts, snapshot.tip, pushed))
+      : refuse(facts, divergedRefusal(facts, snapshot.tip, snapshot.source, pushed))
   }
   if (pushed && facts.pushedRelation !== 'candidate-ahead' && facts.pushedRelation !== 'same')
     return recreate(facts, pushed, 'pushed tip')

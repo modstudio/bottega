@@ -47,6 +47,7 @@ export const runResumeModuleSpecs = [
       '../lineage/lineage-git.ts',
       '../project/project-lock.ts',
       '../project/projects.ts',
+      '../worktree/worktree-lifecycle.ts',
       '../worktree/worktree-types.ts',
       './chain-database-guard.ts',
       './chain-tree-attach.ts',

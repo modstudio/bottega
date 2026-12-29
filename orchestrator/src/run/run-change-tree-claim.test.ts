@@ -22,6 +22,7 @@ import { addRun } from '../../test/fixtures/store.ts'
 import * as changeTreeRelease from '../close/change-tree-release.ts'
 import { db } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
+import * as projectLock from '../project/project-lock.ts'
 import { projectAt } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
@@ -57,6 +58,7 @@ test('change tree claim keeps the existing base and branch precedence', () => {
 
 const freshDispatchScenarios = [
   'kept override',
+  'prepare resume ref',
   'parallel attempt writes',
   'staggered during setup',
   'staggered after setup',
@@ -280,6 +282,8 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
     })
     const project = projectAt(repository)!
 
+    const prepareBranchChangesRef = scenario === 'prepare resume ref'
+    const createLock = spyOn(projectLock, 'withWorktreeCreateLock')
     const input = {
       seed: '--bundle=minimal',
       project,
@@ -292,13 +296,18 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
       runId,
       conversationRootId: runId,
       runProjectId: projectId,
-      prepareBranch: () => {},
+      prepareBranchChangesRef,
+      prepareBranch: () => {
+        if (prepareBranchChangesRef) expect(createLock).toHaveBeenCalledTimes(1)
+        else if (!parallel) expect(createLock).not.toHaveBeenCalled()
+      },
       record: () => {},
       recordRecipeResource: () => {},
       claimRecipePort: () => 41_000,
     }
     db().query('UPDATE run SET pid=? WHERE record_id=?').run(process.pid, runId)
     const firstLaunch = claimRunChangeTree(input).finally(() => {
+      createLock.mockRestore()
       if (staggered) releaseSecondLease.resolve()
     })
     const results = parallel

@@ -9,6 +9,7 @@ import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
+import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
@@ -489,7 +490,7 @@ async function planContinuationRecovery(input: {
     rootId,
     branch,
     recordedTreeMatches: input.attached,
-    hasCreate: Boolean(tool?.create && !tool.recipe && !tool.recipePath),
+    commandTemplate: resolveWorktreeLifecycle(tool).form === 'command-templates',
     retryCommand: `${PLATFORM_SLUG} run continue ${rootId}`,
     ...tips,
     ...resumeOriginFacts(project.path, tips, pushed),
