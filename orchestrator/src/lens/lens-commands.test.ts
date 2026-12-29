@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -13,7 +14,7 @@ import {
 import { run } from '../cli/program.ts'
 import { registerLensCommands } from '../commands/lens.ts'
 import { db } from '../database/db.ts'
-import { upsertProject } from '../project/projects.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import {
   listLensesCommand,
@@ -184,7 +185,7 @@ test('typed lens and profile commands use an uncached space from another project
   const active = newRecordId()
   const other = newRecordId()
   const project = 'lens-read-owner'
-  const cwd = '/tmp/lens-read-owner'
+  const cwd = gitToplevel(process.cwd())!
   const at = '2026-10-18T12:00:00.000Z'
   const body = '{"looks_for":"A hosted profile"}'
   const lens = {
@@ -218,6 +219,7 @@ test('typed lens and profile commands use an uncached space from another project
     path: cwd,
     settings: { space: 'active' },
   })
+  expect(projectAt(cwd)?.name).toBe(project)
   let reads = 0
   let writes = 0
   const priorUrl = process.env.BOTTEGA_RECORD_API_URL

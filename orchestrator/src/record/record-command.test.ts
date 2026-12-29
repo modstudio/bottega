@@ -1,8 +1,9 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
@@ -15,13 +16,18 @@ import {
   recordAuditSecretsCommand,
   recordMigrateCommand,
   recordOutboxShowCommand,
+  recordPublicDocListCommand,
   recordSpaceAccessListCommand,
   recordSpaceDeleteCommand,
+  recordSpaceHiddenCommand,
+  recordSpaceIntakeBlocksCommand,
+  recordSpaceIntakeShowCommand,
   recordSpaceMemberRemoveCommand,
   recordSpaceMoveProjectCommand,
   renderPublicDocDesignationList,
 } from './record-command.ts'
 import { recordMigrateService } from './record-migrate-service.ts'
+import * as publicDocs from './record-public-doc-designation.ts'
 import { recordTunnelUnconfiguredRemedy } from './record-tunnel-error.ts'
 
 const project = {
@@ -368,7 +374,7 @@ describe('record audit-secrets command', () => {
   })
 })
 
-test('record space access list reads the typed non-active space and delete refuses its mismatch', async () => {
+test('record space reads use the typed non-active space and delete refuses its mismatch', async () => {
   const client = memberRemovalClient(true, [])
   const whoami = client.whoami
   client.whoami = async () => {
@@ -387,25 +393,74 @@ test('record space access list reads the typed non-active space and delete refus
       ],
     }
   }
-  client.listConfigAccess = async (destinationSpaceId) => {
-    expect(destinationSpaceId).toBe('space-b')
+  const reads: [string, string | undefined][] = []
+  client.listConfigAccess = async (spaceId) => {
+    reads.push(['access list', spaceId])
     return {
       items: [
         { email: 'beta@example.test', role: 'member', permission: 'write', configAccess: true },
       ],
     }
   }
+  client.showOutsideIntake = async (destination) => {
+    reads.push(['intake show', destination?.destinationSpaceId])
+    return { intake: null }
+  }
+  client.listOutsideBlocks = async (destination) => {
+    reads.push(['intake blocks', destination?.destinationSpaceId])
+    return { blocks: [] }
+  }
+  client.listHidden = async (destination) => {
+    reads.push(['hidden', destination?.destinationSpaceId])
+    return { hidden: [] }
+  }
+  const tx = async (sql: TemplateStringsArray, ...values: string[]) => {
+    if (sql.join('?').includes('FROM public_doc_space')) {
+      expect(sql.join('?')).toContain('WHERE space_id=?::uuid')
+      reads.push(['public-doc list', values[0]])
+    }
+    return []
+  }
+  const listPublicDocProjects = publicDocs.listPublicDocProjects
+  const openOwner = () =>
+    ({ begin: (run: (query: typeof tx) => unknown) => run(tx) }) as unknown as SQL
+  const listDesignations = spyOn(publicDocs, 'listPublicDocProjects').mockImplementation((input) =>
+    listPublicDocProjects(input, { currentUserId: async () => 'user-a', openOwner }),
+  )
+  const urls = ['BOTTEGA_RECORD_URL', 'BOTTEGA_RECORD_MIGRATE_URL'] as const
+  const priorUrls = urls.map((key) => [key, process.env[key]] as const)
+  for (const key of urls) process.env[key] = 'postgres://record.example.test'
   installRecordApiClient(client)
   const output: string[] = []
   const presentation = { log: (line: string) => output.push(line) }
   try {
-    await withRequestedSpace('beta', () => recordSpaceAccessListCommand(presentation))
-    expect(output).toEqual(['beta@example.test\tmember\twrite\tconfig'])
+    const cases: [string, () => Promise<void>][] = [
+      ['access list', () => recordSpaceAccessListCommand(presentation)],
+      ['intake show', () => recordSpaceIntakeShowCommand(presentation)],
+      ['intake blocks', () => recordSpaceIntakeBlocksCommand({ json: true }, presentation)],
+      ['hidden', () => recordSpaceHiddenCommand(presentation)],
+      ['public-doc list', () => recordPublicDocListCommand({ json: true }, presentation)],
+    ]
+    for (const [name, read] of cases) {
+      await withRequestedSpace('beta', read)
+      expect(reads.splice(0)).toEqual([[name, 'space-b']])
+    }
+    expect(output).toEqual([
+      'beta@example.test\tmember\twrite\tconfig',
+      'no outside intake project',
+      '[]',
+      '[]',
+    ])
     await expect(
       withRequestedSpace('beta', () => recordSpaceDeleteCommand('alpha', 'alpha', presentation)),
     ).rejects.toThrow('the owner belongs to space alpha; retry with --space alpha')
-    expect(output).toHaveLength(1)
+    expect(output).toHaveLength(4)
   } finally {
+    listDesignations.mockRestore()
+    for (const [key, value] of priorUrls) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
     installRecordApiClient(createMemoryRecordApiClient())
   }
 })

@@ -3,13 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
-import { upsertProject } from '../project/projects.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
 import { requiredHostedCommandSpace } from '../record/record-command-space.ts'
@@ -20,6 +21,7 @@ import { retireWorkflowCommand, setWorkflowCommand } from './workflow-commands.t
 import {
   catalogueVersionsCommand,
   listWorkflowCommand,
+  renderCheckCommand,
   showCatalogueCommand,
   showWorkflowCommand,
   workflowVersionsCommand,
@@ -75,13 +77,20 @@ test('workflow definitions read the typed space from inside a project in another
   const client = createMemoryRecordApiClient()
   const active = newRecordId()
   const other = newRecordId()
-  const cwd = '/tmp/workflow-read-owner'
+  const cwd = gitToplevel(process.cwd())!
   const at = '2026-10-18T12:00:00.000Z'
   upsertProject({
     recordId: newRecordId(),
     name: 'workflow-read-owner',
     path: cwd,
     settings: { space: 'active' },
+  })
+  expect(projectAt(cwd)?.name).toBe('workflow-read-owner')
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'workflow-read-selected',
+    path: '/fixture/workflow-read-selected',
+    settings: { space: 'other' },
   })
   const identity = (slug: string) => ({
     id: newRecordId(),
@@ -159,6 +168,17 @@ test('workflow definitions read the typed space from inside a project in another
       [{ n: 1, status: 'production', reason: 'fixture' }],
       { n: 1, space_id: other },
       [{ n: 1, status: 'production', reason: 'fixture' }],
+    ])
+    const renderOutput: string[] = []
+    await withRequestedSpace('other', () =>
+      renderCheckCommand(true, {
+        log: (line) => renderOutput.push(String(line)),
+        error: () => {},
+        setExitCode: () => {},
+      }),
+    )
+    expect(JSON.parse(renderOutput[0]!).checkedSpaces).toEqual([
+      { project: 'workflow-read-selected', spaces: [other] },
     ])
     expect(local.serialize()).toEqual(before)
     failure = true

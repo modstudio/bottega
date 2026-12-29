@@ -3,11 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { program } from '../cli/program.ts'
 import { setRawArgv } from '../commands/support.ts'
 import { db } from '../database/db.ts'
-import { upsertProject } from '../project/projects.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
 import { recordWorkflowExec } from './workflow-probe.ts'
 import {
   workflowCommandOutcomePresentation as outcomePresentation,
@@ -102,7 +108,15 @@ test('workflow exec --record-evidence records the payload row with the receiving
   try {
     delete process.env.BOTTEGA_DEPTH
     process.env.CLAUDE_CODE_SESSION_ID = 'architect-session'
-    registerCurrentProject('workflow-exec-record-evidence')
+    const root = gitToplevel(process.cwd())!
+    const project = 'workflow-exec-record-evidence'
+    upsertProject({
+      recordId: newRecordId(),
+      name: project,
+      path: root,
+      settings: { space: 'home' },
+    })
+    expect(projectAt(root)?.name).toBe(project)
     const shown = outcomePresentation()
     const payload = {
       command: ['env'],
@@ -114,9 +128,44 @@ test('workflow exec --record-evidence records the payload row with the receiving
       preCommandHeadCommit: null,
     }
 
-    await workflowCommand(['workflow', 'exec', '--record-evidence'], shown.presentation, {
-      stdinText: async () => JSON.stringify(payload),
+    const run = (cwd: string) =>
+      workflowCommand(['workflow', 'exec', '--record-evidence'], shown.presentation, {
+        stdinIsTTY: () => false,
+        stdinText: async () => JSON.stringify({ ...payload, cwd }),
+      })
+    const client = createMemoryRecordApiClient()
+    const home = newRecordId()
+    const other = newRecordId()
+    installRecordApiClient({
+      ...client,
+      async whoami() {
+        return {
+          ...(await client.whoami()),
+          activeSpaceId: home,
+          memberships: [
+            { space_id: home, slug: 'home', permission: 'write' },
+            { space_id: other, slug: 'other', permission: 'write' },
+          ],
+        }
+      },
     })
+    const unowned = mkdtempSync(join(tmpdir(), 'workflow-evidence-unowned-'))
+    try {
+      expect(projectAt(unowned)).toBeNull()
+      const before = probeRowCount()
+      await withRequestedSpace('other', async () => {
+        await expect(run(root)).rejects.toThrow('retry with --space home')
+        expect(probeRowCount()).toBe(before)
+        await expect(run(unowned)).rejects.toThrow('no registered project owns this command')
+        expect(probeRowCount()).toBe(before)
+      })
+      expect(shown.stdout).toEqual([])
+    } finally {
+      installRecordApiClient(null)
+      rmSync(unowned, { recursive: true, force: true })
+    }
+
+    await run(root)
 
     expect(shown.stdout[0]).toMatch(/^\d+$/)
     expect(
