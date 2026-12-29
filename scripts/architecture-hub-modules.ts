@@ -545,9 +545,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-task-page.ts',
     allowed: [
-      '@trpc/server',
       'bun',
-      '../../shared/task-missing.ts',
       './hosted-tenant.ts',
       './hosted-tasks.ts',
       './record-client.ts',
@@ -556,7 +554,11 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-state.ts',
-    allowed: ['./orch.ts', '../../shared/context-item-vocabulary.ts'],
+    allowed: ['./orch.ts', './task-state-item.ts', 'zod'],
+  },
+  {
+    file: 'hub/src/task-state-item.ts',
+    allowed: ['zod', '../../shared/context-item-vocabulary.ts'],
   },
   {
     file: 'hub/src/task-record.ts',

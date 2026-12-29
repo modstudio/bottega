@@ -1,14 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { trpc } from './client.ts'
 import { isHostedMode } from './hub-mode.ts'
+import { hostedTaskInput } from './use-task.ts'
 
 type OpenDocument = { id: string; label: string; project: string | null }
 
 /** The previous versions of one open document, newest first; null reads nothing. */
 export function useDocumentVersions(taskKey: string, document: OpenDocument | null) {
   const hostedMode = isHostedMode()
-  const separator = taskKey.indexOf(':')
-  const spaceId = separator > 0 ? taskKey.slice(0, separator) : undefined
+  const { spaceId } = hostedTaskInput(taskKey)
   const next = { getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor }
   const local = useInfiniteQuery({
     ...trpc.work.documentVersions.infiniteQueryOptions(

@@ -605,12 +605,27 @@ const recordCoreRouter = t.router({
   taskState: t.procedure.input(hostedTaskInput).query(async ({ ctx, input }) => {
     const { client, identity } = await hostedIdentity(ctx)
     const spaceId = input.spaceId ?? identity.spaceId
-    return readHostedTaskState(recordDatabase(ctx), identity, client, input.key, spaceId)
+    const state = await readHostedTaskState(
+      recordDatabase(ctx),
+      identity,
+      client,
+      input.key,
+      spaceId,
+    )
+    if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
+    return state
   }),
   taskRelations: t.procedure.input(hostedTaskInput).query(async ({ ctx, input }) => {
     const { identity } = await hostedIdentity(ctx)
     const spaceId = input.spaceId ?? identity.spaceId
-    return readHostedTaskRelations(recordDatabase(ctx), identity, input.key, spaceId)
+    const relations = await readHostedTaskRelations(
+      recordDatabase(ctx),
+      identity,
+      input.key,
+      spaceId,
+    )
+    if (!relations) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
+    return relations
   }),
   documentVersions: t.procedure
     .input(

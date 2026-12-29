@@ -1,7 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { CONTEXT_ITEM_KINDS } from '../../shared/context-item-vocabulary.ts'
 import {
   CREDENTIAL_BINDINGS,
   CREDENTIAL_ENVIRONMENTS,
@@ -46,6 +45,7 @@ import {
 import { recordBigintSchema } from './record-bigint.ts'
 import { recordBoardClient } from './record-board-client.ts'
 import { type RecordClientOptions, recordWriteDestinationHeaders } from './record-client-options.ts'
+import { TaskStateItemSchema } from './task-state-item.ts'
 
 function runningVersion(): string {
   const identity = installationIdentity(import.meta.dir, process.env)
@@ -203,15 +203,6 @@ export const recordRunDetailSchema = runSchema.passthrough().extend({
   error: z.string().nullable(),
   reviews: z.array(runDetailReviewLensSchema),
 })
-
-const contextItemsSchema = z.array(
-  z.object({
-    id: z.string(),
-    kind: z.enum(CONTEXT_ITEM_KINDS),
-    body: z.string(),
-    updatedAt: z.string(),
-  }),
-)
 
 const whoamiSchema = z.object({
   user: z.object({ id: z.string() }).passthrough(),
@@ -960,9 +951,14 @@ export function createRecordClient(options: RecordClientOptions) {
         body: JSON.stringify(voidInputSchema.parse(input)),
       }),
     contextItems: (holder: string, spaceId: string) =>
-      request(options, query(RECORD_CONTEXT_ITEMS_ROUTE, { holder }), contextItemsSchema, {
-        headers: recordRequestHeaders({ destinationSpaceId: spaceId }),
-      }),
+      request(
+        options,
+        query(RECORD_CONTEXT_ITEMS_ROUTE, { holder }),
+        z.array(TaskStateItemSchema),
+        {
+          headers: recordRequestHeaders({ destinationSpaceId: spaceId }),
+        },
+      ),
     reviews: (input: RecordReviewListInput = {}) =>
       request(
         options,

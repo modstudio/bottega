@@ -5,7 +5,8 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   CONTEXT_ITEM_LABELS,
   type ContextItemKind,
-  survivesBulkRemoval,
+  splitContextItems,
+  WORKING_STATE_NOTE,
 } from '../../shared/context-item-vocabulary.ts'
 import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
 import type { TaskDocumentVersion, TaskDocumentVersionPage } from './task-document-revision.ts'
@@ -59,13 +60,9 @@ function printTaskState(key: string, items: readonly ShownStateItem[] | null): v
     )
     return
   }
-  const newest = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  printStateGroup('Decisions', newest.filter(survivesBulkRemoval))
-  printStateGroup(
-    'Working state',
-    newest.filter((item) => !survivesBulkRemoval(item)),
-    'Temporary. Cleared when the task closes.',
-  )
+  const { decisions, working } = splitContextItems(items)
+  printStateGroup('Decisions', decisions)
+  printStateGroup('Working state', working, WORKING_STATE_NOTE)
 }
 
 function printComments(key: string, comments: readonly TaskComment[], all: boolean): void {

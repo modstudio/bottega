@@ -18,6 +18,19 @@ export const CONTEXT_ITEM_LABELS: Record<ContextItemKind, string> = {
   handoff: 'Handoff',
 }
 
+/** A task's lasting decisions and what is only true while it is worked on, each newest first. */
+export function splitContextItems<T extends { kind: ContextItemKind; updatedAt: string }>(
+  items: readonly T[],
+): { decisions: T[]; working: T[] } {
+  const newest = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return {
+    decisions: newest.filter(survivesBulkRemoval),
+    working: newest.filter((item) => !survivesBulkRemoval(item)),
+  }
+}
+
+export const WORKING_STATE_NOTE = 'Temporary. Cleared when the task closes.'
+
 /** A task has at most one handoff, because a handoff item is only written at this id. */
 export const HANDOFF_ITEM_ID = 'handoff'
 
