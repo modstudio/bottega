@@ -14,12 +14,15 @@ mkdir "$work" || { echo 'authorized_keys is locked' >&2; exit 1; }
 rollback=no
 keep=no
 watch=
+restore_file() {
+  if [ "$present" = yes ]; then mv -f "$work/original" "$file"
+  else rm -f "$file"
+  fi
+}
 cleanup() {
   if [ -n "$watch" ]; then kill "$watch" 2>/dev/null || :; fi
   if [ "$rollback" = yes ] && [ "$keep" = no ]; then
-    if [ "$present" = yes ]; then mv -f "$work/original" "$file"
-    else rm -f "$file"
-    fi
+    restore_file
   fi
   rm -rf "$work"
 }
@@ -81,9 +84,14 @@ mv -f "$work/next" "$file"
 printf 'applied\n'
 show "$file"
 IFS= read -r action
+if [ "$action" = retain-removal ]; then
+  keep=yes
+  printf 'removal-retained\n'
+  IFS= read -r action
+fi
 case "$action" in
   commit) keep=yes ;;
-  restore) ;;
+  restore) if [ "$keep" = yes ]; then restore_file; fi ;;
   *) exit 1 ;;
 esac
 `

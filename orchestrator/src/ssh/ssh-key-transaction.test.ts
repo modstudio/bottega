@@ -5,28 +5,36 @@ import { planSshBlock } from './ssh-render.ts'
 const original = '# original\r\n'
 function fakeSession(originalBytes = original) {
   let remote = originalBytes
-  let committed = false
+  let keep = false
+  let closed = false
   return {
     remote: () => remote,
+    retaining: () => keep,
     open: async () => ({
       original: originalBytes,
       async apply(next: string) {
         remote = next
         return remote
       },
+      async retainRemoval() {
+        if (closed) throw new Error('session dropped before acknowledgement')
+        keep = true
+      },
       async finish(decision: 'commit' | 'restore') {
-        committed = decision === 'commit'
-        if (!committed) remote = originalBytes
+        if (closed) throw new Error('session dropped after acknowledgement')
+        keep = decision === 'commit'
+        if (!keep) remote = originalBytes
       },
       async close() {
-        if (!committed) remote = originalBytes
+        closed = true
+        if (!keep) remote = originalBytes
       },
     }),
   }
 }
 
 test('the record is written after fresh proof while the key-file change is still pending', async () => {
-  const { open, remote } = fakeSession()
+  const { open, remote, retaining } = fakeSession()
   const body = 'ssh-ed25519 AAAA'
   const desired = planSshBlock(original, 'authorized_keys', body, 'bottom')
   let proven = false
@@ -41,6 +49,7 @@ test('the record is written after fresh proof while the key-file change is still
     },
     async record() {
       expect(proven).toBe(true)
+      expect(retaining()).toBe(false)
       return 'written'
     },
   })
@@ -97,6 +106,44 @@ test.each([
       }),
     ).rejects.toThrow(removed ? 'could not be verified' : 'restored')
     expect(remote()).toBe(removed ? original : installed)
+  },
+)
+
+test.each([
+  ['before', 'written', 'session dropped before acknowledgement'],
+  ['after', 'written', 'Record removal was verified'],
+  ['after', 'unknown', 'Record removal could not be verified'],
+  ['after', 'absent', 'Restoration failed and the record still names the login'],
+] as const)(
+  'removal dropped %s acknowledgement with record outcome %s',
+  async (phase, outcome, message) => {
+    const installed = planSshBlock(original, 'authorized_keys', 'ssh-ed25519 AAAA', 'bottom')
+    const { open, remote, retaining } = fakeSession(installed)
+    const session = await open()
+    let proofPassed = false
+    let recordCalled = false
+    await expect(
+      transactKeyBlock({
+        open: async () => session,
+        body: null,
+        async verify(contents) {
+          expect(contents).toBe(original)
+          expect(retaining()).toBe(false)
+          if (phase === 'before') await session.close()
+          proofPassed = true
+        },
+        async record() {
+          expect(proofPassed).toBe(true)
+          expect(retaining()).toBe(true)
+          recordCalled = true
+          await session.close()
+          return outcome
+        },
+        retry: 'ssh remove --forget',
+      }),
+    ).rejects.toThrow(message)
+    expect(recordCalled).toBe(phase === 'after')
+    expect(remote()).toBe(phase === 'after' ? original : installed)
   },
 )
 

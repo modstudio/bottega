@@ -178,14 +178,37 @@ try {
   await transactKeyBlock(input)
   assert.equal(statSync(file).mode & 0o777, 0o600)
 
-  writeFileSync(file, planSshBlock(original, file, publicKey, 'bottom'))
+  const installed = planSshBlock(original, file, publicKey, 'bottom')
+  writeFileSync(file, installed)
   chmodSync(file, 0o600)
   rmSync(bootstrap)
-  await transactKeyBlock({
+  const remove = {
     ...input,
     body: null,
     verify: async () => assert.equal(await probeKeyLogin(target), 'denied'),
-  })
+  }
+
+  const beforeMarker = await open()
+  assert.equal(await beforeMarker.apply(original), original)
+  await remove.verify()
+  await beforeMarker.close()
+  assert.equal(read(), installed)
+  await verify()
+
+  const afterMarker = await open()
+  assert.equal(await afterMarker.apply(original), original)
+  await remove.verify()
+  await afterMarker.retainRemoval()
+  await afterMarker.close()
+  assert.equal(read(), original)
+  await remove.verify()
+
+  writeFileSync(file, installed)
+  await assert.rejects(transactKeyBlock({ ...remove, record: async () => 'absent' }), /restored/)
+  assert.equal(read(), installed)
+  await verify()
+
+  await transactKeyBlock(remove)
   assert.equal(read(), original)
   console.log('Real loopback SSH key transaction checks passed')
 } finally {

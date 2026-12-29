@@ -195,6 +195,12 @@ export async function openKeySession(
         await child.stdin.flush()
         return readBytes('applied')
       },
+      async retainRemoval() {
+        child.stdin.write('retain-removal\n')
+        await child.stdin.flush()
+        if ((await line()) !== 'removal-retained')
+          throw new Error('SSH key session did not acknowledge the removal phase')
+      },
       async finish(decision: 'commit' | 'restore') {
         child.stdin.write(`${decision}\n`)
         await child.stdin.flush()
