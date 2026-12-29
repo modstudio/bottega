@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
@@ -78,6 +78,12 @@ test('managed SSH approval distinguishes workers, terminal, supported settings, 
         return table('claude', 1)()
       }),
     ).toContain('Start a new Claude Code session')
+    recordTime(Date.now() - 5_000)
+    chmodSync(ledger, 0o644)
+    expect(sshApprovalRefusal(destination, env, table('claude', 2))).toContain(
+      'could not be established',
+    )
+    chmodSync(ledger, 0o600)
     recordTime(null)
     expect(sshApprovalRefusal(destination, env, table('claude'))).toContain('age is unknown')
     expect(

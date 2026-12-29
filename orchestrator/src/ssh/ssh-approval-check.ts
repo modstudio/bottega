@@ -31,6 +31,7 @@ export function sshApprovalRefusal(
     const file = readSshApprovalHosts(env)
     const expected = file ? sshApprovalRules(readMetadata(file.text), login) : []
     const path = userSettingsPath(claudeHomeFromEnvironment(env))
+    // Another apply can rewrite both files. Rule times that moved around this read prove nothing.
     const before = readRecordedSshRules(env)
     const actual = new Set(permissionLists(readSettingsFile(path).owned.permissions).ask)
     const after = readRecordedSshRules(env)
