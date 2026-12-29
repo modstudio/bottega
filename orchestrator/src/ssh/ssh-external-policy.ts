@@ -85,7 +85,6 @@ export function selectsUnmanagedKey(contents: string, publicKey: string): boolea
 
 type Mutation = {
   verb: 'add' | 'set' | 'remove'
-  destination?: string
   machines?: string
   approval?: SshLogin['approval']
   address?: string[]
@@ -98,6 +97,7 @@ export function nextLogin(
   hosts: readonly SerializedSshHostEntry[],
   host: Pick<UnsignedSshHostEntry, 'logins' | 'machineId'>,
   user: string,
+  name: string,
 ): SshLogin {
   const previous = host.logins.find((login) => login.user === user)
   const { verb, machines } = request
@@ -128,7 +128,7 @@ export function nextLogin(
     request.approval !== previous.approval
   )
     throw new Error(
-      `change approval with ${PLATFORM_SLUG} ssh set ${user}@${request.destination?.split('@').at(-1) ?? '<name>'} --approval ${request.approval}`,
+      `change approval with ${PLATFORM_SLUG} ssh set ${user}@${name} --approval ${request.approval}`,
     )
   return {
     user,
@@ -137,6 +137,16 @@ export function nextLogin(
     allowedMachineIds: selection ?? previous?.allowedMachineIds ?? 'all',
     default: Boolean(request.default || previous?.default || !host.logins.length),
   }
+}
+
+export function isApprovalOnlySet(request: Mutation): boolean {
+  return (
+    request.verb === 'set' &&
+    request.approval !== undefined &&
+    request.machines === undefined &&
+    request.address === undefined &&
+    !request.default
+  )
 }
 
 export function validateMutation(
@@ -161,7 +171,7 @@ export function validateMutation(
     !request.address &&
     request.machines === undefined &&
     !request.default &&
-    request.approval === undefined
+    !isApprovalOnlySet(request)
   )
     throw new Error('set requires --address, --machines, --default, or --approval')
 }

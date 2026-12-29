@@ -12,9 +12,11 @@ import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
+import { sshApprovalRefusal } from './ssh-approval-check.ts'
 import {
   externalDestination,
   externalKeyBody,
+  isApprovalOnlySet,
   loginsAfterRemoval,
   nextLogin,
   removalLogins,
@@ -29,6 +31,7 @@ import { entryFields, externalRecord } from './ssh-external-record.ts'
 import { noteExternalKeyBlock } from './ssh-external-state.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile } from './ssh-files.ts'
+import { readSshApprovalHosts } from './ssh-hosts-file.ts'
 import { transactKeyBlock } from './ssh-key-transaction.ts'
 import {
   KeyConnectionError,
@@ -37,6 +40,7 @@ import {
   verifyWriteLogin,
 } from './ssh-key-transport.ts'
 import { acceptedEntries, listAcceptedSshHosts } from './ssh-list.ts'
+import { parseSshDestination, readMetadata } from './ssh-open-policy.ts'
 import { allowedMachineHosts, literalHostNames, planSshBlock } from './ssh-render.ts'
 import { confirmSshHostKey } from './ssh-server-host-key.ts'
 
@@ -120,17 +124,10 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
   const own = operatorHost(ctx)
   const host = existing ? entryFields(existing) : await newServer(ctx, client, name)
   if (existing) host.addresses = replacementAddresses(host.addresses, request.address)
-  const login = nextLogin(request, ctx.hosts, host, user)
+  const login = nextLogin(request, ctx.hosts, host, user, name)
   requireAllowedOperator(ctx.hosts, host, login, own.machineId!)
   const logins = updatedLogins(host.logins, login, request.default)
-  if (
-    existing &&
-    request.verb === 'set' &&
-    request.approval !== undefined &&
-    request.machines === undefined &&
-    request.address === undefined &&
-    !request.default
-  ) {
+  if (existing && isApprovalOnlySet(request)) {
     const outcome = await ctx.authority.prepare(existing, { ...host, logins })()
     if (outcome.outcome !== 'written')
       throw new Error(
@@ -149,7 +146,7 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
 
 function reportApproval(ctx: Context, name: string, login: SshLogin) {
   ctx.request.log(
-    'SSH approval changes take effect with each machine’s next session after it refreshes SSH hosts.',
+    `SSH approval takes effect when each machine applies settings at session start or with ${PLATFORM_SLUG} machine settings apply, after refreshing SSH hosts.`,
   )
   if (ctx.request.verb !== 'set' || login.approval !== 'ask' || !ctx.env.HOME) return
   const path = join(ctx.env.HOME, '.ssh', managedSshFiles.config)
@@ -293,12 +290,14 @@ async function remove(ctx: Context, name: string, user?: string) {
 
 export async function editExternalSsh(
   request: Request,
-  deps = dependencies,
+  deps: typeof dependencies & { approvalRefusal?: typeof sshApprovalRefusal } = dependencies,
   env: StateEnvironment = process.env,
 ): Promise<void> {
   if (isWorkerEnvironment(env))
     throw new Error('SSH login edits require an operator outside the worker run')
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
+  if (request.via && !request.forget && !isApprovalOnlySet(request))
+    assertViaApproved(request.via, env, deps.approvalRefusal ?? sshApprovalRefusal)
   const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
     deps.listAcceptedSshHosts(client),
@@ -311,4 +310,34 @@ export async function editExternalSsh(
   const ctx = { deps, request, hosts, own, authority, existing, env }
   if (request.verb === 'remove') return remove(ctx, name, user)
   return addOrSet(ctx, client, name, user!)
+}
+
+function viaAlias(via: string, uri: boolean): string | undefined {
+  if (!uri) return via
+  try {
+    const url = new URL(via)
+    const user = decodeURIComponent(url.username)
+    const host = decodeURIComponent(url.hostname)
+    return user ? `${user}@${host}` : host
+  } catch {
+    return undefined
+  }
+}
+
+function assertViaApproved(via: string, env: StateEnvironment, refusal: typeof sshApprovalRefusal) {
+  const uri = via.startsWith('ssh://')
+  const alias = viaAlias(via, uri)
+  const destination = alias && parseSshDestination(alias, { requireUser: false })
+  if (!destination || !env.HOME) return
+  const file = readSshApprovalHosts(env)
+  const host = file && readMetadata(file.text).hosts.find(({ name }) => name === destination.name)
+  if (!host) return
+  const login =
+    destination.user === undefined
+      ? host.logins[0]
+      : host.logins.find(({ user }) => user === destination.user)
+  if (login?.approval !== 'ask') return
+  if (uri) throw new Error(`Use --via ${alias} for this SSH login that requires approval`)
+  const reason = refusal(`${login.user}@${host.name}`, env)
+  if (reason) throw new Error(reason)
 }
