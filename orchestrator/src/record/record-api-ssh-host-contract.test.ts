@@ -211,6 +211,17 @@ postgres('hosted SSH host row policy', () => {
           entry: pgEntry({ name: 'claimed-server', signedAt: 201 }),
         }),
       ).rejects.toThrow('collides with a server')
+      await admin`UPDATE machine SET retired_at=now() WHERE id=${pgIds.machine}::uuid`
+      await expect(
+        writeHostedSshHost({
+          url: actorUrl!,
+          identity: pgIdentity,
+          entry: pgEntry({ name: 'claimed-server', signedAt: 201 }),
+        }),
+      ).rejects.toThrow('SSH host machine is retired')
+      expect(
+        (await listHostedSshHosts({ url: actorUrl!, identity: pgIdentity, limit: 100 })).hosts,
+      ).toContainEqual(expect.objectContaining({ id: pgIds.host }))
     } finally {
       await admin`DELETE FROM ssh_host WHERE space_id IN
         (${pgIds.personal}::uuid,${pgIds.otherUserSpace}::uuid,${pgIds.otherSpace}::uuid)`

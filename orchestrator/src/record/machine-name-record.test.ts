@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
 import type { SQL } from 'bun'
 import { fakePostgres } from '../../test/fixtures/record-sync-postgres.ts'
-import { resolveHostedMachineName, upsertHostedMachine } from './machine-name-record.ts'
+import {
+  resolveHostedMachineName,
+  retireHostedMachine,
+  upsertHostedMachine,
+} from './machine-name-record.ts'
 
 const USER_ID = '01990000-0000-7000-8000-000000000001'
 const MACHINE_ID = '01990000-0000-7000-8000-000000000002'
@@ -121,6 +125,14 @@ test('multiple machine IDs, retired claims and absence are separate outcomes', a
   }
   const ambiguous = lookupSql({ [SPACE_A]: machine, [SPACE_B]: { ...machine, id: otherMachine } })
   expect(await resolveHostedMachineName(input, ambiguous)).toMatchObject({ status: 'ambiguous' })
+  const mixed = lookupSql({
+    [SPACE_A]: { ...machine, id: otherMachine, retired_at: '2026-12-01' },
+    [SPACE_B]: machine,
+  })
+  expect(await resolveHostedMachineName(input, mixed)).toMatchObject({
+    status: 'found',
+    machineId: MACHINE_ID,
+  })
   const retired = lookupSql({ [SPACE_A]: { ...machine, retired_at: '2026-12-01' } })
   expect(await resolveHostedMachineName(input, retired)).toMatchObject({ status: 'retired' })
   expect(await resolveHostedMachineName(input, lookupSql({}))).toEqual({ status: 'unknown' })
@@ -130,4 +142,21 @@ test('multiple machine IDs, retired claims and absence are separate outcomes', a
     machineId: MACHINE_ID,
     shortName: 'former-box',
   })
+})
+
+test('retire by UUID updates only that owned machine and preserves the first retirement time', async () => {
+  const updates: unknown[][] = []
+  const tx = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    expect(strings.join('?')).toContain('retired_at=COALESCE(retired_at')
+    updates.push(values)
+    return [{ id: MACHINE_ID }]
+  }
+  const pg = { begin: (work: (sql: typeof tx) => unknown) => work(tx) } as unknown as SQL
+  const input = {
+    url: 'postgres://record.example.test/record',
+    identity: lookupIdentity,
+    machineId: MACHINE_ID,
+  }
+  expect(await retireHostedMachine(input, pg)).toBe(MACHINE_ID)
+  expect(updates[0]?.slice(1)).toEqual([MACHINE_ID, lookupIdentity.user.id])
 })

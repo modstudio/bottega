@@ -2,6 +2,7 @@
 /** Atomically claims and updates hosted machine names. Must not know CLI presentation. */
 
 import type { SQL } from 'bun'
+import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
 import { decideMachineNameClaim, displayNameRefusal, shortNameRefusal } from './machine-name.ts'
@@ -10,6 +11,7 @@ import {
   type HostedNameMatch,
   MACHINE_NAME_CLAIM_LIMIT,
   type MachineNameResolution,
+  type MachineRetirementMatch,
 } from './machine-name-resolution.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordPool } from './record-pool.ts'
@@ -211,13 +213,21 @@ export async function listHostedMachineNames(input: {
   return { names, nextCursor: rows.length > pageSize ? names.at(-1)! : null }
 }
 
-export async function retireHostedMachine(input: {
-  url: string
-  identity: RecordIdentity
-  shortName: string
-  now?: string
-}): Promise<string> {
-  return recordPool(input.url).begin(async (tx) => {
+export async function retireHostedMachine(
+  input: {
+    url: string
+    identity: RecordIdentity
+    now?: string
+  } & ({ shortName: string } | { machineId: string }),
+  postgres = recordPool(input.url),
+): Promise<string> {
+  return postgres.begin(async (tx) => {
+    if ('machineId' in input) {
+      const rows =
+        await tx`UPDATE machine SET retired_at=COALESCE(retired_at, ${input.now ?? new Date().toISOString()}::timestamptz) WHERE id=${input.machineId}::uuid AND user_id=${input.identity.user.id}::uuid RETURNING id`
+      if (!rows.length) throw new Error(`unknown machine ${input.machineId}`)
+      return input.machineId
+    }
     const ids = new Set<string>()
     for (const spaceId of writableSpaces(input.identity)) {
       await bindPrincipal(tx, { userId: input.identity.user.id, spaceId })
@@ -231,7 +241,7 @@ export async function retireHostedMachine(input: {
     if (ids.size !== 1)
       throw new Error(`no unique joined machine has short name ${input.shortName}`)
     const id = [...ids][0]!
-    await tx`UPDATE machine SET retired_at=${input.now ?? new Date().toISOString()}::timestamptz WHERE id=${id}::uuid AND user_id=${input.identity.user.id}::uuid`
+    await tx`UPDATE machine SET retired_at=COALESCE(retired_at, ${input.now ?? new Date().toISOString()}::timestamptz) WHERE id=${id}::uuid AND user_id=${input.identity.user.id}::uuid`
     return id
   })
 }
@@ -278,7 +288,6 @@ export async function resolveHostedMachineName(
       `
       const match = rows[0]
       if (match) matches.set(match.id, match)
-      if (matches.size > 1) break
     }
     const result = decideMachineNameResolution(input.shortName, [...matches.values()])
     if (result.status !== 'found') return result
@@ -287,4 +296,48 @@ export async function resolveHostedMachineName(
       claimedNames: await readMachineClaims(tx, userId, spaceIds, result.machineId),
     }
   })
+}
+
+export async function lookupHostedMachineRetirement(
+  input: {
+    url: string
+    identity: RecordIdentity
+    target: string
+  },
+  postgres = recordPool(input.url),
+): Promise<MachineRetirementMatch[]> {
+  const userId = input.identity.user.id
+  const id = hasRecordIdShape(input.target) ? input.target : null
+  const direct: HostedNameMatch[] = await postgres`
+    SELECT id,short_name,retired_at FROM machine
+    WHERE user_id=${userId}::uuid AND (
+      (${id}::uuid IS NOT NULL AND id=${id}::uuid) OR
+      (${id}::uuid IS NULL AND short_name=${input.target})
+    )
+    ORDER BY id LIMIT ${MACHINE_NAME_CLAIM_LIMIT + 1}
+  `
+  const matches = new Map(direct.map((match) => [match.id, match]))
+  if (!id)
+    await postgres.begin(async (tx) => {
+      for (const spaceId of new Set(writableSpaces(input.identity))) {
+        if (matches.size > MACHINE_NAME_CLAIM_LIMIT) break
+        await bindPrincipal(tx, { userId, spaceId })
+        const rows: HostedNameMatch[] = await tx`
+        SELECT m.id,m.short_name,m.retired_at FROM machine m
+        JOIN machine_name_claim c ON c.machine_id=m.id
+        WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
+          AND c.short_name=${input.target}
+        LIMIT 1
+      `
+        const match = rows[0]
+        if (match) matches.set(match.id, match)
+      }
+    })
+  if (matches.size > MACHINE_NAME_CLAIM_LIMIT)
+    throw new Error('too many machine name matches. Retry machine retire with a machine UUID')
+  return [...matches.values()].map((row) => ({
+    id: row.id,
+    shortName: row.short_name,
+    retired: row.retired_at != null,
+  }))
 }
