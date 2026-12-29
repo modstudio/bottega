@@ -16,7 +16,8 @@ import { hostsHeader, metadataLine, type OpenHost } from './ssh-open-policy.ts'
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
 const closing = `# <<< ${PLATFORM_SLUG} ssh`
 
-function block(
+/** Plan one managed block; a null body removes it. */
+export function planSshBlock(
   base: string,
   path: string,
   body: string | null,
@@ -25,15 +26,6 @@ function block(
   const result = managedTextBlockPlan(base, opening, closing, body, placement)
   if (!result.ok) throw new Error(`${path}: ${result.reason}`)
   return result.text
-}
-
-export function planSshBlock(
-  base: string,
-  path: string,
-  body: string,
-  placement: 'top' | 'bottom',
-) {
-  return block(base, path, body, placement)
 }
 
 function allowed(login: SshLogin, id: string) {
@@ -165,7 +157,7 @@ export function renderSshFiles(input: {
   const incoming = peers
     .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
     .map((host) => authorizedKey(host, networks))
-  const manual = literalHostNames(block(input.config.text, input.config.path, null, 'top'))
+  const manual = literalHostNames(planSshBlock(input.config.text, input.config.path, null, 'top'))
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))
   const include = Buffer.from(includeBlock(input.includePath, collisions)).toString('latin1')
   return {

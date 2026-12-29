@@ -5,9 +5,8 @@ import { readFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
 import { startParentBound } from '../../../shared/bounded-process.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
-import { sshOpenArgv } from './ssh-open-policy.ts'
+import { refreshRemedy, sshOpenArgv } from './ssh-open-policy.ts'
 
 export async function openSsh(
   destination: string,
@@ -21,7 +20,7 @@ export async function openSsh(
     contents = readFileSync(path, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    throw new Error(`SSH host files have not been written; run ${PLATFORM_SLUG} machine update`)
+    throw new Error(`SSH host files have not been written; ${refreshRemedy}`)
   }
   const argv = sshOpenArgv(path, contents, destination, command)
   const child = startParentBound(argv, { name: 'interactive SSH', env, inheritStdio: true })

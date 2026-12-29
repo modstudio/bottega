@@ -14,7 +14,7 @@ export type OpenHost = z.infer<typeof host>
 
 export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritten.`
 const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `
-const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
+export const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
 
 export function metadataLine(self: string, hosts: OpenHost[]) {
   return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts }))
