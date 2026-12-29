@@ -326,6 +326,7 @@ test('render retains management asks for external logins omitted from this machi
   expect(rules).toContain('Bash(ssh ops@box)')
   expect(rules).not.toContain('Bash(ssh ops@laptop)')
   expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh add box)`)
+  expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh add * --via=box)`)
   expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh set ops@laptop *)`)
   expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh remove laptop *)`)
   expect(plan.hosts).toContain('Match originalhost box user ops !exec')

@@ -39,7 +39,10 @@ function managementRules(login: string, isDefault: boolean): string[] {
     const platform = `${path}${PLATFORM_SLUG} ssh`
     return [
       ...targets.flatMap((target) =>
-        ['add', 'set', 'remove'].flatMap((verb) => rules(`${platform} ${verb}`, target)),
+        ['add', 'set', 'remove'].flatMap((verb) => [
+          ...rules(`${platform} ${verb}`, target),
+          ...rules(`${platform} ${verb}`, `--via=${target}`),
+        ]),
       ),
       ...rules(`${platform} remove`, destination.name),
     ]
