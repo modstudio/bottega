@@ -15,7 +15,9 @@ import {
 } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { tunnelForwardingKey } from '../orchestrator/src/setup/ssh-tunnels-policy.ts'
+import { signSshHostEntry } from '../orchestrator/src/ssh/ssh-entry.ts'
 import { machineSshKey } from '../orchestrator/src/ssh/ssh-file-layout.ts'
 import { keyFileScript } from '../orchestrator/src/ssh/ssh-key-session.ts'
 import { transactKeyBlock } from '../orchestrator/src/ssh/ssh-key-transaction.ts'
@@ -26,11 +28,16 @@ import {
   pinnedSshArgs,
   probeKeyLogin,
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
+import { listAcceptedSshHosts } from '../orchestrator/src/ssh/ssh-list.ts'
+import { refreshSshFiles } from '../orchestrator/src/ssh/ssh-refresh.ts'
 import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
 import { startBounded, startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { shellQuote } from '../shared/shell-quote.ts'
+import { serializeSshHostEntry } from '../shared/ssh-host-entry.ts'
+import { STATE_HOME_ENV } from '../shared/state-directory.ts'
+import type { TrustState } from '../shared/trust-log.ts'
 
 function run(argv: string[]) {
   const result = startBoundedSync(argv, { budget: 'setup-command' })
@@ -195,6 +202,121 @@ async function fetchTunnelHttp(options: string[], port: number): Promise<string 
     { budget: 'setup-command' },
   )
   return result.exitCode === 0 ? result.stdout : null
+}
+
+function retiredKeyHosts(ids: string[], keys: string[], target: KeyTarget, trust: TrustState) {
+  const own = ids[0]!
+  return ids.map((id, index) => {
+    const secret = new Uint8Array(32).fill(index + 1)
+    const signingPublicKey = ed25519.getPublicKey(secret)
+    const signer = String(index).repeat(22)
+    trust.keys.set(signer, {
+      keyId: signer,
+      label: id,
+      signingPublicKey,
+      publicKey: new Uint8Array(32),
+    })
+    return serializeSshHostEntry(
+      signSshHostEntry(
+        {
+          id,
+          machineId: id,
+          spaceId: own,
+          name: `fixture-${index}`,
+          addresses: [target.address],
+          sshPublicKey: keys[index]!,
+          hostKey: target.hostKey,
+          logins: [
+            {
+              kind: PLATFORM_SLUG,
+              user: target.user,
+              default: true,
+              allowedMachineIds: 'all',
+              approval: 'none',
+            },
+          ],
+          tunnelPublicKeys: [],
+          wakeProvider: null,
+          signer,
+          signedAt: 1,
+        },
+        secret,
+      ),
+    )
+  })
+}
+
+async function proveRetiredKey(input: {
+  root: string
+  home: string
+  target: KeyTarget
+  keptIdentity: string
+  keptKey: string
+}) {
+  const { root, home, target, keptIdentity, keptKey } = input
+  const revokedIdentity = join(root, 'retired-fixture')
+  run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', revokedIdentity])
+  const retiredKey = readFileSync(`${revokedIdentity}.pub`, 'utf8')
+    .trim()
+    .split(' ')
+    .slice(0, 2)
+    .join(' ')
+  const ids = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const own = ids[0]!
+  const keys = [keptKey, keptKey, retiredKey]
+  const trust: TrustState = {
+    head: new Uint8Array(32),
+    recoveryPublicKey: new Uint8Array(32),
+    keys: new Map(),
+    revoked: new Map(),
+  }
+  const hosts = retiredKeyHosts(ids, keys, target, trust)
+  const env = { HOME: home, [STATE_HOME_ENV]: join(root, 'retirement-state') }
+  const refresh = () =>
+    refreshSshFiles({
+      env,
+      platformBin: join(root, 'unused-cli'),
+      identity: () => ({ id: own, user: target.user }),
+      list: () =>
+        listAcceptedSshHosts(
+          {
+            whoami: async () => ({
+              user: { id: own },
+              personalSpaceId: own,
+              activeSpaceId: own,
+              memberships: [],
+            }),
+            listSshHosts: async () => ({ hosts, nextCursor: null }),
+          },
+          env,
+          { readTrustLog: async () => [] },
+          {
+            trustState: async () => trust,
+            readState: () => ({}),
+            writeState: () => {},
+          },
+        ),
+      external: async () => [],
+      reconcileTunnels: async () => ({ changed: false, message: null }),
+    })
+  const knownHosts = join(root, 'retirement-known-hosts')
+  writeFileSync(knownHosts, `managed-key-write ${target.hostKey}\n`)
+  const probe = (identity: string) =>
+    startBoundedSync([...pinnedSshArgs({ target, knownHosts, identity }), 'true'], {
+      budget: 'setup-command',
+    })
+  assert.equal((await refresh()).status, 'refreshed')
+  const before = probe(revokedIdentity)
+  assert.equal(before.exitCode, 0, before.stderr)
+  const revoked = '2'.repeat(22)
+  trust.revoked.set(revoked, trust.keys.get(revoked)!.signingPublicKey)
+  trust.keys.delete(revoked)
+  assert.equal((await refresh()).status, 'refreshed')
+  const after = probe(revokedIdentity)
+  assert.equal(after.exitCode, 255, after.stderr)
+  assert.match(after.stderr, /Permission denied/)
+  const kept = probe(keptIdentity)
+  assert.equal(kept.exitCode, 0, kept.stderr)
 }
 
 const sshd = Bun.which('sshd') ?? '/usr/sbin/sshd'
@@ -452,6 +574,8 @@ try {
   await transactKeyBlock(remove)
   assert.equal(read(), original)
   console.log('Real loopback SSH key transaction checks passed')
+  await proveRetiredKey({ root, home, target, keptIdentity: identity, keptKey: publicKey })
+  console.log('Real loopback SSH refused a retired key and accepted the retained key')
   await proveForwardingKey({ sshd, root, config, hostKey, account })
   console.log('Real loopback SSH tunnel forwarding restrictions passed')
 } finally {

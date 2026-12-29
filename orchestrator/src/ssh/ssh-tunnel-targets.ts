@@ -11,6 +11,19 @@ import {
 } from '../setup/ssh-tunnels-policy.ts'
 import { addressFor, allowed, orderedLogins } from './ssh-render.ts'
 
+/** The host a declaration names now, or the one it named when its unit was written. */
+export function namedTunnelHost<T extends { id: string; name: string }>(
+  declaration: NamedSshTunnel,
+  entries: readonly T[],
+  recordedIds: ReadonlyMap<string, string>,
+): T | undefined {
+  const recorded = recordedIds.get(tunnelDeclarationText(declaration))
+  return (
+    entries.find(({ name }) => name === declaration.name) ??
+    entries.find(({ id }) => id === recorded)
+  )
+}
+
 export function resolveNamedTunnelTargets(
   declarations: readonly NamedSshTunnel[],
   entries: readonly SerializedSshHostEntry[],
@@ -25,9 +38,7 @@ export function resolveNamedTunnelTargets(
   const networks = new Set(own.addresses.map(({ network }) => network))
   return declarations.map((declaration) => {
     const text = tunnelDeclarationText(declaration)
-    const host =
-      entries.find(({ name }) => name === declaration.name) ??
-      entries.find(({ id }) => id === recordedIds.get(text))
+    const host = namedTunnelHost(declaration, entries, recordedIds)
     if (!host) throw namedTunnelRefusal(text, 'has no accepted SSH host')
     if (!host.machineId) throw namedTunnelRefusal(text, `targets server ${host.name}`)
     if (host.machineId === machineId) throw namedTunnelRefusal(text, 'targets this machine')

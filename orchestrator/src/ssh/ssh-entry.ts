@@ -19,6 +19,7 @@ export type { SshLogin, UnsignedSshHostEntry }
 export type RememberedSshHost = { signedAt: number; contentHash: string }
 type SshEntryRefusal =
   | 'no-verified-trust-log'
+  | 'signer-revoked'
   | 'signer-not-trusted'
   | 'invalid-signature'
   | 'older-entry'
@@ -91,6 +92,14 @@ export function signSshHostEntry(
   }
 }
 
+export function verifySshHostSignature(entry: SignedSshHostEntryData, key: Uint8Array): boolean {
+  const { signature, ...unsigned } = entry
+  return (
+    signature.byteLength === 64 &&
+    ed25519.verify(signature, sha256(encodeUnsignedSshHostEntry(unsigned)), key)
+  )
+}
+
 function trustedSigningKey(state: TrustState, signer: string): Uint8Array | null {
   return state.keys.get(signer)?.signingPublicKey ?? null
 }
@@ -103,15 +112,14 @@ export function decideSshHostEntry(input: {
   colliding: boolean
 }): SshEntryDecision {
   if (!input.trustState) return { accepted: false, reason: 'no-verified-trust-log' }
+  if (input.trustState.revoked.has(input.entry.signer))
+    return { accepted: false, reason: 'signer-revoked' }
   const signingKey = trustedSigningKey(input.trustState, input.entry.signer)
   if (!signingKey) return { accepted: false, reason: 'signer-not-trusted' }
-  const { signature, ...unsigned } = input.entry
-  if (
-    signature.byteLength !== 64 ||
-    !ed25519.verify(signature, sha256(encodeUnsignedSshHostEntry(unsigned)), signingKey)
-  ) {
+  if (!verifySshHostSignature(input.entry, signingKey)) {
     return { accepted: false, reason: 'invalid-signature' }
   }
+  const { signature: _signature, ...unsigned } = input.entry
   if (input.colliding) return { accepted: false, reason: 'name-collision' }
   const remembered = {
     signedAt: input.entry.signedAt,

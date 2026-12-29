@@ -37,6 +37,10 @@ export function acceptedEntries(
   return accepted
 }
 
+export function refreshableSshEntries(entries: readonly ListedSshHost[]): SerializedSshHostEntry[] {
+  return acceptedEntries(entries.filter((entry) => entry.reason !== 'signer-revoked'))
+}
+
 export type SshListPorts = {
   trustState(spaceId: string): Promise<TrustState | null>
   readState(): Record<string, RememberedSshHost>
@@ -99,7 +103,9 @@ export async function listAcceptedSshHosts(
     )
   }
   const collisionInputs = hosts.flatMap((host) =>
-    typeof host.id === 'string' && typeof host.name === 'string'
+    typeof host.id === 'string' &&
+    typeof host.name === 'string' &&
+    !trustState.revoked.has(host.signer)
       ? [{ id: host.id, name: host.name, machineId: host.machineId }]
       : [],
   )

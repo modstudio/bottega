@@ -36,8 +36,16 @@ export function writeExternalBlockState(path: string, state: State): void {
   }
 }
 
-export function blockHash(body: string): string {
-  return createHash('sha256').update(body).digest('hex')
+/**
+ * What this machine last wrote and the trust log it wrote it under. Another machine may have changed the
+ * block since, so any join or revocation makes every machine check the server again.
+ */
+export function blockHash(body: string, trustHead: Uint8Array | null): string {
+  return createHash('sha256')
+    .update(trustHead ?? '')
+    .update('\0')
+    .update(body)
+    .digest('hex')
 }
 
 export function noteExternalKeyBlock(
@@ -45,8 +53,9 @@ export function noteExternalKeyBlock(
   id: string,
   user: string,
   body: string | null,
+  trustHead: Uint8Array | null,
 ): void {
   const path = externalBlockStatePath(root, id, user)
   if (body === null) rmSync(path, { force: true })
-  else writeExternalBlockState(path, { applied: blockHash(body) })
+  else writeExternalBlockState(path, { applied: blockHash(body, trustHead) })
 }

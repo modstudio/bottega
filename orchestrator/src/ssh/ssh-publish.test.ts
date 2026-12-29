@@ -28,6 +28,7 @@ const bottegaLogin: SshLogin = {
 function trust(trusted = true): TrustState {
   return {
     head: new Uint8Array(32),
+    revoked: new Map(),
     recoveryPublicKey: new Uint8Array(32),
     keys: new Map(
       trusted

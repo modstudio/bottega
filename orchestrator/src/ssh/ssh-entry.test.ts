@@ -47,6 +47,7 @@ const unsigned = (overrides: Partial<UnsignedSshHostEntry> = {}): UnsignedSshHos
 })
 const trust = (include = true): TrustState => ({
   head: new Uint8Array(32),
+  revoked: new Map(),
   recoveryPublicKey: new Uint8Array(32),
   keys: new Map(
     include

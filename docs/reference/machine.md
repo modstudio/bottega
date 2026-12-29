@@ -649,12 +649,13 @@ change this machine name
 
 ## bottega machine retire
 
-**Synopsis:** `bottega machine retire <short-name> [--yes]`
+**Synopsis:** `bottega machine retire <short-name|machine-uuid> [--key <keyId>] [--yes]`
 
-retire a machine and permanently reserve its names
+retire a machine, reserve its names and revoke its SSH access
 
 ### Options
 
+- `--key <keyId>`: select the machine trust key when it cannot be inferred
 - `--yes`: retire without interactive confirmation
 
 ### Related

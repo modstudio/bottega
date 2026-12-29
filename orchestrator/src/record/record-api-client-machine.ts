@@ -3,7 +3,9 @@
 
 import {
   type MachineNameResolution,
+  type MachineRetirementMatch,
   machineNameResolutionSchema,
+  machineRetirementMatchSchema,
 } from './machine-name-resolution.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 
@@ -15,7 +17,8 @@ export type RecordMachineClient = {
     shortName?: string
     displayName?: string
   }): Promise<{ ok: true }>
-  retireMachine?(shortName: string): Promise<{ machineId: string }>
+  lookupMachineRetirement?(target: string): Promise<MachineRetirementMatch[]>
+  retireMachine?(target: string | { machineId: string }): Promise<{ machineId: string }>
 }
 
 export function recordMachineClient(request: RecordClientRequest): RecordMachineClient {
@@ -28,7 +31,14 @@ export function recordMachineClient(request: RecordClientRequest): RecordMachine
       request(`/v1/machine/names${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     renameMachine: (input) =>
       request('/v1/machine/name', { method: 'PUT', body: JSON.stringify(input) }),
-    retireMachine: (shortName) =>
-      request('/v1/machine/retire', { method: 'POST', body: JSON.stringify({ shortName }) }),
+    lookupMachineRetirement: (target) =>
+      request(`/v1/machine/retire/lookup?target=${encodeURIComponent(target)}`, {
+        schema: (body) => machineRetirementMatchSchema.array().parse(body),
+      }),
+    retireMachine: (target) =>
+      request('/v1/machine/retire', {
+        method: 'POST',
+        body: JSON.stringify(typeof target === 'string' ? { shortName: target } : target),
+      }),
   }
 }

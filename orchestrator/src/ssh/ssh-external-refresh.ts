@@ -21,13 +21,14 @@ async function refreshLogin(input: {
   hosts: readonly SerializedSshHostEntry[]
   login: SshLogin
   root: string
+  trustHead: Uint8Array | null
   apply: typeof transactKeyBlock
   now(): number
 }) {
-  const { host, own, hosts, login, root, apply, now } = input
+  const { host, own, hosts, login, root, trustHead, apply, now } = input
   const path = externalBlockStatePath(root, host.id, login.user)
   const body = externalKeyBody(hosts, host, login)
-  const hash = blockHash(body)
+  const hash = blockHash(body, trustHead)
   const state = readExternalBlockState(path)
   if (state.applied === hash || (state.retryAt ?? 0) > now()) return
   try {
@@ -52,10 +53,11 @@ export async function refreshExternalKeyBlocks(input: {
   entries: readonly ListedSshHost[]
   machineId: string
   root: string
+  trustHead: Uint8Array | null
   apply?: typeof transactKeyBlock
   now?: () => number
 }): Promise<string[]> {
-  const { entries, machineId, root, apply = transactKeyBlock, now = Date.now } = input
+  const { entries, machineId, root, trustHead, apply = transactKeyBlock, now = Date.now } = input
   const hosts = acceptedEntries(entries, { skipRefused: true })
   const own = hosts.find((host) => host.machineId === machineId)
   if (!own) return []
@@ -65,7 +67,7 @@ export async function refreshExternalKeyBlocks(input: {
       if (login.kind !== 'external' || !allowed(login, machineId)) continue
       const destination = `${login.user}@${host.name}`
       try {
-        await refreshLogin({ host, own, hosts, login, root, apply, now })
+        await refreshLogin({ host, own, hosts, login, root, trustHead, apply, now })
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         messages.push(`SSH external refresh ${destination}: ${reason.replace(/[\r\n]+/g, ' ')}`)

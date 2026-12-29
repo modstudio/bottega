@@ -94,10 +94,11 @@ export async function writeHostedSshHost(input: {
     if (input.entry.spaceId !== spaceId) throw new Error('SSH host must use the personal space')
     if (input.entry.machineId) {
       const owned = await tx`
-        SELECT short_name FROM machine
-        WHERE id=${input.entry.machineId}::uuid AND user_id=${input.identity.user.id}::uuid
+        SELECT short_name, retired_at FROM machine
+        WHERE id=${input.entry.machineId}::uuid AND user_id=${input.identity.user.id}::uuid FOR UPDATE
       `
       if (!owned.length) throw new Error('SSH host machine is not owned by the signed-in user')
+      if (owned[0]!.retired_at != null) throw new Error('SSH host machine is retired')
       if (owned[0]!.short_name !== input.entry.name) {
         throw new Error('SSH host signed name does not match the machine short name')
       }

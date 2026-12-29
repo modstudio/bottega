@@ -24,6 +24,7 @@ export type TrustLogEntry = UnsignedTrustLogEntry & { sig: Uint8Array }
 export type TrustState = {
   head: Uint8Array
   keys: Map<string, TrustLogKey>
+  revoked: Map<string, Uint8Array>
   recoveryPublicKey: Uint8Array
 }
 
@@ -220,6 +221,7 @@ function verifyLaterEntry(
   previousHash: Uint8Array,
   keys: Map<string, TrustLogKey>,
   recovery: Uint8Array,
+  revoked: Map<string, Uint8Array>,
 ): void {
   if (entry.body.kind === 'genesis')
     verificationFailure(index, 'genesis may appear only at entry 0')
@@ -232,14 +234,16 @@ function verifyLaterEntry(
     if (keys.has(added.keyId)) verificationFailure(index, 'add keyId must not already be trusted')
     if ([...keys.values()].some((key) => bytesEqual(key.signingPublicKey, added.signingPublicKey)))
       verificationFailure(index, 'trusted machines must not share a signing key')
+    revoked.delete(added.keyId)
     keys.set(added.keyId, added)
     return
   }
   if (bytesEqual(entry.signer, recovery))
     verificationFailure(index, 'the recovery key may sign only add')
-  if (!keys.has(entry.body.keyId))
-    verificationFailure(index, `${entry.body.kind} keyId must be trusted`)
-  keys.delete(entry.body.keyId)
+  const key = keys.get(entry.body.keyId)
+  if (!key) verificationFailure(index, `${entry.body.kind} keyId must be trusted`)
+  if (entry.body.kind === 'revoke') revoked.set(key.keyId, key.signingPublicKey)
+  keys.delete(key.keyId)
 }
 
 export function verifyTrustLog(
@@ -263,11 +267,12 @@ export function verifyTrustLog(
       'trust log fork or rollback: the log does not extend the head this machine last accepted; stop, do not trust this record, and report it',
     )
   const keys = new Map<string, TrustLogKey>()
+  const revoked = new Map<string, Uint8Array>()
   let recovery: Uint8Array = new Uint8Array()
   for (const [index, entry] of entries.entries()) {
     if (entry.space !== options.spaceId) verificationFailure(index, 'the space rule')
     if (index === 0) recovery = verifyGenesis(entry, index, keys)
-    else verifyLaterEntry(entry, index, hashes[index - 1]!, keys, recovery)
+    else verifyLaterEntry(entry, index, hashes[index - 1]!, keys, recovery, revoked)
   }
-  return { head: hashes.at(-1)!, keys, recoveryPublicKey: recovery }
+  return { head: hashes.at(-1)!, keys, revoked, recoveryPublicKey: recovery }
 }

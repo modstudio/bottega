@@ -121,6 +121,14 @@ test('multiple machine IDs, retired claims and absence are separate outcomes', a
   }
   const ambiguous = lookupSql({ [SPACE_A]: machine, [SPACE_B]: { ...machine, id: otherMachine } })
   expect(await resolveHostedMachineName(input, ambiguous)).toMatchObject({ status: 'ambiguous' })
+  const mixed = lookupSql({
+    [SPACE_A]: { ...machine, id: otherMachine, retired_at: '2026-12-01' },
+    [SPACE_B]: machine,
+  })
+  expect(await resolveHostedMachineName(input, mixed)).toMatchObject({
+    status: 'found',
+    machineId: MACHINE_ID,
+  })
   const retired = lookupSql({ [SPACE_A]: { ...machine, retired_at: '2026-12-01' } })
   expect(await resolveHostedMachineName(input, retired)).toMatchObject({ status: 'retired' })
   expect(await resolveHostedMachineName(input, lookupSql({}))).toEqual({ status: 'unknown' })

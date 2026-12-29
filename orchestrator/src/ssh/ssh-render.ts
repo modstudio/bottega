@@ -13,7 +13,7 @@ import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { tunnelForwardingKey } from '../setup/ssh-tunnels-policy.ts'
 import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
-import { acceptedEntries, type ListedSshHost } from './ssh-list.ts'
+import { type ListedSshHost, refreshableSshEntries } from './ssh-list.ts'
 import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
@@ -203,7 +203,7 @@ export function renderSshFiles(input: {
   authorized: { path: string; text: string }
 }) {
   if (!input.entries.length) throw new Error('the record has no SSH host entries')
-  const entries = acceptedEntries(input.entries)
+  const entries = refreshableSshEntries(input.entries)
   const own = entries.find(({ machineId }) => machineId === input.machineId)
   if (!own) throw new Error('this machine has no accepted SSH host entry')
   const ownLogin = orderedLogins(own.logins).find(

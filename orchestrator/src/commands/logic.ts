@@ -95,8 +95,8 @@ const renameMachine = async (
   ...args: Parameters<typeof import('../record/machine-name-command.ts').renameMachine>
 ) => (await import('../record/machine-name-command.ts')).renameMachine(...args)
 const retireMachine = async (
-  ...args: Parameters<typeof import('../record/machine-name-command.ts').retireMachine>
-) => (await import('../record/machine-name-command.ts')).retireMachine(...args)
+  ...args: Parameters<typeof import('../ssh/machine-retire.ts').retireMachine>
+) => (await import('../ssh/machine-retire.ts')).retireMachine(...args)
 const storageCommand = async (
   ...args: Parameters<typeof import('../monitor/storage-commands.ts').storageCommand>
 ) => (await import('../monitor/storage-commands.ts')).storageCommand(...args)
@@ -442,6 +442,45 @@ function registerMachineInspectionCommands(program: Command): void {
   registerLaunchAgentRefreshCommand(program, { log })
 }
 
+function registerMachineRetirement(program: Command): void {
+  program
+    .command('retire <short-name|machine-uuid>')
+    .description('retire a machine, reserve its names and revoke its SSH access')
+    .option('--key <keyId>', 'select the machine trust key when it cannot be inferred')
+    .option('--yes', 'retire without interactive confirmation')
+    .addHelpText(
+      'after',
+      `\nExample\n  ${PLATFORM_SLUG} machine retire old-laptop\n\nUse the machine UUID for an ambiguous name and --key for an ambiguous signer. A sleeping or offline machine drops the key at its first refresh after waking. A server is updated by the next awake machine that can reach it. Open SSH sessions continue. Record sign-in continues.`,
+    )
+    .allowExcessArguments(false)
+    .action(async (target: string, options: { key?: string; yes?: boolean }) => {
+      const { machineRetirementTargetSchema } = await import('../record/machine-name-resolution.ts')
+      if (!machineRetirementTargetSchema.safeParse(target).success)
+        throw new Error('machine retire requires a valid short name or machine UUID')
+      await retireMachine({
+        target,
+        keyId: options.key,
+        yes: Boolean(options.yes),
+        log,
+        async confirm({ machine, keyId, spaces, entries }) {
+          if (!process.stdin.isTTY)
+            throw new Error('machine retire requires an interactive terminal or --yes')
+          const { createInterface } = await import('node:readline/promises')
+          const terminal = createInterface({ input: process.stdin, output: process.stderr })
+          const name = machine.shortName ?? machine.id
+          try {
+            const answer = await terminal.question(
+              `Retire ${name} (${machine.id})?\nTrust key: ${keyId ?? 'none'}\nSpaces: ${spaces.join(', ') || 'none'}\nEntries to re-sign: ${entries.join(', ') || 'none'}\nType ${name} to confirm: `,
+            )
+            return answer === name
+          } finally {
+            terminal.close()
+          }
+        },
+      })
+    })
+}
+
 function registerMachineAttentionCommands(program: Command): void {
   registerMachineInspectionCommands(program)
   registerMachinePowerCommands(program, presentation)
@@ -454,25 +493,7 @@ function registerMachineAttentionCommands(program: Command): void {
     .action(async (options) =>
       log(await renameMachine({ shortName: options.shortName, displayName: options.displayName })),
     )
-  program
-    .command('retire <short-name>')
-    .description('retire a machine and permanently reserve its names')
-    .option('--yes', 'retire without interactive confirmation')
-    .allowExcessArguments(false)
-    .action(async (shortName, options) => {
-      if (!options.yes) {
-        if (!process.stdin.isTTY)
-          throw new Error('machine retire requires an interactive terminal or --yes')
-        const { createInterface } = await import('node:readline/promises')
-        const terminal = createInterface({ input: process.stdin, output: process.stderr })
-        const answer = await terminal.question(
-          `Retire machine ${shortName}? Type the short name to confirm: `,
-        )
-        terminal.close()
-        if (answer !== shortName) throw new Error('machine retirement was not confirmed')
-      }
-      log(`retired ${await retireMachine(String(shortName))}`)
-    })
+  registerMachineRetirement(program)
   program
     .command('setup-ask')
     .description('install the live worker question channel')
