@@ -42,6 +42,13 @@ export function declaredNoteClassQuestion(version: number): ChoiceQuestion {
   throw new Error(`note_class v${version} is not declared; declared versions: ${declared}`)
 }
 
+export function mapNoteClassification<T, R>(
+  values: readonly T[],
+  operation: (value: T) => Promise<R>,
+): Promise<R[]> {
+  return mapConcurrent(values, NOTE_DUPLICATE_CONCURRENCY, operation)
+}
+
 export async function classifyProjectNotes(
   project: string,
   version: number,
@@ -50,7 +57,7 @@ export async function classifyProjectNotes(
 ): Promise<{ asked: number; reused: number; failed: number }> {
   const question = declaredNoteClassQuestion(version)
   const { notes } = await deps.listNotes({ project, actionable: true, hosted })
-  const results = await mapConcurrent(notes, NOTE_DUPLICATE_CONCURRENCY, (note) =>
+  const results = await mapNoteClassification(notes, (note) =>
     deps.ask({
       question,
       subjectKind: NOTE_CLASS_SUBJECT_KIND,

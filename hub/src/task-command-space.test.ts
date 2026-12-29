@@ -137,6 +137,18 @@ test('task owner commands refuse before writing or filter their lists to the req
       await expect(invoke([...verb.split(' '), ...flags], other)).rejects.toThrow(
         `retry with --space ${home}`,
       )
+    for (const [verb, flags] of Object.entries({
+      'task duplicates': ['--title', 'fixture', '--json'],
+      'task list': ['--json'],
+      'task shape': ['--json'],
+      'task doc shape': ['--json'],
+    })) {
+      await expect(
+        invoke([...verb.split(' '), '--project', 'gamma', ...flags], other),
+      ).rejects.toThrow(`retry with --space ${home}`)
+      expect(taskList).not.toHaveBeenCalled()
+      expect(documents).not.toHaveBeenCalled()
+    }
     expect(noWrite).not.toHaveBeenCalled()
 
     writeTransaction((conn) => {

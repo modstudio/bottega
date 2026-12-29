@@ -116,10 +116,8 @@ async function listNoteCommand(text: string | undefined, options: NoteOptions): 
   const session = sessions.length ? sessions : undefined
   if (requestedSpace() !== undefined && options.project) refuseOutsideNoteSpace(options.project)
   const space = await noteCommandSpace()
-  const result =
-    space && options.project && !space.projects().has(options.project)
-      ? { notes: [], total: 0 }
-      : await noteListRows(text, options, session, space?.hosted)
+  if (options.project) space?.checkProject(options.project)
+  const result = await noteListRows(text, options, session, space?.hosted)
   if (options.json) console.log(JSON.stringify(result.notes))
   else if (!result.notes.length) console.log('no notes')
   else {
@@ -290,12 +288,15 @@ async function resolveDuplicateNote(
           selection,
         )
       : answer === 'new'
-        ? await createNote({
-            text,
-            area: options.area,
-            forceNew: true,
-            project: options.project,
-          })
+        ? await createNote(
+            {
+              text,
+              area: options.area,
+              forceNew: true,
+              project: options.project,
+            },
+            selection,
+          )
         : result
   if (!filed.note) throw new Error('note not filed')
   return filed

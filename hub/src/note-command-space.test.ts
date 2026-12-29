@@ -6,11 +6,12 @@ import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../shared/command-space.ts'
 import * as session from '../../shared/record-session.ts'
 import { declareFixtureProjectSpace } from '../test/fixture-project-space.ts'
-import { resetFixtureStore } from '../test/run-fixtures.ts'
+import { fixtureRecordId, resetFixtureStore } from '../test/run-fixtures.ts'
 import * as attribute from './attribute.ts'
 import * as noteService from './note.ts'
 import { registerNoteCommands } from './note-cli.ts'
 import * as notes from './note-client.ts'
+import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
 import * as register from './projects.ts'
 import * as record from './record-client.ts'
 
@@ -46,7 +47,7 @@ async function invoke(args: string[], space?: string) {
   await withRequestedSpace(space, () => program.parseAsync(['note', ...args], { from: 'user' }))
 }
 
-test('note owner commands refuse before a write or filter their reads to the selected space', async () => {
+function stubNoteSpaceMemberships() {
   const registry = spyOn(register, 'everyRegisteredProject').mockImplementation(register.projects)
   const token = spyOn(session, 'readRecordSessionTokenAsync').mockResolvedValue('fixture')
   const createRecordClient = record.createRecordClient
@@ -62,40 +63,50 @@ test('note owner commands refuse before a write or filter their reads to the sel
       ],
     }),
   }))
+  return [registry, token, client]
+}
+
+const stamp = '2026-12-01T10:00:00.000Z'
+const selected = {
+  record_id: noteId,
+  number: 1,
+  label: 'workshop#1',
+  project: 'workshop',
+  text: 'The fixture note.',
+  sightings: 1,
+  created_at: stamp,
+  last_seen_at: stamp,
+  stale_at: null,
+  stale_reason: null,
+  promoted_task: null,
+}
+
+const hostedNote = {
+  ...selected,
+  id: noteId,
+  projectId: otherId,
+  project_name: 'workshop',
+  updated_at: stamp,
+  area: null,
+  anchors: '[]',
+  deleted_at: null,
+}
+
+test('note owner commands refuse before a write or filter their reads to the selected space', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const project = spyOn(attribute, 'projectOf').mockReturnValue('gamma')
   const log = spyOn(console, 'log').mockImplementation(() => {})
-  const stamp = '2026-12-01T10:00:00.000Z'
-  const selected = {
-    record_id: noteId,
-    number: 1,
-    label: 'workshop#1',
-    project: 'workshop',
-    text: 'The fixture note.',
-    sightings: 1,
-    created_at: stamp,
-    last_seen_at: stamp,
-    stale_at: null,
-    stale_reason: null,
-    promoted_task: null,
-  }
-  const list = spyOn(notes, 'hostedListSlimNotes').mockImplementation(async (_input, options) => {
+  const list = spyOn(notes, 'hostedListSlimNotes').mockImplementation(async (input, options) => {
     expect(options.recordSpace).toBe(otherId)
-    return { notes: [selected], total: 1 }
+    return input.project && !input.reference
+      ? { notes: [], total: 0 }
+      : { notes: [selected], total: 1 }
   })
   const fullList = spyOn(notes, 'hostedListNotes').mockImplementation(async (_input, options) => {
     expect(options.recordSpace).toBe(otherId)
     return { notes: [], acknowledgements: [], cursor: '' }
   })
-  const get = spyOn(notes, 'hostedGetNote').mockResolvedValue({
-    ...selected,
-    id: noteId,
-    projectId: otherId,
-    project_name: 'workshop',
-    updated_at: stamp,
-    area: null,
-    anchors: '[]',
-    deleted_at: null,
-    promoted_task_record_id: null,
-  } as Awaited<ReturnType<typeof notes.hostedGetNote>>)
+  const get = spyOn(notes, 'hostedGetNote').mockResolvedValue(hostedNote)
   const acknowledge = spyOn(noteService, 'acknowledgeNote').mockImplementation(async () => {
     throw new Error('unexpected acknowledgement')
   })
@@ -118,8 +129,8 @@ test('note owner commands refuse before a write or filter their reads to the sel
       same: ['gamma#1', 'workshop#1'],
     }
     const reads: Record<string, string[]> = {
-      'class-answers': ['--version', '1', '--project', 'gamma', '--json'],
-      classify: ['--version', '1', '--project', 'gamma'],
+      'class-answers': ['--version', '1', '--project', 'workshop', '--json'],
+      classify: ['--version', '1', '--project', 'workshop'],
       list: ['--json'],
       stale: [],
     }
@@ -137,12 +148,24 @@ test('note owner commands refuse before a write or filter their reads to the sel
     expect(acknowledge).not.toHaveBeenCalled()
     expect(set).not.toHaveBeenCalled()
     list.mockClear()
+    fullList.mockClear()
+    for (const args of [
+      ['list', '--project', 'gamma', '--json'],
+      ['classify', '--version', '1', '--project', 'gamma'],
+      ['classify', '--version', '1'],
+      ['class-answers', '--version', '1', '--project', 'gamma', '--json'],
+      ['class-answers', '--version', '1', '--json'],
+    ]) {
+      await expect(invoke(args, other)).rejects.toThrow(`retry with --space ${home}`)
+      expect(list).not.toHaveBeenCalled()
+      expect(fullList).not.toHaveBeenCalled()
+    }
     for (const [verb, args] of Object.entries(reads)) await invoke([verb, ...args], other)
     expect(log).toHaveBeenCalledWith(JSON.stringify([selected]))
-    expect(list).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(3)
     expect(fullList).toHaveBeenCalledTimes(2)
   } finally {
-    for (const spy of [registry, token, client, log, list, fullList, get, acknowledge, set])
+    for (const spy of [...memberships, project, log, list, fullList, get, acknowledge, set])
       spy.mockRestore()
   }
 })
@@ -171,5 +194,78 @@ test('outside note new and list require omitting space and reach intake without 
     expect(list).toHaveBeenCalledTimes(1)
   } finally {
     for (const spy of [project, post, list, log]) spy.mockRestore()
+  }
+})
+
+test('answering new at the duplicate prompt keeps the typed destination and project check', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const stdin = process.stdin
+  const tty = Object.getOwnPropertyDescriptor(stdin, 'isTTY')
+  Object.defineProperty(stdin, 'isTTY', { configurable: true, value: true })
+  const answer = spyOn(globalThis, 'prompt').mockReturnValue('new')
+  const log = spyOn(console, 'log').mockImplementation(() => {})
+  const create = spyOn(noteService, 'createNote').mockImplementation(async (input, options) => {
+    expect(options?.hosted).toEqual({
+      recordSpace: otherId,
+      explicitRecordSpace: otherId,
+    })
+    expect(() => options!.checkProject!('gamma')).toThrow(`retry with --space ${home}`)
+    options!.checkProject!(input.project!)
+    const note = { ...selected, anchors: [], area: null }
+    return input.forceNew
+      ? { note, candidates: [], outside: false }
+      : { note: null as never, candidates: [{ ...selected, score: 1 }], outside: false }
+  })
+  try {
+    await invoke(['new', 'A fixture note.', '--project', 'workshop'], other)
+    expect(answer).toHaveBeenCalledTimes(1)
+    expect(create.mock.calls.map(([input]) => input.forceNew)).toEqual([false, true])
+    expect(log).toHaveBeenCalledWith('note workshop#1 filed; 1 sighting')
+  } finally {
+    for (const spy of [...memberships, answer, log, create]) spy.mockRestore()
+    if (tty) Object.defineProperty(stdin, 'isTTY', tty)
+    else Reflect.deleteProperty(stdin, 'isTTY')
+  }
+})
+
+test('typed class-label bounds hosted lookups and resolves a repeated label once', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const count = NOTE_DUPLICATE_CONCURRENCY + 1
+  const rows = Array.from({ length: count }, (_, index) => ({
+    label: `workshop#${index + 1}`,
+    text: 'Fixture',
+    class: 'none',
+  }))
+  const numbers = new Map(rows.map(({ label }, index) => [label, index + 1]))
+  let pending = 0
+  let peak = 0
+  const list = spyOn(notes, 'hostedListSlimNotes').mockImplementation(async (input, options) => {
+    expect(options.recordSpace).toBe(otherId)
+    const number = numbers.get(input.reference!)!
+    pending++
+    peak = Math.max(peak, pending)
+    await Bun.sleep(0)
+    pending--
+    return {
+      notes: [{ ...selected, label: input.reference!, record_id: fixtureRecordId(number), number }],
+      total: 1,
+    }
+  })
+  const ids = new Map(rows.map((_, index) => [fixtureRecordId(index + 1), index + 1]))
+  const get = spyOn(notes, 'hostedGetNote').mockImplementation(async (id, options) => {
+    expect(options.recordSpace).toBe(otherId)
+    return { ...hostedNote, id, number: ids.get(id)! }
+  })
+  const file = join(directory, 'repeated-labels.json')
+  try {
+    writeFileSync(file, JSON.stringify([...rows, rows[0]]))
+    await expect(invoke(['class-label', '--version', '1', '--file', file], other)).rejects.toThrow(
+      'workshop#1: label repeats row 1',
+    )
+    expect(peak).toBe(NOTE_DUPLICATE_CONCURRENCY)
+    expect(list).toHaveBeenCalledTimes(count)
+    expect(get).toHaveBeenCalledTimes(count)
+  } finally {
+    for (const spy of [...memberships, list, get]) spy.mockRestore()
   }
 })

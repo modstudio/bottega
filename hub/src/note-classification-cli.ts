@@ -6,7 +6,11 @@ import { join } from 'node:path'
 import { projectOf } from './attribute.ts'
 import { recordNoteClassLabels } from './note-class-label-service.ts'
 import { drawNoteClassSample, noteClassSampleJson } from './note-classification-draw.ts'
-import { classifyProjectNotes, readProjectNoteClassAnswers } from './note-classification-service.ts'
+import {
+  classifyProjectNotes,
+  mapNoteClassification,
+  readProjectNoteClassAnswers,
+} from './note-classification-service.ts'
 import { commandNoteReference, noteCommandSpace } from './note-command-space.ts'
 
 export type NoteClassifyOptions = { version: string; project?: string }
@@ -47,10 +51,8 @@ export async function noteClassifyCommand(
   const project = selectedProject(options.project)
   const space = await noteCommandSpace()
   const version = versionNumber(options.version)
-  const counts =
-    space && !space.projects().has(project)
-      ? { asked: 0, reused: 0, failed: 0 }
-      : await classifyProjectNotes(project, version, undefined, space?.hosted)
+  space?.checkProject(project)
+  const counts = await classifyProjectNotes(project, version, undefined, space?.hosted)
   output.log(`asked ${counts.asked}; reused ${counts.reused}; failed ${counts.failed}`)
 }
 
@@ -64,7 +66,10 @@ export async function noteClassLabelCommand(
     options.file,
     undefined,
     space &&
-      ((labels) => Promise.all(labels.map((label) => commandNoteReference(space, label, null)))),
+      ((labels) =>
+        mapNoteClassification([...new Set(labels)], (label) =>
+          commandNoteReference(space, label, null),
+        )),
   )
   output.log(`written ${counts.written}; skipped ${counts.skipped}`)
 }
@@ -76,10 +81,8 @@ export async function noteClassAnswersCommand(
   const project = selectedProject(options.project)
   const version = versionNumber(options.version)
   const space = await noteCommandSpace()
-  const answers =
-    space && !space.projects().has(project)
-      ? []
-      : await readProjectNoteClassAnswers(project, version, undefined, space?.hosted)
+  space?.checkProject(project)
+  const answers = await readProjectNoteClassAnswers(project, version, undefined, space?.hosted)
   if (options.sample) {
     if (options.seed === undefined || options.out === undefined)
       throw new Error('--sample requires --seed <value> and --out <directory>')

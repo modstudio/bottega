@@ -50,8 +50,8 @@ export async function listCommandTasks(filters: Parameters<typeof listTasks>[0] 
   const space = await hubCommandSpace()
   if (!space) return listTasks(filters)
   requireTaskCommandHosting()
+  if (filters.project) space.checkProject(filters.project)
   const accepts = filterCommandProjects(space.projects(), filters.project)
-  if (filters.project && !accepts(filters.project)) return []
   if (filters.status) localTaskStatusCategory(filters.status)
   const { tasks } = await hostedListTasks({ recordSpace: space.spaceId }, filters)
   return tasks
@@ -67,8 +67,8 @@ export async function listCommandTaskDocuments(project?: string) {
   const space = await hubCommandSpace()
   if (!space) return readTaskDocumentRecords(project)
   requireTaskCommandHosting()
+  if (project) space.checkProject(project)
   const accepts = filterCommandProjects(space.projects(), project)
-  if (project && !accepts(project)) return []
   return (await listHostedTaskDocumentRecords(project, undefined, space.spaceId))
     .filter((row) => accepts(row.project))
     .sort(
