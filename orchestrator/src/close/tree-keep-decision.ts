@@ -30,22 +30,31 @@ export type TreeKeepDecision =
 
 export type CloseOutIntentAuthority = {
   namedTree: NamedTreeRule
+  issueLease: 'hold' | 'proceed'
   explicitTreeRemoval: boolean
 }
 
-/** Total authority table: every new intent must classify both named and landing-tree removal. */
+/** Total authority table: every new intent must classify cursor, issue-lease and explicit removal authority. */
 export function closeOutIntentAuthority(intent: CloseOutIntent): CloseOutIntentAuthority {
   switch (intent) {
     case 'terminal':
     case 'sweep':
     case 'requested':
-      return { namedTree: 'hold', explicitTreeRemoval: false }
+      return { namedTree: 'hold', issueLease: 'hold', explicitTreeRemoval: false }
     case 'operator-removal':
+      return { namedTree: 'proceed', issueLease: 'hold', explicitTreeRemoval: true }
     case 'failed-provision':
-      return { namedTree: 'proceed', explicitTreeRemoval: true }
+      return { namedTree: 'proceed', issueLease: 'proceed', explicitTreeRemoval: true }
     case 'landed':
-      return { namedTree: 'landed', explicitTreeRemoval: true }
+      return { namedTree: 'landed', issueLease: 'hold', explicitTreeRemoval: true }
   }
+}
+
+export function applyIssueLeaseAuthority<T extends { kind: string }>(
+  facts: T[],
+  authority: CloseOutIntentAuthority['issueLease'],
+): T[] {
+  return authority === 'hold' ? facts : facts.filter(({ kind }) => kind !== 'issue-lease')
 }
 
 export function decideTreeKeep(input: {
@@ -53,13 +62,14 @@ export function decideTreeKeep(input: {
   namers: TreeNamer[]
   landed?: boolean | null
 }): TreeKeepDecision {
-  const { namedTree } = closeOutIntentAuthority(input.intent)
-  const namers =
-    namedTree === 'hold'
-      ? input.namers
-      : input.namers.filter((namer) => namer.kind !== 'issue-lease')
+  const { namedTree, issueLease } = closeOutIntentAuthority(input.intent)
+  const namers = applyIssueLeaseAuthority(input.namers, issueLease)
   if (namers.length === 0) return { action: 'proceed' }
-  if (passesNamedTree(namedTree, input.landed === true)) return { action: 'proceed-named', namers }
+  if (passesNamedTree(namedTree, input.landed === true)) {
+    const leases = namers.filter(({ kind }) => kind === 'issue-lease')
+    if (leases.length) return { action: 'hold', namers: leases }
+    return { action: 'proceed-named', namers }
+  }
   return { action: 'hold', namers }
 }
 
@@ -69,7 +79,7 @@ export function decideTreeKeep(input: {
  */
 function namedTreeHolderDecision(
   namers: readonly TreeNamer[],
-  terminalOwnerRunId: string,
+  terminalOwnerRunId: string | null,
 ): MayReleaseDecision | undefined {
   return runTreeHolderDecision(holdersForNamers(namers, terminalOwnerRunId))
 }
@@ -80,7 +90,7 @@ function namedTreeHolderDecision(
  */
 export function heldTreeText(
   namers: readonly TreeNamer[],
-  terminalOwnerRunId: string,
+  terminalOwnerRunId: string | null = null,
   extra = '',
 ): string {
   const decision = namedTreeHolderDecision(namers, terminalOwnerRunId)

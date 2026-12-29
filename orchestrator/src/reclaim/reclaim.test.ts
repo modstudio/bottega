@@ -4,10 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  addProject,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { issueLeaseTreeHold } from '../close/tree-keep.ts'
 import { db } from '../database/db.ts'
+import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { branchMonitorConditions } from '../monitor/monitor-branches.ts'
 import { upsertProject } from '../project/projects.ts'
+import { reclaimCommand } from './reclaim-commands.ts'
 import {
   decideBranchReclaimEvidence,
   reclaimBranchesDryRun,
@@ -54,6 +62,7 @@ test('reclaim locked recheck preserves a worktree when a terminal sharer appears
 
   try {
     const result = reclaimWorktree(tree, {
+      issueLeaseHold: issueLeaseTreeHold,
       beforeLockedProof: () => {
         db()
           .query('UPDATE run SET project_record_id=?,worktree=? WHERE record_id=?')
@@ -149,7 +158,7 @@ test('reclaim refuses a claimed worktree even when no run points at its path', (
     .run(newRecordId(), claimant, claimant, null, tree, '2026-11-21T00:00:00.000Z')
 
   try {
-    const result = reclaimWorktree(tree)
+    const result = reclaimWorktree(tree, { issueLeaseHold: issueLeaseTreeHold })
     expect(result).toMatchObject({ ok: false })
     expect(result.action).toContain(`worktree ${tree} is in use by run(s) ${claimant}`)
     expect(existsSync(tree)).toBe(true)
@@ -157,6 +166,56 @@ test('reclaim refuses a claimed worktree even when no run points at its path', (
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test.each(['preview', 'locked recheck'] as const)(
+  'machine reclaim refuses a live issue lease during the %s',
+  async (phase) => {
+    const root = gitRepository('issue-lease-reclaim')
+    const tree = join(root, '.claude', 'worktrees', 'issue-fix')
+    const project = `issue-lease-reclaim-${newRecordId()}`
+    const projectId = addProject(project, root)
+    const platformId = addProject(PLATFORM_SLUG, root)
+    const issue = 'DEV-3083'
+    const id = addRun({ agent: 'codex', job: 'issue-worker', status: 'ok', repo: project })
+    let releaseLease: (() => void) | undefined
+    try {
+      mkdirSync(join(root, '.claude', 'worktrees'), { recursive: true })
+      git(root, ['worktree', 'add', '--quiet', '-b', 'issue-fix', tree])
+      db()
+        .query('UPDATE run SET project_record_id=?, worktree=?, label=? WHERE record_id=?')
+        .run(projectId, tree, `issue ${issue} fix`, id)
+      const takeLease = () => {
+        const lease = acquireIssueLease(issue)
+        if (!lease) throw new Error('could not acquire fixture issue lease')
+        releaseLease = () => lease.release()
+      }
+      const outputs: string[] = []
+      const presentation = { log: (line: string) => outputs.push(line) }
+      const reason = `issue ${issue} is held by pid ${process.pid}`
+      if (phase === 'preview') {
+        takeLease()
+        await expect(reclaimCommand('worktree', tree, true, presentation)).rejects.toThrow(reason)
+        expect(outputs).toEqual([])
+      } else {
+        expect(
+          reclaimWorktree(tree, {
+            issueLeaseHold: issueLeaseTreeHold,
+            beforeLockedProof: takeLease,
+          }),
+        ).toMatchObject({ ok: false, action: expect.stringContaining(reason) })
+      }
+      expect(existsSync(tree)).toBeTrue()
+      releaseLease?.()
+      await reclaimCommand('worktree', tree, false, presentation)
+      expect(existsSync(tree)).toBeFalse()
+    } finally {
+      releaseLease?.()
+      db().query('DELETE FROM run WHERE record_id=?').run(id)
+      db().query('DELETE FROM project WHERE record_id IN (?,?)').run(projectId, platformId)
+      removeGitRepository(root)
+    }
+  },
+)
 
 describe('branch reclaim landing evidence', () => {
   test('a failed report gather errors every candidate without dropping conditions', () => {

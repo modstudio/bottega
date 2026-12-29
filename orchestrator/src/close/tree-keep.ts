@@ -60,6 +60,11 @@ function issueLeaseNamers(
   })
 }
 
+export function issueLeaseTreeHold(path: string, database: Database = db()): string | null {
+  const namers = issueLeaseNamers(database, path, false)
+  return namers.length ? heldTreeText(namers) : null
+}
+
 /** The open cursors, other live runs and coordinator leases that name the tree at this path. */
 export function treeKeepNamers(
   path: string,
@@ -151,8 +156,7 @@ export function namedProjectTreePaths(
     .query<{ worktree: string }, [string]>(
       `SELECT DISTINCT run.worktree FROM run
        LEFT JOIN project ON project.record_id=run.project_record_id
-       WHERE COALESCE(project.name, run.repo)=? AND run.worktree IS NOT NULL
-         AND run.job IN ('diagnose','issue-worker','review-lens') AND run.label LIKE 'issue %'`,
+       WHERE COALESCE(project.name, run.repo)=? AND run.worktree IS NOT NULL`,
     )
     .all(project)
   for (const { worktree } of issueTrees) {

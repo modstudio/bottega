@@ -52,6 +52,7 @@ describe('resource claim decisions', () => {
     terminal: true,
     liveTurn: false,
     liveProcess: false,
+    landingOrHookHold: null,
     worktreeState: 'released' as const,
     directoryExists: true,
   }
@@ -66,6 +67,9 @@ describe('resource claim decisions', () => {
     expect(sandboxDirectoryRelease({ ...releasableSandbox, liveProcess: true })).toBe(
       'keep:conversation has a live process',
     )
+    expect(
+      sandboxDirectoryRelease({ ...releasableSandbox, landingOrHookHold: 'hook tree is in use' }),
+    ).toBe('keep:hook tree is in use')
     expect(sandboxDirectoryRelease({ ...releasableSandbox, worktreeState: 'claimed' })).toBe(
       'keep:worktree is still held',
     )

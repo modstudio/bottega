@@ -12,7 +12,11 @@ import type { ReleaseChangeTree } from './close-out-change-tree.ts'
 import type { CloseOutTaskFlowClient } from './close-out-preparation.ts'
 import type { CloseOutResult } from './close-out-report.ts'
 import { treeHolders } from './tree-keep.ts'
-import { closeOutIntentAuthority } from './tree-keep-decision.ts'
+import {
+  applyIssueLeaseAuthority,
+  type CloseOutIntentAuthority,
+  closeOutIntentAuthority,
+} from './tree-keep-decision.ts'
 
 function unreadableCursors(cause: unknown): ReturnType<TreeHolderSnapshot> {
   return [{ kind: 'unreadable', what: `open workflow cursors (${String(cause)})` }]
@@ -36,15 +40,16 @@ function cursorHolderReader(
   excludedRoot: string | null = null,
   taskFlowClient?: CloseOutTaskFlowClient,
   releaseOwnIssueLease = false,
-  observeIssueLeases = true,
+  issueLease: CloseOutIntentAuthority['issueLease'] = 'hold',
 ): ReadTreeHolders {
   return async () => {
     try {
       const cursors = await openCursorWorktrees(undefined, taskFlowClient)
-      return (path) => {
-        const holders = treeHolders(path, excludedRoot, cursors, releaseOwnIssueLease)
-        return observeIssueLeases ? holders : holders.filter(({ kind }) => kind !== 'issue-lease')
-      }
+      return (path) =>
+        applyIssueLeaseAuthority(
+          treeHolders(path, excludedRoot, cursors, releaseOwnIssueLease),
+          issueLease,
+        )
     } catch (cause) {
       return () => unreadableCursors(cause)
     }
@@ -60,7 +65,7 @@ export function reclaimMachineChangeTree(selector: string) {
 }
 
 export const releaseChangeTreeByPath: ReleaseChangeTree = (input) => {
-  const { namedTree } = closeOutIntentAuthority(input.intent)
+  const { namedTree, issueLease } = closeOutIntentAuthority(input.intent)
   return release({
     path: input.path,
     holderId: input.holderId,
@@ -69,7 +74,7 @@ export const releaseChangeTreeByPath: ReleaseChangeTree = (input) => {
       input.excludedRoot,
       input.taskFlowClient,
       input.releaseOwnIssueLease,
-      namedTree === 'hold',
+      issueLease,
     ),
   })
 }

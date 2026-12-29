@@ -48,7 +48,5 @@ export function releaseHolders(
   holders: readonly RunTreeHolderFact[],
   passesCursor: boolean,
 ): readonly RunTreeHolderFact[] {
-  return passesCursor
-    ? holders.filter((fact) => fact.kind !== 'cursor-names-tree' && fact.kind !== 'issue-lease')
-    : holders
+  return passesCursor ? holders.filter((fact) => fact.kind !== 'cursor-names-tree') : holders
 }

@@ -495,7 +495,13 @@ async function acquireRowLease(input: {
   }
 }
 
-const REMOVAL_HOLDS = ['live-claim', 'live-run', 'cursor-names-tree', 'ownership-unknown']
+const REMOVAL_HOLDS = [
+  'live-claim',
+  'live-run',
+  'cursor-names-tree',
+  'issue-lease',
+  'ownership-unknown',
+]
 
 export function assertPlainRemovalHasNoLiveClaim(decision: MayReleaseDecision): void {
   if ('cause' in decision && REMOVAL_HOLDS.includes(decision.cause))

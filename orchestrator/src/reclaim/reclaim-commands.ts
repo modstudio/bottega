@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { reclaimOrphanDockerVolume } from '../cleanup/cleanup-sweep-docker.ts'
+import { issueLeaseTreeHold } from '../close/tree-keep.ts'
 import { db } from '../database/db.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { reclaimOrphanProcess } from './orphan-process-reclaim.ts'
@@ -41,7 +42,8 @@ function reclaimFixtureQuestionsCommand(
 }
 
 function reclaimNamed(kind: string, subject: string, dryRun: boolean) {
-  if (kind === 'worktree') return reclaimWorktree(subject, { dryRun })
+  if (kind === 'worktree')
+    return reclaimWorktree(subject, { dryRun, issueLeaseHold: issueLeaseTreeHold })
   if (kind === 'branch') return reclaimBranch(subject, { dryRun })
   if (kind === 'git-lock') return reclaimResidue(kind, subject, { dryRun })
   const match = /^([^:]+):(.+)$/.exec(subject)

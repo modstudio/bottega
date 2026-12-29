@@ -237,13 +237,13 @@ export function releaseSandboxDirectoryForConversation(
   const turns = db()
     .query('SELECT status FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number')
     .all(rootId, rootId) as { status: string }[]
+  const treeHold = landingOrHookTreeHold(rootId)
   const decision = sandboxDirectoryRelease({
     terminal: turns.length > 0 && turns.every((turn) => TERMINAL_RUN_STATUS_SET.has(turn.status)),
     liveTurn: aliveConversationTurns(rootId).length > 0,
     liveProcess: conversationProcessState(rootId),
-    worktreeState: landingOrHookTreeHold(rootId).held
-      ? 'retained'
-      : (options.worktreeState ?? recordedWorktreeState(rootId)),
+    landingOrHookHold: treeHold.held ? treeHold.reason : null,
+    worktreeState: options.worktreeState ?? recordedWorktreeState(rootId),
     directoryExists: existsSync(path),
   })
   if (decision === 'absent') {

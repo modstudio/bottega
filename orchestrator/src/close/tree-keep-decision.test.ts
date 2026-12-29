@@ -15,6 +15,7 @@ const cursor: TreeNamer = {
   reference: ' --cursor 1003 --project segnavia',
 }
 const liveRun: TreeNamer = { kind: 'live-run', recordId: 'run-record-id' }
+const lease: TreeNamer = { kind: 'issue-lease', key: 'DEV-3083', process: 'pid 123' }
 
 describe('tree keep decision', () => {
   for (const intent of CLOSE_OUT_INTENTS) {
@@ -32,13 +33,29 @@ describe('tree keep decision', () => {
     test(`${intent} has an explicit authority classification`, () => {
       expect(closeOutIntentAuthority(intent)).toEqual(
         intent === 'operator-removal' || intent === 'failed-provision'
-          ? { namedTree: 'proceed', explicitTreeRemoval: true }
+          ? {
+              namedTree: 'proceed',
+              issueLease: intent === 'failed-provision' ? 'proceed' : 'hold',
+              explicitTreeRemoval: true,
+            }
           : intent === 'landed'
-            ? { namedTree: 'landed', explicitTreeRemoval: true }
-            : { namedTree: 'hold', explicitTreeRemoval: false },
+            ? { namedTree: 'landed', issueLease: 'hold', explicitTreeRemoval: true }
+            : { namedTree: 'hold', issueLease: 'hold', explicitTreeRemoval: false },
       )
     })
   }
+
+  test.each(['operator-removal', 'landed'] as const)(
+    '%s reports the lease when it would pass a cursor',
+    (intent) => {
+      const decision = decideTreeKeep({ intent, namers: [cursor, lease], landed: true })
+      expect(decision).toEqual({ action: 'hold', namers: [lease] })
+      if (decision.action !== 'hold') throw new Error('expected a tree hold')
+      expect(heldTreeText(decision.namers, 'run-owner')).toContain(
+        'issue DEV-3083 is held by pid 123',
+      )
+    },
+  )
 
   test.each([false, null, undefined])('landed=%s holds a named tree', (landed) => {
     expect(decideTreeKeep({ intent: 'landed', namers: [cursor], landed })).toEqual({

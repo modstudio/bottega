@@ -9,6 +9,7 @@ import { isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { boardEscalations } from '../board/board-service.ts'
 import { storedPackDrift } from '../canon/canon.ts'
+import { issueLeaseTreeHold } from '../close/tree-keep.ts'
 import { type db, type writableDb, writeTransaction } from '../database/db.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import { sampleHostPressure } from '../host-pressure/host-pressure-service.ts'
@@ -301,7 +302,10 @@ function worktreesWithoutLiveRuns(input: {
       action = `reported; reclaim refused by monitor scope: ${input.project.name} is outside invoked project ${input.reclaimProject?.name ?? 'unknown'}`
     } else {
       try {
-        action = reclaimWorktree(path, { dryRun: true }).action
+        action = reclaimWorktree(path, {
+          dryRun: true,
+          issueLeaseHold: (tree) => issueLeaseTreeHold(tree, input.database),
+        }).action
       } catch (cause) {
         action = `reported; reclaim errored: ${String((cause as Error).message ?? cause)}`
       }

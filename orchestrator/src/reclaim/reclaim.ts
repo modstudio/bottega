@@ -52,6 +52,7 @@ import { reclaimDirtyTreeRefusal } from './reclaim-worktree-dirty.ts'
 
 export type ReclaimResult = { ok: boolean; action: string }
 type ReclaimWorktreeOptions = {
+  issueLeaseHold(path: string): string | null
   dryRun?: boolean
   allowDirty?: boolean
   beforeLockedProof?: () => void
@@ -356,11 +357,13 @@ function lockedWorktreeProof(path: string, options: ReclaimWorktreeOptions): Wor
 /** Reclaim one worktree only after its run rows and git state prove it reconstructible. */
 export function reclaimWorktree(
   requestedPath: string,
-  options: ReclaimWorktreeOptions = {},
+  options: ReclaimWorktreeOptions,
 ): ReclaimResult {
   const path = existsSync(requestedPath) ? realpathSync(requestedPath) : resolve(requestedPath)
   const preview = proveWorktree(path, options.allowDirty)
   if (!preview.result.ok) return preview.result
+  const issueHold = options.issueLeaseHold(path)
+  if (issueHold) return refuse(issueHold)
   const previewOwner = preview.rows?.[0]
   const previewClaim = sharedWorktreeRefusal(path, previewOwner?.record_id)
   if (previewClaim) return previewClaim
@@ -378,6 +381,8 @@ export function reclaimWorktree(
         () => {
           const proof = lockedWorktreeProof(path, options)
           if (!proof.result.ok) return proof.result
+          const issueHold = options.issueLeaseHold(path)
+          if (issueHold) return refuse(issueHold)
           const lockedRows = proof.rows ?? []
           const lockedRow = lockedRows[0]
           const lockedClaim = sharedWorktreeRefusal(path, lockedRow?.record_id)

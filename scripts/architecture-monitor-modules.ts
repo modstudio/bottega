@@ -359,6 +359,7 @@ export const monitorModules: MonitorModule[] = [
     '../recipe/database-connection-observation.ts',
     '../recipe/database-inventory.ts',
     '../reclaim/reclaim.ts',
+    '../close/tree-keep.ts',
     '../sandbox/grok-trust.ts',
     '../idle-kill.ts',
     '../resources/resource-ownership.ts',
