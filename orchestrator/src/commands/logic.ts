@@ -32,6 +32,7 @@ import { registerHostLoadCommands } from './host-load.ts'
 import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
+import { registerMachinePowerCommands } from './machine-power.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
 import { registerMcpRelayCommand } from './mcp-relay-command.ts'
 import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
@@ -441,60 +442,9 @@ function registerMachineInspectionCommands(program: Command): void {
   registerLaunchAgentRefreshCommand(program, { log })
 }
 
-function registerMachineSleepCommand(program: Command): void {
-  program
-    .command('sleep')
-    .description('report whether this machine is idle enough to sleep')
-    .option('--dry-run', 'print the verdict without taking provider action')
-    .option('--if-idle', 'sleep the opted-in machine when every idle fact permits it')
-    .allowExcessArguments(false)
-    .action(async (options) => {
-      if (Boolean(options.dryRun) === Boolean(options.ifIdle)) {
-        throw new Error('machine sleep requires exactly one of --dry-run or --if-idle')
-      }
-      const { formatMachineSleepReport, machineSleepEvaluation } = await import(
-        '../machine-sleep/machine-sleep-command.ts'
-      )
-      if (options.dryRun) {
-        const evaluation = await machineSleepEvaluation()
-        log(formatMachineSleepReport(evaluation.facts, evaluation.verdict))
-        return
-      }
-      const { machineSleepIfIdle } = await import('../machine-sleep/machine-sleep-run.ts')
-      const { evaluation, execution } = await machineSleepIfIdle()
-      log(formatMachineSleepReport(evaluation.facts, evaluation.verdict))
-      if (!execution) return
-      if (execution.status === 'kept')
-        throw new Error(`machine sleep kept the server up: ${execution.error}`)
-      log(
-        `deleted: snapshot ${execution.snapshotId} is available and the server delete was accepted`,
-      )
-    })
-}
-
-function registerMachineWakeCommand(program: Command): void {
-  program
-    .command('wake <machine>')
-    .description(
-      'wake by machine UUID, current short name or former short name and wait for SSH. Waking needs the hosted record for the provider credential.',
-    )
-    .option('--quiet', 'print nothing on success and one stderr line on refusal')
-    .allowExcessArguments(false)
-    .action(async (machine, options) => {
-      const { machineWakeCommand } = await import('../machine-sleep/machine-wake-command.ts')
-      await machineWakeCommand(String(machine), Boolean(options.quiet), {
-        wake: (await import('../machine-sleep/machine-wake-run.ts')).machineWake,
-        log,
-        error: presentation.error,
-        setExitCode: presentation.setExitCode,
-      })
-    })
-}
-
 function registerMachineAttentionCommands(program: Command): void {
   registerMachineInspectionCommands(program)
-  registerMachineSleepCommand(program)
-  registerMachineWakeCommand(program)
+  registerMachinePowerCommands(program, presentation)
   program
     .command('rename')
     .description('change this machine name')

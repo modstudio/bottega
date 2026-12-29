@@ -105,6 +105,13 @@ export const machineSleepModules: MachineSleepModule[] = [
     './machine-wake-executor.ts',
     './machine-wake-target.ts',
   ]),
+  module('orchestrator/src/commands/machine-power.ts', [
+    'commander',
+    '../machine-sleep/machine-sleep-command.ts',
+    '../machine-sleep/machine-sleep-run.ts',
+    '../machine-sleep/machine-wake-command.ts',
+    '../machine-sleep/machine-wake-run.ts',
+  ]),
   module('orchestrator/src/machine-sleep/machine-wake-command.ts', [
     './machine-wake-executor.ts',
     './machine-wake-target.ts',
