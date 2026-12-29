@@ -159,7 +159,8 @@ async function proveTunnelChannels(input: {
       const result = startBoundedSync([...ssh, destination, ...command], {
         budget: 'setup-command',
       })
-      assert.equal(result.exitCode, 1, result.stderr)
+      // macOS has no /bin/false, so its login shell answers 127; 255 would mean SSH itself failed.
+      assert.ok([1, 127].includes(result.exitCode ?? -1), result.stderr)
       assert.equal(result.stdout, '')
     }
     const denied = startBoundedSync([...ssh, '-W', `192.0.2.1:${http.port}`, destination], {
@@ -193,6 +194,7 @@ async function fetchTunnelHttp(options: string[], port: number): Promise<string 
 
 const sshd = Bun.which('sshd') ?? '/usr/sbin/sshd'
 assert.ok(existsSync(sshd), 'Install OpenSSH sshd before running this smoke test')
+assert.ok(Bun.which('curl'), 'Install curl before running this smoke test')
 const root = mkdtempSync(join(tmpdir(), 'ssh-key-smoke-'))
 const previousHome = process.env.HOME
 const account = userInfo().username

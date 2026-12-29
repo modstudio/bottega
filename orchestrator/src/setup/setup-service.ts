@@ -1,4 +1,3 @@
-import { isLegacyTunnel } from './ssh-tunnels-policy.ts'
 // concern: setup-service
 /** Owns setup plan assembly and application over plain folder and answer values. */
 
@@ -79,6 +78,7 @@ import {
 import { assertPersistedWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
 import { gatherSshTunnelPlanFact } from './ssh-tunnels.ts'
+import { isLegacyTunnel } from './ssh-tunnels-policy.ts'
 import { gatherSshWakePlanFact } from './ssh-wake.ts'
 
 type SetupApplyOutcome = {
