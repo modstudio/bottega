@@ -144,3 +144,70 @@ test('a refresh from a linked worktree is refused before any file is written', a
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('refresh returns tunnel failures after writing SSH files and does not reconcile an unreadable record', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-refresh-tunnels-'))
+  const id = '10000000-0000-4000-8000-000000000001'
+  const own = {
+    status: 'accepted',
+    spaceId: id,
+    id,
+    machineId: id,
+    name: 'box',
+    addresses: [],
+    logins: [
+      {
+        user: 'operator',
+        kind: PLATFORM_SLUG,
+        default: true,
+        allowedMachineIds: 'all',
+        approval: 'none',
+      },
+    ],
+    sshPublicKey: 'ssh-ed25519 AAAA',
+    hostKey: 'ssh-ed25519 BBBB',
+    signedAt: 1,
+    wakeProvider: null,
+    tunnelPublicKeys: [],
+    signer: '',
+    signature: '',
+  } satisfies ListedSshHost
+  const entries = [own]
+  const config = join(home, '.ssh', 'config')
+  let reconciliations = 0
+  const opts = {
+    env: { HOME: home, [STATE_HOME_ENV]: join(home, 'state') },
+    identity: () => ({ id, user: 'operator' }),
+    list: async () => entries,
+    external: async () => [],
+    platformBin: '/opt/example/bin/platform',
+    reconcileTunnels: (async (_declaration, _deps, scope) => {
+      reconciliations++
+      expect(scope).toMatchObject({ kind: 'refresh', machineId: id })
+      if (scope?.kind === 'refresh') expect(scope.entries).toBe(entries)
+      expect(readFileSync(config, 'utf8')).toContain('Include')
+      throw new Error('test tunnel refusal')
+    }) satisfies NonNullable<
+      NonNullable<Parameters<typeof refreshSshFiles>[0]>['reconcileTunnels']
+    >,
+  }
+  try {
+    await expect(refreshSshFiles(opts)).resolves.toMatchObject({
+      status: 'refreshed',
+      failures: ['SSH tunnel reconciliation: test tunnel refusal'],
+    })
+    const written = readFileSync(config)
+    await expect(
+      refreshSshFiles({
+        ...opts,
+        list: async () => {
+          throw new Error('offline')
+        },
+      }),
+    ).rejects.toThrow('offline')
+    expect(readFileSync(config)).toEqual(written)
+    expect(reconciliations).toBe(1)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

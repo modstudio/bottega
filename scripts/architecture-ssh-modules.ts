@@ -67,6 +67,7 @@ export const sshModules: SshModule[] = [
     '../record/record-session.ts',
     '../setup/setup-registration-write.ts',
     '../setup/ssh-tunnel-subdomains.ts',
+    '../setup/ssh-tunnels.ts',
     './ssh-external-refresh.ts',
     './ssh-file-layout.ts',
     './ssh-files.ts',

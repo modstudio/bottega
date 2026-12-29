@@ -12,6 +12,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
 import { assertPersistedWriteAllowed } from '../setup/setup-registration-write.ts'
 import { declaredTunnelSubdomains } from '../setup/ssh-tunnel-subdomains.ts'
+import { applySshTunnels } from '../setup/ssh-tunnels.ts'
 import { refreshExternalKeyBlocks } from './ssh-external-refresh.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile, writeSshFiles } from './ssh-files.ts'
@@ -25,6 +26,7 @@ type RefreshOptions = {
   installRoot?: string
   identity?: () => { id: string; user: string }
   external?: typeof refreshExternalKeyBlocks
+  reconcileTunnels?: typeof applySshTunnels
   tunnelSubdomains?: () => ReturnType<typeof declaredTunnelSubdomains>
   hostsText?: () => string
 }
@@ -81,6 +83,22 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
       machineId: identity.id,
       root,
     })
+    try {
+      await (options.reconcileTunnels ?? applySshTunnels)(
+        undefined,
+        {},
+        {
+          kind: 'refresh',
+          entries,
+          machineId: identity.id,
+          env,
+        },
+      )
+    } catch (error) {
+      failures.push(
+        `SSH tunnel reconciliation: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
     const notes = [...plan.omitted, ...(declared?.warnings ?? [])]
     if (plan.tunnelNames.length) addTunnelLoopbackNote(plan.tunnelNames, notes, options.hostsText)
     return {

@@ -34,7 +34,7 @@ import type {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
-import type { RegisteredMachineNames, SshTunnel } from './ssh-tunnels-policy.ts'
+import type { RegisteredMachineNames, TunnelDeclaration } from './ssh-tunnels-policy.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
 
 export type SetupAnswers = Record<string, string>
@@ -116,7 +116,7 @@ export type SetupAction =
   | { kind: 'remove-ssh-wake' }
   | {
       kind: 'reconcile-ssh-tunnels'
-      tunnels: SshTunnel[]
+      tunnels: TunnelDeclaration[]
       names: RegisteredMachineNames
     }
   | { kind: 'install-browser-tools'; claudeBin: string; sandboxRestricted: boolean }

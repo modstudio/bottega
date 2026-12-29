@@ -44,7 +44,7 @@ function host(digit: string, key: string): SerializedSshHostEntry {
   }
 }
 const own = host('1', 'AAAA')
-const allowed = host('2', 'BBBB')
+const allowed = { ...host('2', 'BBBB'), tunnelPublicKeys: ['ssh-ed25519 EEEE'] }
 const denied = host('3', 'CCCC')
 const server = { ...host('4', 'DDDD'), machineId: null, sshPublicKey: null }
 const hosts = [own, allowed, denied, server]

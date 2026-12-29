@@ -28,6 +28,7 @@ export type RegisteredMachineNames =
 export type InstalledTunnelArtifact = Pick<SshTunnel, 'name'> & {
   alias: string | null
   socksPort: number | null
+  named?: { entryId: string; declaration: string }
 }
 export type TunnelArtifactDecision = { remove: string[] }
 

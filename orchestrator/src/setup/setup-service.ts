@@ -1,3 +1,4 @@
+import { isLegacyTunnel } from './ssh-tunnels-policy.ts'
 // concern: setup-service
 /** Owns setup plan assembly and application over plain folder and answer values. */
 
@@ -217,17 +218,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   })
   plan.notices.push(...browserToolsNotices(plan.browserTools))
   plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
-  const sshTunnels = gatherSshTunnelPlanFact()
-  try {
-    sshTunnels.names = { kind: 'read', names: await readRegisteredMachineNames() }
-  } catch (error) {
-    sshTunnels.names = {
-      kind: 'unreadable',
-      message: error instanceof Error ? error.message : String(error),
-    }
-  }
-  plan.sshWake = await gatherSshWakePlanFact(undefined, sshTunnels.tunnels)
-  plan.sshTunnels = sshTunnels
+  await addSshSetupFacts(plan)
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
     plan,
@@ -242,6 +233,23 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   )
   addLegacyPathSymlinkRemovals(plan, pathDirectories(process.env.PATH))
   return plan
+}
+
+async function addSshSetupFacts(plan: SetupPlan): Promise<void> {
+  const sshTunnels = gatherSshTunnelPlanFact()
+  const legacyTunnels = sshTunnels.tunnels.filter(isLegacyTunnel)
+  if (legacyTunnels.length || !sshTunnels.tunnels.length) {
+    try {
+      sshTunnels.names = { kind: 'read', names: await readRegisteredMachineNames() }
+    } catch (error) {
+      sshTunnels.names = {
+        kind: 'unreadable',
+        message: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+  plan.sshWake = await gatherSshWakePlanFact(undefined, legacyTunnels)
+  plan.sshTunnels = sshTunnels
 }
 
 function addLegacyPathSymlinkRemovals(plan: SetupPlan, directories: readonly string[]): void {

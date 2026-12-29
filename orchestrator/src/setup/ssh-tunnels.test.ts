@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,12 +15,13 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { systemdServicePath } from '../../../shared/service-path.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import type { ListedSshHost } from '../ssh/ssh-list.ts'
 import {
   applySshTunnels,
   gatherSshTunnelPlanFact,
   type SshTunnelApplyDependencies,
 } from './ssh-tunnels.ts'
-import { type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts'
+import { parseTunnels, type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts'
 
 const gx10: SshTunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
 const hetzner: SshTunnel = { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }
@@ -39,6 +48,18 @@ async function fixture(platform: 'linux' | 'darwin') {
     forwarding: async () => true,
     registeredMachineNames: async () => ({ kind: 'read', names: ['gx10', 'hetzner'] }),
     ownShortName: () => null,
+    listHosts: async () => [ownHost, boxHost],
+    machineId: () => ownHost.machineId!,
+    tunnelKey: (root) => {
+      const privatePath = join(root, 'ssh-tunnels', 'id_ed25519')
+      const created = !existsSync(privatePath)
+      if (created) {
+        mkdirSync(join(root, 'ssh-tunnels'), { recursive: true })
+        writeFileSync(privatePath, 'test fixture')
+        writeFileSync(`${privatePath}.pub`, 'ssh-ed25519 AAAA')
+      }
+      return { privatePath, publicKey: 'ssh-ed25519 AAAA', created }
+    },
     run: (argv) => {
       commands.push(argv)
       if (argv[0] === '/bin/ssh-keygen') {
@@ -389,6 +410,101 @@ test('this machine short name enters validation through the dependency seam', as
     f.deps.registeredMachineNames = async () => ({ kind: 'read', names: [] })
     f.deps.ownShortName = () => 'gx10'
     await expect(applySshTunnels([gx10], f.deps)).resolves.toMatchObject({ changed: true })
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+const ownHost = {
+  status: 'accepted',
+  id: '10000000-0000-4000-8000-000000000001',
+  spaceId: '',
+  machineId: '10000000-0000-4000-8000-000000000010',
+  name: 'desktop',
+  addresses: [{ network: 'mesh', host: '192.0.2.1', port: 22 }],
+  logins: [
+    { kind: PLATFORM_SLUG, user: 'dev', allowedMachineIds: 'all', default: true, approval: 'none' },
+  ],
+  sshPublicKey: 'ssh-ed25519 AAAA',
+  hostKey: 'ssh-ed25519 BBBB',
+  tunnelPublicKeys: [],
+  wakeProvider: null,
+  signer: '',
+  signedAt: 1,
+  signature: '',
+} satisfies ListedSshHost
+const boxHost = {
+  ...ownHost,
+  name: 'box',
+  id: '10000000-0000-4000-8000-000000000002',
+  machineId: '10000000-0000-4000-8000-000000000020',
+  addresses: [{ network: 'mesh', host: '192.0.2.20', port: 2222 }],
+}
+
+test('refresh follows a signed rename without restarting a unit or changing the automatic proxy', async () => {
+  const f = await fixture('darwin')
+  const declarations = parseTunnels('box:1081,box:8010=127.0.0.1:8000')
+  const env = { HOME: f.deps.home, [STATE_HOME_ENV]: f.stateRoot }
+  const scope = {
+    kind: 'refresh' as const,
+    entries: [ownHost, boxHost],
+    machineId: ownHost.machineId,
+    env,
+  }
+  try {
+    await applySshTunnels(declarations, f.deps, scope)
+    expect(f.commands.some((argv) => argv[0]?.endsWith('/networksetup'))).toBeFalse()
+    f.commands.length = 0
+    const renamedScope = { ...scope, entries: [ownHost, { ...boxHost, name: 'laptop' }] }
+    await expect(applySshTunnels(declarations, f.deps, renamedScope)).resolves.toMatchObject({
+      changed: true,
+    })
+    const pac = readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')
+    expect(pac).toContain('"laptop"')
+    expect(pac).not.toContain('"box"')
+    expect(f.commands).toEqual([])
+    await expect(applySshTunnels(declarations, f.deps, renamedScope)).resolves.toMatchObject({
+      changed: false,
+    })
+    expect(f.commands).toEqual([])
+    await applySshTunnels([], f.deps, renamedScope)
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels', 'id_ed25519'))).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('refresh preserves a conflicting legacy unit and setup migrates it before starting the new unit', async () => {
+  const f = await fixture('linux')
+  const declarations = parseTunnels('box:1081')
+  const legacy = { alias: 'old', name: 'box', socksPort: 1081 }
+  f.deps.ownShortName = () => 'box'
+  const unit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-box.service`)
+  const oldKey = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-box')
+  const env = { HOME: f.deps.home, [STATE_HOME_ENV]: f.stateRoot }
+  const scope = {
+    kind: 'refresh' as const,
+    entries: [ownHost, boxHost],
+    machineId: ownHost.machineId,
+    env,
+  }
+  try {
+    await applySshTunnels([legacy], f.deps)
+    const before = readFileSync(unit)
+    f.commands.length = 0
+    await expect(applySshTunnels(declarations, f.deps, scope)).rejects.toThrow(
+      `box:1081 conflicts with installed legacy unit ${PLATFORM_SLUG}-tunnel-box.service; run \`${PLATFORM_SLUG} machine setup apply\``,
+    )
+    expect(readFileSync(unit)).toEqual(before)
+    expect(existsSync(oldKey)).toBeTrue()
+    expect(f.commands).toEqual([])
+    await applySshTunnels(declarations, f.deps)
+    const stop = f.commands.findIndex((argv) => argv.includes('disable'))
+    const start = f.commands.findIndex((argv) => argv.includes('enable'))
+    expect(stop).toBeGreaterThanOrEqual(0)
+    expect(start).toBeGreaterThan(stop)
+    expect(readFileSync(unit, 'utf8')).toContain(`entry=${boxHost.id}`)
+    expect(existsSync(oldKey)).toBeFalse()
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }
