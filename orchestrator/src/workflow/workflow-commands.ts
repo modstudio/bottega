@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { answerRecordShape } from '../../../shared/record-shape.ts'
 import { flagValue, flagValues } from '../cli/args.ts'
@@ -302,7 +303,8 @@ export async function recordEvidenceCommand(
       `${PLATFORM_SLUG} workflow exec ${RECORD_EVIDENCE_FLAG} reads the evidence payload as JSON on stdin; pipe it from the process that ran the command`,
     )
   const payload = parseWorkflowEvidencePayload(await (options.stdinText?.() ?? Bun.stdin.text()))
-  await checkCommandProjectSpace(projectAt(payload.cwd || options.cwd || process.cwd()))
+  if (requestedSpace() !== undefined)
+    await checkCommandProjectSpace(projectAt(payload.cwd || options.cwd || process.cwd()))
   const result = await recordWorkflowEvidence(payload)
   print(execPrintRecord(result), String(result.id))
 }

@@ -1271,7 +1271,7 @@
     "path": "/v1/moderation/hidden",
     "query": [],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {
@@ -1360,7 +1360,7 @@
     "path": "/v1/outside-blocks",
     "query": [],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {
@@ -2107,7 +2107,7 @@
     "path": "/v1/outside-intake",
     "query": [],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {

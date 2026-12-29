@@ -93,6 +93,180 @@ const setCommandLedgerRef = (
   reader: Parameters<typeof setLedgerRef>[1],
 ) => setLedgerRef(input, reader)
 
+function planPortDirectory(dir: string, dryRun: boolean) {
+  const names = {
+    doctrine: 'doctrine.md',
+    differences: 'differences.md',
+    backports: 'backports.md',
+    refs: 'refs.json',
+    state: 'state.json',
+    projects: 'projects.md',
+  } as const
+  const files = {} as Record<keyof typeof names, string>
+  const ioRefusals: {
+    kind: 'refusal'
+    what: string
+    where: string
+    why: string
+  }[] = []
+  try {
+    if (!statSync(dir).isDirectory()) throw new Error('not a directory')
+    readdirSync(dir)
+  } catch (error) {
+    ioRefusals.push({
+      kind: 'refusal',
+      what: 'source directory',
+      where: dir,
+      why: String(error),
+    })
+  }
+  for (const [key, name] of Object.entries(names) as [keyof typeof names, string][]) {
+    const path = join(dir, name)
+    try {
+      files[key] = readFileSync(path, 'utf8')
+    } catch (error) {
+      files[key] = ''
+      ioRefusals.push({
+        kind: 'refusal',
+        what: `source file "${name}"`,
+        where: path,
+        why: String(error),
+      })
+    }
+  }
+  let plan: ReturnType<typeof planImport>
+  if (ioRefusals.length) {
+    plan = {
+      pairs: [],
+      baselines: [],
+      skips: [],
+      refs: [],
+      doctrine: [],
+      docs: [],
+      refusals: ioRefusals,
+      exclusions: [],
+    }
+  } else {
+    let registered: ReturnType<typeof projects>
+    try {
+      registered = dryRun ? projectsForDryRun(DB_PATH) : projects()
+    } catch (error) {
+      ioRefusals.push({
+        kind: 'refusal',
+        what: 'project register',
+        where: DB_PATH,
+        why: String(error),
+      })
+      registered = []
+    }
+    plan = ioRefusals.length
+      ? {
+          pairs: [],
+          baselines: [],
+          skips: [],
+          refs: [],
+          doctrine: [],
+          docs: [],
+          refusals: ioRefusals,
+          exclusions: [],
+        }
+      : planImport(files, registered)
+  }
+  return { plan, files }
+}
+
+async function importPortDirectory(
+  argv: string[],
+  flags: PortFlags,
+  presentation: PortPresentation,
+): Promise<void> {
+  const { has } = flags
+  const { log, writeStdout, exitCode } = presentation
+  const dir = argv[2]
+  if (!dir) refusePortUsage(PORT_IMPORT_USAGE)
+  const { plan, files } = planPortDirectory(dir, has('dry-run'))
+  const visiblePlan = () => {
+    const uncoveredSpans = sourceCoverage(plan, files)
+    return {
+      ...plan,
+      doctrine: plan.doctrine.map((row) => ({
+        ...row,
+        bodyLength: row.body.length,
+      })),
+      docs: plan.docs.map((row) => ({ ...row, bodyLength: row.body.length })),
+      uncoveredSpans,
+    }
+  }
+  const printPlan = async () => {
+    const visible = visiblePlan()
+    const uncoveredSpans = visible.uncoveredSpans
+    if (has('json')) {
+      await writeStdout(`${JSON.stringify(visible, null, 2)}\n`)
+      return
+    }
+    log(`pairs (${plan.pairs.length})`)
+    for (const row of plan.pairs)
+      log(`  ${row.source} -> ${row.target}  ids ${row.sourceId}->${row.targetId}`)
+    log(`baselines (${plan.baselines.length})`)
+    for (const row of plan.baselines)
+      log(`  ${row.pairKey}  ${row.sourceCommit ?? 'null'}  ${row.scannedAt ?? 'null'}`)
+    log(`skips (${plan.skips.length})`)
+    for (const row of plan.skips) log(`  ${row.pairKey}  ${row.candidate}  reason=${row.reason}`)
+    log(`refs (${plan.refs.length})`)
+    for (const row of plan.refs) {
+      log(`  ${row.taskKey}  note=${JSON.stringify(row.note)}`)
+      for (const source of row.sources) {
+        log(
+          `    source_project_record_id=${source.source_project_record_id} commits=${JSON.stringify(source.commits)} paths=${JSON.stringify(source.paths)} note=${JSON.stringify(source.note)}`,
+        )
+      }
+    }
+    log(`doctrine (${plan.doctrine.length})`)
+    for (const row of plan.doctrine)
+      log(`  ${row.number}  ${row.title}  body length=${row.body.length}`)
+    log(`docs (${plan.docs.length})`)
+    for (const row of plan.docs) {
+      log(
+        `  ${row.scope}/${row.subject ?? '_'}/${row.slug}  ${row.title}  body length=${row.body.length}`,
+      )
+    }
+    log(`refusals (${plan.refusals.length})`)
+    for (const refusal of plan.refusals) {
+      log(`  ${refusal.what} / ${refusal.where} / ${refusal.why}`)
+    }
+    log(`exclusions (${plan.exclusions.length})`)
+    for (const exclusion of plan.exclusions) {
+      log(`  ${exclusion.what} / ${exclusion.where} / ${exclusion.why}`)
+      if (exclusion.value !== undefined) log(`    original value: ${exclusion.value}`)
+    }
+    log(`uncovered spans (${uncoveredSpans.length})`)
+    for (const span of uncoveredSpans) {
+      log(`  ${span.file} offset ${span.offset} / ${JSON.stringify(span.text)}`)
+    }
+  }
+  const space = await explicitCommandSpace()
+  if (has('dry-run')) {
+    await printPlan()
+    if (plan.refusals.length) exitCode(1)
+    return
+  }
+  try {
+    await applyImport(plan, { ...importOptions(flags, dir), destinationSpaceId: space?.spaceId })
+  } catch (error) {
+    if (!(error instanceof ImportRefusalError)) throw error
+    plan.refusals.push(...error.refusals.filter((refusal) => !plan.refusals.includes(refusal)))
+    await printPlan()
+    exitCode(1)
+    return
+  }
+  if (has('json')) log(JSON.stringify(visiblePlan(), null, 2))
+  else
+    log(
+      `imported ${plan.pairs.length} pairs, ${plan.refs.length} refs, ${plan.doctrine.length} doctrine rules, and ${plan.docs.length} docs`,
+    )
+  return
+}
+
 export async function portCommand(
   group: string | undefined,
   action: string | undefined,
@@ -101,171 +275,10 @@ export async function portCommand(
   presentation: PortPresentation,
 ): Promise<void> {
   const { has, flag } = flags
-  const { log, writeStdout, exitCode, hubTaskLookup } = presentation
+  const { log, hubTaskLookup } = presentation
   const output = (value: unknown, line: string) => log(has('json') ? JSON.stringify(value) : line)
 
-  if (group === 'import') {
-    const dir = argv[2]
-    if (!dir) refusePortUsage(PORT_IMPORT_USAGE)
-    const names = {
-      doctrine: 'doctrine.md',
-      differences: 'differences.md',
-      backports: 'backports.md',
-      refs: 'refs.json',
-      state: 'state.json',
-      projects: 'projects.md',
-    } as const
-    const files = {} as Record<keyof typeof names, string>
-    const ioRefusals: {
-      kind: 'refusal'
-      what: string
-      where: string
-      why: string
-    }[] = []
-    try {
-      if (!statSync(dir).isDirectory()) throw new Error('not a directory')
-      readdirSync(dir)
-    } catch (error) {
-      ioRefusals.push({
-        kind: 'refusal',
-        what: 'source directory',
-        where: dir,
-        why: String(error),
-      })
-    }
-    for (const [key, name] of Object.entries(names) as [keyof typeof names, string][]) {
-      const path = join(dir, name)
-      try {
-        files[key] = readFileSync(path, 'utf8')
-      } catch (error) {
-        files[key] = ''
-        ioRefusals.push({
-          kind: 'refusal',
-          what: `source file "${name}"`,
-          where: path,
-          why: String(error),
-        })
-      }
-    }
-    let plan: ReturnType<typeof planImport>
-    if (ioRefusals.length) {
-      plan = {
-        pairs: [],
-        baselines: [],
-        skips: [],
-        refs: [],
-        doctrine: [],
-        docs: [],
-        refusals: ioRefusals,
-        exclusions: [],
-      }
-    } else {
-      let registered: ReturnType<typeof projects>
-      try {
-        registered = has('dry-run') ? projectsForDryRun(DB_PATH) : projects()
-      } catch (error) {
-        ioRefusals.push({
-          kind: 'refusal',
-          what: 'project register',
-          where: DB_PATH,
-          why: String(error),
-        })
-        registered = []
-      }
-      plan = ioRefusals.length
-        ? {
-            pairs: [],
-            baselines: [],
-            skips: [],
-            refs: [],
-            doctrine: [],
-            docs: [],
-            refusals: ioRefusals,
-            exclusions: [],
-          }
-        : planImport(files, registered)
-    }
-    const visiblePlan = () => {
-      const uncoveredSpans = sourceCoverage(plan, files)
-      return {
-        ...plan,
-        doctrine: plan.doctrine.map((row) => ({
-          ...row,
-          bodyLength: row.body.length,
-        })),
-        docs: plan.docs.map((row) => ({ ...row, bodyLength: row.body.length })),
-        uncoveredSpans,
-      }
-    }
-    const printPlan = async () => {
-      const visible = visiblePlan()
-      const uncoveredSpans = visible.uncoveredSpans
-      if (has('json')) {
-        await writeStdout(`${JSON.stringify(visible, null, 2)}\n`)
-        return
-      }
-      log(`pairs (${plan.pairs.length})`)
-      for (const row of plan.pairs)
-        log(`  ${row.source} -> ${row.target}  ids ${row.sourceId}->${row.targetId}`)
-      log(`baselines (${plan.baselines.length})`)
-      for (const row of plan.baselines)
-        log(`  ${row.pairKey}  ${row.sourceCommit ?? 'null'}  ${row.scannedAt ?? 'null'}`)
-      log(`skips (${plan.skips.length})`)
-      for (const row of plan.skips) log(`  ${row.pairKey}  ${row.candidate}  reason=${row.reason}`)
-      log(`refs (${plan.refs.length})`)
-      for (const row of plan.refs) {
-        log(`  ${row.taskKey}  note=${JSON.stringify(row.note)}`)
-        for (const source of row.sources) {
-          log(
-            `    source_project_record_id=${source.source_project_record_id} commits=${JSON.stringify(source.commits)} paths=${JSON.stringify(source.paths)} note=${JSON.stringify(source.note)}`,
-          )
-        }
-      }
-      log(`doctrine (${plan.doctrine.length})`)
-      for (const row of plan.doctrine)
-        log(`  ${row.number}  ${row.title}  body length=${row.body.length}`)
-      log(`docs (${plan.docs.length})`)
-      for (const row of plan.docs) {
-        log(
-          `  ${row.scope}/${row.subject ?? '_'}/${row.slug}  ${row.title}  body length=${row.body.length}`,
-        )
-      }
-      log(`refusals (${plan.refusals.length})`)
-      for (const refusal of plan.refusals) {
-        log(`  ${refusal.what} / ${refusal.where} / ${refusal.why}`)
-      }
-      log(`exclusions (${plan.exclusions.length})`)
-      for (const exclusion of plan.exclusions) {
-        log(`  ${exclusion.what} / ${exclusion.where} / ${exclusion.why}`)
-        if (exclusion.value !== undefined) log(`    original value: ${exclusion.value}`)
-      }
-      log(`uncovered spans (${uncoveredSpans.length})`)
-      for (const span of uncoveredSpans) {
-        log(`  ${span.file} offset ${span.offset} / ${JSON.stringify(span.text)}`)
-      }
-    }
-    const space = await explicitCommandSpace()
-    if (has('dry-run')) {
-      await printPlan()
-      if (plan.refusals.length) exitCode(1)
-      return
-    }
-    try {
-      await applyImport(plan, { ...importOptions(flags, dir), destinationSpaceId: space?.spaceId })
-    } catch (error) {
-      if (!(error instanceof ImportRefusalError)) throw error
-      plan.refusals.push(...error.refusals.filter((refusal) => !plan.refusals.includes(refusal)))
-      await printPlan()
-      exitCode(1)
-      return
-    }
-    if (has('json')) log(JSON.stringify(visiblePlan(), null, 2))
-    else
-      log(
-        `imported ${plan.pairs.length} pairs, ${plan.refs.length} refs, ${plan.doctrine.length} doctrine rules, and ${plan.docs.length} docs`,
-      )
-    return
-  }
+  if (group === 'import') return importPortDirectory(argv, flags, presentation)
 
   if (group === 'baseline' && action === 'show') {
     const sourceName = argv[3]
@@ -342,17 +355,7 @@ export async function portCommand(
   }
 
   if (group === 'ref' && action === 'list') {
-    const selected = await commandSpaceProjects()
-    const owners =
-      selected &&
-      new Set(
-        projects()
-          .filter(({ name }) => selected.has(name))
-          .map(({ recordId }) => recordId),
-      )
-    const rows = listLedgerRefs(has('all')).filter(
-      (row) => !owners || owners.has(row.target_project_record_id),
-    )
+    const rows = listLedgerRefs(has('all'), await commandSpaceProjects())
     if (has('json')) {
       log(JSON.stringify(rows))
       return

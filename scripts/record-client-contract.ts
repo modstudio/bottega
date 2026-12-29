@@ -446,7 +446,7 @@ const SAMPLE_ARGUMENTS = {
   listCredentialPreferences: () => [SAMPLE_DESTINATION],
   listDataKeys: () => [SAMPLE_DESTINATION],
   listEntries: () => ['default', SAMPLE_DESTINATION],
-  listHidden: () => [],
+  listHidden: () => [SAMPLE_DESTINATION],
   listLifecycleAttempts: () => [{ changeId: SAMPLE_ID }, SAMPLE_DESTINATION],
   listLifecycleChanges: () => [
     { projectId: SAMPLE_ID, taskKey: 'DEV-1', failedAfterLand: true },
@@ -524,7 +524,7 @@ const SAMPLE_ARGUMENTS = {
   searchPublicDocs: () => ['sample'],
   setActiveOrganization: () => [{ organizationId: SAMPLE_ID }],
   setOutsideIntake: () => ['sample', 'space-a'],
-  showOutsideIntake: () => [],
+  showOutsideIntake: () => [SAMPLE_DESTINATION],
   storage: () => [],
   takeLifecycleLease: () => [
     SAMPLE_ID,

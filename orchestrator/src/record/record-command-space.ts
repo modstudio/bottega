@@ -81,7 +81,7 @@ export async function commandSpaceProjects(): Promise<Set<string> | undefined> {
   const memberSpaces = await memberships()
   const selected = requireRequestedRecordSpace(requested, memberSpaces)
   return new Set(
-    projects()
+    [...projects(), ...projects({ retired: true })]
       .filter(
         ({ settings }) =>
           recordSpaceMembership(declaredRecordSpace(settings) ?? '', memberSpaces)?.spaceId ===

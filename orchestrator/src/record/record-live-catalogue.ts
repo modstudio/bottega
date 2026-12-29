@@ -6,16 +6,26 @@ import { pullLensCatalogue } from './record-cache-lens.ts'
 import { pullPortCatalogue } from './record-cache-port.ts'
 import { pullWorkflowCatalogue } from './record-cache-workflow.ts'
 
+let emptyCatalogueStore: Uint8Array | undefined
+
+function openCatalogueStore(): Database {
+  if (!emptyCatalogueStore) {
+    using database = new Database(':memory:')
+    applyMigrations(database)
+    emptyCatalogueStore = database.serialize()
+  }
+  return Database.deserialize(emptyCatalogueStore)
+}
+
 export async function readLiveCatalogue<T>(
   family: RecordCatalogueStream,
   space: { spaceId: string; slug: string },
   read: (database: Database, spaceId: string) => T | Promise<T>,
 ): Promise<T> {
-  using database = new Database(':memory:')
+  using database = openCatalogueStore()
   try {
-    applyMigrations(database)
     const spaces = [space.spaceId]
-    if (family === 'lens') await pullLensCatalogue(database, spaces)
+    if (family === 'lens') await pullLensCatalogue(database, spaces, ['lens', 'lens_profile'])
     else {
       const pulled = await (family === 'workflow'
         ? pullWorkflowCatalogue(database, spaces)

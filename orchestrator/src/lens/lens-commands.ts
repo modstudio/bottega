@@ -78,7 +78,7 @@ export async function setLensCommand(argv: string[], emit: Emit): Promise<void> 
       'lens set requires id, title, question, excludes, enabled, requires-execution, slots, and reason',
     )
   const destination = await requiredHostedCommandSpace('lens set')
-  if (destination) await pullLensCatalogue(db(), [destination])
+  if (destination) await pullLensCatalogue(db(), [destination], ['lens', 'lens_profile'])
   emit(
     await setLens(
       {
@@ -162,7 +162,7 @@ export async function setProfileCommand(
   const destination =
     space?.spaceId ??
     (project ? undefined : await requiredHostedCommandSpace('lens profile set', ['project']))
-  if (space) await pullLensCatalogue(db(), [space.spaceId])
+  if (space) await pullLensCatalogue(db(), [space.spaceId], ['lens', 'lens_profile'])
   emit(
     await setProfile(
       {

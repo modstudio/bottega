@@ -2,7 +2,7 @@
 /** Owns hosted moderation hide requests. */
 
 import type { ModerationHideReason } from '../../../shared/moderation-hide-reason.ts'
-import type { RecordClientRequest } from './record-api-client-paths.ts'
+import type { RecordClientRequest, RecordRequestDestination } from './record-api-client-paths.ts'
 import type { HiddenRow } from './record-moderation-hide.ts'
 
 export function recordModerationClient(request: RecordClientRequest) {
@@ -22,10 +22,7 @@ export function recordModerationClient(request: RecordClientRequest) {
         body: JSON.stringify(input),
         destinationSpaceId,
       }),
-    listHidden: (destinationSpaceId?: string) =>
-      request<{ hidden: HiddenRow[] }>(
-        '/v1/moderation/hidden',
-        destinationSpaceId === undefined ? undefined : { destinationSpaceId },
-      ),
+    listHidden: (destination?: RecordRequestDestination) =>
+      request<{ hidden: HiddenRow[] }>('/v1/moderation/hidden', destination),
   }
 }

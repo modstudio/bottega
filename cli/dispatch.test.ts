@@ -765,6 +765,7 @@ test.each([
   [['--space=a', 'config', 'get', 'name', '--space=b'], 'repeated'],
   [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
   [['workflow', 'cursor', 'identity-map', '--space=a'], 'uses no space'],
+  [['workflow', 'show', 'sample', '--help', '--space=a'], 'uses no space'],
 ])('entry refuses malformed or inapplicable space selections %j', async (argv, message) => {
   const calls: string[] = []
   const errors: string[] = []

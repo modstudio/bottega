@@ -58,10 +58,11 @@ export function purgeLensCatalogueSpace(local: Database, spaceId: string): numbe
 export async function pullLensCatalogue(
   local: Database,
   spaces: readonly string[],
+  tables: readonly RecordLensTable[] = RECORD_LENS_TABLES,
 ): Promise<number> {
   let count = 0
   for (const spaceId of spaces)
-    for (const table of RECORD_LENS_TABLES) count += await pullLensTable(local, spaceId, table)
+    for (const table of tables) count += await pullLensTable(local, spaceId, table)
   return count
 }
 

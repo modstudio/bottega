@@ -212,6 +212,20 @@ type WorkflowUncoveredDependencies = {
   claimList?: typeof boardClaimList
 }
 
+function readKeyedRunEvidence(database: Database, from: string): KeyedWorkEvidence[] {
+  return database
+    .query<
+      { project: string; key: string; at: string; job: string; branch: string | null },
+      [string]
+    >(
+      `SELECT project.name project,run.launch_key key,run.started_at at,run.job,run.branch
+         FROM run JOIN project ON project.record_id=run.project_record_id
+        WHERE run.launch_key IS NOT NULL AND run.started_at>=?`,
+    )
+    .all(from)
+    .map((row) => ({ ...row, source: 'run' as const }))
+}
+
 export async function workflowUncoveredReport(
   input: {
     days?: number
@@ -229,17 +243,7 @@ export async function workflowUncoveredReport(
   firstDay.setUTCHours(0, 0, 0, 0)
   firstDay.setUTCDate(firstDay.getUTCDate() - days + 1)
   const from = firstDay.toISOString()
-  const runs = database
-    .query<
-      { project: string; key: string; at: string; job: string; branch: string | null },
-      [string]
-    >(
-      `SELECT project.name project,run.launch_key key,run.started_at at,run.job,run.branch
-         FROM run JOIN project ON project.record_id=run.project_record_id
-        WHERE run.launch_key IS NOT NULL AND run.started_at>=?`,
-    )
-    .all(from)
-    .map((row) => ({ ...row, source: 'run' as const }))
+  const runs = readKeyedRunEvidence(database, from)
   const included = (project: string) => !input.spaceProjects || input.spaceProjects.has(project)
   const cursorlessRuns = cursorlessRunEvidence(database, from, input.spaceProjects)
   const failedBeforeClaimRuns = failedBeforeClaimRunEvidence(database, from, input.spaceProjects)

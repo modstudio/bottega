@@ -350,6 +350,7 @@ test('port doctrine list reads an uncached named space without changing local do
             title: 'Live doctrine',
             body: 'Use the shared code.',
             createdAt,
+            updatedAt: createdAt,
             retiredAt: null,
             version: 1,
           },
@@ -378,6 +379,80 @@ test('port doctrine list reads an uncached named space without changing local do
     expect(JSON.parse(output[0]!)).toEqual([
       expect.objectContaining({ number: 7, title: 'Live doctrine' }),
     ])
+    expect(local.serialize()).toEqual(before)
+  } finally {
+    installRecordApiClient(null)
+  }
+})
+
+test('port refs filter their task projects and refuse a write in the wrong space', async () => {
+  const client = createMemoryRecordApiClient()
+  const active = newRecordId()
+  const other = newRecordId()
+  const createdAt = '2026-10-18T12:00:00.000Z'
+  const local = db()
+  for (const [slug, spaceId] of [
+    ['active', active],
+    ['other', other],
+  ] as const) {
+    const project = `refs-${slug}`
+    const targetProjectId = newRecordId()
+    upsertProject({
+      recordId: targetProjectId,
+      name: project,
+      path: `/w/${project}`,
+      settings: { space: slug },
+    })
+    rememberProjectSpace(local, project, spaceId)
+    applyPortCatalogueRow(local, 'port_ref', {
+      id: newRecordId(),
+      spaceId,
+      taskKey: `${slug.toUpperCase()}-1`,
+      targetProjectId,
+      note: project,
+      createdAt,
+      updatedAt: createdAt,
+      resolvedAt: null,
+      deletedAt: null,
+      version: 1,
+    })
+  }
+  installRecordApiClient({
+    ...client,
+    whoami: async () => ({
+      ...(await client.whoami()),
+      activeSpaceId: active,
+      memberships: [
+        { space_id: active, slug: 'active', permission: 'write' },
+        { space_id: other, slug: 'other', permission: 'write' },
+      ],
+    }),
+  })
+  const output: string[] = []
+  const run = (action: string, key?: string) =>
+    portCommand(
+      'ref',
+      action,
+      ['port', 'ref', action, ...(key ? [key] : [])],
+      {
+        has: (flag) => flag === 'json',
+        flag: (flag) => (flag === 'project' ? 'refs-other' : undefined),
+      },
+      {
+        log: (value) => output.push(String(value)),
+        writeStdout: async () => {},
+        exitCode: () => {},
+      },
+    )
+  try {
+    const before = local.serialize()
+    await withRequestedSpace('other', () => run('list'))
+    expect(JSON.parse(output.pop()!)).toEqual([expect.objectContaining({ task_key: 'OTHER-1' })])
+    await withRequestedSpace('other', () => run('show', 'OTHER-1'))
+    expect(JSON.parse(output.pop()!)).toMatchObject({ task_key: 'OTHER-1' })
+    await expect(
+      withRequestedSpace('active', () => run('delete-error', 'OTHER-1')),
+    ).rejects.toThrow('retry with --space other')
     expect(local.serialize()).toEqual(before)
   } finally {
     installRecordApiClient(null)

@@ -255,25 +255,30 @@ function ledgerRefInSpace(
   }
 }
 
-export function listLedgerRefs(includeResolved = false): LedgerRef[] {
+export function listLedgerRefs(
+  includeResolved = false,
+  projects?: ReadonlySet<string>,
+): LedgerRef[] {
   const keys = (
     db().query('SELECT record_id,name FROM project ORDER BY record_id').all() as {
       record_id: string
       name: string
     }[]
-  ).flatMap((project) => {
-    const spaceId = effectiveProjectSpace(db(), project.name)
-    return db()
-      .query(
-        `SELECT target_project_record_id,task_key FROM port_ref
+  )
+    .filter(({ name }) => !projects || projects.has(name))
+    .flatMap((project) => {
+      const spaceId = effectiveProjectSpace(db(), project.name)
+      return db()
+        .query(
+          `SELECT target_project_record_id,task_key FROM port_ref
          WHERE target_project_record_id=? AND space_id IS ? ${includeResolved ? '' : 'AND resolved_at IS NULL'}
          ORDER BY task_key`,
-      )
-      .all(project.record_id, spaceId) as {
-      target_project_record_id: string
-      task_key: string
-    }[]
-  })
+        )
+        .all(project.record_id, spaceId) as {
+        target_project_record_id: string
+        task_key: string
+      }[]
+    })
   return keys
     .map(({ target_project_record_id, task_key }) => ledgerRef(target_project_record_id, task_key))
     .filter((row): row is LedgerRef => Boolean(row && (includeResolved || !row.resolved_at)))
