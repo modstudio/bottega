@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
-import { db, sessionId } from '../database/db.ts'
+import { db } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
@@ -16,6 +16,7 @@ import {
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { otherRunSetupUnfinished } from '../lifecycle/change-tree-create.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
+import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -221,13 +222,6 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
   if (existing && !branch) throw new Error('change-owned continuation requires its existing branch')
 }
 
-function requireChangeTreeSession(): string {
-  const ownerSession = sessionId()
-  if (!ownerSession)
-    throw new Error('change-owned worktree creation requires an active session identity')
-  return ownerSession
-}
-
 type ClaimRunChangeTreeInput = {
   seed: string | undefined
   project: Project
@@ -258,7 +252,7 @@ export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
     ),
   }
   const service = lifecycleService(hosted)
-  const ownerSession = requireChangeTreeSession()
+  const ownerSession = requireChangeTreeSession('worktree')
   const ownerMachine = machineId()
   requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
   const excluded = new Set<string>()
