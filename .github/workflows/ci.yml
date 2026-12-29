@@ -386,9 +386,24 @@ jobs:
       - name: Prove source-launch mutation fails
         run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source
 
+  ssh-key-transaction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --silent
+      - name: Install OpenSSH
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-server
+      - run: sudo install -d -m 0755 /run/sshd
+      - name: Prove SSH key transactions on loopback
+        run: bun scripts/smoke-ssh-keys.ts
+
   ci:
     if: always()
-    needs: [secrets, static, cli, orchestrator, orchestrator-future-clock, orchestrator-hooks, orchestrator-hooks-process, postgres, hub, hub-data, hub-ui-stories, hub-web, hub-web-smoke, hub-deploy-site, retrieval, shared, root, record-rehearsal, release-smoke, checkout-cli-confinement]
+    needs: [secrets, static, cli, orchestrator, orchestrator-future-clock, orchestrator-hooks, orchestrator-hooks-process, postgres, hub, hub-data, hub-ui-stories, hub-web, hub-web-smoke, hub-deploy-site, retrieval, shared, root, record-rehearsal, release-smoke, checkout-cli-confinement, ssh-key-transaction]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

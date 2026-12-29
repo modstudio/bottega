@@ -15,7 +15,6 @@ import {
 } from '../orchestrator/src/release/release-client-contract.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../orchestrator/test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.ts'
-import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { type ConfigClient, configClient } from '../shared/config-client.ts'
 import { RECORD_SPACE_HEADER_NAME } from '../shared/record-request-headers.ts'
 import { enumerateClientMethods } from './identity-client-enumeration.ts'
@@ -395,7 +394,7 @@ type SampleMember = (typeof RECORD_SAMPLE_NAMES)[number] | (typeof CONFIG_SAMPLE
 
 const SAMPLE_ARGUMENTS = {
   ...lifecycleRecordSampleArguments(SAMPLE_ID, SAMPLE_DESTINATION),
-  ...sshHostRecordSampleArguments(SAMPLE_ID, SAMPLE_KEY_ID, PLATFORM_SLUG),
+  ...sshHostRecordSampleArguments(SAMPLE_ID, SAMPLE_KEY_ID),
   ...machineNameArguments(SAMPLE_ID),
   abandonTaskFlow: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],
   acceptInvitation: () => [SAMPLE_ID],

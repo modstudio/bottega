@@ -65,7 +65,7 @@
         "ops/install.sh!",
         "ops/bin/*.sh!",
         "cli/bottega.ts!",
-        "scripts/{build-binary,build-release-artifacts,publish-release,read-hosted-migrate-url,smoke-binary,smoke-release,smoke-release-install}.ts!",
+        "scripts/{build-binary,build-release-artifacts,publish-release,read-hosted-migrate-url,smoke-binary,smoke-release,smoke-release-install,smoke-ssh-keys}.ts!",
         "scripts/check.ts!",
         "scripts/check-*.ts!",
         "scripts/record-client-contract.ts!",

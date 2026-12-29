@@ -2538,14 +2538,14 @@
       "addresses": [],
       "logins": [
         {
-          "kind": "bottega",
+          "kind": "external",
           "user": "sample",
           "default": true,
           "allowedMachineIds": "all",
           "approval": "none"
         }
       ],
-      "sshPublicKey": "ssh-ed25519 QUFBQQ== sample",
+      "sshPublicKey": null,
       "hostKey": "ssh-ed25519 QkJCQg== sample",
       "tunnelPublicKeys": [],
       "wakeProvider": null,

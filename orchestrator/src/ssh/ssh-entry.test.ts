@@ -223,3 +223,35 @@ test('an entry from a released client that labels its keys is still accepted', (
   )
   expect(serializedSshHostEntrySchema.safeParse(entry).success).toBe(true)
 })
+
+test('the signed encoding of a fixed released machine entry stays stable', () => {
+  const machine = unsigned({
+    name: 'sample-machine',
+    addresses: [{ network: 'mesh', host: '192.0.2.10', port: 22 }],
+    logins: [
+      {
+        kind: PLATFORM_SLUG,
+        user: 'operator',
+        default: true,
+        allowedMachineIds: 'all',
+        approval: 'none',
+      },
+    ],
+  })
+  expect(sshHostEntryContentHash(machine)).toBe('gFMP20uIWmGvBUcqJdVvFYMe1YQcM_6-3UiVxi3lQ_w')
+})
+
+test.each([
+  [false, false, true],
+  [false, true, false],
+  [true, false, false],
+  [true, true, true],
+])('machine null %s and SSH key null %s validate as %s', (noMachine, noKey, valid) => {
+  const entry = {
+    ...unsigned(),
+    machineId: noMachine ? null : unsigned().machineId,
+    sshPublicKey: noKey ? null : unsigned().sshPublicKey,
+    signature: Buffer.alloc(64).toString('base64url'),
+  }
+  expect(serializedSshHostEntrySchema.safeParse(entry).success).toBe(valid)
+})

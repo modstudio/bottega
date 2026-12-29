@@ -257,7 +257,7 @@
     "orchestrator/src/ssh/ssh-list.ts#listAcceptedSshHosts": {
       "test": "orchestrator/src/ssh/ssh-list.test.ts: signing in clears the personal-space refusal and command remedy"
     },
-    "orchestrator/src/ssh/ssh-publish.ts#publishingAuthority": {
+    "orchestrator/src/ssh/ssh-publishing-authority.ts#publishingAuthority": {
       "test": "orchestrator/src/ssh/ssh-publish.test.ts: trusting the signer clears the untrusted-signer refusal and update remedy"
     },
     "orchestrator/src/ssh/ssh-publish.ts#publishCurrentMachineSshHost": {

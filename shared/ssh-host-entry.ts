@@ -40,7 +40,7 @@ const sshLoginSchema = z
   })
   .strict()
 
-export const unsignedSshHostEntrySchema = z
+const hostEntry = z
   .object({
     id: z.string().uuid(),
     spaceId: z.string().uuid(),
@@ -48,7 +48,7 @@ export const unsignedSshHostEntrySchema = z
     name: safeToken,
     addresses: z.array(sshAddressSchema),
     logins: z.array(sshLoginSchema).min(1),
-    sshPublicKey: publicKey,
+    sshPublicKey: publicKey.nullable(),
     hostKey: publicKey,
     tunnelPublicKeys: z.array(publicKey),
     wakeProvider: safeToken.nullable(),
@@ -57,12 +57,22 @@ export const unsignedSshHostEntrySchema = z
   })
   .strict()
 
-export const serializedSshHostEntrySchema = unsignedSshHostEntrySchema.extend({
-  signature: z
-    .string()
-    .base64url()
-    .refine((value) => Buffer.from(value, 'base64url').byteLength === 64),
-})
+const machineKeyMatchesIdentity = (entry: {
+  machineId: string | null
+  sshPublicKey: string | null
+}) => (entry.machineId === null) === (entry.sshPublicKey === null)
+const keyInvariant = { path: ['sshPublicKey'], message: 'only machines have an SSH public key' }
+
+export const unsignedSshHostEntrySchema = hostEntry.refine(machineKeyMatchesIdentity, keyInvariant)
+
+export const serializedSshHostEntrySchema = hostEntry
+  .extend({
+    signature: z
+      .string()
+      .base64url()
+      .refine((value) => Buffer.from(value, 'base64url').byteLength === 64),
+  })
+  .refine(machineKeyMatchesIdentity, keyInvariant)
 
 export type SshAddress = z.infer<typeof sshAddressSchema>
 export type SshLogin = z.infer<typeof sshLoginSchema>

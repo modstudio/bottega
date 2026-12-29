@@ -1,0 +1,48 @@
+// concern: orchestration of authorized_keys apply, fresh proof and rollback
+import { planSshBlock } from './ssh-render.ts'
+
+export type KeySession = {
+  original: string
+  apply(next: string): Promise<string>
+  finish(decision: 'commit' | 'restore'): Promise<void>
+  close(): Promise<void>
+}
+
+export async function transactKeyBlock(input: {
+  open(): Promise<KeySession>
+  body: string | null
+  verify(contents: string): Promise<void>
+  record?(): Promise<'written' | 'absent' | 'unknown'>
+  retry: string
+}) {
+  const session = await input.open()
+  try {
+    // A top block leaves an unterminated unmanaged line byte-for-byte intact.
+    const placement = session.original && !session.original.endsWith('\n') ? 'top' : 'bottom'
+    const next = planSshBlock(session.original, 'authorized_keys', input.body, placement)
+    const actual = await session.apply(next)
+    if (actual !== next)
+      throw new Error('authorized_keys read-back does not match the planned bytes')
+    await input.verify(actual)
+    const record = (await input.record?.()) ?? 'written'
+    const removing = input.body === null
+    const commit = record === 'written' || (record === 'unknown' && removing)
+    try {
+      await session.finish(commit ? 'commit' : 'restore')
+    } catch (error) {
+      throw new Error(`SSH key session did not acknowledge its final state; retry ${input.retry}`, {
+        cause: error,
+      })
+    }
+    if (record === 'absent')
+      throw new Error(
+        `SSH record change was absent and the previous key file was restored; retry ${input.retry}`,
+      )
+    if (record === 'unknown')
+      throw new Error(
+        `SSH record change could not be verified; ${removing ? 'managed keys were removed' : 'previous key file was restored'}; retry ${input.retry}`,
+      )
+  } finally {
+    await session.close()
+  }
+}

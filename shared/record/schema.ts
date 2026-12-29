@@ -249,7 +249,7 @@ export const sshHost = pgTable.withRLS(
     machineId: uuid('machine_id').references(() => machine.id),
     addresses: jsonb().notNull(),
     logins: jsonb().notNull(),
-    sshPublicKey: text('ssh_public_key').notNull(),
+    sshPublicKey: text('ssh_public_key'),
     hostKey: text('host_key').notNull(),
     tunnelPublicKeys: jsonb('tunnel_public_keys').notNull(),
     wakeProvider: text('wake_provider'),
@@ -263,6 +263,10 @@ export const sshHost = pgTable.withRLS(
     check(
       'ssh_host_identity_check',
       sql`(${table.machineId} IS NOT NULL AND ${table.name} IS NULL) OR (${table.machineId} IS NULL AND ${table.name} IS NOT NULL)`,
+    ),
+    check(
+      'ssh_host_machine_key_check',
+      sql`(${table.machineId} IS NULL) = (${table.sshPublicKey} IS NULL)`,
     ),
     ...tenantPolicies('ssh_host', table.spaceId),
     pgPolicy('ssh_host_owner_delete', {

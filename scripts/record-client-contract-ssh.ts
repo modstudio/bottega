@@ -7,7 +7,7 @@ export const SSH_HOST_RECORD_SAMPLE_NAMES = [
   'writeSshHost',
 ] as const
 
-export function sshHostRecordSampleArguments(id: string, keyId: string, platformSlug: string) {
+export function sshHostRecordSampleArguments(id: string, keyId: string) {
   return {
     listSshHosts: () => [],
     removeSshHost: () => [id, id],
@@ -20,14 +20,14 @@ export function sshHostRecordSampleArguments(id: string, keyId: string, platform
         addresses: [],
         logins: [
           {
-            kind: platformSlug,
+            kind: 'external',
             user: 'sample',
             default: true,
             allowedMachineIds: 'all',
             approval: 'none',
           },
         ],
-        sshPublicKey: 'ssh-ed25519 QUFBQQ== sample',
+        sshPublicKey: null,
         hostKey: 'ssh-ed25519 QkJCQg== sample',
         tunnelPublicKeys: [],
         wakeProvider: null,

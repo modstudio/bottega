@@ -30,7 +30,7 @@ export function planSshBlock(
   return result.text
 }
 
-function allowed(login: SshLogin, id: string) {
+export function allowed(login: SshLogin, id: string) {
   return login.allowedMachineIds === 'all' || login.allowedMachineIds.includes(id)
 }
 
@@ -38,18 +38,22 @@ function orderedLogins(logins: readonly SshLogin[]): SshLogin[] {
   return [...logins.filter((login) => login.default), ...logins.filter((login) => !login.default)]
 }
 
-function addressFor(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+export function addressFor(
+  host: Pick<SerializedSshHostEntry, 'addresses'>,
+  networks: ReadonlySet<string>,
+) {
   return (
     host.addresses.find(({ network }) => network !== 'public' && networks.has(network)) ??
     host.addresses.find(({ network }) => network === 'public')
   )
 }
 
-function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+export function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
   const ips = host.addresses
     .filter(({ network, host }) => (network === 'public' || networks.has(network)) && isIP(host))
     .map(({ host }) => host)
   const key = host.sshPublicKey
+  if (!key) throw new Error(`SSH machine ${host.name} has no public key`)
   return ips.length ? `from="${[...new Set(ips)].join(',')}" ${key}` : key
 }
 
@@ -61,6 +65,9 @@ function stanza(host: OpenHost, address: { host: string; port: number }, alias: 
     `  User ${host.logins[0]?.user}`,
     `  IdentityFile ~/.ssh/${machineSshKey}`,
     '  IdentitiesOnly yes',
+    '  CertificateFile none',
+    '  BatchMode yes',
+    '  ConnectTimeout 10',
     '  IdentityAgent none',
     '  ForwardAgent no',
     `  HostKeyAlias ${alias}`,

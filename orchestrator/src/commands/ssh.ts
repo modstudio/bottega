@@ -1,15 +1,24 @@
 // concern: SSH command adapters
-/** Registers SSH inspection verbs without owning host policy. */
+/** Registers SSH verbs without owning host policy. */
 
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { rawArgv } from './support.ts'
+
+function addressOption(description: string) {
+  return repeatable(
+    new Option('--address <network=address>', description).argParser(
+      (address: string, previous: string[] = []) => [...previous, address],
+    ),
+  )
+}
 
 export function registerSshCommands(
   program: Command,
   presentation: { log(value: string): void; setExitCode(value: number): void },
 ): void {
-  const ssh = program.command('ssh').description('list and open signed SSH hosts')
+  const ssh = program.command('ssh').description('manage and open signed SSH hosts')
   ssh
     .command('list')
     .description('list signed SSH hosts accepted from the record')
@@ -36,4 +45,66 @@ export function registerSshCommands(
       const { openSsh } = await import('../ssh/ssh-open.ts')
       presentation.setExitCode(await openSsh(destination, command))
     })
+  registerExternalSshCommands(ssh, presentation.log)
+}
+
+function registerExternalSshCommands(ssh: Command, log: (value: string) => void) {
+  ssh
+    .command('add <user@name>')
+    .description('register or repair an external login after a fresh machine-key login succeeds')
+    .addOption(addressOption('declare a server address (repeatable)'))
+    .option('--machines <name,...|all>', 'choose the permitted machines')
+    .option('--host-key <SHA256:...>', 'confirm the new server ed25519 fingerprint')
+    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .addHelpText(
+      'after',
+      `\nExample\n  ${PLATFORM_SLUG} ssh add operator@example-host --via operator@example-alias\n\nIf the machine key is refused, use --via with a working login as the same user. For a new server, supply --address and --machines. Without a terminal, confirm the fingerprint using --host-key.`,
+    )
+    .allowExcessArguments(false)
+    .action(async (destination: string, options) =>
+      (await import('../ssh/ssh-external.ts')).editExternalSsh({
+        ...options,
+        verb: 'add',
+        destination,
+        log,
+      }),
+    )
+  ssh
+    .command('set <user@name>')
+    .description('update an external login or its server addresses')
+    .addOption(addressOption('replace the server address list (repeatable)'))
+    .option('--machines <name,...|all>', 'replace the permitted machines')
+    .option('--default', 'make this login the server default')
+    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .addHelpText(
+      'after',
+      `\nExample\n  ${PLATFORM_SLUG} ssh set operator@example-server --machines all\n\nRun on a machine that can prove the resulting login. Update a machine address via machine.ssh.addresses. A server replacement address must present the stored host key. If that key changed, remove or forget the server and add it again. If the machine key is refused, use --via as the same user.`,
+    )
+    .allowExcessArguments(false)
+    .action(async (destination: string, options) =>
+      (await import('../ssh/ssh-external.ts')).editExternalSsh({
+        ...options,
+        verb: 'set',
+        destination,
+        log,
+      }),
+    )
+  ssh
+    .command('remove <[user@]name>')
+    .description('take the managed keys off an external login or server and remove its record')
+    .option('--forget', 'drop the record and leave the remote keys in place')
+    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .addHelpText(
+      'after',
+      `\nExample\n  ${PLATFORM_SLUG} ssh remove operator@example-server\n\nFor an unreachable login, use --forget to drop only its record. With --via, name one login. The managed machine login cannot be removed here.`,
+    )
+    .allowExcessArguments(false)
+    .action(async (destination: string, options) =>
+      (await import('../ssh/ssh-external.ts')).editExternalSsh({
+        ...options,
+        verb: 'remove',
+        destination,
+        log,
+      }),
+    )
 }
