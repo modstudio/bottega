@@ -493,7 +493,7 @@ test('refresh preserves a conflicting legacy unit and setup migrates it before s
     const before = readFileSync(unit)
     f.commands.length = 0
     await expect(applySshTunnels(declarations, f.deps, scope)).rejects.toThrow(
-      `box:1081 conflicts with installed legacy unit ${PLATFORM_SLUG}-tunnel-box.service; run \`${PLATFORM_SLUG} machine setup apply\``,
+      `box:1081 conflicts with installed legacy unit ${PLATFORM_SLUG}-tunnel-box.service; run \`${PLATFORM_SLUG} machine setup apply --yes\``,
     )
     expect(readFileSync(unit)).toEqual(before)
     expect(existsSync(oldKey)).toBeTrue()

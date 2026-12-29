@@ -194,7 +194,7 @@ function namedSshOptions(unit: NamedUnit): string[] {
     '-o',
     `HostKeyAlias=${PLATFORM_SLUG}-${unit.target.entryId}`,
     '-o',
-    `UserKnownHostsFile="${unit.knownHosts}"`,
+    `UserKnownHostsFile=${JSON.stringify(unit.knownHosts)}`,
     '-o',
     'GlobalKnownHostsFile=/dev/null',
     '-o',

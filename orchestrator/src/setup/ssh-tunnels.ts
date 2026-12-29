@@ -393,7 +393,7 @@ async function managedNames(directory: string, prefix: string, suffix: string): 
 function installedArtifact(name: string, text: string | null): InstalledTunnelArtifact {
   const alias = text?.match(/machine\.tunnels alias=([A-Za-z0-9._-]+)/)?.[1] ?? null
   const parsedPort = Number(text?.match(/127\.0\.0\.1:(\d+)/)?.[1])
-  const marker = text?.match(/machine\.tunnels entry=([a-f0-9-]{36}) declaration=([^\s]+)/)
+  const marker = text?.match(/machine\.tunnels entry=([A-Fa-f0-9-]{36}) declaration=([^\s]+)/)
   return {
     name,
     alias,
@@ -558,47 +558,6 @@ type TunnelScope =
       env: Record<string, string | undefined>
     }
 
-function legacyCollisions(
-  named: readonly NamedSshTunnel[],
-  installed: readonly InstalledTunnelArtifact[],
-) {
-  return named.flatMap((declaration) =>
-    installed
-      .filter(
-        (unit) =>
-          !unit.named &&
-          (unit.name === namedTunnelUnitName(declaration) ||
-            unit.socksPort === declaration.localPort),
-      )
-      .map((unit) => ({ declaration, unit })),
-  )
-}
-
-function namedIds(
-  declarations: readonly NamedSshTunnel[],
-  installed: readonly InstalledTunnelArtifact[],
-) {
-  const ids = new Map<string, string>()
-  for (const declaration of declarations) {
-    const marker = installed.find(({ name }) => name === namedTunnelUnitName(declaration))?.named
-    if (marker?.declaration === tunnelDeclarationText(declaration))
-      ids.set(marker.declaration, marker.entryId)
-  }
-  return ids
-}
-
-function namedRemovals(
-  declarations: readonly TunnelDeclaration[],
-  installed: readonly InstalledTunnelArtifact[],
-): string[] {
-  const names = new Set(
-    declarations.map((tunnel) =>
-      isLegacyTunnel(tunnel) ? tunnel.name : namedTunnelUnitName(tunnel),
-    ),
-  )
-  return installed.filter((unit) => unit.named && !names.has(unit.name)).map(({ name }) => name)
-}
-
 type LegacyResolution = Awaited<ReturnType<typeof resolveTunnels>>
 
 function setupMessages(
@@ -644,6 +603,14 @@ async function legacyPlan(
   return { resolved, remove }
 }
 
+function supportsTunnelUnits(platform: NodeJS.Platform, count: number): boolean {
+  if (platform === 'linux' || platform === 'darwin') return true
+  if (!count) return false
+  throw new Error(
+    `SSH tunnel supervisor is unavailable on ${platform}; clear the declaration with \`${PLATFORM_SLUG} config delete machine.tunnels\`, or run setup on Linux or macOS`,
+  )
+}
+
 export async function applySshTunnels(
   declarations: readonly TunnelDeclaration[] | undefined,
   dependencies: Partial<SshTunnelApplyDependencies> = {},
@@ -656,12 +623,7 @@ export async function applySshTunnels(
   const legacy = tunnels.filter(isLegacyTunnel)
   const named = tunnels.filter((tunnel): tunnel is NamedSshTunnel => !isLegacyTunnel(tunnel))
   const unchanged = { changed: false, message: null }
-  if (deps.platform !== 'linux' && deps.platform !== 'darwin') {
-    if (!(refresh ? named.length : tunnels.length)) return unchanged
-    throw new Error(
-      `SSH tunnel supervisor is unavailable on ${deps.platform}; clear the declaration with \`${PLATFORM_SLUG} config delete machine.tunnels\`, or run setup on Linux or macOS`,
-    )
-  }
+  if (!supportsTunnelUnits(deps.platform, refresh ? named.length : tunnels.length)) return unchanged
   const directory = tunnelStateDirectory(deps.stateRoot)
   const installed = await installedSupervisorArtifacts(deps)
   const installedNamed = installed.filter((unit) => unit.named)
@@ -720,7 +682,7 @@ function refuseLegacyCollision(
   if (!collision) return
   const unitName = platform === 'linux' ? tunnelSystemdUnitName : tunnelLaunchdLabel
   throw new Error(
-    `machine.tunnels ${tunnelDeclarationText(collision.declaration)} conflicts with installed legacy unit ${unitName(collision.unit.name)}; run \`${PLATFORM_SLUG} machine setup apply\``,
+    `machine.tunnels ${tunnelDeclarationText(collision.declaration)} conflicts with installed legacy unit ${unitName(collision.unit.name)}; run \`${PLATFORM_SLUG} machine setup apply --yes\``,
   )
 }
 
