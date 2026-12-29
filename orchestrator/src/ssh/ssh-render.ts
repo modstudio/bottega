@@ -10,7 +10,7 @@ import {
   type SshLogin,
 } from '../../../shared/ssh-host-entry.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
-import { SSH_WAKE_END, SSH_WAKE_START } from '../setup/ssh-wake.ts'
+import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
@@ -109,19 +109,6 @@ function wakeMatch(host: OpenHost, platformBin: string): string | null {
   return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
-function legacyWakeHosts(config: string): Set<string> {
-  const lines = config.split(/\r?\n/)
-  const start = lines.indexOf(SSH_WAKE_START)
-  const end = lines.indexOf(SSH_WAKE_END, start + 1)
-  if (start === -1 || end === -1) return new Set()
-  return new Set(
-    lines.slice(start + 1, end).flatMap((line) => {
-      const alias = line.match(/^Match originalhost (\S+) exec /)?.[1]
-      return alias ? [alias] : []
-    }),
-  )
-}
-
 function renderPeers(
   peers: readonly SerializedSshHostEntry[],
   machineId: string,
@@ -190,7 +177,7 @@ export function renderSshFiles(input: {
     .map((host) => authorizedKey(host, networks))
   const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
   const manual = literalHostNames(unmanagedConfig)
-  const legacy = legacyWakeHosts(unmanagedConfig)
+  const legacy = sshWakeBlockAliases(unmanagedConfig)
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))
   const configBody = renderConfigBody(
     input.includePath,

@@ -41,9 +41,10 @@ export function decideMachineNameResolution(
       status: 'retired',
       reason: `machine ${requested} is retired; choose a joined machine with ${PLATFORM_SLUG} ssh list`,
     }
-  if (!match.short_name)
-    throw new Error(
-      `machine ${match.id} has no hosted short name; run ${PLATFORM_SLUG} machine update on it`,
-    )
-  return { status: 'found', machineId: match.id, shortName: match.short_name, claimedNames: [] }
+  return {
+    status: 'found',
+    machineId: match.id,
+    shortName: match.short_name || requested,
+    claimedNames: [],
+  }
 }

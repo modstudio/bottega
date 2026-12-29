@@ -8,10 +8,10 @@ import type {
   HetznerPrimaryIp,
   HetznerServer,
 } from './hetzner-client.ts'
-import { sleepSnapshotSelector } from './machine-resource-labels.ts'
+import { listMachineSleepSnapshots } from './machine-sleep-snapshots.ts'
 import { decideMachineWake } from './machine-wake-decision.ts'
 import { findWakeResources, recreatedServerIdentity } from './machine-wake-resources.ts'
-import type { WakeTarget } from './machine-wake-target.ts'
+import { type WakeTarget, wakeTargetNames } from './machine-wake-target.ts'
 
 const POLL_INTERVAL_MS = 5_000
 const POLL_ATTEMPTS = 36
@@ -137,8 +137,10 @@ async function decideWakeFromProvider(target: WakeTarget, client: HetznerClient)
   const machineName = target.requested
   const servers = await findWakeResources(target, (selector) => client.getServersByLabel(selector))
   if (servers.length !== 0) return decideMachineWake({ machineName, servers })
-  const snapshots = await findWakeResources(target, (selector) =>
-    client.listImagesByLabel(sleepSnapshotSelector(selector)),
+  const snapshots = await listMachineSleepSnapshots(
+    client,
+    target.machineId,
+    wakeTargetNames(target),
   )
   return decideMachineWake({ machineName, servers, snapshots })
 }

@@ -403,13 +403,6 @@ const typedNames = [
     nameSelector: `${MACHINE_LABEL_KEY}=${oldName}`,
   },
   {
-    typed: wakeId,
-    shortName: newName,
-    recordNames: [],
-    recreatedName: oldName,
-    nameSelector: null,
-  },
-  {
     typed: oldName,
     shortName: newName,
     recordNames: [oldName],
@@ -443,9 +436,12 @@ for (const status of ['running', 'off', 'deleted'] as const) {
       expect(f.poweredOn).toEqual(status === 'off' ? [7] : [])
       expect(f.queries[0]).toBe(`server:${labelById}`)
       if (status === 'deleted') {
-        const expected = [`image:${labelById},${PURPOSE_LABEL_KEY}=sleep`, `ip:${labelById}`]
-        if (nameSelector) expected.unshift(`server:${nameSelector}`)
-        expect(f.queries.slice(1)).toEqual(expected)
+        expect(f.queries.slice(1)).toEqual([
+          ...(nameSelector ? [`server:${nameSelector}`] : []),
+          `image:${labelById},${PURPOSE_LABEL_KEY}=sleep`,
+          `image:${nameSelector ?? `${MACHINE_LABEL_KEY}=${oldName}`},${PURPOSE_LABEL_KEY}=sleep`,
+          `ip:${labelById}`,
+        ])
         expect(f.writes[0]).toMatchObject({
           name: recreatedName,
           labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: recreatedName },
@@ -504,6 +500,53 @@ test('a UUID uses the snapshot name for legacy IPs and recreates a nameless snap
     labels: { [MACHINE_ID_LABEL_KEY]: wakeId },
   })
   expect(nameless.writes[0]?.labels?.[MACHINE_LABEL_KEY]).toBeUndefined()
+})
+
+test('a newest snapshot that never boots falls back to an older one labeled only by name', async () => {
+  const newest = {
+    ...snapshots[0]!,
+    id: 20,
+    labels: {
+      ...snapshots[0]!.labels,
+      [MACHINE_ID_LABEL_KEY]: wakeId,
+      [MACHINE_LABEL_KEY]: oldName,
+    },
+  }
+  const older = {
+    ...snapshots[0]!,
+    id: 10,
+    created: '2020-01-01T00:00:00Z',
+    labels: { ...snapshots[0]!.labels, [MACHINE_LABEL_KEY]: oldName },
+  }
+  const foreign = {
+    ...older,
+    id: 30,
+    labels: { ...older.labels, [MACHINE_ID_LABEL_KEY]: unrelatedId },
+  }
+  const tried: number[] = []
+  const client = fakeClient({
+    getServersByLabel: async () => [],
+    listImagesByLabel: async (selector) =>
+      selector.startsWith(labelById) ? [newest] : [foreign, newest, older],
+    listPrimaryIpsByLabel: async () => primaryIps,
+    listSshKeyIds: async () => [],
+    createServer: async ({ imageId }) => {
+      tried.push(imageId)
+      return { server: runningServer(imageId * 10), action: { id: 1, status: 'success' } }
+    },
+    getServer: async (id) => runningServer(id),
+    deleteServer: async () => {},
+  })
+  await expect(
+    machineWake(wakeId, {
+      client,
+      wait: async () => {},
+      probePort: async () => false,
+      pollAttempts: 1,
+      resolveName: async () => ({ status: 'unknown' }),
+    }),
+  ).rejects.toThrow('snapshots 20 and 10')
+  expect(tried).toEqual([20, 10])
 })
 
 test('name fallback distinguishes an older record from an unknown name and leaves UUID wake offline', async () => {

@@ -55,7 +55,7 @@ const lookupIdentity = {
   })),
 }
 
-type MachineRow = { id: string; short_name: string; retired_at: string | null }
+type MachineRow = { id: string; short_name: string | null; retired_at: string | null }
 function lookupSql(matches: Record<string, MachineRow>, aliases: Record<string, string[]> = {}) {
   let boundSpace: unknown
   const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -124,4 +124,10 @@ test('multiple machine IDs, retired claims and absence are separate outcomes', a
   const retired = lookupSql({ [SPACE_A]: { ...machine, retired_at: '2026-12-01' } })
   expect(await resolveHostedMachineName(input, retired)).toMatchObject({ status: 'retired' })
   expect(await resolveHostedMachineName(input, lookupSql({}))).toEqual({ status: 'unknown' })
+  const nameless = lookupSql({ [SPACE_A]: { ...machine, short_name: null } })
+  expect(await resolveHostedMachineName(input, nameless)).toMatchObject({
+    status: 'found',
+    machineId: MACHINE_ID,
+    shortName: 'former-box',
+  })
 })

@@ -13,6 +13,10 @@ export type WakeTarget = {
   lookupFailure?: string
 }
 
+export function wakeTargetNames(target: WakeTarget): string[] {
+  return [target.shortName, ...(target.claimedNames ?? [])].filter((name) => name !== undefined)
+}
+
 export function wakeTargetRefusal(value: string): string | null {
   return hasRecordIdShape(value) ? null : shortNameRefusal(value)
 }

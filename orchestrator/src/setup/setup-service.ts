@@ -75,7 +75,7 @@ import {
   type ValidatedSetupAnswers,
   validateSetupAnswers,
 } from './setup-planner.ts'
-import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
+import { assertPersistedWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
 import { gatherSshTunnelPlanFact } from './ssh-tunnels.ts'
 import { gatherSshWakePlanFact } from './ssh-wake.ts'
@@ -468,7 +468,7 @@ function applySetupPlan(
   migration?: PreparedStateFileMigration | null,
 ): Promise<SetupActionResult[]> {
   if (actions.some((action) => action.kind === 'register-mcp')) {
-    assertMcpRegistrationWriteAllowed()
+    assertPersistedWriteAllowed('MCP registrations')
   }
   return applySetupActions(
     actions,

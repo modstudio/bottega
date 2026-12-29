@@ -21,7 +21,7 @@ import {
   setupInstallsHarness,
   stableMcpServers,
 } from './setup-mcp.ts'
-import { mcpRegistrationWriteRefusal } from './setup-registration-write.ts'
+import { linkedWorktreeWriteRefusal } from './setup-registration-write.ts'
 
 const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
 
@@ -293,10 +293,12 @@ test('resolves registered path commands directly and bare commands through PATH'
 })
 
 test('linked-worktree registration refusal names the main checkout', () => {
-  expect(mcpRegistrationWriteRefusal('/repo/worktree', false, '/repo')).toBeNull()
-  expect(mcpRegistrationWriteRefusal('/repo/worktree', true, '/repo')).toContain(
-    'run this command from the main checkout /repo',
-  )
+  expect(
+    linkedWorktreeWriteRefusal('MCP registrations', '/repo/worktree', false, '/repo'),
+  ).toBeNull()
+  expect(
+    linkedWorktreeWriteRefusal('MCP registrations', '/repo/worktree', true, '/repo'),
+  ).toContain('run this command from the main checkout /repo')
 })
 
 test('stable persisted registrations share the platform entry', () => {

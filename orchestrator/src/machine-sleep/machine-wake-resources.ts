@@ -12,7 +12,7 @@ import {
   machineLabels,
   namesSelector,
 } from './machine-resource-labels.ts'
-import type { WakeTarget } from './machine-wake-target.ts'
+import { type WakeTarget, wakeTargetNames } from './machine-wake-target.ts'
 
 type Labels = Record<string, string>
 
@@ -26,9 +26,7 @@ export async function findWakeResources<T extends { labels: Labels }>(
     if (identified.length) return identified
   }
   const resourceName = resourceLabels?.[MACHINE_LABEL_KEY]
-  const names = [target.shortName, ...(target.claimedNames ?? []), resourceName].filter(
-    (name): name is string => !!name,
-  )
+  const names = [...wakeTargetNames(target), ...(resourceName ? [resourceName] : [])]
   const selector = namesSelector(names)
   if (!selector) return []
   const results = (await list(selector)).filter((item) =>

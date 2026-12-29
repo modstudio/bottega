@@ -93,7 +93,7 @@ export const machineSleepModules: MachineSleepModule[] = [
   module('orchestrator/src/machine-sleep/machine-wake-executor.ts', [
     './hetzner-client.ts',
     '../../../shared/brand.ts',
-    './machine-resource-labels.ts',
+    './machine-sleep-snapshots.ts',
     './machine-wake-decision.ts',
     './machine-wake-resources.ts',
     './machine-wake-target.ts',
