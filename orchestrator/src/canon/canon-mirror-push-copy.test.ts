@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +10,7 @@ import { setDoc } from '../doc/docs.ts'
 import { projectAt } from '../project/projects.ts'
 import { checkPushedTip } from '../pull-request/pr-pushed-tip.ts'
 import { applyHydration } from './canon-apply.ts'
+import { checkCanonExactCopy, checkStoredCanonExactCopy } from './canon-exact-copy.ts'
 import { collectCanonTreeAtRef } from './canon-files.ts'
 import { planHydration } from './canon-hydrate.ts'
 import { mirrorRepository, registerManagedMirror } from './canon-mirror-ownership.fixture.ts'
@@ -118,6 +120,35 @@ test('push refuses a clean merge that retains a landed edit on other canon lines
       refusal: expect.stringContaining('merge result differs from hydration at "AGENTS.md"'),
     })
   } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test('a failed store read or git read is never an exact copy', async () => {
+  const name = 'canon-push-unreadable'
+  const repo = mirrorRepository(name)
+  const unreadable = new Database(':memory:')
+  try {
+    await registerManagedMirror(repo, name)
+    const rows = await storedRepositoryCanonRows(name)
+    applyHydration(repo, planHydration({ rows, tree: [] }))
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-m', 'fixture hydration')
+    const commit = git(repo, 'rev-parse', 'HEAD')
+    recordPublication(repo, name, commit)
+    const target = { project: projectAt(repo)!, cwd: repo, branch, commit }
+    expect(checkCanonExactCopy(target, rows)).toEqual({ exact: true })
+    expect(await checkStoredCanonExactCopy(target, unreadable)).toEqual({
+      exact: false,
+      reason: expect.stringContaining('could not read authoritative canon'),
+    })
+    git(repo, 'update-ref', '-d', 'refs/remotes/origin/main')
+    expect(checkCanonExactCopy(target, rows)).toEqual({
+      exact: false,
+      reason: expect.stringContaining('could not verify the canon copy'),
+    })
+  } finally {
+    unreadable.close()
     rmSync(repo, { recursive: true, force: true })
   }
 })

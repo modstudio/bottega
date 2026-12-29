@@ -23,6 +23,7 @@ async function runMirrorFixture(
     run: (dryRun?: boolean) => ReturnType<typeof mirrorRepositoryCanon>
     actions: string[][]
     setChecks: (value: PullRequestCheck[]) => void
+    replaceHead: () => void
   }) => Promise<void>,
 ) {
   const root = mirrorRepository(name)
@@ -98,6 +99,10 @@ async function runMirrorFixture(
       actions,
       setChecks: (value) => {
         checks = value
+      },
+      replaceHead: () => {
+        const parent = git(root, 'rev-parse', `${remoteHead}^`)
+        remoteHead = git(root, 'commit-tree', `${remoteHead}^{tree}`, '-p', parent, '-m', 'foreign')
       },
     })
   } finally {
@@ -180,4 +185,19 @@ test('a stale open PR is republished against the new store revision', async () =
     expect(actions[0]).toEqual(['push', expect.any(String)])
     expect(actions[0]?.[1]).not.toBe(previous)
   })
+}, 20_000)
+
+test('an open PR at a head the job never recorded is not merged', async () => {
+  await runMirrorFixture(
+    'canon-mirror-unrecorded-head',
+    false,
+    async ({ run, actions, setChecks, replaceHead }) => {
+      await run()
+      actions.length = 0
+      replaceHead()
+      setChecks([check('ci', 'pass', 'SUCCESS')])
+      await run()
+      expect(actions.filter((args) => args[1] === 'merge')).toEqual([])
+    },
+  )
 }, 20_000)
