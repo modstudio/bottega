@@ -68,14 +68,17 @@ export function openSessionsFromFacts(
   return [...sessions.values()].sort((left, right) => left.session.localeCompare(right.session))
 }
 
-export function listOpenSessions(database: Database = db()): OpenSession[] {
+export function listOpenSessions(
+  database: Database = db(),
+  options: { dryRun?: boolean } = {},
+): OpenSession[] {
   const presences = database
     .query<SessionBriefPresence, [string]>(
       `SELECT session_id AS session,project,cwd,current_task_key AS currentTask
        FROM presence WHERE machine=? AND role='architect'`,
     )
     .all(hostname())
-  return openSessionsFromFacts(reapHarnessSessions().publications, presences)
+  return openSessionsFromFacts(reapHarnessSessions(options).publications, presences)
 }
 
 async function stopSessionBriefRun(runId: string): Promise<void> {
@@ -405,7 +408,7 @@ export async function writeSessionBrief(
     collect?: typeof collectWaitForRuns
     drop?: typeof dropContextItemsForSessionBrief
     gather?: typeof gatherSessionBriefInputs
-    open?: (database: Database) => OpenSession[]
+    open?: typeof listOpenSessions
     read?: typeof readOpenResumeAtAddress
     write?: typeof setDoc
     readTitle?: typeof readTaskText
@@ -417,9 +420,9 @@ export async function writeSessionBrief(
 ) {
   if (dependencies.signal?.aborted) throw abortedSessionBriefError(sessionId)
   const database = dependencies.database ?? db()
-  const session = (dependencies.open ?? listOpenSessions)(database).find(
-    (candidate) => candidate.session === sessionId,
-  )
+  const session = (dependencies.open ?? listOpenSessions)(database, {
+    dryRun: dependencies.space !== undefined,
+  }).find((candidate) => candidate.session === sessionId)
   if (!session)
     throw new Error(
       `session ${sessionId} is not an open published harness session\nremedy: run ${PLATFORM_SLUG} session start from that live session, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,

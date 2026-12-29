@@ -265,6 +265,33 @@ function registerBoardReplyCommand(board: Command): void {
     })
 }
 
+function registerBoardListCommand(board: Command): void {
+  board
+    .command('list')
+    .description(BOARD_DESCRIPTIONS.list)
+    .option('--kind <kind>', 'limit to notice or question', (value: string) => {
+      if (value !== 'notice' && value !== 'question')
+        throw new Error('--kind must be notice or question')
+      return value
+    })
+    .option('--open', 'list unanswered questions only')
+    .option('--include-ended', 'include withdrawn and expired roots')
+    .action(async (options) => {
+      console.log(
+        JSON.stringify(
+          await listBoardOverview(
+            {
+              kind: options.kind,
+              open: Boolean(options.open),
+              includeEnded: Boolean(options.includeEnded),
+            },
+            { space: await boardCommandSpace() },
+          ),
+        ),
+      )
+    })
+}
+
 export function registerBoardCommands(program: Command): void {
   const board = program.command('board').description(BOARD_DESCRIPTIONS.board)
   registerBoardClaimCommands(board, parseBoardDuration)
@@ -301,30 +328,7 @@ export function registerBoardCommands(program: Command): void {
       }
     })
   registerBoardWatchCommand(board)
-  board
-    .command('list')
-    .description(BOARD_DESCRIPTIONS.list)
-    .option('--kind <kind>', 'limit to notice or question', (value: string) => {
-      if (value !== 'notice' && value !== 'question')
-        throw new Error('--kind must be notice or question')
-      return value
-    })
-    .option('--open', 'list unanswered questions only')
-    .option('--include-ended', 'include withdrawn and expired roots')
-    .action(async (options) => {
-      console.log(
-        JSON.stringify(
-          await listBoardOverview(
-            {
-              kind: options.kind,
-              open: Boolean(options.open),
-              includeEnded: Boolean(options.includeEnded),
-            },
-            { space: await boardCommandSpace() },
-          ),
-        ),
-      )
-    })
+  registerBoardListCommand(board)
   board
     .command('ask')
     .description(BOARD_DESCRIPTIONS.ask)

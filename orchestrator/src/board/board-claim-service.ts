@@ -495,6 +495,26 @@ export function listClaims(
   return { claims }
 }
 
+export function listLocalClaimsInSpace(
+  projectIds: string[],
+  includePersonal: boolean,
+  all: boolean,
+  env: Environment = process.env,
+  database = db(),
+  clock = Date.now(),
+): ClaimView[] {
+  requireLocalBoardRead(env, database)
+  const rows = database
+    .query(
+      `SELECT ${CLAIM_COLUMNS} FROM board_claim
+       WHERE project_record_id IN (SELECT value FROM json_each(?))
+          OR (? AND project_record_id IS NULL)
+       ORDER BY taken_at,record_id`,
+    )
+    .all(JSON.stringify(projectIds), Number(includePersonal)) as ClaimRow[]
+  return rows.map((row) => view(row, clock, database)).filter((row) => all || row.live)
+}
+
 /** Every subject a session holds by a live claim, across every project. */
 export function liveClaimsOfSession(
   session: string,

@@ -11,6 +11,7 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, sessionId } from '../database/db.ts'
 import { projectAt, upsertProject } from '../project/projects.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { hostedBoardMessageView } from '../record/record-board-messages.ts'
 import { registerBoardCommands } from './board-commands.ts'
@@ -132,9 +133,12 @@ test('board commands preflight owners and claim or deliver only messages in the 
     boardChanges: visible.map((message) => ({ message, tags: [], receipts: [] })),
   })
   const writes: string[] = []
+  let membershipAvailable = true
+  let receiptAvailable = true
   installRecordApiClient({
     ...client,
     async whoami() {
+      if (!membershipAvailable) throw new Error('unexpected membership read')
       return {
         ...identity,
         activeSpaceId: home,
@@ -152,6 +156,7 @@ test('board commands preflight owners and claim or deliver only messages in the 
       return { claims: id === p ? [homeClaim] : id === q ? [teamClaim, unknownClaim] : [] }
     },
     async putBoardReceipt(input, destination) {
+      if (!receiptAvailable) throw new RecordApiRequestError('receipt unavailable', 'unreachable')
       writes.push(input.messageId)
       return client.putBoardReceipt(input, destination)
     },
@@ -166,12 +171,14 @@ test('board commands preflight owners and claim or deliver only messages in the 
   console.error = (value) => {
     warnings.push(String(value))
   }
-  const cli = async (argv: string[]) => {
+  const cli = async (argv: string[], space: string | null = 'team') => {
     output.length = 0
     warnings.length = 0
     const program = new Command().exitOverride()
     registerBoardCommands(program)
-    await withRequestedSpace('team', () => program.parseAsync(['board', ...argv], { from: 'user' }))
+    await withRequestedSpace(space ?? undefined, () =>
+      program.parseAsync(['board', ...argv], { from: 'user' }),
+    )
     return output.join('\n')
   }
   const localTargets = {
@@ -216,10 +223,12 @@ test('board commands preflight owners and claim or deliver only messages in the 
         selected.id,
       ])
       expect(warnings).toContain('omitted 1 board messages with unknown space')
+      expect(report.messages[0].origin).not.toHaveProperty('projectId')
     },
     'board claim list': async () => {
       const report = JSON.parse(await cli(['claim', 'list']))
       expect(report.claims.map((row: { recordId: string }) => row.recordId)).toEqual([teamClaim.id])
+      expect(report.claims[0]).not.toHaveProperty('projectId')
       expect(warnings).toContain('omitted 1 board claims with unknown space')
     },
     'board read': async () => {
@@ -241,6 +250,33 @@ test('board commands preflight owners and claim or deliver only messages in the 
     )
     for (const [name, argv] of Object.entries(localTargets))
       await expect(cli(argv), name).rejects.toThrow('retry with --space home')
+    const localClaim = newRecordId()
+    const personalClaim = newRecordId()
+    for (const [id, projectId] of [
+      [localClaim, q],
+      [personalClaim, null],
+    ] as const) {
+      db()
+        .query(
+          `INSERT INTO board_claim (record_id,project,project_record_id,subject_kind,subject_value,
+             holder_kind,duration_ms,taken_at,renewed_at,lapses_at)
+           VALUES (?,'board-space-team',?,'resource',?,'operator',3600000,?,?,?)`,
+        )
+        .run(id, projectId, id, seenAt, seenAt, new Date(Date.now() + 3600000).toISOString())
+    }
+    for (const [space, id] of [
+      ['team', localClaim],
+      ['home', personalClaim],
+    ] as const) {
+      const report = JSON.parse(await cli(['claim', 'list'], space))
+      expect(report.claims.map((row: { recordId: string }) => row.recordId)).toEqual([id])
+    }
+    await expect(cli(['claim', 'list', '--project', 'board-space-home'])).rejects.toThrow(
+      'retry with --space home',
+    )
+    membershipAvailable = false
+    expect(JSON.parse(await cli(['claim', 'list'], null)).claims).toEqual([])
+    membershipAvailable = true
     db()
       .query("INSERT OR REPLACE INTO schema_meta(key,value) VALUES (?,'1')")
       .run(BOARD_HOSTED_ADOPTED_KEY)
@@ -251,6 +287,15 @@ test('board commands preflight owners and claim or deliver only messages in the 
       'could not establish the board item space',
     )
     for (const list of Object.values(lists)) await list()
+    receiptAvailable = false
+    await expect(cli(['ack', selected.id])).rejects.toThrow('receipt unavailable')
+    expect(
+      db()
+        .query(
+          'SELECT acknowledged_at,pending_sync FROM hosted_board_receipt_cache WHERE message_id=?',
+        )
+        .get(selected.id),
+    ).toEqual({ acknowledged_at: null, pending_sync: 0 })
   } finally {
     console.log = originalLog
     console.error = originalError

@@ -172,6 +172,8 @@ test('run and score space cases refuse before an effect or filter the command ou
       await expect(cli(...argv), name).rejects.toThrow('retry with --space home')
       expect(db().query('SELECT * FROM run ORDER BY number').all(), name).toEqual(before)
     }
+    await expect(cli('run', personal)).rejects.toThrow('retry with --space home')
+    expect(await invoke('home', ['run', personal])).toContain(personal)
     for (const run of Object.values(listCases)) await run()
     membershipAvailable = false
     expect(await invoke(undefined, ['runs', '--json'])).toContain(owned)

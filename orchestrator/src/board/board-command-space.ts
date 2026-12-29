@@ -11,7 +11,11 @@ import { RecordApiRequestError, recordApiClient } from '../record/record-api-cli
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { checkCommandProjectSpace, commandSpaceIdentity } from '../record/record-command-space.ts'
-import { claimProject, listClaims, localBoardClaimProject } from './board-claim-service.ts'
+import {
+  claimProject,
+  listLocalClaimsInSpace,
+  localBoardClaimProject,
+} from './board-claim-service.ts'
 import {
   localBoardMessageRootProject,
   resolveBoardClaimIdentifier,
@@ -91,6 +95,7 @@ export async function boardCommandSpace() {
     claimOwner,
     forProject,
     forProjectId,
+    includesPersonal: identity.personalSpaceId === selected.spaceId,
     projects: registered.filter(({ name }) => forProject(name) === selected.spaceId),
     registered: registered.filter(({ name }) => forProject(name) !== null),
     check(owners: readonly string[]) {
@@ -226,12 +231,10 @@ export async function typedBoardClaimList(project: string | undefined, all: bool
   const space = (await boardCommandSpace())!
   const selected = space.projects.filter(({ name }) => project === undefined || project === name)
   if (boardMode('shared', process.env) === 'local') {
-    const claims = selected.flatMap(
-      ({ name, path }) =>
-        listClaims(name, all, process.env, Date.now(), path, db(), {
-          mode: 'coverage-read',
-          session: null,
-        }).claims,
+    const claims = listLocalClaimsInSpace(
+      selected.map(({ recordId }) => recordId),
+      project === undefined && space.includesPersonal,
+      all,
     )
     return { claims: claims.map(claimResult) }
   }

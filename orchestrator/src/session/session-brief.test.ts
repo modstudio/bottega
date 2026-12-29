@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import { harnessSessionDirectory, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
@@ -112,7 +112,11 @@ test.serial('open sessions require presence on this machine and a live publicati
     goneHarness.kill()
     await goneHarness.exited
 
-    expect(listOpenSessions(database)).toEqual([
+    const directory = harnessSessionDirectory(process.env)
+    const publications = readdirSync(directory).toSorted()
+    const open = listOpenSessions(database, { dryRun: true })
+    expect(readdirSync(directory).toSorted()).toEqual(publications)
+    expect(open).toEqual([
       {
         session: 'open-live',
         harness: 'claude-code',
@@ -125,6 +129,8 @@ test.serial('open sessions require presence on this machine and a live publicati
         },
       },
     ])
+    expect(listOpenSessions(database)).toEqual(open)
+    expect(readdirSync(directory).length).toBe(publications.length - 1)
   } finally {
     goneHarness.kill()
     await goneHarness.exited

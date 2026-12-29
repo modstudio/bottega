@@ -60,6 +60,7 @@ import { boardMode } from './board-mode.ts'
 import {
   type BoardClaimResult,
   type BoardPostResult,
+  boardResultOrigin,
   claimResult,
 } from './board-operation-results.ts'
 import {
@@ -244,6 +245,7 @@ function hostedMessage(value: HostedBoardMessage): BoardMessageResult {
   const { id, noteId, ...message } = value
   return {
     ...message,
+    origin: boardResultOrigin(message.origin),
     recordId: id,
     number: null,
     purpose: message.purpose ?? (message.kind === 'reply' ? null : 'information'),
@@ -289,6 +291,7 @@ function hostedThread(value: HostedBoardThread): BoardThreadResult {
     root: hostedMessage(value.root),
     replies: value.replies.map(({ id, ...reply }) => ({
       ...reply,
+      origin: boardResultOrigin(reply.origin),
       recordId: id,
       number: null,
     })),
