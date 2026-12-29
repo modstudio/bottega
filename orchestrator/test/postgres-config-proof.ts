@@ -632,7 +632,14 @@ export function registerHostedConfigProofs(
     await expect(attempt(DEK_B, 'foreign-dek')).rejects.toMatchObject({
       status: 422,
     })
-    await retireDataKey({ ...serviceTenant, dekId: DEK_A })
+    const inUse = await retireDataKey({ ...serviceTenant, dekId: DEK_A })
+    expect(inUse.retired).toBe(false)
+    expect(inUse.waiting).toBeGreaterThan(0)
+    succeeds(
+      'postgres',
+      'postgres',
+      `UPDATE secret_dek SET retired_at = now() WHERE id = '${DEK_A}';`,
+    )
     await expect(attempt(DEK_A, 'retired-dek')).rejects.toMatchObject({
       status: 422,
     })
