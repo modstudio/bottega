@@ -55,6 +55,60 @@ function loopbackPort(): number {
   return port
 }
 
+function proveApprovalMatch(input: {
+  root: string
+  daemonLog: string
+  identity: string
+  target: KeyTarget
+}): void {
+  const { root, daemonLog, identity, target } = input
+  const check = join(root, 'approval-check')
+  const config = join(root, 'approval-config')
+  const known = join(root, 'approval-known-hosts')
+  writeFileSync(known, `box ${target.hostKey}\n`)
+  writeFileSync(
+    config,
+    [
+      'Host box',
+      '  HostName 127.0.0.1',
+      `  Port ${target.address.port}`,
+      `  User ${target.user}`,
+      `  IdentityFile "${identity}"`,
+      '  IdentitiesOnly yes',
+      '  BatchMode yes',
+      '  HostKeyAlias box',
+      `  UserKnownHostsFile "${known}"`,
+      '  GlobalKnownHostsFile /dev/null',
+      '  StrictHostKeyChecking yes',
+      `Match originalhost box user ${target.user} !exec "${check}"`,
+      '  ProxyCommand /usr/bin/false',
+      '',
+    ].join('\n'),
+  )
+  const ssh = (args: string[]) =>
+    startBoundedSync(['ssh', '-F', config, ...args], { budget: 'setup-command' })
+  for (const script of [undefined, 'exit 1', 'kill -TERM $$']) {
+    if (script) writeFileSync(check, `#!/bin/sh\n${script}\n`, { mode: 0o700 })
+    for (const args of [[`${target.user}@box`], ['-l', target.user, 'box'], ['box']]) {
+      const result = ssh(['-G', ...args])
+      assert.equal(result.exitCode, 0, result.stderr)
+      assert.match(result.stdout, /^proxycommand \/usr\/bin\/false$/m)
+    }
+  }
+  assert.doesNotMatch(ssh(['-G', 'ops@box']).stdout, /^proxycommand \/usr\/bin\/false$/m)
+  writeFileSync(check, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+  const allowed = ssh(['box', 'printf ssh-approval-allowed'])
+  assert.equal(allowed.exitCode, 0, allowed.stderr)
+  assert.equal(allowed.stdout, 'ssh-approval-allowed')
+  const before = readFileSync(daemonLog, 'utf8')
+  writeFileSync(check, '#!/bin/sh\necho "SSH test approval refused" >&2\nexit 1\n')
+  const denied = ssh(['box', 'printf ssh-approval-refused'])
+  assert.notEqual(denied.exitCode, 0)
+  assert.equal(denied.stdout, '')
+  assert.equal(denied.stderr.match(/SSH test approval refused/g)?.length, 1)
+  assert.equal(readFileSync(daemonLog, 'utf8'), before)
+}
+
 async function proveForwardingKey(input: {
   sshd: string
   root: string
@@ -390,6 +444,8 @@ try {
     user: account,
     hostKey,
   }
+  proveApprovalMatch({ root, daemonLog, identity, target })
+  console.log('Real loopback SSH reached only when the approval check permitted it')
   const original = '# keep this line exactly\r\n'
   const read = () => readFileSync(file, 'latin1')
   const open = () => openKeySession(target)
