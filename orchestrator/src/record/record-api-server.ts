@@ -124,6 +124,7 @@ import {
 } from './record-lens-catalogue.ts'
 import {
   clearLifecycleClaim,
+  closeLifecycleChange,
   getLifecycleChange,
   listLifecycleAttempts,
   listLifecycleChanges,
@@ -629,6 +630,7 @@ async function serveRecordApiWithAuth(
     upsertSnapshot: upsertRecordSnapshot,
     listSnapshots: listRecordSnapshots,
     ...recordConfigDependencies(),
+    closeLifecycleChange,
     openLifecycleChange,
     listLifecycleChanges,
     listLifecycleStageFailures,

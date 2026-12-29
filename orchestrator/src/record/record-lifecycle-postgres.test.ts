@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SQL } from 'bun'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
+import { bindTenant } from '../../../shared/record/tenant.ts'
 import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
   clearLifecycleClaim,
+  closeLifecycleChange,
+  getLifecycleChange,
   listLifecycleChanges,
   listLifecycleClaims,
   listLifecycleResources,
@@ -17,6 +21,7 @@ import {
   writeLifecycleResourceIntent,
   writeLifecycleResourceObservation,
 } from '../record/record-lifecycle.ts'
+import { recordPool } from './record-pool.ts'
 
 const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
 const realPostgres = actorUrl ? describe : describe.skip
@@ -606,6 +611,134 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(secondPage.items).toHaveLength(1)
   })
 
+  test('close is fenced, names resources left, and repeats only with the same outcome', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-CLOSE',
+      mode: 'default',
+    })
+    const write = {
+      ...tenant,
+      id: change.id,
+      session: 'closer',
+      outcome: 'done' as const,
+      epoch: 0,
+    }
+    expect(await closeLifecycleChange(write)).toMatchObject({ kind: 'fenced' })
+    const lease = await takeLifecycleLease({ ...write, machine: MACHINE, ttlSeconds: 30 })
+    expect(await closeLifecycleChange(write)).toMatchObject({ kind: 'fenced' })
+
+    const active = { ...write, epoch: lease!.epoch }
+    const intent = {
+      ...active,
+      changeId: change.id,
+      machine: MACHINE,
+      kind: 'tree' as const,
+      observed: 'absent' as const,
+      desired: 'present' as const,
+      path: '/trees/closing',
+    }
+    const tree = await writeLifecycleResourceIntent(intent)
+    if (tree.kind !== 'ok') throw new Error('tree intent missing')
+    expect(await closeLifecycleChange(active)).toMatchObject({
+      kind: 'resources-left',
+      resources: ['tree /trees/closing'],
+    })
+    expect(
+      await writeLifecycleResourceObservation({
+        ...intent,
+        id: tree.resource.id,
+        desired: 'released',
+      }),
+    ).toMatchObject({ kind: 'ok' })
+    expect(await closeLifecycleChange(active)).toEqual({ kind: 'ok' })
+    const closed = await getLifecycleChange(active)
+    expect(closed).toMatchObject({
+      outcome: 'done',
+      ownerSession: null,
+      ownerMachine: null,
+      leaseUntil: null,
+    })
+    expect(await closeLifecycleChange(active)).toEqual({ kind: 'ok' })
+    expect(await getLifecycleChange(active)).toEqual(closed)
+    expect(await closeLifecycleChange({ ...active, outcome: 'abandoned' })).toMatchObject({
+      kind: 'different-outcome',
+    })
+    expect(
+      await listLifecycleChanges({
+        ...tenant,
+        projectId: PROJECT_A,
+        taskKey: change.taskKey,
+        open: true,
+        limit: 1,
+      }),
+    ).toEqual([])
+
+    const cleanup = await takeLifecycleLease({ ...write, machine: MACHINE, ttlSeconds: 30 })
+    const repeatedIntent = { ...intent, epoch: cleanup!.epoch }
+    expect(await writeLifecycleResourceIntent(repeatedIntent)).toEqual({ kind: 'closed' })
+    expect(
+      await writeLifecycleResourceIntent({ ...repeatedIntent, desired: 'released' }),
+    ).toMatchObject({ kind: 'ok', resource: { id: tree.resource.id } })
+
+    const orphan = {
+      ...intent,
+      epoch: cleanup!.epoch,
+      kind: 'database' as const,
+      path: '/db/orphan',
+    }
+    expect(await writeLifecycleResourceIntent(orphan)).toEqual({ kind: 'closed' })
+    expect(await writeLifecycleResourceIntent({ ...orphan, desired: 'released' })).toMatchObject({
+      kind: 'ok',
+    })
+  })
+
+  test('a resource observation waits behind a close and is fenced', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-CLOSE-RACE',
+      mode: 'default',
+    })
+    const owner = {
+      ...tenant,
+      id: change.id,
+      session: 'race-closer',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    }
+    const lease = await takeLifecycleLease(owner)
+    const write = { ...owner, epoch: lease!.epoch }
+    const tree = await writeLifecycleResourceIntent({
+      ...write,
+      changeId: change.id,
+      kind: 'tree',
+      observed: 'unknown',
+      desired: 'released',
+    })
+    if (tree.kind !== 'ok') throw new Error('tree intent missing')
+    const observation = { ...write, id: tree.resource.id, observed: 'absent' as const }
+    await writeLifecycleResourceObservation(observation)
+
+    let closing: ReturnType<typeof closeLifecycleChange> | undefined
+    let observing: ReturnType<typeof writeLifecycleResourceObservation> | undefined
+    try {
+      await recordPool(tenant.url).begin(async (tx) => {
+        await bindTenant(tx, tenant)
+        await tx`SELECT id FROM lifecycle_change WHERE id=${change.id}::uuid FOR UPDATE`
+        closing = closeLifecycleChange({ ...write, outcome: 'done' })
+        await expectLifecycleLockWait(tx, 'clock_timestamp() AS live')
+        observing = writeLifecycleResourceObservation({ ...observation, observed: 'present' })
+        await expectLifecycleLockWait(tx, 'FOR SHARE OF c')
+      })
+      expect(await closing).toEqual({ kind: 'ok' })
+      expect(await observing).toEqual({ kind: 'fenced' })
+    } finally {
+      await Promise.allSettled([closing, observing])
+    }
+  })
+
   test('another space sees none of the four lifecycle tables', () => {
     const results = [
       asSpace(
@@ -667,3 +800,19 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(result.stderr).toContain('row-level security')
   })
 })
+
+async function expectLifecycleLockWait(tx: SQL, queryText: string) {
+  const deadline = performance.now() + 1500
+  do {
+    await tx`SELECT pg_stat_clear_snapshot()`
+    const [status] = await tx`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid()
+          AND wait_event_type='Lock' AND position(${queryText} in query)>0
+      ) AS waiting
+    `
+    if (status.waiting) return
+    await Bun.sleep(10)
+  } while (performance.now() < deadline)
+  throw new Error(`lifecycle writer did not wait for the lock (${queryText})`)
+}

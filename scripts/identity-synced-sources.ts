@@ -246,6 +246,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
       'hideRow',
       'unhideRow',
       'openLifecycleChange',
+      'closeLifecycleChange',
       'clearLifecycleClaim',
       'releaseLifecycleLease',
       'renewLifecycleLease',

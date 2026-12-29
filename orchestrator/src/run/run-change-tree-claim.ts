@@ -18,6 +18,7 @@ import { otherRunSetupUnfinished } from '../lifecycle/change-tree-create.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
+import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
@@ -399,7 +400,7 @@ async function claimSelectedRunTree(
   }
 }
 
-async function freshCandidates(input: {
+export async function freshCandidates(input: {
   changes: readonly import('../../../shared/lifecycle-contract.ts').LifecycleChangeRecord[]
   service: ReturnType<typeof lifecycleService>
   destination: { destinationSpaceId: string }
@@ -416,6 +417,7 @@ async function freshCandidates(input: {
       )
         return null
       const attempts = await input.service.attempts({ changeId: change.id }, input.destination)
+      if (latestAttemptByStage(attempts).get('land')?.status === 'done') return null
       return otherRunSetupUnfinished(attempts, input.runId) ? null : change
     }),
   )

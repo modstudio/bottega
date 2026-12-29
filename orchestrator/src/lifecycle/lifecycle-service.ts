@@ -56,6 +56,7 @@ const claimMethods = (client: RecordLifecycleClient) => ({
 
 const lifecycleMethods = (client: RecordLifecycleClient) => ({
   open: client.openLifecycleChange,
+  close: client.closeLifecycleChange,
   list: client.listLifecycleChanges,
   listWithForwardFailures: (
     input: Parameters<RecordLifecycleClient['listLifecycleChanges']>[0],

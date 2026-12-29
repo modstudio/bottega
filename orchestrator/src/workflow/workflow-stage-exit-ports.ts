@@ -15,6 +15,7 @@ import {
 } from '../config/github-token.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
 import { resolveCommitArgument } from '../git/commit-resolution.ts'
+import { changeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { type Project, projectByName } from '../project/project-read.ts'
@@ -34,7 +35,6 @@ import { changedPaths, requiredRungDecision } from '../release/release-required.
 import { releaseRungProvesCandidateLive } from '../release/release-service.ts'
 import { openRunChainRoots } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { changeLeaseHeld } from './workflow-change-lease.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
 
 import { readHubTask } from './workflow-floor-task-read.ts'

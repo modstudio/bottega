@@ -54,6 +54,7 @@ export type WorkflowCursorContext = {
   taskFlowClient?: RecordTaskFlowClient
   lifecycleClient?: RecordLifecycleClient
   lifecycleDestination?: RecordWriteDestination
+  closeCursorChange?: (changeId: string) => Promise<void>
 }
 
 const MCP_INSTANCE = randomUUID()

@@ -5,6 +5,7 @@
 hosted lifecycle changes
 
 - [bottega change](#bottega-change)
+- [bottega change close](#bottega-change-close)
 - [bottega change help](#bottega-change-help)
 - [bottega change list](#bottega-change-list)
 - [bottega change reconcile](#bottega-change-reconcile)
@@ -19,11 +20,26 @@ hosted lifecycle changes
 
 ### Related
 
+- [bottega change close](./change.md#bottega-change-close)
 - [bottega change help](./change.md#bottega-change-help)
 - [bottega change list](./change.md#bottega-change-list)
 - [bottega change reconcile](./change.md#bottega-change-reconcile)
 - [bottega change resume](./change.md#bottega-change-resume)
 - [bottega change show](./change.md#bottega-change-show)
+
+## bottega change close
+
+**Synopsis:** `bottega change close [task-key] [--dry-run]`
+
+close finished changes, including landed work, once their resources are gone
+
+### Options
+
+- `--dry-run`: report each decision without taking a lease or writing
+
+### Related
+
+- [bottega change](./change.md#bottega-change)
 
 ## bottega change help
 

@@ -11,6 +11,8 @@ import type {
   LifecycleClaimClear,
   LifecycleClaimRecord,
   LifecycleClaimTake,
+  LifecycleCloseResult,
+  LifecycleCloseWrite,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -18,6 +20,7 @@ import type {
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
+  LIFECYCLE_CLOSE_OUTCOMES,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -56,6 +59,7 @@ export type RecordLifecycleRouteDeps = {
       projectId: string
       taskKey?: string | null
       after?: string | null
+      open?: boolean
       failedAfterLand?: boolean
       limit: number
     },
@@ -63,6 +67,9 @@ export type RecordLifecycleRouteDeps = {
   listLifecycleStageFailures(
     input: Tenant & { projectId: string; since: string },
   ): Promise<LifecycleStageFailureCount[]>
+  closeLifecycleChange(
+    input: Tenant & LifecycleCloseWrite & { id: string },
+  ): Promise<LifecycleCloseResult>
   getLifecycleChange(input: Tenant & { id: string }): Promise<LifecycleChangeRecord | null>
   listLifecycleAttempts(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
@@ -211,6 +218,15 @@ const resourceConflict = (
       },
       404,
     )
+  if (result.kind === 'closed')
+    return context.json(
+      {
+        error: 'lifecycle change is closed and cannot take a wanted resource',
+        code: 'lifecycle_resource_closed',
+        remedy: `${PLATFORM_SLUG} change show ${taskKey}`,
+      },
+      409,
+    )
   return context.json(
     {
       error:
@@ -261,6 +277,7 @@ function registerLifecycleReadRoutes(
         projectId: id,
         taskKey: z.string().min(1).optional(),
         failedAfterLand: z.stringbool().optional(),
+        open: z.stringbool().optional(),
       })
       .safeParse(context.req.query())
     if (!query.success) return context.json({ error: 'invalid lifecycle change list query' }, 400)
@@ -601,5 +618,59 @@ export function registerRecordLifecycleRoutes(
   registerLifecycleReadRoutes(app, deps, helpers)
   registerLifecycleClaimReadRoute(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)
+  registerLifecycleCloseRoute(app, deps, helpers)
   registerLifecycleResourceMutationRoutes(app, deps, helpers)
+}
+
+const closeRefusalText = {
+  fenced: 'lifecycle close lost its lease',
+  'different-outcome': 'lifecycle change already closed with a different outcome',
+}
+
+function registerLifecycleCloseRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
+  const schema = z.object({
+    session: z.string().min(1),
+    epoch: z.number().int().nonnegative(),
+    outcome: z.enum(LIFECYCLE_CLOSE_OUTCOMES),
+  })
+  app.post('/v1/lifecycle/changes/:id/close', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const changeId = id.safeParse(context.req.param('id'))
+    const body = schema.safeParse(await context.req.json().catch(() => null))
+    if (!changeId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle close body' }, 422)
+    try {
+      const result = await deps.closeLifecycleChange({ ...tenant, id: changeId.data, ...body.data })
+      if (result.kind === 'ok') return context.json(result)
+      if (result.kind === 'not-found')
+        return context.json(
+          {
+            ...result,
+            error: 'lifecycle change not found',
+            remedy: `${PLATFORM_SLUG} change list`,
+          },
+          404,
+        )
+      const error =
+        result.kind === 'resources-left'
+          ? `lifecycle change still owns ${result.resources.join(', ')}`
+          : closeRefusalText[result.kind]
+      const command = result.kind === 'resources-left' ? 'reconcile' : 'show'
+      return context.json(
+        {
+          ...result,
+          error,
+          remedy: `${PLATFORM_SLUG} change ${command} ${result.taskKey}`,
+        },
+        409,
+      )
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
 }

@@ -97,6 +97,14 @@ function registerSweep(program: Command): void {
             hubTaskReader: taskList.readProjectTaskList,
           },
         )
+        if (!flags.has('dry-run')) {
+          const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
+          await closeFinishedChanges({
+            project: flags.flag('project'),
+            automatic: true,
+            print: presentation.error,
+          })
+        }
       }
       // A --project sweep clears no task context, so it has nothing to run after a failure.
       if (flags.flag('project') !== undefined) return sweep()

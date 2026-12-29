@@ -1,5 +1,9 @@
 export const branchModuleSpecs = [
   {
+    file: 'orchestrator/src/branch/branch-disposal-records.ts',
+    allowed: ['bun:sqlite', './branch-disposal-decision.ts'],
+  },
+  {
     file: 'orchestrator/src/branch/branch-disposal-hosted.ts',
     allowed: [
       '../project/projects.ts',

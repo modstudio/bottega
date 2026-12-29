@@ -14,6 +14,7 @@ const contractRoutes = [
   'GET /v1/lifecycle/resources/:id/claims',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/changes/:id/attempts',
+  'POST /v1/lifecycle/changes/:id/close',
   'POST /v1/lifecycle/changes/:id/resources',
   'POST /v1/lifecycle/changes/:id/lease',
   'POST /v1/lifecycle/changes/:id/lease/release',
@@ -56,13 +57,21 @@ function app(
   const app = new Hono()
   let listedSpace = ''
   let failedAfterLand = false
+  let openOnly = false
   registerRecordLifecycleRoutes(
     app as never,
     {
+      closeLifecycleChange: async ({ outcome, spaceId }) =>
+        outcome === 'abandoned'
+          ? { kind: 'resources-left', resources: ['tree /trees/work'], taskKey: change.taskKey }
+          : spaceId === 'space-a'
+            ? { kind: 'ok' }
+            : { kind: 'not-found' },
       openLifecycleChange: async () => change,
       listLifecycleChanges: async (input) => {
         listedSpace = input.spaceId
         failedAfterLand = input.failedAfterLand ?? false
+        openOnly = input.open ?? false
         return input.spaceId === 'space-a' ? [change] : []
       },
       listLifecycleStageFailures: async () => [{ stage: 'release', failed: 2 }],
@@ -103,7 +112,12 @@ function app(
         context.json({ mapped: error instanceof Error ? error.message : String(error) }, 503),
     },
   )
-  return { app, listedSpace: () => listedSpace, failedAfterLand: () => failedAfterLand }
+  return {
+    app,
+    listedSpace: () => listedSpace,
+    failedAfterLand: () => failedAfterLand,
+    openOnly: () => openOnly,
+  }
 }
 
 test('claim routes accept attempts only and name the lifecycle reconciler remedy', async () => {
@@ -207,10 +221,11 @@ test('lifecycle routes keep reads bounded and tenant scoped', async () => {
 test('lifecycle change filtering and stage-failure windows are validated at the route edge', async () => {
   const fixture = app()
   const list = await fixture.app.request(
-    `/v1/lifecycle/changes?projectId=${projectId}&limit=1&failedAfterLand=true`,
+    `/v1/lifecycle/changes?projectId=${projectId}&limit=1&failedAfterLand=true&open=true`,
   )
   expect(list.status).toBe(200)
   expect(fixture.failedAfterLand()).toBe(true)
+  expect(fixture.openOnly()).toBe(true)
   expect(
     (await fixture.app.request(`/v1/lifecycle/stage-failures?projectId=${projectId}`)).status,
   ).toBe(400)
@@ -340,4 +355,23 @@ test('lifecycle mutation routes map database failures through writeError', async
     expect(response.status, method).toBe(503)
     expect(await response.json()).toEqual({ mapped: 'database unavailable' })
   }
+})
+
+test('close only accepts the two close outcomes and names resources still owned', async () => {
+  const fixture = app()
+  const close = (outcome: string) =>
+    fixture.app.request(`/v1/lifecycle/changes/${changeId}/close`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ session: 'session', epoch: 1, outcome }),
+    })
+  expect((await close('landed-stage-failed')).status).toBe(422)
+  expect(await (await close('done')).json()).toEqual({ kind: 'ok' })
+  const kept = await close('abandoned')
+  expect(kept.status).toBe(409)
+  expect(await kept.json()).toMatchObject({
+    kind: 'resources-left',
+    error: 'lifecycle change still owns tree /trees/work',
+    remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
+  })
 })

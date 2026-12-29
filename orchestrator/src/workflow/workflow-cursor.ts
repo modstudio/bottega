@@ -23,6 +23,7 @@ import {
   writeLocalAdvance,
 } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
+import { closeFinishedCursorChange } from './workflow-change-close.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
 import { followComposeTaskClaim } from './workflow-compose-claim.ts'
 import { reuseWorkflowCursor } from './workflow-compose-reuse.ts'
@@ -788,7 +789,7 @@ async function nextWorkflowStepImpl(
     d,
     lifecycleAttemptPorts,
   )
-  let claimWarning = await persistWorkflowAdvance(
+  const claimWarning = await persistWorkflowAdvance(
     row,
     composition,
     closesText,
@@ -803,15 +804,8 @@ async function nextWorkflowStepImpl(
     takeover.fromMachineId,
     close.selfRulingPlan,
   )
-  if (close.advance.ordinal !== null) {
-    claimWarning = await followAdvanceClaimWithWarning(
-      row.project,
-      row.workflow_key || null,
-      context.session,
-      d,
-      claimWarning,
-    )
-  }
+  const finished = close.advance.ordinal === null
+  const notice = finished ? await closeFinishedCursorChange(row, context, d) : null
   return renderStageAdvanceResult({
     row,
     composition,
@@ -827,7 +821,15 @@ async function nextWorkflowStepImpl(
     takeoverNotice: takeover.notice,
     taskLinkNotice,
     keptTextNotice,
-    claimWarning,
+    claimWarning: finished
+      ? [claimWarning, notice].filter(Boolean).join('\n')
+      : await followAdvanceClaimWithWarning(
+          row.project,
+          row.workflow_key || null,
+          context.session,
+          d,
+          claimWarning,
+        ),
   })
 }
 
