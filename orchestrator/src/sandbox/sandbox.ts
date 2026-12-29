@@ -19,11 +19,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import type { SandboxRuntimeConfig as LibrarySandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime'
 import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
-import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { ensureHubLoginTokenDirectory } from '../../../shared/state-directory.ts'
@@ -45,6 +44,12 @@ import { sandboxDeveloperDirectory, sandboxToolchainPrefix } from './sandbox-too
 import { missingWritableRoots, WritableRootRefusalError } from './sandbox-writable-roots.ts'
 import { protectSshTargets, sshDenyWritePaths } from './ssh-protected-paths.ts'
 import { decideWeakerNetworkIsolation, endpointHost } from './weaker-network-isolation.ts'
+import {
+  expandHome,
+  READONLY_LENS_LOGIN_KEYCHAIN_PATHS,
+  READONLY_LENS_OPERATOR_ENV_FILE,
+  workerDenyReadPaths,
+} from './worker-deny-read-paths.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 import { ownWorktreeRootEntries } from './worktree-root-entries.ts'
 
@@ -82,26 +87,6 @@ function emptyProjectRegisterRefusal(): string {
   )
 }
 
-/** Operator env file denied by every readonly-lens profile. */
-const READONLY_LENS_OPERATOR_ENV_FILE = '~/.claude/.env'
-
-/** Login keychain paths denied by every readonly-lens profile. */
-const READONLY_LENS_LOGIN_KEYCHAIN_PATHS = [
-  '~/Library/Keychains/login.keychain',
-  '~/Library/Keychains/login.keychain-db',
-] as const
-
-/** Sensitive operator paths denied by every readonly-lens profile. */
-export const READONLY_LENS_DENY_PATHS = [
-  '~/.ssh', // private SSH keys and host credentials
-  '~/.aws', // AWS access keys and session credentials
-  READONLY_LENS_OPERATOR_ENV_FILE, // MCP and service tokens
-  '~/.config/gcloud', // Google Cloud application credentials
-  ...READONLY_LENS_LOGIN_KEYCHAIN_PATHS,
-  '~/.local/share/keyrings', // Linux Secret Service keyrings
-  '~/.local/share/kwalletd', // KDE Wallet stores
-] as const
-
 /**
  * Host-control sockets are denied for every read-only worker.
  */
@@ -112,27 +97,6 @@ export const READONLY_LENS_DENY_WRITE_PATHS = ['/tmp/claude', '/private/tmp/clau
 
 /** Loopback TCP is allowed on every readonly-lens SRT profile. */
 export const READONLY_LENS_ALLOW_LOCAL_BINDING = true
-
-/** Private paths denied by both worker sandboxes, including symlink targets. */
-export function workerDenyReadPaths(
-  project: Project | null,
-  environment: ConfigEnvironment = process.env,
-): string[] {
-  const paths = [
-    ...READONLY_LENS_DENY_PATHS.map(expandHome).map((path) => resolve(path)),
-    ...fileBackedSecretPaths(environment),
-    ...resolveSecretPaths(project),
-  ]
-  const denied = new Set(paths)
-  for (const path of paths) {
-    try {
-      denied.add(realpathSync(path))
-    } catch {
-      // Keep the lexical denial even when the path has no resolvable target.
-    }
-  }
-  return [...denied]
-}
 
 /** Construct an SRT profile while preserving the mandatory read denials. */
 export function createSandboxRuntimeConfig(
@@ -150,19 +114,6 @@ export function createSandboxRuntimeConfig(
       ],
     },
   }
-}
-
-export function expandHome(path: string): string {
-  if (path === '~') return homedir()
-  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
-}
-
-export function resolveSecretPaths(project: Project | null): string[] {
-  if (!project) return []
-  return (project.settings.secretPaths ?? []).map((entry) => {
-    const expanded = expandHome(entry)
-    return isAbsolute(expanded) ? resolve(expanded) : resolve(project.path, expanded)
-  })
 }
 
 function denyReadCovers(denyRead: readonly string[], path: string): boolean {

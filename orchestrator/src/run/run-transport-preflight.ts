@@ -8,7 +8,7 @@ import {
   codexAcpConfinementRefusal,
   decideCodexSandbox,
 } from '../sandbox/codex-sandbox.ts'
-import { workerDenyReadPaths } from '../sandbox/sandbox.ts'
+import { workerDenyReadPaths } from '../sandbox/worker-deny-read-paths.ts'
 import { assertAcpReady, type TransportName } from '../transport/transport.ts'
 import { assertAcpPolicyAllowed } from './run-acp-policy.ts'
 import { enforceRunStartupRefusal, recordRunStartupFailure } from './run-startup-failure.ts'

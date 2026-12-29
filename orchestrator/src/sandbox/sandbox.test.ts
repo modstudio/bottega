@@ -43,7 +43,6 @@ import {
   prepareGrokMcpHome,
   prepareSandboxHome,
   prepareWorkerHomeMirror,
-  READONLY_LENS_DENY_PATHS,
   READONLY_LENS_DENY_WRITE_PATHS,
   readonlyLensDeniesLoginKeychain,
   readonlyLensDeniesOperatorEnvFile,
@@ -52,9 +51,9 @@ import {
   sandboxReasonPrefix,
   sandboxRuntimeConfig,
   withoutRegisteredOrchAskServer,
-  workerDenyReadPaths,
 } from './sandbox.ts'
 import { treeServiceProfile as buildTreeServiceProfile } from './tree-service-profile.ts'
+import { READONLY_LENS_DENY_PATHS, workerDenyReadPaths } from './worker-deny-read-paths.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 
 const ROOT = runningOrchestratorRoot()
