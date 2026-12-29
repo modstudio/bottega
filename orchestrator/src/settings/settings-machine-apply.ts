@@ -2,7 +2,7 @@
 /** Applies hosted user settings and canon to this machine. Must not know CLI grammar or scheduling. */
 import type { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal as codedRefusal } from '../../../shared/refusal.ts'
