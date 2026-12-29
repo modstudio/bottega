@@ -178,7 +178,7 @@ test('a merge asks an unasked pair and records only when an answer is available'
   expect(noteDuplicateLabel(db(), `${unasked}:${hash}`)).toBeTrue()
 })
 
-test('an old automatic filed row still labels a pair but is nobody answer', async () => {
+test('an old automatic filed row still labels a pair but answers nothing', async () => {
   const subject = newRecordId()
   outcome(subject, false, 'filed', '2026-01-01T00:00:00Z')
   expect(noteDuplicateLabel(db(), subject)).toBeFalse()
