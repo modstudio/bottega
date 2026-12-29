@@ -145,3 +145,8 @@ test('typed documents lead in type order and every other one is older', () => {
   expect(typed.map((document) => document.id)).toEqual(['r', 'a'])
   expect(older.map((document) => document.id)).toEqual(['note', 'h'])
 })
+
+test("a Current state section outside a Plan is refused as a Plan document's", () => {
+  const [violation] = taskDocumentViolations({ body: '## Current state' })
+  expect(violation!.rule).toContain('belongs to a Plan document')
+})
