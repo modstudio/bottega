@@ -496,19 +496,6 @@ describe('recorded run close-out ruling', () => {
         cleanupFailed: true,
       },
     },
-    {
-      name: 'an explicit keep-tree hold retains its clearing instruction',
-      facts: {
-        dry: false,
-        outcome: 'held',
-        detail: 'held by explicit --keep-tree until cleared',
-      },
-      expected: {
-        action: 'keep',
-        keepReason: `held by explicit --keep-tree; clear with ${PLATFORM_SLUG} run discard <run-id>`,
-        cleanupFailed: false,
-      },
-    },
   ]
 
   for (const row of cases) {

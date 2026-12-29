@@ -3,15 +3,12 @@ import { conformingTaskComment } from '../../../shared/write-shape.ts'
 // concern: filed-issue dispatch
 /** Claims and bounds filed-issue coordinator passes. Does not diagnose or fix issues. */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { LIVE_TASK_STATUS_CATEGORIES } from '../../../shared/tracker-status-category.ts'
 import { db } from '../database/db.ts'
 import { UNSCORED_WHERE } from '../evidence/pending-score-sql.ts'
-import { type KernelLease, projectGitCommonDir, tryKernelLease } from '../project/project-lock.ts'
-import { projectByName } from '../project/projects.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import {
   type ProjectTaskListReader,
@@ -22,6 +19,7 @@ import { taskReader } from '../workflow/task-read-port.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
 import { workIssue } from './issue.ts'
 import { parseFiledIssue } from './issue-file.ts'
+import { acquireIssueLease, observeIssueLease } from './issue-lease.ts'
 import {
   eligibleFiledIssueTasks,
   type FiledIssueLoopRun,
@@ -38,48 +36,9 @@ import {
   withFiledReport,
 } from './issue-report-document.ts'
 
+const issueLeaseIsHeld = (key: string) => observeIssueLease(key) !== null
+
 type HeldIssueTree = { runId: string; path: string; why: string }
-
-function issueLeaseDirectory(): string {
-  const platform = projectByName(PLATFORM_SLUG)
-  if (!platform) throw new Error(`unknown platform project "${PLATFORM_SLUG}"`)
-  return join(projectGitCommonDir(platform.path), 'orch-issue-leases')
-}
-
-function leasePath(key: string): string {
-  if (!/^[A-Z][A-Z0-9]*-[0-9]+$/.test(key)) throw new Error(`invalid task key ${key}`)
-  return join(issueLeaseDirectory(), `${key}.lock`)
-}
-
-function liveLease(key: string): boolean {
-  const path = leasePath(key)
-  if (!existsSync(path)) return false
-  const lease = tryKernelLease(path)
-  if (!lease) return true
-  lease.release()
-  return false
-}
-
-function leaseHolder(key: string): string {
-  try {
-    const holder = JSON.parse(readFileSync(leasePath(key), 'utf8')) as { pid?: unknown }
-    return typeof holder.pid === 'number' ? `pid ${holder.pid}` : 'an unknown process'
-  } catch {
-    return 'an unknown process'
-  }
-}
-
-function acquireIssueLease(key: string): KernelLease | null {
-  const path = leasePath(key)
-  mkdirSync(issueLeaseDirectory(), { recursive: true })
-  const lease = tryKernelLease(path, true)
-  if (lease)
-    writeFileSync(
-      path,
-      `${JSON.stringify({ pid: process.pid, since: new Date().toISOString() })}\n`,
-    )
-  return lease
-}
 
 async function hub(args: string[]): Promise<string> {
   const child = await startBounded([...bottegaEntryArgv(PLATFORM_SLUG), ...args], {
@@ -137,7 +96,7 @@ async function claimAndWork(key: string, queueMode: boolean): Promise<ClaimResul
   if (!lease) {
     if (queueMode) return { claimed: false, failed: false }
     throw new Error(
-      `${key} is claimed by ${leaseHolder(key)}; check it with ps -p <pid> and retry after that process exits`,
+      `${key} is claimed by ${observeIssueLease(key)?.process ?? 'a process that just released the lease'}; check it with ps -p <pid> and retry after that process exits`,
     )
   }
   let claimed = false
@@ -203,15 +162,15 @@ async function claimAndWork(key: string, queueMode: boolean): Promise<ClaimResul
 function heldIssueTrees(): HeldIssueTree[] {
   const rows = db()
     .query(
-      `SELECT record_id, worktree, keep_tree, keep_tree_reason, status FROM run
+      `SELECT record_id, job, label, worktree, status FROM run
        WHERE job IN ('diagnose','issue-worker') AND worktree IS NOT NULL
          AND status IN ${TERMINAL_RUN_STATUS_SQL} ORDER BY number`,
     )
     .all() as {
     record_id: string
     worktree: string
-    keep_tree: number
-    keep_tree_reason: string | null
+    job: string
+    label: string | null
     status: string
   }[]
   const seen = new Set<string>()
@@ -219,11 +178,14 @@ function heldIssueTrees(): HeldIssueTree[] {
     if (seen.has(row.worktree) || !existsSync(row.worktree)) return []
     seen.add(row.worktree)
     const dirty = worktreeDirty(row.worktree)
-    const why = row.keep_tree
-      ? (row.keep_tree_reason ?? 'explicitly retained')
-      : dirty.dirty
-        ? dirty.detail
-        : `terminal ${row.status} ${row.record_id} tree remains on disk`
+    const issue = filedIssueLoopRun({ id: row.record_id, job: row.job, label: row.label })
+    const lease = issue ? observeIssueLease(issue.issueKey) : null
+    const why =
+      issue && lease
+        ? `issue ${issue.issueKey} held by ${lease.process}`
+        : dirty.dirty
+          ? dirty.detail
+          : `terminal ${row.status} ${row.record_id} tree remains on disk`
     return [{ runId: row.record_id, path: row.worktree, why }]
   })
 }
@@ -250,7 +212,7 @@ export async function dispatchFiledIssues(key?: string): Promise<boolean> {
         opened_at: row.opened_at ?? null,
       })),
     ),
-    liveLease,
+    issueLeaseIsHeld,
   )
   const dispatched = new Set<string>()
   let taken = 0
@@ -339,7 +301,7 @@ export async function filedIssueQueueState(
       return []
     }
   })
-  const unworked = eligibleFiledIssueTasks(filedRows, liveLease).map(({ key, title }) => ({
+  const unworked = eligibleFiledIssueTasks(filedRows, issueLeaseIsHeld).map(({ key, title }) => ({
     key,
     title,
   }))

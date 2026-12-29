@@ -6,7 +6,7 @@ import {
   mechanicallyEnforcedChecks,
   resolveMechanicalChecks,
 } from '../enforcement/enforcement-resolution.ts'
-import { isReaderJob, job, reclaimsTreeByDefault, resolveJobTimeoutMs } from '../jobs/jobs.ts'
+import { isReaderJob, job, resolveJobTimeoutMs } from '../jobs/jobs.ts'
 import { resolveLens } from '../lens/lenses.ts'
 import type { McpRequest } from '../mcp/mcp-preflight.ts'
 import {
@@ -22,7 +22,6 @@ import {
 import type { ReviewRole } from '../review/review-role.ts'
 import type { ResolvedReviewTarget } from '../review/review-target.ts'
 import type { DetachSpec } from '../route/failover.ts'
-import { keepTreeExemptionFromOption } from '../worktree/keep-tree-hold.ts'
 import { preflight, resolvedFindingsLens } from './dispatch-preflight.ts'
 import { executionRequirementRefusal } from './execution-requirement.ts'
 import {
@@ -707,14 +706,10 @@ function probeLaunchOverrides(flags: DispatchFlags, resolved: DispatchOptions, f
 function validatedTimeoutMinutes(
   flags: DispatchFlags,
   requested: ReturnType<typeof job>,
-  jobName: string,
 ): number | undefined {
   const raw = flags.flag('timeout')
   const minutes = raw === undefined ? undefined : Number(raw)
   if (minutes !== undefined) resolveJobTimeoutMs(requested, 1, minutes)
-  if (flags.has('keep-tree') && !reclaimsTreeByDefault(jobName)) {
-    throw new Error(`--keep-tree is only valid for jobs that read the repository (${jobName})`)
-  }
   return minutes
 }
 
@@ -723,14 +718,6 @@ function validatedDeliverables(values: string[], jobName: string): string[] {
     throw new Error('--deliverable is only valid for diagnose, understand, and file-question')
   }
   return values
-}
-
-function dispatchKeepTree(flags: DispatchFlags) {
-  return keepTreeExemptionFromOption(
-    flags.has('keep-tree'),
-    flags.flag('keep-tree'),
-    flags.flag('keep-tree-reason'),
-  )
 }
 
 export async function dispatchCommand(
@@ -818,7 +805,7 @@ export async function dispatchCommand(
   // its own schema dialect and reads the caller's original file unchanged.
   if (schema && (!flag('agent') || flag('agent') === 'codex')) validateSchema(schema)
   const deliverables = validatedDeliverables(values('deliverable'), jobName)
-  const timeoutMinutes = validatedTimeoutMinutes(flags, requested, jobName)
+  const timeoutMinutes = validatedTimeoutMinutes(flags, requested)
   reportGeneralDispatchWarnings({
     porcelain,
     project: context.projectName,
@@ -836,7 +823,6 @@ export async function dispatchCommand(
     resolvedReviewTarget?.branch ?? null,
     flag('key'),
   )
-  const keepTree = dispatchKeepTree(flags)
   // A fan-out cannot be run synchronously, and that is not a caller's problem
   // to solve.
   //
@@ -890,7 +876,6 @@ export async function dispatchCommand(
       launchCwd: context.launchCwd,
       deliverables,
       timeoutMinutes,
-      keepTree,
       resolvedTaskBranch,
       lensInputs,
     })
@@ -950,7 +935,6 @@ export async function dispatchCommand(
     launchCwd: context.launchCwd,
     deliverables,
     timeoutMinutes,
-    keepTree,
     resolvedTaskBranch,
     lensInputs,
   })

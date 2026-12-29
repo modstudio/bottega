@@ -37,7 +37,6 @@ import { attributedLaunchKey, type ResolvedReviewTarget } from '../review/review
 import { resolveSupersededTurn } from '../route/failover.ts'
 import { runOwnedPaths, runTemporaryDirectory } from '../run-owned-paths.ts'
 import { confinedLaunchCwd as decideCwd } from '../sandbox/confined-launch-cwd.ts'
-import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
@@ -123,7 +122,6 @@ type ClaimOptions = {
   lens?: string
   lensInputs?: ReviewLensInputStatuses
   reviewRole?: ReviewRole
-  keepTree?: KeepTreeExemption
   noFailover?: boolean
   key?: string
   cwd?: string
@@ -558,37 +556,10 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   })
   recordClaimAttachmentWarnings(claim.id, carriedContext.attachmentWarnings)
   const runToken = randomUUID()
-  const inheritedKeepTree =
-    resume.workspaceSource === 'retained'
-      ? (() => {
-          const parent = db()
-            .query(
-              'SELECT keep_tree,keep_tree_until,keep_tree_reason,started_at FROM run WHERE record_id=?',
-            )
-            .get(opts.resume!.parent) as {
-            keep_tree: number
-            keep_tree_until: string | null
-            keep_tree_reason: string | null
-            started_at: string
-          } | null
-          if (!parent) return undefined
-          return recordedKeepTreeExemption(
-            {
-              keepTree: parent.keep_tree,
-              keepTreeUntil: parent.keep_tree_until,
-              keepTreeReason: parent.keep_tree_reason,
-              startedAt: parent.started_at,
-            },
-            nowIso(),
-          )
-        })()
-      : undefined
-  const keepTree = opts.keepTree ?? inheritedKeepTree
   db()
     .query(
       `UPDATE run SET stack=?, model=?, run_token=?, mcp=?, mcp_server=?,
-                      mcp_connected=?, mcp_error=?, schema_path=?, lens=?, keep_tree=?,
-                      keep_tree_until=?, keep_tree_reason=? WHERE record_id=?`,
+                      mcp_connected=?, mcp_error=?, schema_path=?, lens=? WHERE record_id=?`,
     )
     .run(
       stackAt(callerCwd),
@@ -601,9 +572,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
         (input.mcpMode ? 'no registered project identifies the canonical MCP server' : null),
       opts.schemaPath ?? null,
       opts.lens ?? null,
-      keepTree ? 1 : 0,
-      keepTree?.until ?? null,
-      keepTree?.reason ?? null,
       claim.id,
     )
   const sandboxRoot = sandboxRootForRun(claim.id)
@@ -1019,7 +987,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     runProjectRecordId,
     runToken,
     claim: { ...claim, recordId, parentRunRecordId: identity.parent_run_record_id },
-    keepTree,
     scratchDir,
     worktree,
     changes: null,

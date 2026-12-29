@@ -116,7 +116,7 @@ describe('Drizzle migration journal', () => {
     )
     const d = new Database(':memory:')
     expect(applyMigrations(d, dir)).toEqual(through0001.map((entry) => entry.tag))
-    expect(applyMigrationsBefore(d, '0003_keep_tree')).toEqual(['0002_spec_sha'])
+    expect(applyMigrationsBefore(d, migrationJournal()[3]!.tag)).toEqual(['0002_spec_sha'])
     expect(
       d.query("SELECT name FROM pragma_table_info('run') WHERE name='spec_sha'").get(),
     ).toEqual({ name: 'spec_sha' })

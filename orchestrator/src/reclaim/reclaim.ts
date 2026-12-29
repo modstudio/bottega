@@ -32,7 +32,6 @@ import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { readerCloneUniqueCommitCount } from '../worktree/reader-clone-commit-observer.ts'
 import { snapshotlessTrackedRecipeRefusal } from '../worktree/snapshotless-tracked-recipe.ts'
 import {
@@ -53,8 +52,8 @@ import { reclaimDirtyTreeRefusal } from './reclaim-worktree-dirty.ts'
 
 export type ReclaimResult = { ok: boolean; action: string }
 type ReclaimWorktreeOptions = {
+  issueLeaseHold(path: string): string | null
   dryRun?: boolean
-  clock?: number
   allowDirty?: boolean
   beforeLockedProof?: () => void
 }
@@ -106,7 +105,7 @@ function runRows(path: string): ReclaimRun[] {
             r.base_commit, r.worktree_source, r.status,
             r.pid, r.agent_pid, r.session_id, seen.last_seen session_last_seen,
             r.executor, r.job, r.harness_wall_bound_ms,
-            ${EVIDENCE_CLOSED_SQL} AS scored, r.keep_tree, r.keep_tree_until, r.started_at
+            ${EVIDENCE_CLOSED_SQL} AS scored, r.started_at
        FROM run r ${chainScoreJoin('r', 's')}
        LEFT JOIN session_seen seen ON seen.session_id=r.session_id
       WHERE r.worktree IS NOT NULL ORDER BY r.record_id`,
@@ -272,21 +271,6 @@ function readerCloneCreationRefusal(
   )
 }
 
-function recordedWorktreeRefusal(rows: ReclaimRun[], clock: number): ReclaimResult | null {
-  const owners = proveRunOwners(rows, false)
-  if (owners) return owners
-  const held = rows.find(
-    (row) =>
-      keepTreeHold({
-        keepTree: row.keep_tree,
-        keepTreeUntil: row.keep_tree_until,
-        startedAt: row.started_at,
-        now: new Date(clock).toISOString(),
-      }).held,
-  )
-  return held ? refuse(`run ${held.record_id} records keep_tree; its worktree is protected`) : null
-}
-
 function existingTreeGitRefusal(
   path: string,
   repoRoot: string,
@@ -306,7 +290,11 @@ function existingTreeGitRefusal(
       })
 }
 
-function proveWorktree(path: string, clock: number, allowDirty = false): WorktreeProof {
+function proveWorktree(
+  path: string,
+  allowDirty = false,
+  issueLeaseHold?: ReclaimWorktreeOptions['issueLeaseHold'],
+): WorktreeProof {
   const rows = runRows(path)
   const row = rows[0]
   const project = row?.repo ? projectByName(row.repo) : projectAt(path)
@@ -332,7 +320,7 @@ function proveWorktree(path: string, clock: number, allowDirty = false): Worktre
     }
   }
   if (rows.length) {
-    const recordedRefusal = recordedWorktreeRefusal(rows, clock)
+    const recordedRefusal = proveRunOwners(rows, false)
     if (recordedRefusal) return { result: recordedRefusal }
   }
   const creatingReaderRefusal = readerCloneCreationRefusal(path, project)
@@ -346,6 +334,8 @@ function proveWorktree(path: string, clock: number, allowDirty = false): Worktre
     mainCheckoutPath: project.path,
   })
   if (recipeRefusal) return { result: refuse(recipeRefusal) }
+  const issueHold = issueLeaseHold?.(path)
+  if (issueHold) return { result: refuse(issueHold) }
   return {
     result: {
       ok: true,
@@ -359,24 +349,24 @@ function proveWorktree(path: string, clock: number, allowDirty = false): Worktre
 /** Prove containment, terminal ownership, retention, and git state without answering liveness or claim questions. */
 export function proveWorktreeReconstructible(
   requestedPath: string,
-  options: { clock?: number; allowDirty?: boolean } = {},
+  options: { allowDirty?: boolean } = {},
 ): ReclaimResult {
   const path = existsSync(requestedPath) ? realpathSync(requestedPath) : resolve(requestedPath)
-  return proveWorktree(path, options.clock ?? Date.now(), options.allowDirty).result
+  return proveWorktree(path, options.allowDirty).result
 }
 
 function lockedWorktreeProof(path: string, options: ReclaimWorktreeOptions): WorktreeProof {
   options.beforeLockedProof?.()
-  return proveWorktree(path, options.clock ?? Date.now(), options.allowDirty)
+  return proveWorktree(path, options.allowDirty, options.issueLeaseHold)
 }
 
 /** Reclaim one worktree only after its run rows and git state prove it reconstructible. */
 export function reclaimWorktree(
   requestedPath: string,
-  options: ReclaimWorktreeOptions = {},
+  options: ReclaimWorktreeOptions,
 ): ReclaimResult {
   const path = existsSync(requestedPath) ? realpathSync(requestedPath) : resolve(requestedPath)
-  const preview = proveWorktree(path, options.clock ?? Date.now(), options.allowDirty)
+  const preview = proveWorktree(path, options.allowDirty, options.issueLeaseHold)
   if (!preview.result.ok) return preview.result
   const previewOwner = preview.rows?.[0]
   const previewClaim = sharedWorktreeRefusal(path, previewOwner?.record_id)

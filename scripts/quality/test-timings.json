@@ -4637,13 +4637,6 @@
       "spawns": 0
     },
     {
-      "path": "orchestrator/src/worktree/keep-tree-hold.test.ts",
-      "wallMs": 238,
-      "tests": 11,
-      "cliShaped": false,
-      "spawns": 0
-    },
-    {
       "path": "orchestrator/src/worktree/removal-working-directory.test.ts",
       "wallMs": 37,
       "tests": 2,

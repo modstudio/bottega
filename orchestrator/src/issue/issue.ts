@@ -22,7 +22,6 @@ import { sandboxRuntimeAvailability, srtInstalled } from '../sandbox/sandbox-run
 import { resolveSecretPaths } from '../sandbox/worker-deny-read-paths.ts'
 import { taskReader } from '../workflow/task-read-port.ts'
 import { renewTaskClaim } from '../workflow/workflow-task-claim.ts'
-import { DEFAULT_KEEP_TREE_HOURS, keepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { createIssueBeforeTree, type IssueBeforeTree } from './issue-before-tree.ts'
@@ -787,10 +786,6 @@ export async function workIssue(key: string): Promise<void> {
       mcp: true,
       key: issue.key,
       label: `issue ${issue.key} diagnosis`,
-      keepTree: keepTreeExemption(
-        DEFAULT_KEEP_TREE_HOURS,
-        'filed-issue coordinator verifies this tree',
-      ),
     })
     const diagnosis = parseIssueReply<Diagnosis>(diagnosisRun.output, ISSUE_DIAGNOSIS_SCHEMA)
     await commentDiagnosis(issue.key, diagnosisRun.record_id, diagnosis)
@@ -947,10 +942,6 @@ export async function workIssue(key: string): Promise<void> {
       seed: fixSeed ?? undefined,
       key: branchKey,
       label: `issue ${issue.key} fix`,
-      keepTree: keepTreeExemption(
-        DEFAULT_KEEP_TREE_HOURS,
-        'filed-issue coordinator verifies this tree',
-      ),
     })
     const fix = parseIssueReply<IssueWorkerReply>(fixRun.output, ISSUE_WORKER_SCHEMA)
     await verifyOrHandbackFix(

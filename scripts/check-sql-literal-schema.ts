@@ -310,7 +310,7 @@ const SQL_PREPARE_EXEMPTIONS: readonly SqlExemption[] = [
   ),
   ...exempt(
     'orchestrator/src/branch/branch-settlement.ts',
-    ['4e82a216176bb62e'],
+    ['b9d216e88d16242d'],
     'query composes the shared chain-score join fragment',
   ),
   ...exempt(
@@ -430,7 +430,7 @@ const SQL_PREPARE_EXEMPTIONS: readonly SqlExemption[] = [
   ),
   ...exempt(
     'orchestrator/src/reclaim/reclaim.ts',
-    ['703d4e07bc079941'],
+    ['de5582ccdd444087'],
     'reclaim query composes the shared run-voiding expression',
   ),
   ...exempt(

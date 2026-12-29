@@ -143,7 +143,6 @@ describe('landing-tree decisions', () => {
       ),
     ).toEqual({
       held: true,
-      until: null,
       reason:
         `landing tree holds unique work; land it, or dispose it with ` +
         `${PLATFORM_SLUG} tree branch dispose example:DEV-1037-orch-1 ` +
@@ -153,7 +152,7 @@ describe('landing-tree decisions', () => {
   })
 
   test('leaves a non-landing-tree row unchanged', () => {
-    const ordinary = { held: true as const, until: null, reason: 'ordinary hold' }
+    const ordinary = { held: true as const, reason: 'ordinary hold' }
     expect(
       landingTreeHoldDecision(
         {

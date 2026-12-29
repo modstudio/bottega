@@ -9,7 +9,6 @@ import type { ResolvedReviewTarget } from '../review/review-target.ts'
 import type { ResolvedTaskBranch } from '../route/failover.ts'
 import type { RoutedSelection } from '../route/route.ts'
 import type { TransportName } from '../transport/transport.ts'
-import type { KeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 
 export type RunOptions = {
@@ -55,6 +54,5 @@ export type RunOptions = {
   resume?: RunResumeOptions
   deliverables?: string[]
   timeoutMinutes?: number
-  keepTree?: KeepTreeExemption
   resolvedReviewTarget?: ResolvedReviewTarget
 }

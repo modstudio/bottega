@@ -17,9 +17,14 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import { releaseChangeTreeByPath as closeOutRelease } from '../close/change-tree-release.ts'
-import { closeOutRun } from '../close/close-out.ts'
+import {
+  releaseChangeTreeByPath as closeOutRelease,
+  reclaimMachineChangeTree,
+  reconcileMachineChangeTrees as reconcileForSweep,
+} from '../close/change-tree-release.ts'
+import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
+import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
@@ -167,22 +172,25 @@ test('plain removal guard rejects the last fresh decision when it contains a liv
   expect(() => assertPlainRemovalHasNoLiveClaim({ kind: 'release' })).not.toThrow()
 })
 
-test('a live claim appearing after unlock is refused before plain removal and leaves the tree', async () => {
+test.each([
+  { cause: 'live-claim', reason: 'live claim: attempt run-after-unlock' },
+  { cause: 'issue-lease', reason: 'issue DEV-3083 is held by pid 123' },
+] as const)('$cause appearing after unlock prevents plain removal', async ({ cause, reason }) => {
   let removed = false
   await expect(
     guardedPlainRemoval({
       freshDecision: async () => ({
         kind: 'keep',
-        cause: 'live-claim',
-        reason: 'live claim: attempt run-after-unlock',
-        remedy: 'the machine reconciler will retry after the named holder exits',
+        cause,
+        reason,
+        remedy: 'wait for the holder to finish',
       }),
       remove: () => {
         removed = true
         return { ok: true }
       },
     }),
-  ).rejects.toThrow(LiveClaimRemovalError)
+  ).rejects.toThrow(reason)
   expect(removed).toBe(false)
 })
 
@@ -746,5 +754,108 @@ test('reconcile settles stale present observation after the folder has gone', as
     })
     expect(result.outcomes.released).toBe(1)
     expect(tree().observed).toBe('absent')
+  })
+})
+
+test.each([
+  'coordinator',
+  'sweep',
+  'operator-removal',
+  'landed',
+  'failed-provision',
+  'tree reclaim',
+] as const)('%s respects its authority over a live issue lease', async (operation) => {
+  await withRequestedRelease(async ({ path, tree, projectId }) => {
+    const platform = addProject(PLATFORM_SLUG, path)
+    const id = addRun({
+      agent: 'codex',
+      job: 'issue-worker',
+      status: 'ok',
+      projectRecordId: projectId,
+    })
+    const issue = 'DEV-3083'
+    const lease = acquireIssueLease(issue)
+    if (!lease) throw new Error('could not acquire fixture issue lease')
+    try {
+      db()
+        .query('UPDATE run SET worktree=?, label=? WHERE record_id=?')
+        .run(path, `issue ${issue} fix`, id)
+      if (operation === 'coordinator') {
+        const closed = await closeOutRun(id, {
+          intent: 'terminal',
+          releaseChangeTree: closeOutRelease,
+        })
+        expect(closed).toMatchObject({
+          outcome: 'held',
+          detail: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+        })
+        expect(existsSync(path)).toBeTrue()
+
+        const common = git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+        const leasePath = join(common, 'orch-issue-leases', `${issue}.lock`)
+        writeFileSync(leasePath, 'unreadable')
+        expect(
+          await closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
+        ).toMatchObject({
+          outcome: 'held',
+          detail: expect.stringContaining('issue lease could not be read'),
+        })
+        expect(existsSync(path)).toBeTrue()
+        writeFileSync(leasePath, JSON.stringify({ pid: process.pid }))
+
+        expect(await releaseRunFailoverAttempts(id)).toMatchObject([{ outcome: 'absent' }])
+      } else if (operation === 'sweep') {
+        tree().desired = 'released'
+        expect((await reconcileForSweep(tree().changeId)).reports).toContainEqual(
+          expect.objectContaining({
+            kind: 'keep',
+            reason: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+          }),
+        )
+        expect(existsSync(path)).toBeTrue()
+        lease.release()
+        expect((await reconcileForSweep(tree().changeId)).outcomes.released).toBe(1)
+      } else if (operation === 'tree reclaim') {
+        await expect(reclaimMachineChangeTree(tree().changeId)).rejects.toThrow(
+          `issue ${issue} is held by pid ${process.pid}; wait for the coordinator to finish checking issue ${issue}`,
+        )
+        expect(existsSync(path)).toBeTrue()
+        lease.release()
+        await reclaimMachineChangeTree(tree().changeId)
+      } else {
+        const release = () =>
+          closeOutRelease({
+            path,
+            holderId: id,
+            excludedRoot: id,
+            intent: operation,
+            landingProven: operation === 'landed',
+          })
+        if (operation !== 'failed-provision') {
+          expect(
+            await closeOutRun(id, { intent: operation, releaseChangeTree: closeOutRelease }),
+          ).toMatchObject({
+            outcome: 'held',
+            detail: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+          })
+          expect((await release()).result?.reports).toContainEqual(
+            expect.objectContaining({
+              kind: 'keep',
+              reason: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
+            }),
+          )
+          expect(existsSync(path)).toBeTrue()
+          lease.release()
+        }
+        expect((await release()).result?.reports).toContainEqual(
+          expect.objectContaining({ kind: 'released' }),
+        )
+      }
+      expect(existsSync(path)).toBeFalse()
+    } finally {
+      lease.release()
+      db().query('DELETE FROM run WHERE record_id=?').run(id)
+      db().query('DELETE FROM project WHERE record_id=?').run(platform)
+    }
   })
 })

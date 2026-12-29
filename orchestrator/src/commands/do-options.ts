@@ -139,18 +139,6 @@ export const ORCH_DO_OPTIONS = [
   { flags: '--porcelain', description: 'print only the run identifier' },
   { flags: '--json', description: 'write the harness handoff as JSON' },
   { flags: '--no-failover', description: 'disable automatic failover to another agent' },
-  {
-    flags: '--keep-tree [hours]',
-    name: 'keep-tree',
-    value: 'optional',
-    description: 'keep the run worktree for this many hours after the run',
-  },
-  {
-    flags: '--keep-tree-reason <text>',
-    name: 'keep-tree-reason',
-    value: 'required',
-    description: 'record why the run worktree is kept',
-  },
   { flags: '--no-wait-capacity', description: 'refuse instead of waiting for agent capacity' },
   {
     flags: '--mcp [mode]',

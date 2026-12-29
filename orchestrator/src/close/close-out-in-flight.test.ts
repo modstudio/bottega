@@ -85,9 +85,11 @@ function mockGitAndGh(input: {
     const stdout =
       bin === 'gh'
         ? '[{"number":88,"headRefOid":"sha-head"}]'
-        : isStatus
-          ? input.statusOutput
-          : input.headCommit
+        : args[0] === 'rev-parse' && args[1] === '--local-env-vars'
+          ? 'GIT_DIR\n'
+          : isStatus
+            ? input.statusOutput
+            : input.headCommit
     const exitCode = isStatus ? (input.statusExitCode ?? 0) : 0
     return {
       exitCode,
@@ -438,7 +440,7 @@ describe('close-out in-flight hold annotation', () => {
               heldResult(
                 ordinary.id,
                 ordinary.tree,
-                `held by explicit --keep-tree until later; clear with ${PLATFORM_SLUG} run discard ${ordinary.id}`,
+                `ordinary close-out safety hold; remove with ${PLATFORM_SLUG} tree remove ${ordinary.tree}`,
                 'other',
               ),
             ),

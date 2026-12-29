@@ -148,7 +148,6 @@ test('the detached spec mapping forwards every field to run', () => {
       resume,
       deliverables: ['timing'],
       timeoutMinutes: 40,
-      keepTree: { until: '2026-09-16T12:00:00.000Z', reason: 'review' },
       resolvedTaskBranch: {
         branch: 'DEV-63-orch-11',
         tip: 'abc123',
@@ -199,7 +198,6 @@ test('the detached spec mapping forwards every field to run', () => {
     resume,
     deliverables: ['timing'],
     timeoutMinutes: 40,
-    keepTree: { until: '2026-09-16T12:00:00.000Z', reason: 'review' },
   })
 })
 

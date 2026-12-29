@@ -281,6 +281,15 @@ export async function run(argv: string[], invocation?: PublicCommandInvocation):
     const code = exitCodeFor(error)
     await drainStdout()
     if (!(error instanceof CommanderError)) console.error(await lockedStoreMessage(error, { argv }))
+    else if (
+      (invocation?.ownerPath[0] ?? argv[0]) === 'do' &&
+      error.code === 'commander.unknownOption' &&
+      /^error: unknown option '--keep-tree(?:-reason)?(?:'|=)/.test(error.message)
+    ) {
+      process.stderr.write(
+        `Reopen the finished run’s worktree with ${PLATFORM_SLUG} tree open <run>\n`,
+      )
+    }
     return code
   }
 }

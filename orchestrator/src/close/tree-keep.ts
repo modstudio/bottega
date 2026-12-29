@@ -4,8 +4,10 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, realpathSync } from 'node:fs'
 import { classifyMintedBranch } from '../branch/branches.ts'
-import { db, liveRuns, nowIso } from '../database/db.ts'
+import { db, liveRuns } from '../database/db.ts'
 import { hookTreeHoldDecision } from '../hook-tree/hook-tree.ts'
+import { observeIssueLease } from '../issue/issue-lease.ts'
+import { filedIssueLoopRun } from '../issue/issue-queue.ts'
 import { landingTreeHoldDecision } from '../landing-tree/landing-tree.ts'
 import { holdersForNamers } from '../lifecycle/run-tree-namers.ts'
 import { worktreePathSpellings } from '../resources/resource-ownership.ts'
@@ -13,9 +15,8 @@ import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
-import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
-import type { ConversationKeepTreeHold } from './close-out-report.ts'
+import type { CloseOutTreeHold, LandingOrHookTreeHold } from './close-out-report.ts'
 import {
   type CloseOutIntent,
   closeOutIntentAuthority,
@@ -35,12 +36,42 @@ function realTreePath(path: string): string | null {
   }
 }
 
-/** The open cursors and other live runs that name the tree at this path. */
+function issueLeaseNamers(
+  database: Database,
+  path: string,
+  releaseOwnIssueLease: boolean,
+): TreeNamer[] {
+  const paths = worktreePathSpellings(database, path)
+  if (paths.length === 0) return []
+  const rows = database
+    .query<{ id: string; job: string; label: string | null }, string[]>(
+      `SELECT record_id AS id, job, label FROM run
+       WHERE COALESCE(parent_run_record_id, record_id) IN (
+         SELECT COALESCE(parent_run_record_id, record_id) FROM run
+         WHERE worktree IN (${paths.map(() => '?').join(',')})
+       ) ORDER BY number`,
+    )
+    .all(...paths)
+  const keys = new Set(rows.flatMap((row) => filedIssueLoopRun(row)?.issueKey ?? []))
+  return [...keys].flatMap((key) => {
+    const lease = observeIssueLease(key)
+    if (!lease || (releaseOwnIssueLease && lease.pid === process.pid)) return []
+    return [{ kind: 'issue-lease', key, process: lease.process }]
+  })
+}
+
+export function issueLeaseTreeHold(path: string, database: Database = db()): string | null {
+  const namers = issueLeaseNamers(database, path, false)
+  return namers.length ? heldTreeText(namers) : null
+}
+
+/** The open cursors, other live runs and coordinator leases that name the tree at this path. */
 export function treeKeepNamers(
   path: string,
   excludedConversationRootId: string | null,
   cursorWorktrees: OpenCursorWorktree[],
   database: Database = db(),
+  releaseOwnIssueLease = false,
 ): TreeNamer[] {
   const canonical = realTreePath(path)
   if (!canonical) return []
@@ -60,7 +91,7 @@ export function treeKeepNamers(
     if (realTreePath(run.worktree) !== canonical) continue
     namers.push({ kind: 'live-run', recordId: run.recordId })
   }
-  return namers
+  return [...namers, ...issueLeaseNamers(database, path, releaseOwnIssueLease)]
 }
 
 export function terminalRunAt(path: string): { recordId: string; job: string } | null {
@@ -80,8 +111,12 @@ export function treeHolders(
   path: string,
   excludedRoot: string | null,
   cursors: OpenCursorWorktree[],
+  releaseOwnIssueLease = false,
 ) {
-  return holdersForNamers(treeKeepNamers(path, excludedRoot, cursors), null)
+  return holdersForNamers(
+    treeKeepNamers(path, excludedRoot, cursors, db(), releaseOwnIssueLease),
+    null,
+  )
 }
 
 /**
@@ -104,7 +139,7 @@ export function ownedTreeKeepText(
   return namers.length === 0 ? null : heldTreeText(namers, rootId)
 }
 
-/** Canonical paths named by an open cursor or live run for one project. */
+/** Canonical paths held by an open cursor, a live run or an issue lease for one project. */
 export function namedProjectTreePaths(
   project: string,
   cursorWorktrees: OpenCursorWorktree[],
@@ -116,6 +151,16 @@ export function namedProjectTreePaths(
   }
   for (const run of liveRuns(database)) {
     if (run.project === project && run.worktree) candidates.add(run.worktree)
+  }
+  const issueTrees = database
+    .query<{ worktree: string }, [string]>(
+      `SELECT DISTINCT run.worktree FROM run
+       LEFT JOIN project ON project.record_id=run.project_record_id
+       WHERE COALESCE(project.name, run.repo)=? AND run.worktree IS NOT NULL`,
+    )
+    .all(project)
+  for (const { worktree } of issueTrees) {
+    if (issueLeaseNamers(database, worktree, false).length) candidates.add(worktree)
   }
   const named = new Set<string>()
   for (const path of candidates) {
@@ -142,48 +187,22 @@ function landedNamingFact(
   return { landed: false, failure: `branch ${row.branch} is ${state.state}` }
 }
 
-export function conversationKeepTreeHold(
+export function landingOrHookTreeHold(
   rootId: string,
-  now: string = nowIso(),
   database: Database = db(),
-): ConversationKeepTreeHold {
+): LandingOrHookTreeHold {
   const rows = database
     .query(
-      `SELECT job,repo,keep_tree,keep_tree_until,keep_tree_reason,started_at,worktree,branch FROM run
+      `SELECT job,repo,worktree,branch FROM run
        WHERE record_id=? OR parent_run_record_id=? ORDER BY number`,
     )
     .all(rootId, rootId) as {
     job: string
     repo: string | null
-    keep_tree: number
-    keep_tree_until: string | null
-    keep_tree_reason: string | null
-    started_at: string
     worktree: string | null
     branch: string | null
   }[]
   const treeExists = rows.some((row) => row.worktree !== null && existsSync(row.worktree))
-  const expired: { held: false; expiredAt: string }[] = []
-  for (const row of rows) {
-    const decision = keepTreeHold({
-      keepTree: row.keep_tree,
-      keepTreeUntil: row.keep_tree_until,
-      startedAt: row.started_at,
-      now,
-    })
-    if (decision.held) {
-      return landingTreeHoldDecision(
-        { job: row.job, repo: row.repo, treeExists, branch: row.branch, runId: rootId },
-        !row.worktree || !existsSync(row.worktree) || !worktreeDirty(row.worktree).dirty,
-        hookTreeHoldDecision(
-          { job: row.job, treeExists },
-          { ...decision, reason: row.keep_tree_reason ?? 'explicit --keep-tree' },
-        ),
-      )
-    }
-    if ('expiredAt' in decision) expired.push(decision)
-  }
-  const latest = expired.sort((a, b) => Date.parse(b.expiredAt) - Date.parse(a.expiredAt))[0]
   const hook = rows.some((row) => row.job === HOOK_TREE_JOB) ? HOOK_TREE_JOB : ''
   const landingRows = rows.filter((row) => row.job === LANDING_TREE_JOB)
   return landingTreeHoldDecision(
@@ -197,7 +216,7 @@ export function conversationKeepTreeHold(
     landingRows
       .filter((row) => row.worktree && existsSync(row.worktree))
       .every((row) => !worktreeDirty(row.worktree!).dirty),
-    hookTreeHoldDecision({ job: hook, treeExists }, latest ?? { held: false as const }),
+    hookTreeHoldDecision({ job: hook, treeExists }),
   )
 }
 
@@ -207,8 +226,11 @@ export function closeOutKeepTreeDecision(
   intent: CloseOutIntent,
   cursorWorktrees: OpenCursorWorktree[],
   database: Database = db(),
-): { hold: ConversationKeepTreeHold; naming: TreeKeepDecision } {
-  const namers = treePath ? treeKeepNamers(treePath, rootId, cursorWorktrees, database) : []
+  releaseOwnIssueLease = false,
+): { hold: CloseOutTreeHold; naming: TreeKeepDecision } {
+  const namers = treePath
+    ? treeKeepNamers(treePath, rootId, cursorWorktrees, database, releaseOwnIssueLease)
+    : []
   const landedFact =
     intent === 'landed' && namers.length > 0
       ? landedNamingFact(rootId, database)
@@ -218,7 +240,6 @@ export function closeOutKeepTreeDecision(
     return {
       hold: {
         held: true,
-        until: null,
         reason: heldTreeText(
           naming.namers,
           rootId,
@@ -239,5 +260,5 @@ export function closeOutKeepTreeDecision(
       .get(rootId, rootId, LANDING_TREE_JOB)
     if (landing) return { hold: { held: false }, naming }
   }
-  return { hold: conversationKeepTreeHold(rootId, nowIso(), database), naming }
+  return { hold: landingOrHookTreeHold(rootId, database), naming }
 }

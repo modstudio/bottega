@@ -26,7 +26,6 @@ import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport, retryModelForAgent, transportTurns } from '../route/failover.ts'
 import { answerRulingRefusal } from '../workflow/autonomy.ts'
 import { resolveAnswerRulings } from '../workflow/autonomy-scopes.ts'
-import { recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { latestCheckpoint, readTaskPointer } from './checkpoint.ts'
 import { continuationCheckoutForAnswer } from './continuation-checkout-service.ts'
 import { applyArchitectQuestionAnswers } from './question-answer.ts'
@@ -520,9 +519,6 @@ type RetryRunRow = {
   launch_key: string | null
   launch_base: string | null
   no_failover: number
-  keep_tree: number
-  keep_tree_until: string | null
-  keep_tree_reason: string | null
   started_at: string
   repo: string | null
   project_record_id: string | null
@@ -568,18 +564,6 @@ function retryTreeForNeverStarted<T>(neverStarted: boolean, cwd: string, resolve
   return resolve()
 }
 
-function retryKeepTree(row: RetryRunRow) {
-  return recordedKeepTreeExemption(
-    {
-      keepTree: row.keep_tree,
-      keepTreeUntil: row.keep_tree_until,
-      keepTreeReason: row.keep_tree_reason,
-      startedAt: row.started_at,
-    },
-    new Date().toISOString(),
-  )
-}
-
 async function continueWritingRetry(
   id: string,
   retryAuthority: RootAuthority,
@@ -616,7 +600,7 @@ export async function retryRun(
           requested.agent, requested.job, requested.cwd, requested.prompt_path,
           requested.probe, requested.status, requested.failure_kind, requested.mcp, requested.mcp_error,
           requested.schema_path, requested.model, requested.lens, requested.review_role, COALESCE(requested.review_ref, root.review_ref) review_ref, COALESCE(requested.launch_cwd, root.launch_cwd) launch_cwd,
-          requested.launch_seed, requested.launch_key, COALESCE(requested.launch_base, root.launch_base) launch_base, requested.no_failover, requested.keep_tree, requested.keep_tree_until, requested.keep_tree_reason,
+          requested.launch_seed, requested.launch_key, COALESCE(requested.launch_base, root.launch_base) launch_base, requested.no_failover,
           requested.started_at, requested.continued_with_findings, root.repo, root.project_record_id, root.cwd root_cwd,
           root.base_commit root_base_commit, root.branch_kept, root.branch_kept_tip, root.agent_explicit
      FROM run requested JOIN run root ON root.record_id=COALESCE(requested.parent_run_record_id,requested.record_id)
@@ -730,7 +714,6 @@ export async function retryRun(
         launchBase: launch.launchBase,
         noFailover: !!row.no_failover,
         transport,
-        keepTree: retryKeepTree(row),
         deliverables: dispatchState.deliverables,
         timeoutMinutes: dispatchState.timeoutMinutes ?? undefined,
         resume: workspace

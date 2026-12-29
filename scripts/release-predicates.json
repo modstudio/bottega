@@ -335,8 +335,8 @@
       "file": "orchestrator/src/close/tree-keep.ts",
       "symbol": "closeOutKeepTreeDecision",
       "verb": "run close-out",
-      "question": "does an open workflow cursor or a live run name this tree and does the close-out intent allow ignoring that",
-      "holders": ["cursor", "live-run"],
+      "question": "does a cursor, live run or issue lease hold this tree under the close-out intent",
+      "holders": ["cursor", "live-run", "lease"],
       "remedyVerb": null,
       "status": "pending"
     },
@@ -367,16 +367,6 @@
       "verb": null,
       "question": "does the tree hold uncommitted or untracked work",
       "holders": ["dirty-work"],
-      "remedyVerb": null,
-      "status": "pending"
-    },
-    {
-      "id": "keep-tree-hold",
-      "file": "orchestrator/src/worktree/keep-tree-hold.ts",
-      "symbol": "keepTreeHold",
-      "verb": null,
-      "question": "is an explicit keep-tree hold still in force",
-      "holders": ["keep-hold"],
       "remedyVerb": null,
       "status": "pending"
     },
@@ -486,7 +476,7 @@
       "symbol": "proveWorktree",
       "verb": "machine reclaim",
       "question": "is this worktree reconstructible",
-      "holders": ["terminal-run", "keep-hold", "dirty-work", "ownership"],
+      "holders": ["terminal-run", "dirty-work", "ownership"],
       "remedyVerb": null,
       "status": "pending"
     },
@@ -605,7 +595,7 @@
       "file": "orchestrator/src/cleanup/cleanup-sweep-decisions.ts",
       "symbol": "decideRecordedRunCloseOut",
       "verb": "machine sweep",
-      "question": "did close-out release the recorded run tree or does a keep-tree hold remain",
+      "question": "did close-out release the recorded run tree or does a tree hold remain",
       "holders": ["keep-hold"],
       "remedyVerb": "run discard",
       "status": "pending"

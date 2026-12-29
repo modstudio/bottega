@@ -13,6 +13,7 @@ export type RunTreeNamer =
       reference: string
     }
   | { kind: 'live-run'; recordId: string }
+  | Extract<RunTreeHolderFact, { kind: 'issue-lease' }>
 
 export function holdersForNamers(
   namers: readonly RunTreeNamer[],
@@ -26,7 +27,9 @@ export function holdersForNamers(
           workflow: namer.workflow,
           reference: namer.reference,
         }
-      : { kind: 'live-run', runId: namer.recordId },
+      : namer.kind === 'live-run'
+        ? { kind: 'live-run', runId: namer.recordId }
+        : namer,
   )
   if (terminalOwnerRunId !== null)
     holders.push({ kind: 'terminal-run-owner', runId: terminalOwnerRunId })

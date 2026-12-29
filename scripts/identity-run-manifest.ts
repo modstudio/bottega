@@ -14,7 +14,6 @@ const RUN_BOOLEAN_COLUMNS = [
   'run.mcp',
   'run.mcp_connected',
   'run.mcp_trust_granted',
-  'run.keep_tree',
   'run.unreconciled',
   'run.work_preserved',
   'run.provisioning_entries_limited',

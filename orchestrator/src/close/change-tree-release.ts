@@ -12,7 +12,11 @@ import type { ReleaseChangeTree } from './close-out-change-tree.ts'
 import type { CloseOutTaskFlowClient } from './close-out-preparation.ts'
 import type { CloseOutResult } from './close-out-report.ts'
 import { treeHolders } from './tree-keep.ts'
-import { closeOutIntentAuthority } from './tree-keep-decision.ts'
+import {
+  applyIssueLeaseAuthority,
+  type CloseOutIntentAuthority,
+  closeOutIntentAuthority,
+} from './tree-keep-decision.ts'
 
 function unreadableCursors(cause: unknown): ReturnType<TreeHolderSnapshot> {
   return [{ kind: 'unreadable', what: `open workflow cursors (${String(cause)})` }]
@@ -35,11 +39,17 @@ export function unreadableCloseOutResult(
 function cursorHolderReader(
   excludedRoot: string | null = null,
   taskFlowClient?: CloseOutTaskFlowClient,
+  releaseOwnIssueLease = false,
+  issueLease: CloseOutIntentAuthority['issueLease'] = 'hold',
 ): ReadTreeHolders {
   return async () => {
     try {
       const cursors = await openCursorWorktrees(undefined, taskFlowClient)
-      return (path) => treeHolders(path, excludedRoot, cursors)
+      return (path) =>
+        applyIssueLeaseAuthority(
+          treeHolders(path, excludedRoot, cursors, releaseOwnIssueLease),
+          issueLease,
+        )
     } catch (cause) {
       return () => unreadableCursors(cause)
     }
@@ -55,12 +65,17 @@ export function reclaimMachineChangeTree(selector: string) {
 }
 
 export const releaseChangeTreeByPath: ReleaseChangeTree = (input) => {
-  const { namedTree } = closeOutIntentAuthority(input.intent)
+  const { namedTree, issueLease } = closeOutIntentAuthority(input.intent)
   return release({
     path: input.path,
     holderId: input.holderId,
     authority: namedTree === 'landed' && input.landingProven ? 'proceed' : namedTree,
-    readTreeHolders: cursorHolderReader(input.excludedRoot, input.taskFlowClient),
+    readTreeHolders: cursorHolderReader(
+      input.excludedRoot,
+      input.taskFlowClient,
+      input.releaseOwnIssueLease,
+      issueLease,
+    ),
   })
 }
 

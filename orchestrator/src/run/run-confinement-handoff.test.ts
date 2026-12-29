@@ -66,7 +66,6 @@ async function loadRunUnderTest(): Promise<typeof import('./run.ts').run> {
         runProjectRecordId,
         runToken: 'fixture-token',
         claim: { id, recordId: id, number: 1, parentRunRecordId: null },
-        keepTree: undefined,
         scratchDir: input.callerCwd,
         worktree: null,
         changes: null,

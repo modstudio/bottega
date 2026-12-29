@@ -1,6 +1,5 @@
 // concern: run claim result contract
 import type { McpConnection } from '../mcp/mcp-preflight.ts'
-import type { KeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import type { prepareWorkerMcpConfig } from '../worktree/worktree-mcp.ts'
 import type { Changes } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -16,7 +15,6 @@ export type ClaimResult = {
   runProjectRecordId: string | null
   runToken: string
   claim: { id: string; recordId: string; number: number; parentRunRecordId: string | null }
-  keepTree: KeepTreeExemption | undefined
   scratchDir: string
   worktree: Worktree | null
   changes: Changes | null

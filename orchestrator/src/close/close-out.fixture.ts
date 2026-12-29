@@ -119,6 +119,7 @@ function fallbackFixtureResult(input: {
   landedNaming?: 'unlanded' | 'unknown'
 }): ReturnType<typeof Bun.spawnSync> {
   const { args } = input
+  if (args[0] === 'rev-parse' && args[1] === '--local-env-vars') return spawnResult('GIT_DIR\n')
   if (args[0] === 'worktree' && args[1] === 'remove') {
     rmSync(input.tree, { recursive: true, force: true })
     return spawnResult()

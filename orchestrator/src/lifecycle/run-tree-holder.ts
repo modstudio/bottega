@@ -14,6 +14,7 @@ export type RunTreeHolderFact =
       reference: string
     }
   | { kind: 'live-run'; runId: string }
+  | { kind: 'issue-lease'; key: string; process: string }
   | { kind: 'terminal-run-owner'; runId: string }
   | { kind: 'cwd-inside'; path: string }
   | { kind: 'multiple-claims'; claimants: readonly string[] }
@@ -38,6 +39,7 @@ const HOLDER_ROLE: Record<RunTreeHolderFact['kind'], HolderRole> = {
   unreadable: 'stops',
   'live-run': 'keeps',
   'cursor-names-tree': 'keeps',
+  'issue-lease': 'keeps',
   'cwd-inside': 'keeps',
   'multiple-claims': 'keeps',
   'pointer-gone': 'archives-when-clear',
@@ -57,6 +59,8 @@ export function holderReason(fact: RunTreeHolderFact): string {
       return `${fact.workflow} workflow cursor ${fact.cursorId} names this tree`
     case 'live-run':
       return `run ${fact.runId} is live on this tree`
+    case 'issue-lease':
+      return `issue ${fact.key} is held by ${fact.process}`
     case 'terminal-run-owner':
       return `run ${fact.runId} owns this tree`
     case 'cwd-inside':
@@ -81,6 +85,8 @@ export function holderRemedy(fact: RunTreeHolderFact): string {
       return `finish the cursor with ${PLATFORM_SLUG} workflow next${fact.reference}, or abandon it with ${PLATFORM_SLUG} workflow abandon${fact.reference}`
     case 'live-run':
       return `wait for run ${fact.runId} with ${PLATFORM_SLUG} run wait ${fact.runId}, or stop it with ${PLATFORM_SLUG} run stop ${fact.runId}`
+    case 'issue-lease':
+      return `wait for the coordinator to finish checking issue ${fact.key}`
     case 'terminal-run-owner':
       return `read run ${fact.runId} with ${PLATFORM_SLUG} run show ${fact.runId}`
     case 'cwd-inside':

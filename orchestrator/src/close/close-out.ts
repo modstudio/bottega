@@ -65,7 +65,7 @@ import {
 } from './close-out-release-holds.ts'
 import {
   type CloseOutResult,
-  type ConversationKeepTreeHold,
+  type CloseOutTreeHold,
   cleanLandingTreeCloseOutResult,
   heldConversationCloseOutResult,
 } from './close-out-report.ts'
@@ -97,7 +97,7 @@ import {
 } from './retained-branch.ts'
 import { recordRetainedBranchClaims, unpinRetainedRef } from './retained-branch-claims.ts'
 import { prepareRunResidue, recordRunResidue } from './run-residue-adapter.ts'
-import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
+import { closeOutKeepTreeDecision, landingOrHookTreeHold } from './tree-keep.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
 import { forgottenTreeResult, prepareUnknownOwnershipCloseOut } from './unknown-ownership-tree.ts'
@@ -129,23 +129,6 @@ function terminateCloseOutProcesses(dryRun: boolean, runId: string): void {
   if (!dryRun) terminateRunProcesses(runId, [process.pid])
 }
 
-/** Drop the conversation root's keep-tree hold so terminal close-out can reclaim the tree. */
-export function clearConversationKeepTreeHold(runId: string): void {
-  const root = db()
-    .query(
-      'SELECT COALESCE(parent_run_record_id,record_id) root_record_id FROM run WHERE record_id=?',
-    )
-    .get(runId) as { root_record_id: string } | null
-  if (!root) throw new Error(`no run ${runId}`)
-  writeTransaction(() => {
-    db()
-      .query(
-        'UPDATE run SET keep_tree=0, keep_tree_until=NULL, keep_tree_reason=NULL WHERE record_id=?',
-      )
-      .run(root.root_record_id)
-  })
-}
-
 /** Release a run and every failover attempt it succeeded, oldest attempt first. */
 export async function releaseRunFailoverAttempts(runId: string): Promise<CloseOutResult[]> {
   const attempts: string[] = []
@@ -166,9 +149,12 @@ export async function releaseRunFailoverAttempts(runId: string): Promise<CloseOu
   }
   const results: CloseOutResult[] = []
   for (const id of attempts.reverse()) {
-    clearConversationKeepTreeHold(id)
     results.push(
-      await closeOutRun(id, { intent: 'terminal', releaseChangeTree: releaseChangeTreeByPath }),
+      await closeOutRun(id, {
+        intent: 'terminal',
+        releaseOwnIssueLease: true,
+        releaseChangeTree: releaseChangeTreeByPath,
+      }),
     )
   }
   return results
@@ -251,13 +237,13 @@ export function releaseSandboxDirectoryForConversation(
   const turns = db()
     .query('SELECT status FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number')
     .all(rootId, rootId) as { status: string }[]
-  const keepTree = conversationKeepTreeHold(rootId, nowIso())
+  const treeHold = landingOrHookTreeHold(rootId)
   const decision = sandboxDirectoryRelease({
     terminal: turns.length > 0 && turns.every((turn) => TERMINAL_RUN_STATUS_SET.has(turn.status)),
     liveTurn: aliveConversationTurns(rootId).length > 0,
     liveProcess: conversationProcessState(rootId),
+    landingOrHookHold: treeHold.held ? treeHold.reason : null,
     worktreeState: options.worktreeState ?? recordedWorktreeState(rootId),
-    keepTree: keepTree.held,
     directoryExists: existsSync(path),
   })
   if (decision === 'absent') {
@@ -343,7 +329,7 @@ function terminalHoldResult(
   runId: string,
   treePath: string,
   status: string,
-  hold: ConversationKeepTreeHold,
+  hold: CloseOutTreeHold,
 ): CloseOutResult | null {
   if (!TERMINAL_RUN_STATUS_SET.has(status))
     return { runId, worktree: treePath, outcome: 'live', detail: `conversation is ${status}` }
@@ -353,11 +339,11 @@ function terminalHoldResult(
   return null
 }
 
-function otherConversationKeepTreeHeld(rootId: string, treePath: string): boolean {
+function otherConversationLandingOrHookTreeHeld(rootId: string, treePath: string): boolean {
   return otherConversationWorktreeSharers(db(), {
     record_id: rootId,
     worktree: treePath,
-  }).some((holder) => conversationKeepTreeHold(holder.record_id, nowIso()).held)
+  }).some((holder) => landingOrHookTreeHold(holder.record_id).held)
 }
 
 function lockedLiveOrForgottenHold(
@@ -368,7 +354,7 @@ function lockedLiveOrForgottenHold(
 ): CloseOutResult | null {
   const liveResult = liveCloseOutResult(runId, treePath, live)
   if (liveResult) return liveResult
-  if (!otherConversationKeepTreeHeld(runId, treePath)) return null
+  if (!otherConversationLandingOrHookTreeHeld(runId, treePath)) return null
   return forgottenTreeResult(runId, treePath, Boolean(dryRun))
 }
 
@@ -376,7 +362,10 @@ function lockedCloseOutHold(
   runId: string,
   treePath: string,
   live: { record_id: string; status: string }[],
-  options: Pick<CloseOutPreparedOptions, 'dryRun' | 'intent' | 'cursorWorktrees'>,
+  options: Pick<
+    CloseOutPreparedOptions,
+    'dryRun' | 'intent' | 'cursorWorktrees' | 'releaseOwnIssueLease'
+  >,
 ): CloseOutResult | null {
   const liveHold = lockedLiveOrForgottenHold(runId, treePath, live, options.dryRun)
   if (liveHold) return liveHold
@@ -385,12 +374,14 @@ function lockedCloseOutHold(
     treePath,
     options.intent,
     options.cursorWorktrees,
+    db(),
+    options.releaseOwnIssueLease,
   )
   if (keepTree.naming.action !== 'hold') return null
   return heldConversationCloseOutResult(
     runId,
     treePath,
-    keepTree.hold as Extract<ConversationKeepTreeHold, { held: true }>,
+    keepTree.hold as Extract<CloseOutTreeHold, { held: true }>,
   )
 }
 
@@ -502,7 +493,7 @@ type CloseOutRunRow = {
 /** One cleanup path for terminalisation, explicit close-out, and sweep. */
 function attemptCloseOutRun(
   runId: string,
-  options: CloseOutPreparedOptions & { keepTreeDecision: ConversationKeepTreeHold },
+  options: CloseOutPreparedOptions & { keepTreeDecision: CloseOutTreeHold },
 ): CloseOutAttemptResult {
   const row = db()
     .query(
@@ -876,14 +867,13 @@ function closeOutRunHoldingLease(
     root.worktree,
     options.intent,
     options.cursorWorktrees,
+    db(),
+    options.releaseOwnIssueLease,
   )
   // Spellings are taken while the tree still exists, because a removed
   // symlinked path no longer resolves to the identity its other rows share.
   const spellingsBefore = conversationWorktreeSpellings(db(), root.rootRecordId)
   let result = attemptCloseOutRun(runId, { ...options, keepTreeDecision: keepTree.hold })
-  if (!keepTree.hold.held && 'expiredAt' in keepTree.hold) {
-    result.detail = `${result.detail}; keep-tree hold expired at ${keepTree.hold.expiredAt}`
-  }
   if (!options.dryRun) {
     result = appendRetainedBranchDetail(result)
     writeTransaction(() => {
@@ -986,6 +976,8 @@ export async function closeOutRun(
     root.worktree,
     options.intent,
     preparation.cursorWorktrees,
+    db(),
+    options.releaseOwnIssueLease,
   )
   const changeTree = await releaseChangeTreeBeforeCloseOut({
     runId,

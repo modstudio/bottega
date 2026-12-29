@@ -205,7 +205,6 @@ function closeHarnessRun(facts: FinishFacts, terminal: TerminalResult) {
     repoJob: Boolean(requestedJob.needs.readsRepo),
     declaredDeliverables: [],
     timeoutMinutes: undefined,
-    keepTree: undefined,
     reason: owned.route_reason ?? 'machine delegation mode',
     output: terminal.output,
     started: facts.started,
