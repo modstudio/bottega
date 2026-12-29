@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refreshExternalKeyBlocks } from './ssh-external-refresh.ts'
+import { externalBlockStatePath, noteExternalKeyBlock } from './ssh-external-state.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 
 const machineId = '10000000-0000-4000-8000-000000000001'
@@ -74,6 +75,44 @@ test('external refresh retries an unapplied block after one hour, then skips it 
       'from="192.0.2.1" ssh-ed25519 AAAA',
       'from="192.0.2.1" ssh-ed25519 CCCC',
     ])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('refresh shares the caller’s remembered block and reapplies it when the state fails validation', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-key-state-'))
+  const body = 'from="192.0.2.1" ssh-ed25519 AAAA'
+  const bodies: Array<string | null> = []
+  const refused: ListedSshHost = {
+    id: '10000000-0000-4000-8000-000000000003',
+    machineId: null,
+    name: 'refused-server',
+    status: 'refused',
+    reason: 'signature refused',
+  }
+  const refresh = () =>
+    refreshExternalKeyBlocks({
+      root,
+      entries: [own, refused, server],
+      machineId,
+      async apply({ body }) {
+        bodies.push(body)
+      },
+    })
+  try {
+    noteExternalKeyBlock(root, server.id, 'runner', body)
+    expect(await refresh()).toEqual([])
+    expect(bodies).toEqual([])
+
+    const path = externalBlockStatePath(root, server.id, 'runner')
+    const valid = JSON.parse(readFileSync(path, 'utf8'))
+    for (const badState of ['{', JSON.stringify({ ...valid, retryAt: 'invalid' })]) {
+      writeFileSync(path, badState)
+      expect(await refresh()).toEqual([])
+    }
+    expect(await refresh()).toEqual([])
+    expect(bodies).toEqual([body, body])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

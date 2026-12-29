@@ -12,7 +12,7 @@ import {
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
-import type { ListedSshHost } from './ssh-list.ts'
+import { acceptedEntries, type ListedSshHost } from './ssh-list.ts'
 import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
@@ -150,15 +150,6 @@ function renderPeers(
   return { hosts, stanzas, keys, omitted }
 }
 
-function acceptedEntries(entries: readonly ListedSshHost[]) {
-  if (!entries.length) throw new Error('the record has no SSH host entries')
-  return entries.map((entry) => {
-    if (entry.status === 'refused')
-      throw new Error(`SSH host ${entry.name} refused: ${entry.reason}`)
-    return entry
-  })
-}
-
 export function renderSshFiles(input: {
   entries: readonly ListedSshHost[]
   machineId: string
@@ -168,6 +159,7 @@ export function renderSshFiles(input: {
   config: { path: string; text: string }
   authorized: { path: string; text: string }
 }) {
+  if (!input.entries.length) throw new Error('the record has no SSH host entries')
   const entries = acceptedEntries(input.entries)
   const own = entries.find(({ machineId }) => machineId === input.machineId)
   if (!own) throw new Error('this machine has no accepted SSH host entry')

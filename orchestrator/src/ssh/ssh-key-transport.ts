@@ -14,6 +14,32 @@ import { keyFileScript } from './ssh-key-session.ts'
 export type KeyTarget = { address: SshAddress; user: string; hostKey: string }
 const transactionSeconds = 120
 
+export class KeyConnectionError extends Error {
+  readonly kind: 'key-refused' | 'unreachable' | 'host-key'
+
+  constructor(kind: KeyConnectionError['kind'], message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+
+function keyRefused(code: number, stderr: string): boolean {
+  return code === 255 && /Permission denied \([\w,-]+\)\.\s*$/.test(stderr)
+}
+
+function connectionError(code: number, stderr: string, message: string): Error {
+  if (code !== 255) return new Error(message)
+  if (/^Host key verification failed\.$/m.test(stderr))
+    return new KeyConnectionError('host-key', message)
+  if (
+    /^ssh: (?:connect to host .*: (?:Connection refused|Operation timed out|Connection timed out|No route to host|Host is down|Network is unreachable)|Could not resolve hostname .*)$/m.test(
+      stderr,
+    )
+  )
+    return new KeyConnectionError('unreachable', message)
+  return new Error(message)
+}
+
 export function pinnedSshArgs(input: {
   target: KeyTarget
   knownHosts: string
@@ -108,14 +134,18 @@ export async function probeKeyLogin(target: KeyTarget): Promise<'accepted' | 'de
     new Response(child.stderr).text(),
   ])
   if (code === 0 && out.trim() === marker) return 'accepted'
-  if (code === 255 && !out && /Permission denied \([\w,-]+\)\.\s*$/.test(err)) return 'denied'
-  throw new Error(`SSH login check failed for ${target.user}: ${err.trim() || `exit ${code}`}`)
+  if (!out && keyRefused(code, err)) return 'denied'
+  throw connectionError(
+    code,
+    err,
+    `SSH login check failed for ${target.user}: ${err.trim() || `exit ${code}`}`,
+  )
 }
 
 export async function verifyWriteLogin(target: KeyTarget, via?: string): Promise<void> {
   if (!via) {
     if ((await probeKeyLogin(target)) === 'accepted') return
-    throw new Error('machine key refused; retry with --via using the same remote user')
+    throw new KeyConnectionError('key-refused', 'machine key refused')
   }
   const command = `[ "$(id -un)" = ${shellQuote(target.user)} ]`
   const child = openPinned(target, command, via)
@@ -126,7 +156,9 @@ export async function verifyWriteLogin(target: KeyTarget, via?: string): Promise
     new Response(child.stderr).text(),
   ])
   if (code !== 0)
-    throw new Error(
+    throw connectionError(
+      code,
+      err,
       `SSH could not verify --via login as ${target.user}: ${err.trim() || `exit ${code}`}`,
     )
 }
@@ -169,14 +201,21 @@ export async function openKeySession(
   const child = openPinned(target, command, via, (deadlineSeconds + 5) * 1000)
   const output = lines(child.stdout)
   const stderr = new Response(child.stderr).text()
+  let receivedOutput = false
   async function line(): Promise<string> {
     const item = await output.next()
     if (item.done) {
-      const err = (await stderr).trim()
-      throw new Error(
-        `SSH key session closed: ${err || 'no response'}${via ? '' : '; use --via if the machine key is refused'}`,
-      )
+      const [code, err] = await Promise.all([child.exited, stderr])
+      const message = `SSH key session closed: ${err.trim() || 'no response'}`
+      if (receivedOutput) throw new Error(message)
+      if (!via && keyRefused(code, err))
+        throw new KeyConnectionError(
+          'key-refused',
+          `${message}; use --via with the same remote user`,
+        )
+      throw connectionError(code, err, message)
     }
+    receivedOutput = true
     return item.value
   }
   async function readBytes(frame: string) {

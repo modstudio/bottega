@@ -5,10 +5,12 @@ import type {
   SshLogin,
   UnsignedSshHostEntry,
 } from '../../../shared/ssh-host-entry.ts'
+import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import {
+  allowedMachineHosts,
   externalDestination,
   externalKeyBody,
   loginsAfterRemoval,
@@ -22,11 +24,16 @@ import {
   validateMutation,
 } from './ssh-external-policy.ts'
 import { entryFields, externalRecord } from './ssh-external-record.ts'
-import { noteExternalKeyBlock } from './ssh-external-refresh.ts'
+import { noteExternalKeyBlock } from './ssh-external-state.ts'
 import { transactKeyBlock } from './ssh-key-transaction.ts'
-import { openKeySession, probeKeyLogin, verifyWriteLogin } from './ssh-key-transport.ts'
-import { listAcceptedSshHosts } from './ssh-list.ts'
-import { allowed, planSshBlock } from './ssh-render.ts'
+import {
+  KeyConnectionError,
+  openKeySession,
+  probeKeyLogin,
+  verifyWriteLogin,
+} from './ssh-key-transport.ts'
+import { acceptedEntries, listAcceptedSshHosts } from './ssh-list.ts'
+import { planSshBlock } from './ssh-render.ts'
 import { confirmSshHostKey } from './ssh-server-host-key.ts'
 
 type Request = {
@@ -57,6 +64,7 @@ type Context = {
   hosts: SerializedSshHostEntry[]
   own: SerializedSshHostEntry | undefined
   authority: Awaited<ReturnType<typeof externalRecord>>
+  env: StateEnvironment
   existing?: SerializedSshHostEntry
 }
 
@@ -130,7 +138,7 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
 
 function rememberBlock(ctx: Context, id: string, user: string, body: string | null) {
   try {
-    ctx.deps.noteExternalKeyBlock(id, user, body)
+    ctx.deps.noteExternalKeyBlock(resolveStateRoot(ctx.env), id, user, body)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     ctx.request.log(
@@ -153,12 +161,7 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
         `cannot verify record removal${reason}; retry ${PLATFORM_SLUG} ssh remove ${destination} --forget`,
       )
     }
-    const machines = ctx.hosts
-      .filter(
-        (entry) =>
-          entry.machineId && entry.machineId !== host.machineId && allowed(login, entry.machineId),
-      )
-      .map(({ name }) => name)
+    const machines = allowedMachineHosts(ctx.hosts, login, host.machineId).map(({ name }) => name)
     request.log(
       `Left the managed keys on ${destination} in place (entry allows ${machines.join(', ') || 'no machines'})`,
     )
@@ -166,13 +169,10 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
     const own = operatorHost(ctx)
     const target = { address: requireAddress(host, own), user: login.user, hostKey: host.hostKey }
     await transactKeyBlock({
-      async open() {
-        try {
-          return await ctx.deps.openKeySession(target, request.via)
-        } catch (error) {
-          throw withForgetRemedy(error)
-        }
-      },
+      open: () =>
+        ctx.deps.openKeySession(target, request.via).catch((error) => {
+          throw removalConnectionError(error, destination)
+        }),
       body: null,
       async verify(actual) {
         if (planSshBlock(actual, 'authorized_keys', null, 'bottom') !== actual)
@@ -196,9 +196,15 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
   if (defaultUser) request.log(`Default SSH login on ${host.name} is now ${defaultUser}`)
 }
 
-function withForgetRemedy(error: unknown) {
-  const reason = error instanceof Error ? error.message : String(error)
-  return new Error(`${reason}; use --forget to drop only the record`)
+function removalConnectionError(error: unknown, destination: string) {
+  if (!(error instanceof KeyConnectionError)) return error
+  if (error.kind === 'key-refused')
+    return new Error(
+      `machine key refused for ${destination}; retry ${PLATFORM_SLUG} ssh remove ${destination} --via <destination>`,
+    )
+  return new Error(
+    `cannot reach ${destination} with its accepted SSH host key: ${error.message}; use --forget to drop only the record`,
+  )
 }
 
 async function remove(ctx: Context, name: string, user?: string) {
@@ -206,15 +212,13 @@ async function remove(ctx: Context, name: string, user?: string) {
   if (!existing) throw new Error(`unknown SSH host ${name}`)
   const logins = removalLogins(existing, user, request.via)
   if (!user && !request.forget) {
-    try {
-      const address = requireAddress(existing, operatorHost(ctx))
-      for (const login of logins)
-        await ctx.deps.verifyWriteLogin(
-          { address, user: login.user, hostKey: existing.hostKey },
-          request.via,
-        )
-    } catch (error) {
-      throw withForgetRemedy(error)
+    const address = requireAddress(existing, operatorHost(ctx))
+    for (const login of logins) {
+      await ctx.deps
+        .verifyWriteLogin({ address, user: login.user, hostKey: existing.hostKey }, request.via)
+        .catch((error) => {
+          throw removalConnectionError(error, `${login.user}@${name}`)
+        })
     }
   }
   let host = existing
@@ -227,27 +231,26 @@ async function remove(ctx: Context, name: string, user?: string) {
       !refreshed.logins.some((item) => item.user === logins[index + 1]!.user)
     )
       throw new Error(`SSH host ${name} changed during removal; inspect ssh list and retry`)
-    const { status: _status, ...entry } = refreshed
-    host = entry
+    host = acceptedEntries([refreshed])[0]!
   }
 }
 
-export async function editExternalSsh(request: Request, deps = dependencies): Promise<void> {
+export async function editExternalSsh(
+  request: Request,
+  deps = dependencies,
+  env: StateEnvironment = process.env,
+): Promise<void> {
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
   const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
     deps.listAcceptedSshHosts(client),
     deps.externalRecord(client),
   ])
-  const hosts = listed.map((host) => {
-    if (host.status === 'refused') throw new Error(`SSH host ${host.name} refused: ${host.reason}`)
-    const { status: _status, ...entry } = host
-    return entry
-  })
+  const hosts = acceptedEntries(listed)
   const existing = hosts.find((host) => host.name === name)
   const operatorId = request.forget ? null : deps.machineId()
   const own = hosts.find((host) => operatorId && host.machineId === operatorId)
-  const ctx = { deps, request, hosts, own, authority, existing }
+  const ctx = { deps, request, hosts, own, authority, existing, env }
   if (request.verb === 'remove') return remove(ctx, name, user)
   return addOrSet(ctx, client, name, user!)
 }

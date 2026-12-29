@@ -19,6 +19,7 @@ import { machineSshKey } from '../orchestrator/src/ssh/ssh-file-layout.ts'
 import { keyFileScript } from '../orchestrator/src/ssh/ssh-key-session.ts'
 import { transactKeyBlock } from '../orchestrator/src/ssh/ssh-key-transaction.ts'
 import {
+  KeyConnectionError,
   type KeyTarget,
   openKeySession,
   pinnedSshArgs,
@@ -131,7 +132,10 @@ try {
   assert.equal(await confirmSshHostKey(target.address, fingerprint, () => {}), hostKey)
   await assert.rejects(
     openKeySession({ ...target, hostKey: publicKey }),
-    /Host key verification failed/,
+    (error: unknown) =>
+      error instanceof KeyConnectionError &&
+      error.kind === 'host-key' &&
+      /Host key verification failed/.test(error.message),
   )
 
   await verify()
@@ -199,6 +203,29 @@ try {
   await changed.close()
   assert.equal(read(), '# concurrent edit\n')
 
+  const relocatedSsh = join(home, 'relocated-ssh')
+  renameSync(homeSsh, relocatedSsh)
+  symlinkSync(relocatedSsh, homeSsh)
+  await assert.rejects(open(), (error: Error) => {
+    assert.ok(error.message.includes(`${homeSsh} is a symlink`))
+    assert.doesNotMatch(error.message, /--via/)
+    return true
+  })
+  assert.ok(!existsSync(lock))
+  rmSync(homeSsh)
+  renameSync(relocatedSsh, homeSsh)
+
+  const replaced = await open()
+  rmSync(file)
+  symlinkSync(bootstrap, file)
+  await assert.rejects(replaced.apply('new bytes'), (error: Error) => {
+    assert.ok(error.message.includes(`unsafe authorized_keys file: ${file}`))
+    assert.doesNotMatch(error.message, /--via/)
+    return true
+  })
+  await replaced.close()
+  assert.equal(readFileSync(bootstrap, 'utf8'), `${publicKey}\n`)
+
   rmSync(file)
   symlinkSync(bootstrap, file)
   // Authenticate as the fixture account but ask the actual transaction script for another user.
@@ -250,6 +277,13 @@ try {
   await afterMarker.close()
   assert.equal(read(), original)
   await remove.verify()
+  await assert.rejects(
+    open(),
+    (error: unknown) =>
+      error instanceof KeyConnectionError &&
+      error.kind === 'key-refused' &&
+      /use --via/.test(error.message),
+  )
 
   writeFileSync(file, installed)
   await assert.rejects(

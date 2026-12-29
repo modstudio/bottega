@@ -1,8 +1,8 @@
 // concern: external SSH login and key-list decisions
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  parseSshDestination,
   type SerializedSshHostEntry,
-  SSH_HOST_TOKEN_PATTERN,
   type SshLogin,
   type UnsignedSshHostEntry,
 } from '../../../shared/ssh-host-entry.ts'
@@ -10,17 +10,23 @@ import { parseDeclaredSshAddresses } from './network-provider-policy.ts'
 import { addressFor, allowed, authorizedKey } from './ssh-render.ts'
 
 export function externalDestination(value: string, requireUser: boolean) {
-  const parts = value.split('@')
-  if (
-    parts.length > 2 ||
-    (requireUser && parts.length !== 2) ||
-    parts.some((part) => !SSH_HOST_TOKEN_PATTERN.test(part))
-  ) {
+  const destination = parseSshDestination(value, { requireUser })
+  if (!destination) {
     throw new Error(
       `invalid SSH destination ${value}; use ${requireUser ? 'user@name' : '[user@]name'}`,
     )
   }
-  return { name: parts.at(-1)!, user: parts.length === 2 ? parts[0] : undefined }
+  return destination
+}
+
+export function allowedMachineHosts(
+  hosts: readonly SerializedSshHostEntry[],
+  login: SshLogin,
+  hostMachineId: string | null,
+) {
+  return hosts.filter(
+    ({ machineId }) => machineId && machineId !== hostMachineId && allowed(login, machineId),
+  )
 }
 
 export function externalKeyBody(
@@ -29,12 +35,8 @@ export function externalKeyBody(
   login: SshLogin,
 ): string {
   const networks = new Set(target.addresses.map(({ network }) => network))
-  return hosts
-    .flatMap((host) =>
-      host.machineId && host.machineId !== target.machineId && allowed(login, host.machineId)
-        ? [authorizedKey(host, networks)]
-        : [],
-    )
+  return allowedMachineHosts(hosts, login, target.machineId)
+    .map((host) => authorizedKey(host, networks))
     .join('\n')
 }
 
@@ -60,15 +62,9 @@ export function requireAllowedOperator(
   login: SshLogin,
   machineId: string,
 ): void {
-  if (machineId !== host.machineId && allowed(login, machineId)) return
-  const eligible = hosts
-    .filter(
-      (candidate) =>
-        candidate.machineId &&
-        candidate.machineId !== host.machineId &&
-        allowed(login, candidate.machineId),
-    )
-    .map(({ name }) => name)
+  const machines = allowedMachineHosts(hosts, login, host.machineId)
+  if (machines.some((machine) => machine.machineId === machineId)) return
+  const eligible = machines.map(({ name }) => name)
   throw new Error(
     `this machine cannot prove the resulting login; ${
       eligible.length

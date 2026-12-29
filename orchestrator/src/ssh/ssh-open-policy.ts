@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
-import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
+import { parseSshDestination, SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
 
 const token = z.string().regex(SSH_HOST_TOKEN_PATTERN)
 const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
@@ -68,16 +68,11 @@ export function planSshOpen(
   command: readonly string[],
 ) {
   const { self, hosts } = readMetadata(contents)
-  const parts = destination.split('@')
-  const name = parts.at(-1)
-  const user = parts.length === 2 ? parts[0] : undefined
-  if (
-    parts.length > 2 ||
-    !token.safeParse(name).success ||
-    (user !== undefined && !token.safeParse(user).success)
-  ) {
+  const parsed = parseSshDestination(destination, { requireUser: false })
+  if (!parsed) {
     throw new Error(`invalid SSH destination; use ${PLATFORM_SLUG} ssh open [user@]<name>`)
   }
+  const { name, user } = parsed
   if (name === self) throw new Error('SSH destination is this machine; use the local shell')
   const target = hosts.find((host) => host.name === name)
   if (!target) {

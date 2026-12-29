@@ -7,7 +7,7 @@ umask 077
 [ "$(id -un)" = "$1" ] || { echo 'SSH login does not match requested user' >&2; exit 1; }
 dir="$HOME/.ssh"
 file="$dir/authorized_keys"
-[ ! -L "$dir" ] || exit 1
+[ ! -L "$dir" ] || { printf 'unsafe SSH directory: %s is a symlink\n' "$dir" >&2; exit 1; }
 mkdir -p "$dir"
 work="$dir/.authorized_keys.lock"
 if ! mkdir "$work"; then
@@ -42,7 +42,10 @@ safe_file() {
     { [ ! -e "$file" ] ||
       { [ -f "$file" ] && [ -n "$(find "$file" -prune -user "$1" -print)" ]; }; }
 }
-safe_file "$1" || { echo 'unsafe authorized_keys file' >&2; exit 1; }
+require_safe_file() {
+  safe_file "$1" || { printf 'unsafe authorized_keys file: %s must be a regular file owned by %s and not a symlink\n' "$file" "$1" >&2; exit 1; }
+}
+require_safe_file "$1"
 present=no
 if [ -e "$file" ]; then
   present=yes
@@ -69,7 +72,7 @@ show "$work/original"
 IFS= read -r action
 [ "$action" = apply ] || exit 1
 IFS= read -r payload
-safe_file "$1" || exit 1
+require_safe_file "$1"
 if [ "$present" = yes ]; then
   { [ "$(ls -din "$file")" = "$metadata" ] && cmp -s "$work/original" "$file"; } || { echo 'authorized_keys changed' >&2; exit 1; }
 elif [ -e "$file" ]; then

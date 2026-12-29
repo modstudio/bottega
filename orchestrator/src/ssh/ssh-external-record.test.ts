@@ -31,6 +31,7 @@ const accepted = { ...signed, status: 'accepted' as const }
 const concurrent = { ...accepted, signedAt: 2, signature: 'concurrent-entry', logins: [] }
 const cases: Array<{
   stored: ListedSshHost[] | null
+  removal?: boolean
   expected: Awaited<ReturnType<typeof settleExternalRecord>>['outcome']
   label: string
 }> = [
@@ -38,15 +39,23 @@ const cases: Array<{
   { label: 'a newer publication that dropped the login', stored: [concurrent], expected: 'absent' },
   { label: 'no entry', stored: [], expected: 'absent' },
   { label: 'an unreadable record', stored: null, expected: 'unknown' },
+  {
+    label: 'the entry still present after removal',
+    removal: true,
+    stored: [accepted],
+    expected: 'absent',
+  },
+  { label: 'the entry gone after removal', removal: true, stored: [], expected: 'written' },
+  { label: 'an unreadable record after removal', removal: true, stored: null, expected: 'unknown' },
 ]
 
 test.each(cases)(
   'a write with a lost response is resolved by reading $label',
-  async ({ stored, expected }) => {
+  async ({ stored, expected, removal }) => {
     expect(
       await settleExternalRecord({
         id,
-        signed,
+        signed: removal ? null : signed,
         async write() {
           throw new Error('signed time conflict\r\nentry is newer')
         },
