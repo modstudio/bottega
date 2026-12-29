@@ -367,14 +367,21 @@ export async function settingsRenderWriteCommand(
     presentation.exitCode(1)
     return
   }
-  const write = () => applyRenderWritePlan(plan, path, rendered, presentation.log)
-  ;(ssh?.apply ?? ((apply) => apply()))(write)
+  applySshRenderWrite(ssh, () => applyRenderWritePlan(plan, path, rendered, presentation.log))
   if (missingEnvironment.length > 0) {
     presentation.log(
       missingSettingsEnvironmentRefusal(userSettingsEnvPath(root), missingEnvironment),
     )
     presentation.exitCode(1)
   }
+}
+
+function applySshRenderWrite(
+  ssh: ReturnType<typeof planSettingsSshApprovals> | undefined,
+  write: () => void,
+) {
+  if (ssh) ssh.apply(write)
+  else write()
 }
 
 function selectRenderWriteEnvironment(input: {

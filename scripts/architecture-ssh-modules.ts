@@ -40,6 +40,7 @@ export const sshModules: SshModule[] = [
   module('orchestrator/src/commands/ssh.ts', [
     '../../../shared/brand.ts',
     '../../../shared/cli-repeat-guard.ts',
+    '../harness-session/harness-session-decision.ts',
     '../ssh/ssh-approval-check.ts',
     '../ssh/ssh-external.ts',
     '../ssh/ssh-list.ts',

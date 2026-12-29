@@ -4,6 +4,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { KNOWN_HARNESS_EXECUTABLES } from '../harness-session/harness-session-decision.ts'
 import { rawArgv } from './support.ts'
 
 function approvalOption() {
@@ -55,7 +56,7 @@ export function registerSshCommands(
   ssh
     .command('approval-check <login>', { hidden: true })
     .description(
-      'check an SSH approval for known agent processes; unrecognized tools look like terminal callers',
+      `check SSH approval for ${KNOWN_HARNESS_EXECUTABLES.join(', ')}; unrecognized tools look like terminal callers`,
     )
     .allowExcessArguments(false)
     .action(async (login: string) => {
