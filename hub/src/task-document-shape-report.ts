@@ -1,6 +1,6 @@
 // concern: task document shape measure
-/** Counts and lists the documents outside the four types, by class. Pure over document rows; reads no store. */
-import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
+/** Counts and lists the documents outside the document types, by class. Pure over document rows; reads no store. */
+import { groupTaskDocuments, TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { FILED_ISSUE_REPORT_TITLE } from '../../shared/task-shape.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
 import type { TaskDocumentRecord } from './task-document-types.ts'
@@ -9,7 +9,7 @@ const CLASS_REASONS = {
   'step copy': 'no type, and an attached-text: title: a workflow step stored this copy of its text',
   'filed issue report': "the system's document holding the full report of a filed issue",
   handoff: 'an earlier handoff document; a new handoff is stored context, not a document',
-  untyped: 'written with no type, so it is not requirements, plan, research or acceptance',
+  untyped: `written with no type, so it is none of ${TASK_DOCUMENT_TYPES.join(', ')}`,
 } as const
 
 type DocumentClass = keyof typeof CLASS_REASONS
@@ -66,7 +66,7 @@ export function measureTaskDocumentShape(
 
 export function formatTaskDocumentShapeReport(report: TaskDocumentShapeReport): string {
   return [
-    `${report.outside.length} of ${report.documents} documents are outside the four types`,
+    `${report.outside.length} of ${report.documents} documents are outside the document types`,
     ...CLASSES.map((name) => `  ${name.padEnd(20)} ${report.counts[name]}`),
     ...CLASSES.filter((name) => report.counts[name]).flatMap((name) => [
       `${name}: ${CLASS_REASONS[name]}`,

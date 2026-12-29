@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   groupTaskDocuments,
   refusedTaskDocument,
-  TASK_DOCUMENT_MAX,
+  TASK_DOCUMENT_RULES,
   taskDocumentRefusal,
   taskDocumentViolations,
 } from './task-document-shape.ts'
@@ -11,8 +11,23 @@ import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.t
 const codes = (write: Parameters<typeof taskDocumentViolations>[0]) =>
   taskDocumentViolations(write).map((found) => found.code)
 
-test('a document has one of four types, judged only when the write sets one', () => {
-  for (const type of ['requirements', 'Plan', 'RESEARCH', 'DEV-1 Plan', 'DEV-1 Acceptance'])
+const CAPS = {
+  requirements: 12_000,
+  plan: 15_000,
+  research: 12_000,
+  acceptance: 10_000,
+  sketch: 10_000,
+}
+
+test('a document has one of the types, judged only when the write sets one', () => {
+  for (const type of [
+    'requirements',
+    'Plan',
+    'RESEARCH',
+    'DEV-1 Plan',
+    'DEV-1 Acceptance',
+    'sketch',
+  ])
     expect(codes({ type })).toEqual([])
   for (const type of [null, '', 'Findings', 'decisions'])
     expect(codes({ type })).toEqual(['task.document-type'])
@@ -22,9 +37,37 @@ test('a document has one of four types, judged only when the write sets one', ()
   expect(codes({ type: 'Research', declaredType: 'general' })).toEqual([])
 })
 
-test('a body is bounded and holds no section another surface owns', () => {
-  expect(codes({ body: 'x'.repeat(TASK_DOCUMENT_MAX) })).toEqual([])
-  expect(codes({ body: 'x'.repeat(TASK_DOCUMENT_MAX + 1) })).toEqual(['task.document-shape'])
+test('decisions is a type only for a write into another tracker', () => {
+  expect(codes({ type: 'DEV-1 Decisions', tracker: true })).toEqual([])
+  expect(codes({ type: 'Decisions' })).toEqual(['task.document-type'])
+  expect(codes({ type: 'decisions', role: 'decisions' })).toEqual(['task.document-type'])
+  expect(TASK_DOCUMENT_RULES).not.toContain('Decisions (max')
+})
+
+test('a body is capped by the type written, else the one the document already names', () => {
+  const body = (length: number) => 'x'.repeat(length)
+  for (const [type, max] of Object.entries(CAPS)) {
+    expect(codes({ role: type, body: body(max) })).toEqual([])
+    expect(codes({ role: type, body: body(max + 1) })).toEqual(['task.document-shape'])
+  }
+  expect(codes({ type: 'Decisions', tracker: true, body: body(10_001) })).toEqual([
+    'task.document-shape',
+  ])
+  expect(codes({ role: 'plan', type: 'research', body: body(12_001) })).toEqual([
+    'task.document-shape',
+  ])
+  expect(codes({ role: null, title: 'DEV-1 Sketch', body: body(10_001) })).toEqual([
+    'task.document-shape',
+  ])
+  for (const tracker of [true, false]) {
+    expect(codes({ tracker, body: body(15_000) })).toEqual([])
+    expect(codes({ tracker, body: body(15_001) })).toEqual(['task.document-shape'])
+  }
+  const [found] = taskDocumentViolations({ role: 'plan', body: body(15_001) })
+  expect(found!.rule).toBe('a plan document is at most 15000 characters (this one has 15001)')
+})
+
+test('a body holds no section another surface owns', () => {
   for (const name of [
     'objective',
     'Acceptance Criteria',
@@ -40,6 +83,16 @@ test('a body is bounded and holds no section another surface owns', () => {
     expect(codes({ body: `## ${name}\n\ntext` })).toEqual(['task.document-shape'])
     expect(codes({ body: `### ${name}\n\n\`\`\`\n## ${name}\n\`\`\`` })).toEqual([])
   }
+})
+
+test('only a Plan, or a tracker document that may be one, holds a Current state section', () => {
+  const body = '## Current state\n\ntext'
+  expect(codes({ role: 'plan', body })).toEqual([])
+  expect(codes({ type: 'DEV-1 Plan', tracker: true, body })).toEqual([])
+  expect(codes({ tracker: true, body })).toEqual([])
+  expect(codes({ role: 'research', body })).toEqual(['task.document-shape'])
+  expect(codes({ type: 'Sketch', tracker: true, body })).toEqual(['task.document-shape'])
+  expect(codes({ role: 'plan', body: '## Progress' })).toEqual(['task.document-shape'])
 })
 
 test('the status section is refused as the task description’s', () => {
@@ -58,7 +111,7 @@ test('a typed document is titled by its type when the write names title or role'
 })
 
 test('handoff and filed issue report documents are not judged', () => {
-  const body = `## Status\n\n${'x'.repeat(TASK_DOCUMENT_MAX)}`
+  const body = `## Status\n\n${'x'.repeat(15_000)}`
   expect(codes({ role: 'handoff', type: 'handoff', body })).toEqual([])
   expect(codes({ title: FILED_ISSUE_REPORT_TITLE, type: null, body })).toEqual([])
   expect(codes({ title: 'DEV-1 Acceptance', type: null, body })).toEqual([

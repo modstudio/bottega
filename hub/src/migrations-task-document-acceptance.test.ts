@@ -12,7 +12,7 @@ function applyMigration(database: Database, name: string) {
   }
 }
 
-test('the acceptance role is admitted and existing rows are kept as they were', () => {
+test('the acceptance and sketch roles are admitted and existing rows are kept as they were', () => {
   const database = new Database(':memory:')
   database.exec(`
     PRAGMA foreign_keys = ON;
@@ -40,6 +40,14 @@ test('the acceptance role is admitted and existing rows are kept as they were', 
   insert('b', 2, 'acceptance')
   expect(() => insert('c', 3, 'acceptance')).toThrow('UNIQUE')
   expect(() => insert('d', 4, 'review')).toThrow('CHECK')
+  expect(() => insert('e', 5, 'sketch')).toThrow('CHECK')
+
+  applyMigration(database, '0057_task_document_sketch.sql')
+
+  insert('e', 5, 'sketch')
+  expect(() => insert('f', 6, 'sketch')).toThrow('UNIQUE')
+  expect(() => insert('g', 7, 'review')).toThrow('CHECK')
+  expect(() => insert('h', 8, 'decisions')).toThrow('CHECK')
   expect(
     database.query(`SELECT role,title,body,version FROM task_document WHERE record_id='a'`).get(),
   ).toEqual({ role: null, title: 'DEV-1 Acceptance', body: 'table', version: 'v' })

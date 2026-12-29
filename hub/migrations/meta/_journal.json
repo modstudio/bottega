@@ -400,6 +400,13 @@
       "when": 1796472000000,
       "tag": "0056_task_document_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796558400000,
+      "tag": "0057_task_document_sketch",
+      "breakpoints": true
     }
   ]
 }

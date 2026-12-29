@@ -679,14 +679,14 @@ function registerTaskDocumentReadCommands(document: Command): void {
 function registerTaskDocumentInventoryCommands(document: Command): void {
   document
     .command('shape')
-    .description('count and list the task documents outside the four types, by class')
+    .description('count and list the task documents outside the document types, by class')
     .option('--project <X>', 'limit the count to this project')
     .option('--json', 'write the counts and documents as JSON')
     .addHelpText(
       'after',
       [
         '',
-        'Use it to see which documents have no requirements, plan, research or acceptance type, and why.',
+        `Use it to see which documents have none of the types ${TASK_DOCUMENT_TYPES.join(', ')}, and why.`,
         'It changes nothing. Refusals:',
         '  An unreachable record: retry when it is reachable; no count is given.',
         '  A project with no declared record space: run the command the refusal names.',

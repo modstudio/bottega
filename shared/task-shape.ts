@@ -10,7 +10,7 @@ export const TASK_DESCRIPTION_MAX = 2000
 export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 /** Where long material belongs, said by every refusal that turns it away. */
 export const LONG_MATERIAL_GUIDANCE =
-  "move detail into the task's Requirements (rules, specs, exact text, tables the work must satisfy), Plan (approach, steps, design, rejected options) or Research (findings, evidence, measurements, reproduction) document. Decisions, status and progress never go in a document: rulings and context hold the first two, comments the third"
+  "move detail into the task's Requirements (rules, specs, exact text, tables the work must satisfy), Plan (approach, steps, design, rejected options), Research (findings, evidence, measurements, reproduction), Acceptance (results with proof) or Sketch (screens and states) document. Status and progress never go in a document, but for a Plan's 'Current state': context holds status, comments progress. Rulings hold decisions; only a task held in another tracker takes a Decisions document"
 
 export const SECTIONS = [
   'Objective',
