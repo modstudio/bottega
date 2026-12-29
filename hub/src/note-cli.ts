@@ -298,9 +298,8 @@ function registerNoteReferenceCommands(note: Command): void {
       console.log(noteSameLine(row))
       if (!row.answerRecorded) {
         console.error(
-          `the notes are merged, but no note-duplicate answer is available, so the same ruling was not recorded; run ${TYPESAFE_CREDENTIAL_SET_COMMAND} so later rulings are`,
+          `the notes are merged; no note-duplicate answer is available, so this pair's ruling was not recorded. To record later rulings, run ${TYPESAFE_CREDENTIAL_SET_COMMAND}`,
         )
-        process.exitCode = 1
       }
     })
   note

@@ -66,3 +66,15 @@ test('returns null calibration metrics without labeled answers', () => {
   const metrics = typedQuestionMetrics([row(0.5, null)], 0.5)
   expect(metrics).toMatchObject({ brier: null, logLoss: null, ece: null })
 })
+
+test('counts each suggested subject once and leaves unsuggested ones out', () => {
+  const pair = (probability: number, subject: string, answer: boolean | null) => ({
+    ...row(probability, null),
+    suggestion: { subject, answer },
+  })
+  const metrics = typedQuestionMetrics(
+    [pair(0.9, 'a', true), pair(0.9, 'a', true), pair(0.9, 'b', null), pair(0.1, 'c', false)],
+    0.8,
+  )
+  expect(metrics).toMatchObject({ judged: 1, confirmed: 1, notLookedAt: 1, precision: 1 })
+})

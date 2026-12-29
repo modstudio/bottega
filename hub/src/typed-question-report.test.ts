@@ -1,6 +1,12 @@
 import { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { newRecordId } from '../../shared/record-id.ts'
+import { resetFixtureStore } from '../test/run-fixtures.ts'
+import { db, writeTransaction } from './db.ts'
 import { hubTypedQuestionReport, typedQuestionLabelResolver } from './typed-question-report.ts'
+
+beforeAll(resetFixtureStore)
+afterAll(resetFixtureStore)
 
 test('only note_duplicate resolves pair outcome labels', () => {
   const database = null as unknown as Database
@@ -9,28 +15,30 @@ test('only note_duplicate resolves pair outcome labels', () => {
 })
 
 test('note precision counts answered suggestions and reports the rest as not looked at', () => {
-  const database = new Database(':memory:')
-  database.run(`CREATE TABLE typed_question_answer (question_id TEXT, question_version INTEGER,
-    subject_kind TEXT, subject_ref TEXT, answer_json TEXT, input_tokens INTEGER,
-    latency_ms INTEGER, error TEXT, model TEXT, created_at TEXT)`)
-  database.run(`CREATE TABLE typed_question_outcome (record_id TEXT, question_id TEXT,
-    question_version INTEGER, subject_ref TEXT, label INTEGER, source TEXT, created_at TEXT)`)
-  for (const subject of ['same', 'distinct', 'silent', 'filed'])
-    database.run(
-      `INSERT INTO typed_question_answer VALUES
-       ('note_duplicate',1,'note-pair',?,'{"noul":0.9}',1,1,NULL,'jev','2026-01-01')`,
-      [subject],
-    )
-  for (const [subject, label, source] of [
-    ['same', 1, 'same-as'],
-    ['distinct', 0, 'distinct'],
-    ['filed', 0, 'filed'],
-  ] as const)
-    database.run(
-      `INSERT INTO typed_question_outcome VALUES (?,'note_duplicate',1,?,?,?,'2026-01-02')`,
-      [subject, subject, label, source],
-    )
-  expect(hubTypedQuestionReport({}, database)[0]).toMatchObject({
+  writeTransaction((database) => {
+    for (const subject of ['same', 'distinct', 'silent', 'filed'])
+      database
+        .query(
+          `INSERT INTO typed_question_answer
+            (record_id,question_id,question_version,subject_kind,subject_ref,state_sha,answer_json,
+             input_tokens,latency_ms,model,created_at)
+           VALUES (?,'note_duplicate',1,'note-pair',?,'sha','{"noul":0.9}',1,1,'jev','2026-01-01')`,
+        )
+        .run(newRecordId(), subject)
+    for (const [subject, label, source] of [
+      ['same', 1, 'same-as'],
+      ['distinct', 0, 'distinct'],
+      ['filed', 0, 'filed'],
+    ] as const)
+      database
+        .query(
+          `INSERT INTO typed_question_outcome
+            (record_id,question_id,question_version,subject_ref,label,source,created_at)
+           VALUES (?,'note_duplicate',1,?,?,?,'2026-01-02')`,
+        )
+        .run(newRecordId(), subject, label, source)
+  })
+  expect(hubTypedQuestionReport({}, db())[0]).toMatchObject({
     judged: 2,
     confirmed: 1,
     notLookedAt: 2,
