@@ -157,15 +157,15 @@ postgres('hosted SSH host row policy', () => {
         (id,space_id,name,machine_id,addresses,logins,ssh_public_key,host_key,tunnel_public_keys,
          wake_provider,signer,signed_at,signature) VALUES
         (${pgIds.outsideHost}::uuid,${pgIds.otherUserSpace}::uuid,'outside-user',NULL,'[]'::jsonb,
-         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
+         '[]'::jsonb,NULL,'key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
         (${pgIds.otherSpaceHost}::uuid,${pgIds.otherSpace}::uuid,'outside-space',NULL,'[]'::jsonb,
-         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
+         '[]'::jsonb,NULL,'key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)}),
         (${pgIds.server}::uuid,${pgIds.personal}::uuid,'claimed-server',NULL,'[]'::jsonb,
-         '[]'::jsonb,'key','key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)})`
+         '[]'::jsonb,NULL,'key','[]'::jsonb,NULL,'signer',now(),${Buffer.alloc(64)})`
 
       expect(
         (await listHostedSshHosts({ url: actorUrl!, identity: pgIdentity, limit: 100 })).hosts,
-      ).toEqual([expect.objectContaining({ id: pgIds.server })])
+      ).toEqual([expect.objectContaining({ id: pgIds.server, sshPublicKey: null })])
       for (const [id, spaceId] of [
         [pgIds.outsideHost, pgIds.otherUserSpace],
         [pgIds.otherSpaceHost, pgIds.otherSpace],
@@ -182,6 +182,13 @@ postgres('hosted SSH host row policy', () => {
         ).rejects.toThrow('was not found')
       }
       await writeHostedSshHost({ url: actorUrl!, identity: pgIdentity, entry: pgEntry() })
+      await expect(
+        admin`UPDATE ssh_host SET ssh_public_key = NULL WHERE id = ${pgIds.host}::uuid`,
+      ).rejects.toThrow('ssh_host_machine_key_check')
+      await expect(
+        admin`UPDATE ssh_host SET ssh_public_key = 'key' WHERE id = ${pgIds.server}::uuid`,
+      ).rejects.toThrow('ssh_host_machine_key_check')
+
       await expect(
         writeHostedSshHost({
           url: actorUrl!,

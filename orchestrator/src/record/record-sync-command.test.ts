@@ -391,16 +391,25 @@ test('scheduled sync installs a renamed SSH host without changing its pinned key
       sshPublicKey: 'ssh-ed25519 CCCC',
       hostKey: 'ssh-ed25519 DDDD',
     }
+    const externalNames: string[] = []
+    const output: string[] = []
     const refresh = () =>
       refreshSshFiles({
         env,
+        platformBin: join(home, 'fixture-cli'),
+        external: async ({ entries }) => {
+          const currentPeer = entries.find((entry) => entry.id === peerId)!
+          expect(readFileSync(hosts, 'utf8')).toContain(`Host ${currentPeer.name}\n`)
+          externalNames.push(currentPeer.name)
+          return ['SSH external refresh fixture: login refused']
+        },
         identity: () => ({ id: localId, user: 'operator' }),
         list: async () => [own, peer],
       })
     const sync = () =>
       syncCommand(
         { backfill: false },
-        { log: () => {} },
+        { log: (line) => output.push(line) },
         {
           sync: async () => ({
             configured: true,
@@ -429,6 +438,11 @@ test('scheduled sync installs a renamed SSH host without changing its pinned key
     expect(updatedHosts).not.toContain('old-peer')
     expect(readFileSync(knownHosts, 'utf8')).toBe(pinnedKey)
     expect(readFileSync(join(home, '.ssh', 'config'), 'utf8')).toContain(`Include "${hosts}"`)
+    expect(externalNames).toEqual(['old-peer', 'new-peer'])
+    expect(output.filter((line) => line.startsWith('SSH external refresh'))).toEqual([
+      'SSH external refresh fixture: login refused',
+      'SSH external refresh fixture: login refused',
+    ])
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

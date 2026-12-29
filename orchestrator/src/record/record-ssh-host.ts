@@ -25,7 +25,7 @@ function storedRow(row: Record<string, unknown>): SerializedSshHostEntry {
     name: row.resolved_name == null ? '' : String(row.resolved_name),
     addresses: row.addresses as SerializedSshHostEntry['addresses'],
     logins: row.logins as SerializedSshHostEntry['logins'],
-    sshPublicKey: String(row.ssh_public_key),
+    sshPublicKey: row.ssh_public_key == null ? null : String(row.ssh_public_key),
     hostKey: String(row.host_key),
     tunnelPublicKeys: row.tunnel_public_keys as string[],
     wakeProvider: row.wake_provider == null ? null : String(row.wake_provider),

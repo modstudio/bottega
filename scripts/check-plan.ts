@@ -440,6 +440,7 @@ export const CI_ONLY_JOBS = [
   'record-rehearsal',
   'release-smoke',
   'checkout-cli-confinement',
+  'ssh-key-transaction',
   'hub-ui-stories',
   'hub-web-smoke',
   ...CI_ONLY_SUITES.map((suite) => suite.job),

@@ -222,3 +222,29 @@ test('refuses a wake executable path that OpenSSH would expand', () => {
     'unsupported characters',
   )
 })
+
+test('a server renders only for its allowed machine and contributes neither a wake hook nor an incoming key', () => {
+  const server = {
+    ...remote,
+    name: 'fixture-server',
+    machineId: null,
+    sshPublicKey: null,
+    wakeProvider: 'example-wake',
+    logins: [{ ...login, kind: 'external' as const, allowedMachineIds: [local] }],
+  } satisfies ListedSshHost
+  const permitted = renderSshFiles(fixture('/tmp/ssh-test', [own, server]))
+  expect(permitted.hosts).toContain('Host fixture-server\n')
+  expect(permitted.config).not.toContain('originalhost fixture-server')
+  expect(permitted.authorized).not.toContain('null')
+  expect(permitted.authorized).toBe(renderSshFiles(fixture('/tmp/ssh-test', [own])).authorized)
+  const denied = renderSshFiles(
+    fixture('/tmp/ssh-test', [
+      own,
+      {
+        ...server,
+        logins: [{ ...server.logins[0]!, allowedMachineIds: [peer] }],
+      },
+    ]),
+  )
+  expect(denied.hosts).not.toContain('fixture-server')
+})

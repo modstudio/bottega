@@ -163,6 +163,7 @@ describe('SSH host listing', () => {
       id: '01990000-0000-7000-8000-000000000102',
       machineId: null,
       name: 'bad-host',
+      sshPublicKey: null,
     })
     bad.signature = Buffer.alloc(64).toString('base64url')
     let written: Record<string, unknown> | undefined

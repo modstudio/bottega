@@ -17,6 +17,13 @@ const host = z.strictObject({
 const metadata = z.strictObject({ self: token, hosts: z.array(host) })
 export type OpenHost = z.infer<typeof host>
 
+export function parseSshDestination(value: string, { requireUser }: { requireUser: boolean }) {
+  const parts = value.split('@')
+  if (parts.length > 2 || (requireUser && parts.length !== 2)) return undefined
+  if (parts.some((part) => !SSH_HOST_TOKEN_PATTERN.test(part))) return undefined
+  return { name: parts.at(-1)!, user: parts.length === 2 ? parts[0] : undefined }
+}
+
 export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritten.`
 const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `
 export const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
@@ -68,16 +75,11 @@ export function planSshOpen(
   command: readonly string[],
 ) {
   const { self, hosts } = readMetadata(contents)
-  const parts = destination.split('@')
-  const name = parts.at(-1)
-  const user = parts.length === 2 ? parts[0] : undefined
-  if (
-    parts.length > 2 ||
-    !token.safeParse(name).success ||
-    (user !== undefined && !token.safeParse(user).success)
-  ) {
+  const parsed = parseSshDestination(destination, { requireUser: false })
+  if (!parsed) {
     throw new Error(`invalid SSH destination; use ${PLATFORM_SLUG} ssh open [user@]<name>`)
   }
+  const { name, user } = parsed
   if (name === self) throw new Error('SSH destination is this machine; use the local shell')
   const target = hosts.find((host) => host.name === name)
   if (!target) {

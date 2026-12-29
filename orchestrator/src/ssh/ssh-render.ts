@@ -12,7 +12,7 @@ import {
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
-import type { ListedSshHost } from './ssh-list.ts'
+import { acceptedEntries, type ListedSshHost } from './ssh-list.ts'
 import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
@@ -30,26 +30,40 @@ export function planSshBlock(
   return result.text
 }
 
-function allowed(login: SshLogin, id: string) {
+export function allowed(login: SshLogin, id: string) {
   return login.allowedMachineIds === 'all' || login.allowedMachineIds.includes(id)
+}
+
+export function allowedMachineHosts(
+  hosts: readonly SerializedSshHostEntry[],
+  login: SshLogin,
+  hostMachineId: string | null,
+) {
+  return hosts.filter(
+    ({ machineId }) => machineId && machineId !== hostMachineId && allowed(login, machineId),
+  )
 }
 
 function orderedLogins(logins: readonly SshLogin[]): SshLogin[] {
   return [...logins.filter((login) => login.default), ...logins.filter((login) => !login.default)]
 }
 
-function addressFor(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+export function addressFor(
+  host: Pick<SerializedSshHostEntry, 'addresses'>,
+  networks: ReadonlySet<string>,
+) {
   return (
     host.addresses.find(({ network }) => network !== 'public' && networks.has(network)) ??
     host.addresses.find(({ network }) => network === 'public')
   )
 }
 
-function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+export function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
   const ips = host.addresses
     .filter(({ network, host }) => (network === 'public' || networks.has(network)) && isIP(host))
     .map(({ host }) => host)
   const key = host.sshPublicKey
+  if (!key) throw new Error(`SSH machine ${host.name} has no public key`)
   return ips.length ? `from="${[...new Set(ips)].join(',')}" ${key}` : key
 }
 
@@ -61,6 +75,9 @@ function stanza(host: OpenHost, address: { host: string; port: number }, alias: 
     `  User ${host.logins[0]?.user}`,
     `  IdentityFile ~/.ssh/${machineSshKey}`,
     '  IdentitiesOnly yes',
+    '  CertificateFile none',
+    '  BatchMode yes',
+    '  ConnectTimeout 10',
     '  IdentityAgent none',
     '  ForwardAgent no',
     `  HostKeyAlias ${alias}`,
@@ -143,15 +160,6 @@ function renderPeers(
   return { hosts, stanzas, keys, omitted }
 }
 
-function acceptedEntries(entries: readonly ListedSshHost[]) {
-  if (!entries.length) throw new Error('the record has no SSH host entries')
-  return entries.map((entry) => {
-    if (entry.status === 'refused')
-      throw new Error(`SSH host ${entry.name} refused: ${entry.reason}`)
-    return entry
-  })
-}
-
 export function renderSshFiles(input: {
   entries: readonly ListedSshHost[]
   machineId: string
@@ -161,6 +169,7 @@ export function renderSshFiles(input: {
   config: { path: string; text: string }
   authorized: { path: string; text: string }
 }) {
+  if (!input.entries.length) throw new Error('the record has no SSH host entries')
   const entries = acceptedEntries(input.entries)
   const own = entries.find(({ machineId }) => machineId === input.machineId)
   if (!own) throw new Error('this machine has no accepted SSH host entry')
@@ -172,9 +181,9 @@ export function renderSshFiles(input: {
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
   const networks = new Set(own.addresses.map(({ network }) => network))
   const rendered = renderPeers(peers, input.machineId, networks)
-  const incoming = peers
-    .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
-    .map((host) => authorizedKey(host, networks))
+  const incoming = allowedMachineHosts(entries, ownLogin, input.machineId).map((host) =>
+    authorizedKey(host, networks),
+  )
   const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
   const manual = literalHostNames(unmanagedConfig)
   const legacy = sshWakeBlockAliases(unmanagedConfig)

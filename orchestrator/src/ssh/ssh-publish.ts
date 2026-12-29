@@ -3,7 +3,6 @@
 
 import { userInfo } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import {
   MACHINE_NETWORK_PROVIDER_VALUES,
   type NetworkProvider,
@@ -22,7 +21,6 @@ import {
   unsignedSshHostEntrySchema,
 } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
-import { bytesEqual } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
@@ -39,6 +37,7 @@ import {
 } from './ssh-entry.ts'
 import { readEverySshHost } from './ssh-list.ts'
 import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.ts'
+import { publishingAuthority } from './ssh-publishing-authority.ts'
 
 export type SshPublishResult = {
   status: 'published' | 'unchanged'
@@ -88,64 +87,6 @@ function dependencies(): PublishDependencies {
       (await verifiedTrustLogForSpace(hostedConfigClient(), spaceId, process.env)).state,
     machineValue: (key) => readMachineValue(key, process.env),
   }
-}
-
-function signerId(
-  state: NonNullable<Awaited<ReturnType<typeof verifiedTrustLogForSpace>>['state']>,
-  publicKey: Uint8Array,
-): string | null {
-  for (const [id, trusted] of state.keys) {
-    if (bytesEqual(trusted.signingPublicKey, publicKey)) return id
-  }
-  return null
-}
-
-async function publishingAuthority(deps: PublishDependencies) {
-  const identity = await deps.client.whoami()
-  if (!identity.personalSpaceId) {
-    throw new RefusalError(
-      refusal('ssh.publish.personal-space-missing', 'record session has no personal space', {
-        kind: 'command',
-        argv: [PLATFORM_SLUG, 'record', 'sign-in'],
-      }),
-    )
-  }
-  const trustState = await deps.trustState(identity.personalSpaceId)
-  if (!trustState) {
-    throw new RefusalError(
-      refusal(
-        'ssh.publish.trust-log-unverified',
-        'refusing SSH host publish: personal space has no verified trust log',
-        {
-          kind: 'edit',
-          text: `anchor the personal space trust log, then retry ${PLATFORM_SLUG} machine update`,
-        },
-      ),
-    )
-  }
-  const signing = deps.signingKey()
-  if (!signing) {
-    throw new RefusalError(
-      refusal('ssh.publish.signing-key-missing', 'machine signing key is not initialized', {
-        kind: 'edit',
-        text: `run ${credentialMachineTrustCommands({ space: '<slug>' }).init}, then retry ${PLATFORM_SLUG} machine update`,
-      }),
-    )
-  }
-  const signer = signerId(trustState, signing.publicKey)
-  if (!signer) {
-    throw new RefusalError(
-      refusal(
-        'ssh.publish.signer-untrusted',
-        'refusing SSH host publish: this machine signing key is not trusted',
-        {
-          kind: 'edit',
-          text: `approve this machine in the personal space, then retry ${PLATFORM_SLUG} machine update`,
-        },
-      ),
-    )
-  }
-  return { spaceId: identity.personalSpaceId, signer, signing, trustState }
 }
 
 function verifiedOwnEntry(

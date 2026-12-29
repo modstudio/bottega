@@ -21,6 +21,22 @@ export type ListedSshHost =
   | (SerializedSshHostEntry & { status: 'accepted'; reason?: never })
   | { id: string; name: string; machineId: string | null; status: 'refused'; reason: string }
 
+export function acceptedEntries(
+  entries: readonly ListedSshHost[],
+  { skipRefused = false } = {},
+): SerializedSshHostEntry[] {
+  const accepted: SerializedSshHostEntry[] = []
+  for (const entry of entries) {
+    if (entry.status === 'refused') {
+      if (skipRefused) continue
+      throw new Error(`SSH host ${entry.name} refused: ${entry.reason}`)
+    }
+    const { status: _status, ...host } = entry
+    accepted.push(host)
+  }
+  return accepted
+}
+
 export type SshListPorts = {
   trustState(spaceId: string): Promise<TrustState | null>
   readState(): Record<string, RememberedSshHost>

@@ -1,0 +1,2 @@
+ALTER TABLE "ssh_host" ALTER COLUMN "ssh_public_key" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "ssh_host" ADD CONSTRAINT "ssh_host_machine_key_check" CHECK (("machine_id" IS NULL) = ("ssh_public_key" IS NULL));

@@ -2,24 +2,47 @@
 
 # ssh
 
-list and open signed SSH hosts
+manage and open signed SSH hosts
 
 - [bottega ssh](#bottega-ssh)
+- [bottega ssh add](#bottega-ssh-add)
 - [bottega ssh help](#bottega-ssh-help)
 - [bottega ssh list](#bottega-ssh-list)
 - [bottega ssh open](#bottega-ssh-open)
+- [bottega ssh remove](#bottega-ssh-remove)
+- [bottega ssh set](#bottega-ssh-set)
 
 ## bottega ssh
 
 **Synopsis:** `bottega ssh`
 
-list and open signed SSH hosts
+manage and open signed SSH hosts
 
 ### Related
 
+- [bottega ssh add](./ssh.md#bottega-ssh-add)
 - [bottega ssh help](./ssh.md#bottega-ssh-help)
 - [bottega ssh list](./ssh.md#bottega-ssh-list)
 - [bottega ssh open](./ssh.md#bottega-ssh-open)
+- [bottega ssh remove](./ssh.md#bottega-ssh-remove)
+- [bottega ssh set](./ssh.md#bottega-ssh-set)
+
+## bottega ssh add
+
+**Synopsis:** `bottega ssh add <user@name> [--address <network=address>] [--machines <name,...|all>] [--host-key <SHA256:...>] [--via <destination>]`
+
+register or repair an external login after a fresh machine-key login succeeds
+
+### Options
+
+- `--address <network=address>`: declare a server address (repeatable)
+- `--machines <name,...|all>`: choose the permitted machines
+- `--host-key <SHA256:...>`: confirm the new server ed25519 fingerprint
+- `--via <destination>`: use an existing SSH login as the same remote user
+
+### Related
+
+- [bottega ssh](./ssh.md#bottega-ssh)
 
 ## bottega ssh help
 
@@ -54,6 +77,38 @@ open a login shell or run a command on an accepted SSH host
 ### Options
 
 Options are documented by `--help`.
+
+### Related
+
+- [bottega ssh](./ssh.md#bottega-ssh)
+
+## bottega ssh remove
+
+**Synopsis:** `bottega ssh remove <[user@]name> [--forget] [--via <destination>]`
+
+take the managed keys off an external login or server and remove its record
+
+### Options
+
+- `--forget`: drop the record and leave the remote keys in place
+- `--via <destination>`: use an existing SSH login as the same remote user
+
+### Related
+
+- [bottega ssh](./ssh.md#bottega-ssh)
+
+## bottega ssh set
+
+**Synopsis:** `bottega ssh set <user@name> [--address <network=address>] [--machines <name,...|all>] [--default] [--via <destination>]`
+
+update an external login or its server addresses
+
+### Options
+
+- `--address <network=address>`: replace the server address list (repeatable)
+- `--machines <name,...|all>`: replace the permitted machines
+- `--default`: make this login the server default
+- `--via <destination>`: use an existing SSH login as the same remote user
 
 ### Related
 
