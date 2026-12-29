@@ -303,7 +303,8 @@ type LogicDependencies = {
 }
 
 const TREE_DESCRIPTIONS = {
-  create: 'create a project worktree and print its path',
+  create:
+    'create a worktree for a task and print its path; the branch and folder names are generated',
   open: 'open an architect-owned worktree on a finished run branch',
   remove: 'release an architect-owned worktree',
   refresh: 'fast-forward a clean worktree and refresh its provisions',
@@ -581,8 +582,9 @@ function registerTreeCommands(program: Command): void {
   tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)
-    .requiredOption('--name <text>', 'name the worktree')
-    .option('--key <KEY>', 'attribute the worktree to this task and its default branch name')
+    .requiredOption('--name <text>', 'label the worktree run')
+    .requiredOption('--key <KEY>', 'create the change and worktree for this task')
+    .showHelpAfterError(`Run ${PLATFORM_SLUG} tree create --name <text> --key <KEY>`)
     .option('--base <ref>', 'create the worktree from this revision')
     .option('--seed <value>', 'provision the worktree from this project seed')
     .option('--cwd <path>', 'select the project from this working directory', process.cwd())

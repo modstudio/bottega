@@ -871,7 +871,7 @@ export async function shipCleanup(
 
 function deployFromLine(report: ShipCleanupReport): string {
   return report.landingBranch
-    ? `deploy from: the landing branch ${report.landingBranch} — pull it in the main checkout ${report.mainCheckoutPath}, or run ${PLATFORM_SLUG} tree create --name deploy-${report.landingBranch} --base origin/${report.landingBranch}`
+    ? `deploy from: the landing branch ${report.landingBranch} — pull it in the main checkout ${report.mainCheckoutPath}, or run ${PLATFORM_SLUG} release run ${report.project} --rung <name> --at <commit>`
     : `deploy from: the merged landing branch — the register declares none (settings.trunk); pull it in the main checkout ${report.mainCheckoutPath} once it is declared`
 }
 

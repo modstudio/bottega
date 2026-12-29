@@ -16,7 +16,7 @@ const module = (
 })
 const dependencies = (paths: string): string[] => paths.split(' ')
 const runChangeTreeClaimDependencies = dependencies(
-  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../close/change-tree-release.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../project/project-lock.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
+  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../close/change-tree-release.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/change-tree-session.ts ../lifecycle/lifecycle-service.ts ../project/project-lock.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
 )
 const runPromptRecordDependencies = dependencies(
   'node:fs node:path ../database/db.ts ./prompt-sha.ts',
@@ -430,7 +430,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../project/project-lock.ts',
     '../project/projects.ts',
     '../dispatch/prompt-retarget.ts',
-    '../resources/resource-claims.ts',
+    '../resources/recipe-claim-recorders.ts',
     '../review/review-role.ts',
     '../review/review-target.ts',
     '../sandbox/confined-launch-cwd.ts',
@@ -450,7 +450,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../worktree/worktree-mcp.ts',
     '../worktree/worktree-preflight.ts',
     '../worktree/worktree-types.ts',
-    '../worktree/worktree-create.ts',
     '../run-owned-paths.ts',
     './run-claim-plan.ts',
     './run-claim-executor.ts',

@@ -11,13 +11,16 @@ import { closeOutRun } from '../close/close-out.ts'
 import { ownedTreeKeepText } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
+import { requireChangeTreeSession } from '../lifecycle/change-tree-session.ts'
 import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
+import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import {
   recordCreatedWorktreeClaims,
   runsClaimingWorktreePath,
 } from '../resources/resource-claims.ts'
+import { claimRunChangeTree } from '../run/run-change-tree-claim.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
@@ -117,13 +120,14 @@ function recordHookTreeSuccess(recordId: string, startedAt: string): void {
   })
 }
 
-export function createHookTree(input: {
+type HookTreeOptions = {
   cwd: string
   name: string
-  key?: string
   base?: string
   seed?: string
-}): string {
+}
+
+function prepareHookTree(input: HookTreeOptions, key?: string) {
   const callerCwd = resolve(input.cwd)
   const project = projectAt(callerCwd)
   if (!project) throw new Error(`${callerCwd} is not inside a registered project`)
@@ -134,7 +138,7 @@ export function createHookTree(input: {
     )
   }
   if (!input.name.trim()) throw new Error('--name must contain text')
-  validateKey(tool, input.key)
+  validateKey(tool, key)
   const seedDecision = projectSeedPreflight(
     hookTreeSeedRequest({
       requested: input.seed,
@@ -145,19 +149,14 @@ export function createHookTree(input: {
   )
   if (seedDecision.refusal) throw new Error(`project ${project.name}: ${seedDecision.refusal}`)
   validateProjectSeed(project, seedDecision.seed)
-  const hookBranch = trackedHookBranch({
-    tool,
-    repoRoot: project.path,
-    baseRef: input.base,
-    ...input,
-  })
-  try {
-    git(['check-ref-format', '--branch', hookBranch], project.path)
-  } catch {
-    throw new Error(
-      `name "${input.name}" produces invalid hook branch "${hookBranch}"; git check-ref-format --branch refused it`,
-    )
-  }
+  return { callerCwd, project, tool, seed: seedDecision.seed }
+}
+
+function startHookTreeRun(
+  input: HookTreeOptions,
+  { callerCwd, project, seed }: ReturnType<typeof prepareHookTree>,
+  key?: string,
+) {
   writableDb()
   const startedAt = nowIso()
   const prompt = `hook tree ${input.name}`
@@ -181,9 +180,9 @@ export function createHookTree(input: {
       input.name,
       sessionId(),
       callerCwd,
-      input.key ?? null,
+      key ?? null,
       input.base ?? null,
-      seedDecision.seed ?? null,
+      seed ?? null,
       stackAt(project.path),
       hookTreeEvidenceDecision().evidenceExcluded,
       process.pid,
@@ -223,15 +222,76 @@ export function createHookTree(input: {
     })
   }
 
+  return { runId: inserted.record_id, startedAt, record }
+}
+
+export async function createHookTree(input: HookTreeOptions & { key: string }): Promise<string> {
+  const prepared = prepareHookTree(input, input.key)
+  const { project, tool, callerCwd, seed } = prepared
+  requireChangeTreeSession('worktree')
+  const { runId, startedAt, record } = startHookTreeRun(input, prepared, input.key)
+  const { recordRecipeResource, claimRecipeServePort } = recipeClaimRecorders({
+    rootRunId: runId,
+    runId,
+    projectId: project.recordId,
+  })
+
   let runLease: ReturnType<typeof acquireRunLease> | null = null
   try {
-    runLease = acquireRunLease(inserted.record_id)
+    runLease = acquireRunLease(runId)
+    const { worktree } = await claimRunChangeTree({
+      seed,
+      project,
+      launchKey: input.key,
+      callerCwd,
+      repoRoot: project.path,
+      tool,
+      ...(input.base !== undefined ? { explicitBase: input.base } : {}),
+      existingBranch: false,
+      runId,
+      conversationRootId: runId,
+      runProjectId: project.recordId,
+      prepareBranch: () => {},
+      record,
+      recordRecipeResource,
+      claimRecipePort: claimRecipeServePort,
+    })
+    recordHookTreeSuccess(runId, startedAt)
+    return worktree.path
+  } catch (error) {
+    recordHookTreeFailure(runId, startedAt, String((error as Error)?.message ?? error))
+    throw error
+  } finally {
+    runLease?.release()
+  }
+}
+
+export function createReleaseTree(input: HookTreeOptions): string {
+  const prepared = prepareHookTree(input)
+  const { project, tool, seed } = prepared
+  const hookBranch = trackedHookBranch({
+    tool,
+    repoRoot: project.path,
+    baseRef: input.base,
+    ...input,
+  })
+  try {
+    git(['check-ref-format', '--branch', hookBranch], project.path)
+  } catch {
+    throw new Error(
+      `name "${input.name}" produces invalid hook branch "${hookBranch}"; git check-ref-format --branch refused it`,
+    )
+  }
+  const { runId, startedAt, record } = startHookTreeRun(input, prepared)
+  let runLease: ReturnType<typeof acquireRunLease> | null = null
+  try {
+    runLease = acquireRunLease(runId)
     const created = createWithTool(
       tool,
       project.path,
-      inserted.record_id,
-      seedDecision.seed,
-      input.key,
+      runId,
+      seed,
+      undefined,
       input.base,
       record,
       false,
@@ -240,11 +300,11 @@ export function createHookTree(input: {
       undefined,
       hookBranch,
     )
-    recordHookTreeSuccess(inserted.record_id, startedAt)
+    recordHookTreeSuccess(runId, startedAt)
     return created.path
   } catch (error) {
     const detail = String((error as Error)?.message ?? error)
-    recordHookTreeFailure(inserted.record_id, startedAt, detail)
+    recordHookTreeFailure(runId, startedAt, detail)
     throw error
   } finally {
     runLease?.release()

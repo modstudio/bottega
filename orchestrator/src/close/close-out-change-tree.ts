@@ -1,6 +1,9 @@
 // concern: change-tree close-out adapter
 /** Converts a pending change-tree reconcile into the legacy close-out report shape. */
 
+import { settleDeletedMintedBranch } from '../branch/create-time-settlement.ts'
+import { db } from '../database/db.ts'
+import { projectByName, projectByRecordId } from '../project/projects.ts'
 import {
   type CloseOutTaskFlowClient,
   conversationRootAndWorktree,
@@ -19,6 +22,35 @@ export type ReleaseChangeTree = (input: {
   matched: boolean
   result?: { reports: { kind: string; reason?: string; remedy?: string }[] }
 }>
+
+function settleReleasedChangeBranches(runId: string, rootRunId: string, intent: CloseOutIntent) {
+  const row = db()
+    .query<
+      {
+        turnBranch: string | null
+        rootBranch: string | null
+        projectId: string | null
+        repo: string | null
+      },
+      [string, string]
+    >(
+      `SELECT turn.minted_branch AS turnBranch, root.minted_branch AS rootBranch,
+              COALESCE(root.project_record_id, turn.project_record_id) AS projectId,
+              COALESCE(root.repo, turn.repo) AS repo
+       FROM run AS turn JOIN run AS root ON root.record_id=? WHERE turn.record_id=?`,
+    )
+    .get(rootRunId, runId)
+  if (!row?.turnBranch && !row?.rootBranch) return
+  const project = row.projectId
+    ? projectByRecordId(row.projectId)
+    : row.repo && projectByName(row.repo)
+  if (!project) return
+
+  const verb = `close-out:${intent}` as const
+  if (row.turnBranch) settleDeletedMintedBranch(project.path, row.turnBranch, rootRunId, verb)
+  if (row.rootBranch && row.rootBranch !== row.turnBranch)
+    settleDeletedMintedBranch(project.path, row.rootBranch, rootRunId, verb)
+}
 
 export async function releaseChangeTreeBeforeCloseOut(input: {
   runId: string
@@ -41,7 +73,11 @@ export async function releaseChangeTreeBeforeCloseOut(input: {
   })
   if (!changeTree.matched) return null
   const report = changeTree.result?.reports[0]
-  if (!report || report.kind === 'released') return null
+  if (!report) return null
+  if (report.kind === 'released') {
+    settleReleasedChangeBranches(input.runId, recorded.rootRecordId, input.intent)
+    return null
+  }
   return {
     runId: input.runId,
     worktree: recorded.worktree,

@@ -14,7 +14,7 @@ import type { TaskBranchCandidate } from '../branch/task-branch.ts'
 import type { Pack } from '../canon/canon.ts'
 import { readStrictCodexSchema } from '../contract/codex-schema.ts'
 import { replyFileInstruction, TEXT_REPLY_SCHEMA } from '../contract/contract.ts'
-import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
+import { db, nowIso, sessionId } from '../database/db.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
 import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget.ts'
 import { appendRunEvent, recordRunWarning } from '../events.ts'
@@ -31,12 +31,7 @@ import {
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { projectAt, stackAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
-import {
-  claimRecipePort,
-  claimRecipePortBlock,
-  RECIPE_PORT_BAND,
-  recordDatabaseClaim,
-} from '../resources/resource-claims.ts'
+import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { attributedLaunchKey, type ResolvedReviewTarget } from '../review/review-target.ts'
 import { resolveSupersededTurn } from '../route/failover.ts'
@@ -46,7 +41,6 @@ import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/k
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
-import type { ClaimRecipePort } from '../worktree/worktree-create.ts'
 import {
   createIsolatedWorkerDirectory,
   type prepareWorkerMcpConfig,
@@ -715,44 +709,11 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             created,
           )
         }
-        const recordRecipeResource: NonNullable<
-          Parameters<typeof createWorkerWorktree>[0]['recordRecipeResource']
-        > = (resource) => {
-          writeTransaction(() => {
-            const identity = {
-              rootRunId: sandboxRoot.record_id,
-              runId: claim.id,
-              projectId: runProjectRecordId,
-              claimedAt: nowIso(),
-            }
-            recordDatabaseClaim(db(), {
-              ...identity,
-              provider: resource.provider,
-              name: resource.name,
-            })
-          })
-        }
-        const claimRecipeServePort: ClaimRecipePort = (request) =>
-          writeTransaction(() =>
-            request?.block
-              ? claimRecipePortBlock(db(), {
-                  rootRunId: sandboxRoot.record_id,
-                  runId: claim.id,
-                  projectId: runProjectRecordId,
-                  claimedAt: nowIso(),
-                  band: RECIPE_PORT_BAND,
-                  label: request.block.label,
-                  probe: request.block.probe,
-                  contention: request.block.contention,
-                })
-              : claimRecipePort(db(), {
-                  rootRunId: sandboxRoot.record_id,
-                  runId: claim.id,
-                  projectId: runProjectRecordId,
-                  claimedAt: nowIso(),
-                  band: RECIPE_PORT_BAND,
-                }),
-          )
+        const { recordRecipeResource, claimRecipeServePort } = recipeClaimRecorders({
+          rootRunId: sandboxRoot.record_id,
+          runId: claim.id,
+          projectId: runProjectRecordId,
+        })
         const finishInput = (created: Worktree, treeCreated: boolean) => ({
           created,
           treeCreated,

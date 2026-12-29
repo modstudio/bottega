@@ -1,7 +1,7 @@
 // concern: cli composition
 /** Binds release-at-commit policy to the owned hook-tree lifecycle. */
 
-import { createHookTree, removeHookTreeResult } from '../hook-tree/tree.ts'
+import { createReleaseTree, removeHookTreeResult } from '../hook-tree/tree.ts'
 import {
   type ReleaseAtCommitReport,
   type ReleaseTreeLifecycle,
@@ -10,7 +10,7 @@ import {
 
 const hookTreeReleaseLifecycle: ReleaseTreeLifecycle = {
   create(projectPath, name, commit) {
-    return createHookTree({ cwd: projectPath, name, base: commit })
+    return createReleaseTree({ cwd: projectPath, name, base: commit })
   },
   remove(path) {
     return removeHookTreeResult(path, 'operator-removal')
