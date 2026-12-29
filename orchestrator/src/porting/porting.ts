@@ -255,25 +255,30 @@ function ledgerRefInSpace(
   }
 }
 
-export function listLedgerRefs(includeResolved = false): LedgerRef[] {
+export function listLedgerRefs(
+  includeResolved = false,
+  projects?: ReadonlySet<string>,
+): LedgerRef[] {
   const keys = (
     db().query('SELECT record_id,name FROM project ORDER BY record_id').all() as {
       record_id: string
       name: string
     }[]
-  ).flatMap((project) => {
-    const spaceId = effectiveProjectSpace(db(), project.name)
-    return db()
-      .query(
-        `SELECT target_project_record_id,task_key FROM port_ref
+  )
+    .filter(({ name }) => !projects || projects.has(name))
+    .flatMap((project) => {
+      const spaceId = effectiveProjectSpace(db(), project.name)
+      return db()
+        .query(
+          `SELECT target_project_record_id,task_key FROM port_ref
          WHERE target_project_record_id=? AND space_id IS ? ${includeResolved ? '' : 'AND resolved_at IS NULL'}
          ORDER BY task_key`,
-      )
-      .all(project.record_id, spaceId) as {
-      target_project_record_id: string
-      task_key: string
-    }[]
-  })
+        )
+        .all(project.record_id, spaceId) as {
+        target_project_record_id: string
+        task_key: string
+      }[]
+    })
   return keys
     .map(({ target_project_record_id, task_key }) => ledgerRef(target_project_record_id, task_key))
     .filter((row): row is LedgerRef => Boolean(row && (includeResolved || !row.resolved_at)))
@@ -364,9 +369,12 @@ export function resolveLedgerRefLocal(
   return ledgerRefInSpace(targetProjectId, taskKey, null)
 }
 
-export function listDoctrineRules(includeRetired = true): DoctrineRule[] {
-  const spaceId = activeRecordSpace(db())
-  const rows = db()
+export function listDoctrineRules(
+  includeRetired = true,
+  database = db(),
+  spaceId = activeRecordSpace(database),
+): DoctrineRule[] {
+  const rows = database
     .query(
       'SELECT number,title,body,created_at,retired_at,space_id FROM port_doctrine WHERE space_id IS ? ORDER BY number',
     )
@@ -589,12 +597,14 @@ export function addDoctrineRule(
   body: string,
   requestedSpace?: string,
   createdAt = nowIso(),
+  destinationSpaceId?: string,
 ) {
   assertPortWriteAllowed('add port doctrine rule')
   return applyRecordWriteAuthority({
     local: () => addDoctrineRuleLocal(number, title, body, createdAt),
     hosted: async () => {
-      const spaceId = await explicitHostedSpace(requestedSpace, 'port doctrine add')
+      const spaceId =
+        destinationSpaceId ?? (await explicitHostedSpace(requestedSpace, 'port doctrine add'))
       const response = await recordApiClient().writePort!(
         { action: 'add_doctrine', number, title, body, createdAt },
         { destinationSpaceId: spaceId },
@@ -612,13 +622,20 @@ export function addDoctrineRule(
   })
 }
 
-export function retireDoctrineRule(number: number, requestedSpace?: string, retiredAt = nowIso()) {
+export function retireDoctrineRule(
+  number: number,
+  requestedSpace?: string,
+  retiredAt = nowIso(),
+  destinationSpaceId?: string,
+  catalogue?: ReturnType<typeof db>,
+) {
   assertPortWriteAllowed('retire port doctrine rule')
   return applyRecordWriteAuthority({
     local: () => retireDoctrineRuleLocal(number, retiredAt),
     hosted: async () => {
-      const spaceId = await explicitHostedSpace(requestedSpace, 'port doctrine retire')
-      const current = db()
+      const spaceId =
+        destinationSpaceId ?? (await explicitHostedSpace(requestedSpace, 'port doctrine retire'))
+      const current = (catalogue ?? db())
         .query<{ version: number }, [string, number]>(
           'SELECT version FROM port_doctrine WHERE space_id=? AND number=?',
         )

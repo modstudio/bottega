@@ -1,15 +1,13 @@
 // concern: review
 /** Owns lens registry command decisions. Must not know CLI grammar. */
 import { readFileSync } from 'node:fs'
-import { recordApiConfigured } from '../../../shared/record-api-url.ts'
-import {
-  type RecordSpaceOtherOwner,
-  resolveRecordSpaceOwnerDestination,
-} from '../../../shared/record-space-owner-destination.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { type Project, projectAt, projectByName } from '../project/projects.ts'
-import { recordMemberships } from '../record/record-space.ts'
+import { pullLensCatalogue } from '../record/record-cache-lens.ts'
+import { explicitCommandSpace, requiredHostedCommandSpace } from '../record/record-command-space.ts'
+import { readLiveCatalogue } from '../record/record-live-catalogue.ts'
 import { listLenses, listProfiles, setLens, setProfile, showLens, showProfile } from './lenses.ts'
 
 type LensPresentation = { log(value: string): void }
@@ -21,8 +19,9 @@ export function lensEmitter(argv: string[], presentation: LensPresentation): Emi
     presentation.log(json ? JSON.stringify(value) : (line ?? JSON.stringify(value, null, 2)))
 }
 
-export function listLensesCommand(emit: Emit): void {
-  const rows = listLenses()
+export async function listLensesCommand(emit: Emit): Promise<void> {
+  const space = await explicitCommandSpace()
+  const rows = space ? await readLiveCatalogue('lens', space, listLenses) : listLenses()
   emit(
     rows,
     rows
@@ -34,8 +33,13 @@ export function listLensesCommand(emit: Emit): void {
   )
 }
 
-export function showLensCommand(argv: string[], emit: Emit): void {
-  const row = showLens(argv[2]!)
+export async function showLensCommand(argv: string[], emit: Emit): Promise<void> {
+  const space = await explicitCommandSpace()
+  const row = space
+    ? await readLiveCatalogue('lens', space, (database, spaceId) =>
+        showLens(argv[2]!, database, spaceId),
+      )
+    : showLens(argv[2]!)
   if (!row) throw new Error(`no lens "${argv[2]}"`)
   emit(row)
 }
@@ -74,6 +78,8 @@ export async function setLensCommand(argv: string[], emit: Emit): Promise<void> 
     throw new Error(
       'lens set requires id, title, question, excludes, enabled, requires-execution, slots, and reason',
     )
+  const destination = await requiredHostedCommandSpace('lens set')
+  if (destination) await pullLensCatalogue(db(), [destination], ['lens', 'lens_profile'])
   emit(
     await setLens(
       {
@@ -86,7 +92,7 @@ export async function setLensCommand(argv: string[], emit: Emit): Promise<void> 
         requiresExecution: booleanFlag(argv, 'requires-execution'),
         reason,
       },
-      await explicitSpaceDestination('lens set', flag('space'), []),
+      destination,
     ),
   )
 }
@@ -98,14 +104,22 @@ const profileProject = (argv: string[], cwd: string): Project | null => {
     if (!project) throw new Error(`no project "${named}"`)
     return project
   }
-  return projectAt(cwd)
+  return requestedSpace() === undefined ? projectAt(cwd) : null
 }
 
-export function listProfilesCommand(argv: string[], emit: Emit, cwd: string = process.cwd()): void {
+export async function listProfilesCommand(
+  argv: string[],
+  emit: Emit,
+  cwd: string = process.cwd(),
+): Promise<void> {
   const id = argv[3]
   const project = profileProject(argv, cwd)
-  const database = db()
-  const rows = listProfiles(id, database, project)
+  const space = await explicitCommandSpace(project)
+  const rows = space
+    ? await readLiveCatalogue('lens', space, (database, spaceId) =>
+        listProfiles(id, database, null, spaceId),
+      )
+    : listProfiles(id, db(), project)
   emit(
     rows,
     rows
@@ -117,14 +131,19 @@ export function listProfilesCommand(argv: string[], emit: Emit, cwd: string = pr
   )
 }
 
-export function showProfileCommand(argv: string[], emit: Emit, cwd: string = process.cwd()): void {
-  const row = showProfile(
-    argv[3]!,
-    flagValue(argv, 'axis')!,
-    flagValue(argv, 'name')!,
-    db(),
-    profileProject(argv, cwd),
-  )
+export async function showProfileCommand(
+  argv: string[],
+  emit: Emit,
+  cwd: string = process.cwd(),
+): Promise<void> {
+  const project = profileProject(argv, cwd)
+  const space = await explicitCommandSpace(project)
+  const args = [argv[3]!, flagValue(argv, 'axis')!, flagValue(argv, 'name')!] as const
+  const row = space
+    ? await readLiveCatalogue('lens', space, (database, spaceId) =>
+        showProfile(...args, database, null, spaceId),
+      )
+    : showProfile(...args, db(), project)
   if (!row) throw new Error('no such lens profile')
   emit(row)
 }
@@ -140,6 +159,11 @@ export async function setProfileCommand(
   if (!id || !flag('axis') || !flag('name') || !reason?.trim())
     throw new Error('lens profile set requires lens, axis, name, enabled, body, and reason')
   const project = profileProject(argv, cwd) ?? undefined
+  const space = await explicitCommandSpace(project)
+  const destination =
+    space?.spaceId ??
+    (project ? undefined : await requiredHostedCommandSpace('lens profile set', ['project']))
+  if (space) await pullLensCatalogue(db(), [space.spaceId], ['lens', 'lens_profile'])
   emit(
     await setProfile(
       {
@@ -151,24 +175,7 @@ export async function setProfileCommand(
         enabled: enabled(argv),
         reason,
       },
-      project
-        ? undefined
-        : await explicitSpaceDestination('lens profile set', flag('space'), ['project']),
+      destination,
     ),
   )
-}
-
-async function explicitSpaceDestination(
-  verb: string,
-  requested: string | undefined,
-  accepts: readonly RecordSpaceOtherOwner[],
-): Promise<string> {
-  if (!recordApiConfigured()) return ''
-  const destination = await resolveRecordSpaceOwnerDestination(
-    verb,
-    { space: requested },
-    accepts,
-    async () => (await recordMemberships()).memberships,
-  )
-  return destination.spaceId
 }

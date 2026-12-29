@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { workflowArgs } from './workflow-command-arguments.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import {
@@ -51,12 +52,14 @@ export async function cursorCommandTarget(
       cursor,
       context,
       database,
+      checkCommandProjectSpace,
     ))!
     if (hasStep && (!suppliedStep || (!suppliedWorkflow && suppliedStep === row.workflow_slug)))
       step = row.step_slug
     return { project: row.project, workflow: row.workflow_slug, step, selectedRow: row }
   }
   if (!project) throw new Error('--project is required without --cursor')
+  await checkCommandProjectSpace(project)
   if (!suppliedWorkflow) throw new Error('workflow slug is required without --cursor')
   if (hasStep && !step) throw new Error(`${caller} requires a step slug or position`)
   const args = workflowArgs(argv)

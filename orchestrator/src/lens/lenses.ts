@@ -364,8 +364,9 @@ export function listProfiles(
   lensId?: string,
   database: Database = db(),
   project: Pick<Project, 'name'> | null = null,
+  requested?: string,
 ) {
-  const spaceId = lensProfileSpace(project?.name ?? null, database)
+  const spaceId = requested ?? lensProfileSpace(project?.name ?? null, database)
   return profileRows(lensId, database, spaceId).map((row) => ({
     ...row,
     enabled: !!row.enabled,
@@ -397,13 +398,14 @@ export function showProfile(
   name: string,
   database: Database = db(),
   project: Pick<Project, 'name'> | null = null,
+  requested?: string,
 ) {
   return showProfileInSpace(
     lensId,
     axis,
     name,
     database,
-    lensProfileSpace(project?.name ?? null, database),
+    requested ?? lensProfileSpace(project?.name ?? null, database),
   )
 }
 
@@ -501,9 +503,11 @@ export async function setProfile(input: SetProfileInput, selectedSpaceId?: strin
     local: () => writeLocal(project ? lensProfileSpace(project.name, d) : null),
     hosted: async () => {
       const client = recordApiClient()
-      const destinationSpaceId = project
-        ? await requireProjectRecordDestination(project.name, project.settings, client)
-        : selectedSpaceId
+      const destinationSpaceId =
+        selectedSpaceId ||
+        (project
+          ? await requireProjectRecordDestination(project.name, project.settings, client)
+          : undefined)
       if (!destinationSpaceId) throw new Error('lens profile write has no record space')
       const core = d
         .query(`SELECT ${LENS_COLUMNS} FROM lens WHERE id=? AND space_id IS ?`)

@@ -7,6 +7,7 @@ import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { flagValue, flagValues } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { contentTree, reviewChangedPaths } from '../git/git-environment.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { workflowCommandProject } from './workflow-command-project.ts'
 import { workflowImportBase } from './workflow-import-branch.ts'
 import { workflowImportLines } from './workflow-import-output.ts'
@@ -42,12 +43,13 @@ type TreePresentation = {
 }
 type TreePrint = (value: unknown, line?: string) => void
 
-export function hydrateCommand(
+export async function hydrateCommand(
   argv: string[],
   presentation: TreePresentation,
   options: TreeCommandOptions = {},
-): void {
+): Promise<void> {
   const { root, project } = workflowCommandProject('hydrate', options)
+  await checkCommandProjectSpace(project)
   if (project && resolvedPathsEqual(root, project.path)) {
     throw new Error(
       renderRefusal(
@@ -107,6 +109,7 @@ export async function importCommand(
   options: TreeCommandOptions = {},
 ): Promise<void> {
   const { root, project } = workflowCommandProject('import', options)
+  await checkCommandProjectSpace(project)
   const mergeBase = workflowImportBase(root, project)
   const since = flagValue(argv, 'since')
   const base = since ?? mergeBase
@@ -139,6 +142,7 @@ export async function promoteTreeCommand(
   options: TreeCommandOptions = {},
 ): Promise<void> {
   const { root, project } = workflowCommandProject('promote-tree', options)
+  await checkCommandProjectSpace(project)
   const admitted = admittedWorkflowPromotion({
     argv,
     root,

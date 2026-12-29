@@ -484,7 +484,7 @@ manage port baseline records
 
 ## bottega doc port baseline set
 
-**Synopsis:** `bottega doc port baseline set [source] [target] [commit] [--clear] [--json]`
+**Synopsis:** `bottega doc port baseline set [source] [target] [commit] [--clear] [--json] [--space <slug|id>]`
 
 set or clear a project-pair baseline
 
@@ -492,6 +492,7 @@ set or clear a project-pair baseline
 
 - `--clear`: clear the stored value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -499,13 +500,14 @@ set or clear a project-pair baseline
 
 ## bottega doc port baseline show
 
-**Synopsis:** `bottega doc port baseline show [source] [target] [--json]`
+**Synopsis:** `bottega doc port baseline show [source] [target] [--json] [--space <slug|id>]`
 
 show a project-pair baseline
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -526,7 +528,7 @@ manage port doctrine records
 
 ## bottega doc port doctrine add
 
-**Synopsis:** `bottega doc port doctrine add [number] [--title <value>] [--file <value>] [--space <slug>] [--json]`
+**Synopsis:** `bottega doc port doctrine add [number] [--title <value>] [--file <value>] [--json] [--space <slug|id>]`
 
 add a porting doctrine rule
 
@@ -534,8 +536,8 @@ add a porting doctrine rule
 
 - `--title <value>`: set the title
 - `--file <value>`: read the body from a file
-- `--space <slug>`: select a record space by id or slug
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -543,7 +545,7 @@ add a porting doctrine rule
 
 ## bottega doc port doctrine list
 
-**Synopsis:** `bottega doc port doctrine list [--all] [--json]`
+**Synopsis:** `bottega doc port doctrine list [--all] [--json] [--space <slug|id>]`
 
 list porting doctrine
 
@@ -551,6 +553,7 @@ list porting doctrine
 
 - `--all`: include all rows
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -558,14 +561,14 @@ list porting doctrine
 
 ## bottega doc port doctrine retire
 
-**Synopsis:** `bottega doc port doctrine retire [number] [--space <slug>] [--json]`
+**Synopsis:** `bottega doc port doctrine retire [number] [--json] [--space <slug|id>]`
 
 retire a porting doctrine rule
 
 ### Options
 
-- `--space <slug>`: select a record space by id or slug
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -573,16 +576,16 @@ retire a porting doctrine rule
 
 ## bottega doc port import
 
-**Synopsis:** `bottega doc port import [dir] [--space <slug>] [--dry-run] [--replace] [--json]`
+**Synopsis:** `bottega doc port import [dir] [--dry-run] [--replace] [--json] [--space <slug|id>]`
 
-import a port ledger directory
+import a port ledger directory; --space names the destination for doctrine rules
 
 ### Options
 
-- `--space <slug>`: select a record space by id or slug
 - `--dry-run`: show changes without applying them
 - `--replace`: replace conflicting imported values
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -605,7 +608,7 @@ manage port ref records
 
 ## bottega doc port ref delete-error
 
-**Synopsis:** `bottega doc port ref delete-error [task-key] [--project <value>] [--json]`
+**Synopsis:** `bottega doc port ref delete-error [task-key] [--project <value>] [--json] [--space <slug|id>]`
 
 delete an erroneous port reference
 
@@ -613,6 +616,7 @@ delete an erroneous port reference
 
 - `--project <value>`: select a project
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -620,7 +624,7 @@ delete an erroneous port reference
 
 ## bottega doc port ref list
 
-**Synopsis:** `bottega doc port ref list [--all] [--json]`
+**Synopsis:** `bottega doc port ref list [--all] [--json] [--space <slug|id>]`
 
 list port ledger references
 
@@ -628,6 +632,7 @@ list port ledger references
 
 - `--all`: include all rows
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -635,7 +640,7 @@ list port ledger references
 
 ## bottega doc port ref resolve
 
-**Synopsis:** `bottega doc port ref resolve [task-key] [--project <value>] [--json]`
+**Synopsis:** `bottega doc port ref resolve [task-key] [--project <value>] [--json] [--space <slug|id>]`
 
 mark a port reference resolved
 
@@ -643,6 +648,7 @@ mark a port reference resolved
 
 - `--project <value>`: select a project
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -650,7 +656,7 @@ mark a port reference resolved
 
 ## bottega doc port ref set
 
-**Synopsis:** `bottega doc port ref set [task-key] [--project <value>] [--sources <value>] [--note <value>] [--json]`
+**Synopsis:** `bottega doc port ref set [task-key] [--project <value>] [--sources <value>] [--note <value>] [--json] [--space <slug|id>]`
 
 record task port provenance
 
@@ -660,6 +666,7 @@ record task port provenance
 - `--sources <value>`: provide source provenance as JSON
 - `--note <value>`: record the provenance note
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -667,7 +674,7 @@ record task port provenance
 
 ## bottega doc port ref show
 
-**Synopsis:** `bottega doc port ref show [task-key] [--project <value>] [--json]`
+**Synopsis:** `bottega doc port ref show [task-key] [--project <value>] [--json] [--space <slug|id>]`
 
 show a port ledger reference
 
@@ -675,6 +682,7 @@ show a port ledger reference
 
 - `--project <value>`: select a project
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -694,7 +702,7 @@ manage port skip records
 
 ## bottega doc port skip add
 
-**Synopsis:** `bottega doc port skip add [source] [target] [candidate] [--reason <value>] [--json]`
+**Synopsis:** `bottega doc port skip add [source] [target] [candidate] [--reason <value>] [--json] [--space <slug|id>]`
 
 record a skipped candidate
 
@@ -702,6 +710,7 @@ record a skipped candidate
 
 - `--reason <value>`: record the reason for the change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -709,13 +718,14 @@ record a skipped candidate
 
 ## bottega doc port skip list
 
-**Synopsis:** `bottega doc port skip list [source] [target] [--json]`
+**Synopsis:** `bottega doc port skip list [source] [target] [--json] [--space <slug|id>]`
 
 list skipped candidates
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

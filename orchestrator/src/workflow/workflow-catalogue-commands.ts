@@ -5,6 +5,7 @@ import { flagValue } from '../cli/args.ts'
 import { projectAt } from '../project/projects.ts'
 import { forkStepCatalogue } from './step-catalogue.ts'
 import { positive } from './workflow-command-arguments.ts'
+import { workflowWriteSpace } from './workflow-command-write-space.ts'
 import type { WorkflowCommandOptions, WorkflowPrint } from './workflow-commands.ts'
 
 export async function forkCatalogueCommand(
@@ -25,6 +26,8 @@ export async function forkCatalogueCommand(
       flagValue(argv, 'reason'),
       project,
       flagValue(argv, 'author'),
+      undefined,
+      await workflowWriteSpace(),
     ),
   )
 }

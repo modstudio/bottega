@@ -3,6 +3,8 @@ export const portBoundarySpecs = [
     name: 'port-commands-boundary',
     file: 'orchestrator/src/porting/port-commands.ts',
     allowed: [
+      '../record/record-command-space.ts',
+      '../record/record-live-catalogue.ts',
       '../../../shared/brand.ts',
       'node:fs',
       'node:path',

@@ -4,6 +4,7 @@
 import { type Command, Option, type OptionValues } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { db, writableDb } from '../database/db.ts'
 import { applyContextMoment, workflowNextGatherFailure } from '../doc/context-moment-adapter.ts'
 import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
@@ -14,6 +15,14 @@ import type { WorkflowCommandOptions, WorkflowPresentation } from '../workflow/w
 import { workflowNextContextMoment } from '../workflow/workflow-context-moment.ts'
 import { workflowCursorIdentityMap } from '../workflow/workflow-cursor-identity.ts'
 import { cursorsCommand } from '../workflow/workflow-cursor-report.ts'
+import {
+  catalogueVersionsCommand,
+  listWorkflowCommand,
+  renderCheckCommand,
+  showCatalogueCommand,
+  showWorkflowCommand,
+  workflowVersionsCommand,
+} from '../workflow/workflow-definition-commands.ts'
 import { RECORD_EVIDENCE_FLAG } from '../workflow/workflow-evidence-payload.ts'
 import { handoffCommand } from '../workflow/workflow-handoff-command.ts'
 import { registerWorkflowStepActionCommands } from '../workflow/workflow-step-action-commands.ts'
@@ -63,29 +72,23 @@ const lazyWorkflowCommand =
 const abandonCommand = lazyWorkflowCommand('abandonCommand')
 const attachCommand = lazyWorkflowCommand('attachCommand')
 const awaitCommand = lazyWorkflowCommand('awaitCommand')
-const catalogueVersionsCommand = lazyWorkflowCommand('catalogueVersionsCommand')
 const composeCommand = lazyWorkflowCommand('composeCommand')
 const execCommand = lazyWorkflowCommand('execCommand')
 const forkWorkflowCommand = lazyWorkflowCommand('forkWorkflowCommand')
-const listWorkflowCommand = lazyWorkflowCommand('listWorkflowCommand')
 const nextCommand = lazyWorkflowCommand('nextCommand')
 const probeCommand = lazyWorkflowCommand('probeCommand')
 const promoteCatalogueCommand = lazyWorkflowCommand('promoteCatalogueCommand')
 const promoteWorkflowCommand = lazyWorkflowCommand('promoteWorkflowCommand')
 const queueChildCommand = lazyWorkflowCommand('queueChildCommand')
 const recordEvidenceCommand = lazyWorkflowCommand('recordEvidenceCommand')
-const renderCheckCommand = lazyWorkflowCommand('renderCheckCommand')
 const repinCommand = lazyWorkflowCommand('repinCommand')
 const retireCatalogueCommand = lazyWorkflowCommand('retireCatalogueCommand')
 const retireWorkflowCommand = lazyWorkflowCommand('retireWorkflowCommand')
 const ruleCommand = lazyWorkflowCommand('ruleCommand')
 const setCatalogueCommand = lazyWorkflowCommand('setCatalogueCommand')
 const setWorkflowCommand = lazyWorkflowCommand('setWorkflowCommand')
-const showCatalogueCommand = lazyWorkflowCommand('showCatalogueCommand')
-const showWorkflowCommand = lazyWorkflowCommand('showWorkflowCommand')
 const startChildCommand = lazyWorkflowCommand('startChildCommand')
 const stepCommand = lazyWorkflowCommand('stepCommand')
-const workflowVersionsCommand = lazyWorkflowCommand('workflowVersionsCommand')
 
 const workflowPrint =
   (json: boolean, output: WorkflowPresentation) =>
@@ -102,8 +105,6 @@ const promotionOptions = (command: Command) =>
     '--from-operator',
     "record the user's override of landing-branch containment",
   )
-const spaceOption = (command: Command) =>
-  command.option('--space <slug>', 'write to this record space')
 const workflowArgv = (verb: string, args: string[], options: OptionValues) =>
   productArgv('workflow', [verb, ...args], options)
 const promotionOperatorName = (fromOperator: boolean): string | null =>
@@ -209,7 +210,6 @@ function registerWorkflowDefinitions({
         workflow
           .command('set <workflow>')
           .description('create a draft workflow version from a JSON file')
-          .option('--space <slug>', 'write to this record space')
           .option('--file <value>', 'read the workflow definition from this file'),
       ),
     ),
@@ -231,10 +231,7 @@ function registerWorkflowVersions({
     ['retire', 'retire a workflow version'],
   ] as const) {
     const command = reasonOption(
-      workflow
-        .command(`${verb} <workflow> <version>`)
-        .description(description)
-        .option('--space <slug>', 'write to this record space'),
+      workflow.command(`${verb} <workflow> <version>`).description(description),
     )
     jsonOption(verb === 'promote' ? promotionOptions(command) : authorOption(command))
       .allowExcessArguments(false)
@@ -256,7 +253,6 @@ function registerWorkflowVersions({
         workflow
           .command('fork <workflow>')
           .description('fork a workflow into a new draft version')
-          .option('--space <slug>', 'write to this record space')
           .option('--from <value>', 'fork from this version'),
       ),
     ),
@@ -779,9 +775,10 @@ function registerWorkflowCatalogue({
   jsonOption(
     authorOption(
       reasonOption(
-        spaceOption(
-          catalogue.command('set').description('create a draft step catalogue from a JSON file'),
-        ).option('--file <value>', 'read the catalogue definition from this file'),
+        catalogue
+          .command('set')
+          .description('create a draft step catalogue from a JSON file')
+          .option('--file <value>', 'read the catalogue definition from this file'),
       ),
     ),
   )
@@ -793,9 +790,7 @@ function registerWorkflowCatalogue({
     ['promote', 'promote a draft step catalogue version to production'],
     ['retire', 'retire a step catalogue version'],
   ] as const) {
-    const command = reasonOption(
-      spaceOption(catalogue.command(`${verb} <version>`).description(description)),
-    )
+    const command = reasonOption(catalogue.command(`${verb} <version>`).description(description))
     jsonOption(verb === 'promote' ? promotionOptions(command) : authorOption(command))
       .allowExcessArguments(false)
       .action((version, options) => {
@@ -849,4 +844,5 @@ export function registerWorkflowCommands(
   registerWorkflowChildCommands(registration)
   registerWorkflowTreeCommands(registration)
   registerWorkflowCatalogue(registration)
+  addCommandSpaceHelp(registration.workflow, 'workflow')
 }

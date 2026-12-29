@@ -45,7 +45,7 @@ export function parseSpaceFlags(
   if (declaration === 'none') return { refusal: `${path} uses no space; retry without --space` }
   if (path) return { argv: stripped, requested: values[0] }
   const rest = argv.slice(leadingEnd)
-  const separator = rest.indexOf('--')
-  const position = separator === -1 ? rest.length : separator
+  const childSeparator = rest.indexOf('--')
+  const position = childSeparator === -1 ? rest.length : childSeparator
   return { argv: [...rest.slice(0, position), ...leading, ...rest.slice(position)] }
 }

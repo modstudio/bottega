@@ -283,13 +283,14 @@ inspect and change review lenses and profiles
 
 ## bottega review lens list
 
-**Synopsis:** `bottega review lens list [--json]`
+**Synopsis:** `bottega review lens list [--json] [--space <slug|id>]`
 
 list review lenses
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -310,7 +311,7 @@ inspect and change review lens profiles
 
 ## bottega review lens profile list
 
-**Synopsis:** `bottega review lens profile list [lens] [--project <value>] [--json]`
+**Synopsis:** `bottega review lens profile list [lens] [--project <value>] [--json] [--space <slug|id>]`
 
 list review lens profiles
 
@@ -318,6 +319,7 @@ list review lens profiles
 
 - `--project <value>`: use the project space catalogue
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -325,7 +327,7 @@ list review lens profiles
 
 ## bottega review lens profile set
 
-**Synopsis:** `bottega review lens profile set <lens> [--axis <value>] [--name <value>] [--body <value>] [--body-file <value>] [--enabled <value>] [--project <value>] [--space <slug>] [--reason <value>] [--json]`
+**Synopsis:** `bottega review lens profile set <lens> [--axis <value>] [--name <value>] [--body <value>] [--body-file <value>] [--enabled <value>] [--project <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 create a review lens profile version
 
@@ -337,9 +339,9 @@ create a review lens profile version
 - `--body-file <value>`: read the profile body from this file
 - `--enabled <value>`: enable or disable the profile
 - `--project <value>`: use the project space catalogue
-- `--space <slug>`: write to this record space
 - `--reason <value>`: record why this change is being made
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -347,7 +349,7 @@ create a review lens profile version
 
 ## bottega review lens profile show
 
-**Synopsis:** `bottega review lens profile show <lens> [--axis <value>] [--name <value>] [--project <value>] [--json]`
+**Synopsis:** `bottega review lens profile show <lens> [--axis <value>] [--name <value>] [--project <value>] [--json] [--space <slug|id>]`
 
 show a review lens profile
 
@@ -357,6 +359,7 @@ show a review lens profile
 - `--name <value>`: select the profile name
 - `--project <value>`: use the project space catalogue
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -364,13 +367,12 @@ show a review lens profile
 
 ## bottega review lens set
 
-**Synopsis:** `bottega review lens set <lens> [--space <slug>] [--title <value>] [--question <value>] [--excludes <value>] [--slots <value>] [--slots-file <value>] [--enabled <value>] [--requires-execution <value>] [--reason <value>] [--json]`
+**Synopsis:** `bottega review lens set <lens> [--title <value>] [--question <value>] [--excludes <value>] [--slots <value>] [--slots-file <value>] [--enabled <value>] [--requires-execution <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 create a review lens version
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--title <value>`: set the lens title
 - `--question <value>`: set the question the lens answers
 - `--excludes <value>`: set what the lens excludes
@@ -380,6 +382,7 @@ create a review lens version
 - `--requires-execution <value>`: declare whether the lens must execute code
 - `--reason <value>`: record why this change is being made
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -387,13 +390,14 @@ create a review lens version
 
 ## bottega review lens show
 
-**Synopsis:** `bottega review lens show <lens> [--json]`
+**Synopsis:** `bottega review lens show <lens> [--json] [--space <slug|id>]`
 
 show a review lens
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

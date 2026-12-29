@@ -3,7 +3,6 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ModerationHideReason } from '../../../shared/moderation-hide-reason.ts'
-import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { renderRemovalReport as renderRecordRemovalReport } from '../../../shared/removal-report.ts'
 import { openReadOnlyDatabase } from '../database/db.ts'
 import {
@@ -25,6 +24,12 @@ import {
   syncedRedactionRules,
 } from './outbox-redaction.ts'
 import { auditOutboxSecrets, renderOutboxSecretAudit } from './outbox-secret-audit.ts'
+import {
+  checkCommandNamedSpace,
+  checkCommandProjectSpace,
+  explicitCommandSpace,
+  requiredCommandSpace,
+} from './record-command-space.ts'
 import { diagnoseRecord, recordDoctorExitCode } from './record-doctor.ts'
 import { type RecordMigrateDependencies, recordMigrateService } from './record-migrate-service.ts'
 import { recordPool } from './record-pool.ts'
@@ -122,6 +127,7 @@ export async function recordPublicDocDesignateCommand(
   projectName: string,
   presentation: Presentation,
 ): Promise<void> {
+  await checkCommandNamedSpace(spaceSlug)
   const project = projectByName(projectName)
   if (!project) throw new Error(`no project "${projectName}"`)
   const result = await designatePublicDocProject({
@@ -142,7 +148,12 @@ export async function recordPublicDocListCommand(
   options: { json: boolean },
   presentation: Presentation,
 ): Promise<void> {
-  const rows = await listPublicDocProjects({ actorUrl: recordUrl(), ownerUrl: recordOwnerUrl() })
+  const space = await explicitCommandSpace()
+  const rows = await listPublicDocProjects({
+    actorUrl: recordUrl(),
+    ownerUrl: recordOwnerUrl(),
+    spaceId: space?.spaceId,
+  })
   for (const line of renderPublicDocDesignationList(rows, options.json)) presentation.log(line)
 }
 
@@ -168,6 +179,7 @@ export async function recordPublicDocClearCommand(
   projectName: string,
   presentation: Presentation,
 ): Promise<void> {
+  await checkCommandNamedSpace(spaceSlug)
   const project = projectByName(projectName)
   if (!project) throw new Error(`no project "${projectName}"`)
   const result = await clearPublicDocProject({
@@ -190,7 +202,7 @@ export async function recordSpaceListCommand(presentation: Presentation): Promis
 }
 
 export async function recordSpaceAccessListCommand(presentation: Presentation): Promise<void> {
-  for (const member of await listRecordSpaceConfigAccess())
+  for (const member of await listRecordSpaceConfigAccess((await explicitCommandSpace())?.spaceId))
     presentation.log(
       `${member.email}\t${member.role}\t${member.permission}\t${member.configAccess ? 'config' : 'no-config'}`,
     )
@@ -203,7 +215,7 @@ export async function recordSpaceAccessGrantCommand(
 ): Promise<void> {
   await grantRecordSpaceConfigAccess(
     email,
-    await recordSpaceWriteDestination('record space access grant', space),
+    (await requiredCommandSpace('record space access grant', [], space)).spaceId,
   )
   presentation.log(`granted config access to ${email}`)
 }
@@ -215,7 +227,7 @@ export async function recordSpaceAccessWithdrawCommand(
 ): Promise<void> {
   const result = await withdrawRecordSpaceConfigAccess(
     email,
-    await recordSpaceWriteDestination('record space access withdraw', space),
+    (await requiredCommandSpace('record space access withdraw', [], space)).spaceId,
   )
   renderRecordSpaceConfigAccessWithdrawal(email, result, presentation)
 }
@@ -237,7 +249,10 @@ function renderRecordSpaceConfigAccessWithdrawal(
 }
 
 export async function recordSpaceIntakeShowCommand(presentation: Presentation): Promise<void> {
-  const intake = await showRecordSpaceOutsideIntake()
+  const intake = await showRecordSpaceOutsideIntake(
+    undefined,
+    (await explicitCommandSpace())?.spaceId,
+  )
   presentation.log(
     intake
       ? `${intake.project}\t${intake.projectId}${intake.pausedUntil ? `\tpaused until ${intake.pausedUntil}` : ''}`
@@ -252,7 +267,7 @@ export async function recordSpaceIntakePauseCommand(
 ): Promise<void> {
   const intake = await pauseRecordSpaceOutsideIntake(
     hours,
-    await recordSpaceWriteDestination('record space intake pause', space),
+    (await requiredCommandSpace('record space intake pause', [], space)).spaceId,
   )
   presentation.log(`outside writes paused until ${intake.pausedUntil}`)
 }
@@ -262,7 +277,7 @@ export async function recordSpaceIntakeResumeCommand(
   presentation: Presentation,
 ): Promise<void> {
   await resumeRecordSpaceOutsideIntake(
-    await recordSpaceWriteDestination('record space intake resume', space),
+    (await requiredCommandSpace('record space intake resume', [], space)).spaceId,
   )
   presentation.log('outside writes resumed')
 }
@@ -271,7 +286,10 @@ export async function recordSpaceIntakeBlocksCommand(
   options: { json: boolean },
   presentation: Presentation,
 ): Promise<void> {
-  const blocks = await listRecordSpaceOutsideBlocks()
+  const blocks = await listRecordSpaceOutsideBlocks(
+    undefined,
+    (await explicitCommandSpace())?.spaceId,
+  )
   if (options.json) {
     presentation.log(JSON.stringify(blocks))
     return
@@ -289,7 +307,7 @@ export async function recordSpaceIntakeBlockCommand(
 ): Promise<void> {
   const block = await blockRecordSpaceOutsideAuthor(
     input,
-    await recordSpaceWriteDestination('record space intake block', space),
+    (await requiredCommandSpace('record space intake block', [], space)).spaceId,
   )
   presentation.log(`blocked outside author ${block.userId}\t${block.blockedUntil ?? 'no end'}`)
 }
@@ -301,7 +319,7 @@ export async function recordSpaceIntakeUnblockCommand(
 ): Promise<void> {
   await unblockRecordSpaceOutsideAuthor(
     userId,
-    await recordSpaceWriteDestination('record space intake unblock', space),
+    (await requiredCommandSpace('record space intake unblock', [], space)).spaceId,
   )
   presentation.log(`unblocked outside author ${userId}`)
 }
@@ -314,7 +332,7 @@ export async function recordSpaceHideCommand(
 ): Promise<void> {
   const hidden = await hideRecordSpaceRow(
     { ...target, reason },
-    await recordSpaceWriteDestination('record space hide', space),
+    (await requiredCommandSpace('record space hide', [], space)).spaceId,
   )
   presentation.log(`hidden ${hidden.kind} ${hidden.kind === 'note' ? hidden.label : hidden.id}`)
 }
@@ -326,13 +344,16 @@ export async function recordSpaceUnhideCommand(
 ): Promise<void> {
   await unhideRecordSpaceRow(
     target,
-    await recordSpaceWriteDestination('record space unhide', space),
+    (await requiredCommandSpace('record space unhide', [], space)).spaceId,
   )
   presentation.log(`unhidden ${target.note ?? target.message}`)
 }
 
 export async function recordSpaceHiddenCommand(presentation: Presentation): Promise<void> {
-  for (const hidden of await listRecordSpaceHiddenRows())
+  for (const hidden of await listRecordSpaceHiddenRows(
+    undefined,
+    (await explicitCommandSpace())?.spaceId,
+  ))
     presentation.log(
       `${hidden.kind}\t${hidden.kind === 'note' ? hidden.label : hidden.id}\t${hidden.authorUserId ?? ''}\t${hidden.hiddenByUserId}\t${hidden.reason}\t${hidden.hiddenAt}`,
     )
@@ -345,7 +366,7 @@ export async function recordSpaceIntakeSetCommand(
 ): Promise<void> {
   const intake = await setRecordSpaceOutsideIntake(
     project,
-    await recordSpaceWriteDestination('record space intake set', space),
+    (await requiredCommandSpace('record space intake set', [], space)).spaceId,
   )
   presentation.log(`outside intake project ${intake.project}\t${intake.projectId}`)
 }
@@ -367,6 +388,7 @@ export async function recordSpaceDeleteTrialCommand(
   slug: string,
   presentation: Presentation,
 ): Promise<void> {
+  await checkCommandNamedSpace(slug)
   renderSpaceDeleteResult(slug, await deleteTrialSpace(slug), presentation)
 }
 
@@ -395,6 +417,7 @@ export async function recordSpaceDeleteCommand(
   confirmation: string,
   presentation: Presentation,
 ): Promise<void> {
+  await checkCommandNamedSpace(slug)
   renderSpaceDeleteResult(slug, await deleteSpace(slug, confirmation), presentation)
 }
 
@@ -403,6 +426,7 @@ export async function recordSpaceSwitchCommand(
   presentation: Presentation,
   names?: { shortName: string; displayName: string },
 ): Promise<void> {
+  await checkCommandNamedSpace(value)
   const selected = await switchRecordSpace(value, undefined, names)
   presentation.log(`active record space ${selected.slug}`)
 }
@@ -416,7 +440,7 @@ export async function recordSpaceInviteCommand(
   const id = await inviteToRecordSpace(
     email,
     recordSpaceRole(role),
-    await recordSpaceWriteDestination('record space invite', space),
+    (await requiredCommandSpace('record space invite', [], space)).spaceId,
   )
   presentation.log(id)
 }
@@ -426,7 +450,7 @@ export async function recordSpaceMemberRemoveCommand(
   space: string | undefined,
   presentation: Presentation,
 ): Promise<void> {
-  const destination = await recordSpaceWriteDestinationDetails('record space member remove', space)
+  const destination = await requiredCommandSpace('record space member remove', [], space)
   const member = (await listRecordSpaceConfigAccess(destination.spaceId)).find(
     (row) => row.email.toLowerCase() === email.toLowerCase(),
   )
@@ -436,26 +460,6 @@ export async function recordSpaceMemberRemoveCommand(
   }
   await removeRecordSpaceMember(email, destination.spaceId)
   presentation.log(`removed ${email} from ${destination.slug}`)
-}
-
-async function recordSpaceWriteDestination(
-  verb: string,
-  requested: string | undefined,
-): Promise<string> {
-  return (await recordSpaceWriteDestinationDetails(verb, requested)).spaceId
-}
-
-async function recordSpaceWriteDestinationDetails(
-  verb: string,
-  requested: string | undefined,
-): Promise<{ spaceId: string; slug: string }> {
-  const destination = await resolveRecordSpaceOwnerDestination(
-    verb,
-    { space: requested },
-    [],
-    async () => (await recordMemberships()).memberships,
-  )
-  return { spaceId: destination.spaceId, slug: destination.slug }
 }
 
 export async function recordSpaceInvitationsCommand(presentation: Presentation): Promise<void> {
@@ -498,6 +502,7 @@ export async function recordSpaceMoveProjectCommand(
   }
   const project = dependencies.findProject(projectName)
   if (!project) throw new Error(`no project "${projectName}" in the local register`)
+  await checkCommandProjectSpace(project)
   const result = await dependencies.moveProject({
     url: dependencies.recordUrl(),
     project: projectName,

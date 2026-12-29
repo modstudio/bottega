@@ -1,11 +1,13 @@
 // concern: evidence
 /** Owns fix-defect, note, state, and search command behavior. Must not know CLI grammar. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { dispatchFiledIssues, filedIssueQueueState } from '../issue/issue-dispatch.ts'
 import { projectAt } from '../project/projects.ts'
 import { searchRecords } from '../search.ts'
 import { state } from '../state/serve.ts'
+import { checkCommandProjectSpace } from './record-command-space.ts'
 
 type Presentation = { log(value: string): void; setExitCode(code: number): void }
 
@@ -34,6 +36,7 @@ export async function fixDefectCommand(
   options: { waiting: boolean; json: boolean; cwd?: string },
   presentation: Presentation,
 ): Promise<void> {
+  await checkCommandProjectSpace(PLATFORM_SLUG)
   if (options.waiting) {
     const result = await fixDefectWaitingResult(options.cwd)
     if (options.json) presentation.log(result.json)

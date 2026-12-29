@@ -4,7 +4,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
-import { addCommandSpaceHelp, requestedSpace } from '../../../shared/command-space.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import {
   assertConfigTypeFitsPath,
   CONFIG_TYPES,
@@ -17,6 +17,7 @@ import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
 import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'

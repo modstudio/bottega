@@ -193,27 +193,26 @@ function fencedSourceArtifact(body: string): string {
 
 export async function applyHostedPortImport(
   plan: HostedImportPlan,
-  options: { sourceLabel?: string; space?: string },
+  options: { sourceLabel?: string; space?: string; destinationSpaceId?: string },
 ): Promise<void> {
   if (plan.refusals.length) throw new ImportRefusalError(plan.refusals)
   const local = db()
   const client = recordApiClient()
-  const destination = await resolveRecordSpaceOwnerDestination(
-    'port import',
-    { space: options.space },
-    [],
-    async () => parseRecordSpaceMemberships((await client.whoami()).memberships),
-  )
+  const space =
+    options.destinationSpaceId ??
+    (
+      await resolveRecordSpaceOwnerDestination(
+        'port import',
+        { space: options.space },
+        [],
+        async () => parseRecordSpaceMemberships((await client.whoami()).memberships),
+      )
+    ).spaceId
   if (!client.importPortCatalogue)
     throw new Error(
       'record API does not support port imports; deploy the matching record API, then retry',
     )
-  for (const [spaceId, payload] of buildHostedPortImports(
-    local,
-    projects(),
-    plan,
-    destination.spaceId,
-  ))
+  for (const [spaceId, payload] of buildHostedPortImports(local, projects(), plan, space))
     await client.importPortCatalogue(payload, { destinationSpaceId: spaceId })
   const context = {
     author: 'port-import',

@@ -1,5 +1,9 @@
 import { PLATFORM_SLUG } from '../shared/brand.ts'
-import { commandSpaceOption, commandSpaces } from '../shared/command-space.ts'
+import {
+  commandSpaceOption,
+  commandSpaces,
+  commandsRequiringSpace,
+} from '../shared/command-space.ts'
 import type {
   DocumentationArgument,
   DocumentationCommand,
@@ -35,9 +39,15 @@ function isHelpOption(option: DocumentationOptionDetail): boolean {
 
 function documentedOptions(command: DocumentationCommand): DocumentationOptionDetail[] {
   const options = command.options.filter((option) => !isHelpOption(option))
-  const declaration = commandSpaces[command.spelling.slice(PLATFORM_SLUG.length + 1)]
+  const path = command.spelling.slice(PLATFORM_SLUG.length + 1)
+  const declaration = commandSpaces[path]
   if (declaration && declaration !== 'none')
-    options.push({ ...commandSpaceOption, valuePlaceholder: '<slug|id>', default: null })
+    options.push({
+      ...commandSpaceOption,
+      valuePlaceholder: '<slug|id>',
+      default: null,
+      required: commandsRequiringSpace.has(path),
+    })
   return options
 }
 

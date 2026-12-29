@@ -10,7 +10,7 @@ import {
   type WorkflowRenderCheckResult,
   workflowRenderCheckLines,
 } from './workflow-render-check.ts'
-import { resolvedProductionWorkflows } from './workflows.ts'
+import { productionWorkflows, resolvedProductionWorkflows } from './workflows.ts'
 
 export type ResolvedWorkflowRenderCheckResult = WorkflowRenderCheckResult & {
   checkedSpaces: { project: string; spaces: (string | null)[] }[]
@@ -31,6 +31,7 @@ export function resolvedWorkflowRenderCheckLines(
 export function checkResolvedWorkflowRendering(
   d: Database,
   registeredProjects: Project[],
+  live?: { database: Database; spaceId: string },
 ): Promise<ResolvedWorkflowRenderCheckResult> {
   return composedWorkflowsByProject(d, registeredProjects).then((composedWorkflows) => {
     const result: ResolvedWorkflowRenderCheckResult = {
@@ -43,7 +44,12 @@ export function checkResolvedWorkflowRendering(
     }
     for (const project of registeredProjects) {
       const bySpace = Map.groupBy(
-        resolvedProductionWorkflows(project.name, d),
+        live
+          ? productionWorkflows(live.database, live.spaceId).map((row) => ({
+              ...row,
+              spaceId: live.spaceId,
+            }))
+          : resolvedProductionWorkflows(project.name, d),
         ({ spaceId }) => spaceId ?? 'local',
       )
       result.checkedSpaces.push({
@@ -54,7 +60,7 @@ export function checkResolvedWorkflowRendering(
         const spaceId = workflows[0]!.spaceId
         const checked = checkWorkflowRendering(
           workflows.map(({ slug, definition }) => ({ slug, definition })),
-          selectedStepCatalogue(undefined, d, spaceId).definition,
+          selectedStepCatalogue(undefined, live?.database ?? d, spaceId).definition,
           [project],
           composedWorkflows,
         )

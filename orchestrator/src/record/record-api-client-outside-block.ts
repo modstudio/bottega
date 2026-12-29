@@ -1,11 +1,11 @@
 // concern: record-api-client-outside-block
 /** Owns hosted outside-author block requests. */
 
-import type { RecordClientRequest } from './record-api-client-paths.ts'
+import type { RecordClientRequest, RecordRequestDestination } from './record-api-client-paths.ts'
 import type { OutsideBlock } from './record-outside-block.ts'
 
 export type RecordOutsideBlockClient = {
-  listOutsideBlocks(): Promise<{ blocks: OutsideBlock[] }>
+  listOutsideBlocks(destination?: RecordRequestDestination): Promise<{ blocks: OutsideBlock[] }>
   blockOutsideAuthor(
     input: {
       message?: string
@@ -19,7 +19,8 @@ export type RecordOutsideBlockClient = {
 
 export function recordOutsideBlockClient(request: RecordClientRequest): RecordOutsideBlockClient {
   return {
-    listOutsideBlocks: () => request('/v1/outside-blocks'),
+    listOutsideBlocks: (destination?: RecordRequestDestination) =>
+      request('/v1/outside-blocks', destination),
     blockOutsideAuthor: (input, destinationSpaceId) =>
       request('/v1/outside-blocks', {
         method: 'POST',

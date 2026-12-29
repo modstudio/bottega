@@ -324,6 +324,7 @@ export async function selectWorkflowCommandCursor(
   cursor: number | undefined,
   context: WorkflowCursorContext,
   database: Database,
+  checkOwner?: (project: string) => Promise<void>,
 ): Promise<SelectableCursorRow | null> {
   const row = await selectWorkflowCursor(
     identity,
@@ -334,7 +335,8 @@ export async function selectWorkflowCommandCursor(
     context.taskStatusCategory,
     context.taskFlowClient,
   )
-  if (row)
+  if (row) {
+    if (checkOwner) await checkOwner(row.project)
     await renewBoundCursorLease({
       row,
       session: context.session,
@@ -342,6 +344,7 @@ export async function selectWorkflowCommandCursor(
       lifecycle: context.lifecycleClient,
       destination: context.lifecycleDestination,
     })
+  }
   return row
 }
 

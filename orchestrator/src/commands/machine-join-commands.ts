@@ -57,7 +57,7 @@ function registerApprove(machine: Command): void {
         log(`approved ${approvedAll.label} (${approvedAll.keyId}) in every space`)
         return
       }
-      const selected = await machineCommandSpace('machine approve', client)
+      const selected = await machineCommandSpace('machine approve', client, requestedSpace())
       const approved = await join.machineApprove(code.join('-'), selected, {
         client,
         env: process.env,
@@ -79,7 +79,7 @@ export function registerMachineJoinCommands(machine: Command): void {
         import('../config/machine-join.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine join', client)
+      const selected = await machineCommandSpace('machine join', client, requestedSpace())
       const approved = await machineJoin(selected, { client, env: process.env, output: log })
       await retireUnusedDefaultLocalProjectAfterBind()
       log(`approved by ${approved.label} (${approved.keyId})`)
@@ -96,7 +96,7 @@ export function registerMachineJoinCommands(machine: Command): void {
         import('../config/trust-log-anchor.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine anchor', client)
+      const selected = await machineCommandSpace('machine anchor', client, requestedSpace())
       await anchor.machineAnchor(selected, {
         client,
         env: process.env,
@@ -124,7 +124,7 @@ export function registerMachineJoinCommands(machine: Command): void {
         import('./hidden-prompt.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine recover', client)
+      const selected = await machineCommandSpace('machine recover', client, requestedSpace())
       await machineRecover(selected, {
         client,
         env: process.env,

@@ -3,6 +3,7 @@
 
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { log, productArgv } from './support.ts'
 
 const jsonOption = (command: Command) => command.option('--json', 'print JSON output')
@@ -33,14 +34,13 @@ export function registerLensCommands(
     .action(async (id, options) => {
       const commands = await import('../lens/lens-commands.ts')
       const argv = productArgv('lens', ['show', id], options)
-      commands.showLensCommand(argv, commands.lensEmitter(argv, presentation))
+      return commands.showLensCommand(argv, commands.lensEmitter(argv, presentation))
     })
   jsonOption(
     reasonOption(
       lens
         .command('set <lens>')
         .description('create a review lens version')
-        .option('--space <slug>', 'write to this record space')
         .option('--title <value>', 'set the lens title')
         .option('--question <value>', 'set the question the lens answers')
         .option('--excludes <value>', 'set what the lens excludes')
@@ -58,6 +58,7 @@ export function registerLensCommands(
     })
 
   registerProfileCommands(lens, presentation)
+  addCommandSpaceHelp(lens, 'review lens')
 }
 
 function registerProfileCommands(lens: Command, presentation: { log(value: string): void }): void {
@@ -83,7 +84,7 @@ function registerProfileCommands(lens: Command, presentation: { log(value: strin
     .action(async (id, options) => {
       const commands = await import('../lens/lens-commands.ts')
       const argv = productArgv('lens', ['profile', 'list', ...(id ? [id] : [])], options)
-      commands.listProfilesCommand(argv, commands.lensEmitter(argv, presentation))
+      return commands.listProfilesCommand(argv, commands.lensEmitter(argv, presentation))
     })
   jsonOption(
     profile
@@ -97,7 +98,7 @@ function registerProfileCommands(lens: Command, presentation: { log(value: strin
     .action(async (id, options) => {
       const commands = await import('../lens/lens-commands.ts')
       const argv = productArgv('lens', ['profile', 'show', id], options)
-      commands.showProfileCommand(argv, commands.lensEmitter(argv, presentation))
+      return commands.showProfileCommand(argv, commands.lensEmitter(argv, presentation))
     })
   jsonOption(
     reasonOption(
@@ -109,8 +110,7 @@ function registerProfileCommands(lens: Command, presentation: { log(value: strin
         .option('--body <value>', 'supply the profile body inline')
         .option('--body-file <value>', 'read the profile body from this file')
         .option('--enabled <value>', 'enable or disable the profile')
-        .option('--project <value>', 'use the project space catalogue')
-        .option('--space <slug>', 'write to this record space'),
+        .option('--project <value>', 'use the project space catalogue'),
     ),
   )
     .allowExcessArguments(false)

@@ -345,9 +345,13 @@ manage public document projects
 
 ## bottega record public-doc clear
 
-**Synopsis:** `bottega record public-doc clear <space-slug> <project-name>`
+**Synopsis:** `bottega record public-doc clear <space-slug> <project-name> [--space <slug|id>]`
 
 clear a public document project designation
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -355,9 +359,13 @@ clear a public document project designation
 
 ## bottega record public-doc designate
 
-**Synopsis:** `bottega record public-doc designate <space-slug> <project-name>`
+**Synopsis:** `bottega record public-doc designate <space-slug> <project-name> [--space <slug|id>]`
 
 designate a project as the public document source
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -375,13 +383,14 @@ display help for command
 
 ## bottega record public-doc list
 
-**Synopsis:** `bottega record public-doc list [--json]`
+**Synopsis:** `bottega record public-doc list [--json] [--space <slug|id>]`
 
 list public document project designations
 
 ### Options
 
 - `--json`: write the designations as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -557,13 +566,13 @@ manage hosted config access
 
 ## bottega record space access grant
 
-**Synopsis:** `bottega record space access grant <email> [--space <slug>]`
+**Synopsis:** `bottega record space access grant <email> --space <slug|id>`
 
 grant config access to a member
 
 ### Options
 
-- `--space <slug>`: record space whose config access changes
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -581,9 +590,13 @@ display help for command
 
 ## bottega record space access list
 
-**Synopsis:** `bottega record space access list`
+**Synopsis:** `bottega record space access list [--space <slug|id>]`
 
 list members and config access
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -591,13 +604,13 @@ list members and config access
 
 ## bottega record space access withdraw
 
-**Synopsis:** `bottega record space access withdraw <email> [--space <slug>]`
+**Synopsis:** `bottega record space access withdraw <email> --space <slug|id>`
 
 withdraw config access from a member
 
 ### Options
 
-- `--space <slug>`: record space whose config access changes
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -621,13 +634,14 @@ create a hosted record space and report how to switch back
 
 ## bottega record space delete
 
-**Synopsis:** `bottega record space delete <slug> --confirm <slug>`
+**Synopsis:** `bottega record space delete <slug> --confirm <slug> [--space <slug|id>]`
 
 delete one hosted record space after confirmation
 
 ### Options
 
 - `--confirm <slug>`: repeat the space slug
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -635,9 +649,13 @@ delete one hosted record space after confirmation
 
 ## bottega record space delete-trial
 
-**Synopsis:** `bottega record space delete-trial <slug>`
+**Synopsis:** `bottega record space delete-trial <slug> [--space <slug|id>]`
 
 tear down one marked trial space and neutralize its trial accounts
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -655,9 +673,13 @@ display help for command
 
 ## bottega record space hidden
 
-**Synopsis:** `bottega record space hidden`
+**Synopsis:** `bottega record space hidden [--space <slug|id>]`
 
 list hidden board messages and notes (owner only)
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -665,14 +687,14 @@ list hidden board messages and notes (owner only)
 
 ## bottega record space hide
 
-**Synopsis:** `bottega record space hide <message-id|project#number> --space <slug> --reason <reason>`
+**Synopsis:** `bottega record space hide <message-id|project#number> --reason <reason> --space <slug|id>`
 
 hide a board message or note; shared-space notices cannot be hidden (owner only)
 
 ### Options
 
-- `--space <slug>`: record space containing the row
 - `--reason <reason>`: moderation reason
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -698,16 +720,16 @@ manage the outside intake project
 
 ## bottega record space intake block
 
-**Synopsis:** `bottega record space intake block --space <slug> [--message <id>] [--note <label>] [--hours <n>]`
+**Synopsis:** `bottega record space intake block [--message <id>] [--note <label>] [--hours <n>] --space <slug|id>`
 
 block an outside author from a record space (owner only)
 
 ### Options
 
-- `--space <slug>`: record space whose outside block changes
 - `--message <id>`: identify the author by a board message
 - `--note <label>`: identify the author by a project#number note
 - `--hours <n>`: whole hours before the block ends
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -715,13 +737,14 @@ block an outside author from a record space (owner only)
 
 ## bottega record space intake blocks
 
-**Synopsis:** `bottega record space intake blocks [--json]`
+**Synopsis:** `bottega record space intake blocks [--json] [--space <slug|id>]`
 
 list outside-author blocks in the active space (owner only)
 
 ### Options
 
 - `--json`: write the blocks as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -739,14 +762,14 @@ display help for command
 
 ## bottega record space intake pause
 
-**Synopsis:** `bottega record space intake pause --space <slug> [--hours <n>]`
+**Synopsis:** `bottega record space intake pause [--hours <n>] --space <slug|id>`
 
 pause outside writes to a record space (owner only)
 
 ### Options
 
-- `--space <slug>`: record space whose outside intake changes
 - `--hours <n>`: whole hours to pause (default: 24)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -754,13 +777,13 @@ pause outside writes to a record space (owner only)
 
 ## bottega record space intake resume
 
-**Synopsis:** `bottega record space intake resume --space <slug>`
+**Synopsis:** `bottega record space intake resume --space <slug|id>`
 
 resume outside writes to a record space (owner only)
 
 ### Options
 
-- `--space <slug>`: record space whose outside intake changes
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -768,13 +791,13 @@ resume outside writes to a record space (owner only)
 
 ## bottega record space intake set
 
-**Synopsis:** `bottega record space intake set <project> --space <slug>`
+**Synopsis:** `bottega record space intake set <project> --space <slug|id>`
 
 set a record space outside intake project (owner only)
 
 ### Options
 
-- `--space <slug>`: record space whose outside intake changes
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -782,9 +805,13 @@ set a record space outside intake project (owner only)
 
 ## bottega record space intake show
 
-**Synopsis:** `bottega record space intake show`
+**Synopsis:** `bottega record space intake show [--space <slug|id>]`
 
 show the active space outside intake project
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -792,13 +819,13 @@ show the active space outside intake project
 
 ## bottega record space intake unblock
 
-**Synopsis:** `bottega record space intake unblock <user-id> --space <slug>`
+**Synopsis:** `bottega record space intake unblock <user-id> --space <slug|id>`
 
 remove an outside-author block from a record space (owner only)
 
 ### Options
 
-- `--space <slug>`: record space whose outside block changes
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -816,15 +843,15 @@ list invitations available to the signed-in account
 
 ## bottega record space invite
 
-**Synopsis:** `bottega record space invite --email <email> [--space <slug>] [--role <role>]`
+**Synopsis:** `bottega record space invite --email <email> [--role <role>] --space <slug|id>`
 
 invite an email address to a record space
 
 ### Options
 
 - `--email <email>`: email address to invite
-- `--space <slug>`: record space to invite into
 - `--role <role>`: member, admin, or owner (default: member)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -864,13 +891,13 @@ display help for command
 
 ## bottega record space member remove
 
-**Synopsis:** `bottega record space member remove <email> --space <slug>`
+**Synopsis:** `bottega record space member remove <email> --space <slug|id>`
 
 remove a member from a hosted record space
 
 ### Options
 
-- `--space <slug>`: record space to remove the member from
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -878,7 +905,7 @@ remove a member from a hosted record space
 
 ## bottega record space move-project
 
-**Synopsis:** `bottega record space move-project <project> --to <slug-or-id> [--dry-run] [--confirm <count>]`
+**Synopsis:** `bottega record space move-project <project> --to <slug-or-id> [--dry-run] [--confirm <count>] [--space <slug|id>]`
 
 move a registered project to another space
 
@@ -887,6 +914,7 @@ move a registered project to another space
 - `--to <slug-or-id>`: destination space slug or identifier
 - `--dry-run`: report the project records that would move
 - `--confirm <count>`: expected number of project records to move
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -894,7 +922,7 @@ move a registered project to another space
 
 ## bottega record space switch
 
-**Synopsis:** `bottega record space switch <slug-or-id> [--short-name <name>] [--display-name <name>]`
+**Synopsis:** `bottega record space switch <slug-or-id> [--short-name <name>] [--display-name <name>] [--space <slug|id>]`
 
 select the active hosted record space
 
@@ -902,6 +930,7 @@ select the active hosted record space
 
 - `--short-name <name>`: short machine name
 - `--display-name <name>`: display machine name
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -909,13 +938,13 @@ select the active hosted record space
 
 ## bottega record space unhide
 
-**Synopsis:** `bottega record space unhide <message-id|project#number> --space <slug>`
+**Synopsis:** `bottega record space unhide <message-id|project#number> --space <slug|id>`
 
 unhide a board message or note (owner only)
 
 ### Options
 
-- `--space <slug>`: record space containing the row
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

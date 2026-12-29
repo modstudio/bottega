@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -12,9 +14,14 @@ import {
 import { run } from '../cli/program.ts'
 import { registerLensCommands } from '../commands/lens.ts'
 import { db } from '../database/db.ts'
-import { upsertProject } from '../project/projects.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
-import { setProfileCommand } from './lens-commands.ts'
+import {
+  listLensesCommand,
+  listProfilesCommand,
+  setProfileCommand,
+  showProfileCommand,
+} from './lens-commands.ts'
 
 const slots = JSON.stringify({
   type: 'object',
@@ -170,5 +177,136 @@ test('profile set refuses a missing owner before any hosted call', async () => {
     delete process.env.BOTTEGA_RECORD_API_URL
     installRecordApiClient(null)
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('typed lens and profile commands use an uncached space from another project', async () => {
+  const client = createMemoryRecordApiClient()
+  const active = newRecordId()
+  const other = newRecordId()
+  const project = 'lens-read-owner'
+  const cwd = gitToplevel(process.cwd())!
+  const at = '2026-10-18T12:00:00.000Z'
+  const body = '{"looks_for":"A hosted profile"}'
+  const lens = {
+    id: newRecordId(),
+    spaceId: other,
+    key: 'live-lens',
+    title: 'Live lens',
+    question: 'What changed?',
+    excludes: 'Unrelated changes.',
+    slots,
+    version: 1,
+    enabled: true,
+    requiresExecution: false,
+    updatedAt: at,
+  }
+  const profile = {
+    id: newRecordId(),
+    lensId: lens.id,
+    spaceId: other,
+    axis: 'framework' as const,
+    name: 'fixture',
+    version: 1,
+    currentVersionId: newRecordId(),
+    body,
+    enabled: true,
+    updatedAt: at,
+  }
+  upsertProject({
+    recordId: newRecordId(),
+    name: project,
+    path: cwd,
+    settings: { space: 'active' },
+  })
+  expect(projectAt(cwd)?.name).toBe(project)
+  let reads = 0
+  let writes = 0
+  const priorUrl = process.env.BOTTEGA_RECORD_API_URL
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  installRecordApiClient({
+    ...client,
+    whoami: async () => ({
+      ...(await client.whoami()),
+      activeSpaceId: active,
+      memberships: [
+        { space_id: active, slug: 'active', permission: 'write' },
+        { space_id: other, slug: 'other', permission: 'write' },
+      ],
+    }),
+    async listLensCatalogue(table, _query, destination) {
+      reads++
+      expect(destination?.destinationSpaceId).toBe(other)
+      return {
+        items: table === 'lens' ? [lens] : table === 'lens_profile' ? [profile] : [],
+        nextCursor: null,
+      }
+    },
+    async upsertLensProfile(input, destination) {
+      writes++
+      expect(destination.destinationSpaceId).toBe(other)
+      expect(input).toMatchObject({
+        lensKey: 'live-lens',
+        name: 'new-profile',
+        expectedVersion: null,
+      })
+      return { profile: { ...profile, id: newRecordId(), name: input.name }, revision: null }
+    },
+  })
+  const output: unknown[] = []
+  const emit = (value: unknown) => output.push(value)
+  const profileCommands = [
+    [listProfilesCommand, ['lens', 'profile', 'list', 'live-lens']],
+    [
+      showProfileCommand,
+      ['lens', 'profile', 'show', 'live-lens', '--axis', 'framework', '--name', 'fixture'],
+    ],
+    [
+      setProfileCommand,
+      [
+        'lens',
+        'profile',
+        'set',
+        'live-lens',
+        '--axis',
+        'framework',
+        '--name',
+        'new-profile',
+        '--enabled',
+        'true',
+        '--body',
+        body,
+        '--reason',
+        'fixture',
+      ],
+    ],
+  ] as const
+  try {
+    const local = db()
+    const before = local.serialize()
+    await withRequestedSpace('other', async () => {
+      for (const [run, argv] of profileCommands)
+        await expect(run([...argv, '--project', project], emit, cwd)).rejects.toThrow(
+          'retry with --space active',
+        )
+      expect(reads).toBe(0)
+      expect(writes).toBe(0)
+      expect(local.serialize()).toEqual(before)
+      expect(output).toEqual([])
+      await listLensesCommand(emit)
+      for (const [run, argv] of profileCommands) await run([...argv], emit, cwd)
+    })
+    expect(output).toMatchObject([
+      [{ id: 'live-lens', title: 'Live lens' }],
+      [{ name: 'fixture', space_id: other }],
+      { name: 'fixture', space_id: other },
+      { name: 'new-profile', space_id: other },
+    ])
+    expect(writes).toBe(1)
+    expect(local.query('SELECT 1 FROM lens_profile WHERE space_id=?').get(active)).toBeNull()
+  } finally {
+    if (priorUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = priorUrl
+    installRecordApiClient(null)
   }
 })

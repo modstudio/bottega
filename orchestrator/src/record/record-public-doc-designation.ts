@@ -176,13 +176,14 @@ export async function clearPublicDocProject(
 }
 
 export async function listPublicDocProjects(
-  input: { actorUrl: string; ownerUrl: string },
+  input: { actorUrl: string; ownerUrl: string; spaceId?: string },
   dependencies: DesignationDependencies = defaultDependencies,
 ): Promise<PublicDocDesignation[]> {
   return withPublicDocOwnerSession(input, dependencies, async (tx) => {
-    const rows = await tx`
-      SELECT space_id, project_id FROM public_doc_space ORDER BY space_id, project_id
-    `
+    const rows = input.spaceId
+      ? await tx`SELECT space_id, project_id FROM public_doc_space WHERE space_id=${input.spaceId}::uuid ORDER BY project_id`
+      : await tx`SELECT space_id, project_id FROM public_doc_space ORDER BY space_id, project_id`
+
     const designations: PublicDocDesignation[] = []
     for (const row of rows) {
       const spaceId = String(row.space_id)

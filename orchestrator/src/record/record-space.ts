@@ -145,8 +145,13 @@ export async function withdrawRecordSpaceConfigAccess(
 
 export async function showRecordSpaceOutsideIntake(
   client: Pick<RecordApiClient, 'showOutsideIntake'> = recordApiClient(),
+  destinationSpaceId?: string,
 ) {
-  return (await client.showOutsideIntake()).intake
+  return (
+    await client.showOutsideIntake(
+      destinationSpaceId === undefined ? undefined : { destinationSpaceId },
+    )
+  ).intake
 }
 
 export async function setRecordSpaceOutsideIntake(
@@ -174,8 +179,13 @@ export async function resumeRecordSpaceOutsideIntake(
 
 export async function listRecordSpaceOutsideBlocks(
   client: Pick<RecordApiClient, 'listOutsideBlocks'> = recordApiClient(),
+  destinationSpaceId?: string,
 ) {
-  return (await client.listOutsideBlocks()).blocks
+  return (
+    await client.listOutsideBlocks(
+      destinationSpaceId === undefined ? undefined : { destinationSpaceId },
+    )
+  ).blocks
 }
 
 export async function blockRecordSpaceOutsideAuthor(
@@ -212,8 +222,11 @@ export async function unhideRecordSpaceRow(
 
 export async function listRecordSpaceHiddenRows(
   client: Pick<RecordApiClient, 'listHidden'> = recordApiClient(),
+  destinationSpaceId?: string,
 ): Promise<HiddenRow[]> {
-  return (await client.listHidden()).hidden
+  return (
+    await client.listHidden(destinationSpaceId === undefined ? undefined : { destinationSpaceId })
+  ).hidden
 }
 
 export async function recordMemberships(

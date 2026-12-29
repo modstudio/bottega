@@ -3,6 +3,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import {
   isModerationHideReason,
   MODERATION_HIDE_REASONS,
@@ -16,6 +17,7 @@ import {
 } from '../../../shared/outside-write-decision.ts'
 import { isHttpAddress } from '../../../shared/record-client-addresses.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import {
   decideRecordPassword,
   PASSWORD_PROMPT_EOF_REFUSAL,
@@ -245,6 +247,7 @@ function registerPublicDocCommands(record: Command): void {
         recordPublicDocClearCommand(String(spaceSlug), String(projectName), presentation),
       ),
     )
+  addCommandSpaceHelp(publicDoc, 'record public-doc')
 }
 
 function registerPushCommands(record: Command): void {
@@ -296,14 +299,13 @@ function registerSpaceCommands(record: Command): void {
     .command('invite')
     .description('invite an email address to a record space')
     .requiredOption('--email <email>', 'email address to invite')
-    .option('--space <slug>', 'record space to invite into')
     .option('--role <role>', 'member, admin, or owner', 'member')
     .action((options) =>
       hostedCommand(`${PLATFORM_SLUG} record space invite`, () =>
         recordSpaceInviteCommand(
           String(options.email),
           String(options.role),
-          options.space,
+          requestedSpace(),
           presentation,
         ),
       ),
@@ -351,6 +353,7 @@ function registerSpaceCommands(record: Command): void {
   registerSpaceAccessCommands(space)
   registerSpaceIntakeCommands(space)
   registerSpaceModerationCommands(space)
+  addCommandSpaceHelp(space, 'record space')
 }
 
 function registerSpaceMemberCommands(space: Command): void {
@@ -360,10 +363,9 @@ function registerSpaceMemberCommands(space: Command): void {
     .command('remove')
     .description('remove a member from a hosted record space')
     .argument('<email>')
-    .requiredOption('--space <slug>', 'record space to remove the member from')
-    .action((email, options) =>
+    .action((email) =>
       hostedCommand(`${PLATFORM_SLUG} record space member remove`, () =>
-        recordSpaceMemberRemoveCommand(String(email), String(options.space), presentation),
+        recordSpaceMemberRemoveCommand(String(email), requestedSpace(), presentation),
       ),
     )
 }
@@ -423,14 +425,13 @@ function registerSpaceModerationCommands(space: Command): void {
     .command('hide')
     .description('hide a board message or note; shared-space notices cannot be hidden (owner only)')
     .argument('<message-id|project#number>')
-    .requiredOption('--space <slug>', 'record space containing the row')
     .requiredOption('--reason <reason>', 'moderation reason', moderationReason)
     .action((value, options) =>
       hostedCommand(`${PLATFORM_SLUG} record space hide`, () =>
         recordSpaceHideCommand(
           moderationTarget(String(value)),
           options.reason,
-          options.space,
+          requestedSpace(),
           presentation,
         ),
       ),
@@ -439,10 +440,9 @@ function registerSpaceModerationCommands(space: Command): void {
     .command('unhide')
     .description('unhide a board message or note (owner only)')
     .argument('<message-id|project#number>')
-    .requiredOption('--space <slug>', 'record space containing the row')
-    .action((value, options) =>
+    .action((value) =>
       hostedCommand(`${PLATFORM_SLUG} record space unhide`, () =>
-        recordSpaceUnhideCommand(moderationTarget(String(value)), options.space, presentation),
+        recordSpaceUnhideCommand(moderationTarget(String(value)), requestedSpace(), presentation),
       ),
     )
   space
@@ -469,29 +469,26 @@ function registerSpaceIntakeCommands(space: Command): void {
     .command('set')
     .description('set a record space outside intake project (owner only)')
     .argument('<project>')
-    .requiredOption('--space <slug>', 'record space whose outside intake changes')
-    .action((project, options) =>
+    .action((project) =>
       hostedCommand(`${PLATFORM_SLUG} record space intake set`, () =>
-        recordSpaceIntakeSetCommand(String(project), options.space, presentation),
+        recordSpaceIntakeSetCommand(String(project), requestedSpace(), presentation),
       ),
     )
   intake
     .command('pause')
     .description('pause outside writes to a record space (owner only)')
-    .requiredOption('--space <slug>', 'record space whose outside intake changes')
     .option('--hours <n>', 'whole hours to pause', parseOutsideHours, OUTSIDE_PAUSE_DEFAULT_HOURS)
     .action((options) =>
       hostedCommand(`${PLATFORM_SLUG} record space intake pause`, () =>
-        recordSpaceIntakePauseCommand(Number(options.hours), options.space, presentation),
+        recordSpaceIntakePauseCommand(Number(options.hours), requestedSpace(), presentation),
       ),
     )
   intake
     .command('resume')
     .description('resume outside writes to a record space (owner only)')
-    .requiredOption('--space <slug>', 'record space whose outside intake changes')
-    .action((options) =>
+    .action(() =>
       hostedCommand(`${PLATFORM_SLUG} record space intake resume`, () =>
-        recordSpaceIntakeResumeCommand(options.space, presentation),
+        recordSpaceIntakeResumeCommand(requestedSpace(), presentation),
       ),
     )
   intake
@@ -506,7 +503,6 @@ function registerSpaceIntakeCommands(space: Command): void {
   intake
     .command('block')
     .description('block an outside author from a record space (owner only)')
-    .requiredOption('--space <slug>', 'record space whose outside block changes')
     .option('--message <id>', 'identify the author by a board message')
     .option('--note <label>', 'identify the author by a project#number note')
     .option('--hours <n>', 'whole hours before the block ends', parseOutsideHours)
@@ -522,7 +518,7 @@ function registerSpaceIntakeCommands(space: Command): void {
             ...(note === undefined ? {} : { note }),
             ...(options.hours === undefined ? {} : { hours: Number(options.hours) }),
           },
-          options.space,
+          requestedSpace(),
           presentation,
         ),
       )
@@ -531,10 +527,9 @@ function registerSpaceIntakeCommands(space: Command): void {
     .command('unblock')
     .description('remove an outside-author block from a record space (owner only)')
     .argument('<user-id>')
-    .requiredOption('--space <slug>', 'record space whose outside block changes')
-    .action((userId, options) =>
+    .action((userId) =>
       hostedCommand(`${PLATFORM_SLUG} record space intake unblock`, () =>
-        recordSpaceIntakeUnblockCommand(String(userId), options.space, presentation),
+        recordSpaceIntakeUnblockCommand(String(userId), requestedSpace(), presentation),
       ),
     )
 }
@@ -560,20 +555,18 @@ function registerSpaceAccessCommands(space: Command): void {
     .command('grant')
     .description('grant config access to a member')
     .argument('<email>')
-    .option('--space <slug>', 'record space whose config access changes')
-    .action((email, options) =>
+    .action((email) =>
       hostedCommand(`${PLATFORM_SLUG} record space access grant`, () =>
-        recordSpaceAccessGrantCommand(String(email), options.space, presentation),
+        recordSpaceAccessGrantCommand(String(email), requestedSpace(), presentation),
       ),
     )
   access
     .command('withdraw')
     .description('withdraw config access from a member')
     .argument('<email>')
-    .option('--space <slug>', 'record space whose config access changes')
-    .action((email, options) =>
+    .action((email) =>
       hostedCommand(`${PLATFORM_SLUG} record space access withdraw`, () =>
-        recordSpaceAccessWithdrawCommand(String(email), options.space, presentation),
+        recordSpaceAccessWithdrawCommand(String(email), requestedSpace(), presentation),
       ),
     )
 }

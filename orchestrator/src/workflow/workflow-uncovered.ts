@@ -6,6 +6,7 @@ import { boardClaimList } from '../board/board-operations.ts'
 import { decideLandingTaskKey } from '../branch/branch-landing-service.ts'
 import { db } from '../database/db.ts'
 import { projectByName, projects } from '../project/projects.ts'
+import { commandSpaceProjects } from '../record/record-command-space.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import {
   type CursorlessRunEvidence,
@@ -211,19 +212,8 @@ type WorkflowUncoveredDependencies = {
   claimList?: typeof boardClaimList
 }
 
-export async function workflowUncoveredReport(
-  input: { days?: number; database?: Database; clock?: number } = {},
-  dependencies: WorkflowUncoveredDependencies = {},
-): Promise<WorkflowUncoveredReport> {
-  const days = input.days ?? WORKFLOW_UNCOVERED_DEFAULT_DAYS
-  if (!Number.isSafeInteger(days) || days < 1) throw new Error('--days must be a positive integer')
-  const database = input.database ?? db()
-  const now = new Date(input.clock ?? Date.now())
-  const firstDay = new Date(now)
-  firstDay.setUTCHours(0, 0, 0, 0)
-  firstDay.setUTCDate(firstDay.getUTCDate() - days + 1)
-  const from = firstDay.toISOString()
-  const runs = database
+function readKeyedRunEvidence(database: Database, from: string): KeyedWorkEvidence[] {
+  return database
     .query<
       { project: string; key: string; at: string; job: string; branch: string | null },
       [string]
@@ -234,8 +224,29 @@ export async function workflowUncoveredReport(
     )
     .all(from)
     .map((row) => ({ ...row, source: 'run' as const }))
-  const cursorlessRuns = cursorlessRunEvidence(database, from)
-  const failedBeforeClaimRuns = failedBeforeClaimRunEvidence(database, from)
+}
+
+export async function workflowUncoveredReport(
+  input: {
+    days?: number
+    database?: Database
+    clock?: number
+    spaceProjects?: ReadonlySet<string>
+  } = {},
+  dependencies: WorkflowUncoveredDependencies = {},
+): Promise<WorkflowUncoveredReport> {
+  const days = input.days ?? WORKFLOW_UNCOVERED_DEFAULT_DAYS
+  if (!Number.isSafeInteger(days) || days < 1) throw new Error('--days must be a positive integer')
+  const database = input.database ?? db()
+  const now = new Date(input.clock ?? Date.now())
+  const firstDay = new Date(now)
+  firstDay.setUTCHours(0, 0, 0, 0)
+  firstDay.setUTCDate(firstDay.getUTCDate() - days + 1)
+  const from = firstDay.toISOString()
+  const runs = readKeyedRunEvidence(database, from)
+  const included = (project: string) => !input.spaceProjects || input.spaceProjects.has(project)
+  const cursorlessRuns = cursorlessRunEvidence(database, from, input.spaceProjects)
+  const failedBeforeClaimRuns = failedBeforeClaimRunEvidence(database, from, input.spaceProjects)
   let cursorRows: Awaited<ReturnType<TaskFlowReadStore['keyedStageHistory']>>
   try {
     cursorRows = await (
@@ -249,6 +260,7 @@ export async function workflowUncoveredReport(
       { cause: error },
     )
   }
+  cursorRows = cursorRows.filter((row) => included(row.project))
   const cursors = await Promise.all(
     cursorRows.map(async (row) => ({
       project: row.project,
@@ -279,6 +291,7 @@ export async function workflowUncoveredReport(
   const claimList = dependencies.claimList ?? boardClaimList
   const claims: TaskCoverage[] = []
   for (const project of projects(undefined, database)) {
+    if (!included(project.name)) continue
     let listed: Awaited<ReturnType<typeof boardClaimList>>
     try {
       listed = await claimList(project.name, true, {
@@ -306,7 +319,9 @@ export async function workflowUncoveredReport(
   return decideWorkflowUncovered({
     days,
     now: now.toISOString(),
-    evidence: [...runs, ...readLandingEvidence(database, from)],
+    evidence: [...runs, ...readLandingEvidence(database, from)].filter(({ project }) =>
+      included(project),
+    ),
     cursors,
     claims,
     handoffs,
@@ -315,13 +330,17 @@ export async function workflowUncoveredReport(
   })
 }
 
-export function workflowUncoveredCommand(
+export async function workflowUncoveredCommand(
   options: { days?: string; json?: boolean },
   output: { log(value: string): void; setExitCode(code: number): void },
   report: typeof workflowUncoveredReport = workflowUncoveredReport,
 ): Promise<void> {
   const days = options.days === undefined ? undefined : Number(options.days)
-  return report({ ...(days === undefined ? {} : { days }) }).then((result) => {
+  const spaceProjects = await commandSpaceProjects()
+  return report({
+    ...(days === undefined ? {} : { days }),
+    ...(spaceProjects ? { spaceProjects } : {}),
+  }).then((result) => {
     if (options.json) {
       output.log(JSON.stringify(result, null, 2))
     } else {

@@ -2,8 +2,9 @@
 /** Owns only the `bottega machine config` grammar and presentation. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { addCommandSpaceHelp, requestedSpace } from '../../../shared/command-space.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { machineCommandSpace, machineCredentialSpace } from '../config/machine-command-space.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
 import { log } from './support.ts'
@@ -66,7 +67,8 @@ function registerMachineIdentityCommands(machine: Command): void {
           import('../project/project-checkout-adoption.ts'),
         ])
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine config machine init', client)
+      const verb = 'machine config machine init'
+      const selected = await machineCommandSpace(verb, client, requestedSpace())
       const keyId = await services.machineInit(
         selected.spaceId,
         options.label,
@@ -99,7 +101,8 @@ function registerMachineIdentityCommands(machine: Command): void {
         import('../config/machine-identity.ts'),
       ])
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine config machine register', client)
+      const verb = 'machine config machine register'
+      const selected = await machineCommandSpace(verb, client, requestedSpace())
       for (const line of await machineRegister(selected, options.label, client)) log(line)
     })
 }
@@ -129,7 +132,8 @@ function registerMachineTrustCommands(machine: Command): void {
           throw new Error('machine trust confirmation did not match the key id')
       }
       const client = hostedConfigClient()
-      const selected = await machineCommandSpace('machine config machine trust', client)
+      const verb = 'machine config machine trust'
+      const selected = await machineCommandSpace(verb, client, requestedSpace())
       const { added, warnings } = await trustMachine(keyId, publicKey, label, selected, client)
       for (const warning of warnings) console.error(warning)
       for (const line of machineTrustLines(added, keyId)) log(line)

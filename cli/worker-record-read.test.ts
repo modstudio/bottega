@@ -88,6 +88,15 @@ test.each([
   expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining(tool))
 })
 
+test('confined workflow text read refuses a typed space and keeps the usual remedy without one', async () => {
+  const argv = ['workflow', 'text', 'show', 'attached-text:id']
+  expect(await dispatchWorkerRecordRead(argv, 'fixture')).toBe(1)
+  expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
+
+  expect(await dispatchWorkerRecordRead(argv)).toBe(1)
+  expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining(WORKER_READ_TOOLS.workflow))
+})
+
 describe('outside the codex sandbox', () => {
   beforeEach(() => {
     delete process.env.CODEX_SANDBOX

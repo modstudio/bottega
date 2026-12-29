@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -333,4 +334,67 @@ test('cursor verbs parse every documented positional form before flags', async (
     }
   }
   expect(failures).toEqual([])
+})
+
+test('a cursor checks only an explicitly requested space against its project', async () => {
+  const project = 'cursor-space-owner'
+  const home = newRecordId()
+  const other = newRecordId()
+  upsertProject({
+    recordId: newRecordId(),
+    name: project,
+    path: process.cwd(),
+    stack: 'bun',
+    settings: {
+      space: 'home',
+      gate: 'bun run check',
+      trunk: 'main',
+      docs: { protocol: 'orch-docs' },
+    },
+  })
+  const slug = 'cursor-space-flow'
+  publishCursorWorkflow(slug, [
+    { slug: 'default', title: 'Default', default: true, steps: ['verify'] },
+  ])
+  const opened = await composeWorkflowWithCursor(
+    slug,
+    project,
+    'default',
+    { key: 'DEV-3077-fixture' },
+    { session: sessionId() },
+    undefined,
+    {},
+    {},
+  )
+  const cursor = opened.cursor!.id
+  const client = createMemoryRecordApiClient()
+  let reads = 0
+  installRecordApiClient({
+    ...client,
+    async whoami() {
+      reads++
+      return {
+        ...(await client.whoami()),
+        activeSpaceId: other,
+        memberships: [
+          { space_id: home, slug: 'home', permission: 'write' },
+          { space_id: other, slug: 'other', permission: 'write' },
+        ],
+      }
+    },
+  })
+  const read = () =>
+    cursorCommandTarget(
+      ['workflow', 'step'],
+      cursor,
+      { session: sessionId() },
+      'workflow step',
+      true,
+    )
+  const before = db().serialize()
+  expect((await read()).project).toBe(project)
+  expect(reads).toBe(0)
+  expect((await withRequestedSpace('home', read)).project).toBe(project)
+  await expect(withRequestedSpace('other', read)).rejects.toThrow('retry with --space home')
+  expect(db().serialize()).toEqual(before)
 })

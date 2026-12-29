@@ -2,6 +2,7 @@
 /** Enriches the existing cursor listing with task closure and bound-run health. */
 
 import { flagValue } from '../cli/args.ts'
+import { commandSpaceProjects } from '../record/record-command-space.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { type ProjectTaskListReader, readProjectTaskList } from './project-task-list.ts'
 import { taskFlowState } from './task-flow-decision.ts'
@@ -33,6 +34,7 @@ export async function cursorsCommand(
     session: flagValue(argv, 'session'),
     project: flagValue(argv, 'project'),
     all: argv.includes('--all'),
+    spaceProjects: await commandSpaceProjects(),
   })
   if (!rows.length) return
   if (argv.includes('--json')) {

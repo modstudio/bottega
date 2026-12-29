@@ -90,3 +90,36 @@ export function requestedRecordWriteSpace(
   if (!selected) return { remedy: recordSpaceMembershipRefusal(requested) }
   return { spaceId: selected.spaceId, slug: selected.slug }
 }
+
+type CommandSpaceOwner = Extract<RecordWriteOwner, { kind: 'project' | 'task' | 'space' }>
+
+/** Apply the space decision to membership facts already loaded by the caller. */
+export function requireRequestedRecordSpace(
+  requested: string,
+  memberships: readonly RecordSpaceMembership[],
+  owner: CommandSpaceOwner | null = null,
+  declaredSpaces: RecordWriteSpaceFacts['declaredSpaces'] = {},
+): { spaceId: string; slug: string } {
+  const normalizedOwner =
+    owner?.kind === 'space' && owner.value
+      ? { ...owner, value: recordSpaceMembership(owner.value, memberships)?.spaceId ?? owner.value }
+      : owner
+  const selected = requestedRecordWriteSpace(normalizedOwner, requested, {
+    memberships,
+    declaredSpaces,
+    personalSpaceId: null,
+  })
+  if ('remedy' in selected) throw new Error(selected.remedy)
+  return { spaceId: selected.spaceId, slug: selected.slug ?? selected.spaceId }
+}
+
+/** Check an explicitly selected space against the owner, without loading a default. */
+export async function checkRequestedRecordSpaceOwner(
+  requested: string | undefined,
+  owner: CommandSpaceOwner,
+  loadMemberships: () => Promise<readonly RecordSpaceMembership[]>,
+  declaredSpaces?: RecordWriteSpaceFacts['declaredSpaces'],
+): Promise<void> {
+  if (requested === undefined) return
+  requireRequestedRecordSpace(requested, await loadMemberships(), owner, declaredSpaces)
+}

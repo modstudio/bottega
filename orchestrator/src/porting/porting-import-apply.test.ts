@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { getDoc, listDocRevisions, listDocs } from '../../test/fixtures/doc-local-read.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
@@ -9,6 +13,7 @@ import {
 import { db } from '../database/db.ts'
 import { projects, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
+import { portCommand } from './port-commands.ts'
 import {
   baselineForPair,
   ledgerRef,
@@ -16,7 +21,7 @@ import {
   listSkips,
   type PortPair,
 } from './porting.ts'
-import { applyHostedPortImport, buildHostedPortImports } from './porting-hosted-import.ts'
+import { buildHostedPortImports } from './porting-hosted-import.ts'
 import { applyImport, planImport, sourceCoverage } from './porting-import.ts'
 import { ImportRefusalError } from './porting-import-contract.ts'
 
@@ -28,18 +33,18 @@ const listPairs = () =>
     .all() as PortPair[]
 
 describe('port importer', () => {
-  const registered = () => {
+  const registered = (space?: string) => {
     upsertProject({
       recordId: newRecordId(),
       name: 'alpha-invented',
       path: '/w/alpha-invented',
-      settings: { keyPrefixes: ['ALP'] },
+      settings: { keyPrefixes: ['ALP'], space },
     })
     upsertProject({
       recordId: newRecordId(),
       name: 'beta-invented',
       path: '/w/beta-invented',
-      settings: { keyPrefixes: ['BET'] },
+      settings: { keyPrefixes: ['BET'], space },
     })
     return projects()
   }
@@ -271,37 +276,68 @@ describe('port importer', () => {
     expect(imports.get('space-alpha')).toBeUndefined()
     expect(plan.exclusions).toEqual([])
   })
-  test('hosted project-less doctrine import requires and uses an explicit space', async () => {
+  test('doc port import uses the typed space for doctrine and the target project space for the ledger', async () => {
     const doctrineSpace = newRecordId()
-    const destinations: string[] = []
+    const projectSpace = newRecordId()
+    const payloads: { space: string; doctrine: number; pairs: number }[] = []
     installRecordApiClient({
       ...createMemoryRecordApiClient(),
       whoami: async () => ({
         user: { id: newRecordId() },
-        activeSpaceId: newRecordId(),
-        personalSpaceId: newRecordId(),
-        memberships: [{ space_id: doctrineSpace, slug: 'doctrine-import', permission: 'write' }],
+        activeSpaceId: projectSpace,
+        personalSpaceId: projectSpace,
+        memberships: [
+          { space_id: doctrineSpace, slug: 'doctrine-import', permission: 'write' },
+          { space_id: projectSpace, slug: 'project-import', permission: 'write' },
+        ],
       }),
-      importPortCatalogue: async (_input, destination) => {
-        destinations.push(destination.destinationSpaceId)
+      importPortCatalogue: async (input, destination) => {
+        payloads.push({
+          space: destination.destinationSpaceId,
+          doctrine: input.port_doctrine.length,
+          pairs: input.port_pair.length,
+        })
         return { inserted: 0, alreadyPresent: 0, skipped: [] }
       },
     })
-    const plan = planImport(fixture(), registered())
-    plan.pairs = []
-    plan.baselines = []
-    plan.skips = []
-    plan.refs = []
-    plan.docs = []
-
+    const registeredProjects = registered('project-import')
+    for (const project of registeredProjects) rememberProjectSpace(db(), project.name, projectSpace)
+    const source = fixture()
+    const dir = mkdtempSync(join(tmpdir(), 'port-command-import-'))
+    const priorUrl = process.env.BOTTEGA_RECORD_API_URL
+    process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+    const run = () =>
+      portCommand(
+        'import',
+        undefined,
+        ['port', 'import', dir],
+        { has: () => false, flag: () => undefined },
+        {
+          log: () => {},
+          writeStdout: async () => {},
+          exitCode: (code) => {
+            throw new Error(`port import exited with ${code}`)
+          },
+        },
+      )
     try {
-      await expect(applyHostedPortImport(plan, {})).rejects.toThrow(
+      for (const [key, body] of Object.entries(source)) {
+        const extension = key === 'refs' || key === 'state' ? 'json' : 'md'
+        writeFileSync(join(dir, `${key}.${extension}`), body)
+      }
+      await expect(run()).rejects.toThrow(
         'port import writes to a record space and names none; pass --space <slug>',
       )
-      await applyHostedPortImport(plan, { space: 'doctrine-import' })
-      expect(destinations).toEqual([doctrineSpace])
+      await withRequestedSpace('doctrine-import', run)
+      expect(payloads).toEqual([
+        { space: doctrineSpace, doctrine: 1, pairs: 0 },
+        { space: projectSpace, doctrine: 0, pairs: 1 },
+      ])
     } finally {
+      if (priorUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+      else process.env.BOTTEGA_RECORD_API_URL = priorUrl
       installRecordApiClient(createMemoryRecordApiClient())
+      rmSync(dir, { recursive: true, force: true })
     }
   })
   test('records the deliberately unimported register-derived sections as one exclusion', () => {

@@ -26,6 +26,7 @@ export type CursorListOptions = {
   all?: boolean
   project?: string
   cwd?: string
+  spaceProjects?: ReadonlySet<string>
 }
 
 export type WorkflowCursorListRow = ListedCursorRow & {
@@ -104,16 +105,29 @@ export async function listWorkflowCursors(
 ): Promise<WorkflowCursorListRow[]> {
   const cwd = options.cwd ?? process.cwd()
   const cwdProject =
-    options.all || options.project || options.session ? undefined : projectAt(cwd)?.name
-  const project = workflowCursorProjectScope(options, cwdProject, cwd)
-  const selector = {
-    ...(project ? { project } : {}),
-    ...(options.session ? { sessionId: options.session } : {}),
-  }
+    options.all || options.project || options.session || options.spaceProjects
+      ? undefined
+      : projectAt(cwd)?.name
+  const project = options.spaceProjects
+    ? options.project
+    : workflowCursorProjectScope(options, cwdProject, cwd)
   const store = taskFlowReadStore(d)
-  const rows = options.all
-    ? await store.listStages({ ...selector, states: TASK_FLOW_STAGE_STATES })
-    : await store.listOpenStages(selector)
+  const read = (name?: string) => {
+    const selector = {
+      ...(name ? { project: name } : {}),
+      ...(options.session ? { sessionId: options.session } : {}),
+    }
+    return options.all
+      ? store.listStages({ ...selector, states: TASK_FLOW_STAGE_STATES })
+      : store.listOpenStages(selector)
+  }
+  const rows = options.spaceProjects
+    ? (
+        await Promise.all(
+          [...options.spaceProjects].filter((name) => !project || project === name).map(read),
+        )
+      ).flat()
+    : await read(project ?? undefined)
   const summaryIds = [
     ...new Set(
       rows.flatMap((row) => [row.record_id, row.handed_off_from_record_id].filter(Boolean)),

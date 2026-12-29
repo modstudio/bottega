@@ -430,8 +430,9 @@ export function showResolvedWorkflow(
   n: number | undefined,
   project: string | null,
   d: Database = db(),
+  requested?: string,
 ) {
-  const spaceId = workflowReadSpaceFor(d, project)
+  const spaceId = requested ?? workflowReadSpaceFor(d, project)
   return parseVersion(versionRow(slug, n, d, spaceId))
 }
 
@@ -744,8 +745,13 @@ function forkWorkflowLocal(
   ).definition
   return writeDraftLocal(slug, definition, reason, author, 'fork', d)
 }
-export function resolvedWorkflowVersions(slug: string, project: string | null, d: Database = db()) {
-  const spaceId = workflowReadSpaceFor(d, project)
+export function resolvedWorkflowVersions(
+  slug: string,
+  project: string | null,
+  d: Database = db(),
+  requested?: string,
+) {
+  const spaceId = requested ?? workflowReadSpaceFor(d, project)
   return workflowLifecycle.versions(slug, d, spaceId)
 }
 
