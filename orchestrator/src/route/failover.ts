@@ -10,6 +10,7 @@ import { AGENTS } from '../agent/agent-registry.ts'
 import { db } from '../database/db.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
 import type { ProbeContextLimit } from '../dispatch/probe-launch-overrides.ts'
+import type { VerifiedTreeDestination } from '../lifecycle/tree-creation-admission.ts'
 import type { McpRequest } from '../mcp/mcp-preflight.ts'
 import { questionsForRun } from '../question-store/question-store-read.ts'
 import type { ReviewRole } from '../review/review-role.ts'
@@ -43,6 +44,7 @@ export type ResolvedTaskBranch = {
 }
 
 export type DetachSpec = {
+  verifiedTreeDestination?: VerifiedTreeDestination
   binding?: { cursorRecordId: string; stepSlug: string }
   specFromWorkflowStep?: boolean
   continuedWithFindings?: boolean
@@ -150,6 +152,7 @@ const detachRouting = (spec: DetachSpec) => ({
 
 function completeDetachSpec(spec: DetachSpec) {
   const complete: Required<Record<Exclude<keyof DetachSpec, 'transportPinSource'>, unknown>> = {
+    verifiedTreeDestination: undefined,
     binding: spec.binding,
     specFromWorkflowStep: spec.specFromWorkflowStep,
     continuedWithFindings: spec.continuedWithFindings,

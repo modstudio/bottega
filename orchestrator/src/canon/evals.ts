@@ -382,6 +382,7 @@ export function canonEvalProbeRunOptions(input: {
     prompt: input.ev.prompt,
     agent: input.agent,
     probe: true,
+    canonEvaluation: true,
     cwd: input.repo,
     projectRecordId: input.project.recordId,
     canonPack: input.pack,
@@ -529,7 +530,10 @@ async function runCanonEvalAttempt(
   }
 }
 
-async function releaseEvalOwnedScratchWorktree(repo: string, runId: string | null): Promise<void> {
+export async function releaseEvalOwnedScratchWorktree(
+  repo: string,
+  runId: string | null,
+): Promise<void> {
   const id = runId ?? recordedEvalScratchRunId(repo)
   if (
     decideEvalOwnedScratchRelease({

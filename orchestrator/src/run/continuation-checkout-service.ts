@@ -3,16 +3,18 @@
 
 import { type Project, projectByName } from '../project/projects.ts'
 import { continuationCheckoutDecision } from './continuation-checkout.ts'
+import { admitRebuiltRunTree } from './run-tree-admission.ts'
 
-export function requireContinuationCheckout(input: {
+type CheckoutInput = {
   rootId: string
   operation: 'continued' | 'answered' | 'retried'
   requiresRepo: boolean
   latestCwd: string | null
   rootCwd: string | null
   rootRepo: string | null
-}): { cwd: string; project: Project | null } {
-  const project = input.rootRepo ? projectByName(input.rootRepo) : null
+}
+
+function resolveContinuationCheckout(input: CheckoutInput, project: Project | null) {
   const decision = continuationCheckoutDecision({
     requiresRepo: input.requiresRepo,
     latestCwd: input.latestCwd,
@@ -29,6 +31,24 @@ export function requireContinuationCheckout(input: {
     )
   }
   return { cwd: decision.cwd, project }
+}
+
+function recordedCheckoutProject(input: CheckoutInput) {
+  return input.rootRepo ? projectByName(input.rootRepo) : null
+}
+
+export function requireContinuationCheckout(input: CheckoutInput) {
+  return resolveContinuationCheckout(input, recordedCheckoutProject(input))
+}
+
+export async function admittedContinuationCheckout(
+  input: CheckoutInput,
+  writer: { writesRepo: boolean; launchKey: string | null; recordedBranch: string | null },
+) {
+  const project = recordedCheckoutProject(input)
+  if (writer.writesRepo && !project)
+    await admitRebuiltRunTree(null, writer.launchKey, writer.recordedBranch)
+  return resolveContinuationCheckout(input, project)
 }
 
 export function continuationCheckoutForAnswer(input: {

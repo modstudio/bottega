@@ -1,16 +1,23 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { gitRepository } from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { clearMigrationDrain, setMigrationDrain } from '../database/migration-drain.ts'
+import { doCommand } from '../dispatch/dispatch-cli-service.ts'
 import { upsertProject } from '../project/projects.ts'
-import { writeDispatchState } from './run-artifacts.ts'
+import { run } from './run.ts'
+import { RUNS_DIR, writeDispatchState } from './run-artifacts.ts'
 import { detach, spawnCwd } from './run-dispatch.ts'
 import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
 
@@ -335,3 +342,152 @@ test('a migrating marker that wins before the detached claim refuses without a r
     clearMigrationDrain(db())
   }
 })
+
+test.each([
+  ['registered project', '/unregistered', { key: 'DEV-3086' }, 'project add'],
+  ['hosted record destination', dir, { key: 'DEV-3086' }, 'project set'],
+  [
+    'hosted record destination',
+    dir,
+    { key: 'DEV-3086', space: 'other' },
+    'record space invitations',
+  ],
+  ['task key', dir, { key: undefined, space: 'space-a' }, '--key <KEY>'],
+  [
+    'command-template',
+    dir,
+    { key: 'DEV-3086', space: 'space-a', create: 'true' },
+    'use a tracked recipe',
+  ],
+] as const)(
+  'a writing probe refuses missing %s before detaching',
+  async (missing, cwd, facts, remedy) => {
+    const prompt = `refused writing probe ${remedy}`
+    const callerCwd = gitRepository('cli-writing-probe')
+    temporary.push(callerCwd)
+    if (cwd === dir) {
+      upsertProject({ recordId: newRecordId(), name: 'dispatch-fixture', path: callerCwd })
+    }
+    if ('space' in facts) {
+      db()
+        .query('UPDATE project SET settings=? WHERE name=?')
+        .run(
+          JSON.stringify({
+            space: facts.space,
+            worktree: 'create' in facts ? { create: facts.create } : undefined,
+          }),
+          'dispatch-fixture',
+        )
+      installRecordApiClient(
+        createMemoryRecordApiClient({
+          taskFlowStages: [],
+          taskFlowProjectSpaces: { fixture: 'space-a' },
+        }),
+      )
+    }
+    const count = db().query('SELECT count(*) AS total FROM run').get()
+    const files = existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null
+    try {
+      await expect(
+        detach('implement', prompt, {
+          cwd: callerCwd,
+          repo: cwd === dir ? 'dispatch-fixture' : undefined,
+          key: facts.key,
+          probe: true,
+        }),
+      ).rejects.toThrow(new RegExp(`${missing}.*tree\\.legacy-path-retired.*${remedy}`))
+      expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(count)
+      expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
+    } finally {
+      installRecordApiClient(null)
+    }
+  },
+)
+
+test('a read-only probe starts without a project, hosted record or key', async () => {
+  const directory = gitRepository('dispatch-reader')
+  temporary.push(directory)
+  const spawnCoordinator = (() => {
+    const child = new EventEmitter() as EventEmitter & { pid: number; unref(): void }
+    child.pid = process.pid
+    child.unref = () => {}
+    queueMicrotask(() => child.emit('spawn'))
+    return child
+  }) as never
+  const id = await detach(
+    'understand',
+    'unregistered reader fixture',
+    {
+      cwd: directory,
+      probe: true,
+    },
+    'codex',
+    spawnCoordinator,
+  )
+  expect(
+    db().query('SELECT project_record_id, launch_key FROM run WHERE record_id=?').get(id),
+  ).toEqual({ project_record_id: null, launch_key: null })
+})
+
+test('a direct writing run refuses before making prompt artifacts', async () => {
+  const cwd = gitRepository('direct-writing-admission')
+  temporary.push(cwd)
+  const count = db().query('SELECT count(*) AS total FROM run').get()
+  const files = existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null
+  await expect(
+    run({
+      job: 'implement',
+      prompt: 'direct writing test',
+      cwd,
+      key: 'DEV-3086',
+      probe: true,
+    }),
+  ).rejects.toThrow(/registered project.*tree\.legacy-path-retired.*project add/)
+  expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(count)
+  expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
+})
+
+test.each(['run start --key', 'run start --change', 'run()', 'detach'] as const)(
+  '%s refuses a named project for an unrelated checkout before writing',
+  async (entry) => {
+    const cwd = gitRepository('unregistered-writing-checkout')
+    const registered = gitRepository('registered-writing-checkout')
+    temporary.push(cwd, registered)
+    const repo = 'registered-writing-checkout'
+    const key = 'DEV-3086'
+    const prompt = 'unregistered checkout with an explicit repo'
+    upsertProject({
+      recordId: newRecordId(),
+      name: repo,
+      path: registered,
+      settings: { trunk: 'main', space: 'space-a' },
+    })
+    installRecordApiClient(
+      createMemoryRecordApiClient({
+        taskFlowStages: [],
+        taskFlowProjectSpaces: { [repo]: 'space-a' },
+      }),
+    )
+    const rows = db().query('SELECT count(*) AS total FROM run').get()
+    const files = existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null
+    try {
+      const task = entry === 'run start --change' ? ['--change', newRecordId()] : ['--key', key]
+      const launch =
+        entry === 'run()'
+          ? run({ job: 'implement', cwd, repo, key, prompt, probe: true })
+          : entry === 'detach'
+            ? detach('implement', prompt, { cwd, repo, key, probe: true })
+            : doCommand(
+                ['do', 'implement', '--repo', repo, '--cwd', cwd, ...task, '--probe', prompt],
+                { cwd: () => cwd, error: () => {}, printRunId: () => {} },
+              )
+      await expect(launch).rejects.toThrow(
+        /registered project.*tree\.legacy-path-retired.*project add/,
+      )
+      expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(rows)
+      expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
+    } finally {
+      installRecordApiClient(null)
+    }
+  },
+)

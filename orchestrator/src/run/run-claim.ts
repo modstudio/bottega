@@ -58,8 +58,6 @@ import {
   writeGeneratedSchema,
 } from './run-artifacts.ts'
 import {
-  assertClaimBranchHasNoAliveOwner,
-  changeTreeClaimProject,
   changeTreeOptions,
   chooseRunTree,
   claimRunChangeTree,
@@ -94,6 +92,7 @@ import { claimWithMigrationAdmission } from './run-claim-transaction.ts'
 import { type CredentialPayment, endpointKeyIdentityBindings } from './run-credential-claim.ts'
 import { bindRecordedRunCursor } from './run-cursor-binding.ts'
 import { nextRunNumber } from './run-number.ts'
+import type { RunOptions } from './run-options.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 import { readOnlyWorktreeStepRecorder, recordRunWorktree } from './run-resource-step-recording.ts'
 import { prepareResumeBranchIfNeeded } from './run-resume-claim.ts'
@@ -103,6 +102,7 @@ import { assertRetryRootWorkspace } from './run-retry-claim.ts'
 import { taskBranchResolution } from './run-task-branch-resolution.ts'
 import { admitNewRunReference } from './run-task-reference.ts'
 import { prepareRunTemp } from './run-temp.ts'
+import { admitRunTree, assertNonChangeBranchHasNoAliveOwner } from './run-tree-admission.ts'
 
 type ClaimOptions = {
   binding?: RunWorkflowBinding
@@ -130,6 +130,9 @@ type ClaimOptions = {
   base?: string
   launchBase?: string
   resolvedTaskBranch?: TaskBranchCandidate | null
+  canonEvaluation?: true
+  verifiedTreeDestination?: RunOptions['verifiedTreeDestination']
+  repo?: string
   carry?: boolean
   resume?: RunResumeOptions
 }
@@ -324,27 +327,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
       )?.prompt_path ?? null)
     : null
   const recordId = claimRecordId(opts.reserveId)
-  const { promptPath, outputPath } = prepareClaimFiles(input, recordId, claimedPrompt)
-  /**
-   * The return contract is written to disk: codex's `--output-schema` wants a
-   * path and grok's `--json-schema`
-   * wants the text, which agents.ts reads back from the same file.
-   *
-   * A caller's own `--schema` still wins. `bottega run start implement --schema mine.json`
-   * is a deliberate act by someone who wants a different contract, and silently
-   * overriding it would make the flag a lie.
-   */
-  const originalSchemaPath = writeGeneratedSchema(runsDir, stamp, generatedSchema, opts.schemaPath)
-  const textReplyContract = !opts.schemaPath && generatedSchema === TEXT_REPLY_SCHEMA
-  // Normalize Codex's strict schema beside the prompt; leave the caller's file untouched for Grok.
-  const schemaPath =
-    name === 'codex' && originalSchemaPath
-      ? (() => {
-          const p = join(runsDir, `${stamp}.codex-schema.json`)
-          writeFileSync(p, JSON.stringify(readStrictCodexSchema(originalSchemaPath), null, 2))
-          return p
-        })()
-      : originalSchemaPath
+
   const started = Date.now()
   const head = originalPrompt.slice(0, 200).replace(/\s+/g, ' ')
   const inheritedLaunch =
@@ -361,8 +344,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   const launchSeed = inheritedLaunch?.launch_seed ?? seed ?? null
   const attributedKey = attributedLaunchKey({ writesJob, key: opts.key, cwd: callerCwd })
   const launchKey = inheritedLaunch?.launch_key ?? attributedKey
-  const links = await claimLinks(input, launchKey, launchCwd, inheritedLaunch)
-  const runProjectRecordId = rowProjectId(links.projectRecordId)
   const launchBase = inheritedLaunch?.launch_base ?? opts.launchBase ?? opts.base ?? null
   const noFailover = inheritedLaunch ? !!inheritedLaunch.no_failover : !!opts.noFailover
   const binding = inheritedRunBinding(opts.resume?.parent, opts.binding)
@@ -395,13 +376,39 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   })
   const callerProject = projectAt(callerCwd)
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
-  assertClaimBranchHasNoAliveOwner({
+  const creation = await admitRunTree({
+    cwd: callerCwd,
     writesJob,
-    project: callerProject,
+    options: { ...opts, resolvedTaskBranch },
+  })
+  const links = await claimLinks(input, launchKey, launchCwd, inheritedLaunch)
+  const runProjectRecordId = rowProjectId(links.projectRecordId)
+  assertNonChangeBranchHasNoAliveOwner(creation, {
     branch: existingBranch,
     conversationRootId: resumePlan?.rootId ?? null,
     projectId: runProjectRecordId,
   })
+  const { promptPath, outputPath } = prepareClaimFiles(input, recordId, claimedPrompt)
+  /**
+   * The return contract is written to disk: codex's `--output-schema` wants a
+   * path and grok's `--json-schema`
+   * wants the text, which agents.ts reads back from the same file.
+   *
+   * A caller's own `--schema` still wins. `bottega run start implement --schema mine.json`
+   * is a deliberate act by someone who wants a different contract, and silently
+   * overriding it would make the flag a lie.
+   */
+  const originalSchemaPath = writeGeneratedSchema(runsDir, stamp, generatedSchema, opts.schemaPath)
+  const textReplyContract = !opts.schemaPath && generatedSchema === TEXT_REPLY_SCHEMA
+  // Normalize Codex's strict schema beside the prompt; leave the caller's file untouched for Grok.
+  const schemaPath =
+    name === 'codex' && originalSchemaPath
+      ? (() => {
+          const p = join(runsDir, `${stamp}.codex-schema.json`)
+          writeFileSync(p, JSON.stringify(readStrictCodexSchema(originalSchemaPath), null, 2))
+          return p
+        })()
+      : originalSchemaPath
   const claimedCwd = repoJob ? null : callerCwd
   const initiallyRecordedBranch = recordedBranch(repoJob ? null : branchOf(callerCwd))
   const identity = claimIdentity(opts.resume)
@@ -693,12 +700,12 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
           reviewTarget,
         })
         const finished = await chooseRunTree(
-          changeTreeClaimProject(writesJob, callerProject),
-          launchKey,
-          async (changeProject, changeLaunchKey) => {
+          creation,
+          async ({ project: changeProject, key: changeLaunchKey, destination }) => {
             const claimedTree = await claimRunChangeTree({
               seed,
               project: changeProject,
+              destination,
               launchKey: changeLaunchKey,
               callerCwd,
               repoRoot,
@@ -734,31 +741,25 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
               // every test the worker runs is meaningless and green. The isolation
               // module selects the declared lifecycle or Git fallback as one operation.
               const created = createWorkerWorktree({
-                tool: creationTool,
+                tool: creation.kind === 'evaluation' ? null : creationTool,
                 cwd: callerCwd,
-                mainProjectPath: callerProject?.path ?? repoRoot,
+                mainProjectPath:
+                  creation.kind === 'evaluation' ? repoRoot : (callerProject?.path ?? repoRoot),
                 runId: claim.id,
                 writes: writesJob,
                 readOnlyBase: readOnlyBase!,
-                seed,
-                key: opts.key,
                 baseRef:
                   resumeCreation.baseRef ??
                   reviewTarget?.commit ??
                   opts.base ??
-                  (writesJob && !resolvedTaskBranch
-                    ? writerTreeBaseRef(creationTool, callerCwd, repoRoot, Boolean(opts.carry))
+                  (creation.kind === 'evaluation'
+                    ? writerTreeBaseRef(null, callerCwd, repoRoot, Boolean(opts.carry))
                     : undefined),
                 record: recordWorktree,
                 recordPending: worktreeSteps.recordPending,
                 detached: Boolean(reviewTarget),
                 existingBranch: resumeCreation.existingBranch ?? resolvedTaskBranch?.branch,
                 existingBranchTip: resumeCreation.existingBranchTip ?? resolvedTaskBranch?.tip,
-                recordRecipeResource,
-                claimRecipePort: claimRecipeServePort,
-                mainStackConsumers: callerProject?.settings.mainStack?.consumers,
-                mainStackRequiredServices: callerProject?.settings.mainStack?.requiredServices,
-                mainStackProject: callerProject ?? undefined,
                 provisionTimeoutMs: timeoutMs,
                 ...sharingOptions,
               })

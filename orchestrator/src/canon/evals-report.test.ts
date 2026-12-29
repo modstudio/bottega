@@ -1,9 +1,13 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { addProject } from '../../test/fixtures/offline-branch-landing.ts'
+import {
+  addProject,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { workerReply } from '../../test/fixtures/replies.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
@@ -20,6 +24,7 @@ import {
   canonEvalsReport,
   failingCanonEvalSlugs,
   latestCanonEvals,
+  releaseEvalOwnedScratchWorktree,
   TRACKED_EVAL_PATH,
   UNTRACKED_EVAL_PATH,
 } from './evals.ts'
@@ -194,6 +199,7 @@ describe('behavioral canon evals', () => {
 
   test('a canon eval probe records its question in the evaluated project record space', async () => {
     const runsDir = mkdtempSync(join(tmpdir(), 'canon-eval-probe-claim-'))
+    const repo = gitRepository('canon-eval-probe-scratch')
     const projectId = addProject(
       'canon-eval-probe-question',
       '/registered/canon-eval-probe-question',
@@ -207,7 +213,7 @@ describe('behavioral canon evals', () => {
       ev: { job: 'implement', prompt: 'Ask for the unresolved choice.', slug: 'probe-question' },
       project,
       agent: 'codex',
-      repo: '/projectless/canon-eval-scratch',
+      repo,
       pack: undefined,
     })
     try {
@@ -221,8 +227,8 @@ describe('behavioral canon evals', () => {
         prompt: options.prompt,
         callerCwd: options.cwd!,
         seed: undefined,
-        writesJob: false,
-        repoJob: false,
+        writesJob: true,
+        repoJob: true,
         runProjectName: null,
         ...runProjectAttribution(null, options.projectRecordId),
         reason: 'test',
@@ -236,7 +242,7 @@ describe('behavioral canon evals', () => {
         declaredDeliverables: [],
         timeoutMinutes: undefined,
         timeoutMs: 60_000,
-        forbidsRepo: true,
+        forbidsRepo: false,
         reviewTarget: null,
         implicitReview: { branch: null, findings: false },
         coverageBase: null,
@@ -268,7 +274,33 @@ describe('behavioral canon evals', () => {
         expect.objectContaining({ project_record_id: projectId }),
       ])
       expect(options).not.toHaveProperty('repo')
+      expect(claimed.worktree?.source).toBe('git')
+      expect(existsSync(claimed.worktree!.path)).toBe(true)
+      db().query("UPDATE run SET status='ok' WHERE record_id=?").run(claimed.claim.id)
+      const spawn = Bun.spawnSync
+      const docker = spyOn(Bun, 'spawnSync').mockImplementation(((
+        args: string[],
+        options?: object,
+      ) => {
+        if (args[0] !== 'docker' || !['ps', 'network', 'volume'].includes(args[1]!)) {
+          return spawn(args, options as never)
+        }
+        return {
+          exitCode: 0,
+          success: true,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          exitedDueToTimeout: false,
+        } as ReturnType<typeof Bun.spawnSync>
+      }) as typeof Bun.spawnSync)
+      try {
+        await releaseEvalOwnedScratchWorktree(repo, claimed.claim.id)
+      } finally {
+        docker.mockRestore()
+      }
+      expect(existsSync(claimed.worktree!.path)).toBe(false)
     } finally {
+      removeGitRepository(repo)
       rmSync(runsDir, { recursive: true, force: true })
     }
   })
@@ -416,4 +448,13 @@ describe('canon eval establishment', () => {
     expect(failingCanonEvalSlugs()).toEqual(['legacy-empty'])
     expect(canonEvalsReport().last_known_good).toEqual([])
   })
+})
+
+test('only canonEvalProbeRunOptions sets the internal evaluation flag', () => {
+  const writers = [...new Bun.Glob('**/*.ts').scanSync(join(import.meta.dir, '..'))]
+    .filter((path) => !path.endsWith('.test.ts'))
+    .filter((path) =>
+      /\bcanonEvaluation:\s*true\b/.test(readFileSync(join(import.meta.dir, '..', path), 'utf8')),
+    )
+  expect(writers).toEqual(['canon/evals.ts'])
 })

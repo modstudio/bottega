@@ -258,10 +258,7 @@ export function preflight(
   if (!writesJob && seed !== undefined) {
     throw new Error('--seed is only valid for writing runs; seeds belong to writing runs')
   }
-  // A key is required only when a writing worktree's branch template names it,
-  // and a seed belongs only to a writing worktree. Read-only jobs bypass both
-  // declarations. A resumed turn works in the tree its parent already has, so
-  // demanding either again blocks every ruling.
+  // Attached turns keep their recorded seed and skip project creation checks.
   if (reusesWorktree) return seed
   const project = projectAt(cwd)
   if (project?.settings.worktree) assertRegisterBranches(project)
@@ -288,12 +285,6 @@ export function preflight(
       `this project's worktree create command has no branch template.\n` +
         `Set the worktree branch key with:\n` +
         `  ${PLATFORM_SLUG} project set ${project!.name} --settings '{"worktree":{"branch":"<template>"}}'`,
-    )
-  }
-  if (writesJob && tool?.branch?.includes('{key}') && !key) {
-    problems.push(
-      `this project's branch names must carry a ticket key (${tool.branch}), and orchestrator will ` +
-        `not invent one.\n  --key <KEY-123>`,
     )
   }
   if (writesJob && seedDecision.refusal) {

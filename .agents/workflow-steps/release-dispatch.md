@@ -4,9 +4,8 @@ stage: implement
 lifecycle: implement
 floor:
   - command-exit
-jobs: [implement]
-dispatch: required
+jobs: []
 autonomy: auto
 needs: []
 ---
-Start the release's writing probe with `bottega workflow dispatch implement --cursor <cursor> "Make the release smoke fixture commit."`. Close this step with `--run <run>` only after the run finishes successfully.
+Use `bottega workflow exec -- <command>` to run the release writing probe. The command starts the probe with `run start implement --key <KEY> --agent codex` in a project that has a hosted record, waits for it, reads its result, and scores it. Close this step with `--artifact exec:<id>` after the command passes.

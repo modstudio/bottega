@@ -44,6 +44,7 @@ export const runResumeModuleSpecs = [
       '../database/db.ts',
       '../git/checkout-identity.ts',
       '../git/git-environment.ts',
+      '../lifecycle/tree-creation-admission.ts',
       '../lineage/lineage-git.ts',
       '../project/project-lock.ts',
       '../project/projects.ts',
@@ -54,6 +55,18 @@ export const runResumeModuleSpecs = [
       './held-branch-remedy.ts',
       './resume-origin.ts',
       './resume-tree.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/run/run-tree-admission.ts',
+    allowed: [
+      '../lifecycle/tree-creation-admission.ts',
+      '../project/projects.ts',
+      '../record/record-attribution.ts',
+      './branch-owner-guard.ts',
+      './run-claim-inheritance.ts',
+      './run-options.ts',
+      './run-resume-kind.ts',
     ],
   },
   {
@@ -83,7 +96,7 @@ export const runResumeModuleSpecs = [
   },
   {
     file: 'orchestrator/src/run/continuation-checkout-service.ts',
-    allowed: ['../project/projects.ts', './continuation-checkout.ts'],
+    allowed: ['../project/projects.ts', './continuation-checkout.ts', './run-tree-admission.ts'],
   },
   {
     file: 'orchestrator/src/run/continuation-provision-decision.ts',

@@ -198,6 +198,10 @@ test('change-bound handoff checks the source stage exit and writes its attempt b
   fixture.row = (await taskFlowReadStore(fixture.d).stageByHandle('fixture', fixture.cursor))!
   const writes: Array<{ stage: string; outputs: string[] }> = []
   const result = await handoffCall(fixture, {
+    resolveChange: async (project, change) => {
+      expect({ project, change }).toEqual({ project: 'fixture', change: 'change-handoff' })
+      return { branch: refusalArgs.branch, worktree: refusalArgs.worktree }
+    },
     stageExitPorts: {
       read: async ({ stage }) => ({ met: true, description: `${stage} admitted`, remedy: '' }),
     },
@@ -210,9 +214,9 @@ test('change-bound handoff checks the source stage exit and writes its attempt b
   })()
 
   expect(writes).toEqual([expect.objectContaining({ stage: 'review', outputs: [], attempt: 1 })])
-  expect(await taskFlowReadStore(fixture.d).stageByHandle('fixture', result.cursor)).toMatchObject({
-    handed_off_from_record_id: fixture.row.record_id,
-  })
+  const target = await taskFlowReadStore(fixture.d).stageByHandle('fixture', result.cursor)
+  expect(target).toMatchObject({ handed_off_from_record_id: fixture.row.record_id })
+  expect(JSON.parse(target!.args)).toEqual({ key: refusalArgs.key, change: 'change-handoff' })
 })
 
 test('change-bound handoff leaves both cursors unchanged when the source stage exit is unmet', async () => {

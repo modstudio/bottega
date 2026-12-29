@@ -3,7 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { reviewReply } from '../../test/fixtures/replies.ts'
+import { retryRunFromFixture } from '../../test/fixtures/run-answer.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
 import { ARGV_PROMPT_BYTES } from '../agent/agents.ts'
@@ -70,6 +75,7 @@ beforeEach(() => {
   process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = '1 /tmp/orch-heartbeat.sh orch-test-session'
 })
 afterEach(() => {
+  installRecordApiClient(null)
   if (priorEnv.CLAUDE_CODE_SESSION_ID === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
   else process.env.CLAUDE_CODE_SESSION_ID = priorEnv.CLAUDE_CODE_SESSION_ID
   if (priorEnv.BOTTEGA_DEPTH === undefined) delete process.env.BOTTEGA_DEPTH
@@ -171,6 +177,17 @@ describe('run continuation', () => {
     // The shape run 19165 was left in: git stops with the conflict half-applied.
     expect(gitOk(['rebase', 'side'], repository)).toBeNull()
     return { repository, branch }
+  }
+
+  function registerWritingContinuation(root: string, path: string, key: string, seeds?: string[]) {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'continuation-fixture',
+      path,
+      settings: { space: 'fixture', ...(seeds ? { worktree: { seeds } } : {}) },
+    })
+    db().query('UPDATE run SET launch_key=? WHERE record_id=?').run(key, root)
+    installRecordApiClient(createMemoryRecordApiClient({ taskFlowStages: [] }))
   }
 
   test('a continuation resumes from the newest turn that started, numbered past every turn', () => {
@@ -465,7 +482,7 @@ describe('run continuation', () => {
     expect(
       Bun.spawnSync(['git', 'branch', 'DEV-1570-checkpoint'], { cwd: repository }).exitCode,
     ).toBe(0)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1570')
     const originalPrompt = trackResidue(join(dir, `continue-checkpoint-${root}.prompt.txt`))
     writeFileSync(originalPrompt, 'ORIGINAL SPEC')
     db()
@@ -501,7 +518,7 @@ describe('run continuation', () => {
       repo: 'continuation-fixture',
     })
     const { repository, branch } = stoppedRebaseRepository(root)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1691')
     const originalPrompt = trackResidue(join(dir, `continue-rebase-${root}.prompt.txt`))
     writeFileSync(originalPrompt, 'ORIGINAL SPEC')
     db()
@@ -560,7 +577,7 @@ describe('run continuation', () => {
       repo: 'continuation-fixture',
     })
     const { repository, branch } = stoppedRebaseRepository(root)
-    upsertProject({ recordId: newRecordId(), name: 'continuation-fixture', path: repository })
+    registerWritingContinuation(root, repository, 'DEV-1691')
     db()
       .query(
         `UPDATE run SET vendor_session=?,cwd=?,worktree=?,branch=?,prompt_path=? WHERE record_id=?`,
@@ -611,6 +628,39 @@ describe('run continuation', () => {
     )
   })
 
+  test.each(['continue', 'retry'] as const)(
+    'a keyless %s rebuild names a supported keyed start command',
+    async (operation) => {
+      const root = insert('failed', 'implement')
+      const repository = trackResidue(join(dir, `continue-keyless-${root}`))
+      const branch = 'recorded-run-branch'
+      mkdirSync(repository)
+      git(['init', '-b', branch], repository)
+      git([...commitArgs, 'commit', '--allow-empty', '-qm', 'base'], repository)
+      const tip = git(['rev-parse', 'HEAD'], repository)
+      const prompt = trackResidue(join(dir, `continue-keyless-${root}.txt`))
+      writeFileSync(prompt, 'Original task')
+      registerWritingContinuation(root, repository, 'DEV-3086')
+      db()
+        .query(
+          `UPDATE run SET session_id='orch-test-session',vendor_session='recorded-session',
+                        cwd=?,worktree=NULL,branch=?,branch_kept=?,branch_kept_tip=?,
+                        base_commit=?,prompt_path=?,launch_key=NULL WHERE record_id=?`,
+        )
+        .run(repository, branch, branch, tip, tip, prompt, root)
+      const launch =
+        operation === 'continue'
+          ? continueRun(root, 'Continue the task', limit)
+          : retryRunFromFixture(root, { agent: 'grok' })
+      await expect(launch).rejects.toThrow(
+        `run start implement --key <KEY> --base ${branch} --repo continuation-fixture`,
+      )
+      expect(
+        db().query('SELECT COUNT(*) n FROM run WHERE parent_run_record_id=?').get(root),
+      ).toEqual({ n: 0 })
+    },
+  )
+
   test('a provision refusal leaves a stopped root stopped and creates no child turn', async () => {
     const root = insert('stopped', 'implement')
     const projectPath = trackResidue(join(dir, `continue-provision-${root}`))
@@ -619,12 +669,7 @@ describe('run continuation', () => {
     if (initialized.exitCode !== 0) {
       throw new Error(initialized.stderr.toString().trim() || 'git init failed')
     }
-    upsertProject({
-      recordId: newRecordId(),
-      name: 'continuation-fixture',
-      path: projectPath,
-      settings: { worktree: { seeds: ['minimal'] } },
-    })
+    registerWritingContinuation(root, projectPath, 'DEV-1560', ['minimal'])
     db()
       .query(
         `UPDATE run SET vendor_session=?,cwd=?,worktree=?,branch=?,branch_kept_tip=? WHERE record_id=?`,

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { parseProjectSettings } from './project-read.ts'
 import {
   mergeProjectSettings,
   parseSettingsPatch,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import { projectLifecycleForm } from './project-worktree-resolution.ts'
 
 describe('parseSettingsPatch', () => {
   test('accepts a JSON object', () => {
@@ -67,28 +67,24 @@ describe('mergeProjectSettings', () => {
   })
 })
 
-test('create_through_change production reads remain creation gates', () => {
-  const root = resolve(import.meta.dir, '..')
-  const readers = Object.fromEntries(
-    [...new Bun.Glob('**/*.ts').scanSync(root)]
-      .filter((path) => !path.endsWith('.test.ts') && !path.split('/').includes('test'))
-      .map((path) => {
-        const count =
-          readFileSync(resolve(root, path), 'utf8').split('.create_through_change').length - 1
-        return [relative(root, resolve(root, path)), count] as const
-      })
-      .filter(([, count]) => count > 0)
-      .sort(([left], [right]) => left.localeCompare(right)),
-  )
-
-  // Every new read must be a creation gate; existing change actions must not depend on the switch.
-  expect(readers).toEqual({
-    'landing-tree/tree.ts': 3,
-    'lifecycle/reconciler-adapter.ts': 3,
-    'project/projects.ts': 3,
-    'run/run-change-tree-claim.ts': 1,
-    'workflow/workflow-handoff.ts': 1,
-  })
+test('a stored creation switch is accepted and ignored by writer settings', () => {
+  for (const enabled of [true, false]) {
+    const stored = JSON.parse(
+      `{"trunk":"main","worktree":{"branch":"{key}-{id}","create_through_change":${enabled}}}`,
+    )
+    const loaded = parseProjectSettings(JSON.stringify(stored))
+    expect(loaded).toMatchObject({
+      trunk: 'main',
+      worktree: { branch: '{key}-{id}' },
+    })
+    expect(projectLifecycleForm({ path: '/fixture', settings: loaded }, () => false)).toBe(
+      projectLifecycleForm(
+        { path: '/fixture', settings: { worktree: { branch: '{key}-{id}' } } },
+        () => false,
+      ),
+    )
+    expect(mergeProjectSettings(stored, { trunk: 'other' }).worktree).toEqual(stored.worktree)
+  }
 })
 
 describe('settingsPatchEffect', () => {

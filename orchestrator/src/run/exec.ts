@@ -173,6 +173,7 @@ export async function main(
       {
         ...detachedRunOptions(jobName, prompt, id, spec),
         dispatchMcpPreflightedAgent: spec.dispatchMcpPreflightedAgent,
+        verifiedTreeDestination: spec.verifiedTreeDestination,
       },
       { renewTaskClaim },
     )

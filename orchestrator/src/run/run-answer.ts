@@ -588,6 +588,32 @@ async function continueWritingRetry(
   return resumed.childId
 }
 
+function buildRetryPrompt(input: {
+  workspace: Awaited<ReturnType<typeof freshRetryContext>>['workspace']
+  instructions: Awaited<ReturnType<typeof freshRetryContext>>['instructions']
+  originalPrompt: string
+  renderedRulings: string | null
+  rootId: string
+  latestId: string
+}) {
+  const { workspace } = input
+  return workspace
+    ? renderWritingRetryPrompt({
+        originalSpec: input.originalPrompt,
+        continuationInstructions: input.instructions,
+        rulings: input.renderedRulings,
+        commit: workspace.commit,
+        taskPointer: previousAttemptTaskPointer({
+          checkpoint: latestCheckpoint(db(), input.rootId)?.task_pointer ?? null,
+          latestScratch: readTaskPointer(runScratchDir(input.latestId)),
+          rootScratch: readTaskPointer(runScratchDir(input.rootId)),
+        }),
+      })
+    : input.renderedRulings
+      ? `${input.originalPrompt}\n\n---\n\n${input.renderedRulings}`
+      : input.originalPrompt
+}
+
 export async function retryRun(
   id: string,
   options: { agent?: string; model?: string; flags: RunFlags },
@@ -668,21 +694,14 @@ export async function retryRun(
   // Dispatch detached; reporting below decides whether the command follows the coordinator.
   const originalPrompt = readFileSync(row.prompt_path, 'utf8')
   const renderedRulings = recordedRulings.length ? rulingPrompt(recordedRulings) : null
-  const retryPrompt = workspace
-    ? renderWritingRetryPrompt({
-        originalSpec: originalPrompt,
-        continuationInstructions: instructions,
-        rulings: renderedRulings,
-        commit: workspace.commit,
-        taskPointer: previousAttemptTaskPointer({
-          checkpoint: latestCheckpoint(db(), row.root_record_id)?.task_pointer ?? null,
-          latestScratch: readTaskPointer(runScratchDir(latestTurn.record_id)),
-          rootScratch: readTaskPointer(runScratchDir(row.root_record_id)),
-        }),
-      })
-    : renderedRulings
-      ? `${originalPrompt}\n\n---\n\n${renderedRulings}`
-      : originalPrompt
+  const retryPrompt = buildRetryPrompt({
+    workspace,
+    instructions,
+    originalPrompt,
+    renderedRulings,
+    rootId: row.root_record_id,
+    latestId: latestTurn.record_id,
+  })
   const dispatchState = readDispatchState(row.root_record_id)
   const launch = resolveRetryLaunch({
     rootId: row.root_record_id,
@@ -706,6 +725,7 @@ export async function retryRun(
         review: row.review_ref ?? undefined,
         probe: !!row.probe,
         retryOf: id,
+        verifiedTreeDestination: workspace?.verifiedTreeDestination,
         cwd: launch.cwd,
         repo: row.repo ?? undefined,
         seed: row.launch_seed ?? undefined,

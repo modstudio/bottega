@@ -1,6 +1,7 @@
 // concern: lifecycle reconciler machine adapter
 /** Gathers local liveness and git facts for the hosted change-tree reconciler. */
 
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -17,7 +18,10 @@ import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import {
+  ProjectRecordDestinationRefusal,
+  requireProjectRecordDestination,
+} from '../record/record-project-destination-client.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
@@ -31,8 +35,9 @@ import {
 } from './change-tree-child-name.ts'
 import {
   type ChangeTreeRow,
+  changeTreePathProjects,
   lockedChangeIds,
-  lockedProjectChangeRows,
+  lockedChangeWorktrees,
   matchesChangeSelector,
   projectChangeRows,
 } from './change-tree-recorded-rows.ts'
@@ -93,10 +98,10 @@ function declaredChildInventory(): {
   const databaseNames: string[] = []
   const errors: string[] = []
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
-    const tool = resolvedWorktreeTool(project)
-    if (!tool?.recipePath) continue
+    if (project.retiredAt && !existsSync(project.path)) continue
     try {
+      const tool = resolvedWorktreeTool(project)
+      if (!tool?.recipePath) continue
       const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
       if (!loaded.ok) throw new Error(loaded.errors.join('; '))
       if (!loaded.recipe) continue
@@ -296,6 +301,25 @@ async function adoptProjectOrphans(input: {
   return reports
 }
 
+async function projectReconcileDestination(
+  project: Project,
+  client: ReturnType<typeof recordApiClient>,
+): Promise<Destination | ProjectRecordDestinationRefusal> {
+  try {
+    return {
+      destinationSpaceId: await requireProjectRecordDestination(
+        project.name,
+        project.settings,
+        client,
+        { refuseUndeclaredLocally: true },
+      ),
+    }
+  } catch (error) {
+    if (!(error instanceof ProjectRecordDestinationRefusal)) throw error
+    return error
+  }
+}
+
 async function adoptOrphanFindings(input: {
   service: LifecycleService
   session: string
@@ -305,57 +329,42 @@ async function adoptOrphanFindings(input: {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
-    const destination = {
-      destinationSpaceId: await requireProjectRecordDestination(
-        project.name,
-        project.settings,
-        client,
-      ),
-    }
-    reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
+    if (project.retiredAt && !existsSync(project.path)) continue
+    const destination = await projectReconcileDestination(project, client)
+    if (!(destination instanceof ProjectRecordDestinationRefusal))
+      reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
   }
   return reports
 }
 
 async function changeRows(input: {
+  projects?: Project[]
   selector?: string
   machine?: string
   selectedOnly?: boolean
+  maintenance?: ReconcilePassResult['maintenance']
+  onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
-  for (const project of projectsIncludingRetired()) {
-    const throughChange = project.settings.worktree?.create_through_change
-    const changeIds = throughChange ? [] : lockedChangeIds(project.path)
-    if (!throughChange && changeIds.length === 0) continue
-    const destination = {
-      destinationSpaceId: await requireProjectRecordDestination(
-        project.name,
-        project.settings,
-        client,
-      ),
+  for (const project of input.projects ?? projectsIncludingRetired()) {
+    const destination = await projectReconcileDestination(project, client)
+    if (destination instanceof ProjectRecordDestinationRefusal) {
+      input.onRefusal?.(project, destination)
+      if (input.maintenance && lockedChangeIds(project.path).length)
+        input.maintenance.push({ project: project.name, kind: 'held', reason: destination.message })
+      continue
     }
     rows.push(
-      ...(throughChange
-        ? await projectChangeRows({
-            project,
-            selector: input.selector,
-            machine: input.machine,
-            selectedOnly: input.selectedOnly ?? false,
-            service,
-            destination,
-          })
-        : await lockedProjectChangeRows({
-            project,
-            changeIds,
-            selector: input.selector,
-            machine: input.machine,
-            selectedOnly: input.selectedOnly ?? false,
-            service,
-            destination,
-          })),
+      ...(await projectChangeRows({
+        project,
+        selector: input.selector,
+        machine: input.machine,
+        selectedOnly: input.selectedOnly ?? false,
+        service,
+        destination,
+      })),
     )
   }
   return rows
@@ -734,7 +743,7 @@ export async function reconcileMachineChangeTrees(input: {
     selector,
   })
   const maintenance = reconcileMaintenance()
-  orphanReports.push(...childOrphanReports(await changeRows({ machine })))
+  orphanReports.push(...childOrphanReports(await changeRows({ machine, maintenance })))
   const leases: RowLease[] = []
   const preparedRows: (Row | undefined)[] = []
   const initialReports: ReconcilePassResult['reports'] = orphanReports
@@ -816,15 +825,19 @@ async function releaseRowLease(input: {
   )
 }
 
+async function changeRowsAtPath(path: string): Promise<Row[]> {
+  const absolute = resolve(path)
+  const rows = await changeRows(changeTreePathProjects(projectsIncludingRetired(), absolute))
+  return rows.filter((row) => row.tree.path && resolve(row.tree.path) === absolute)
+}
+
 export async function releaseChangeTreeByPath(input: {
   path: string
   holderId?: string
   authority: NamedTreeRule
   readTreeHolders: ReadTreeHolders
 }): Promise<{ matched: false } | { matched: true; result: ReconcilePassResult }> {
-  const candidates = (await changeRows({})).filter(
-    (row) => row.tree.path && resolve(row.tree.path) === resolve(input.path),
-  )
+  const candidates = await changeRowsAtPath(input.path)
   if (candidates.length === 0) return { matched: false }
   if (candidates.length !== 1) throw new Error(`more than one change tree records ${input.path}`)
   const service = lifecycleService(recordApiClient())
@@ -880,9 +893,7 @@ export async function releaseChangeTreeByPath(input: {
 }
 
 export async function isChangeTreePath(path: string): Promise<boolean> {
-  return (await changeRows({})).some(
-    (row) => row.tree.path && resolve(row.tree.path) === resolve(path),
-  )
+  return (await changeRowsAtPath(path)).length > 0
 }
 
 async function forcedReclaimDecision(
@@ -913,15 +924,6 @@ async function forcedReclaimDecision(
         : decision,
     observation,
   }
-}
-
-function requireSingleReclaimRow(rows: Row[], selector: string): Row {
-  if (rows.length === 1) return rows[0]!
-  throw new Error(
-    rows.length === 0
-      ? `no change tree matches ${selector}`
-      : `more than one change tree matches ${selector}; pass its change id`,
-  )
 }
 
 export async function executeForcedReclaim(input: {
@@ -982,8 +984,23 @@ export async function reclaimMachineChangeTree(
   selector: string,
   readTreeHolders: ReadTreeHolders,
 ): Promise<string | undefined> {
-  const rows = await changeRows({ selector })
-  const candidate = requireSingleReclaimRow(rows, selector)
+  const refused: { project: Project; error: ProjectRecordDestinationRefusal }[] = []
+  const rows = await changeRows({
+    selector,
+    onRefusal: (project, error) => refused.push({ project, error }),
+  })
+  const candidate = rows[0]
+  if (!candidate) {
+    const locked = refused.find(({ project }) => lockedChangeWorktrees(project.path).length)
+    if (locked)
+      throw new ProjectRecordDestinationRefusal(
+        `no change tree matches ${selector} among projects that could be read. ` +
+          `Could not read ${locked.project.name}. ${locked.error.message}`,
+      )
+    throw new Error(`no change tree matches ${selector}`)
+  }
+  if (rows.length > 1)
+    throw new Error(`more than one change tree matches ${selector}; pass its change id`)
   const machine = machineId()
   const ownerRefusal = reclaimChangeTreeRefusal({ treeMachine: candidate.tree.machine, machine })
   if (ownerRefusal) throw new Error(ownerRefusal)

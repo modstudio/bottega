@@ -40,40 +40,18 @@ import type {
 } from '../worktree/worktree-create.ts'
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { ClaimedTreeCleanup, restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
+import type { admitRunTree } from './run-tree-admission.ts'
 
-export const changeTreeClaimProject = (
-  writesJob: boolean,
-  project: Project | null,
-): Project | null =>
-  writesJob && project?.settings.worktree?.create_through_change ? project : null
-
-export function assertClaimBranchHasNoAliveOwner(input: {
-  writesJob: boolean
-  project: Project | null
-  branch: string | undefined
-  conversationRootId: string | null
-  projectId: string | null
-}): void {
-  if (changeTreeClaimProject(input.writesJob, input.project)) return
-  assertBranchHasNoAliveOwner({
-    branch: input.branch,
-    conversationRootId: input.conversationRootId,
-    projectId: input.projectId,
-  })
-}
+type RunTreeAdmission = Awaited<ReturnType<typeof admitRunTree>>
 
 export async function chooseRunTree<T>(
-  project: Project | null,
-  launchKey: string | null,
-  createChange: (project: Project, launchKey: string) => Promise<T>,
-  createLegacy: () => T,
+  admission: RunTreeAdmission,
+  createChange: (admission: Extract<RunTreeAdmission, { kind: 'change' }>) => Promise<T>,
+  createOther: () => T,
 ): Promise<T> {
-  if (!project) return createLegacy()
-  if (!launchKey) throw new Error('change-owned worktree creation requires a task key')
-  return createChange(project, launchKey)
+  return admission.kind === 'change' ? createChange(admission) : createOther()
 }
 
 const firstDefined = (values: readonly (string | undefined)[]): string | undefined =>
@@ -224,6 +202,7 @@ function requireExistingChangeBranch(existing: boolean, branch: string | undefin
 }
 
 type ClaimRunChangeTreeInput = {
+  destination?: { destinationSpaceId: string }
   seed: string | undefined
   project: Project
   launchKey: string
@@ -245,7 +224,7 @@ type ClaimRunChangeTreeInput = {
 
 export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
   const hosted = recordApiClient()
-  const destination = {
+  const destination = input.destination ?? {
     destinationSpaceId: await requireProjectRecordDestination(
       input.project.name,
       input.project.settings,

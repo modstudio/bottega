@@ -1,5 +1,7 @@
 // concern: run-retry-workspace
+
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
+import type { VerifiedTreeDestination } from '../lifecycle/tree-creation-admission.ts'
 /** Resolves and validates the retained or reprovisioned tree used by a fresh retry. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -40,6 +42,7 @@ import type { RunResumeOptions } from './run-resume-options.ts'
 import { decideWritingRetryWorkspace, type RetryBranchTipRelation } from './run-retry.ts'
 
 export type WritingRetryWorkspace = {
+  verifiedTreeDestination?: VerifiedTreeDestination
   cwd: string
   commit: string
   worktree: Worktree | null
@@ -169,6 +172,10 @@ type RetryWorkspaceRow = {
 }
 
 type WritingRetryWorkspaceInput = {
+  admitRebuild?: (
+    project: ReturnType<typeof projectByName>,
+    branch: string | null,
+  ) => Promise<VerifiedTreeDestination | undefined>
   id: string
   rootId: string
   job: string
@@ -278,12 +285,13 @@ export async function resolveWritingRetryWorkspace(
     )
     .get(input.rootId, input.rootId) as RetryWorkspaceRow
   const project = input.repo ? projectByName(input.repo) : null
+  const branch = latest.branch ?? input.branchKept
   if (!project) {
+    await input.admitRebuild?.(null, branch)
     throw new Error(
       `run ${input.id} cannot retry on its branch: no registered project contains its recorded checkout`,
     )
   }
-  const branch = latest.branch ?? input.branchKept
   const checkpoint = latestCheckpoint(db(), input.rootId)
   const recordedTip =
     latest.branch_kept_tip ?? input.branchKeptTip ?? checkpoint?.commit_sha ?? latest.base_commit
@@ -297,6 +305,9 @@ export async function resolveWritingRetryWorkspace(
   const relation = branchTipRelation(project.path, recordedTip, liveTip)
   const attachment = retryContinuationAttachment(input, project.path, branch, liveTip)
   const attachedTree = attachment?.tree ?? null
+  const verifiedTreeDestination = attachedTree
+    ? undefined
+    : await input.admitRebuild?.(project, branch)
   if (!attachedTree) requireRetryLifecycle(project, input.id, branch, startOver)
   const pushed = await readRetryOrigin(project.path, branch, Boolean(attachedTree), relation)
   const { pushedTipRecoversBranch, recoveryNotice } = retryPushedRecovery(
@@ -341,16 +352,19 @@ export async function resolveWritingRetryWorkspace(
       recordedWorktreeOwnerRunId: attachedTree!.ownerRunId,
     }
   }
-  return rebuildRetryWorkspace({
-    input,
-    project,
-    branch,
-    liveTip,
-    recordedTip,
-    pushed,
-    recordedWorktree: latest.worktree,
-    recoveryNotice,
-  })
+  return {
+    ...rebuildRetryWorkspace({
+      input,
+      project,
+      branch,
+      liveTip,
+      recordedTip,
+      pushed,
+      recordedWorktree: latest.worktree,
+      recoveryNotice,
+    }),
+    verifiedTreeDestination,
+  }
 }
 
 function rebuildRetryWorkspace(options: {
