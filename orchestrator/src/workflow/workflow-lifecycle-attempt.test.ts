@@ -546,7 +546,7 @@ for (const [kind, extra] of [
     })
     const artifact = { artifacts: [`doc:${artifactId}`] }
     await expect(f.close(artifact)).rejects.toThrow(
-      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await)`,
+      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next with --ruling <question id>`,
     )
     const ruling = answeredRuling(f.database)
     expect((await f.close({ ...artifact, ruling })).stepSlug).toBe('after-judgment')
@@ -569,7 +569,7 @@ test('an ambient stage-fact override does not pass a missing ruling', async () =
       rulingId: null,
     })
     await expect(f.close({ artifacts: [`doc:${artifactId}`] })).rejects.toThrow(
-      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await)`,
+      `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next with --ruling <question id>`,
     )
   } finally {
     installResolvedOverrideRequest(null)

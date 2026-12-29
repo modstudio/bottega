@@ -91,7 +91,7 @@ import { attachedTextReferenceMeetsFloor, type WorkflowTextRow } from './workflo
 
 export type { FloorEvidencePorts } from './workflow-floor-evidence-replay.ts'
 
-export const answeredRulingStageExitRemedy = `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next`
+export const answeredRulingStageExitRemedy = `answer the question (${PLATFORM_SLUG} question answer <id> or ${PLATFORM_SLUG} workflow await), then retry workflow next with --ruling <question id>`
 
 export type CursorIdentity = {
   project: string

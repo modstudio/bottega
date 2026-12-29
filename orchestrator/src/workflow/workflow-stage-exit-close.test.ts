@@ -61,6 +61,25 @@ test('close-task accepts a met close fact on a tracker-transition floor with ope
   expect(result).toMatchObject({ outputs: ['exec:1'] })
 })
 
+test('acceptance closes with an artifact when ruling is the second alternative', async () => {
+  const result = await close({
+    slug: 'acceptance',
+    lifecycle: 'review',
+    floor: ['recorded-artifact', 'ruling'],
+    operatorRuling: true,
+  })
+  expect(result).toMatchObject({ outputs: ['exec:1'] })
+})
+
+test('dedupe closes with an artifact when ruling is the first alternative', async () => {
+  const result = await close({
+    slug: 'dedupe',
+    step: 'research',
+    floor: ['ruling', 'recorded-artifact'],
+  })
+  expect(result).toMatchObject({ outputs: ['exec:1'] })
+})
+
 for (const operatorRuling of [false, true]) {
   test(`signoff requires an answered ruling on a ruling floor with operatorRuling=${operatorRuling}`, async () => {
     await expect(close({ step: 'signoff', floor: ['ruling'], operatorRuling })).rejects.toThrow(
