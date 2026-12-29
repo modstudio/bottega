@@ -23,6 +23,7 @@ export type RecordSpaceAgent = {
   contextTokens: number | null
   routeMetered: boolean
   trainsOnInputs: boolean
+  secondOnly: boolean
   operatedBy: string
   billing: string
   enabled: boolean
@@ -31,9 +32,10 @@ export type RecordSpaceAgent = {
 
 export type RecordSpaceAgentWrite = Omit<
   RecordSpaceAgent,
-  'contextTokens' | 'enabled' | 'disabledReason'
+  'contextTokens' | 'enabled' | 'disabledReason' | 'secondOnly'
 > & {
   contextTokens?: number | null
+  secondOnly?: boolean
   enabled?: boolean
   disabledReason?: string | null
 }
@@ -62,6 +64,7 @@ function output(row: Record<string, unknown>): RecordSpaceAgent {
     contextTokens: row.context_tokens === null ? null : Number(row.context_tokens),
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
+    secondOnly: Boolean(row.second_only),
     operatedBy: String(row.operated_by),
     billing: String(row.billing),
     enabled: Boolean(row.enabled),
@@ -83,6 +86,7 @@ export async function upsertRecordSpaceAgent(
 ): Promise<RecordSpaceAgent> {
   const input = maskHostedTableWrite('space_agent', original)
   const contextTokensStated = input.contextTokens !== undefined
+  const secondOnlyStated = input.secondOnly !== undefined
   const enablementStated = input.enabled !== undefined
   const enabled = input.enabled ?? true
   const disabledReason = enablementStated ? (input.disabledReason ?? null) : null
@@ -91,13 +95,13 @@ export async function upsertRecordSpaceAgent(
       INSERT INTO space_agent(
         id,space_id,name,harness,backend,model,base_url,transport,provider,api_key_secret,
         request_settings,jobs,preferred_jobs,max_concurrent,context_tokens,route_metered,trains_on_inputs,
-        operated_by,billing,enabled,disabled_reason
+        operated_by,billing,enabled,disabled_reason,second_only
       ) VALUES (
         ${newRecordId()}::uuid,${input.spaceId}::uuid,${input.name},${input.harness},
         ${input.backend},${input.model},${input.baseUrl},${input.transport},${input.provider},
         ${input.apiKeySecret},${input.requestSettings},${input.jobs},${input.preferredJobs},
         ${input.maxConcurrent},${input.contextTokens ?? null},${input.routeMetered},${input.trainsOnInputs},${input.operatedBy},
-        ${input.billing},${enabled},${disabledReason}
+        ${input.billing},${enabled},${disabledReason},${input.secondOnly ?? false}
       ) ON CONFLICT (space_id,name) DO UPDATE SET
         harness=excluded.harness,backend=excluded.backend,model=excluded.model,
         base_url=excluded.base_url,transport=excluded.transport,provider=excluded.provider,
@@ -109,6 +113,8 @@ export async function upsertRecordSpaceAgent(
         route_metered=excluded.route_metered,
         trains_on_inputs=excluded.trains_on_inputs,operated_by=excluded.operated_by,
         billing=excluded.billing,
+        second_only=CASE WHEN ${secondOnlyStated}
+          THEN excluded.second_only ELSE space_agent.second_only END,
         enabled=CASE WHEN ${enablementStated} THEN excluded.enabled ELSE space_agent.enabled END,
         disabled_reason=CASE WHEN ${enablementStated}
           THEN excluded.disabled_reason ELSE space_agent.disabled_reason END

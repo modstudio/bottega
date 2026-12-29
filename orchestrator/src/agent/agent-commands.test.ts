@@ -93,6 +93,7 @@ test('space agent JSON presentation emits the declaration array', () => {
     contextTokens: null,
     routeMetered: false,
     trainsOnInputs: false,
+    secondOnly: false,
     operatedBy: 'vendor',
     billing: 'api',
     enabled: false,
@@ -417,6 +418,7 @@ test('agent add persists job, concurrency, and metered-routing flags', async () 
       max_concurrent: 1,
       route_metered: 1,
       trains_on_inputs: 1,
+      second_only: 0,
     })
   } finally {
     removeAgent('add-flags-test')
@@ -679,6 +681,27 @@ test('agent set validates and clears the metered-routing opt-in', async () => {
       setExitCode: () => {},
     })
     expect(JSON.parse(output.at(-1)!)).toMatchObject({ route_metered: 0 })
+    const presentation = {
+      log: (value: string) => output.push(value),
+      setExitCode: () => {},
+    }
+    const listedRow = async () => {
+      output.length = 0
+      await agentsCommand(false, presentation)
+      return output.find((line) => line.startsWith('metered-route-set-test'))
+    }
+    expect(await listedRow()).not.toContain('second-only')
+    await agentCommand(
+      ['agent', 'set', 'metered-route-set-test', '--second-only', 'true'],
+      presentation,
+    )
+    expect(JSON.parse(output.at(-1)!)).toMatchObject({ second_only: 1 })
+    expect(await listedRow()).toContain('second-only')
+    await agentCommand(
+      ['agent', 'set', 'metered-route-set-test', '--second-only', 'false'],
+      presentation,
+    )
+    expect(JSON.parse(output.at(-1)!)).toMatchObject({ second_only: 0 })
     await expect(
       agentCommand(['agent', 'set', 'metered-route-set-test', '--route-metered', 'sometimes'], {
         log: () => {},

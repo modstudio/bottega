@@ -64,6 +64,7 @@ import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
 import { missingRequiredCapability } from './route-policy.ts'
 import { routingMcpFacts } from './route-required-mcp-facts.ts'
 import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
+import { excludeSecondOnly } from './route-second-only.ts'
 import {
   type CurrentPolicySelection,
   currentPolicySelection,
@@ -134,6 +135,8 @@ type CandidateOptions = {
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
   acpRuntimeGaps?: AcpRuntimeGapPort
+  /** The dispatch excludes a first reviewer's model (--distinct-from). */
+  secondOpinion?: boolean
 }
 
 /**
@@ -243,6 +246,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     repositoryReader = currentProjectRepository,
     credentialFacts,
     acpRuntimeGaps = runtimeAcpRuntimeGaps,
+    secondOpinion = false,
   } = options
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
@@ -433,6 +437,8 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     }
   })
 
+  const findingsJob = Boolean(j.findings)
+  excludeSecondOnly(result, AGENTS, { explicitlyNamedAgent, findingsJob, secondOpinion })
   const provenScores = result
     .filter((c) => c.evidence >= MIN_SAMPLE && c.score !== null)
     .map((c) => c.score!)
@@ -538,6 +544,7 @@ export function evidenceFor(
     project: string | null | undefined
     credentialFacts?: ProviderCredentialFacts
     acpRuntimeGaps?: AcpRuntimeGapPort
+    secondOpinion?: boolean
   },
 ): {
   cands: Candidate[]
@@ -556,6 +563,7 @@ export function evidenceFor(
     transportPinSource,
     credentialFacts,
     acpRuntimeGaps,
+    secondOpinion,
   } = options
   const requested =
     lens?.trim() && job(jobName).findings
@@ -571,6 +579,7 @@ export function evidenceFor(
     projectName,
     credentialFacts,
     acpRuntimeGaps,
+    secondOpinion,
   })
   if (requested) {
     const scoped =
@@ -584,6 +593,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
+            secondOpinion,
           })
         : candidates(jobName, promptBytes, {
             stack: requested.value,
@@ -594,6 +604,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
+            secondOpinion,
           })
     // A cooling candidate cannot establish that a scoped comparison is available.
     const eligible = scoped.filter((c) => c.eligible && !c.cooling)
@@ -643,7 +654,12 @@ function evidenceForPick(
     project: constraints.project,
     credentialFacts: constraints.credentialFacts,
     acpRuntimeGaps: constraints.acpRuntimeGaps,
+    secondOpinion: excludesFirstReviewer(constraints),
   })
+}
+
+function excludesFirstReviewer(constraints: RouteConstraints): boolean {
+  return Boolean(constraints.models?.length)
 }
 
 function evidenceCellName(ev: ReturnType<typeof evidenceFor>): string {
@@ -873,6 +889,7 @@ function pickExternal(
         transportPinSource: avoid.transportPinSource,
         projectName: avoid.project,
         credentialFacts: avoid.credentialFacts,
+        secondOpinion: excludesFirstReviewer(avoid),
         priceCost: true,
       }),
   })

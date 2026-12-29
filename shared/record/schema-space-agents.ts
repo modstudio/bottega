@@ -23,6 +23,7 @@ export const spaceAgent = pgTable.withRLS(
     contextTokens: integer('context_tokens'),
     routeMetered: boolean('route_metered').notNull(),
     trainsOnInputs: boolean('trains_on_inputs').notNull(),
+    secondOnly: boolean('second_only').notNull().default(false),
     operatedBy: text('operated_by').notNull(),
     billing: text().notNull(),
     enabled: boolean().notNull().default(true),

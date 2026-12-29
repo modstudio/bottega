@@ -22,6 +22,7 @@ const declaration = (model = 'gpt-6.2-sol'): RecordSpaceAgent => ({
   contextTokens: 200_000,
   routeMetered: false,
   trainsOnInputs: false,
+  secondOnly: false,
   operatedBy: 'vendor',
   billing: 'subscription',
   enabled: true,
@@ -109,7 +110,13 @@ test('space agent route validates stated enablement and preserves omitted fields
     'disabledReason must be null when enabled is true',
   )
 
-  const { enabled: _, disabledReason: __, contextTokens: ___, ...legacy } = declaration()
+  const {
+    enabled: _,
+    disabledReason: __,
+    contextTokens: ___,
+    secondOnly: ____,
+    ...legacy
+  } = declaration()
   const reasonWithoutEnabled = await app.request('/v1/space-agents', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -127,6 +134,7 @@ test('space agent route validates stated enablement and preserves omitted fields
   })
   expect(compatible.status).toBe(200)
   expect(parsed).not.toHaveProperty('enabled')
+  expect(parsed).not.toHaveProperty('secondOnly')
   expect(parsed).not.toHaveProperty('disabledReason')
   expect(parsed).not.toHaveProperty('contextTokens')
 })

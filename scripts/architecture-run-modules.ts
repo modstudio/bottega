@@ -217,6 +217,10 @@ export const runModuleSpecs = [
     allowed: [],
   },
   {
+    file: 'orchestrator/src/route/route-second-only.ts',
+    allowed: ['../../../shared/brand.ts', './route-candidate.ts'],
+  },
+  {
     file: 'orchestrator/src/route/route-required-mcp-facts.ts',
     allowed: [
       '../mcp/mcp-compatibility.ts',

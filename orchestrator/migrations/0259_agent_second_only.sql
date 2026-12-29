@@ -1,0 +1,1 @@
+ALTER TABLE agent ADD COLUMN second_only INTEGER NOT NULL DEFAULT 0 CHECK (second_only IN (0,1));

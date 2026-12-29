@@ -1994,6 +1994,14 @@
       "tag": "0258_drop_timed_worktree_holds",
       "breakpoints": true,
       "compatibility": "fenced"
+    },
+    {
+      "idx": 259,
+      "version": "6",
+      "when": 1794758400033,
+      "tag": "0259_agent_second_only",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

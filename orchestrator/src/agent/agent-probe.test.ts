@@ -288,6 +288,7 @@ test('an adopted vendor declaration passes the probe window clause with its decl
     contextTokens: 200_000,
     routeMetered: false,
     trainsOnInputs: false,
+    secondOnly: false,
     operatedBy: 'vendor',
     billing: 'subscription',
     enabled: true,

@@ -614,6 +614,10 @@ function registerAgentCommands(program: Command, runAgentCommand?: typeof agentC
         '--trains-on-inputs <value>',
         'declare whether the agent provider may train on submitted inputs',
       )
+      .option(
+        '--second-only <value>',
+        'route to this agent automatically only for a second review opinion (--distinct-from)',
+      )
       .option('--jobs <value>', 'allow these comma-separated jobs or any')
       .option('--prefer <value>', 'prefer these comma-separated jobs')
       .option('--max-concurrent <value>', 'limit concurrent runs for this agent')
