@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { serializeSshHostEntry } from '../../../shared/ssh-host-entry.ts'
+import { deserializeSshHostEntry, serializeSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import { retireMachine } from './machine-retire.ts'
-import { signSshHostEntry } from './ssh-entry.ts'
+import { decideSshHostEntry, signSshHostEntry } from './ssh-entry.ts'
 
 const id = '01990000-0000-7000-8000-000000000001'
 const peer = '01990000-0000-7000-8000-000000000002'
@@ -52,6 +52,15 @@ function state(): TrustState {
       [
         targetKey,
         { keyId: targetKey, label: 'target machine', publicKey, signingPublicKey: publicKey },
+      ],
+      [
+        localKey,
+        {
+          keyId: localKey,
+          label: 'local machine',
+          publicKey,
+          signingPublicKey: ed25519.getPublicKey(localSecret),
+        },
       ],
     ]),
   }
@@ -110,14 +119,18 @@ function fixture(failAfter?: string) {
       event('resign')
     },
     revoke: async (key, space) => {
-      expect(
-        entries
-          .filter(({ machineId }) => machineId !== id)
-          .every(({ signer }) => signer === localKey),
-      ).toBeTrue()
       const trust = states.get(space)!
       trust.keys.delete(key)
       trust.revoked.set(key, publicKey)
+      for (const entry of entries.filter(({ machineId }) => machineId !== id)) {
+        expect(
+          decideSshHostEntry({
+            entry: deserializeSshHostEntry(entry),
+            trustState: trust,
+            colliding: false,
+          }).accepted,
+        ).toBeTrue()
+      }
       event(`revoke:${space}`)
       return []
     },

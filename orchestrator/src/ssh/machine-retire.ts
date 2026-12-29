@@ -216,7 +216,9 @@ export async function retireMachine(
   } else request.log('No SSH host entry was present. No trust key was revoked.')
   if (!machine.retired) await step('set retired_at', () => deps.retire(machine.id))
   await step('refresh SSH files', deps.refresh)
-  request.log(
-    `Retired ${machine.shortName ?? machine.id} (${machine.id}). Other machines drop the key at their next refresh. Offline machines refresh after they wake.`,
-  )
+  request.log(`Retired ${machine.shortName ?? machine.id} (${machine.id}).`)
+  if (keyId)
+    request.log(
+      'Other machines drop the key at their next refresh. Offline machines refresh after they wake.',
+    )
 }
