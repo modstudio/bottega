@@ -97,7 +97,7 @@ workflows and their cursors
 
 ## bottega workflow abandon
 
-**Synopsis:** `bottega workflow abandon [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--owner-session <value>] [--arg <value>] [--reason <value>] [--json]`
+**Synopsis:** `bottega workflow abandon [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--owner-session <value>] [--arg <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 abandon an open workflow cursor
 
@@ -110,6 +110,7 @@ abandon an open workflow cursor
 - `--arg <value>`: supply a workflow argument as name=value
 - `--reason <value>`: record why this change is being made
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -117,7 +118,7 @@ abandon an open workflow cursor
 
 ## bottega workflow attach
 
-**Synopsis:** `bottega workflow attach [workflow] [--cursor <value>] [--file <value>] [--mode <value>] [--project <value>] [--arg <value>] [--json]`
+**Synopsis:** `bottega workflow attach [workflow] [--cursor <value>] [--file <value>] [--mode <value>] [--project <value>] [--arg <value>] [--json] [--space <slug|id>]`
 
 attach text to the current workflow step
 
@@ -129,6 +130,7 @@ attach text to the current workflow step
 - `--project <value>`: select this registered project
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -136,7 +138,7 @@ attach text to the current workflow step
 
 ## bottega workflow await
 
-**Synopsis:** `bottega workflow await [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--question <value>] [--arg <value>] [--json]`
+**Synopsis:** `bottega workflow await [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--question <value>] [--arg <value>] [--json] [--space <slug|id>]`
 
 pause a workflow cursor for an external ruling
 
@@ -148,6 +150,7 @@ pause a workflow cursor for an external ruling
 - `--question <value>`: state the question that needs a ruling
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -171,7 +174,7 @@ inspect and change the workflow step catalogue
 
 ## bottega workflow catalogue fork
 
-**Synopsis:** `bottega workflow catalogue fork [--from <value>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow catalogue fork [--from <value>] [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 fork the step catalogue into a new draft version
 
@@ -181,6 +184,7 @@ fork the step catalogue into a new draft version
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -188,17 +192,17 @@ fork the step catalogue into a new draft version
 
 ## bottega workflow catalogue promote
 
-**Synopsis:** `bottega workflow catalogue promote <version> [--space <slug>] [--reason <value>] [--author <value>] [--from-operator] [--json]`
+**Synopsis:** `bottega workflow catalogue promote <version> [--reason <value>] [--author <value>] [--from-operator] [--json] [--space <slug|id>]`
 
 promote a draft step catalogue version to production
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--from-operator`: record the user's override of landing-branch containment
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -206,16 +210,16 @@ promote a draft step catalogue version to production
 
 ## bottega workflow catalogue retire
 
-**Synopsis:** `bottega workflow catalogue retire <version> [--space <slug>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow catalogue retire <version> [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 retire a step catalogue version
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -223,17 +227,17 @@ retire a step catalogue version
 
 ## bottega workflow catalogue set
 
-**Synopsis:** `bottega workflow catalogue set [--space <slug>] [--file <value>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow catalogue set [--file <value>] [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 create a draft step catalogue from a JSON file
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--file <value>`: read the catalogue definition from this file
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -241,7 +245,7 @@ create a draft step catalogue from a JSON file
 
 ## bottega workflow catalogue show
 
-**Synopsis:** `bottega workflow catalogue show [--version <value>] [--json]`
+**Synopsis:** `bottega workflow catalogue show [--version <value>] [--json] [--space <slug|id>]`
 
 show the workflow step catalogue
 
@@ -249,6 +253,7 @@ show the workflow step catalogue
 
 - `--version <value>`: show this catalogue version
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -256,13 +261,14 @@ show the workflow step catalogue
 
 ## bottega workflow catalogue versions
 
-**Synopsis:** `bottega workflow catalogue versions [--json]`
+**Synopsis:** `bottega workflow catalogue versions [--json] [--space <slug|id>]`
 
 list step catalogue versions
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -270,7 +276,7 @@ list step catalogue versions
 
 ## bottega workflow class-audit
 
-**Synopsis:** `bottega workflow class-audit --since <value> [--json]`
+**Synopsis:** `bottega workflow class-audit --since <value> [--json] [--space <slug|id>]`
 
 count note-promoted cursors that reached implement without class measurement
 
@@ -278,6 +284,7 @@ count note-promoted cursors that reached implement without class measurement
 
 - `--since <value>`: include cursors created at or after this ISO date
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -285,7 +292,7 @@ count note-promoted cursors that reached implement without class measurement
 
 ## bottega workflow compose
 
-**Synopsis:** `bottega workflow compose <workflow> [--version <value>] [--catalogue-version <value>] [--mode <value>] [--cursor <value>] [--project <value>] [--arg <value>] [--autonomy <value>] [--json]`
+**Synopsis:** `bottega workflow compose <workflow> [--version <value>] [--catalogue-version <value>] [--mode <value>] [--cursor <value>] [--project <value>] [--arg <value>] [--autonomy <value>] [--json] [--space <slug|id>]`
 
 compose a workflow for a project and create its cursor when ready
 
@@ -299,6 +306,7 @@ compose a workflow for a project and create its cursor when ready
 - `--arg <value>`: supply a workflow argument as name=value
 - `--autonomy <value>`: override an autonomy scope
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -338,7 +346,7 @@ print numeric workflow cursor identities and their durable record ids as JSON
 
 ## bottega workflow cursors
 
-**Synopsis:** `bottega workflow cursors [--session <value>] [--project <value>] [--all] [--json]`
+**Synopsis:** `bottega workflow cursors [--session <value>] [--project <value>] [--all] [--json] [--space <slug|id>]`
 
 list workflow cursors
 
@@ -348,6 +356,7 @@ list workflow cursors
 - `--project <value>`: limit cursors to this registered project
 - `--all`: include closed cursors
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -355,11 +364,13 @@ list workflow cursors
 
 ## bottega workflow dispatch
 
-**Synopsis:** `bottega workflow dispatch <job> [prompt...]`
+**Synopsis:** `bottega workflow dispatch <job> [prompt...] [--space <slug|id>]`
 
 dispatch a job declared by the current workflow step
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -369,13 +380,14 @@ Options are documented by `--help`.
 
 ## bottega workflow epic
 
-**Synopsis:** `bottega workflow epic <key> [--json]`
+**Synopsis:** `bottega workflow epic <key> [--json] [--space <slug|id>]`
 
 show the scoreboard for an epic and its child tasks
 
 ### Options
 
 - `--json`: write the scoreboard as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -383,11 +395,13 @@ show the scoreboard for an epic and its child tasks
 
 ## bottega workflow exec
 
-**Synopsis:** `bottega workflow exec [command...]`
+**Synopsis:** `bottega workflow exec [command...] [--space <slug|id>]`
 
 run and record a workflow execution command
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -397,7 +411,7 @@ Options are documented by `--help`.
 
 ## bottega workflow fix-defect
 
-**Synopsis:** `bottega workflow fix-defect [key] [--waiting] [--cwd <path>] [--json]`
+**Synopsis:** `bottega workflow fix-defect [key] [--waiting] [--cwd <path>] [--json] [--space <slug|id>]`
 
 dispatch filed defect issues or list those waiting
 
@@ -406,6 +420,7 @@ dispatch filed defect issues or list those waiting
 - `--waiting`: list filed defect issues waiting in the queue
 - `--cwd <path>`: resolve the waiting queue from this project checkout
 - `--json`: write the waiting queue as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -413,17 +428,17 @@ dispatch filed defect issues or list those waiting
 
 ## bottega workflow fork
 
-**Synopsis:** `bottega workflow fork <workflow> [--space <slug>] [--from <value>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow fork <workflow> [--from <value>] [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 fork a workflow into a new draft version
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--from <value>`: fork from this version
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -431,7 +446,7 @@ fork a workflow into a new draft version
 
 ## bottega workflow handoff
 
-**Synopsis:** `bottega workflow handoff <workflow> --cursor <value> [--mode <value>] [--project <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--task <value>] [--arg <value>] [--reason <value>] [--json]`
+**Synopsis:** `bottega workflow handoff <workflow> --cursor <value> [--mode <value>] [--project <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--task <value>] [--arg <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 close into a named workflow; change-bound sources require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
 
@@ -447,6 +462,7 @@ close into a named workflow; change-bound sources require their stage exit fact,
 - `--arg <value>`: supply a target workflow argument as name=value
 - `--reason <value>`: record why this change is being made
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -454,7 +470,7 @@ close into a named workflow; change-bound sources require their stage exit fact,
 
 ## bottega workflow hydrate
 
-**Synopsis:** `bottega workflow hydrate [--cwd <value>] [--discard <path>] [--path <path>] [--check]`
+**Synopsis:** `bottega workflow hydrate [--cwd <value>] [--discard <path>] [--path <path>] [--check] [--space <slug|id>]`
 
 write the production workflow tree into a project worktree
 
@@ -464,6 +480,7 @@ write the production workflow tree into a project worktree
 - `--discard <path>`: overwrite or delete an unimported tree path
 - `--path <path>`: limit hydration to a tree path
 - `--check`: report drift without writing files
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -471,7 +488,7 @@ write the production workflow tree into a project worktree
 
 ## bottega workflow import
 
-**Synopsis:** `bottega workflow import [--cwd <value>] [--since <commit>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow import [--cwd <value>] [--since <commit>] [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 import a project workflow tree as draft definitions
 
@@ -482,6 +499,7 @@ import a project workflow tree as draft definitions
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -501,11 +519,13 @@ perform a pull-request action declared by the current workflow step
 
 ## bottega workflow land create
 
-**Synopsis:** `bottega workflow land create [githubArgs...]`
+**Synopsis:** `bottega workflow land create [githubArgs...] [--space <slug|id>]`
 
 create a pull request when the current step declares pr-create
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -515,7 +535,7 @@ Options are documented by `--help`.
 
 ## bottega workflow land merge
 
-**Synopsis:** `bottega workflow land merge <number-or-url> --cursor <value> [--cwd <tree>] [--release-required] [--depth <rung>]`
+**Synopsis:** `bottega workflow land merge <number-or-url> --cursor <value> [--cwd <tree>] [--release-required] [--depth <rung>] [--space <slug|id>]`
 
 merge a pull request when the current step declares pr-merge
 
@@ -525,6 +545,7 @@ merge a pull request when the current step declares pr-merge
 - `--cwd <tree>`: verify and merge from this worktree
 - `--release-required`: release every rung required by the merged paths
 - `--depth <rung>`: bound the production release reach through this rung
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -532,7 +553,7 @@ merge a pull request when the current step declares pr-merge
 
 ## bottega workflow list
 
-**Synopsis:** `bottega workflow list [--retired] [--json]`
+**Synopsis:** `bottega workflow list [--retired] [--json] [--space <slug|id>]`
 
 list workflow definitions
 
@@ -540,6 +561,7 @@ list workflow definitions
 
 - `--retired`: include workflows whose only versions are retired
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -547,7 +569,7 @@ list workflow definitions
 
 ## bottega workflow next
 
-**Synopsis:** `bottega workflow next [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--note <value>] [--outcome <value>] [--question <value>] [--self-ruling <value>] [--basis <value>] [--ruling <value>] [--review <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--class <value>] [--task <value>] [--defer <value>] [--satisfies <value>] [--arg <value>] [--json]`
+**Synopsis:** `bottega workflow next [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--note <value>] [--outcome <value>] [--question <value>] [--self-ruling <value>] [--basis <value>] [--ruling <value>] [--review <value>] [--gate <value>] [--run <value>] [--artifact <value>] [--class <value>] [--task <value>] [--defer <value>] [--satisfies <value>] [--arg <value>] [--json] [--space <slug|id>]`
 
 renew a bound change lease, then close and advance; change-bound steps require their stage exit fact, refused as workflow.stage-exit-unmet, with retry, resume, answer or compensate as the remedy
 
@@ -572,6 +594,7 @@ renew a bound change lease, then close and advance; change-bound steps require t
 - `--satisfies <value>`: cite the floor this evidence satisfies
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -579,11 +602,13 @@ renew a bound change lease, then close and advance; change-bound steps require t
 
 ## bottega workflow probe
 
-**Synopsis:** `bottega workflow probe [command...]`
+**Synopsis:** `bottega workflow probe [command...] [--space <slug|id>]`
 
 run and record a workflow probe command
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -593,17 +618,17 @@ Options are documented by `--help`.
 
 ## bottega workflow promote
 
-**Synopsis:** `bottega workflow promote <workflow> <version> [--space <slug>] [--reason <value>] [--author <value>] [--from-operator] [--json]`
+**Synopsis:** `bottega workflow promote <workflow> <version> [--reason <value>] [--author <value>] [--from-operator] [--json] [--space <slug|id>]`
 
 promote a draft workflow version to production
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--from-operator`: record the user's override of landing-branch containment
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -611,7 +636,7 @@ promote a draft workflow version to production
 
 ## bottega workflow promote-tree
 
-**Synopsis:** `bottega workflow promote-tree [--cwd <value>] [--reason <value>] [--author <value>] [--from-operator]`
+**Synopsis:** `bottega workflow promote-tree [--cwd <value>] [--reason <value>] [--author <value>] [--from-operator] [--space <slug|id>]`
 
 promote newest workflow drafts that match a project workflow tree
 
@@ -621,6 +646,7 @@ promote newest workflow drafts that match a project workflow tree
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--from-operator`: record the user's override of landing-branch containment
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -628,7 +654,7 @@ promote newest workflow drafts that match a project workflow tree
 
 ## bottega workflow queue
 
-**Synopsis:** `bottega workflow queue <child> --session <name> --project <value> [--off] [--json]`
+**Synopsis:** `bottega workflow queue <child> --session <name> --project <value> [--off] [--json] [--space <slug|id>]`
 
 line an epic child up for a session without opening a cursor
 
@@ -638,6 +664,7 @@ line an epic child up for a session without opening a cursor
 - `--project <value>`: registered project
 - `--off`: release this queued child
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -645,13 +672,14 @@ line an epic child up for a session without opening a cursor
 
 ## bottega workflow render-check
 
-**Synopsis:** `bottega workflow render-check [--json]`
+**Synopsis:** `bottega workflow render-check [--json] [--space <slug|id>]`
 
 check every production workflow can render
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -659,7 +687,7 @@ check every production workflow can render
 
 ## bottega workflow repin
 
-**Synopsis:** `bottega workflow repin --cursor <value> [--project <value>] [--reason <value>] [--json]`
+**Synopsis:** `bottega workflow repin --cursor <value> [--project <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 re-point an open cursor to the current production workflow and catalogue
 
@@ -669,6 +697,7 @@ re-point an open cursor to the current production workflow and catalogue
 - `--project <value>`: select this registered project
 - `--reason <value>`: record why this change is being made
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -676,16 +705,16 @@ re-point an open cursor to the current production workflow and catalogue
 
 ## bottega workflow retire
 
-**Synopsis:** `bottega workflow retire <workflow> <version> [--space <slug>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow retire <workflow> <version> [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 retire a workflow version
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -693,7 +722,7 @@ retire a workflow version
 
 ## bottega workflow rule
 
-**Synopsis:** `bottega workflow rule [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--ruling <value>] [--from-operator] [--for-override <code>] [--arg <value>] [--json]`
+**Synopsis:** `bottega workflow rule [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--ruling <value>] [--from-operator] [--for-override <code>] [--arg <value>] [--json] [--space <slug|id>]`
 
 apply a ruling to a waiting workflow cursor
 
@@ -707,6 +736,7 @@ apply a ruling to a waiting workflow cursor
 - `--for-override <code>`: bind the user ruling to the override code it was given for
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -714,17 +744,17 @@ apply a ruling to a waiting workflow cursor
 
 ## bottega workflow set
 
-**Synopsis:** `bottega workflow set <workflow> [--space <slug>] [--file <value>] [--reason <value>] [--author <value>] [--json]`
+**Synopsis:** `bottega workflow set <workflow> [--file <value>] [--reason <value>] [--author <value>] [--json] [--space <slug|id>]`
 
 create a draft workflow version from a JSON file
 
 ### Options
 
-- `--space <slug>`: write to this record space
 - `--file <value>`: read the workflow definition from this file
 - `--reason <value>`: record why this change is being made
 - `--author <value>`: record who is making this change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -732,7 +762,7 @@ create a draft workflow version from a JSON file
 
 ## bottega workflow show
 
-**Synopsis:** `bottega workflow show <workflow> [--version <value>] [--json]`
+**Synopsis:** `bottega workflow show <workflow> [--version <value>] [--json] [--space <slug|id>]`
 
 show a workflow definition
 
@@ -740,6 +770,7 @@ show a workflow definition
 
 - `--version <value>`: show this workflow version
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -747,7 +778,7 @@ show a workflow definition
 
 ## bottega workflow start-child
 
-**Synopsis:** `bottega workflow start-child --cursor <value> --project <value> [--task <child>] [--json]`
+**Synopsis:** `bottega workflow start-child --cursor <value> --project <value> [--task <child>] [--json] [--space <slug|id>]`
 
 open the next inherited child cursor for an epic
 
@@ -757,6 +788,7 @@ open the next inherited child cursor for an epic
 - `--project <value>`: registered project
 - `--task <child>`: specific queued or Open child
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -764,7 +796,7 @@ open the next inherited child cursor for an epic
 
 ## bottega workflow step
 
-**Synopsis:** `bottega workflow step [workflow] [step] [--version <value>] [--catalogue-version <value>] [--cursor <value>] [--mode <value>] [--project <value>] [--arg <value>] [--autonomy <value>] [--json]`
+**Synopsis:** `bottega workflow step [workflow] [step] [--version <value>] [--catalogue-version <value>] [--cursor <value>] [--mode <value>] [--project <value>] [--arg <value>] [--autonomy <value>] [--json] [--space <slug|id>]`
 
 render one workflow step by slug or position
 
@@ -778,6 +810,7 @@ render one workflow step by slug or position
 - `--arg <value>`: supply a workflow argument as name=value
 - `--autonomy <value>`: override an autonomy scope
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -811,13 +844,14 @@ preview restoring step texts from their task document copies; --apply acts on a 
 
 ## bottega workflow text show
 
-**Synopsis:** `bottega workflow text show <reference> [--json]`
+**Synopsis:** `bottega workflow text show <reference> [--json] [--space <slug|id>]`
 
 show a workflow text attachment
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -825,7 +859,7 @@ show a workflow text attachment
 
 ## bottega workflow uncovered
 
-**Synopsis:** `bottega workflow uncovered [--days <value>] [--json]`
+**Synopsis:** `bottega workflow uncovered [--days <value>] [--json] [--space <slug|id>]`
 
 report work performed without required workflow cursor coverage
 
@@ -833,6 +867,7 @@ report work performed without required workflow cursor coverage
 
 - `--days <value>`: number of recent UTC days to include
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -840,13 +875,14 @@ report work performed without required workflow cursor coverage
 
 ## bottega workflow versions
 
-**Synopsis:** `bottega workflow versions <workflow> [--json]`
+**Synopsis:** `bottega workflow versions <workflow> [--json] [--space <slug|id>]`
 
 list versions of a workflow
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

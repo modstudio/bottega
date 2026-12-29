@@ -5,7 +5,7 @@ import type { RecordClientRequest } from './record-api-client-paths.ts'
 import type { OutsideBlock } from './record-outside-block.ts'
 
 export type RecordOutsideBlockClient = {
-  listOutsideBlocks(): Promise<{ blocks: OutsideBlock[] }>
+  listOutsideBlocks(destinationSpaceId?: string): Promise<{ blocks: OutsideBlock[] }>
   blockOutsideAuthor(
     input: {
       message?: string
@@ -19,7 +19,11 @@ export type RecordOutsideBlockClient = {
 
 export function recordOutsideBlockClient(request: RecordClientRequest): RecordOutsideBlockClient {
   return {
-    listOutsideBlocks: () => request('/v1/outside-blocks'),
+    listOutsideBlocks: (destinationSpaceId?: string) =>
+      request(
+        '/v1/outside-blocks',
+        destinationSpaceId === undefined ? undefined : { destinationSpaceId },
+      ),
     blockOutsideAuthor: (input, destinationSpaceId) =>
       request('/v1/outside-blocks', {
         method: 'POST',

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -14,7 +15,7 @@ import { registerLensCommands } from '../commands/lens.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
-import { setProfileCommand } from './lens-commands.ts'
+import { listLensesCommand, listProfilesCommand, setProfileCommand } from './lens-commands.ts'
 
 const slots = JSON.stringify({
   type: 'object',
@@ -170,5 +171,71 @@ test('profile set refuses a missing owner before any hosted call', async () => {
     delete process.env.BOTTEGA_RECORD_API_URL
     installRecordApiClient(null)
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('typed lens reads use an uncached member space and refuse a conflicting profile project', async () => {
+  const client = createMemoryRecordApiClient()
+  const active = newRecordId()
+  const other = newRecordId()
+  const at = '2026-10-18T12:00:00.000Z'
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'lens-read-owner',
+    path: '/tmp/lens-read-owner',
+    settings: { space: 'active' },
+  })
+  installRecordApiClient({
+    ...client,
+    whoami: async () => ({
+      ...(await client.whoami()),
+      activeSpaceId: active,
+      memberships: [
+        { space_id: active, slug: 'active', permission: 'write' },
+        { space_id: other, slug: 'other', permission: 'write' },
+      ],
+    }),
+    async listLensCatalogue(table, _query, destination) {
+      expect(destination?.destinationSpaceId).toBe(other)
+      return {
+        items:
+          table === 'lens'
+            ? [
+                {
+                  id: newRecordId(),
+                  spaceId: other,
+                  key: 'live-lens',
+                  title: 'Live lens',
+                  question: 'What changed?',
+                  excludes: 'Unrelated changes.',
+                  slots,
+                  version: 1,
+                  enabled: true,
+                  requiresExecution: false,
+                  updatedAt: at,
+                },
+              ]
+            : [],
+        nextCursor: null,
+      }
+    },
+  })
+  try {
+    const local = db()
+    const before = local.serialize()
+    const rows: unknown[] = []
+    await withRequestedSpace('other', () => listLensesCommand((value) => rows.push(value)))
+    expect(rows).toEqual([[expect.objectContaining({ id: 'live-lens', title: 'Live lens' })]])
+    await expect(
+      withRequestedSpace('other', () =>
+        listProfilesCommand(
+          ['lens', 'profile', 'list', 'live-lens', '--project', 'lens-read-owner'],
+          () => {},
+        ),
+      ),
+    ).rejects.toThrow('retry with --space active')
+    expect(local.serialize()).toEqual(before)
+  } finally {
+    installRecordApiClient(null)
   }
 })

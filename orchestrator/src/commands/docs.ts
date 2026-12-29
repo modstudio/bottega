@@ -1,9 +1,11 @@
 // concern: cli
 /** Registers documentation and register adapters. Must not own their behavior. */
+
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { userCanonHydrateWorkerRunRefusal } from '../canon/canon-refusals.ts'
+import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 import { actionCommand, collect, log, optionFlags, values, write, writeStdout } from './support.ts'
@@ -407,8 +409,8 @@ function registerCanon(program: Command): void {
 const portSpecs: readonly Spec[] = [
   [
     'import [dir]',
-    'import a port ledger directory',
-    [o('--space <slug>'), o('--dry-run'), o('--replace'), ...json],
+    'import a port ledger directory; --space names the destination for doctrine rules',
+    [o('--dry-run'), o('--replace'), ...json],
   ],
   ['baseline show [source] [target]', 'show a project-pair baseline', json],
   [
@@ -439,9 +441,9 @@ const portSpecs: readonly Spec[] = [
   [
     'doctrine add [number]',
     'add a porting doctrine rule',
-    [o('--title <value>'), o('--file <value>'), o('--space <slug>'), ...json],
+    [o('--title <value>'), o('--file <value>'), ...json],
   ],
-  ['doctrine retire [number]', 'retire a porting doctrine rule', [o('--space <slug>'), ...json]],
+  ['doctrine retire [number]', 'retire a porting doctrine rule', [...json]],
 ]
 
 async function runPort(path: string[], args: string[], command: Command): Promise<void> {
@@ -487,6 +489,7 @@ function registerPort(program: Command): void {
       runPort(path, values(args.slice(0, -1)), actionCommand(args)),
     )
   }
+  addCommandSpaceHelp(family, 'doc port')
 }
 
 const projectSpecs: readonly Spec[] = [

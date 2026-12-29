@@ -9,6 +9,7 @@ import { installCliWriteGate } from './write-gate-adapter.ts'
 
 // Each entry loads its owner only when called, so a call to one program never pays for another.
 const entries = {
+  workerRecordRead: dispatchWorkerRecordRead,
   orch: async (argv: string[], invocation?: PublicCommandInvocation) => {
     await installCliTaskReader()
     return (await import('../orchestrator/src/cli/orch.ts')).main(argv, invocation)
@@ -54,6 +55,6 @@ const entries = {
 }
 
 const argv = process.argv.slice(2)
-process.exitCode =
-  (await dispatchWorkerRecordRead(argv)) ??
-  (await dispatchBinary(argv, entries, () => installationVersionText(import.meta.dir, process.env)))
+process.exitCode = await dispatchBinary(argv, entries, () =>
+  installationVersionText(import.meta.dir, process.env),
+)

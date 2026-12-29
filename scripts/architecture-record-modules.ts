@@ -577,6 +577,7 @@ export const recordModules = [
     './outbox-serialize.ts',
   ]),
   module('orchestrator/src/record/record-command.ts', [
+    './record-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/moderation-hide-reason.ts',
     '../../../shared/record-space-owner-destination.ts',

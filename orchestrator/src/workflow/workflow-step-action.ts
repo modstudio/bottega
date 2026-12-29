@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { type Job, job } from '../jobs/jobs.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import type { StepLandAction } from './step-catalogue-definition.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import {
@@ -89,6 +90,7 @@ export async function dispatchForStep(
   },
 ): Promise<void> {
   const target = await (ports.read ?? stepActionTarget)(input.cursor)
+  await checkCommandProjectSpace(target.project)
   const decision = decideStepDispatch({
     cursor: input.cursor,
     project: target.project,
@@ -125,6 +127,7 @@ async function authorizeLandAction(
   read: StepActionRead = stepActionTarget,
 ): Promise<void> {
   const target = await read(cursor)
+  await checkCommandProjectSpace(target.project)
   if (!target.actions.includes(required)) {
     const declared = target.actions.length ? target.actions.join(', ') : 'none'
     throw new Error(

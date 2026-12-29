@@ -732,6 +732,7 @@ async function epicAction(
 ): Promise<void> {
   const project = (await import('../project/projects.ts')).projectAt(process.cwd())
   if (!project) throw new Error(epicRegisteredProjectWorkingDirectoryRefusal())
+  await (await import('../record/record-command-space.ts')).checkCommandProjectSpace(project)
   await epicCommand(project.name, key, json, presentation, {
     subscriptionCost: await loadSubscriptionCostContext(),
   })

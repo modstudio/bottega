@@ -271,35 +271,44 @@ describe('port importer', () => {
     expect(imports.get('space-alpha')).toBeUndefined()
     expect(plan.exclusions).toEqual([])
   })
-  test('hosted project-less doctrine import requires and uses an explicit space', async () => {
+  test('hosted import uses the explicit space for doctrine and the target project space for the ledger', async () => {
     const doctrineSpace = newRecordId()
-    const destinations: string[] = []
+    const projectSpace = newRecordId()
+    const payloads: { space: string; doctrine: number; pairs: number }[] = []
     installRecordApiClient({
       ...createMemoryRecordApiClient(),
       whoami: async () => ({
         user: { id: newRecordId() },
-        activeSpaceId: newRecordId(),
-        personalSpaceId: newRecordId(),
-        memberships: [{ space_id: doctrineSpace, slug: 'doctrine-import', permission: 'write' }],
+        activeSpaceId: projectSpace,
+        personalSpaceId: projectSpace,
+        memberships: [
+          { space_id: doctrineSpace, slug: 'doctrine-import', permission: 'write' },
+          { space_id: projectSpace, slug: 'project-import', permission: 'write' },
+        ],
       }),
-      importPortCatalogue: async (_input, destination) => {
-        destinations.push(destination.destinationSpaceId)
+      importPortCatalogue: async (input, destination) => {
+        payloads.push({
+          space: destination.destinationSpaceId,
+          doctrine: input.port_doctrine.length,
+          pairs: input.port_pair.length,
+        })
         return { inserted: 0, alreadyPresent: 0, skipped: [] }
       },
     })
-    const plan = planImport(fixture(), registered())
-    plan.pairs = []
-    plan.baselines = []
-    plan.skips = []
-    plan.refs = []
+    const registeredProjects = registered()
+    for (const project of registeredProjects) rememberProjectSpace(db(), project.name, projectSpace)
+    const plan = planImport(fixture(), registeredProjects)
     plan.docs = []
 
     try {
       await expect(applyHostedPortImport(plan, {})).rejects.toThrow(
         'port import writes to a record space and names none; pass --space <slug>',
       )
-      await applyHostedPortImport(plan, { space: 'doctrine-import' })
-      expect(destinations).toEqual([doctrineSpace])
+      await applyHostedPortImport(plan, { destinationSpaceId: doctrineSpace })
+      expect(payloads).toEqual([
+        { space: doctrineSpace, doctrine: plan.doctrine.length, pairs: 0 },
+        { space: projectSpace, doctrine: 0, pairs: 1 },
+      ])
     } finally {
       installRecordApiClient(createMemoryRecordApiClient())
     }

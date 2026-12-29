@@ -4,14 +4,17 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
-import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { answerRecordShape } from '../../../shared/record-shape.ts'
 import { flagValue, flagValues } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
 import { formatOutcomeLine } from '../outcome-line.ts'
-import { type Project, projectAt, projects } from '../project/projects.ts'
+import { projectAt, projects } from '../project/projects.ts'
+import {
+  checkCommandProjectSpace,
+  requiredHostedCommandSpace,
+} from '../record/record-command-space.ts'
 import {
   requireForOverrideCode,
   requireUserForBinding,
@@ -20,13 +23,7 @@ import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { assertKeylessCursorIdleAdmission } from '../session/keyless-cursor-idle-admission.ts'
 import { parseAutonomy } from './autonomy.ts'
-import {
-  promoteStepCatalogue,
-  resolvedStepCatalogueVersions,
-  retireStepCatalogue,
-  setStepCatalogue,
-  showResolvedStepCatalogue,
-} from './step-catalogue.ts'
+import { promoteStepCatalogue, retireStepCatalogue, setStepCatalogue } from './step-catalogue.ts'
 import { queueWorkflowChild, startWorkflowChild } from './workflow-child-service.ts'
 import { obligationUuid, positive, workflowArgs } from './workflow-command-arguments.ts'
 import { workflowCommandProject } from './workflow-command-project.ts'
@@ -72,29 +69,20 @@ import {
   admittedWorkflowPromotion,
   type PromotionContainsHead,
 } from './workflow-promotion-command.ts'
-import { workflowReadSpaceFor } from './workflow-read-space.ts'
 import { renderWorkflowComposition, renderWorkflowStep } from './workflow-render.ts'
-import {
-  checkResolvedWorkflowRendering,
-  resolvedWorkflowRenderCheckLines,
-} from './workflow-render-check-store.ts'
 import { repinWorkflowCursor } from './workflow-repin.ts'
 import { productionWorkflowStageExitPorts } from './workflow-stage-exit-ports.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { resolveLinkedWorkflowCursorMode } from './workflow-task-linking.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 import { attachWorkflowText } from './workflow-text.ts'
-import { workflowWriteSpace } from './workflow-write-space.ts'
 import {
   composeWorkflow,
   forkWorkflow,
   getWorkflowStep,
-  listResolvedWorkflows,
   promoteWorkflow,
-  resolvedWorkflowVersions,
   retireWorkflow,
   setWorkflow,
-  showResolvedWorkflow,
   workflowModeStepLists,
 } from './workflows.ts'
 
@@ -129,48 +117,6 @@ export function workflowPrint(json: boolean, presentation: WorkflowPresentation)
     presentation.log(json ? JSON.stringify(value) : (line ?? JSON.stringify(value, null, 2)))
 }
 
-const inspectionProject = (options: WorkflowCommandOptions): Project | null =>
-  projectAt(resolve(options.cwd ?? process.cwd()))
-
-const inspectionProjectName = (options: WorkflowCommandOptions): string | null =>
-  inspectionProject(options)?.name ?? null
-
-export function listWorkflowCommand(
-  print: WorkflowPrint,
-  options: WorkflowCommandOptions = {},
-  retired = false,
-): void {
-  const database = db()
-  const rows = listResolvedWorkflows(
-    workflowReadSpaceFor(database, inspectionProjectName(options)),
-    database,
-    retired,
-  )
-  print(
-    rows,
-    rows
-      .map(
-        (row) =>
-          `${row.slug}  ${row.title}  production=${row.production_n ?? '-'} draft=${row.draft_n ?? '-'}`,
-      )
-      .join('\n'),
-  )
-}
-
-export function showWorkflowCommand(
-  argv: string[],
-  print: WorkflowPrint,
-  options: WorkflowCommandOptions = {},
-): void {
-  print(
-    showResolvedWorkflow(
-      argv[2]!,
-      positive(flagValue(argv, 'version'), '--version'),
-      inspectionProjectName(options),
-    ),
-  )
-}
-
 export async function promoteWorkflowCommand(
   argv: string[],
   print: WorkflowPrint,
@@ -191,7 +137,7 @@ export async function promoteWorkflowCommand(
       admitted.author,
       undefined,
       undefined,
-      await workflowWriteSpace('workflow promote', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow promote'),
     ),
   )
 }
@@ -204,7 +150,7 @@ export async function retireWorkflowCommand(argv: string[], print: WorkflowPrint
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await workflowWriteSpace('workflow retire', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow retire'),
     ),
   )
 }
@@ -217,33 +163,9 @@ export async function forkWorkflowCommand(argv: string[], print: WorkflowPrint):
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await workflowWriteSpace('workflow fork', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow fork'),
     ),
   )
-}
-
-export function workflowVersionsCommand(
-  argv: string[],
-  print: WorkflowPrint,
-  options: WorkflowCommandOptions = {},
-): void {
-  print(resolvedWorkflowVersions(argv[2]!, inspectionProjectName(options)))
-}
-
-export async function renderCheckCommand(
-  json: boolean,
-  presentation: WorkflowPresentation,
-): Promise<void> {
-  const result = await checkResolvedWorkflowRendering(db(), projects())
-  if (json) presentation.log(JSON.stringify(result))
-  else for (const line of resolvedWorkflowRenderCheckLines(result)) presentation.log(line)
-  if (
-    result.planFailures.length ||
-    result.failures.length ||
-    result.unresolvedProjects.length ||
-    result.resolutionFailures.length
-  )
-    presentation.setExitCode(1)
 }
 
 export async function attachCommand(
@@ -335,6 +257,7 @@ export async function execCommand(
     (project) => cwd === project.path || cwd.startsWith(`${project.path}/`),
   )
   const execProject = projectAt(cwd)
+  await checkCommandProjectSpace(execProject)
   if (execProject)
     await renewSessionBoundCursorLeases({
       project: execProject.name,
@@ -379,6 +302,7 @@ export async function recordEvidenceCommand(
       `${PLATFORM_SLUG} workflow exec ${RECORD_EVIDENCE_FLAG} reads the evidence payload as JSON on stdin; pipe it from the process that ran the command`,
     )
   const payload = parseWorkflowEvidencePayload(await (options.stdinText?.() ?? Bun.stdin.text()))
+  await checkCommandProjectSpace(projectAt(payload.cwd || options.cwd || process.cwd()))
   const result = await recordWorkflowEvidence(payload)
   print(execPrintRecord(result), String(result.id))
 }
@@ -396,6 +320,7 @@ export async function probeCommand(
   const command = argv.slice(3)
   const cwd = resolve(process.cwd(), options.cwd ?? process.cwd())
   const probeProject = projectAt(cwd)
+  await checkCommandProjectSpace(probeProject)
   if (probeProject)
     await renewSessionBoundCursorLeases({
       project: probeProject.name,
@@ -641,7 +566,7 @@ export async function setWorkflowCommand(argv: string[], print: WorkflowPrint): 
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await workflowWriteSpace('workflow set', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow set'),
     ),
   )
 }
@@ -866,19 +791,6 @@ export async function awaitCommand(
   )
 }
 
-export function showCatalogueCommand(
-  argv: string[],
-  print: WorkflowPrint,
-  options: WorkflowCommandOptions = {},
-): void {
-  print(
-    showResolvedStepCatalogue(
-      inspectionProjectName(options),
-      positive(flagValue(argv, 'version'), '--version'),
-    ),
-  )
-}
-
 export async function setCatalogueCommand(argv: string[], print: WorkflowPrint): Promise<void> {
   const file = flagValue(argv, 'file')
   if (!file) throw new Error('file is required')
@@ -888,7 +800,7 @@ export async function setCatalogueCommand(argv: string[], print: WorkflowPrint):
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await workflowWriteSpace('workflow catalogue set', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow catalogue set'),
     ),
   )
 }
@@ -912,7 +824,7 @@ export async function promoteCatalogueCommand(
       admitted.author,
       undefined,
       undefined,
-      await workflowWriteSpace('workflow catalogue promote', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow catalogue promote'),
     ),
   )
 }
@@ -924,16 +836,9 @@ export async function retireCatalogueCommand(argv: string[], print: WorkflowPrin
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await workflowWriteSpace('workflow catalogue retire', argv, recordApiConfigured()),
+      await requiredHostedCommandSpace('workflow catalogue retire'),
     ),
   )
-}
-
-export function catalogueVersionsCommand(
-  print: WorkflowPrint,
-  options: WorkflowCommandOptions = {},
-): void {
-  print(resolvedStepCatalogueVersions(inspectionProjectName(options)))
 }
 
 export async function composeCommand(
@@ -948,6 +853,7 @@ export async function composeCommand(
   )()
   const project = flagValue(argv, 'project')
   if (!project) throw new Error('--project is required')
+  await checkCommandProjectSpace(project)
   const mode = flagValue(argv, 'mode')
   const cursor = positive(flagValue(argv, 'cursor'), '--cursor')
   const args = workflowArgs(argv)
@@ -1000,6 +906,7 @@ export async function queueChildCommand(argv: string[], print: WorkflowPrint): P
   const project = flagValue(argv, 'project')
   const session = flagValue(argv, 'session')
   if (!project) throw new Error('--project is required')
+  await checkCommandProjectSpace(project)
   if (!session) throw new Error('--session is required')
   const callerSession = cliWorkflowCursorContext().session
   if (!callerSession) throw new Error('workflow queue requires a calling session')
@@ -1017,6 +924,7 @@ export async function queueChildCommand(argv: string[], print: WorkflowPrint): P
 export async function startChildCommand(argv: string[], print: WorkflowPrint): Promise<void> {
   const project = flagValue(argv, 'project')
   if (!project) throw new Error('--project is required')
+  await checkCommandProjectSpace(project)
   const callerSession = cliWorkflowCursorContext().session
   if (!callerSession) throw new Error('workflow start-child requires a calling session')
   print(

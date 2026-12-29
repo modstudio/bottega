@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import {
   createMemoryRecordApiClient,
@@ -14,6 +15,8 @@ import {
   recordAuditSecretsCommand,
   recordMigrateCommand,
   recordOutboxShowCommand,
+  recordSpaceAccessListCommand,
+  recordSpaceDeleteCommand,
   recordSpaceMemberRemoveCommand,
   recordSpaceMoveProjectCommand,
   renderPublicDocDesignationList,
@@ -363,4 +366,46 @@ describe('record audit-secrets command', () => {
       keeper.close()
     }
   })
+})
+
+test('record space access list reads the typed non-active space and delete refuses its mismatch', async () => {
+  const client = memberRemovalClient(true, [])
+  const whoami = client.whoami
+  client.whoami = async () => {
+    const current = await whoami()
+    return {
+      ...current,
+      memberships: [
+        ...current.memberships,
+        {
+          space_id: 'space-b',
+          name: 'Beta',
+          slug: 'beta',
+          role: 'owner',
+          permission: 'write',
+        },
+      ],
+    }
+  }
+  client.listConfigAccess = async (destinationSpaceId) => {
+    expect(destinationSpaceId).toBe('space-b')
+    return {
+      items: [
+        { email: 'beta@example.test', role: 'member', permission: 'write', configAccess: true },
+      ],
+    }
+  }
+  installRecordApiClient(client)
+  const output: string[] = []
+  const presentation = { log: (line: string) => output.push(line) }
+  try {
+    await withRequestedSpace('beta', () => recordSpaceAccessListCommand(presentation))
+    expect(output).toEqual(['beta@example.test\tmember\twrite\tconfig'])
+    await expect(
+      withRequestedSpace('beta', () => recordSpaceDeleteCommand('alpha', 'alpha', presentation)),
+    ).rejects.toThrow('the owner belongs to space alpha; retry with --space alpha')
+    expect(output).toHaveLength(1)
+  } finally {
+    installRecordApiClient(createMemoryRecordApiClient())
+  }
 })

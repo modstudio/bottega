@@ -4,6 +4,7 @@
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { listHubNotes } from '../mcp/hub-notes.ts'
+import { commandSpaceProjects } from '../record/record-command-space.ts'
 import { auditUnmeasuredDefectCursors } from './workflow-class-audit.ts'
 import type { WorkflowPrint } from './workflow-commands.ts'
 import { listWorkflowCursors } from './workflow-cursor-list.ts'
@@ -12,7 +13,10 @@ import { closedStepsFromTrail } from './workflow-cursor-trail.ts'
 export async function classAuditCommand(argv: string[], print: WorkflowPrint): Promise<void> {
   const since = flagValue(argv, 'since')
   if (!since || Number.isNaN(Date.parse(since))) throw new Error('--since must be an ISO date')
-  const cursors = await listWorkflowCursors({ all: true })
+  const cursors = await listWorkflowCursors({
+    all: true,
+    spaceProjects: await commandSpaceProjects(),
+  })
   const relevant = cursors.filter(
     (cursor) => cursor.workflow_slug === 'fix-defect' || cursor.workflow_slug === 'plan-task',
   )

@@ -46,6 +46,7 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-tree-commands.ts', [
+    '../record/record-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/git.ts',
     '../../../shared/refusal.ts',

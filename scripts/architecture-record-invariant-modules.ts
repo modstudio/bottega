@@ -11,6 +11,25 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 })
 
 export const recordInvariantModules = [
+  module('orchestrator/src/record/record-live-catalogue.ts', [
+    '../database/migrations.ts',
+    './record-cache-catalogues.ts',
+    './record-cache-lens.ts',
+    './record-cache-port.ts',
+    './record-cache-workflow.ts',
+    'bun:sqlite',
+  ]),
+  module('orchestrator/src/record/record-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../../../shared/record-api-url.ts',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/record-write-space.ts',
+    '../project/declared-record-space.ts',
+    '../project/projects.ts',
+    './record-api-client.ts',
+    './record-space.ts',
+  ]),
   module('orchestrator/src/record/record-identity-memo.ts', [
     '../../../shared/config-read-memo.ts',
     '../../../shared/record-routes.ts',

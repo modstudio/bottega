@@ -22,6 +22,10 @@ export function recordModerationClient(request: RecordClientRequest) {
         body: JSON.stringify(input),
         destinationSpaceId,
       }),
-    listHidden: () => request<{ hidden: HiddenRow[] }>('/v1/moderation/hidden'),
+    listHidden: (destinationSpaceId?: string) =>
+      request<{ hidden: HiddenRow[] }>(
+        '/v1/moderation/hidden',
+        destinationSpaceId === undefined ? undefined : { destinationSpaceId },
+      ),
   }
 }

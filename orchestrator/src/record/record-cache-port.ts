@@ -66,12 +66,13 @@ export function purgePortCatalogueSpace(local: Database, spaceId: string): numbe
 export async function pullPortCatalogue(
   local: Database,
   spaces: readonly string[],
+  tables: readonly RecordPortTable[] = RECORD_PORT_TABLES,
 ): Promise<{ count: number; completedSpaces: ReadonlySet<string> }> {
   let count = 0
   const completedSpaces = new Set<string>()
   for (const spaceId of spaces) {
     let completed = true
-    for (const table of RECORD_PORT_TABLES) {
+    for (const table of tables) {
       const pulled = await pullTable(local, spaceId, table)
       count += pulled.count
       if (!pulled.completed) {

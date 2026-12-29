@@ -5,7 +5,7 @@ import type { RecordClientRequest } from './record-api-client-paths.ts'
 import type { OutsideIntake } from './record-outside-intake.ts'
 
 export type RecordOutsideIntakeClient = {
-  showOutsideIntake(): Promise<{ intake: OutsideIntake | null }>
+  showOutsideIntake(destinationSpaceId?: string): Promise<{ intake: OutsideIntake | null }>
   setOutsideIntake(project: string, destinationSpaceId: string): Promise<{ intake: OutsideIntake }>
   pauseOutsideIntake(
     hours: number | undefined,
@@ -16,7 +16,11 @@ export type RecordOutsideIntakeClient = {
 
 export function recordOutsideIntakeClient(request: RecordClientRequest): RecordOutsideIntakeClient {
   return {
-    showOutsideIntake: () => request('/v1/outside-intake'),
+    showOutsideIntake: (destinationSpaceId?: string) =>
+      request(
+        '/v1/outside-intake',
+        destinationSpaceId === undefined ? undefined : { destinationSpaceId },
+      ),
     setOutsideIntake: (project, destinationSpaceId) =>
       request('/v1/outside-intake', {
         method: 'POST',

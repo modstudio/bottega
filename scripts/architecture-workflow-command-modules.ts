@@ -12,6 +12,21 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/workflow-definition-commands.ts', [
+    '../cli/args.ts',
+    '../database/db.ts',
+    '../project/projects.ts',
+    '../record/record-command-space.ts',
+    '../record/record-live-catalogue.ts',
+    './step-catalogue.ts',
+    './workflow-command-arguments.ts',
+    './workflow-commands.ts',
+    './workflow-read-space.ts',
+    './workflow-render-check-store.ts',
+    './workflows.ts',
+    'bun:sqlite',
+    'node:path',
+  ]),
   module('orchestrator/src/workflow/workflow-class-audit.ts', [
     './workflow-class-measurement-trail.ts',
   ]),
@@ -19,6 +34,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/brand.ts',
   ]),
   module('orchestrator/src/workflow/workflow-class-audit-command.ts', [
+    '../record/record-command-space.ts',
     '../cli/args.ts',
     '../database/db.ts',
     '../mcp/hub-notes.ts',
@@ -72,6 +88,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-report.ts', [
+    '../record/record-command-space.ts',
     '../cli/args.ts',
     '../record/record-task-flow-contract.ts',
     './project-task-list.ts',
@@ -206,6 +223,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../run/run-task-claim-renewal.ts',
   ]),
   module('orchestrator/src/workflow/workflow-uncovered.ts', [
+    '../record/record-command-space.ts',
     'bun:sqlite',
     '../board/board-operations.ts',
     '../branch/branch-landing-service.ts',
@@ -274,6 +292,10 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../cli/args.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text-commands.ts', [
+    '../../../shared/command-space.ts',
+    '../database/db.ts',
+    '../record/record-command-space.ts',
+    './task-flow-store.ts',
     '../../../shared/brand.ts',
     './workflow-text.ts',
   ]),
@@ -321,6 +343,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../cli/args.ts',
   ]),
   module('orchestrator/src/workflow/workflow-step-action.ts', [
+    '../record/record-command-space.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../database/db.ts',
@@ -342,11 +365,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../dispatch/dispatch-cli-service.ts',
     './workflow-command-arguments.ts',
     './workflow-step-action.ts',
-  ]),
-  module('orchestrator/src/workflow/workflow-write-space.ts', [
-    '../../../shared/record-space-owner-destination.ts',
-    '../cli/args.ts',
-    '../record/record-space.ts',
   ]),
   module('orchestrator/src/workflow/task-flow-decision.ts', [
     '../record/record-task-flow-write-decision.ts',
@@ -375,6 +393,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './task-flow-store.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-command-target.ts', [
+    '../record/record-command-space.ts',
     'bun:sqlite',
     '../cli/args.ts',
     '../database/db.ts',
@@ -525,6 +544,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-exec-checkout.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-catalogue-commands.ts', [
+    '../record/record-command-space.ts',
     'node:path',
     '../cli/args.ts',
     '../project/projects.ts',

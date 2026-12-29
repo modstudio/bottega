@@ -587,6 +587,7 @@ export const forkStepCatalogue = (
   project: string,
   author?: string,
   d: Database = writableDb(),
+  requested?: string,
 ) => {
   assertCatalogueWriteAllowed('fork step catalogue')
   return applyRecordWriteAuthority({
@@ -596,7 +597,7 @@ export const forkStepCatalogue = (
     },
     hosted: async () => {
       if (!reason?.trim()) throw new Error('reason is required')
-      const spaceId = workflowHostedSpace(d, project, undefined, effectiveProjectSpace)
+      const spaceId = requested ?? workflowHostedSpace(d, project, undefined, effectiveProjectSpace)
       const result = await recordApiClient().draftWorkflow!(
         {
           kind: 'step_catalogue',
@@ -664,12 +665,21 @@ const retireStepCatalogueLocal = (
   author?: string,
   d: Database = writableDb(),
 ) => lifecycle.retire(CATALOGUE, n, reason, author, d)
-export function showResolvedStepCatalogue(project: string | null, n?: number, d: Database = db()) {
-  return selectedStepCatalogue(n, d, workflowReadSpaceFor(d, project))
+export function showResolvedStepCatalogue(
+  project: string | null,
+  n?: number,
+  d: Database = db(),
+  requested?: string,
+) {
+  return selectedStepCatalogue(n, d, requested ?? workflowReadSpaceFor(d, project))
 }
 
-export function resolvedStepCatalogueVersions(project: string | null, d: Database = db()) {
-  const spaceId = workflowReadSpaceFor(d, project)
+export function resolvedStepCatalogueVersions(
+  project: string | null,
+  d: Database = db(),
+  requested?: string,
+) {
+  const spaceId = requested ?? workflowReadSpaceFor(d, project)
   return lifecycle.versions(CATALOGUE, d, spaceId)
 }
 

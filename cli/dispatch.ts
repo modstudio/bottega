@@ -15,6 +15,7 @@ import { parseSpaceFlags } from './space-flags.ts'
 import { formatCompositeStorageReport } from './storage-report.ts'
 
 export type BinaryEntries = {
+  workerRecordRead?(argv: string[], requested?: string): Promise<number | null>
   orch(argv: string[], invocation?: PublicCommandInvocation): Promise<number>
   hub(argv: string[], invocation?: PublicCommandInvocation): Promise<number>
   orchOutbox(input: { limit: number; after: number }): Promise<Record<string, unknown>[]>
@@ -431,7 +432,13 @@ export async function dispatchBinary(
     console.error(space.refusal)
     return 2
   }
-  return withRequestedSpace(space.requested, () => dispatchCommand(space.argv, entries))
+  const workerResult = await entries.workerRecordRead?.(
+    space.requested ? space.argv : argv,
+    space.requested,
+  )
+  return (
+    workerResult ?? withRequestedSpace(space.requested, () => dispatchCommand(space.argv, entries))
+  )
 }
 
 async function dispatchCommand(input: string[], entries: BinaryEntries): Promise<number> {

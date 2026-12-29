@@ -56,7 +56,10 @@ export function workerRecordReadCliRefusal(input: {
 }
 
 /** Return null when the normal CLI owner should handle this invocation. */
-export async function dispatchWorkerRecordRead(argv: string[]): Promise<number | null> {
+export async function dispatchWorkerRecordRead(
+  argv: string[],
+  requested?: string,
+): Promise<number | null> {
   const route = workerReadRoute(argv)
   const callerKind = classifyCaller(process.env).kind
   const worker = callerKind === 'worker'
@@ -75,6 +78,12 @@ export async function dispatchWorkerRecordRead(argv: string[]): Promise<number |
     codexSandbox: Boolean(process.env.CODEX_SANDBOX?.trim()),
     hostedConfigured,
   })
+  if (requested && route === 'workflow' && worker && (refusal || askUrl)) {
+    console.error(
+      'workflow text show in a confined worker scope uses the cursor owner; retry without --space',
+    )
+    return 1
+  }
   if (refusal) {
     console.error(refusal)
     return 1

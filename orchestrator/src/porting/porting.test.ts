@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'bun:test'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { projects, upsertProject } from '../project/projects.ts'
 import { rememberActiveRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyPortCatalogueRow } from '../record/record-cache-port.ts'
+import { portCommand } from './port-commands.ts'
 import {
   addDoctrineRuleLocal,
   addPairLocal,
@@ -315,4 +321,65 @@ describe('porting data model', () => {
     expect(ledgerRef(targetId, 'REF-1')).toBeNull()
     expect(listLedgerRefs(true)).toEqual([])
   })
+})
+
+test('port doctrine list reads an uncached named space without changing local doctrine', async () => {
+  const client = createMemoryRecordApiClient()
+  const active = newRecordId()
+  const other = newRecordId()
+  const createdAt = '2026-10-18T12:00:00.000Z'
+  installRecordApiClient({
+    ...client,
+    whoami: async () => ({
+      ...(await client.whoami()),
+      activeSpaceId: active,
+      memberships: [
+        { space_id: active, slug: 'active', permission: 'write' },
+        { space_id: other, slug: 'other', permission: 'write' },
+      ],
+    }),
+    async listPortCatalogue(table, _query, destination) {
+      expect(table).toBe('port_doctrine')
+      expect(destination?.destinationSpaceId).toBe(other)
+      return {
+        items: [
+          {
+            id: newRecordId(),
+            spaceId: other,
+            number: 7,
+            title: 'Live doctrine',
+            body: 'Use the shared code.',
+            createdAt,
+            retiredAt: null,
+            version: 1,
+          },
+        ],
+        nextCursor: null,
+      }
+    },
+  })
+  const output: string[] = []
+  try {
+    const local = db()
+    const before = local.serialize()
+    await withRequestedSpace('other', () =>
+      portCommand(
+        'doctrine',
+        'list',
+        ['port', 'doctrine', 'list'],
+        { has: (flag) => flag === 'json', flag: () => undefined },
+        {
+          log: (value) => output.push(String(value)),
+          writeStdout: async () => {},
+          exitCode: () => {},
+        },
+      ),
+    )
+    expect(JSON.parse(output[0]!)).toEqual([
+      expect.objectContaining({ number: 7, title: 'Live doctrine' }),
+    ])
+    expect(local.serialize()).toEqual(before)
+  } finally {
+    installRecordApiClient(null)
+  }
 })

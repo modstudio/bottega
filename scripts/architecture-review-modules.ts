@@ -11,6 +11,9 @@ const module = (file: string, allowed: string[]): ReviewModule => ({
 
 export const reviewModules: ReviewModule[] = [
   module('orchestrator/src/lens/lens-commands.ts', [
+    '../record/record-cache-lens.ts',
+    '../record/record-command-space.ts',
+    '../record/record-live-catalogue.ts',
     'node:fs',
     '../../../shared/record-api-url.ts',
     '../../../shared/record-space-owner-destination.ts',
