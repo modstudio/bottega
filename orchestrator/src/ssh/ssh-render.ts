@@ -171,7 +171,11 @@ function renderPeers(
     const chosen = orderedLogins(peer.logins.filter((login) => allowed(login, machineId)))
     const logins = [...new Set(chosen.map(({ user }) => user))].map((user) => {
       const login = chosen.find((login) => login.user === user)!
-      return { user, kind: login.kind }
+      return {
+        user,
+        kind: login.kind,
+        ...(login.approval === 'ask' ? { approval: login.approval } : {}),
+      }
     })
     if (!logins.length) continue
     const address = addressFor(peer, networks)

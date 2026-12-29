@@ -8,7 +8,11 @@ import { shellQuote } from '../../../shared/shell-quote.ts'
 import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
 
 const token = z.string().regex(SSH_HOST_TOKEN_PATTERN)
-const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
+const login = z.strictObject({
+  user: token,
+  kind: z.enum([PLATFORM_SLUG, 'external']),
+  approval: z.enum(['none', 'ask']).optional(),
+})
 const host = z.strictObject({
   name: token,
   logins: z.array(login).min(1),
@@ -32,7 +36,7 @@ export function metadataLine(self: string, hosts: OpenHost[]) {
   return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts }))
 }
 
-function readMetadata(text: string): z.infer<typeof metadata> {
+export function readMetadata(text: string): z.infer<typeof metadata> {
   const [header, line, ...config] = text.split('\n')
   try {
     if (header !== hostsHeader || !line?.startsWith(metadataPrefix)) throw new Error()
