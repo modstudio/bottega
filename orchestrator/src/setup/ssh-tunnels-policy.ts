@@ -336,8 +336,8 @@ export function tunnelRemoteHostsLine(
   return `127.0.0.1 ${[tunnel.name, ...tunnelSubdomainHosts(tunnel, subdomains)].join(' ')}`
 }
 
-export function renderTunnelProxyPac(
-  tunnels: readonly Pick<SshTunnel, 'name' | 'socksPort'>[],
+export function renderTunnelProxyPac<Route extends Pick<SshTunnel, 'name' | 'socksPort'>>(
+  tunnels: readonly Route[],
   subdomains: readonly string[] = [],
 ): string {
   return `function FindProxyForURL(url, host) {\n${tunnels
