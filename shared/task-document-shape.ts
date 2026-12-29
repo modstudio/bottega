@@ -160,9 +160,9 @@ function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): stri
     (name) => !(plan && name === PLAN_SECTION) && keys.includes(name.toLowerCase()),
   )
   if (!found) return null
-  const owner = DESCRIPTION_SECTIONS.includes(found)
-    ? 'the task description'
-    : 'stored context, rulings and comments'
+  let owner = 'stored context, rulings and comments'
+  if (DESCRIPTION_SECTIONS.includes(found)) owner = 'the task description'
+  if (found === PLAN_SECTION) owner = 'a Plan document'
   return `a document has no '## ${found}' section; that belongs to ${owner}`
 }
 

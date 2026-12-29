@@ -16,7 +16,14 @@ describe('a changed task document', () => {
     )
   })
 
-  test('keeps an unchanged body unjudged when its type does not change', () => {
-    expect(() => assertChangedDocumentShape(plan, { role: 'plan' })).not.toThrow()
+  test('is judged on a body sent with the new type, not on the stored one', () => {
+    const short = { ...plan, body: 'x'.repeat(5_000) }
+    expect(() =>
+      assertChangedDocumentShape(short, {
+        role: 'research',
+        title: 'Research',
+        body: 'x'.repeat(12_001),
+      }),
+    ).toThrow('a research document is at most 12000 characters')
   })
 })
