@@ -69,6 +69,11 @@ try {
     `#!/bin/sh\nexport HOME=${shellQuote(home)}\nexec sh -c "$SSH_ORIGINAL_COMMAND"\n`,
     { mode: 0o700 },
   )
+  // Repeated refused logins are deliberate here, and newer servers block their source address.
+  const penalties = startBoundedSync(
+    [sshd, '-t', '-f', '/dev/null', '-h', hostFile, '-o', 'PerSourcePenalties=no'],
+    { budget: 'setup-command' },
+  )
   const config = join(root, 'sshd_config')
   const daemonLog = join(root, 'sshd.log')
   writeFileSync(
@@ -86,6 +91,7 @@ try {
       'PasswordAuthentication no',
       'KbdInteractiveAuthentication no',
       'AllowTcpForwarding no',
+      ...(penalties.exitCode === 0 ? ['PerSourcePenalties no'] : []),
       '',
     ].join('\n'),
   )
