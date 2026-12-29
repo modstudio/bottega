@@ -2,7 +2,7 @@
 /** Reconciles dynamic per-host tunnel state without writing to any remote host. */
 
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
@@ -755,6 +755,13 @@ async function cleanLegacyKeys(
       .map(({ name }) => name),
   ])
   const changed = await removeDroppedKeys(directory, retained)
-  if (!keepDirectory && !retained.size) await rm(directory, { recursive: true, force: true })
+  if (!keepDirectory && !retained.size) {
+    try {
+      await rmdir(directory)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
+    }
+  }
   return changed
 }
