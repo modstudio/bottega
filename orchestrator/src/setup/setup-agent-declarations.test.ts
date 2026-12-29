@@ -26,6 +26,7 @@ const declared = (overrides: Partial<RecordSpaceAgent> = {}): RecordSpaceAgent =
   contextTokens: null,
   routeMetered: false,
   trainsOnInputs: false,
+  secondOnly: false,
   operatedBy: 'vendor',
   billing: 'subscription',
   enabled: true,

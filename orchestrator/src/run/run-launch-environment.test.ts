@@ -45,6 +45,7 @@ const claudeCodeAgent = rowAgent({
   max_concurrent: null,
   route_metered: 0,
   trains_on_inputs: 0,
+  second_only: 0,
 } satisfies AgentRow)
 
 test('the launch environment merges inherited, endpoint, and OAuth values by precedence', async () => {

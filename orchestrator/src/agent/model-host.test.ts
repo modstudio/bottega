@@ -38,6 +38,7 @@ const row = (overrides: Partial<AgentRow> = {}): AgentRow => ({
   max_concurrent: null,
   route_metered: 0,
   trains_on_inputs: 0,
+  second_only: 0,
   ...overrides,
 })
 

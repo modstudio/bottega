@@ -51,6 +51,8 @@ export type Agent = {
   maxConcurrent?: number | null
   /** Whether automatic routing may spend this metered agent on read-only jobs. */
   routeMetered?: boolean
+  /** Automatic routing picks this model only for a second review opinion. */
+  secondOnly?: boolean
   /** Whether the provider may train on prompts and repository inputs. */
   trainsOnInputs?: boolean
   bin: string

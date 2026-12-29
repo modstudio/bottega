@@ -61,9 +61,10 @@ import {
   readRouteCostPolicy,
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
-import { missingRequiredCapability } from './route-policy.ts'
+import { capacityAdmission, missingRequiredCapability } from './route-policy.ts'
 import { routingMcpFacts } from './route-required-mcp-facts.ts'
 import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
+import { excludeSecondOnly } from './route-second-only.ts'
 import {
   type CurrentPolicySelection,
   currentPolicySelection,
@@ -134,6 +135,8 @@ type CandidateOptions = {
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
   acpRuntimeGaps?: AcpRuntimeGapPort
+  /** Models the dispatch excludes as a first reviewer's (--distinct-from). */
+  excludedModels?: string[]
 }
 
 /**
@@ -243,6 +246,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     repositoryReader = currentProjectRepository,
     credentialFacts,
     acpRuntimeGaps = runtimeAcpRuntimeGaps,
+    excludedModels,
   } = options
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
@@ -398,10 +402,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       why = missingCapability
     }
     ;({ eligible, why } = applyRuntimeEligibility(eligible, why, a, acpRuntimeGaps, mcpWhy))
-    if (eligible && a.maxConcurrent && runningRunIds.length >= a.maxConcurrent) {
-      eligible = false
-      why = `at capacity (${a.maxConcurrent} running)`
-    }
+    const admission = capacityAdmission({ eligible, why }, a.maxConcurrent, runningRunIds.length)
     return {
       agent: name,
       runs: hist.get(name)?.runs ?? 0,
@@ -420,8 +421,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       // A free or no-cost agent spends no metered quota, so on a genuine tie it
       // keeps the paid subscriptions in reserve for work that needs them.
       free: a.billing === 'none' || a.billing === 'free',
-      eligible,
-      why,
+      ...admission,
       cooling: optionalCoolingPhrase(failure),
       billingHold: billingHold ?? null,
       billingHoldRefusal: billingHold ? billingKeyHoldRefusal(billingHold) : null,
@@ -433,6 +433,8 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     }
   })
 
+  const findingsJob = Boolean(j.findings)
+  excludeSecondOnly(result, AGENTS, { explicitlyNamedAgent, findingsJob, excludedModels })
   const provenScores = result
     .filter((c) => c.evidence >= MIN_SAMPLE && c.score !== null)
     .map((c) => c.score!)
@@ -538,6 +540,7 @@ export function evidenceFor(
     project: string | null | undefined
     credentialFacts?: ProviderCredentialFacts
     acpRuntimeGaps?: AcpRuntimeGapPort
+    excludedModels?: string[]
   },
 ): {
   cands: Candidate[]
@@ -556,6 +559,7 @@ export function evidenceFor(
     transportPinSource,
     credentialFacts,
     acpRuntimeGaps,
+    excludedModels,
   } = options
   const requested =
     lens?.trim() && job(jobName).findings
@@ -571,6 +575,7 @@ export function evidenceFor(
     projectName,
     credentialFacts,
     acpRuntimeGaps,
+    excludedModels,
   })
   if (requested) {
     const scoped =
@@ -584,6 +589,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
+            excludedModels,
           })
         : candidates(jobName, promptBytes, {
             stack: requested.value,
@@ -594,6 +600,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
+            excludedModels,
           })
     // A cooling candidate cannot establish that a scoped comparison is available.
     const eligible = scoped.filter((c) => c.eligible && !c.cooling)
@@ -643,6 +650,7 @@ function evidenceForPick(
     project: constraints.project,
     credentialFacts: constraints.credentialFacts,
     acpRuntimeGaps: constraints.acpRuntimeGaps,
+    excludedModels: constraints.models,
   })
 }
 
@@ -728,11 +736,7 @@ function admittedCandidates(
   const requested = new Set(constraints.agents ?? [])
   const models = new Set(constraints.models ?? [])
   const blockedPreferred = candidates.find(
-    (candidate) =>
-      candidate.preferred &&
-      candidate.why.startsWith('at capacity') &&
-      candidate.maxConcurrent !== null &&
-      candidate.runningRunIds.length >= candidate.maxConcurrent,
+    (candidate) => candidate.preferred && candidate.capacityBlocked,
   )
   if (blockedPreferred && !constraints.noWaitCapacity) {
     throw preferredLaneCapacityWaitError(
@@ -750,7 +754,7 @@ function admittedCandidates(
   if (!eligible.length) {
     const capacityBlocked = candidates.filter(
       (candidate) =>
-        candidate.why.startsWith('at capacity') &&
+        candidate.capacityBlocked &&
         !requested.has(candidate.agent) &&
         !models.has(canonicalEffectiveModel(candidate, constraints)),
     )
@@ -873,6 +877,7 @@ function pickExternal(
         transportPinSource: avoid.transportPinSource,
         projectName: avoid.project,
         credentialFacts: avoid.credentialFacts,
+        excludedModels: avoid.models,
         priceCost: true,
       }),
   })

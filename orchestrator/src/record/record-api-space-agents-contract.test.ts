@@ -26,6 +26,7 @@ const declaration = {
   maxConcurrent: null,
   routeMetered: false,
   trainsOnInputs: false,
+  secondOnly: false,
   operatedBy: 'vendor',
   billing: 'subscription',
   enabled: true,

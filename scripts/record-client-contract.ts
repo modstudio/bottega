@@ -762,6 +762,7 @@ const SAMPLE_ARGUMENTS = {
       maxConcurrent: 1,
       routeMetered: false,
       trainsOnInputs: false,
+      secondOnly: false,
       operatedBy: 'vendor',
       billing: 'subscription',
     },

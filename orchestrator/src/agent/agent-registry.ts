@@ -47,6 +47,7 @@ export type AgentRow = {
   max_concurrent: number | null
   route_metered: number
   trains_on_inputs: number
+  second_only: number
 }
 
 function storedDeclaredContext(
@@ -76,6 +77,7 @@ export function agentRowDeclaration(row: AgentRow) {
     ...(contextTokens === null ? {} : { contextTokens }),
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
+    secondOnly: Boolean(row.second_only),
     operatedBy: row.operated_by,
     billing: row.billing,
   }
@@ -260,6 +262,7 @@ export function rowAgent(row: AgentRow): Agent {
     maxConcurrent: row.max_concurrent,
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
+    secondOnly: Boolean(row.second_only),
     ...(row.base_url || row.harness === 'goose'
       ? {
           env: (
@@ -396,6 +399,7 @@ export type AgentMutation = {
   maxConcurrent?: number | null
   routeMetered?: boolean
   trainsOnInputs?: boolean
+  secondOnly?: boolean
 }
 
 export type CapacityLossAudit = { jobs: string[]; at: string }
@@ -483,8 +487,8 @@ export function addAgent(name: string, input: AgentMutation): AgentRow {
   }
   writableDb()
     .query(
-      `INSERT INTO agent (record_id,name,harness,backend,model,base_url,api_key_secret,provider,request_settings,transport,caps,billing,operated_by,enabled,disabled_reason,jobs,preferred_jobs,max_concurrent,route_metered,trains_on_inputs)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO agent (record_id,name,harness,backend,model,base_url,api_key_secret,provider,request_settings,transport,caps,billing,operated_by,enabled,disabled_reason,jobs,preferred_jobs,max_concurrent,route_metered,trains_on_inputs,second_only)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
       newRecordId(),
@@ -506,11 +510,16 @@ export function addAgent(name: string, input: AgentMutation): AgentRow {
       input.jobs == null ? null : JSON.stringify(input.jobs),
       input.preferredJobs === undefined ? null : JSON.stringify(input.preferredJobs),
       input.maxConcurrent ?? null,
-      input.routeMetered ? 1 : 0,
-      input.trainsOnInputs ? 1 : 0,
+      storedSwitch(0, input.routeMetered),
+      storedSwitch(0, input.trainsOnInputs),
+      storedSwitch(0, input.secondOnly),
     )
   refreshAgents()
   return agentRows().find((row) => row.name === name)!
+}
+
+function storedSwitch(current: number, input: boolean | undefined): number {
+  return input === undefined ? current : Number(input)
 }
 
 function storedApiKeySecret(current: AgentRow, input: AgentMutation): string | null {
@@ -565,11 +574,6 @@ function agentEnabledFields(current: AgentRow, input: AgentMutation) {
           ? null
           : current.disabled_reason,
   }
-}
-
-function storedTrainsOnInputs(current: AgentRow, input: AgentMutation): number {
-  if (input.trainsOnInputs === undefined) return current.trains_on_inputs
-  return input.trainsOnInputs ? 1 : 0
 }
 
 function capacityLossAudit(audit: CapacityLossAudit | undefined): object {
@@ -678,7 +682,7 @@ export function setAgent(
   }
   writableDb()
     .query(
-      `UPDATE agent SET harness=?,backend=?,model=?,base_url=?,api_key_secret=?,provider=?,request_settings=?,transport=?,caps=?,billing=?,enabled=?,disabled_reason=?,probed_at=?,probe_result=?,jobs=?,preferred_jobs=?,max_concurrent=?,route_metered=?,trains_on_inputs=? WHERE name=?`,
+      `UPDATE agent SET harness=?,backend=?,model=?,base_url=?,api_key_secret=?,provider=?,request_settings=?,transport=?,caps=?,billing=?,enabled=?,disabled_reason=?,probed_at=?,probe_result=?,jobs=?,preferred_jobs=?,max_concurrent=?,route_metered=?,trains_on_inputs=?,second_only=? WHERE name=?`,
     )
     .run(
       input.harness ?? current.harness,
@@ -704,8 +708,9 @@ export function setAgent(
         ? current.preferred_jobs
         : JSON.stringify(input.preferredJobs),
       input.maxConcurrent === undefined ? current.max_concurrent : input.maxConcurrent,
-      input.routeMetered === undefined ? current.route_metered : input.routeMetered ? 1 : 0,
-      storedTrainsOnInputs(current, input),
+      storedSwitch(current.route_metered, input.routeMetered),
+      storedSwitch(current.trains_on_inputs, input.trainsOnInputs),
+      storedSwitch(current.second_only, input.secondOnly),
       name,
     )
   refreshAgents()

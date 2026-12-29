@@ -65,6 +65,7 @@ function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration 
       ...(contextTokens === null ? {} : { contextTokens }),
       routeMetered: declaration.routeMetered,
       trainsOnInputs: declaration.trainsOnInputs,
+      secondOnly: declaration.secondOnly,
       billing: declaration.billing as AgentMutation['billing'],
       enabled: declaration.enabled,
       ...(declaration.enabled ? {} : { reason: declaration.disabledReason! }),
@@ -135,6 +136,7 @@ const DECLARED_FIELDS = [
   'contextTokens',
   'routeMetered',
   'trainsOnInputs',
+  'secondOnly',
   'operatedBy',
   'billing',
 ] as const

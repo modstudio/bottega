@@ -14,6 +14,7 @@ export const memorySpaceAgentClient = (): RecordSpaceAgentClient => ({
   upsertSpaceAgent: async (input) => ({
     ...input,
     contextTokens: input.contextTokens ?? null,
+    secondOnly: input.secondOnly ?? false,
     enabled: input.enabled ?? true,
     disabledReason: input.disabledReason ?? null,
   }),

@@ -29,6 +29,8 @@ export type Candidate = {
   free: boolean
   eligible: boolean
   why: string
+  /** The concurrency limit is the only thing keeping this candidate out. */
+  capacityBlocked: boolean
   /** Most recent uncleared quota or stale-auth failure. */
   cooling: string | null
   /** Shared provider account currently held by a billing failure. */
