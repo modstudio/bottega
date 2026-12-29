@@ -26,8 +26,7 @@ test.each([undefined, 'operator@configured-alias'])(
       expect(argv.at(-1)).toBe(via)
       expect(argv).not.toContain('-F')
     } else {
-      expect(argv[argv.indexOf('-F') + 1]).toBe('/dev/null')
-      expect(argv[argv.indexOf('-i') + 1]).toBe('/test/identity')
+      expect(argv.slice(1, 6)).toEqual(['-T', '-F', '/dev/null', '-i', '/test/identity'])
       expect(argv).toContain('IdentitiesOnly=yes')
       expect(argv).toContain('CertificateFile=none')
       expect(argv).toContain('IdentityAgent=none')
