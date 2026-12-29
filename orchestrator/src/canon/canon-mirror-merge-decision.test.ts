@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { getDoc } from '../../test/fixtures/doc-local-read.ts'
 import { git } from '../../test/fixtures/offline-branch-landing.ts'
 import { setDoc } from '../doc/docs.ts'
@@ -18,6 +19,7 @@ async function runMirrorFixture(
   name: string,
   mergeQueue: boolean,
   exercise: (fixture: {
+    advanceLanding: () => void
     run: (dryRun?: boolean) => ReturnType<typeof mirrorRepositoryCanon>
     actions: string[][]
     setChecks: (value: PullRequestCheck[]) => void
@@ -69,6 +71,7 @@ async function runMirrorFixture(
     const forgeAdapter = canonMirrorPortFor({})
     const port = {
       ...forge,
+      refTip: forgeAdapter.refTip,
       pullRequest: forgeAdapter.pullRequest,
       openPullRequest: forgeAdapter.openPullRequest,
       refreshPullRequest: forgeAdapter.refreshPullRequest,
@@ -79,6 +82,12 @@ async function runMirrorFixture(
       },
     }
     await exercise({
+      advanceLanding: () => {
+        writeFileSync(join(root, 'unrelated.txt'), 'Unrelated landing change.\n')
+        git(root, 'add', 'unrelated.txt')
+        git(root, 'commit', '-m', 'unrelated landing change')
+        git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      },
       run: (dryRun = false) =>
         mirrorRepositoryCanon({
           project: name,
@@ -130,7 +139,7 @@ test('pending and failed required checks retain the exact open PR until it passe
   await runMirrorFixture(
     'canon-mirror-deferred-merge',
     false,
-    async ({ run, actions, setChecks }) => {
+    async ({ run, actions, setChecks, advanceLanding }) => {
       setChecks([check('ci', 'pending', 'IN_PROGRESS')])
       expect((await run())[0]?.text).toContain('required checks do not prove')
       actions.length = 0
@@ -141,6 +150,7 @@ test('pending and failed required checks retain the exact open PR until it passe
       expect(actions.map((args) => args[1])).toEqual(['checks'])
 
       actions.length = 0
+      advanceLanding()
       setChecks([check('ci', 'pass', 'SUCCESS'), check('undeclared', 'skipping', 'SKIPPED')])
       expect((await run())[0]?.text).toContain('; merged')
       expect(actions).toEqual([

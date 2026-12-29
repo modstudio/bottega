@@ -3,7 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
+import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { refusal, renderRefusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import {
@@ -297,6 +297,14 @@ export async function admissionDecision(
   surface: Extract<ReviewFunnelDecisionSurface, 'admission' | 'pre-push'> = 'admission',
 ): Promise<PullRequestAdmission> {
   return admissionDecisionWithPolicy(change, database, await activeReviewFunnelPolicy(), surface)
+}
+
+/** Evaluate ordinary review policy for the pushed tip through the same admission service. */
+export function pushedTipAdmission(
+  change: PullRequestChange,
+  database: Database,
+): Promise<PullRequestAdmission> {
+  return admissionDecision(change, database, 'pre-push')
 }
 
 /** Read review admission for a workflow stage through the admission module's single policy path. */

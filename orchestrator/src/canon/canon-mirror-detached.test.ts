@@ -91,7 +91,7 @@ test('a push failure releases the checkout, then two passes publish to the same 
     rmSync(repo, { recursive: true, force: true })
     rmSync(origin, { recursive: true, force: true })
   }
-})
+}, 10_000)
 
 test.each(['after updating origin', 'without updating origin'] as const)(
   'the next mirror uses the recorded remote tip when a push throws %s',

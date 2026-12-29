@@ -8,10 +8,10 @@ import { db } from '../database/db.ts'
 import { type Project, projectAt } from '../project/projects.ts'
 import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
 import {
-  admissionDecision,
   type EmptyAdmission,
   funnelRefusal,
   type PullRequestChange,
+  pushedTipAdmission,
   resolvePullRequestChange,
   triageRefusal,
 } from './pr-admission.ts'
@@ -130,7 +130,7 @@ export async function checkPushedTip(
     const explain = (reason: string | null) =>
       reason && copy ? `${reason}\nCanon mirror exact-copy check: ${copy.reason}` : reason
     const change = resolvePullRequestChange(cwd, sha, database, undefined, branch)
-    const checked = await admissionDecision(change, database, 'pre-push')
+    const checked = await pushedTipAdmission(change, database)
     if (checked.kind === 'empty') {
       const result = emptyPrePushRefusal(change, checked)
       return { ...result, refusal: explain(result.refusal) }

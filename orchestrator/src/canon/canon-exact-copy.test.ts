@@ -30,7 +30,7 @@ test.each([
   [{ branches: [] }, 'not recorded'],
   [{ branch: 'other' }, 'branch does not match'],
   [{ projectRowCount: 0, plan: { ...noDrift, deletes: [entry.path] } }, 'holds no project canon'],
-] as const)('refuses a publication with %j', (facts, reason) => {
+] satisfies [Partial<typeof exact>, string][])('refuses a publication with %j', (facts, reason) => {
   expect(decideCanonExactCopy({ ...exact, ...facts })).toEqual({
     exact: false,
     reason: expect.stringContaining(reason),

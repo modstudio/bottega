@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { gitAt } from '../../../shared/git.ts'
 import { splitNulPaths } from '../../../shared/git-path-list.ts'
+import { forkPointOrThrow } from '../../../shared/lineage-git.ts'
 import { db } from '../database/db.ts'
 import type { Project } from '../project/projects.ts'
 import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
@@ -71,8 +72,12 @@ export function decideCanonExactCopy(input: CopyFacts | { problem: string }): Ca
 type CopyTarget = { project: Project; cwd: string; branch: string; commit: string }
 type CanonRows = Awaited<ReturnType<typeof storedRepositoryCanonRows>>
 
+function exactCopyGit(cwd: string, args: readonly string[]) {
+  return gitAt(cwd, ['--no-replace-objects', ...args])
+}
+
 function readGit(cwd: string, args: string[]): string {
-  const result = gitAt(cwd, ['--no-replace-objects', ...args])
+  const result = exactCopyGit(cwd, args)
   if (result.code !== 0) throw new Error(`git ${args[0]} failed (exit ${result.code})`)
   return result.stdout
 }
@@ -123,7 +128,10 @@ export function checkCanonExactCopy(
       '--verify',
       `refs/remotes/origin/${project.settings.trunk}^{commit}`,
     ]).trim()
-    const mergeBase = readGit(cwd, ['merge-base', landing, commit]).trim()
+    const mergeBase = forkPointOrThrow(cwd, landing, commit, (repo, args) => {
+      const result = exactCopyGit(repo, args)
+      return { exitCode: result.code, output: result.stdout.trim() }
+    })
     const tree = collectCanonTreeAtTreeish(cwd, landing)
     const mergedTree = readGit(cwd, ['merge-tree', '--write-tree', landing, commit]).trim()
     return decideCanonExactCopy({
@@ -136,7 +144,9 @@ export function checkCanonExactCopy(
       mergedPlan: planHydration({ rows, tree: collectCanonTreeAtTreeish(cwd, mergedTree) }),
     })
   } catch (cause) {
-    return refusal(`could not verify the canon copy: ${(cause as Error).message}`)
+    return decideCanonExactCopy({
+      problem: `could not verify the canon copy: ${(cause as Error).message}`,
+    })
   }
 }
 
@@ -151,8 +161,9 @@ export async function checkStoredCanonExactCopy(
       database,
     )
   } catch {
-    return refusal(
-      'could not read authoritative canon; verify record access and retry the canon mirror',
-    )
+    return decideCanonExactCopy({
+      problem:
+        'could not read authoritative canon; verify record access and retry the canon mirror',
+    })
   }
 }

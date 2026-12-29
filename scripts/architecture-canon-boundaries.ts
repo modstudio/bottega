@@ -191,6 +191,7 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
     allowed: [
       'shared/git.ts',
       'shared/git-path-list.ts',
+      'shared/lineage-git.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/run/synthetic-lifecycle-job.ts',
       `${source}canon-files.ts`,

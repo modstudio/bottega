@@ -38,13 +38,21 @@ test('push checks a real mirror commit and refuses an extra file or a missed byt
       refusal: expect.stringContaining('not recorded'),
     })
     recordPublication(repo, name, tip)
+    const baselineStarted = performance.now()
+    expect(await checkPushedTip(repo, tip, 'refs/heads/unrecorded')).toMatchObject({
+      known: false,
+      complete: true,
+    })
+    const baselineMs = performance.now() - baselineStarted
     const start = performance.now()
     expect(await checkPushedTip(repo, tip, remoteRef)).toMatchObject({
       known: true,
       complete: true,
       refusal: null,
     })
-    console.info(`Canon mirror exact push check ${(performance.now() - start).toFixed(1)} ms`)
+    console.info(
+      `Canon mirror exact push check ${(performance.now() - start).toFixed(1)} ms, baseline ${baselineMs.toFixed(1)} ms`,
+    )
 
     writeFileSync(join(repo, 'extra.txt'), 'extra')
     git(repo, 'add', 'extra.txt')
