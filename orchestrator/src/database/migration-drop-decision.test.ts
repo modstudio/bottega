@@ -24,6 +24,7 @@ test('the journal accepts live drop remedies and table rebuilds', () => {
   }
   expect(journal([live, rebuilt, edit])[0]?.drops).toEqual([live, rebuilt, edit])
   expect(journal(undefined)[0]?.drops).toBeUndefined()
+  expect(() => validatedMigrationJournalEntries(undefined)).toThrow('no entries array')
 })
 
 test.each(

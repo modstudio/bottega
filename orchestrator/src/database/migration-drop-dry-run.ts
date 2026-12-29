@@ -4,6 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { runningInstallationKind } from '../../../shared/install-root.ts'
+import { storeAheadMigrationRefusal } from '../../../shared/store-ahead-remedy.ts'
 import { DB_PATH, openReadOnlyDatabase } from './db.ts'
 import {
   type MigrationJournalEntry,
@@ -21,7 +23,7 @@ function runningPending(database: Database): MigrationJournalEntry[] {
   const { ahead, pending } = migrationState(database)
   if (ahead)
     throw new Error(
-      `orchestrator store is ahead at migration ${ahead}; update the running installation`,
+      storeAheadMigrationRefusal(ahead, runningInstallationKind(import.meta.dir, process.env)),
     )
   return pending
 }

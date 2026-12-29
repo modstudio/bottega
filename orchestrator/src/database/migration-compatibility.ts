@@ -3,8 +3,6 @@
 
 import { type MigrationDrop, migrationDropsSchema } from './migration-drop-decision.ts'
 
-export const LAST_LEGACY_DROP_INDEX = 259
-
 export type InFlightMigrationCompatibility = 'additive' | 'incompatible'
 
 export type MigrationJournalEntry = {
@@ -43,7 +41,8 @@ export function decideInFlightMigration(input: {
   }
 }
 
-export function validatedMigrationJournalEntries(entries: unknown[]): MigrationJournalEntry[] {
+export function validatedMigrationJournalEntries(entries: unknown): MigrationJournalEntry[] {
+  if (!Array.isArray(entries)) throw new Error('migration journal has no entries array')
   for (const [position, value] of entries.entries()) {
     const entry = value as Partial<MigrationJournalEntry>
     if (entry.drops !== undefined) {

@@ -167,15 +167,23 @@ function tableExists(d: Database, table: string): boolean {
   return !!d.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)
 }
 
+type AppliedMigration = { hash: string; created_at: number; version: string | null }
+
+function appliedMigrations(d: Database): AppliedMigration[] {
+  return d
+    .query<AppliedMigration, []>(
+      `SELECT hash, created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`,
+    )
+    .all()
+}
+
 export function migrationState(
   d: Database,
   folder = MIGRATIONS_FOLDER,
 ): { pending: MigrationJournalEntry[]; ahead: string | null } {
   const journal = migrationJournal(folder)
   if (!tableExists(d, MIGRATIONS_TABLE)) return { pending: journal, ahead: null }
-  const applied = d
-    .query(`SELECT hash, created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`)
-    .all() as { hash: string; created_at: number; version: string | null }[]
+  const applied = appliedMigrations(d)
   const expected = new Map(journal.map((entry) => [entry.when, migrationHash(entry, folder)]))
   const ahead = applied.find((row) => expected.get(Number(row.created_at)) !== row.hash)
   return {
@@ -217,21 +225,21 @@ export function storeJournalPosition(
 }
 
 /**
- * The entries of another checkout's journal this store has not applied, matched by journal time.
- * It refuses a journal that lacks a migration this store already applied.
+ * The entries of another checkout's journal this store has not applied. Its SQL may not be on
+ * this machine, so a migration is matched by journal time and tag instead of hash. It refuses a
+ * journal that lacks a migration this store already applied.
  */
 export function pendingInJournal(
   d: Database,
   journal: readonly MigrationJournalEntry[],
 ): MigrationJournalEntry[] {
   if (!tableExists(d, MIGRATIONS_TABLE)) return [...journal]
-  const applied = d
-    .query<{ created_at: number; version: string | null }, []>(
-      `SELECT created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`,
-    )
-    .all()
-  const known = new Set(journal.map((entry) => entry.when))
-  const unknown = applied.find((row) => !known.has(Number(row.created_at)))
+  const applied = appliedMigrations(d)
+  const known = new Map(journal.map((entry) => [entry.when, entry.tag]))
+  const unknown = applied.find((row) => {
+    const tag = known.get(Number(row.created_at))
+    return tag === undefined || (row.version !== null && row.version !== tag)
+  })
   if (unknown)
     throw new Error(
       `journal does not contain applied migration ${unknown.version ?? unknown.created_at}; use a journal from a newer checkout`,

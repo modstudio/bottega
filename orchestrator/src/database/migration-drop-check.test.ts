@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { countMigrationDrops } from './migration-drop-check.ts'
+import { countMigrationDrops, liveRowsRefusal } from './migration-drop-check.ts'
 import type { MigrationDrop } from './migration-drop-decision.ts'
 import { applyMigrations, applyMigrationsBefore, readUserVersion } from './migrations.ts'
 
@@ -94,4 +94,16 @@ test('malformed counts stay undecided and cannot mutate the store', () => {
   expect(d.query('SELECT * FROM sqlite_master').all()).toEqual(schema)
   expect(d.query('SELECT * FROM jobs').all()).toEqual([{ id: 1 }])
   expect(readUserVersion(d)).toBe(0)
+})
+
+test('the refusal offers an override only when one could clear it', () => {
+  const blocked = {
+    migration: 'a',
+    target: 'jobs',
+    state: 'blocked' as const,
+    count: 2,
+    remedy: { kind: 'edit' as const, text: 'Drain' },
+  }
+  expect(liveRowsRefusal([blocked], true).message).toContain('--override migration.live-rows')
+  expect(liveRowsRefusal([blocked], false).message).not.toContain('--override')
 })

@@ -28,7 +28,11 @@ export async function withMigrationDropPreflight(
   const recorded = withSynchronousDatabaseForMigrationStep((database) =>
     recordRequestedPass(MIGRATION_LIVE_ROWS, subject, database),
   )
-  if (!recorded) throw liveRowsRefusal(drops)
+  if (!recorded) {
+    const first = blocked[0]!.migration
+    const passable = !drops.some((drop) => drop.state === 'undecided' && drop.migration === first)
+    throw liveRowsRefusal(drops, passable)
+  }
   await runWithCleanupAsync(apply, () => {
     withSynchronousDatabaseForMigrationStep((database) =>
       spendRefusalOverride(database, {

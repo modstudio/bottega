@@ -129,6 +129,8 @@ export const databaseModules: ArchitectureModule[] = [
     'bun:sqlite',
     'node:fs',
     '../../../shared/brand.ts',
+    '../../../shared/install-root.ts',
+    '../../../shared/store-ahead-remedy.ts',
     './db.ts',
     './migration-compatibility.ts',
     './migration-drop-check.ts',

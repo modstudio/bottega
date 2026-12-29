@@ -4,16 +4,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Node, parse } from 'sql-parser-cst'
-import {
-  LAST_LEGACY_DROP_INDEX,
-  type MigrationJournalEntry,
-} from '../orchestrator/src/database/migration-compatibility.ts'
-import {
-  MIGRATIONS_FOLDER,
-  migrationJournal,
-  stripSqlComments,
-} from '../orchestrator/src/database/migrations.ts'
-import { splitMigrationSource } from '../shared/migration-source.ts'
+import type { MigrationJournalEntry } from '../orchestrator/src/database/migration-compatibility.ts'
+import { MIGRATIONS_FOLDER, migrationJournal } from '../orchestrator/src/database/migrations.ts'
+import { splitMigrationSource, stripSqlComments } from '../shared/migration-source.ts'
+
+/** Entries up to this index shipped before drops were declared. */
+const LAST_LEGACY_DROP_INDEX = 259
 
 function name(node: Node): string {
   if (node.type === 'identifier') return node.name.toLowerCase()
@@ -29,44 +25,91 @@ function tableKey(node: Node, temporary = false): string {
   return temporary || schema === TEMP_SCHEMA ? `${TEMP_SCHEMA}.${name(node)}` : name(node)
 }
 
+/** The tables a statement reads its rows from. */
+function rowSources(node: unknown, sources: Node[] = [], inFrom = false): Node[] {
+  if (Array.isArray(node)) for (const item of node) rowSources(item, sources, inFrom)
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return sources
+  const { type } = node as Node
+  if (inFrom && (type === 'identifier' || type === 'member_expr')) sources.push(node as Node)
+  else if (type === 'alias') rowSources((node as { expr: unknown }).expr, sources, inFrom)
+  else if (type !== 'join_on_specification' && type !== 'join_using_specification')
+    for (const value of Object.values(node))
+      rowSources(value, sources, type === 'from_clause' || (inFrom && type !== 'select_stmt'))
+  return sources
+}
+
 type DropFacts = {
   /** Targets this SQL drops that it did not create. */
   dropped: Set<string>
-  /** Dropped tables that stand again at the end, under their own name or the name they had. */
+  /** Dropped tables that stand again at the end, under their own name or the name they had, holding their rows. */
   rebuilt: Set<string>
 }
 
+/** The tables this SQL created that stand now, each with the older tables its rows came from. */
+class StandingTables {
+  readonly rowsFrom = new Map<string, Set<string>>()
+
+  /** An unqualified name resolves to the temporary table while one stands. */
+  key(node: Node): string {
+    const temporary = `${TEMP_SCHEMA}.${name(node)}`
+    return node.type !== 'member_expr' && this.rowsFrom.has(temporary) ? temporary : tableKey(node)
+  }
+
+  fill(target: string, statement: unknown): void {
+    const held = this.rowsFrom.get(target)
+    if (!held) return
+    for (const source of rowSources(statement).map((node) => this.key(node)))
+      for (const origin of this.rowsFrom.get(source) ?? [source]) held.add(origin)
+  }
+
+  rename(from: string, to: string): boolean {
+    const held = this.rowsFrom.get(from)
+    if (held) this.rowsFrom.set(to, held)
+    return this.rowsFrom.delete(from)
+  }
+}
+
 function dropFacts(source: string): DropFacts {
-  const created = new Set<string>()
+  const standing = new StandingTables()
   const dropped = new Set<string>()
   const formerName = new Map<string, string>()
   const sql = stripSqlComments(source)
   if (!sql.trim()) return { dropped, rebuilt: new Set() }
 
+  const createTable = (statement: Extract<Node, { type: 'create_table_stmt' }>): void => {
+    if (statement.ifNotExistsKw) return
+    const key = tableKey(statement.name, statement.kind !== undefined)
+    standing.rowsFrom.set(key, new Set())
+    standing.fill(key, statement)
+  }
   const dropTable = (node: Node): void => {
-    const temporary = `${TEMP_SCHEMA}.${name(node)}`
-    // An unqualified name resolves to the temporary table while one stands.
-    const key = node.type !== 'member_expr' && created.has(temporary) ? temporary : tableKey(node)
-    if (!created.delete(key)) dropped.add(key)
+    const key = standing.key(node)
+    if (!standing.rowsFrom.delete(key)) dropped.add(key)
   }
   const alterTable = (statement: Extract<Node, { type: 'alter_table_stmt' }>): void => {
-    const table = tableKey(statement.table)
+    const table = standing.key(statement.table)
     for (const action of statement.actions.items) {
       if (action.type === 'alter_action_drop_column') dropped.add(`${table}.${name(action.column)}`)
       if (action.type !== 'alter_action_rename') continue
-      const next = name(action.newName)
-      if (created.delete(table)) created.add(next)
-      else formerName.set(next, formerName.get(table) ?? table)
+      const renamed = name(action.newName)
+      const next = table.startsWith(`${TEMP_SCHEMA}.`) ? `${TEMP_SCHEMA}.${renamed}` : renamed
+      if (!standing.rename(table, next)) formerName.set(next, formerName.get(table) ?? table)
     }
   }
+  const insertRows = (statement: Extract<Node, { type: 'insert_stmt' }>): void => {
+    const target = statement.clauses.find((clause) => clause.type === 'insert_clause')?.table
+    if (target)
+      standing.fill(standing.key(target.type === 'alias' ? target.expr : target), statement)
+  }
   for (const statement of parse(sql, { dialect: 'sqlite' }).statements) {
-    if (statement.type === 'create_table_stmt' && !statement.ifNotExistsKw)
-      created.add(tableKey(statement.name, statement.kind !== undefined))
+    if (statement.type === 'create_table_stmt') createTable(statement)
     else if (statement.type === 'drop_table_stmt') statement.tables.items.forEach(dropTable)
     else if (statement.type === 'alter_table_stmt') alterTable(statement)
+    else if (statement.type === 'insert_stmt') insertRows(statement)
   }
-  const stands = (table: string): boolean => created.has(formerName.get(table) ?? table)
-  return { dropped, rebuilt: new Set([...dropped].filter(stands)) }
+  const holdsItsRows = (table: string): boolean =>
+    standing.rowsFrom.get(formerName.get(table) ?? table)?.has(table) ?? false
+  return { dropped, rebuilt: new Set([...dropped].filter(holdsItsRows)) }
 }
 
 export function migrationDropDeclarationErrors(
@@ -87,7 +130,7 @@ export function migrationDropDeclarationErrors(
       .filter((drop) => !rebuilt.has(drop.target.toLowerCase()))
       .map(
         (drop) =>
-          `${entry.tag} declares ${drop.target} rebuilt but its SQL does not create it again; declare a live count and remedy`,
+          `${entry.tag} declares ${drop.target} rebuilt but its SQL does not create it again with its rows; declare a live count and remedy`,
       ),
     ...[...actual]
       .filter((target) => !declared.has(target))

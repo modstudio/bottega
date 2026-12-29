@@ -101,7 +101,9 @@ test('a supplied journal is judged even when the store is ahead of the running b
     expect(() => run(entries.slice(0, 1))).toThrow(
       'does not contain applied migration 0001_newer_than_binary',
     )
-    expect(() => migrationDropDryRun({ log: () => {} }, {}, path)).toThrow('store is ahead')
+    const divergent = entries.with(1, { ...entries[1]!, tag: '0001_other_branch' })
+    expect(() => run(divergent)).toThrow('does not contain applied migration')
+    expect(() => migrationDropDryRun({ log: () => {} }, {}, path)).toThrow('store ahead')
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

@@ -66,7 +66,7 @@ type MigrateCommandActions = {
     files?: RunFilesystemMigrationReport
   }
   contracted(): Promise<boolean>
-  needsLegacyDropPreparation?(): boolean
+  needsPreCutoverPass?(): boolean
   fill(): Promise<unknown>
   backfill(): { updated: number; missing: number }
   migrationDecision?(): ReturnType<typeof decideMigrationDrain>
@@ -235,7 +235,8 @@ function defaultMigrateCommandActions(options: MigrateCommandOptions = {}): Migr
         ? withDatabaseForMigrationStep(async (database) => migrationInFlightRuns(database))
         : Promise.resolve([]),
     migrate: migrateDatabase,
-    needsLegacyDropPreparation: () => {
+    // Past the cutover, pending drops must meet their check in the one guarded pass that follows.
+    needsPreCutoverPass: () => {
       if (!existsSync(DB_PATH)) return true
       const database = openReadOnlyDatabase()
       try {
@@ -422,7 +423,7 @@ async function finishMigration(
     : actions.migrate({ beforeMigration: PROJECT_IDENTITY_CONTRACT_MIGRATION })
   if (!alreadyContracted) await actions.fill()
   const beforeCutover =
-    actions.needsLegacyDropPreparation?.() === false
+    actions.needsPreCutoverPass?.() === false
       ? { versions: [] }
       : actions.migrate({ beforeMigration: RUN_FILESYSTEM_IDENTITY_CUTOVER })
   const after: {

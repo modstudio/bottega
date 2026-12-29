@@ -64,7 +64,11 @@ export function describeMigrationDrop(drop: MigrationDropResult): string {
   return `${drop.migration} ${drop.target}: ${count}${remedy}`
 }
 
-export function liveRowsRefusal(drops: readonly MigrationDropResult[]): RefusalError {
+/** `passable` says whether an override could clear this refusal; the text offers one only then. */
+export function liveRowsRefusal(
+  drops: readonly MigrationDropResult[],
+  passable: boolean,
+): RefusalError {
   return new RefusalError(
     refusal(
       'migration.live-rows',
@@ -74,9 +78,9 @@ export function liveRowsRefusal(drops: readonly MigrationDropResult[]): RefusalE
         .join('\n')}`,
       {
         kind: 'edit',
-        text: drops.some((drop) => drop.state === 'blocked')
+        text: passable
           ? `follow the remedies above, then retry. For a known blocked set, ${overrideRemedy(MIGRATION_LIVE_ROWS).text}`
-          : 'follow the remedies above for the undecided drops, then retry',
+          : 'follow the remedies above, then retry; no override covers this set',
       },
     ),
   )
@@ -108,7 +112,7 @@ export function migrationDropTransactionCheck(
     const later = countMigrationDrops(database, pending.slice(index + 1))
     const { outstanding, passable } = decideOutstandingDrops(own, later, covered)
     if (!passable || !pass?.(database, dropOverrideSubject(passable)))
-      throw liveRowsRefusal(outstanding)
+      throw liveRowsRefusal(outstanding, passable !== null)
     for (const drop of passable) covered.add(migrationDropKey(drop))
   }
 }
