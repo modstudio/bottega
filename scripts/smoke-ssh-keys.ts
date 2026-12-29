@@ -30,7 +30,7 @@ import {
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
 import { listAcceptedSshHosts } from '../orchestrator/src/ssh/ssh-list.ts'
 import { refreshSshFiles } from '../orchestrator/src/ssh/ssh-refresh.ts'
-import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
+import { approvalMatches, planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
 import { startBounded, startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
@@ -80,8 +80,10 @@ function proveApprovalMatch(input: {
       `  UserKnownHostsFile "${known}"`,
       '  GlobalKnownHostsFile /dev/null',
       '  StrictHostKeyChecking yes',
-      `Match originalhost box user ${target.user} !exec "${check}"`,
-      '  ProxyCommand /usr/bin/false',
+      ...approvalMatches(
+        { name: 'box', logins: [{ user: target.user, kind: 'external', approval: 'ask' }] },
+        check,
+      ),
       '',
     ].join('\n'),
   )
@@ -92,10 +94,16 @@ function proveApprovalMatch(input: {
     for (const args of [[`${target.user}@box`], ['-l', target.user, 'box'], ['box']]) {
       const result = ssh(['-G', ...args])
       assert.equal(result.exitCode, 0, result.stderr)
-      assert.match(result.stdout, /^proxycommand \/usr\/bin\/false$/m)
+      assert.match(
+        result.stdout,
+        /^proxycommand .*SSH connection blocked by the approval check.*$/m,
+      )
     }
   }
-  assert.doesNotMatch(ssh(['-G', 'ops@box']).stdout, /^proxycommand \/usr\/bin\/false$/m)
+  assert.doesNotMatch(
+    ssh(['-G', `${target.user === 'ops' ? 'laptop' : 'ops'}@box`]).stdout,
+    /^proxycommand .*SSH connection blocked by the approval check.*$/m,
+  )
   writeFileSync(check, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
   const allowed = ssh(['box', 'printf ssh-approval-allowed'])
   assert.equal(allowed.exitCode, 0, allowed.stderr)

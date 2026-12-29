@@ -84,7 +84,8 @@ export function planSettingsSshApprovals(
   }
   const existing = permissionLists(settings.permissions).ask
   const generated = rules.filter((rule) => !existing.includes(rule))
-  const changed = JSON.stringify(recorded.rules) !== JSON.stringify(generated)
+  const changed =
+    recorded.detail !== undefined || JSON.stringify(recorded.rules) !== JSON.stringify(generated)
   return {
     settings: generated.length ? withAsk(settings, [...existing, ...generated]) : settings,
     details: details.filter((value): value is string => value !== undefined),

@@ -158,7 +158,7 @@ function wakeMatch(host: OpenHost, platformBin: string): string | null {
   return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
-function approvalMatches(host: OpenHost, platformBin: string): string[] {
+export function approvalMatches(host: OpenHost, platformBin: string): string[] {
   const ask = host.logins.filter((login) => login.approval === 'ask')
   if (!ask.length) return []
   requireSshPath(platformBin, 'approval binary')

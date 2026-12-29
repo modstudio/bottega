@@ -342,3 +342,16 @@ test.each([
       .map((item) => item.user),
   ).toEqual([...defaults])
 })
+
+test('changing approval requires set for an existing login and other edits preserve it', () => {
+  const host = { ...serverWithLogin, logins: [{ ...login, approval: 'ask' as const }] }
+  const destination = `${login.user}@${host.name}`
+  expect(nextLogin({ verb: 'add' }, hosts, host, login.user).approval).toBe('ask')
+  expect(nextLogin({ verb: 'set', machines: 'all' }, hosts, host, login.user).approval).toBe('ask')
+  expect(nextLogin({ verb: 'set', approval: 'none' }, hosts, host, login.user).approval).toBe(
+    'none',
+  )
+  expect(() =>
+    nextLogin({ verb: 'add', destination, approval: 'none' }, hosts, host, login.user),
+  ).toThrow(`ssh set ${destination} --approval none`)
+})
