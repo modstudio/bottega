@@ -107,3 +107,29 @@ test.each(['spent', 'cleared', 'uncovered', 'failed'] as const)(
     }
   },
 )
+
+test('a failed pass cleanup is reported beside the migration failure, not in its place', async () => {
+  const database = db()
+  const drop: MigrationDropResult = {
+    migration,
+    target: 'drop_override_cleanup',
+    state: 'blocked',
+    count: 1,
+    remedy,
+  }
+  requestPass()
+  try {
+    const failure = await withMigrationDropPreflight([drop], { log: () => {} }, async () => {
+      database.exec('ALTER TABLE refusal_override RENAME TO refusal_override_hidden')
+      throw new Error('migration child failed')
+    }).then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(failure).toContain('migration child failed')
+    expect(failure).toContain('refusal_override')
+  } finally {
+    installOverrideRequest(null)
+    database.exec('ALTER TABLE refusal_override_hidden RENAME TO refusal_override')
+  }
+})

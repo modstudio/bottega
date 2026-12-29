@@ -141,7 +141,9 @@ export const databaseModules: ArchitectureModule[] = [
     './db.ts',
     './migration-drop-check.ts',
     './migration-drop-decision.ts',
+    './migration-guard-cleanup.ts',
   ]),
+  module('orchestrator/src/database/migration-guard-cleanup.ts', []),
   module('orchestrator/src/database/migrations.ts', [
     'bun:sqlite',
     'node:crypto',

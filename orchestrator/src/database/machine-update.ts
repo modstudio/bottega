@@ -62,6 +62,7 @@ import { decideMigrationDrain } from './migration-drain-decision.ts'
 import { waitForMigrationDrain } from './migration-drain-wait.ts'
 import { countMigrationDrops } from './migration-drop-check.ts'
 import { withMigrationDropPreflight } from './migration-drop-update.ts'
+import { runWithCleanup, runWithCleanupAsync } from './migration-guard-cleanup.ts'
 import { ORCHESTRATOR_MIGRATION_JOURNAL_SOURCE } from './migration-journal-sources.ts'
 import { claimMigrationWindow, clearMigrationWindow } from './migration-window.ts'
 import { migrationJournal, migrationState, storeJournalPosition } from './migrations.ts'
@@ -137,44 +138,6 @@ function runDependencyInstall(cwd: string): void {
 /** Decide whether a pulled path list requires refreshing checkout dependencies. */
 export function pulledRangeChangesPackageJson(paths: readonly string[]): boolean {
   return paths.some((path) => /(^|\/)package\.json$/.test(path))
-}
-
-function cleanupFailureMessage(failure: unknown, cleanupError: unknown): string {
-  const original = failure instanceof Error ? failure.message : String(failure)
-  const cleanup = cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-  return `${original}; clearing the migration guard also failed: ${cleanup}`
-}
-
-function runWithCleanup(apply: () => void, cleanup: () => void): void {
-  let failure: unknown
-  try {
-    apply()
-  } catch (error) {
-    failure = error
-  }
-  try {
-    cleanup()
-  } catch (cleanupError) {
-    if (failure) throw new Error(cleanupFailureMessage(failure, cleanupError))
-    throw cleanupError
-  }
-  if (failure) throw failure
-}
-
-async function runWithCleanupAsync(apply: () => Promise<void>, cleanup: () => void): Promise<void> {
-  let failure: unknown
-  try {
-    await apply()
-  } catch (error) {
-    failure = error
-  }
-  try {
-    cleanup()
-  } catch (cleanupError) {
-    if (failure) throw new Error(cleanupFailureMessage(failure, cleanupError))
-    throw cleanupError
-  }
-  if (failure) throw failure
 }
 
 function applyImmediateUpdate(input: { migration: string | null; apply: () => void }): void {

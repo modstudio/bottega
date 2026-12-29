@@ -11,6 +11,7 @@ import {
   MIGRATION_LIVE_ROWS,
 } from './migration-drop-check.ts'
 import type { MigrationDropResult } from './migration-drop-decision.ts'
+import { runWithCleanupAsync } from './migration-guard-cleanup.ts'
 
 export async function withMigrationDropPreflight(
   drops: readonly MigrationDropResult[],
@@ -28,9 +29,7 @@ export async function withMigrationDropPreflight(
     recordRequestedPass(MIGRATION_LIVE_ROWS, subject, database),
   )
   if (!recorded) throw liveRowsRefusal(drops)
-  try {
-    await apply()
-  } finally {
+  await runWithCleanupAsync(apply, () => {
     withSynchronousDatabaseForMigrationStep((database) =>
       spendRefusalOverride(database, {
         code: MIGRATION_LIVE_ROWS,
@@ -38,5 +37,5 @@ export async function withMigrationDropPreflight(
         subjectId: subject.id,
       }),
     )
-  }
+  })
 }
