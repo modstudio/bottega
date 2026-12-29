@@ -6,8 +6,8 @@ import {
   type ChangeCloseDecision,
   type ChangeCloseFacts,
   decideChangeClose,
-  liveChangeLease,
 } from './change-close-decision.ts'
+import { changeLeaseHeld } from './change-lease.ts'
 
 type ClosePorts = {
   read(): Promise<ChangeCloseFacts>
@@ -25,19 +25,14 @@ export async function closeFinishedChange(
   if (dryRun || decision.kind === 'keep') return decision
   const session = initial.session
   if (!session) throw new Error('change close requires an attributed session')
-  const reuse =
-    initial.change.ownerSession === session && liveChangeLease(initial.change, initial.now)
+  const reuse = changeLeaseHeld(initial.change, session, initial.now)
   const epoch = reuse ? initial.change.epoch : (await ports.take(session)).epoch
   let closed = false
   try {
     const current = await ports.read()
     const confirmed = decideChangeClose(current)
     if (confirmed.kind === 'keep') return confirmed
-    if (
-      current.change.ownerSession !== session ||
-      current.change.epoch !== epoch ||
-      !liveChangeLease(current.change, current.now)
-    )
+    if (current.change.epoch !== epoch || !changeLeaseHeld(current.change, session, current.now))
       throw new Error('change close lost its lease')
     await ports.close({ session, epoch, outcome: confirmed.outcome })
     closed = true

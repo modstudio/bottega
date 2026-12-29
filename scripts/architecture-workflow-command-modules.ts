@@ -422,7 +422,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-write-client.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
-    './workflow-change-lease.ts',
+    '../lifecycle/change-lease.ts',
     './workflow-cursor-change-arguments.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-project.ts', [

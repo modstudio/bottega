@@ -1,12 +1,14 @@
 import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
+  { file: 'orchestrator/src/lifecycle/change-lease.ts', allowed: [] },
   {
     file: 'orchestrator/src/lifecycle/change-close-decision.ts',
     allowed: [
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/tracker-status-category.ts',
+      'orchestrator/src/lifecycle/change-lease.ts',
     ],
   },
   {
@@ -14,6 +16,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/change-close-decision.ts',
+      'orchestrator/src/lifecycle/change-lease.ts',
     ],
   },
   {

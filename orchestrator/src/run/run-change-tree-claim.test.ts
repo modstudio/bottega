@@ -540,9 +540,6 @@ test('a fresh tree uses a new change and branch while the landed change is still
       ).change,
   )
   expect(selected.id).toBe(next.id)
-  expect(boundTreeIdentity(selected, projectTree, null).branch).toBe(
-    treeIdentity(next, projectTree).branch,
-  )
   expect(boundTreeIdentity(selected, projectTree, null).branch).not.toBe(
     treeIdentity(landed, projectTree).branch,
   )

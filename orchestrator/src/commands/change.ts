@@ -237,12 +237,12 @@ export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
   change
     .command('close [task-key]')
-    .description('close finished changes whose resources are gone')
+    .description('close finished changes, including landed work, once their resources are gone')
     .option('--dry-run', 'report each decision without taking a lease or writing')
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. Release remaining resources with ${PLATFORM_SLUG} change reconcile on the owning machine. Land outstanding branch work or dispose of the branch with ${PLATFORM_SLUG} tree branch dispose. Finish any named run or cursor and wait for another session’s lease to clear. When finish evidence is missing, complete the workflow or record the task or branch disposition. If the record cannot be read, run ${PLATFORM_SLUG} record doctor and retry from an attributed session.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
+      `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. Release remaining resources with ${PLATFORM_SLUG} change reconcile on the owning machine. Land outstanding branch work or dispose of the branch with ${PLATFORM_SLUG} tree branch dispose. Finish any named run or cursor and wait for another session’s lease to clear. Landed work counts as finish evidence once any release, update or close stage that started is done. When finish evidence is missing, complete the workflow or record the task or branch disposition. If the record cannot be read, run ${PLATFORM_SLUG} record doctor and retry from an attributed session.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
     )
     .action(async (key: string | undefined, options: { dryRun?: boolean }) => {
       const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')

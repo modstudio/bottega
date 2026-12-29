@@ -1,5 +1,5 @@
-// concern: workflow lifecycle lease decisions
-/** Pure lease-ownership decisions shared by command renewal and stage-exit facts. */
+// concern: lifecycle lease decisions
+/** Pure lease-ownership decisions shared by lifecycle and workflow callers. */
 
 type ChangeLease = { ownerSession: string | null; leaseUntil: string | null }
 

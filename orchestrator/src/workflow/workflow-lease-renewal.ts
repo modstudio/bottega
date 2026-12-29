@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
+import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -18,7 +19,6 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
-import { foreignChangeLeaseHeld } from './workflow-change-lease.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 
 function handleHeldLease(

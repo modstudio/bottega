@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { changeLeaseHeld, foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import type { Project } from '../project/project-read.ts'
-import { changeLeaseHeld, foreignChangeLeaseHeld } from './workflow-change-lease.ts'
 import {
   closeExitMet,
   gateExitMet,

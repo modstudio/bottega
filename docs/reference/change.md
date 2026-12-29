@@ -31,7 +31,7 @@ hosted lifecycle changes
 
 **Synopsis:** `bottega change close [task-key] [--dry-run]`
 
-close finished changes whose resources are gone
+close finished changes, including landed work, once their resources are gone
 
 ### Options
 

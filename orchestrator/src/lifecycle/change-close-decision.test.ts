@@ -3,9 +3,11 @@ import type {
   LifecycleAttemptRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
 import { type ChangeCloseFacts, decideChangeClose } from './change-close-decision.ts'
 
 const at = '2026-12-29T00:00:00.000Z'
+const liveUntil = '2026-12-29T00:01:00.000Z'
 const ready: ChangeCloseFacts = {
   change: {
     id: 'change',
@@ -54,19 +56,24 @@ const tree: LifecycleResourceRecord = {
 test.each([
   ['closed change', { change: { ...ready.change, outcome: 'done' } }, 'already closed as done'],
   ['present tree', { resources: [{ ...tree, observed: 'present' }] }, '/trees/work'],
+  [
+    'resource identified by its branch',
+    { resources: [{ ...tree, path: null, observed: 'present' }] },
+    'tree work has no confirmed absence',
+  ],
   ['unobserved tree', { resources: [{ ...tree, observedAt: null }] }, '/trees/work'],
   [
     'live run with own lease',
     {
       liveRuns: ['#42'],
-      change: { ...ready.change, ownerSession: ready.session, leaseUntil: at },
+      change: { ...ready.change, ownerSession: ready.session, leaseUntil: liveUntil },
     },
     '#42',
   ],
   ['open cursor', { openCursors: ['project:19'] }, 'open cursor project:19'],
   [
     'foreign lease',
-    { change: { ...ready.change, ownerSession: 'other', leaseUntil: at } },
+    { change: { ...ready.change, ownerSession: 'other', leaseUntil: liveUntil } },
     'session other',
   ],
   ['foreign tree', { resources: [{ ...tree, machine: 'remote' }] }, 'machine remote'],
@@ -88,22 +95,28 @@ test.each([
   },
 )
 
-test('a finished close stage wins over both forms of abandonment', () => {
-  const attempt = { stage: 'close', status: 'done' } as LifecycleAttemptRecord
+function attempts(...entries: [LifecycleStage, LifecycleStageStatus][]) {
+  return new Map(
+    entries.map(([stage, status]) => [stage, { stage, status } as LifecycleAttemptRecord]),
+  )
+}
+
+test('a finished close stage wins over landed work, an unfinished release and abandonment', () => {
   expect(
     decideChangeClose({
       ...ready,
       resources: [tree],
       taskCategory: 'dropped',
       disposed: true,
-      attempts: new Map([['close', attempt]]),
+      attempts: attempts(['close', 'done'], ['land', 'done'], ['release', 'failed']),
     }),
   ).toEqual({ kind: 'close', outcome: 'done', reason: 'close stage is done' })
 })
 
 test.each([
-  ['done', true, 'done', 'task is done'],
-  ['active', true, 'abandoned', 'branch disposal is recorded'],
+  ['done', false, 'done', 'task is done'],
+  ['done', true, 'abandoned', 'branch disposal is recorded'],
+  ['dropped', true, 'abandoned', 'branch disposal is recorded'],
   ['dropped', false, 'abandoned', 'task was dropped'],
 ] as const)(
   'closes a %s task with disposal %s as %s',
@@ -115,3 +128,49 @@ test.each([
     })
   },
 )
+
+test('landed work closes an active task despite a waiting clean stage', () => {
+  expect(
+    decideChangeClose({
+      ...ready,
+      attempts: attempts(['land', 'done'], ['clean', 'waiting']),
+      taskCategory: 'active',
+    }),
+  ).toEqual({ kind: 'close', outcome: 'done', reason: 'work has landed' })
+})
+
+test('landed work wins over disposal when later stages are done', () => {
+  expect(
+    decideChangeClose({
+      ...ready,
+      attempts: attempts(['land', 'done'], ['release', 'done'], ['update', 'done']),
+      disposed: true,
+    }),
+  ).toEqual({ kind: 'close', outcome: 'done', reason: 'work has landed' })
+})
+
+test.each([
+  ['release', 'failed'],
+  ['update', 'running'],
+  ['close', 'waiting'],
+] as const)(
+  'keeps landed work with a %s stage that is %s even with disposal evidence',
+  (stage, status) => {
+    expect(
+      decideChangeClose({
+        ...ready,
+        attempts: attempts(['land', 'done'], [stage, status]),
+        disposed: true,
+      }),
+    ).toEqual({ kind: 'keep', reason: `${stage} stage is ${status}` })
+  },
+)
+
+test('a lease expiring at the decision time is no longer live', () => {
+  expect(
+    decideChangeClose({
+      ...ready,
+      change: { ...ready.change, ownerSession: 'other', leaseUntil: at },
+    }),
+  ).toEqual({ kind: 'close', outcome: 'done', reason: 'task is done' })
+})

@@ -13,7 +13,6 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 })
 
 export const workflowFloorModules: WorkflowFloorModule[] = [
-  module('orchestrator/src/workflow/workflow-change-lease.ts', []),
   module('orchestrator/src/workflow/workflow-built-ins.ts', [
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-stages.ts',
@@ -276,7 +275,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../release/release-service.ts',
     '../run/question-open.ts',
     '../run/run-status.ts',
-    './workflow-change-lease.ts',
+    '../lifecycle/change-lease.ts',
     './workflow-checkout-landing.ts',
     './workflow-floor-task-read.ts',
     './workflow-stage-exit.ts',
@@ -788,6 +787,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',
     '../../../shared/tracker-status-category.ts',
+    '../branch/branch-disposal-records.ts',
     '../database/db.ts',
     '../git/git-environment.ts',
     '../lifecycle/change-close-decision.ts',

@@ -8,6 +8,10 @@ import type {
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { TASK_STATUSES } from '../../../shared/tracker-status-category.ts'
+import {
+  type BranchDisposalRecord,
+  readBranchDisposals,
+} from '../branch/branch-disposal-records.ts'
 import { db, sessionId } from '../database/db.ts'
 import { observeGitRef } from '../git/git-environment.ts'
 import { closeFinishedChange } from '../lifecycle/change-close.ts'
@@ -37,12 +41,10 @@ type CloseOptions = CloseSelection & {
   taskFlowClient?: RecordTaskFlowClient
 }
 
-type Disposal = { branch: string; reason: string; disposed_at: string }
-
 export function recordedDisposal(
   change: LifecycleChangeRecord,
   branch: string,
-  rows: readonly Disposal[],
+  rows: readonly BranchDisposalRecord[],
 ) {
   return rows.some(
     (row) =>
@@ -54,16 +56,14 @@ export function recordedDisposal(
 
 type LocalRun = { project_record_id: string; launch_key: string; number: number }
 
-function readLocalRuns(database: Database) {
-  return Map.groupBy(
-    database
-      .query<LocalRun, []>(
-        `SELECT project_record_id, launch_key, number FROM run
-       WHERE launch_key IS NOT NULL AND status NOT IN ${TERMINAL_RUN_STATUS_SQL}`,
-      )
-      .all(),
-    (run) => run.project_record_id,
-  )
+function readLocalRuns(database: Database, projectId?: string): LocalRun[] {
+  const scope = projectId === undefined ? '' : ' AND project_record_id=?'
+  return database
+    .query<LocalRun, string[]>(
+      `SELECT project_record_id, launch_key, number FROM run
+       WHERE launch_key IS NOT NULL AND status NOT IN ${TERMINAL_RUN_STATUS_SQL}${scope}`,
+    )
+    .all(...(projectId === undefined ? [] : [projectId]))
 }
 
 function selectedProjects(options: CloseSelection, database: Database): Project[] {
@@ -86,7 +86,12 @@ function selectedProjects(options: CloseSelection, database: Database): Project[
   return registered.filter((project) => project.settings.worktree?.create_through_change)
 }
 
-async function projectEvidence(project: Project, database: Database, options: CloseOptions) {
+async function projectEvidence(
+  project: Project,
+  database: Database,
+  options: CloseOptions,
+  counts: Counts,
+) {
   const client = recordApiClient()
   const destinationSpaceId = await requireProjectRecordDestination(
     project.name,
@@ -94,22 +99,24 @@ async function projectEvidence(project: Project, database: Database, options: Cl
     client,
   )
   const [tasks, cursors] = await Promise.all([
-    readProjectTaskList(project.name),
+    readProjectTaskList(project.name).catch((cause) => {
+      counts.failed++
+      const detail = cause instanceof Error ? cause.message : String(cause)
+      options.print(
+        `${project.name}: task list could not be read (${detail.replaceAll(/\s+/g, ' ')})`,
+      )
+      return []
+    }),
     taskFlowReadStore(database, options.taskFlowClient ?? client).listOpenStages({
       project: project.name,
     }),
   ])
-  const disposals = database
-    .query<Disposal, [string]>(
-      'SELECT branch, reason, disposed_at FROM branch_disposal WHERE project_record_id=?',
-    )
-    .all(project.recordId)
   return {
     service: lifecycleService(client),
     destination: { destinationSpaceId },
     tasks: taskKeyMap(tasks),
     cursors: Map.groupBy(cursors, (cursor) => workflowCursorBoundChange(cursor.args)),
-    disposals,
+    disposals: readBranchDisposals(database, project.recordId),
   }
 }
 
@@ -135,9 +142,10 @@ function closeFactsReader(input: {
   resources: LifecycleResourceRecord[]
   machine: string
   session: string | null
-  runs: readonly LocalRun[]
+  initialRuns: readonly LocalRun[]
+  database: Database
 }) {
-  const { change, evidence, project, machine, session, runs } = input
+  const { change, evidence, project, machine, session, initialRuns, database } = input
   const { service, destination } = evidence
   const selector = { changeId: change.id }
   let first = true
@@ -152,13 +160,15 @@ function closeFactsReader(input: {
     const branch = resources.find((row) => row.kind === 'tree')?.branch ?? null
     const ref = branch ? observeGitRef(project.path, `refs/heads/${branch}`) : null
     const task = taskReferenceForProjectKey(evidence.tasks, project.name, change.taskKey)
+    const claims = await claimedRuns(evidence, resources)
+    const runs = initial ? initialRuns : readLocalRuns(database, project.recordId)
     return {
       change: current,
       attempts: latestAttemptByStage(attempts),
       resources,
       liveRuns: [
         ...runs.filter((run) => run.launch_key === change.taskKey).map((run) => `#${run.number}`),
-        ...(await claimedRuns(evidence, resources)),
+        ...claims,
       ],
       openCursors: (evidence.cursors.get(change.id) ?? []).map(
         (cursor) => `${cursor.project}:${cursor.id}`,
@@ -188,6 +198,7 @@ type PassContext = {
   machine: string
   session: string | null
   runs: ReadonlyMap<string, LocalRun[]>
+  database: Database
 }
 
 async function closeOne(
@@ -215,7 +226,8 @@ async function closeOne(
           resources,
           machine: context.machine,
           session: context.session,
-          runs: context.runs.get(project.recordId) ?? [],
+          initialRuns: context.runs.get(project.recordId) ?? [],
+          database: context.database,
         }),
         take: (session) =>
           service.takeLease(
@@ -237,8 +249,7 @@ async function closeOne(
     } else {
       context.counts.keep++
       if (!options.automatic) options.print(`${label}: keep because ${decision.reason}`)
-      else if (options.branch || options.changeId)
-        options.print(closeFailure(label, change.taskKey, decision.reason))
+      else if (options.branch) options.print(`${label} stays open because ${decision.reason}`)
     }
   } catch (cause) {
     context.counts.failed++
@@ -252,7 +263,7 @@ async function closeProject(
   options: CloseOptions,
   context: PassContext,
 ) {
-  const evidence = await projectEvidence(project, database, options)
+  const evidence = await projectEvidence(project, database, options, context.counts)
   if (options.changeId) {
     const change = await evidence.service.get(options.changeId, evidence.destination)
     await closeOne(change, project, evidence, options, context)
@@ -291,7 +302,8 @@ export async function closeFinishedChanges(options: CloseOptions): Promise<Count
       counts,
       machine: machineId(),
       session: options.session === undefined ? sessionId(database) : options.session,
-      runs: readLocalRuns(database),
+      runs: Map.groupBy(readLocalRuns(database), (run) => run.project_record_id),
+      database,
     }
     for (const project of selected) {
       try {
