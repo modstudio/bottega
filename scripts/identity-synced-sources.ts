@@ -117,6 +117,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'readQuestions',
     'readMembershipQuestions',
     'resolveMachineName',
+    'lookupMachineRetirement',
     'searchDocs',
     'searchPublicDocs',
     'storage',

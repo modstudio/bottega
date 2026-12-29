@@ -3,6 +3,7 @@
 
 export const MACHINE_NAMES = [
   'listMachineNames',
+  'lookupMachineRetirement',
   'renameMachine',
   'resolveMachineName',
   'retireMachine',
@@ -11,6 +12,7 @@ export const MACHINE_NAMES = [
 export function machineNameArguments(id: string) {
   return {
     listMachineNames: () => [],
+    lookupMachineRetirement: () => ['sample'],
     renameMachine: () => [{ machineId: id, name: 'sample' }],
     resolveMachineName: () => ['sample'],
     retireMachine: () => ['sample'],

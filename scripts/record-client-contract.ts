@@ -279,6 +279,7 @@ export function recordClientContractApp() {
         key: 'fixture-machine-key',
       }),
       resolveMachineName: async () => ({ status: 'unknown' }),
+      lookupMachineRetirement: async () => [],
       listBoardChanges: async () => ({ changes: [], cursor: '0' }),
       listBoardReach: async () => ({ items: [], nextCursor: null }),
       readSpaceAgents: async () => [],
