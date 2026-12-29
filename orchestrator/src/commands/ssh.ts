@@ -9,7 +9,7 @@ import { rawArgv } from './support.ts'
 function approvalOption() {
   return new Option(
     '--approval <mode>',
-    'control whether a supported agent asks before connecting',
+    'choose none or ask for an external login; ask starts with each machine’s next session',
   ).choices(['none', 'ask'])
 }
 
@@ -43,7 +43,7 @@ export function registerSshCommands(
     .description('open a login shell or run a command on an accepted SSH host')
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh open user@host -- uname -a\n\nIf the host files are missing, run ${PLATFORM_SLUG} machine update. For an unknown host or login, choose from the names printed. For this machine, use the local shell. Separate remote commands with --.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh open ops@box -- uname -a\n\nIf the host files are missing, run ${PLATFORM_SLUG} machine update. For an unknown host or login, choose from the names printed. For this machine, use the local shell. Separate remote commands with --.\n\nAn ask login prompts in supported Claude Code sessions. Scripts, bash -c, and hops through another machine can reach a login without a chat prompt. Unattended work can wait for approval or fail.`,
     )
     .action(async (destination: string, command: string[], _options, invoked: Command) => {
       if (command.length && rawArgv(invoked)[3] !== '--') {
@@ -75,10 +75,13 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
     .addOption(approvalOption())
     .option('--machines <name,...|all>', 'choose the permitted machines')
     .option('--host-key <SHA256:...>', 'confirm the new server ed25519 fingerprint')
-    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .option(
+      '--via <destination>',
+      'use an existing login as the same remote user with its normal SSH configuration and approval check',
+    )
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh add operator@example-host --via operator@example-alias\n\nIf the machine key is refused, use --via with a working login as the same user. For a new server, supply --address and --machines. Without a terminal, confirm the fingerprint using --host-key.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh add ops@box --via ops@laptop\n\nIf the machine key is refused, use --via with a working login as the same user. For a new server, supply --address and --machines. Without a terminal, confirm the fingerprint using --host-key.`,
     )
     .allowExcessArguments(false)
     .action(async (destination: string, options) =>
@@ -96,10 +99,13 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
     .addOption(approvalOption())
     .option('--machines <name,...|all>', 'replace the permitted machines')
     .option('--default', 'make this login the server default')
-    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .option(
+      '--via <destination>',
+      'use an existing login as the same remote user with its normal SSH configuration and approval check',
+    )
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh set operator@example-server --machines all\n\nRun on a machine that can prove the resulting login. Update a machine address via machine.ssh.addresses. A server replacement address must present the stored host key. If that key changed, remove or forget the server and add it again. If the machine key is refused, use --via as the same user.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh set ops@box --approval ask\n\nChanges to approval alone are saved without writing remote keys. Other changes require a machine that can prove the resulting login. Update a machine address via machine.ssh.addresses. A server replacement address must present the stored host key. If that key changed, remove or forget the server and add it again. If the machine key is refused, use --via as the same user.`,
     )
     .allowExcessArguments(false)
     .action(async (destination: string, options) =>
@@ -114,10 +120,13 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
     .command('remove <[user@]name>')
     .description('take the managed keys off an external login or server and remove its record')
     .option('--forget', 'drop the record and leave the remote keys in place')
-    .option('--via <destination>', 'use an existing SSH login as the same remote user')
+    .option(
+      '--via <destination>',
+      'use an existing login as the same remote user with its normal SSH configuration and approval check',
+    )
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh remove operator@example-server\n\nFor an unreachable login, use --forget to drop only its record. With --via, name one login. The managed machine login cannot be removed here.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh remove ops@box\n\nFor an unreachable login, use --forget to drop only its record. With --via, name one login. The managed machine login cannot be removed here.`,
     )
     .allowExcessArguments(false)
     .action(async (destination: string, options) =>
