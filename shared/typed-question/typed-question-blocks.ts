@@ -19,6 +19,8 @@ export type TypedQuestionAnswerRow = {
 export type TypedQuestionJudgment = {
   label: ((subjectRef: string, subjectKind: string) => boolean | null) | null
   threshold: number | null
+  /** For a question that suggests: the answer about a subject, or null when nobody looked. */
+  answer?: (subjectRef: string) => boolean | null
 }
 
 /** Group answers by question and version and measure each group; the caller supplies the outcomes. */
@@ -31,13 +33,21 @@ export function typedQuestionBlocks(
   )
   return [...groups.values()].map((answers) => {
     const first = answers[0]!
-    const { label, threshold } = judgment(first.question_id, first.question_version)
+    const {
+      label,
+      threshold,
+      answer: answerOf,
+    } = judgment(first.question_id, first.question_version)
     const metricRows: TypedQuestionMetricRow[] = answers.map((answer) => ({
       probability: answer.answer_json === null ? null : noulProbability(answer.answer_json),
       label: label ? label(answer.subject_ref, answer.subject_kind) : null,
       error: answer.error,
       latencyMs: answer.latency_ms,
       inputTokens: answer.input_tokens,
+      suggestion: answerOf && {
+        subject: answer.subject_ref,
+        answer: answerOf(answer.subject_ref),
+      },
     }))
     const metrics = typedQuestionMetrics(metricRows, threshold)
     return {

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { typedQuestionStateIdentity } from '../../../shared/typed-question/state-identity.ts'
 import { db } from '../database/db.ts'
@@ -76,7 +77,7 @@ test('selects only other findings runs on the same review or tip and excludes an
   })
 })
 
-test('renders a duplicate flag that the score parser accepts', () => {
+test('renders both answers, with a duplicate flag that the score parser accepts', () => {
   const pair = selectFindingDuplicatePairs(
     'current-run',
     [
@@ -93,6 +94,7 @@ test('renders a duplicate flag that the score parser accepts', () => {
   const line = duplicateSuggestionLine(pair, 0.934)
   const flag = line.match(/--duplicate (\S+)/)![1]!
   expect(flag).toBe('2=42#3')
+  expect(line).toContain(`${PLATFORM_SLUG} review distinct 10#2 42#3`)
   expect(parseDuplicateFinding(flag)).toEqual({ ordinal: 2, otherRunId: '42', otherOrdinal: 3 })
 })
 

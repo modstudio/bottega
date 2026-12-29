@@ -132,6 +132,11 @@ export type CreateNoteInput = {
   area?: string
   sameAs?: string
   forceNew?: boolean
+  /**
+   * The filer chose sameAs or forceNew with the candidates in front of them, so it answers those
+   * duplicate pairs. Off unless a surface says so: a program answers nothing.
+   */
+  answersPairs?: boolean
   anchor?: NoteAnchor
   project?: string
 }
@@ -310,7 +315,7 @@ export async function mergeNote(
   targetRecordId: string,
   sourceRecordId: string,
   options: { hosted?: NoteClientOptions } = {},
-): Promise<NoteRow> {
+): Promise<NoteRow & { answerRecorded: boolean }> {
   if (targetRecordId === sourceRecordId) throw new Error('a note cannot be merged with itself')
   const target = await getNote(targetRecordId, options.hosted)
   const sourceNote = await getNote(sourceRecordId, options.hosted)
@@ -332,8 +337,8 @@ export async function mergeNote(
       conn.query('DELETE FROM note WHERE record_id=?').run(source.record_id)
     })
     const merged = await getNote(targetRecordId, options.hosted, target.project)
-    await recordNoteDuplicateMerge(targetRecordId, sourceNote.text)
-    return merged
+    const answerRecorded = await recordNoteDuplicateMerge(targetRecordId, sourceNote.text)
+    return { ...merged, answerRecorded }
   }
   const at = nowIso()
   const merged = await sendHostedNoteMerge(target, sourceNote, at, options.hosted)
@@ -343,19 +348,27 @@ export async function mergeNote(
       .run(JSON.stringify(merged.anchors), merged.sightings, merged.last_seen_at, merged.record_id)
     conn.query('DELETE FROM note WHERE record_id=?').run(sourceNote.record_id)
   })
-  await recordNoteDuplicateMerge(targetRecordId, sourceNote.text)
-  return merged
+  const answerRecorded = await recordNoteDuplicateMerge(targetRecordId, sourceNote.text)
+  return { ...merged, answerRecorded }
 }
 
 function completedNoteCreation(
   note: NoteRow,
   candidates: NoteCandidate[],
-  input: { text: string; sameAs?: string; forceNew?: boolean },
+  input: { text: string; sameAs?: string; forceNew?: boolean; answersPairs?: boolean },
   project: string,
 ): CreateNoteResult {
-  if (input.sameAs) recordNoteDuplicateOutcomes(input.text, project, 'same-as', input.sameAs)
-  else if (input.forceNew) recordNoteDuplicateOutcomes(input.text, project, 'new')
-  else recordNoteDuplicateOutcomes(input.text, project, 'filed')
+  if (!input.answersPairs) return { note, candidates, outside: false }
+  if (input.sameAs)
+    recordNoteDuplicateOutcomes(input.text, project, {
+      source: 'same-as',
+      existingId: input.sameAs,
+    })
+  else if (input.forceNew)
+    recordNoteDuplicateOutcomes(input.text, project, {
+      source: 'new',
+      shownIds: candidates.map((candidate) => candidate.record_id),
+    })
   return { note, candidates, outside: false }
 }
 

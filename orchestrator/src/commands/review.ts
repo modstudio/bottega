@@ -293,6 +293,25 @@ function registerReviewEvidence(review: Command, run: ReviewRunner): void {
     )
 
   review
+    .command('distinct')
+    .description('record that two suggested duplicate findings are different defects')
+    .addHelpText(
+      'after',
+      `\nuse it to answer no to a suggested duplicate; answer yes with ${PLATFORM_SLUG} score --duplicate\nrefuses a finding the run does not have (use the ordinal shown for it) and a pair already linked by --duplicate\nexample: ${PLATFORM_SLUG} review distinct 12#1 11#2`,
+    )
+    .argument('<a>', '<run>#<finding-number>')
+    .argument('<b>', '<run>#<finding-number>')
+    .action(async (a: string, b: string) => {
+      const [{ recordFindingPairDistinct }, database] = await Promise.all([
+        import('../typed-question/finding-distinct.ts'),
+        import('../database/db.ts'),
+      ])
+      database.writableDb()
+      recordFindingPairDistinct(a, b)
+      log('findings recorded as distinct')
+    })
+
+  review
     .command('complete')
     .description('mark a fully triaged review complete')
     .allowExcessArguments(true)

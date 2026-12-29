@@ -152,17 +152,21 @@ function insertOutcomes(
   })
 }
 
+/**
+ * The filer's answer to the pairs it was given: the one it named as the same, or the ones it was
+ * shown and filed past with --new. A pair nobody was shown gets no answer.
+ */
 export function recordNoteDuplicateOutcomes(
   text: string,
   project: string,
-  source: 'same-as' | 'new' | 'filed',
-  existingRecordId?: string,
+  ruling:
+    | { source: 'same-as'; existingId: string }
+    | { source: 'new'; shownIds: readonly string[] },
 ): void {
-  const refs = recordedSubjectRefs(text, project, db()).filter(
-    (subjectRef) =>
-      source !== 'same-as' || subjectRef === notePairSubjectRef(existingRecordId!, text),
-  )
-  insertOutcomes(refs, source === 'same-as', source)
+  const answeredIds = ruling.source === 'same-as' ? [ruling.existingId] : ruling.shownIds
+  const answered = new Set(answeredIds.map((recordId) => notePairSubjectRef(recordId, text)))
+  const refs = recordedSubjectRefs(text, project, db()).filter((ref) => answered.has(ref))
+  insertOutcomes(refs, ruling.source === 'same-as', ruling.source)
 }
 
 function pairWasAsked(subjectRef: string): boolean {
@@ -238,17 +242,26 @@ export async function recordNoteDuplicateDistinct(
 export function noteDuplicateGoverningOutcome(
   database: Database,
   subjectRef: string,
+  ignoredSource: NoteDuplicateOutcomeSource | null = null,
 ): { label: boolean; source: NoteDuplicateOutcomeSource } | null {
   const row = database
-    .query<{ label: number; source: NoteDuplicateOutcomeSource }, [string, number, string]>(
+    .query<
+      { label: number; source: NoteDuplicateOutcomeSource },
+      [string, number, string, string | null]
+    >(
       `SELECT label,source FROM typed_question_outcome
-       WHERE question_id=? AND question_version=? AND subject_ref=?
+       WHERE question_id=? AND question_version=? AND subject_ref=? AND source IS NOT ?
        ORDER BY (source IN ('merge','distinct')) DESC, created_at DESC, record_id DESC LIMIT 1`,
     )
-    .get(NOTE_DUPLICATE_QUESTION.id, NOTE_DUPLICATE_QUESTION.version, subjectRef)
+    .get(NOTE_DUPLICATE_QUESTION.id, NOTE_DUPLICATE_QUESTION.version, subjectRef, ignoredSource)
   return row ? { label: Boolean(row.label), source: row.source } : null
 }
 
 export function noteDuplicateLabel(database: Database, subjectRef: string): boolean | null {
   return noteDuplicateGoverningOutcome(database, subjectRef)?.label ?? null
+}
+
+/** What somebody answered about this pair; the old automatic `filed` rows answer nothing. */
+export function noteDuplicateAnswer(database: Database, subjectRef: string): boolean | null {
+  return noteDuplicateGoverningOutcome(database, subjectRef, 'filed')?.label ?? null
 }

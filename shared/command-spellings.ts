@@ -395,6 +395,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'review confinement clear',
   'review confinement report',
   'review coverage-audit',
+  'review distinct',
   'review funnel',
   'review funnel help',
   'review funnel policy',

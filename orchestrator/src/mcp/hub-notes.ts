@@ -44,9 +44,32 @@ export async function hubOutput(args: string[], cwd = process.cwd()): Promise<st
   return spawnOutput(PLATFORM_SLUG, args, cwd)
 }
 
+type FileNoteInput = { text: string; project?: string; same_as?: string; new?: boolean }
+
+type FileNoteArgsOptions = {
+  anchor?: FiledNoteAnchor
+  /** An agent passed new or same_as itself, so the filing answers duplicate pairs. */
+  answersPairs?: boolean
+}
+
+/** `--automated` unless a tool says its agent chose, so a new program caller answers nothing. */
+export function fileNoteArgs(input: FileNoteInput, options: FileNoteArgsOptions = {}): string[] {
+  const { anchor, answersPairs } = options
+  return [
+    'note',
+    'new',
+    input.text,
+    ...(input.project ? ['--project', input.project] : []),
+    ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),
+    ...(anchor ? ['--anchor-json', JSON.stringify(anchor)] : []),
+    ...(answersPairs ? [] : ['--automated']),
+    '--json',
+  ]
+}
+
 export async function fileNote(
-  input: { text: string; project?: string; same_as?: string; new?: boolean },
-  options: { cwd?: string; anchor?: FiledNoteAnchor } = {},
+  input: FileNoteInput,
+  options: { cwd?: string } & FileNoteArgsOptions = {},
 ) {
   if (input.same_as && input.new) throw new Error('same_as and new are mutually exclusive')
   let cwd = options.cwd ?? process.cwd()
@@ -62,16 +85,8 @@ export async function fileNote(
     if (worker?.launch_cwd) cwd = worker.launch_cwd
   }
   if (!projectAt(cwd)) throw new Error(`cannot file note: no registered project contains ${cwd}`)
-  const args = [
-    'note',
-    'new',
-    input.text,
-    ...(input.project ? ['--project', input.project] : []),
-    ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),
-    ...(options.anchor ? ['--anchor-json', JSON.stringify(options.anchor)] : []),
-    '--json',
-  ]
-  return parseFiledNoteOutput((await hubOutput(args, cwd)).trim())
+  const output = await hubOutput(fileNoteArgs(input, options), cwd)
+  return parseFiledNoteOutput(output.trim())
 }
 
 export function parseFiledNoteOutput(output: string) {

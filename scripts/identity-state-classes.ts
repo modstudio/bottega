@@ -485,6 +485,7 @@ export const STATE_CLASSES: readonly StateClassDeclaration[] = [
   ),
   hosted('orchestrator', 'task_flow', 'task_flow', 'Hosted workflow instances for tasks'),
   planned('orchestrator', 'typed_question_answer', 'DEV-2234', 'Typed-question answers'),
+  planned('orchestrator', 'typed_question_outcome', 'DEV-2234', 'Typed-question outcomes'),
   planned('hub', 'typed_question_answer', 'DEV-2234', 'Typed-question answers'),
   planned('hub', 'typed_question_outcome', 'DEV-2234', 'Typed-question outcomes'),
   hosted(

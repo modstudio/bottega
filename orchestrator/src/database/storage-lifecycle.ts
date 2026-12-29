@@ -83,6 +83,7 @@ export const orchestratorTableLifecycles: readonly TableLifecycle[] = [
       'session_board_hold',
       'spawn',
       'typed_question_answer',
+      'typed_question_outcome',
       'workflow_obligation',
       'workflow_text_copy',
       'brief_injection',

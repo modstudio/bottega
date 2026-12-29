@@ -541,6 +541,7 @@ export const importBoundaries: ImportBoundary[] = [
       './record/machine-identity.ts',
       './review/review-capture-refusal.ts',
       './review/review-duplicate-link.ts',
+      './review/review-finding-lookup.ts',
       './review/review.ts',
       './review/review-outbox.ts',
       './review/review-triage.ts',

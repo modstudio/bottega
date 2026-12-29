@@ -1029,7 +1029,7 @@ function registerNoteTool(server: McpServer): void {
         )
       }
       try {
-        return text(await fileNote(input))
+        return text(await fileNote(input, { answersPairs: true }))
       } catch (error) {
         // The note service's own refusal names the rule and the remedy.
         const refused = error instanceof Error && namesNoteRefusal(error.message)
