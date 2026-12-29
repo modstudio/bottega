@@ -29,6 +29,13 @@ const signed: SerializedSshHostEntry = {
 }
 const accepted = { ...signed, status: 'accepted' as const }
 const concurrent = { ...accepted, signedAt: 2, signature: 'concurrent-entry', logins: [] }
+const refused = {
+  id,
+  name: 'fixture-server',
+  machineId: null,
+  status: 'refused' as const,
+  reason: 'invalid-signature',
+}
 const cases: Array<{
   stored: ListedSshHost[] | null
   removal?: boolean
@@ -39,6 +46,13 @@ const cases: Array<{
   { label: 'a newer publication that dropped the login', stored: [concurrent], expected: 'absent' },
   { label: 'no entry', stored: [], expected: 'absent' },
   { label: 'an unreadable record', stored: null, expected: 'unknown' },
+  { label: 'an entry this machine refuses', stored: [refused], expected: 'unknown' },
+  {
+    label: 'a refused entry still present after removal',
+    removal: true,
+    stored: [refused],
+    expected: 'absent',
+  },
   {
     label: 'the entry still present after removal',
     removal: true,

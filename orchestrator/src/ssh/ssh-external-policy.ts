@@ -1,13 +1,13 @@
 // concern: external SSH login and key-list decisions
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  parseSshDestination,
-  type SerializedSshHostEntry,
-  type SshLogin,
-  type UnsignedSshHostEntry,
+import type {
+  SerializedSshHostEntry,
+  SshLogin,
+  UnsignedSshHostEntry,
 } from '../../../shared/ssh-host-entry.ts'
 import { parseDeclaredSshAddresses } from './network-provider-policy.ts'
-import { addressFor, allowed, authorizedKey } from './ssh-render.ts'
+import { parseSshDestination } from './ssh-open-policy.ts'
+import { addressFor, allowedMachineHosts, authorizedKey } from './ssh-render.ts'
 
 export function externalDestination(value: string, requireUser: boolean) {
   const destination = parseSshDestination(value, { requireUser })
@@ -17,16 +17,6 @@ export function externalDestination(value: string, requireUser: boolean) {
     )
   }
   return destination
-}
-
-export function allowedMachineHosts(
-  hosts: readonly SerializedSshHostEntry[],
-  login: SshLogin,
-  hostMachineId: string | null,
-) {
-  return hosts.filter(
-    ({ machineId }) => machineId && machineId !== hostMachineId && allowed(login, machineId),
-  )
 }
 
 export function externalKeyBody(

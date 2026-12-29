@@ -159,6 +159,7 @@ export const sshModules: SshModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/ssh-host-entry.ts',
     './network-provider-policy.ts',
+    './ssh-open-policy.ts',
     './ssh-render.ts',
   ]),
   module('orchestrator/src/ssh/ssh-external-record.ts', [

@@ -34,6 +34,16 @@ export function allowed(login: SshLogin, id: string) {
   return login.allowedMachineIds === 'all' || login.allowedMachineIds.includes(id)
 }
 
+export function allowedMachineHosts(
+  hosts: readonly SerializedSshHostEntry[],
+  login: SshLogin,
+  hostMachineId: string | null,
+) {
+  return hosts.filter(
+    ({ machineId }) => machineId && machineId !== hostMachineId && allowed(login, machineId),
+  )
+}
+
 function orderedLogins(logins: readonly SshLogin[]): SshLogin[] {
   return [...logins.filter((login) => login.default), ...logins.filter((login) => !login.default)]
 }
@@ -171,9 +181,9 @@ export function renderSshFiles(input: {
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
   const networks = new Set(own.addresses.map(({ network }) => network))
   const rendered = renderPeers(peers, input.machineId, networks)
-  const incoming = peers
-    .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
-    .map((host) => authorizedKey(host, networks))
+  const incoming = allowedMachineHosts(entries, ownLogin, input.machineId).map((host) =>
+    authorizedKey(host, networks),
+  )
   const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
   const manual = literalHostNames(unmanagedConfig)
   const legacy = sshWakeBlockAliases(unmanagedConfig)

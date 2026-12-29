@@ -10,7 +10,6 @@ import { machineId } from '../record/machine-identity.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import {
-  allowedMachineHosts,
   externalDestination,
   externalKeyBody,
   loginsAfterRemoval,
@@ -33,7 +32,7 @@ import {
   verifyWriteLogin,
 } from './ssh-key-transport.ts'
 import { acceptedEntries, listAcceptedSshHosts } from './ssh-list.ts'
-import { planSshBlock } from './ssh-render.ts'
+import { allowedMachineHosts, planSshBlock } from './ssh-render.ts'
 import { confirmSshHostKey } from './ssh-server-host-key.ts'
 
 type Request = {

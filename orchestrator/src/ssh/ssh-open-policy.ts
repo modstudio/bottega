@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
-import { parseSshDestination, SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
+import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
 
 const token = z.string().regex(SSH_HOST_TOKEN_PATTERN)
 const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
@@ -16,6 +16,13 @@ const host = z.strictObject({
 })
 const metadata = z.strictObject({ self: token, hosts: z.array(host) })
 export type OpenHost = z.infer<typeof host>
+
+export function parseSshDestination(value: string, { requireUser }: { requireUser: boolean }) {
+  const parts = value.split('@')
+  if (parts.length > 2 || (requireUser && parts.length !== 2)) return undefined
+  if (parts.some((part) => !SSH_HOST_TOKEN_PATTERN.test(part))) return undefined
+  return { name: parts.at(-1)!, user: parts.length === 2 ? parts[0] : undefined }
+}
 
 export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritten.`
 const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `

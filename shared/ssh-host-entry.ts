@@ -6,13 +6,6 @@ import { PLATFORM_SLUG } from './brand.ts'
 
 export const SSH_HOST_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/
 
-export function parseSshDestination(value: string, { requireUser }: { requireUser: boolean }) {
-  const parts = value.split('@')
-  if (parts.length > 2 || (requireUser && parts.length !== 2)) return undefined
-  if (parts.some((part) => !SSH_HOST_TOKEN_PATTERN.test(part))) return undefined
-  return { name: parts.at(-1)!, user: parts.length === 2 ? parts[0] : undefined }
-}
-
 const safeToken = z.string().min(1).regex(SSH_HOST_TOKEN_PATTERN)
 const safeHost = z
   .string()
