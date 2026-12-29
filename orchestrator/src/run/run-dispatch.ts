@@ -41,7 +41,6 @@ import {
 import { job, resolveJobTimeoutMs } from '../jobs/jobs.ts'
 import { effectiveMcpRequest, type McpRequest, storedMcpRequest } from '../mcp/mcp-preflight.ts'
 import { projectByName } from '../project/projects.ts'
-import { signedInRecordUserId } from '../record/record-attribution.ts'
 import type { DetachSpec } from '../route/failover.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
@@ -61,7 +60,7 @@ import { repoOf } from './run-project-context.ts'
 import { claimIdentity, resumeFacts } from './run-resume-kind.ts'
 import { recordRunStartupFailure } from './run-startup-failure.ts'
 import { admitNewRunReference } from './run-task-reference.ts'
-import { admitRunTree } from './run-tree-admission.ts'
+import { prepareRunTreeAdmission } from './run-tree-admission.ts'
 import {
   reconcileSupersededAskingTurns,
   supersededAskingTurnDecisions,
@@ -341,17 +340,8 @@ function clearResumedQuestionDelivery(
   clearQuestionDeliveryPendingForRuns(db(), runIds)
 }
 
-async function prepareDetachedTree(jobName: string, spec: DetachSpec, cwd: string) {
-  const creation = await admitRunTree({
-    cwd,
-    writesJob: Boolean(job(jobName).needs.writesRepo),
-    attaches: Boolean(spec.resume?.worktree ?? spec.resolvedTaskBranch?.worktree),
-    options: spec,
-    verified: spec.verifiedTreeDestination,
-  })
-  const verifiedTreeDestination = creation.kind === 'change' ? creation.destination : undefined
-  const startedByUserId = verifiedTreeDestination?.userId ?? (await signedInRecordUserId())
-  return { startedByUserId, verifiedTreeDestination }
+function prepareDetachedTree(jobName: string, spec: DetachSpec, cwd: string) {
+  return prepareRunTreeAdmission(spec, cwd, Boolean(job(jobName).needs.writesRepo))
 }
 
 /**

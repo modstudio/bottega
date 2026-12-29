@@ -8,6 +8,7 @@ import {
 } from '../enforcement/enforcement-resolution.ts'
 import { isReaderJob, job, resolveJobTimeoutMs } from '../jobs/jobs.ts'
 import { resolveLens } from '../lens/lenses.ts'
+import { attachesExistingTree } from '../lifecycle/tree-creation-admission.ts'
 import type { McpRequest } from '../mcp/mcp-preflight.ts'
 import {
   type Project,
@@ -261,8 +262,13 @@ async function prepareDispatchContext(
     Boolean(requested.needs.writesRepo),
   )
   const projectName = project?.name ?? null
+  const unregisteredWritingCwd = requestedCwd && !project && requested.needs.writesRepo
   const key = await taskKeyForDispatch(
-    { project: projectName, key: flags.flag('key'), change: flags.flag('change') },
+    {
+      project: projectName,
+      key: flags.flag('key'),
+      change: unregisteredWritingCwd ? undefined : flags.flag('change'),
+    },
     presentation.lookupChangeTaskKey,
     presentation.conflictingChangeTaskKeyRefusal,
   )
@@ -570,8 +576,10 @@ function assertDispatchableProject(
   if (!cwdProject) {
     const retiredHere = retiredProjectAt(callerCwd)
     if (retiredHere) throw new Error(retiredProjectRefusal(retiredHere.name))
-    if (requestedCwd && !writesJob)
+    if (requestedCwd) {
+      if (writesJob) return null
       throw new Error(`--cwd is not inside a registered project: ${callerCwd}`)
+    }
   }
   return explicitRepo ? requireNamedDispatchProject(explicitRepo, writesJob) : cwdProject
 }
@@ -748,7 +756,7 @@ async function prepareDispatchAdmission(
       porcelain,
       base: flag('base'),
       continueBranch: flag('continue'),
-      writesRepo: Boolean(requested.needs.writesRepo),
+      writesRepo: Boolean(requested.needs.writesRepo && context.project),
       key: flag('key'),
     },
     (key, branch, report) =>
@@ -756,7 +764,7 @@ async function prepareDispatchAdmission(
   )
   const verifiedTreeDestination = await presentation.admitTree?.({
     writesJob: Boolean(requested.needs.writesRepo),
-    attaches: Boolean(resolvedTaskBranch?.worktree),
+    attaches: attachesExistingTree(undefined, resolvedTaskBranch?.worktree),
     project: context.project,
     key: flag('key') ?? null,
   })

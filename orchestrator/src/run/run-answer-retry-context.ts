@@ -54,7 +54,8 @@ export async function freshRetryContext(input: {
         rootId: input.row.root_record_id,
         job: input.row.job,
         launchKey: input.row.launch_key,
-        admitRebuild: (project) => admitRebuiltRunTree(project, input.row.launch_key),
+        admitRebuild: (project, branch) =>
+          admitRebuiltRunTree(project, input.row.launch_key, branch),
         repo: input.row.repo,
         projectId: input.row.project_record_id,
         branchKept: input.row.branch_kept,

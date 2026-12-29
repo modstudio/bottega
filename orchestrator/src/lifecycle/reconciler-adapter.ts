@@ -35,7 +35,7 @@ import {
 } from './change-tree-child-name.ts'
 import {
   type ChangeTreeRow,
-  hasLockedChangeWorktreeAtPath,
+  changeTreePathProjects,
   lockedChangeIds,
   lockedChangeWorktrees,
   matchesChangeSelector,
@@ -338,6 +338,7 @@ async function adoptOrphanFindings(input: {
 }
 
 async function changeRows(input: {
+  projects?: Project[]
   selector?: string
   machine?: string
   selectedOnly?: boolean
@@ -347,7 +348,7 @@ async function changeRows(input: {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
-  for (const project of projectsIncludingRetired()) {
+  for (const project of input.projects ?? projectsIncludingRetired()) {
     const destination = await projectReconcileDestination(project, client)
     if (destination instanceof ProjectRecordDestinationRefusal) {
       input.onRefusal?.(project, destination)
@@ -826,11 +827,7 @@ async function releaseRowLease(input: {
 
 async function changeRowsAtPath(path: string): Promise<Row[]> {
   const absolute = resolve(path)
-  const rows = await changeRows({
-    onRefusal(project, error) {
-      if (hasLockedChangeWorktreeAtPath(project.path, absolute)) throw error
-    },
-  })
+  const rows = await changeRows(changeTreePathProjects(projectsIncludingRetired(), absolute))
   return rows.filter((row) => row.tree.path && resolve(row.tree.path) === absolute)
 }
 
@@ -996,7 +993,10 @@ export async function reclaimMachineChangeTree(
   if (!candidate) {
     const locked = refused.find(({ project }) => lockedChangeWorktrees(project.path).length)
     if (locked)
-      throw new ProjectRecordDestinationRefusal(`${locked.project.name}: ${locked.error.message}`)
+      throw new ProjectRecordDestinationRefusal(
+        `no change tree matches ${selector} among projects that could be read. ` +
+          `Could not read ${locked.project.name}. ${locked.error.message}`,
+      )
     throw new Error(`no change tree matches ${selector}`)
   }
   if (rows.length > 1)

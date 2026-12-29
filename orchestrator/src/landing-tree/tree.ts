@@ -205,7 +205,7 @@ async function resolveLandingTarget(
     attaches: false,
     project,
     key: root.launch_key,
-    landingBranch: branch,
+    recordedBranch: branch,
   })
   if (creation.kind !== 'change') throw new Error('landing tree admission requires a hosted change')
   const missingBranch = landingTreeOpeningRefusal({ branch })
@@ -647,7 +647,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       attaches: false,
       project: null,
       key: root.launch_key,
-      landingBranch: latest.branch ?? root.branch_kept,
+      recordedBranch: latest.branch ?? root.branch_kept,
     })
     throw new Error('landing tree admission requires a registered project')
   }

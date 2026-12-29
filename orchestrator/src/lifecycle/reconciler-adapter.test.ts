@@ -26,7 +26,7 @@ import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
@@ -761,42 +761,49 @@ test('reconcile settles stale present observation after the folder has gone', as
   })
 })
 
-test('close-out holds a locked change tree when its project loses record membership', async () => {
-  await withRequestedRelease(async ({ repository, path, tree, projectId }) => {
-    const branch = tree().branch!
-    const id = addRun({
-      agent: 'codex',
-      job: 'implement',
-      status: 'ok',
-      projectRecordId: projectId,
+test.each([true, false])(
+  'close-out holds a change tree with locked=%s when membership is lost',
+  async (locked) => {
+    await withRequestedRelease(async ({ repository, path, tree, projectId }) => {
+      const branch = tree().branch!
+      const id = addRun({
+        agent: 'codex',
+        job: 'implement',
+        status: 'ok',
+        projectRecordId: projectId,
+      })
+      try {
+        db()
+          .query('UPDATE run SET worktree=?, minted_branch=? WHERE record_id=?')
+          .run(path, branch, id)
+        db()
+          .query('UPDATE project SET settings=? WHERE record_id=?')
+          .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
+        if (!locked) git(repository, 'worktree', 'unlock', path)
+        await expect(
+          closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
+        ).rejects.toThrow(ProjectRecordDestinationRefusal)
+        expect(existsSync(path)).toBeTrue()
+        expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
+          git(path, 'rev-parse', 'HEAD'),
+        )
+        const inventory = git(repository, 'worktree', 'list', '--porcelain')
+        expect(inventory.includes(`locked ${PLATFORM_SLUG} ${tree().changeId} e2`)).toBe(locked)
+        if (locked) {
+          const selector = tree().changeId
+          await expect(reclaimMachineChangeTree(selector)).rejects.toThrow(
+            `no change tree matches ${selector} among projects that could be read. Could not read requested-release-`,
+          )
+          await expect(reclaimMachineChangeTree(selector)).rejects.toThrow(/lost-space/)
+        }
+      } finally {
+        db().query('DELETE FROM run WHERE record_id=?').run(id)
+      }
     })
-    try {
-      db()
-        .query('UPDATE run SET worktree=?, minted_branch=? WHERE record_id=?')
-        .run(path, branch, id)
-      db()
-        .query('UPDATE project SET settings=? WHERE record_id=?')
-        .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
-      await expect(
-        closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
-      ).rejects.toThrow(ProjectRecordDestinationRefusal)
-      expect(existsSync(path)).toBeTrue()
-      expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
-        git(path, 'rev-parse', 'HEAD'),
-      )
-      expect(git(repository, 'worktree', 'list', '--porcelain')).toContain(
-        `locked ${PLATFORM_SLUG} ${tree().changeId} e2`,
-      )
-      await expect(reclaimMachineChangeTree(tree().changeId)).rejects.toThrow(
-        /requested-release-.*lost-space/,
-      )
-    } finally {
-      db().query('DELETE FROM run WHERE record_id=?').run(id)
-    }
-  })
-})
+  },
+)
 
-test('close-out releases project B’s change tree while project A’s locked tree is unreadable', async () => {
+test('close-out releases project B’s change tree while project A’s hosted read fails', async () => {
   await withRequestedRelease(async ({ path, tree, projectId }) => {
     const repositoryA = gitRepository('lost-membership')
     const pathA = `${repositoryA}-tree`
@@ -813,20 +820,23 @@ test('close-out releases project B’s change tree while project A’s locked tr
         .query('UPDATE project SET settings=? WHERE record_id=?')
         .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectA)
       git(repositoryA, 'worktree', 'add', '--detach', pathA, 'HEAD')
-      git(
-        repositoryA,
-        'worktree',
-        'lock',
-        '--reason',
-        `${PLATFORM_SLUG} ${crypto.randomUUID()} e2`,
-        pathA,
-      )
-
+      await expect(isChangeTreePath(pathA)).rejects.toThrow(ProjectRecordDestinationRefusal)
+      await expect(isChangeTreePath(repositoryA)).rejects.toThrow(ProjectRecordDestinationRefusal)
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), projectA)
+      const client = recordApiClient()
+      installRecordApiClient({
+        ...client,
+        listLifecycleChanges: async (query, options) => {
+          if (query.projectId === projectA) throw new Error('project A hosted read failed')
+          return client.listLifecycleChanges(query, options)
+        },
+      })
+      await expect(isChangeTreePath(pathA)).rejects.toThrow('project A hosted read failed')
       await closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease })
       expect(tree().observed).toBe('absent')
       expect(existsSync(path)).toBeFalse()
-      await expect(isChangeTreePath(pathA)).rejects.toThrow(ProjectRecordDestinationRefusal)
-      await expect(isChangeTreePath(repositoryA)).resolves.toBeFalse()
     } finally {
       db().query('DELETE FROM run WHERE record_id=?').run(id)
       db().query('DELETE FROM project WHERE record_id=?').run(projectA)

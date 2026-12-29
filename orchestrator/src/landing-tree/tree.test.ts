@@ -917,8 +917,8 @@ test.each(['project', 'space', 'membership', 'key', 'template'] as const)(
   async (missing) => {
     const repository = gitRepository('landing-admission')
     const branch = 'DEV-3086-admission'
-    const projectId =
-      missing === 'project' ? null : addProject(`landing-admission-${newRecordId()}`, repository)
+    const project = `landing-admission-${newRecordId()}`
+    const projectId = missing === 'project' ? null : addProject(project, repository)
     const run = addRun({
       agent: 'codex',
       job: 'implement',
@@ -961,7 +961,7 @@ test.each(['project', 'space', 'membership', 'key', 'template'] as const)(
         project: 'project add',
         space: 'project set',
         membership: 'record space invitations',
-        key: `run start implement --key <KEY> --base ${branch}`,
+        key: `run start implement --key <KEY> --base ${branch} --repo ${project}`,
         template: 'use a tracked recipe',
       }[missing]
       await expect(openLandingTree(run)).rejects.toThrow(

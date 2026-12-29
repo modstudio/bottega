@@ -295,6 +295,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'orchestrator/src/git/checkout-identity.ts',
       'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/project/declared-record-space.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/project/worktree-directory.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',

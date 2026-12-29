@@ -378,7 +378,7 @@ export async function continuationChainTree(input: {
   }
   project: Project | null
   writesRepo: boolean
-  admitRebuild?: () => Promise<VerifiedTreeDestination | undefined>
+  admitRebuild?: (branch: string) => Promise<VerifiedTreeDestination | undefined>
   cursorWorktree?: string | null
   cursorTreeAttribution?: CursorTreeAttributionPort
 }): Promise<{
@@ -414,7 +414,7 @@ export async function continuationChainTree(input: {
   const attachedTree = attachment?.tree ?? null
   const verifiedTreeDestination =
     input.writesRepo && !attachedTree && branch && input.project
-      ? await input.admitRebuild?.()
+      ? await input.admitRebuild?.(branch)
       : undefined
   const plan =
     attachment?.plan ??

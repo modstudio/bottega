@@ -379,9 +379,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   const creation = await admitRunTree({
     cwd: callerCwd,
     writesJob,
-    attaches: claimTreePlan.mode !== 'create',
-    options: opts,
-    verified: opts.verifiedTreeDestination,
+    options: { ...opts, resolvedTaskBranch },
   })
   const links = await claimLinks(input, launchKey, launchCwd, inheritedLaunch)
   const runProjectRecordId = rowProjectId(links.projectRecordId)

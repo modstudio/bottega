@@ -1,16 +1,17 @@
 // concern: lifecycle change tree record selection
 /** Reads recorded project changes and discovers local change-tree locks. */
 
-import { resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import type { Project } from '../project/project-read.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-directory.ts'
-import { observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
@@ -110,12 +111,38 @@ export function lockedChangeWorktrees(projectPath: string): { path: string; chan
   })
 }
 
-export function hasLockedChangeWorktreeAtPath(projectPath: string, path: string): boolean {
+function projectOwnsWorktreePath(projectPath: string, path: string): boolean {
+  const within = relative(realpathOrSpelled(projectPath), realpathOrSpelled(path))
+  if (within !== '..' && !within.startsWith(`..${sep}`) && !isAbsolute(within)) return true
+  let inventory: string
+  try {
+    inventory = worktreeListPorcelainZ(projectPath)
+  } catch {
+    return false
+  }
+  return observedChangeWorktree(inventory, path) !== null
+}
+
+function hasLockedChangeWorktreeAtPath(projectPath: string, path: string): boolean {
   const absolute = resolve(path)
   const canonical = realpathOrSpelled(absolute)
   return lockedChangeWorktrees(projectPath).some(
     (tree) => tree.path === absolute || tree.path === canonical,
   )
+}
+
+export function changeTreePathProjects(projects: Project[], path: string) {
+  const owners = projects.filter((project) => projectOwnsWorktreePath(project.path, path))
+  return {
+    projects: owners.length ? owners : projects,
+    onRefusal(project: Project, error: Error) {
+      if (
+        (owners.includes(project) && declaredRecordSpace(project.settings)) ||
+        hasLockedChangeWorktreeAtPath(project.path, path)
+      )
+        throw error
+    },
+  }
 }
 
 export function lockedChangeIds(projectPath: string): string[] {

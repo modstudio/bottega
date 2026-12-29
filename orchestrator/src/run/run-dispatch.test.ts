@@ -14,6 +14,7 @@ import {
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { clearMigrationDrain, setMigrationDrain } from '../database/migration-drain.ts'
+import { doCommand } from '../dispatch/dispatch-cli-service.ts'
 import { upsertProject } from '../project/projects.ts'
 import { run } from './run.ts'
 import { RUNS_DIR, writeDispatchState } from './run-artifacts.ts'
@@ -362,8 +363,11 @@ test.each([
   'a writing probe refuses missing %s before detaching',
   async (missing, cwd, facts, remedy) => {
     const prompt = `refused writing probe ${remedy}`
-    const callerCwd = cwd === dir ? cwd : gitRepository('unregistered-cli-writing-probe')
-    if (callerCwd !== cwd) temporary.push(callerCwd)
+    const callerCwd = gitRepository('cli-writing-probe')
+    temporary.push(callerCwd)
+    if (cwd === dir) {
+      upsertProject({ recordId: newRecordId(), name: 'dispatch-fixture', path: callerCwd })
+    }
     if ('space' in facts) {
       db()
         .query('UPDATE project SET settings=? WHERE name=?')
@@ -442,3 +446,48 @@ test('a direct writing run refuses before making prompt artifacts', async () => 
   expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(count)
   expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
 })
+
+test.each(['run start --key', 'run start --change', 'run()', 'detach'] as const)(
+  '%s refuses a named project for an unrelated checkout before writing',
+  async (entry) => {
+    const cwd = gitRepository('unregistered-writing-checkout')
+    const registered = gitRepository('registered-writing-checkout')
+    temporary.push(cwd, registered)
+    const repo = 'registered-writing-checkout'
+    const key = 'DEV-3086'
+    const prompt = 'unregistered checkout with an explicit repo'
+    upsertProject({
+      recordId: newRecordId(),
+      name: repo,
+      path: registered,
+      settings: { trunk: 'main', space: 'space-a' },
+    })
+    installRecordApiClient(
+      createMemoryRecordApiClient({
+        taskFlowStages: [],
+        taskFlowProjectSpaces: { [repo]: 'space-a' },
+      }),
+    )
+    const rows = db().query('SELECT count(*) AS total FROM run').get()
+    const files = existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null
+    try {
+      const task = entry === 'run start --change' ? ['--change', newRecordId()] : ['--key', key]
+      const launch =
+        entry === 'run()'
+          ? run({ job: 'implement', cwd, repo, key, prompt, probe: true })
+          : entry === 'detach'
+            ? detach('implement', prompt, { cwd, repo, key, probe: true })
+            : doCommand(
+                ['do', 'implement', '--repo', repo, '--cwd', cwd, ...task, '--probe', prompt],
+                { cwd: () => cwd, error: () => {}, printRunId: () => {} },
+              )
+      await expect(launch).rejects.toThrow(
+        /registered project.*tree\.legacy-path-retired.*project add/,
+      )
+      expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(rows)
+      expect(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : null).toEqual(files)
+    } finally {
+      installRecordApiClient(null)
+    }
+  },
+)

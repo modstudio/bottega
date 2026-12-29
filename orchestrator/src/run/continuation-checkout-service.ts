@@ -43,10 +43,11 @@ export function requireContinuationCheckout(input: CheckoutInput) {
 
 export async function admittedContinuationCheckout(
   input: CheckoutInput,
-  writer: { writesRepo: boolean; launchKey: string | null },
+  writer: { writesRepo: boolean; launchKey: string | null; recordedBranch: string | null },
 ) {
   const project = recordedCheckoutProject(input)
-  if (writer.writesRepo && !project) await admitRebuiltRunTree(null, writer.launchKey)
+  if (writer.writesRepo && !project)
+    await admitRebuiltRunTree(null, writer.launchKey, writer.recordedBranch)
   return resolveContinuationCheckout(input, project)
 }
 

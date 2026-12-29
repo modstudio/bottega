@@ -8,6 +8,7 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { reviewReply } from '../../test/fixtures/replies.ts'
+import { retryRunFromFixture } from '../../test/fixtures/run-answer.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
 import { ARGV_PROMPT_BYTES } from '../agent/agents.ts'
@@ -626,6 +627,39 @@ describe('run continuation', () => {
       },
     )
   })
+
+  test.each(['continue', 'retry'] as const)(
+    'a keyless %s rebuild names a supported keyed start command',
+    async (operation) => {
+      const root = insert('failed', 'implement')
+      const repository = trackResidue(join(dir, `continue-keyless-${root}`))
+      const branch = 'recorded-run-branch'
+      mkdirSync(repository)
+      git(['init', '-b', branch], repository)
+      git([...commitArgs, 'commit', '--allow-empty', '-qm', 'base'], repository)
+      const tip = git(['rev-parse', 'HEAD'], repository)
+      const prompt = trackResidue(join(dir, `continue-keyless-${root}.txt`))
+      writeFileSync(prompt, 'Original task')
+      registerWritingContinuation(root, repository, 'DEV-3086')
+      db()
+        .query(
+          `UPDATE run SET session_id='orch-test-session',vendor_session='recorded-session',
+                        cwd=?,worktree=NULL,branch=?,branch_kept=?,branch_kept_tip=?,
+                        base_commit=?,prompt_path=?,launch_key=NULL WHERE record_id=?`,
+        )
+        .run(repository, branch, branch, tip, tip, prompt, root)
+      const launch =
+        operation === 'continue'
+          ? continueRun(root, 'Continue the task', limit)
+          : retryRunFromFixture(root, { agent: 'grok' })
+      await expect(launch).rejects.toThrow(
+        `run start implement --key <KEY> --base ${branch} --repo continuation-fixture`,
+      )
+      expect(
+        db().query('SELECT COUNT(*) n FROM run WHERE parent_run_record_id=?').get(root),
+      ).toEqual({ n: 0 })
+    },
+  )
 
   test('a provision refusal leaves a stopped root stopped and creates no child turn', async () => {
     const root = insert('stopped', 'implement')

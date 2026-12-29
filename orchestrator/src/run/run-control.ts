@@ -740,7 +740,7 @@ function continuationChainTreeFor(
     latest,
     project,
     writesRepo,
-    admitRebuild: () => admitRebuiltRunTree(project, row.launch_key),
+    admitRebuild: (branch) => admitRebuiltRunTree(project, row.launch_key, branch),
     cursorWorktree,
     cursorTreeAttribution,
   })
@@ -771,7 +771,11 @@ async function continuationWorkspace(input: {
       rootCwd: input.row.cwd,
       rootRepo: input.row.repo,
     },
-    { writesRepo: input.writesRepo, launchKey: input.row.launch_key },
+    {
+      writesRepo: input.writesRepo,
+      launchKey: input.row.launch_key,
+      recordedBranch: input.latest.branch ?? input.row.branch_kept,
+    },
   )
   const tree = await continuationChainTreeFor(
     input.id,

@@ -17,7 +17,15 @@ type Request = {
   canonEvaluation?: boolean
   project: Project | null
   key: string | null
-  landingBranch?: string | null
+  recordedBranch?: string | null
+}
+
+/** A resume or task-branch checkout is an attachment. Caller and isolated directories alone are not. */
+export function attachesExistingTree(
+  resumeWorktree: { path: string } | null | undefined,
+  taskWorktree: { path: string } | null | undefined,
+): boolean {
+  return Boolean(resumeWorktree ?? taskWorktree)
 }
 
 export type VerifiedTreeDestination = {
@@ -46,7 +54,7 @@ function treeCreationDecision(input: Request, destination: Destination) {
   if (!input.key) {
     missing.push('task key')
     remedies.push(
-      input.landingBranch === undefined
+      input.recordedBranch === undefined
         ? { kind: 'edit', text: 'pass --key <KEY>' }
         : {
             kind: 'command',
@@ -58,7 +66,8 @@ function treeCreationDecision(input: Request, destination: Destination) {
               '--key',
               '<KEY>',
               '--base',
-              input.landingBranch ?? '<branch>',
+              input.recordedBranch ?? '<branch>',
+              ...(input.project ? ['--repo', input.project.name] : []),
             ],
           },
     )

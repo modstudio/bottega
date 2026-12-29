@@ -305,6 +305,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../enforcement/enforcement-resolution.ts',
       '../jobs/jobs.ts',
       '../lens/lenses.ts',
+      '../lifecycle/tree-creation-admission.ts',
       '../project/projects.ts',
       '../route/failover.ts',
       '../mcp/mcp-preflight.ts',
