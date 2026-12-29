@@ -96,7 +96,7 @@ const renameMachine = async (
 ) => (await import('../record/machine-name-command.ts')).renameMachine(...args)
 const retireMachine = async (
   ...args: Parameters<typeof import('../ssh/machine-retire.ts').retireMachine>
-) => (await import('../record/machine-name-command.ts')).retireMachine(...args)
+) => (await import('../ssh/machine-retire.ts')).retireMachine(...args)
 const storageCommand = async (
   ...args: Parameters<typeof import('../monitor/storage-commands.ts').storageCommand>
 ) => (await import('../monitor/storage-commands.ts')).storageCommand(...args)
@@ -442,18 +442,7 @@ function registerMachineInspectionCommands(program: Command): void {
   registerLaunchAgentRefreshCommand(program, { log })
 }
 
-function registerMachineAttentionCommands(program: Command): void {
-  registerMachineInspectionCommands(program)
-  registerMachinePowerCommands(program, presentation)
-  program
-    .command('rename')
-    .description('change this machine name')
-    .option('--short-name <name>', 'short machine name')
-    .option('--display-name <name>', 'display machine name')
-    .allowExcessArguments(false)
-    .action(async (options) =>
-      log(await renameMachine({ shortName: options.shortName, displayName: options.displayName })),
-    )
+function registerMachineRetirement(program: Command): void {
   program
     .command('retire <short-name|machine-uuid>')
     .description('retire a machine, reserve its names and revoke its SSH access')
@@ -490,6 +479,21 @@ function registerMachineAttentionCommands(program: Command): void {
         },
       })
     })
+}
+
+function registerMachineAttentionCommands(program: Command): void {
+  registerMachineInspectionCommands(program)
+  registerMachinePowerCommands(program, presentation)
+  program
+    .command('rename')
+    .description('change this machine name')
+    .option('--short-name <name>', 'short machine name')
+    .option('--display-name <name>', 'display machine name')
+    .allowExcessArguments(false)
+    .action(async (options) =>
+      log(await renameMachine({ shortName: options.shortName, displayName: options.displayName })),
+    )
+  registerMachineRetirement(program)
   program
     .command('setup-ask')
     .description('install the live worker question channel')

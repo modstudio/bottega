@@ -204,6 +204,48 @@ async function fetchTunnelHttp(options: string[], port: number): Promise<string 
   return result.exitCode === 0 ? result.stdout : null
 }
 
+function retiredKeyHosts(ids: string[], keys: string[], target: KeyTarget, trust: TrustState) {
+  const own = ids[0]!
+  return ids.map((id, index) => {
+    const secret = new Uint8Array(32).fill(index + 1)
+    const signingPublicKey = ed25519.getPublicKey(secret)
+    const signer = String(index).repeat(22)
+    trust.keys.set(signer, {
+      keyId: signer,
+      label: id,
+      signingPublicKey,
+      publicKey: new Uint8Array(32),
+    })
+    return serializeSshHostEntry(
+      signSshHostEntry(
+        {
+          id,
+          machineId: id,
+          spaceId: own,
+          name: `fixture-${index}`,
+          addresses: [target.address],
+          sshPublicKey: keys[index]!,
+          hostKey: target.hostKey,
+          logins: [
+            {
+              kind: PLATFORM_SLUG,
+              user: target.user,
+              default: true,
+              allowedMachineIds: 'all',
+              approval: 'none',
+            },
+          ],
+          tunnelPublicKeys: [],
+          wakeProvider: null,
+          signer,
+          signedAt: 1,
+        },
+        secret,
+      ),
+    )
+  })
+}
+
 async function proveRetiredKey(input: {
   root: string
   home: string
@@ -228,38 +270,7 @@ async function proveRetiredKey(input: {
     keys: new Map(),
     revoked: new Map(),
   }
-  const hosts = ids.map((id, index) => {
-    const secret = new Uint8Array(32).fill(index + 1)
-    const signingPublicKey = ed25519.getPublicKey(secret)
-    trust.keys.set(id, { keyId: id, label: id, signingPublicKey, publicKey: new Uint8Array(32) })
-    return serializeSshHostEntry(
-      signSshHostEntry(
-        {
-          id,
-          machineId: id,
-          spaceId: own,
-          name: `fixture-${index}`,
-          addresses: [target.address],
-          sshPublicKey: keys[index]!,
-          hostKey: target.hostKey,
-          logins: [
-            {
-              kind: PLATFORM_SLUG,
-              user: target.user,
-              default: true,
-              allowedMachineIds: 'all',
-              approval: 'none',
-            },
-          ],
-          tunnelPublicKeys: [],
-          wakeProvider: null,
-          signer: id,
-          signedAt: 1,
-        },
-        secret,
-      ),
-    )
-  })
+  const hosts = retiredKeyHosts(ids, keys, target, trust)
   const env = { HOME: home, [STATE_HOME_ENV]: join(root, 'retirement-state') }
   const refresh = () =>
     refreshSshFiles({
@@ -297,7 +308,7 @@ async function proveRetiredKey(input: {
   assert.equal((await refresh()).status, 'refreshed')
   const before = probe(revokedIdentity)
   assert.equal(before.exitCode, 0, before.stderr)
-  const revoked = ids[2]!
+  const revoked = '2'.repeat(22)
   trust.revoked.set(revoked, trust.keys.get(revoked)!.signingPublicKey)
   trust.keys.delete(revoked)
   assert.equal((await refresh()).status, 'refreshed')

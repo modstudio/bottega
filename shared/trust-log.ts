@@ -241,8 +241,7 @@ function verifyLaterEntry(
   if (bytesEqual(entry.signer, recovery))
     verificationFailure(index, 'the recovery key may sign only add')
   const key = keys.get(entry.body.keyId)
-  if (!key)
-    verificationFailure(index, `${entry.body.kind} keyId must be trusted`)
+  if (!key) verificationFailure(index, `${entry.body.kind} keyId must be trusted`)
   if (entry.body.kind === 'revoke') revoked.set(key.keyId, key.signingPublicKey)
   keys.delete(key.keyId)
 }

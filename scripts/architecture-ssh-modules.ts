@@ -12,6 +12,29 @@ const module = (file: string, allowed: string[]): SshModule => ({
 })
 
 export const sshModules: SshModule[] = [
+  module('orchestrator/src/ssh/machine-retire.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/hosted-secret-row.ts',
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/shell-quote.ts',
+    '../../../shared/ssh-host-entry.ts',
+    '../../../shared/trust-log-keys.ts',
+    '../config/hosted-config-call-outcome.ts',
+    '../config/machine-identity.ts',
+    '../record/machine-identity.ts',
+    '../record/machine-name-resolution.ts',
+    '../record/record-api-client.ts',
+    './machine-retire-plan.ts',
+    './ssh-external-record.ts',
+    './ssh-list.ts',
+    './ssh-refresh.ts',
+  ]),
+  module('orchestrator/src/ssh/machine-retire-plan.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/ssh-host-entry.ts',
+    '../../../shared/trust-log.ts',
+    './ssh-entry.ts',
+  ]),
   module('orchestrator/src/commands/ssh.ts', [
     '../../../shared/brand.ts',
     '../../../shared/cli-repeat-guard.ts',

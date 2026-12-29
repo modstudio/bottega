@@ -11,8 +11,10 @@ const peer = '01990000-0000-7000-8000-000000000002'
 const server = '01990000-0000-7000-8000-000000000003'
 const secret = new Uint8Array(32).fill(17)
 const localSecret = new Uint8Array(32).fill(18)
+const targetKey = 'A'.repeat(22)
+const localKey = 'B'.repeat(22)
 const publicKey = ed25519.getPublicKey(secret)
-const target = (entryId = id, machineId: string | null = id, signer = 'target') =>
+const target = (entryId = id, machineId: string | null = id, signer = targetKey) =>
   serializeSshHostEntry(
     signSshHostEntry(
       {
@@ -22,14 +24,22 @@ const target = (entryId = id, machineId: string | null = id, signer = 'target') 
         spaceId: id,
         name: entryId === id ? 'target' : 'other',
         addresses: [],
-        logins: [],
+        logins: [
+          {
+            kind: machineId ? PLATFORM_SLUG : 'external',
+            user: 'operator',
+            default: true,
+            allowedMachineIds: 'all',
+            approval: 'none',
+          },
+        ],
         wakeProvider: null,
         tunnelPublicKeys: [],
         signedAt: 1,
         sshPublicKey: machineId ? 'ssh-ed25519 AAAA' : null,
         hostKey: 'ssh-ed25519 BBBB',
       },
-      signer === 'local' ? localSecret : secret,
+      signer === localKey ? localSecret : secret,
     ),
   )
 
@@ -40,8 +50,8 @@ function state(): TrustState {
     revoked: new Map(),
     keys: new Map([
       [
-        'target',
-        { keyId: 'target', label: 'target machine', publicKey, signingPublicKey: publicKey },
+        targetKey,
+        { keyId: targetKey, label: 'target machine', publicKey, signingPublicKey: publicKey },
       ],
     ]),
   }
@@ -75,7 +85,7 @@ function fixture(failAfter?: string) {
   }
   const deps: NonNullable<Parameters<typeof retireMachine>[1]> = {
     localId: () => peer,
-    localKeyId: async () => 'local',
+    localKeyId: async () => localKey,
     lookup: async () => {
       event('lookup')
       return [machine]
@@ -93,15 +103,17 @@ function fixture(failAfter?: string) {
       return states.get(space)!
     },
     resign: async (entry) => {
-      expect(entry.signer).toBe('target')
-      entries = entries.map((host) => (host.id === entry.id ? target(server, null, 'local') : host))
+      expect(entry.signer).toBe(targetKey)
+      entries = entries.map((host) =>
+        host.id === entry.id ? target(server, null, localKey) : host,
+      )
       event('resign')
     },
     revoke: async (key, space) => {
       expect(
         entries
           .filter(({ machineId }) => machineId !== id)
-          .every(({ signer }) => signer === 'local'),
+          .every(({ signer }) => signer === localKey),
       ).toBeTrue()
       const trust = states.get(space)!
       trust.keys.delete(key)
@@ -156,9 +168,9 @@ test.each([
 
 test.each([
   ['unique', [target()], undefined, true],
-  ['local signer', [target(id, id, 'local')], undefined, false],
+  ['local signer', [target(id, id, localKey)], undefined, false],
   ['shared signer', [target(), target(peer, peer)], undefined, false],
-  ['explicit key', [target(id, id, 'local')], 'target', true],
+  ['explicit key', [target(id, id, localKey)], targetKey, true],
   ['absent entry', [], undefined, true],
 ] as const)('selects the key for %s', async (name, entries, keyId, accepted) => {
   const f = fixture()
@@ -177,8 +189,8 @@ test.each([
 test('a revoked server is reported for manual recovery and retirement completes', async () => {
   const f = fixture()
   const trust = state()
-  trust.keys.delete('target')
-  trust.revoked.set('target', publicKey)
+  trust.keys.delete(targetKey)
+  trust.revoked.set(targetKey, publicKey)
   await retireMachine(f.request, {
     ...f.deps,
     trust: async () => trust,

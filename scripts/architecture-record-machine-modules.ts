@@ -33,6 +33,7 @@ export const recordMachineModules: ArchitectureModule[] = [
   module('orchestrator/src/record/machine-name-record.ts', [
     'bun',
     './machine-name-resolution.ts',
+    '../../../shared/record-id.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-space-request.ts',
     './record-auth.ts',
