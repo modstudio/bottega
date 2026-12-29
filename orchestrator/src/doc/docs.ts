@@ -924,10 +924,8 @@ async function restoreAndMirrorHostedDoc(
   const { current, revision, tree } = state
   const client = await hostedExistingDocClient(scope, subject, slug, target)
   const hosted = await restoreHostedDocument(client, address, state)
-  if (
-    target.explicitSpace &&
-    !canMirrorHostedDoc(db(), { scope, subject, slug, owner }, hosted.id)
-  ) {
+  const identifiers = { recordId: hosted.id, revisionId: hosted.revisionId }
+  if (target.explicitSpace && !canMirrorHostedDoc(db(), address, hosted.id)) {
     return hostedUnmirroredDoc({
       prior: current,
       write: revision,

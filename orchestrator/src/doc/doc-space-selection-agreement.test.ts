@@ -487,7 +487,7 @@ test('typed project rm without a subject refuses a second match before deleting'
 async function seedPersonalDoc(input: Parameters<typeof seedDoc>[0]) {
   const doc = await seedDoc(input)
   db().query('UPDATE doc SET space_id=? WHERE record_id=?').run('personal-space', doc.record_id)
-  return doc
+  return getDoc(doc.scope, doc.subject, doc.slug, doc.owner)!
 }
 
 test.each(['set', 'create', 'restore', 'rm'] as const)(
@@ -894,7 +894,7 @@ test('typed canon import leaves other-space cached updates and deletions for the
     path: process.cwd(),
     settings: { space: 'Team docs' },
   })
-  const slugs = ['update.md', 'delete.md']
+  const slugs = ['AGENTS.md', '.agents/rules/cached.md']
   const cached = await Promise.all(
     slugs.map((slug) =>
       seedPersonalDoc({
@@ -904,6 +904,7 @@ test('typed canon import leaves other-space cached updates and deletions for the
         title: 'Cached',
         body: 'Cached body.',
         delivery: 'demand',
+        allowCanonBootstrap: true,
       }),
     ),
   )
@@ -930,7 +931,7 @@ test('typed canon import leaves other-space cached updates and deletions for the
   expect(
     await importCanon({
       address: { kind: 'project', subject: team, projectId },
-      rows: [{ slug: 'update.md', body: '# Updated\n\nHosted revision.' }],
+      rows: [{ slug: 'AGENTS.md', body: '# Updated\n\nHosted revision.' }],
       reason: 'Test canon cache guard',
       selectedSpace: { spaceId: 'team-space', slug: 'Team docs' },
     }),
