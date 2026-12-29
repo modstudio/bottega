@@ -663,13 +663,11 @@ function landingInFlightForSweep(r: SweepCandidate): boolean {
   return Boolean(project && landingInFlight(db(), project, r.branch))
 }
 
-function landingTreeSweepRuling(
-  r: SweepCandidate,
-): { approved: true } | { approved: false; reason: string } {
-  const decision = landingTreeSweepDecision(r)
-  return decision.action === 'release'
-    ? { approved: true }
-    : { approved: false, reason: decision.reason }
+function lifecycleSweepHoldReason(row: SweepCandidate, dry: boolean): string | null {
+  if (row.job === RELEASE_TREE_JOB) return adoptReleaseCheckout(row.record_id, dry)
+  if (row.job !== LANDING_TREE_JOB) return null
+  const decision = landingTreeSweepDecision(row)
+  return decision.action === 'release' ? null : decision.reason
 }
 
 async function sweepRecordedRow(
@@ -699,21 +697,11 @@ async function sweepRecordedRow(
     pointerUnchanged: current?.worktree === r.worktree,
   })
   if (pointerRuling.action === 'skip') return
-  if (r.job === RELEASE_TREE_JOB) {
-    const reason = adoptReleaseCheckout(r.record_id, dry)
-    if (reason) {
-      keep(`${r.record_id}  held: ${r.worktree}`, reason)
-      if (projectName) state.addHold(projectName, r.worktree)
-      return
-    }
-  }
-  if (r.job === LANDING_TREE_JOB) {
-    const landing = landingTreeSweepRuling(r)
-    if (!landing.approved) {
-      keep(`${r.record_id}  held: ${r.worktree}`, landing.reason)
-      if (projectName) state.addHold(projectName, r.worktree)
-      return
-    }
+  const lifecycleHold = lifecycleSweepHoldReason(r, dry)
+  if (lifecycleHold) {
+    keep(`${r.record_id}  held: ${r.worktree}`, lifecycleHold)
+    if (projectName) state.addHold(projectName, r.worktree)
+    return
   }
   let preInventory: 'unavailable' | 'ok' | 'not-needed' = 'not-needed'
   let preInventoryReason: string | null = null

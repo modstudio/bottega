@@ -974,19 +974,6 @@ function validateCwd(
   }
 }
 
-/** Fill the validated hook-only branch template. */
-export function hookBranchName(
-  template: string | undefined,
-  name: string,
-  key: string | undefined,
-): string {
-  const branchTemplate = template ?? (key ? '{key}-{name}' : 'worktree-{name}')
-  if (branchTemplate.includes('{key}') && !key) {
-    throw new Error('hookBranch uses {key}; supply --key <KEY> when creating the tree')
-  }
-  return branchTemplate.replace(/\{name\}/g, name).replace(/\{key\}/g, key ?? '')
-}
-
 export function recipeJsonSchema(): unknown {
   return z.toJSONSchema(configDocumentJsonSchema, { target: 'draft-2020-12' })
 }

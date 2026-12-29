@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -9,11 +9,13 @@ import {
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
-import { closeOutRun } from '../close/close-out.ts'
+import { sweepRuns } from '../cleanup/cleanup-sweep.ts'
 import { db } from '../database/db.ts'
+import { recipeSchema } from '../recipe/recipe-schema.ts'
+import { claimDatabaseName, recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { attributeWorktree } from '../worktree/worktree-create.ts'
 import { adoptReleaseCheckout, createReleaseCheckout } from './release-checkout-tree.ts'
 
 let repo: string
@@ -26,9 +28,10 @@ beforeEach(() => {
   writeFileSync(
     join(repo, `${PLATFORM_SLUG}.jsonc`),
     JSON.stringify({
-      worktree: { allocate: { ports: ['web'] } },
+      worktree: { allocate: { ports: ['web'] }, create: [] },
     }),
   )
+  writeFileSync(join(repo, '.gitignore'), 'app.sqlite\n')
   git(repo, 'add', '.')
   git(repo, 'commit', '-m', 'add release recipe')
   base = git(repo, 'rev-parse', 'HEAD')
@@ -37,6 +40,39 @@ beforeEach(() => {
 })
 
 afterEach(() => removeGitRepository(repo))
+
+async function sweepReleaseFixture() {
+  const actualSpawnSync = Bun.spawnSync.bind(Bun)
+  const docker = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[], options) => {
+    if (argv[0] === 'docker' && ['ps', 'volume', 'network', 'images'].includes(argv[1] ?? ''))
+      return { exitCode: 0, success: true, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
+    return actualSpawnSync(argv, options)
+  }) as typeof Bun.spawnSync)
+  const lines: string[] = []
+  try {
+    await sweepRuns(
+      {
+        project: 'release-fixture',
+        dryRun: false,
+        force: false,
+        presentation: {
+          log: (...values) => lines.push(values.join(' ')),
+          error: (...values) => lines.push(values.join(' ')),
+          setExitCode: () => {},
+          keptBranchLine: () => '',
+        },
+      },
+      {
+        observeGrokTrustHeadings: () => ({ succeeded: true, headings: [] }),
+        grokTrustPathFromHeading: () => null,
+        hubTaskReader: async () => [],
+      },
+    )
+  } finally {
+    docker.mockRestore()
+  }
+  return lines
+}
 
 test.each([null, 'deployment failed'])('a detached release closes with %p', async (failure) => {
   const refs = git(repo, 'for-each-ref', 'refs/heads')
@@ -49,6 +85,13 @@ test.each([null, 'deployment failed'])('a detached release closes with %p', asyn
   try {
     expect(run.status).toBe('running')
     expect(runLeaseState(run.record_id)).toBe('held')
+    if (failure === null) {
+      await sweepReleaseFixture()
+      expect(existsSync(checkout.path)).toBeTrue()
+      expect(db().query('SELECT status FROM run WHERE record_id=?').get(run.record_id)).toEqual({
+        status: 'running',
+      })
+    }
     expect(git(checkout.path, 'rev-parse', 'HEAD')).toBe(base)
     expect(git(checkout.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD')
     expect(git(checkout.path, 'remote', 'get-url', 'origin')).toBe(repo)
@@ -88,6 +131,17 @@ function interruptedRelease(): { id: string; path: string } {
       "UPDATE run SET cwd=?,worktree=?,project_record_id=?,repo=?,base_commit=?,worktree_source='recipe' WHERE record_id=?",
     )
     .run(repo, path, projectId, 'release-fixture', base, id)
+  recordCreatedWorktreeClaims(db(), {
+    rootRunId: id,
+    runId: id,
+    projectId,
+    owned: true,
+    path,
+    head: base,
+    mintedBranch: null,
+    label: id,
+    claimedAt: new Date().toISOString(),
+  })
   mkdirSync(dirname(path), { recursive: true })
   return { id, path }
 }
@@ -105,10 +159,8 @@ test('release recovery adopts the creation lock and leaves ordinary close-out to
     path,
     base,
   )
-  expect(adoptReleaseCheckout(id, false)).toBeNull()
-  await expect(
-    closeOutRun(id, { intent: 'sweep', releaseChangeTree: releaseChangeTreeByPath }),
-  ).resolves.toMatchObject({ outcome: 'released' })
+  const lines = await sweepReleaseFixture()
+  expect(lines.join('\n')).toContain(`reclaimed ${id}`)
   expect(existsSync(path)).toBeFalse()
 })
 
@@ -129,3 +181,113 @@ test.each(['wrong-owner', 'missing-lock', 'different-path'])(
     expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(before)
   },
 )
+
+test('sweep settles a release interrupted before Git adds the checkout', async () => {
+  const { id, path } = interruptedRelease()
+  expect((await sweepReleaseFixture()).join('\n')).toContain(`already absent ${id}`)
+  expect(db().query('SELECT state FROM resource_claim WHERE allocation_key=?').get(path)).toEqual({
+    state: 'absent',
+  })
+})
+
+test('failed release setup undoes completed steps and closes the checkout', async () => {
+  writeFileSync(
+    join(repo, `${PLATFORM_SLUG}.jsonc`),
+    JSON.stringify({
+      worktree: {
+        create: [
+          {
+            name: 'create stamp',
+            run: { command: 'touch', args: ['{main}/setup-stamp'] },
+            undo: { command: 'rm', args: ['-f', '{main}/setup-stamp'] },
+          },
+          {
+            name: 'fail setup',
+            run: { command: 'false', args: [] },
+            undo: { command: 'true', args: [] },
+          },
+        ],
+      },
+    }),
+  )
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-m', 'add a failing setup step')
+  await expect(
+    createReleaseCheckout(repo, 'setup failure', git(repo, 'rev-parse', 'HEAD')),
+  ).rejects.toThrow('fail setup')
+  expect(existsSync(join(repo, 'setup-stamp'))).toBeFalse()
+  expect(db().query('SELECT status,worktree FROM run WHERE job=?').get(RELEASE_TREE_JOB)).toEqual({
+    status: 'failed',
+    worktree: null,
+  })
+})
+
+test.each([
+  { present: true, owned: true },
+  { present: false, owned: true },
+  { present: true, owned: false },
+])('sweep recovers interrupted provisioning with database %p', async ({ present, owned }) => {
+  const { id, path } = interruptedRelease()
+  git(repo, 'worktree', 'add', '--detach', path, base)
+  attributeWorktree({ path, branch: '', base, repoRoot: repo, source: 'recipe' }, id)
+  const recipe = recipeSchema.parse({
+    allocate: {
+      databases: {
+        app: {
+          engine: 'sqlite',
+          name: 'app.sqlite',
+          provision: { from: 'base.sqlite', connection: { key: 'UNUSED' } },
+        },
+      },
+    },
+    create: [
+      {
+        name: 'create stamp',
+        run: { command: 'touch', args: ['{main}/setup-stamp'] },
+        undo: { command: 'rm', args: ['-f', '{main}/setup-stamp'] },
+      },
+    ],
+  })
+  db()
+    .query("UPDATE run SET recipe_snapshot=?,resource_teardown='pending' WHERE record_id=?")
+    .run(
+      JSON.stringify({
+        source: { path: `${PLATFORM_SLUG}.jsonc`, commit: base },
+        recipe,
+        allocations: { index: 1, ports: {}, databases: { app: 'app.sqlite' }, strings: {} },
+        databaseOwnership: owned ? { app: true } : {},
+      }),
+      id,
+    )
+  claimDatabaseName(db(), {
+    rootRunId: id,
+    runId: id,
+    projectId,
+    name: 'app',
+    engine: 'sqlite',
+    value: 'app.sqlite',
+    claimedAt: new Date().toISOString(),
+    templateHasIndex: false,
+  })
+  if (present) {
+    writeFileSync(join(path, 'app.sqlite'), 'fixture')
+    writeFileSync(join(repo, 'setup-stamp'), 'create step interrupted')
+  }
+  const lines = await sweepReleaseFixture()
+  if (!owned) {
+    expect(lines.join('\n')).toContain('database app.sqlite has no recorded ownership')
+    expect(existsSync(join(path, 'app.sqlite'))).toBeTrue()
+    expect(
+      db()
+        .query("SELECT state FROM resource_claim WHERE run_record_id=? AND kind='database'")
+        .get(id),
+    ).toEqual({ state: 'claimed' })
+    return
+  }
+  expect(lines.join('\n')).toContain(`reclaimed ${id}`)
+  expect(existsSync(path)).toBeFalse()
+  expect(existsSync(join(repo, 'setup-stamp'))).toBeFalse()
+  expect(
+    db().query("SELECT 1 FROM resource_claim WHERE run_record_id=? AND state='claimed'").get(id),
+  ).toBeNull()
+})

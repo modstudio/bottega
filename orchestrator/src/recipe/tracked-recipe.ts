@@ -443,11 +443,22 @@ function prepareTrackedCreate(
     main: input.repoRoot,
     browser_host: input.browserHost,
   }
-  const allocationAttempt = allocator.allocate({
-    runId: input.runId,
-    recipe: loaded.recipe,
-    staticVars,
-  })
+  const allocate = () => {
+    const allocationAttempt = allocator.allocate({
+      runId: input.runId,
+      recipe: loaded.recipe,
+      staticVars,
+    })
+    const snapshot = {
+      ...loaded.snapshot,
+      recipe: recordedRecipe(loaded.snapshot.recipe),
+      allocations: allocationAttempt.allocations,
+    }
+    if (input.detached && beforePre) beforePre(loaded.base, snapshot)
+    return { allocationAttempt, snapshot }
+  }
+  const { allocationAttempt, snapshot } =
+    input.detached && beforePre ? writeTransaction(allocate) : allocate()
   const { allocations } = allocationAttempt
   const owner = readSnapshot(input.runId)
   const composeIdentity = composeVariableIdentity(loaded.recipe, owner.projectName, owner.rootRunId)
@@ -461,12 +472,7 @@ function prepareTrackedCreate(
     )
   }
   const vars = trackedRecipeVars(staticVars, allocations, owner.rootRunId, compose)
-  const snapshot = {
-    ...loaded.snapshot,
-    recipe: recordedRecipe(loaded.snapshot.recipe),
-    allocations,
-  }
-  if (beforePre) beforePre(loaded.base, snapshot)
+  if (!input.detached && beforePre) beforePre(loaded.base, snapshot)
   executeTrackedPreSteps(
     loaded.recipe,
     { treeRoot: input.repoRoot, vars: { ...vars, tree_exists: 'false' } },
@@ -854,11 +860,13 @@ export function provisionTrackedRecipeInExistingTree(
       composeSpawn,
       measured: false,
     })
-    if (!provisioned.ok)
-      throw compensatedFailure(
-        provisioned.creation.failure.detail,
-        provisioned.creation.compensation,
-      )
+    if (!provisioned.ok) {
+      const { failure, compensation } = provisioned.creation
+      const detail = input.detached
+        ? `worktree setup failed at "${failure.name}": ${failure.detail}`
+        : failure.detail
+      throw compensatedFailure(detail, compensation)
+    }
     input.verify(worktree)
     return worktree
   } catch (error) {

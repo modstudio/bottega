@@ -1,14 +1,14 @@
 // concern: detached release checkout lifecycle
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
-import { git } from '../git/git-environment.ts'
+import { git, gitToplevel, repoRootOf } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { type Project, projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
@@ -31,7 +31,7 @@ const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 
 
 function recordCheckout(id: string, project: Project, name: string, tree: Worktree) {
   const startedAt = nowIso()
-  writeTransaction(() => {
+  return writeTransaction(() => {
     db()
       .query(
         `INSERT INTO run
@@ -67,6 +67,7 @@ function recordCheckout(id: string, project: Project, name: string, tree: Worktr
       label: id,
       claimedAt: startedAt,
     })
+    return acquireRunLease(id)
   })
 }
 
@@ -109,6 +110,8 @@ export function adoptReleaseCheckout(id: string, dryRun: boolean): string | null
         return `worktree marker at ${path} does not name this release`
       if (registration.lockReason !== lockReason(id))
         return `expected Git lock reason ${lockReason(id)}, found ${registration.lockReason ?? 'none'}`
+      if (gitToplevel(path) !== realpathSync(path) || repoRootOf(path) !== realpathSync(row.cwd))
+        return `worktree ${path} does not resolve to its registered repository and checkout root`
       const commit = git(['rev-parse', '--verify', 'HEAD'], path)
       if (registration.branch !== null || !row.base_commit || commit !== row.base_commit)
         return `worktree ${path} is not detached at the recorded commit ${row.base_commit}`
@@ -181,13 +184,7 @@ export async function createReleaseCheckout(
     source: 'recipe',
     mintedBranch: null,
   }
-  const lease = acquireRunLease(id)
-  try {
-    recordCheckout(id, project, label, tree)
-  } catch (cause) {
-    lease.release()
-    throw cause
-  }
+  const lease = recordCheckout(id, project, label, tree)
   try {
     withWorktreeCreateLock(project.path, () => {
       mkdirSync(dirname(tree.path), { recursive: true })
