@@ -111,7 +111,10 @@ test.each([
   const repo = mirrorRepository(project)
   try {
     const path = await interruptedMirror(repo, project, state)
-    if (state === 'marked') writeFileSync(join(path, 'uncommitted.txt'), 'Interrupted hydration.\n')
+    if (state === 'marked') {
+      writeFileSync(join(path, 'tracked.txt'), 'Interrupted tracked hydration.\n')
+      writeFileSync(join(path, 'uncommitted.txt'), 'Interrupted hydration.\n')
+    }
     if (recovery === 'sweep') expect(await sweep(project)).toMatch(/reclaimed [0-9a-f]{8}-/g)
     else
       expect((await nextMirror(repo, project))[0]).toMatchObject({

@@ -8,10 +8,18 @@ import { adoptSystemCheckout } from '../system-checkout/system-checkout.ts'
 import { cleanRunTree, ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 
-export function mirrorCheckoutDirty(path: string): boolean | 'indeterminate' {
+function mirrorCheckoutState(path: string) {
   const { cleanliness, untracked } = inspectCheckout(path)
-  if (cleanliness === 'indeterminate') return cleanliness
-  return cleanliness === 'dirty' || untracked.some((file) => file !== ORCH_RUN_MARKER)
+  const trackedDirty = cleanliness === 'dirty'
+  const dirty =
+    cleanliness === 'indeterminate'
+      ? cleanliness
+      : trackedDirty || untracked.some((file) => file !== ORCH_RUN_MARKER)
+  return { dirty, trackedDirty }
+}
+
+export function mirrorCheckoutDirty(path: string): boolean | 'indeterminate' {
+  return mirrorCheckoutState(path).dirty
 }
 
 export function prepareSweptMirrorCheckout(
@@ -42,7 +50,7 @@ export function prepareSweptMirrorCheckout(
         kind: 'held',
         reason: 'mirror checkout has no recorded publication key or base commit',
       }
-    const dirty = mirrorCheckoutDirty(path)
+    const { dirty, trackedDirty } = mirrorCheckoutState(path)
     const unpushedCommitCount = Number(
       git(['rev-list', '--count', 'HEAD', '--not', run.base_commit, '--remotes'], path),
     )
@@ -54,10 +62,7 @@ export function prepareSweptMirrorCheckout(
       }
     }
     if (disposition.action === 'reclaim' && !dryRun) {
-      if (
-        git(['ls-files', '-z', '--cached'], path) ||
-        git(['ls-tree', '--name-only', 'HEAD'], path)
-      )
+      if (trackedDirty)
         git(['restore', '--source', 'HEAD', '--staged', '--worktree', '--', ':/'], path)
       cleanRunTree(path)
     }

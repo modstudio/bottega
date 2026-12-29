@@ -603,22 +603,7 @@ export const cleanupBoundarySpecs = [
       'Keep the bounded allocated-byte traversal neutral and independent of cleanup and monitoring policy.',
   },
   {
-    name: 'cleanup-sweep-lifecycle-boundary',
-    file: 'orchestrator/src/cleanup/cleanup-sweep-lifecycle.ts',
-    allowed: [
-      'node:fs',
-      '../canon/canon-mirror-checkout.ts',
-      '../database/db.ts',
-      '../landing-tree/release-observation.ts',
-      '../project/projects.ts',
-      '../release/release-checkout-tree.ts',
-      '../run/synthetic-lifecycle-job.ts',
-      './claim-reconciliation.ts',
-    ],
-    typeOnlyAllowed: [],
-    reason: 'Prepare synthetic checkouts for ordinary sweep close-out.',
-  },
-  {
+    name: 'cleanup-sweep-boundary',
     file: 'orchestrator/src/cleanup/cleanup-sweep.ts',
     allowed: [
       '../../../shared/brand.ts',

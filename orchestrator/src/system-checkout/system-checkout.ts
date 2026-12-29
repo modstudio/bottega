@@ -71,7 +71,7 @@ export function adoptSystemCheckout(
     >('SELECT job,status,cwd,worktree,base_commit,worktree_source FROM run WHERE record_id=?')
     .get(id)
   if (!row || row.job !== job || !TERMINAL_RUN_STATUS_SET.has(row.status))
-    return adoptionHeld('the system checkout row is not terminal')
+    return adoptionHeld(`the ${lockLabel} row is not terminal`)
   const path = row.worktree
   if (!path || !existsSync(path)) return { kind: 'ready' }
   const cwd = repoRoot ?? row.cwd
@@ -87,7 +87,7 @@ export function adoptSystemCheckout(
         marker.state === 'present' && marker.runRecordId === id && marker.repoRoot === cwd
       if (marked && !registration.locked) return { kind: 'ready' }
       if (marker.state !== 'absent' && !marked)
-        return adoptionHeld(`worktree marker at ${path} does not name this checkout`)
+        return adoptionHeld(`worktree marker at ${path} does not name this ${lockLabel}`)
       if (registration.lockReason !== lockReason(lockLabel, id))
         return adoptionHeld(
           `expected Git lock reason ${lockReason(lockLabel, id)}, found ${registration.lockReason ?? 'none'}`,
