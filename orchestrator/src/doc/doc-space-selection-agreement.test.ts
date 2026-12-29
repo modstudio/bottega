@@ -905,6 +905,12 @@ test('typed canon import leaves other-space cached updates and deletions for the
         body: 'Cached body.',
         delivery: 'demand',
         allowCanonBootstrap: true,
+        collectCanonLintInput: () => ({
+          files: [],
+          trackedPaths: [],
+          packageScripts: [],
+          sourceTexts: [],
+        }),
       }),
     ),
   )
