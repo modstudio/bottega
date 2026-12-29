@@ -9,13 +9,18 @@ import {
 } from '../../../shared/record-write-space.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { type Project, projectByName, projects } from '../project/projects.ts'
-import { recordApiClientInjected } from './record-api-client.ts'
-import { recordMemberships } from './record-space.ts'
+import { recordApiClient, recordApiClientInjected } from './record-api-client.ts'
+import { recordMembershipsFromIdentity } from './record-space.ts'
 
-async function memberships() {
+export async function commandSpaceIdentity() {
   if (!recordApiConfigured() && !recordApiClientInjected())
     throw new Error('a typed --space requires a hosted record; retry without --space')
-  return (await recordMemberships()).memberships
+  const identity = await recordApiClient().whoami()
+  return { ...recordMembershipsFromIdentity(identity), personalSpaceId: identity.personalSpaceId }
+}
+
+async function memberships() {
+  return (await commandSpaceIdentity()).memberships
 }
 
 async function requireProjectCommandSpace(project: Project, requested: string) {
