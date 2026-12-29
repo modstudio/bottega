@@ -58,6 +58,20 @@ function renderSshWakeBlock(hosts: readonly SshWakeHost[], platformBin: string):
   ].join('\n')
 }
 
+/** The aliases the managed wake block already wakes, read in the form it is rendered in. */
+export function sshWakeBlockAliases(config: string): Set<string> {
+  const lines = config.split(/\r?\n/)
+  const start = lines.indexOf(SSH_WAKE_START)
+  const end = lines.indexOf(SSH_WAKE_END, start + 1)
+  if (start === -1 || end === -1) return new Set()
+  return new Set(
+    lines.slice(start + 1, end).flatMap((line) => {
+      const alias = line.match(/^Match originalhost (\S+) exec /)?.[1]
+      return alias ? [alias] : []
+    }),
+  )
+}
+
 export function planSshWakeText(
   current: string,
   hosts: readonly SshWakeHost[],

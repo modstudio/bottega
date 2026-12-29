@@ -14,7 +14,7 @@ import {
   type SetupCommandRunner,
   stableMcpServers,
 } from '../setup/setup-mcp.ts'
-import { assertMcpRegistrationWriteAllowed } from '../setup/setup-registration-write.ts'
+import { assertPersistedWriteAllowed } from '../setup/setup-registration-write.ts'
 
 export async function setupAskCommand(
   presentation: { log(value: string): void },
@@ -26,7 +26,7 @@ export async function setupAskCommand(
   } = {},
 ): Promise<number> {
   try {
-    ;(dependencies.assertWriteAllowed ?? assertMcpRegistrationWriteAllowed)()
+    ;(dependencies.assertWriteAllowed ?? (() => assertPersistedWriteAllowed('MCP registrations')))()
   } catch (error) {
     presentation.log(`FAIL ${error instanceof Error ? error.message : String(error)}`)
     return 1

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -25,6 +25,7 @@ test('a second refresh skips and a refused record leaves every file unchanged', 
       env,
       list: () => pending.promise,
       identity: () => ({ id: 'local', user: 'operator' }),
+      platformBin: '/opt/example/bin/platform',
     }
     const refresh = refreshSshFiles(options)
     expect(await refreshSshFiles(options)).toEqual({ status: 'busy' })
@@ -113,12 +114,32 @@ test('an own entry without the running user’s product login leaves all files u
           env,
           list: async () => [own],
           identity: () => ({ id, user: 'operator' }),
+          platformBin: '/opt/example/bin/platform',
         }),
     })
     expect(result).toContain(`no ${PLATFORM_SLUG} SSH login for user operator`)
     expect(result).toContain(`retry ${PLATFORM_SLUG} machine update`)
     for (const [name, contents] of Object.entries(files))
       expect(readFileSync(join(directory, name))).toEqual(Buffer.from(contents))
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a refresh from a linked worktree is refused before any file is written', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-refresh-worktree-'))
+  try {
+    const gitDirectory = join(home, 'main', '.git', 'worktrees', 'topic')
+    const linked = join(home, 'topic')
+    mkdirSync(gitDirectory, { recursive: true })
+    mkdirSync(linked)
+    writeFileSync(join(gitDirectory, 'commondir'), '../..\n')
+    writeFileSync(join(linked, '.git'), `gitdir: ${gitDirectory}\n`)
+    const env = { HOME: home, [STATE_HOME_ENV]: join(home, 'state') }
+    await expect(
+      refreshSshFiles({ env, installRoot: linked, list: async () => [] }),
+    ).rejects.toThrow(`from linked worktree ${linked}`)
+    expect(existsSync(join(home, '.ssh'))).toBeFalse()
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

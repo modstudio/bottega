@@ -443,6 +443,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './ssh-tunnels.ts',
       '../ssh/ssh-publish.ts',
       '../ssh/ssh-publish-refresh.ts',
+      '../machine-sleep/machine-label-refresh.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',

@@ -20,6 +20,21 @@ export const machineSleepModules: MachineSleepModule[] = [
     '../../../shared/refusal.ts',
     '../config-store/runtime.ts',
   ]),
+  module('orchestrator/src/machine-sleep/machine-resource-labels.ts', [
+    '../../../shared/brand.ts',
+    '../record/machine-name.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-label-refresh.ts', [
+    '../../../shared/machine-config.ts',
+    '../record/machine-identity.ts',
+    './hetzner-client.ts',
+    './machine-resource-labels.ts',
+    './machine-sleep-snapshots.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-sleep-snapshots.ts', [
+    './hetzner-client.ts',
+    './machine-resource-labels.ts',
+  ]),
   module('orchestrator/src/machine-sleep/machine-sleep-decision.ts', []),
   module('orchestrator/src/machine-sleep/machine-sleep-config.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/machine-sleep/machine-sleep-adapters.ts', [
@@ -54,6 +69,8 @@ export const machineSleepModules: MachineSleepModule[] = [
     './hetzner-client.ts',
     './machine-sleep-config.ts',
     './machine-sleep-plan.ts',
+    './machine-resource-labels.ts',
+    './machine-sleep-snapshots.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-sleep-quiesce.ts', [
     '../../../shared/bounded-process.ts',
@@ -75,16 +92,40 @@ export const machineSleepModules: MachineSleepModule[] = [
   module('orchestrator/src/machine-sleep/machine-wake-decision.ts', ['./hetzner-client.ts']),
   module('orchestrator/src/machine-sleep/machine-wake-executor.ts', [
     './hetzner-client.ts',
-    './machine-sleep-executor.ts',
+    '../../../shared/brand.ts',
+    './machine-sleep-snapshots.ts',
     './machine-wake-decision.ts',
+    './machine-wake-resources.ts',
+    './machine-wake-target.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-wake-run.ts', [
     'node:net',
+    '../record/record-api-client.ts',
     './hetzner-client.ts',
     './machine-wake-executor.ts',
+    './machine-wake-target.ts',
+  ]),
+  module('orchestrator/src/commands/machine-power.ts', [
+    'commander',
+    '../machine-sleep/machine-sleep-command.ts',
+    '../machine-sleep/machine-sleep-run.ts',
+    '../machine-sleep/machine-wake-command.ts',
+    '../machine-sleep/machine-wake-run.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-wake-command.ts', [
-    '../record/machine-name.ts',
     './machine-wake-executor.ts',
+    './machine-wake-target.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-wake-resources.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/record-id.ts',
+    './hetzner-client.ts',
+    './machine-resource-labels.ts',
+    './machine-wake-target.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-wake-target.ts', [
+    '../../../shared/record-id.ts',
+    '../record/machine-name-resolution.ts',
+    '../record/machine-name.ts',
   ]),
 ]

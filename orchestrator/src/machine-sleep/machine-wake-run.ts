@@ -2,12 +2,14 @@
 /** Wires the provider and TCP adapters for the public machine wake verb. */
 
 import { createConnection } from 'node:net'
+import { recordApiClient } from '../record/record-api-client.ts'
 import { createHetznerClient } from './hetzner-client.ts'
 import {
   executeMachineWake,
   type MachineWakeExecutionResult,
   type MachineWakeExecutorDependencies,
 } from './machine-wake-executor.ts'
+import { resolveWakeTarget } from './machine-wake-target.ts'
 
 export function tcpPortReachable(host: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -28,10 +30,21 @@ export function tcpPortReachable(host: string, port: number, timeoutMs: number):
 
 export async function machineWake(
   machineName: string,
-  dependencies?: MachineWakeExecutorDependencies,
+  dependencies?: MachineWakeExecutorDependencies & {
+    resolveName: Parameters<typeof resolveWakeTarget>[1]
+  },
 ): Promise<MachineWakeExecutionResult> {
-  return executeMachineWake(
+  const target = await resolveWakeTarget(
     machineName,
+    dependencies?.resolveName ??
+      (async (name) => {
+        const resolveName = recordApiClient().resolveMachineName
+        if (!resolveName) throw new Error('the record does not support machine name resolution')
+        return resolveName(name)
+      }),
+  )
+  return executeMachineWake(
+    target,
     dependencies ?? {
       client: await createHetznerClient(),
       wait: Bun.sleep,

@@ -4,11 +4,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SessionBriefStepResult } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
+import { machineLabels, PURPOSE_LABEL_KEY } from './machine-resource-labels.ts'
 import { requireValidSnapshotRetention } from './machine-sleep-config.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
-
-export const MACHINE_LABEL_KEY = `${PLATFORM_SLUG}-machine`
-export const PURPOSE_LABEL_KEY = `${PLATFORM_SLUG}-purpose`
+import { listMachineSleepSnapshots } from './machine-sleep-snapshots.ts'
 
 export type QuiescedResources = { userUnits: string[]; composeStacks: string[] }
 
@@ -23,6 +22,8 @@ export type MachineSleepExecutorDependencies = {
 
 export type MachineSleepExecutionInput = {
   machineName: string
+  machineId: string
+  formerNames: readonly string[]
   keepSnapshots: number
 }
 
@@ -88,16 +89,18 @@ export async function executeMachineSleep(
       (id): id is number => id !== undefined,
     )
     if (ipIds.length !== 2) throw new Error(`server ${serverId} does not have both primary IPs`)
+    const labels = machineLabels(input.machineId, input.machineName)
     for (const id of ipIds) {
+      const ip = await dependencies.client.getPrimaryIp(id)
       await dependencies.client.updatePrimaryIp(id, {
         autoDelete: false,
-        labels: { [MACHINE_LABEL_KEY]: input.machineName },
+        labels: { ...ip.labels, ...labels },
       })
     }
     const created = await dependencies.client.createImage(serverId, {
       description: `Sleep snapshot for ${input.machineName}`,
       labels: {
-        [MACHINE_LABEL_KEY]: input.machineName,
+        ...labels,
         [PURPOSE_LABEL_KEY]: 'sleep',
         'server-type': server.server_type.name,
         location: server.location.name,
@@ -112,9 +115,10 @@ export async function executeMachineSleep(
       dependencies.wait,
     )
     unconfirmedSnapshotId = null
-    const snapshots = await dependencies.client.listImagesByLabel(
-      `${MACHINE_LABEL_KEY}=${input.machineName},${PURPOSE_LABEL_KEY}=sleep`,
-    )
+    const snapshots = await listMachineSleepSnapshots(dependencies.client, input.machineId, [
+      input.machineName,
+      ...input.formerNames,
+    ])
     for (const id of snapshotsToDelete(snapshots, confirmed.id, input.keepSnapshots)) {
       await dependencies.client.deleteImage(id)
     }

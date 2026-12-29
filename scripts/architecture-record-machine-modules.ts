@@ -9,6 +9,50 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 })
 
 export const recordMachineModules: ArchitectureModule[] = [
+  module('orchestrator/src/record/record-api-client-machine.ts', [
+    './record-api-client-paths.ts',
+    './machine-name-resolution.ts',
+  ]),
+  module('orchestrator/src/record/record-api-machine.ts', [
+    'hono',
+    'hono/timeout',
+    'zod',
+    './record-auth.ts',
+    './machine-name-resolution.ts',
+  ]),
+  module('orchestrator/src/record/machine-name-resolution.ts', [
+    'zod',
+    '../../../shared/brand.ts',
+    './machine-name.ts',
+  ]),
+  module('orchestrator/src/record/machine-name.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/machine-config.ts',
+    '../../../shared/machine-label.ts',
+  ]),
+  module('orchestrator/src/record/machine-name-record.ts', [
+    'bun',
+    './machine-name-resolution.ts',
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/record-space-request.ts',
+    './record-auth.ts',
+    './machine-name.ts',
+    './record-sync-contract.ts',
+    './record-sync-decision.ts',
+    './record-sync-principal.ts',
+    './record-pool.ts',
+  ]),
+  module('orchestrator/src/record/machine-name-command.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/machine-config.ts',
+    '../../../shared/machine-label.ts',
+    './machine-identity.ts',
+    './machine-name.ts',
+    './record-api-client.ts',
+    './record-sync.ts',
+    '../ssh/ssh-publish-refresh.ts',
+    '../machine-sleep/machine-label-refresh.ts',
+  ]),
   module('orchestrator/src/record/record-api-machine-key-claim-routes.ts', [
     'hono',
     'zod',

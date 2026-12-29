@@ -239,3 +239,20 @@ test('setting the account token clears the missing-token refusal', async () => {
   expect(called).toBe(false)
   await createHetznerClient({ resolveCredential: resolveToken })
 })
+
+test('retains label selectors while collecting every matching page', async () => {
+  const selector = `${machineLabel} in (current-box,former-box)`
+  const client = await createHetznerClient({
+    resolveCredential: resolveToken,
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url } = requestParts(input, init)
+      expect(url.searchParams.get('label_selector')).toBe(selector)
+      const last = url.searchParams.get('page') === '2'
+      return json({
+        images: [{ ...image, id: last ? 62 : 61 }],
+        meta: { pagination: { next_page: last ? null : 2 } },
+      })
+    }) as typeof fetch,
+  })
+  expect((await client.listImagesByLabel(selector)).map(({ id }) => id)).toEqual([61, 62])
+})

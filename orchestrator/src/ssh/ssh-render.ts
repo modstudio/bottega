@@ -3,15 +3,17 @@
 
 import { isIP } from 'node:net'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import {
   type SerializedSshHostEntry,
   SSH_HOST_TOKEN_PATTERN,
   type SshLogin,
 } from '../../../shared/ssh-host-entry.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
+import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import type { ListedSshHost } from './ssh-list.ts'
-import { hostsHeader, metadataLine, type OpenHost } from './ssh-open-policy.ts'
+import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
 const closing = `# <<< ${PLATFORM_SLUG} ssh`
@@ -85,8 +87,7 @@ function literalHostNames(text: string): Set<string> {
 }
 
 function includeBlock(path: string, collisions: readonly string[]) {
-  if (/[\r\n"\\*?[\]{}%$]/.test(path))
-    throw new Error('SSH Include path contains unsupported characters')
+  requireSshPath(path, 'Include')
   const include = `Include "${path}"`
   return [
     ...(collisions.length
@@ -94,6 +95,18 @@ function includeBlock(path: string, collisions: readonly string[]) {
       : [include]),
     'Match all',
   ].join('\n')
+}
+
+function requireSshPath(path: string, use: string): void {
+  if (!path || /[\r\n"\\*?[\]{}%$]/.test(path))
+    throw new Error(`SSH ${use} path contains unsupported characters`)
+}
+
+function wakeMatch(host: OpenHost, platformBin: string): string | null {
+  if (!host.wakeMachineId) return null
+  requireSshPath(platformBin, 'wake binary')
+  const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
+  return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
 function renderPeers(
@@ -117,7 +130,11 @@ function renderPeers(
       omitted.push(`${peer.name}: no shared network or public address`)
       continue
     }
-    const host = { name: peer.name, logins }
+    const host = {
+      name: peer.name,
+      logins,
+      wakeMachineId: peer.wakeProvider ? (peer.machineId ?? undefined) : undefined,
+    }
     const alias = `${PLATFORM_SLUG}-${peer.id}`
     hosts.push(host)
     stanzas.push(stanza(host, address, alias))
@@ -140,6 +157,7 @@ export function renderSshFiles(input: {
   machineId: string
   user: string
   includePath: string
+  platformBin: string
   config: { path: string; text: string }
   authorized: { path: string; text: string }
 }) {
@@ -157,15 +175,23 @@ export function renderSshFiles(input: {
   const incoming = peers
     .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
     .map((host) => authorizedKey(host, networks))
-  const manual = literalHostNames(planSshBlock(input.config.text, input.config.path, null, 'top'))
+  const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
+  const manual = literalHostNames(unmanagedConfig)
+  const legacy = sshWakeBlockAliases(unmanagedConfig)
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))
-  const include = Buffer.from(includeBlock(input.includePath, collisions)).toString('latin1')
+  const configBody = renderConfigBody(
+    input.includePath,
+    rendered.hosts,
+    collisions,
+    legacy,
+    input.platformBin,
+  )
   return {
     hosts: [hostsHeader, metadataLine(own.name, rendered.hosts), ...rendered.stanzas, ''].join(
       '\n',
     ),
     known: rendered.keys.length ? `${rendered.keys.join('\n')}\n` : '',
-    config: planSshBlock(input.config.text, input.config.path, include, 'top'),
+    config: planSshBlock(input.config.text, input.config.path, configBody, 'top'),
     authorized: planSshBlock(
       input.authorized.text,
       input.authorized.path,
@@ -175,4 +201,19 @@ export function renderSshFiles(input: {
     collisions,
     omitted: rendered.omitted,
   }
+}
+
+function renderConfigBody(
+  path: string,
+  hosts: readonly OpenHost[],
+  collisions: readonly string[],
+  legacy: ReadonlySet<string>,
+  platformBin: string,
+): string {
+  const hooks = hosts.flatMap((host) => {
+    if (legacy.has(host.name)) return []
+    const hook = wakeMatch(host, platformBin)
+    return hook ? [hook, 'Match all'] : []
+  })
+  return Buffer.from([...hooks, includeBlock(path, collisions)].join('\n')).toString('latin1')
 }

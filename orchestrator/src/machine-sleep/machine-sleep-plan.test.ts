@@ -3,11 +3,16 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { briefOpenSessions } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
 import {
-  executeMachineSleep,
+  MACHINE_ID_LABEL_KEY,
   MACHINE_LABEL_KEY,
   PURPOSE_LABEL_KEY,
-} from './machine-sleep-executor.ts'
+} from './machine-resource-labels.ts'
+import { executeMachineSleep } from './machine-sleep-executor.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
+
+const machineId = '10000000-0000-4000-8000-000000000007'
+const otherId = '10000000-0000-4000-8000-000000000008'
+const sleepInput = { machineName: 'box', machineId, formerNames: ['old-box'], keepSnapshots: 1 }
 
 const noBriefs = async () => ({
   briefed: [],
@@ -61,10 +66,37 @@ function stubClient(failAt?: string): {
     if (name === failAt) throw new Error(`failed ${name}`)
     return value
   }
-  const newImage = image(30, '2026-12-03T00:00:00Z')
-  const imageFixture = [
+  const newest = image(30, '2026-12-03T00:00:00Z')
+  const newImage: HetznerImage = {
+    ...newest,
+    labels: { ...newest.labels, [MACHINE_ID_LABEL_KEY]: machineId },
+  }
+  const imageFixture: HetznerImage[] = [
     newImage,
-    image(29, '2026-12-02T00:00:00Z'),
+    {
+      ...image(29, '2026-12-02T00:00:00Z'),
+      labels: { [MACHINE_LABEL_KEY]: 'old-box', [PURPOSE_LABEL_KEY]: 'sleep' },
+    },
+    {
+      ...image(26, '2026-12-01T00:00:00Z'),
+      labels: { [MACHINE_ID_LABEL_KEY]: machineId, [PURPOSE_LABEL_KEY]: 'sleep' },
+    },
+    {
+      ...image(24, '2026-11-30T00:00:00Z'),
+      labels: {
+        [MACHINE_LABEL_KEY]: 'old-box',
+        [MACHINE_ID_LABEL_KEY]: machineId,
+        [PURPOSE_LABEL_KEY]: 'sleep',
+      },
+    },
+    {
+      ...image(25, '2026-12-01T00:00:00Z'),
+      labels: {
+        [MACHINE_LABEL_KEY]: 'old-box',
+        [MACHINE_ID_LABEL_KEY]: otherId,
+        [PURPOSE_LABEL_KEY]: 'sleep',
+      },
+    },
     {
       ...image(28, '2026-12-01T00:00:00Z'),
       labels: { [MACHINE_LABEL_KEY]: 'other-box', [PURPOSE_LABEL_KEY]: 'sleep' },
@@ -91,8 +123,21 @@ function stubClient(failAt?: string): {
           location: { name: 'ash' },
           public_net: { ipv4: { id: 20 }, ipv6: { id: 21 } },
         }),
+      getPrimaryIp: async (id) =>
+        call('getPrimaryIp', {
+          id,
+          type: id === 20 ? 'ipv4' : 'ipv6',
+          ip: id === 20 ? '192.0.2.20' : '2001:db8::/64',
+          labels: { project: 'fixture' },
+        }),
+      updateServerLabels: async () => {
+        throw new Error('unused')
+      },
+      updateImageLabels: async () => {
+        throw new Error('unused')
+      },
       updatePrimaryIp: async (id, input) => {
-        primaryIpUpdates.push({ id, ...input })
+        primaryIpUpdates.push({ id, autoDelete: input.autoDelete ?? true, labels: input.labels })
         return call('updatePrimaryIp', undefined)
       },
       createImage: async (_serverId, input) => {
@@ -105,13 +150,19 @@ function stubClient(failAt?: string): {
       getAction: async () => call('getAction', { id: 40, status: 'success' as const }),
       getImage: async () => call('getImage', newImage),
       listImagesByLabel: async (selector) => {
-        const terms = selector.split(',').map((term) => term.split('=', 2) as [string, string])
-        return call(
-          'listImagesByLabel',
-          imageFixture.filter((candidate) =>
-            terms.every(([key, value]) => candidate.labels[key] === value),
-          ),
-        )
+        const matches = imageFixture.filter(({ labels }) => {
+          if (
+            !selector.endsWith(`,${PURPOSE_LABEL_KEY}=sleep`) ||
+            labels[PURPOSE_LABEL_KEY] !== 'sleep'
+          )
+            return false
+          if (selector.startsWith(`${MACHINE_ID_LABEL_KEY}=${machineId},`))
+            return labels[MACHINE_ID_LABEL_KEY] === machineId
+          if (selector.startsWith(`${MACHINE_LABEL_KEY} in (box,old-box),`))
+            return ['box', 'old-box'].includes(labels[MACHINE_LABEL_KEY] ?? '')
+          throw new Error(`unexpected selector ${selector}`)
+        })
+        return call('listImagesByLabel', matches)
       },
       listPrimaryIpsByLabel: async () => [],
       listSshKeyIds: async () => [],
@@ -144,18 +195,15 @@ describe('sleep failure restoration', () => {
     test(`${failure} restores quiesced resources and leaves the server`, async () => {
       const { client, calls } = stubClient(failure)
       let restored = false
-      const result = await executeMachineSleep(
-        { machineName: 'box', keepSnapshots: 1 },
-        {
-          client,
-          briefSessions: noBriefs,
-          quiesce: async () => ({ userUnits: ['orch-sweep.service'], composeStacks: ['app'] }),
-          restore: async () => {
-            restored = true
-          },
-          wait: async () => {},
+      const result = await executeMachineSleep(sleepInput, {
+        client,
+        briefSessions: noBriefs,
+        quiesce: async () => ({ userUnits: ['orch-sweep.service'], composeStacks: ['app'] }),
+        restore: async () => {
+          restored = true
         },
-      )
+        wait: async () => {},
+      })
       expect(result.status).toBe('kept')
       expect(restored).toBe(true)
       if (failure !== 'deleteServer') expect(calls).not.toContain('deleteServer')
@@ -174,21 +222,18 @@ test('a throwing session brief port is recorded and never keeps the machine', as
   const { client, calls } = stubClient()
   let quiesced = false
 
-  const result = await executeMachineSleep(
-    { machineName: 'box', keepSnapshots: 1 },
-    {
-      client,
-      briefSessions: async () => {
-        throw new Error('session brief step failed')
-      },
-      quiesce: async () => {
-        quiesced = true
-        return { userUnits: [], composeStacks: [] }
-      },
-      restore: async () => {},
-      wait: async () => {},
+  const result = await executeMachineSleep(sleepInput, {
+    client,
+    briefSessions: async () => {
+      throw new Error('session brief step failed')
     },
-  )
+    quiesce: async () => {
+      quiesced = true
+      return { userUnits: [], composeStacks: [] }
+    },
+    restore: async () => {},
+    wait: async () => {},
+  })
 
   expect(result).toEqual({ status: 'deleted', snapshotId: 30 })
   expect(quiesced).toBe(true)
@@ -204,7 +249,7 @@ test('failed cleanup reports the unconfirmed snapshot id before restoring', asyn
   calls.length = 0
   let restoredAfterCleanup = false
   const result = await executeMachineSleep(
-    { machineName: 'box', keepSnapshots: 2 },
+    { ...sleepInput, keepSnapshots: 2 },
     {
       client,
       briefSessions: noBriefs,
@@ -233,7 +278,7 @@ test('bounded confirmation failure deletes the unconfirmed snapshot and never de
   }
   calls.length = 0
   const result = await executeMachineSleep(
-    { machineName: 'box', keepSnapshots: 2 },
+    { ...sleepInput, keepSnapshots: 2 },
     {
       client,
       briefSessions: noBriefs,
@@ -257,24 +302,30 @@ test('bounded confirmation failure deletes the unconfirmed snapshot and never de
 
 test('successful confirmation and retention delete the server last', async () => {
   const { client, calls, primaryIpUpdates, deletedImageIds, createdImageInputs } = stubClient()
-  const result = await executeMachineSleep(
-    { machineName: 'box', keepSnapshots: 1 },
-    {
-      client,
-      briefSessions: noBriefs,
-      quiesce: async () => ({ userUnits: [], composeStacks: [] }),
-      restore: async () => {},
-      wait: async () => {},
-    },
-  )
+  const result = await executeMachineSleep(sleepInput, {
+    client,
+    briefSessions: noBriefs,
+    quiesce: async () => ({ userUnits: [], composeStacks: [] }),
+    restore: async () => {},
+    wait: async () => {},
+  })
   expect(result).toEqual({ status: 'deleted', snapshotId: 30 })
   expect(primaryIpUpdates).toEqual([
-    { id: 20, autoDelete: false, labels: { [MACHINE_LABEL_KEY]: 'box' } },
-    { id: 21, autoDelete: false, labels: { [MACHINE_LABEL_KEY]: 'box' } },
+    {
+      id: 20,
+      autoDelete: false,
+      labels: { project: 'fixture', [MACHINE_LABEL_KEY]: 'box', [MACHINE_ID_LABEL_KEY]: machineId },
+    },
+    {
+      id: 21,
+      autoDelete: false,
+      labels: { project: 'fixture', [MACHINE_LABEL_KEY]: 'box', [MACHINE_ID_LABEL_KEY]: machineId },
+    },
   ])
-  expect(deletedImageIds).toEqual([29])
+  expect(deletedImageIds).toEqual([29, 26, 24])
   expect(createdImageInputs).toHaveLength(1)
   expect(createdImageInputs[0]?.labels).toMatchObject({
+    [MACHINE_ID_LABEL_KEY]: machineId,
     [MACHINE_LABEL_KEY]: 'box',
     [PURPOSE_LABEL_KEY]: 'sleep',
   })
@@ -287,7 +338,7 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
 
   await expect(
     executeMachineSleep(
-      { machineName: 'box', keepSnapshots: Number.NaN },
+      { ...sleepInput, keepSnapshots: Number.NaN },
       {
         client,
         briefSessions: noBriefs,
@@ -309,37 +360,34 @@ test('all open sessions finish briefing before quiesce begins', async () => {
   const briefed: string[] = []
   let quiesced = false
 
-  const result = await executeMachineSleep(
-    { machineName: 'box', keepSnapshots: 1 },
-    {
-      client,
-      briefSessions: () =>
-        briefOpenSessions(
-          { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
-          {
-            list: () =>
-              ['one', 'two', 'three'].map((session) => ({
-                session,
-                harness: 'claude-code',
-                pid: 42,
-                presence: null,
-              })),
-            write: async (session) => {
-              briefed.push(session.session)
-            },
-            scheduleDeadline: () => () => {},
-            writeMissing: () => {},
+  const result = await executeMachineSleep(sleepInput, {
+    client,
+    briefSessions: () =>
+      briefOpenSessions(
+        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        {
+          list: () =>
+            ['one', 'two', 'three'].map((session) => ({
+              session,
+              harness: 'claude-code',
+              pid: 42,
+              presence: null,
+            })),
+          write: async (session) => {
+            briefed.push(session.session)
           },
-        ),
-      quiesce: async () => {
-        expect(briefed).toEqual(['one', 'two', 'three'])
-        quiesced = true
-        return { userUnits: [], composeStacks: [] }
-      },
-      restore: async () => {},
-      wait: async () => {},
+          scheduleDeadline: () => () => {},
+          writeMissing: () => {},
+        },
+      ),
+    quiesce: async () => {
+      expect(briefed).toEqual(['one', 'two', 'three'])
+      quiesced = true
+      return { userUnits: [], composeStacks: [] }
     },
-  )
+    restore: async () => {},
+    wait: async () => {},
+  })
 
   expect(result.status).toBe('deleted')
   expect(quiesced).toBe(true)

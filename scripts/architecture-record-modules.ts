@@ -254,7 +254,6 @@ export const recordModules = [
     './record-cursor.ts',
     './record-routing-evidence-contract.ts',
   ]),
-  module('orchestrator/src/record/record-api-client-machine.ts', ['./record-api-client-paths.ts']),
   module('orchestrator/src/record/record-api-client-session.ts', [
     '../../../shared/record-routes.ts',
     './record-api-client-paths.ts',
@@ -367,33 +366,6 @@ export const recordModules = [
   module('orchestrator/src/record/record-project-identity.ts', [
     'bun',
     '../../../shared/record-project-identity.ts',
-  ]),
-  module('orchestrator/src/record/record-api-machine.ts', ['hono', 'zod', './record-auth.ts']),
-  module('orchestrator/src/record/machine-name.ts', [
-    '../../../shared/brand.ts',
-    '../../../shared/machine-config.ts',
-    '../../../shared/machine-label.ts',
-  ]),
-  module('orchestrator/src/record/machine-name-record.ts', [
-    'bun',
-    '../../../shared/record-space-membership.ts',
-    '../../../shared/record-space-request.ts',
-    './record-auth.ts',
-    './machine-name.ts',
-    './record-sync-contract.ts',
-    './record-sync-decision.ts',
-    './record-sync-principal.ts',
-    './record-pool.ts',
-  ]),
-  module('orchestrator/src/record/machine-name-command.ts', [
-    '../../../shared/brand.ts',
-    '../../../shared/machine-config.ts',
-    '../../../shared/machine-label.ts',
-    './machine-identity.ts',
-    './machine-name.ts',
-    './record-api-client.ts',
-    './record-sync.ts',
-    '../ssh/ssh-publish-refresh.ts',
   ]),
   module('orchestrator/src/record/record-review-lens-values.ts', ['./record-sync-contract.ts']),
   module('orchestrator/src/record/record-question-values.ts', [

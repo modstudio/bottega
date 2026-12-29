@@ -5,6 +5,12 @@ import type { SQL } from 'bun'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
 import { decideMachineNameClaim, displayNameRefusal, shortNameRefusal } from './machine-name.ts'
+import {
+  decideMachineNameResolution,
+  type HostedNameMatch,
+  MACHINE_NAME_CLAIM_LIMIT,
+  type MachineNameResolution,
+} from './machine-name-resolution.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordPool } from './record-pool.ts'
 import type { RecordPrincipal } from './record-sync-contract.ts'
@@ -227,5 +233,58 @@ export async function retireHostedMachine(input: {
     const id = [...ids][0]!
     await tx`UPDATE machine SET retired_at=${input.now ?? new Date().toISOString()}::timestamptz WHERE id=${id}::uuid AND user_id=${input.identity.user.id}::uuid`
     return id
+  })
+}
+
+async function readMachineClaims(
+  tx: SQL,
+  userId: string,
+  spaceIds: readonly string[],
+  machineId: string,
+): Promise<string[]> {
+  const names = new Set<string>()
+  for (const spaceId of spaceIds) {
+    await bindPrincipal(tx, { userId, spaceId })
+    const rows: { short_name: string }[] = await tx`
+      SELECT short_name FROM machine_name_claim
+      WHERE space_id=${spaceId}::uuid AND machine_id=${machineId}::uuid
+      ORDER BY claimed_at DESC, short_name
+      LIMIT ${MACHINE_NAME_CLAIM_LIMIT}
+    `
+    for (const row of rows) {
+      names.add(row.short_name)
+      if (names.size === MACHINE_NAME_CLAIM_LIMIT) return [...names]
+    }
+  }
+  return [...names]
+}
+
+export async function resolveHostedMachineName(
+  input: { url: string; identity: RecordIdentity; shortName: string },
+  postgres = recordPool(input.url),
+): Promise<MachineNameResolution> {
+  const userId = input.identity.user.id
+  const spaceIds = [...new Set(writableSpaces(input.identity))]
+  return postgres.begin(async (tx) => {
+    const matches = new Map<string, HostedNameMatch>()
+    for (const spaceId of spaceIds) {
+      await bindPrincipal(tx, { userId, spaceId })
+      const rows: HostedNameMatch[] = await tx`
+        SELECT m.id,m.short_name,m.retired_at FROM machine m
+        JOIN machine_name_claim c ON c.machine_id=m.id
+        WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
+          AND c.short_name=${input.shortName}
+        LIMIT 1
+      `
+      const match = rows[0]
+      if (match) matches.set(match.id, match)
+      if (matches.size > 1) break
+    }
+    const result = decideMachineNameResolution(input.shortName, [...matches.values()])
+    if (result.status !== 'found') return result
+    return {
+      ...result,
+      claimedNames: await readMachineClaims(tx, userId, spaceIds, result.machineId),
+    }
   })
 }

@@ -1,19 +1,20 @@
 // concern: setup-registration-write
-/** Guards persisted harness registrations from naming an ephemeral linked worktree. */
+/** Guards persisted configuration from naming an ephemeral linked worktree. */
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { installRoot } from '../../../shared/install-root.ts'
 
-export function mcpRegistrationWriteRefusal(
+export function linkedWorktreeWriteRefusal(
+  subject: string,
   root: string,
   linked: boolean,
   mainCheckout: string | null,
 ): string | null {
   if (!linked) return null
   const main = mainCheckout ?? 'the main checkout'
-  return `refusing to write ${PLATFORM_NAME} MCP registrations from linked worktree ${root}; run this command from the main checkout ${main}`
+  return `refusing to write ${PLATFORM_NAME} ${subject} from linked worktree ${root}; run this command from the main checkout ${main}`
 }
 
 function linkedWorktreeMain(root: string): string | null {
@@ -24,10 +25,9 @@ function linkedWorktreeMain(root: string): string | null {
   return dirname(resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim()))
 }
 
-/** Refuse persisted harness configuration which would name an ephemeral linked worktree. */
-export function assertMcpRegistrationWriteAllowed(): void {
-  const root = installRoot()
+/** Refuse persisted configuration which would name an ephemeral linked worktree. */
+export function assertPersistedWriteAllowed(subject: string, root = installRoot()): void {
   const main = linkedWorktreeMain(root)
-  const refusal = mcpRegistrationWriteRefusal(root, main !== null, main)
+  const refusal = linkedWorktreeWriteRefusal(subject, root, main !== null, main)
   if (refusal) throw new Error(refusal)
 }

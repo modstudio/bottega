@@ -5,10 +5,12 @@ import { mkdirSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
+import { assertPersistedWriteAllowed } from '../setup/setup-registration-write.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile, writeSshFiles } from './ssh-files.ts'
 import { listAcceptedSshHosts } from './ssh-list.ts'
@@ -17,12 +19,15 @@ import { renderSshFiles } from './ssh-render.ts'
 type RefreshOptions = {
   env?: Record<string, string | undefined>
   list?: typeof listAcceptedSshHosts
+  platformBin?: string
+  installRoot?: string
   identity?: () => { id: string; user: string }
 }
 
 export async function refreshSshFiles(options: RefreshOptions = {}) {
   const env = options.env ?? process.env
   if (!env.HOME) throw new Error('HOME is unset; set HOME before refreshing SSH')
+  if (!options.platformBin) assertPersistedWriteAllowed('SSH wake hooks', options.installRoot)
   const root = resolveStateRoot(env)
   mkdirSync(root, { recursive: true, mode: 0o700 })
   const lease = tryKernelLease(join(root, 'ssh-refresh.lock'), true)
@@ -40,6 +45,7 @@ export async function refreshSshFiles(options: RefreshOptions = {}) {
       machineId: identity.id,
       user: identity.user,
       includePath: hosts.path,
+      platformBin: options.platformBin ?? bottegaEntryArgv(PLATFORM_SLUG)[0]!,
       config,
       authorized,
     })

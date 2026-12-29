@@ -113,6 +113,7 @@
     "kind": "unbounded",
     "reason": "legacy context holder list has no paging contract"
   },
+  { "route": "GET /v1/machine/name/resolve", "kind": "point" },
   {
     "route": "GET /v1/machine/names",
     "kind": "list",
