@@ -6,6 +6,11 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
 import { nowIso, sessionId } from '../database/db.ts'
+import {
+  checkChangeSelection,
+  checkedChangeProject,
+  checkedChangeTaskProject,
+} from '../lifecycle/change-command-space.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
@@ -55,7 +60,8 @@ export async function listChanges(
     throw new Error(
       `no project ${projectName}; run ${PLATFORM_SLUG} project list to choose a registered project and retry`,
     )
-  const project = await ports.project(projectName)
+  const selected = await checkedChangeProject(() => projectByName(projectName))
+  const project = selected ?? (await ports.project(projectName))
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const destination = { destinationSpaceId: project.destinationSpaceId }
   const page = await ports.service.listWithForwardFailures(
@@ -138,12 +144,13 @@ async function showChange(
   options: { attempt?: string; json?: boolean },
   ports: ChangeShowPorts,
 ): Promise<void> {
-  const projectName = projectAt(process.cwd())?.name
+  const selected = await checkedChangeTaskProject(taskKey)
+  const projectName = selected?.name ?? projectAt(process.cwd())?.name
   if (!projectName)
     throw new Error(
       `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
     )
-  const project = await ports.project(projectName)
+  const project = selected ?? (await ports.project(projectName))
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const destination = { destinationSpaceId: project.destinationSpaceId }
   const requested = options.attempt === undefined ? null : Number(options.attempt)
@@ -187,12 +194,13 @@ async function showChange(
 }
 
 async function resumeChangeCommand(taskKey: string): Promise<string> {
-  const projectName = projectAt(process.cwd())?.name
+  const selected = await checkedChangeTaskProject(taskKey)
+  const projectName = selected?.name ?? projectAt(process.cwd())?.name
   if (!projectName)
     throw new Error(
       `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
     )
-  const project = await runtimeConfigProject({ project: projectName })
+  const project = selected ?? (await runtimeConfigProject({ project: projectName }))
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const session = sessionId()
   if (!session) throw new Error('change resume requires an active session identity')
@@ -245,6 +253,7 @@ export function registerChangeCommands(program: Command): void {
       `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. Release remaining resources with ${PLATFORM_SLUG} change reconcile on the owning machine. Land outstanding branch work or dispose of the branch with ${PLATFORM_SLUG} tree branch dispose. Finish any named run or cursor and wait for another session’s lease to clear. Landed work counts as finish evidence once any release, update or close stage that started is done. When finish evidence is missing, complete the workflow or record the task or branch disposition. If the record cannot be read, run ${PLATFORM_SLUG} record doctor and retry from an attributed session.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
     )
     .action(async (key: string | undefined, options: { dryRun?: boolean }) => {
+      await checkChangeSelection('close', key)
       const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
       const counts = await closeFinishedChanges({
         taskKey: key?.toUpperCase(),
@@ -295,6 +304,7 @@ export function registerChangeCommands(program: Command): void {
       `\nRun one release pass over this machine's change trees, or over one change when a task key or change id is given. It prints one line per change (released, keep or stop, with the reason and remedy) and a summary. A keep is a pending release, not a failure, and exits zero; a remedy that names this verb means run it again once the named holder is gone. It exits nonzero when any change stopped, such as a tree whose lock names an unknown owner; run \`${PLATFORM_SLUG} change show <task-key>\` to see that change. It refuses without a session identity or a reachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change reconcile DEV-2909`,
     )
     .action(async (selector) => {
+      await checkChangeSelection('reconcile', selector)
       const { reconcileMachineChangeTrees } = await import('../close/change-tree-release.ts')
       const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
       const result = await reconcileMachineChangeTrees(selector)

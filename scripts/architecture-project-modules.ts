@@ -81,6 +81,7 @@ export const projectModules: ProjectModule[] = [
     './projects.ts',
   ]),
   module('orchestrator/src/project/project-hosted-list.ts', [
+    '../../../shared/command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/record-project-contract.ts',
     '../../../shared/record-space-membership.ts',

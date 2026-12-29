@@ -4,6 +4,8 @@
  * not know runs, routing, transports, reviews, the CLI, or worktrees by value.
  */
 import { existsSync } from 'node:fs'
+import { requestedSpace } from '../../../shared/command-space.ts'
+import { checkCommandProjectSpace, commandSpaceProjects } from '../record/record-command-space.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -176,9 +178,13 @@ function printProjectRows(all: Project[], presentation: ProjectPresentation): vo
   }
 }
 
-function listProjectsCommand(flags: ProjectFlags, presentation: ProjectPresentation): void {
+async function listProjectsCommand(
+  flags: ProjectFlags,
+  presentation: ProjectPresentation,
+): Promise<void> {
   const retired = flags.has('retired')
-  const all = retired ? projects({ retired: true }) : projects()
+  const selected = await commandSpaceProjects()
+  const all = projects({ retired }).filter(({ name }) => !selected || selected.has(name))
   /**
    * PUBLISHED, because hub cannot import this concern and must not open
    * `orchestrator.db`.
@@ -404,7 +410,7 @@ async function addProjectCommand(
       canon: !has('no-canon'),
       settings,
       stackWasRequested: has('stack'),
-      selectedSpace: flag('space'),
+      selectedSpace: requestedSpace(),
     },
     requireMembership,
   )
@@ -792,7 +798,7 @@ async function setProjectCommand(
   if (!project) throw new Error(`no project "${name}"`)
   const settingsPatch = await projectSetSettingsPatch(
     flags.flag('settings'),
-    flags.flag('space'),
+    requestedSpace(),
     async (space) => (await hostedProjectDestination(name, { space }))?.destinationSpaceId ?? null,
   )
   const { settings, before: settingsBefore } = patchedProjectSettings(project, settingsPatch)
@@ -963,7 +969,7 @@ async function pushProjectsCommand(
   json: boolean,
   presentation: ProjectPresentation,
 ): Promise<void> {
-  const names = await pushProjects()
+  const names = await pushProjects(await commandSpaceProjects())
   presentation.log(
     json ? JSON.stringify(names) : `pushed ${names.length} project${names.length === 1 ? '' : 's'}`,
   )
@@ -985,7 +991,7 @@ async function dispatchPrimaryProjectCommand(
   if (sub === 'list') {
     const hosted = await hostedListFromFlags(flags)
     if (hosted) for (const line of hosted) presentation.log(line)
-    else listProjectsCommand(flags, presentation)
+    else await listProjectsCommand(flags, presentation)
   } else if (sub === 'add')
     await addProjectCommand(argv, flags, presentation, dependencies.requireSpaceMembership)
   else if (sub === 'set') await setProjectCommand(argv, flags, presentation)
@@ -1001,6 +1007,15 @@ async function dispatchPrimaryProjectCommand(
   return true
 }
 
+const namedOwnerVerbs = new Set([
+  'relink',
+  'remove',
+  'retire',
+  'purge',
+  'select-profile',
+  'migrate-create',
+])
+
 export async function projectCommand(
   sub: string,
   argv: string[],
@@ -1009,6 +1024,10 @@ export async function projectCommand(
   dependencies: ProjectCommandDependencies,
 ): Promise<void> {
   const { has } = flags
+  if (requestedSpace() !== undefined && namedOwnerVerbs.has(sub)) {
+    const project = argv[2] ? projectRowByName(argv[2]) : null
+    await checkCommandProjectSpace(project)
+  }
 
   if (await dispatchPrimaryProjectCommand(sub, argv, flags, presentation, dependencies)) return
 

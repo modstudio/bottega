@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import * as projectFixtures from '../../test/fixtures/project.ts'
 import {
@@ -39,21 +40,23 @@ async function runProject(
 ) {
   const present = new Set(Object.keys(flags))
   const out: string[] = []
-  await projectCommand(
-    args[1] ?? 'list',
-    args,
-    {
-      has: (name) => present.has(name),
-      flag: (name) => {
-        const value = flags[name]
-        return typeof value === 'string' ? value : undefined
+  await withRequestedSpace(typeof flags.space === 'string' ? flags.space : undefined, () =>
+    projectCommand(
+      args[1] ?? 'list',
+      args,
+      {
+        has: (name) => present.has(name),
+        flag: (name) => {
+          const value = flags[name]
+          return typeof value === 'string' ? value : undefined
+        },
       },
-    },
-    {
-      log: (...parts: unknown[]) => out.push(parts.join(' ')),
-      cwd: () => process.cwd(),
-    },
-    { requireSpaceMembership },
+      {
+        log: (...parts: unknown[]) => out.push(parts.join(' ')),
+        cwd: () => process.cwd(),
+      },
+      { requireSpaceMembership },
+    ),
   )
   return out.join('\n')
 }

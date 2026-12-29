@@ -1,0 +1,99 @@
+import { expect, test } from 'bun:test'
+import { Command } from 'commander'
+import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { registerChangeCommands } from './change.ts'
+import { drainStdout } from './support.ts'
+
+test('change commands compare project ownership before acting and read a non-active project', async () => {
+  const home = newRecordId()
+  const team = newRecordId()
+  const homeProject = newRecordId()
+  const teamProject = newRecordId()
+  const changeId = newRecordId()
+  const teamKey = 'CHTEAM-1'
+  const cwd = gitToplevel(process.cwd())!
+  upsertProject({
+    recordId: homeProject,
+    name: 'change-home',
+    path: cwd,
+    settings: { keyPrefixes: ['CHHOME'], space: 'home' },
+  })
+  upsertProject({
+    recordId: teamProject,
+    name: 'change-team',
+    path: '/fixture/change-team',
+    settings: { keyPrefixes: ['CHTEAM'], space: 'team' },
+  })
+  expect(projectAt(cwd)?.recordId).toBe(homeProject)
+  const fixture = createMemoryRecordApiClient()
+  const identity = await fixture.whoami()
+  const reads: unknown[] = []
+  installRecordApiClient({
+    ...fixture,
+    async whoami() {
+      return {
+        ...identity,
+        activeSpaceId: home,
+        memberships: [
+          { space_id: home, slug: 'home', permission: 'write' },
+          { space_id: team, slug: 'team', permission: 'write' },
+        ],
+      }
+    },
+    async getLifecycleChange(id, destination) {
+      if (id === changeId && destination.destinationSpaceId === home)
+        return { id, projectId: homeProject } as LifecycleChangeRecord
+      throw new RecordApiRequestError('lifecycle change not found', 'refused', 404)
+    },
+    async listLifecycleChanges(input, destination) {
+      reads.push([input.projectId, destination.destinationSpaceId])
+      return { items: [], nextCursor: null }
+    },
+  })
+  const run = (space: string, ...args: string[]) => {
+    const program = new Command().exitOverride()
+    registerChangeCommands(program)
+    return withRequestedSpace(space, () =>
+      program.parseAsync(['change', ...args], { from: 'user' }),
+    )
+  }
+  const cases: Record<string, string[]> = {
+    'change close': ['close', 'CHHOME-1'],
+    'change reconcile': ['reconcile', 'CHHOME-1'],
+    'change show': ['show', 'CHHOME-1'],
+    'change resume': ['resume', 'CHHOME-1'],
+    'change list': ['list', '--project', 'change-home'],
+  }
+  try {
+    const declared = Object.keys(commandSpaces).filter(
+      (path) => path.startsWith('change ') && commandSpaces[path] === 'owner',
+    )
+    expect(declared.toSorted()).toEqual(Object.keys(cases).toSorted())
+    for (const [path, args] of Object.entries(cases)) {
+      await expect(run('team', ...args), path).rejects.toThrow('retry with --space home')
+      expect(reads, path).toEqual([])
+    }
+    await expect(run('team', 'reconcile', changeId)).rejects.toThrow('retry with --space home')
+    for (const verb of ['close', 'reconcile']) {
+      await expect(run('team', verb)).rejects.toThrow('name a change or leave --space out')
+    }
+    await run('team', 'show', teamKey)
+    await run('team', 'list', '--project', 'change-team')
+    expect(reads).toEqual([
+      [teamProject, team],
+      [teamProject, team],
+    ])
+  } finally {
+    drainStdout()
+    installRecordApiClient(null)
+  }
+})

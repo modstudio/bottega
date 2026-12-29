@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -15,18 +16,20 @@ async function runProject(
   requireSpaceMembership: (space: string) => Promise<unknown> = async () => {},
 ): Promise<void> {
   const present = new Set(Object.keys(flags))
-  await projectCommand(
-    args[1]!,
-    args,
-    {
-      has: (name) => present.has(name),
-      flag: (name) => {
-        const value = flags[name]
-        return typeof value === 'string' ? value : undefined
+  await withRequestedSpace(typeof flags.space === 'string' ? flags.space : undefined, () =>
+    projectCommand(
+      args[1]!,
+      args,
+      {
+        has: (name) => present.has(name),
+        flag: (name) => {
+          const value = flags[name]
+          return typeof value === 'string' ? value : undefined
+        },
       },
-    },
-    { log: () => undefined, cwd: () => process.cwd() },
-    { requireSpaceMembership },
+      { log: () => undefined, cwd: () => process.cwd() },
+      { requireSpaceMembership },
+    ),
   )
 }
 

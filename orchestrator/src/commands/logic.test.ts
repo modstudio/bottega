@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
@@ -51,7 +52,7 @@ test('agent list forwards an explicit record space', async () => {
     agentsCommand: async (json, _presentation, space) => void received.push({ json, space }),
   })
 
-  await program.parseAsync(['node', 'orch', 'agents', '--space', 'shared-agents'])
+  await withRequestedSpace('shared-agents', () => program.parseAsync(['node', 'orch', 'agents']))
 
   expect(received).toEqual([{ json: false, space: 'shared-agents' }])
 })

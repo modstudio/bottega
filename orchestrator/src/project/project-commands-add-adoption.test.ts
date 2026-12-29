@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -26,18 +27,20 @@ function createProjectRecordApiClient() {
 
 async function runProject(args: string[], flags: Record<string, string | boolean> = {}) {
   const present = new Set(Object.keys(flags))
-  await projectCommand(
-    args[1] ?? 'list',
-    args,
-    {
-      has: (name) => present.has(name),
-      flag: (name) => {
-        const value = flags[name]
-        return typeof value === 'string' ? value : undefined
+  await withRequestedSpace(typeof flags.space === 'string' ? flags.space : undefined, () =>
+    projectCommand(
+      args[1] ?? 'list',
+      args,
+      {
+        has: (name) => present.has(name),
+        flag: (name) => {
+          const value = flags[name]
+          return typeof value === 'string' ? value : undefined
+        },
       },
-    },
-    { log: () => undefined, cwd: () => process.cwd() },
-    { requireSpaceMembership: async () => {} },
+      { log: () => undefined, cwd: () => process.cwd() },
+      { requireSpaceMembership: async () => {} },
+    ),
   )
 }
 

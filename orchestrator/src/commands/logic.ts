@@ -2,6 +2,7 @@
 /** Registers extracted logic-verb adapters. Must not own application decisions. */
 
 import { type Command, Option, type OptionValues } from 'commander'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { formatReference } from '../../../shared/reference.ts'
@@ -607,7 +608,6 @@ function registerTreeCommands(program: Command): void {
 function registerAgentCommands(program: Command, runAgentCommand?: typeof agentCommand): void {
   addRemovedFlags(
     describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
-      .option('--space <slug>', 'record space for share or unshare')
       .option('--all', 'share every local agent')
       .option('--harness <value>', 'set the agent harness')
       .option('--backend <value>', 'set the model backend')
@@ -774,13 +774,12 @@ function registerAgentCatalogueCommands(
   registerAgentCommands(program, runAgentCommand)
   describedCommand(program, 'agents', "list local agents or one space's shared declarations")
     .option('--json', 'write agent capabilities as JSON')
-    .option('--space <slug>', 'list shared declarations in this record space')
     .allowExcessArguments(false)
     .action(async (options) =>
       (runAgentsCommand ?? (await import('../agent/agent-commands.ts')).agentsCommand)(
         Boolean(options.json),
         presentation,
-        options.space,
+        requestedSpace(),
       ),
     )
 }

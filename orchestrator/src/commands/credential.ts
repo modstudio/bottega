@@ -16,7 +16,6 @@ function retiredBindingOptions(
   includeAccount = true,
 ): Command {
   command.option('--project <name>', 'bind to a registered project')
-  command.option('--space <slug>', 'bind to a record space')
   if (includeAccount) command.option('--account', 'bind to the caller account')
   if (includeShared) command.option('--shared', 'use the shared payer instead of personal')
   return command

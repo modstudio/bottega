@@ -487,8 +487,8 @@ function registerPort(program: Command): void {
 const projectSpecs: readonly Spec[] = [
   [
     'list',
-    "list registered projects; --hosted lists the record's projects for --space or every membership",
-    [o('--retired'), o('--hosted'), o('--space <slug>'), ...json],
+    "list registered projects; --hosted lists projects from the record",
+    [o('--retired'), o('--hosted'), ...json],
   ],
   [
     'add [path]',
@@ -496,7 +496,6 @@ const projectSpecs: readonly Spec[] = [
     [
       o('--name <value>'),
       o('--stack <value>'),
-      o('--space <value>'),
       o('--settings <value>'),
       o('--no-canon'),
       ...json,
@@ -508,7 +507,6 @@ const projectSpecs: readonly Spec[] = [
     [
       o('--name <value>'),
       o('--stack <value>'),
-      o('--space <value>'),
       [
         '--settings <value>',
         'apply a JSON Merge Patch: objects merge; arrays and values replace; null removes a key; omitted keys are kept',

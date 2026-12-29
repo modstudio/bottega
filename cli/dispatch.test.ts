@@ -806,6 +806,7 @@ test.each([
   [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
   [['workflow', 'cursor', 'identity-map', '--space=a'], 'uses no space'],
   [['task', 'push', '--space=a'], 'uses no space'],
+  [['tree', 'refresh', '--space=a'], 'tree refresh uses no space'],
   [['run', 'identity-map', '--space=a'], 'run identity-map uses no space'],
   [['run', 'link-tasks', '--space=a'], 'run link-tasks uses no space'],
   [['run', 'spawns', '--space=a'], 'run spawns uses no space'],

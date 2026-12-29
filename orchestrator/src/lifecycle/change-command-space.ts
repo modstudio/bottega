@@ -1,0 +1,52 @@
+// concern: lifecycle command space
+/** Resolves typed command owners before lifecycle operations take leases or perform maintenance. */
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
+import { hasRecordIdShape } from '../../../shared/record-id.ts'
+import { requireRequestedRecordSpace } from '../../../shared/record-write-space.ts'
+import { type Project, projectForTaskKey, projects } from '../project/projects.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import { commandSpaceIdentity, explicitCommandSpace } from '../record/record-command-space.ts'
+
+export async function checkedChangeProject(owner: () => Project | null) {
+  const space = requestedSpace()
+  if (space === undefined) return
+  const project = owner()
+  if (!project)
+    throw new Error(`cannot resolve the owning project; inspect ${PLATFORM_SLUG} project list`)
+  const selected = await explicitCommandSpace(null, space)
+  return { name: project.name, id: project.recordId, destinationSpaceId: selected!.spaceId }
+}
+
+export function checkedChangeTaskProject(key: string) {
+  return checkedChangeProject(() => projectForTaskKey(key.toUpperCase(), projects()))
+}
+
+export async function checkChangeSelection(verb: 'close' | 'reconcile', selector?: string) {
+  const space = requestedSpace()
+  if (space === undefined) return
+  if (!selector)
+    throw new Error(`change ${verb} covers this machine; name a change or leave --space out`)
+  if (verb === 'close' || !hasRecordIdShape(selector)) {
+    await checkedChangeTaskProject(selector)
+    return
+  }
+
+  const { memberships } = await commandSpaceIdentity()
+  requireRequestedRecordSpace(space, memberships)
+  const client = recordApiClient()
+  for (const { spaceId } of memberships) {
+    const change = await client
+      .getLifecycleChange(selector, { destinationSpaceId: spaceId })
+      .catch((cause: unknown) => {
+        if (cause instanceof RecordApiRequestError && cause.status === 404) return null
+        throw cause
+      })
+    if (!change) continue
+    requireRequestedRecordSpace(space, memberships, { kind: 'space', value: spaceId })
+    return
+  }
+  throw new Error(
+    `no change ${selector} in the readable spaces; use ${PLATFORM_SLUG} change show <task-key> to verify its id`,
+  )
+}

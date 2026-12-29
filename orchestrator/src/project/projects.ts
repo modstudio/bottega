@@ -414,11 +414,12 @@ export async function writeHostedProject(
   )
 }
 
-export async function pushProjects(): Promise<string[]> {
+export async function pushProjects(selected?: ReadonlySet<string>): Promise<string[]> {
   requireHostedProjectPush()
   const names: string[] = []
   const refusals: RecordProjectSpaceConflictError[] = []
   for (const project of [...projects(), ...projects({ retired: true })]) {
+    if (selected && !selected.has(project.name)) continue
     let written: { recordId: string; recordRevision: number | null }
     try {
       written = await writeHostedProject({
