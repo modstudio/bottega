@@ -10,7 +10,7 @@ import { rawArgv } from './support.ts'
 function approvalOption() {
   return new Option(
     '--approval <mode>',
-    `choose none or ask for an external login; ask starts when each machine applies settings at session start or with ${PLATFORM_SLUG} machine settings apply`,
+    `choose none or ask for an external login; ask starts when each machine applies settings at session start or with ${PLATFORM_SLUG} machine settings apply; Claude Code sessions opened before the ask rules were applied are refused until restarted`,
   ).choices(['none', 'ask'])
 }
 
@@ -44,7 +44,7 @@ export function registerSshCommands(
     .description('open a login shell or run a command on an accepted SSH host')
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh open ops@box -- uname -a\n\nIf the host files are missing, run ${PLATFORM_SLUG} machine update. For an unknown host or login, choose from the names printed. For this machine, use the local shell. Separate remote commands with --.\n\nAn ask login prompts in supported Claude Code sessions. Scripts, bash -c, and hops through another machine can reach a login without a chat prompt. Unattended work can wait for approval or fail.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh open ops@box -- uname -a\n\nIf the host files are missing, run ${PLATFORM_SLUG} machine update. For an unknown host or login, choose from the names printed. For this machine, use the local shell. Separate remote commands with --.\n\nAn ask login prompts in supported Claude Code sessions started after the rules were applied. Sessions that were already open are refused until restarted. Scripts, bash -c, and hops through another machine can reach a login without a chat prompt. Unattended work can wait for approval or fail.`,
     )
     .action(async (destination: string, command: string[], _options, invoked: Command) => {
       if (command.length && rawArgv(invoked)[3] !== '--') {
