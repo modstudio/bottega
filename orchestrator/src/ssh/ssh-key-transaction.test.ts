@@ -76,3 +76,56 @@ test('applying a block leaves an unterminated unmanaged line unchanged when the 
   expect(remote().endsWith(original)).toBe(true)
   expect(planSshBlock(remote(), 'authorized_keys', null, 'bottom')).toBe(original)
 })
+
+test.each([
+  ['absent', false],
+  ['unknown', true],
+] as const)(
+  'removal handles a %s record result with the required remote key state',
+  async (result, removed) => {
+    const installed = planSshBlock(original, 'authorized_keys', 'ssh-ed25519 AAAA', 'bottom')
+    const { open, remote } = fakeSession(installed)
+    await expect(
+      transactKeyBlock({
+        open,
+        body: null,
+        async verify(contents) {
+          expect(contents).toBe(original)
+        },
+        record: async () => result,
+        retry: 'ssh remove --forget',
+      }),
+    ).rejects.toThrow(removed ? 'could not be verified' : 'restored')
+    expect(remote()).toBe(removed ? original : installed)
+  },
+)
+
+test('unconfirmed remote bytes prevent both authentication proof and record mutation', async () => {
+  const { open, remote } = fakeSession()
+  let observed = false
+  await expect(
+    transactKeyBlock({
+      async open() {
+        const session = await open()
+        return {
+          ...session,
+          async apply(next) {
+            await session.apply(next)
+            return '# modified after apply\n'
+          },
+        }
+      },
+      body: 'ssh-ed25519 AAAA',
+      async verify() {
+        observed = true
+      },
+      async record() {
+        observed = true
+        return 'written'
+      },
+      retry: 'ssh add',
+    }),
+  ).rejects.toThrow('read-back does not match')
+  expect(observed).toBe(false)
+  expect(remote()).toBe(original)
+})
