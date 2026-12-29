@@ -18,6 +18,7 @@ import {
   decideChainTreeAttach,
 } from './chain-tree-attach.ts'
 import { liveRunOnTree, renderChainTreeAttachRefusal } from './held-branch-remedy.ts'
+import { readPushedTip, resumeOriginFacts } from './resume-origin.ts'
 import {
   type CursorTreeCandidate,
   continuationBranchAvailability,
@@ -363,8 +364,6 @@ export function prepareContinuationTreeAttachment(input: {
   })
   return tree ? { plan: null, tree } : null
 }
-
-import { readPushedTip, resumeOriginFacts } from './resume-origin.ts'
 
 /** Resolve the continuation branch, attach a chain tree when possible, and otherwise plan recovery. */
 export async function continuationChainTree(input: {
