@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -25,6 +25,7 @@ import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db, nowIso } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { upsertProject } from '../project/projects.ts'
+import * as recipeLoader from '../recipe/recipe-loader.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
@@ -191,20 +192,35 @@ describe('tree create through a change', () => {
   let priorSession: string | undefined
   let record: ReturnType<typeof hookTreeRecordFixture>
 
+  const recipePath = `${PLATFORM_SLUG}.jsonc`
+  const recipe = { hookBranch: 'hook/{name}', create: [] }
+  let template: string
+  let loadBase: ReturnType<typeof spyOn<typeof recipeLoader, 'loadRecipeAtBase'>>
+
+  beforeAll(() => {
+    template = gitRepository('hook-change-template')
+    writeFileSync(join(template, recipePath), JSON.stringify({ worktree: recipe }))
+    git(template, 'add', recipePath)
+    git(template, 'commit', '-m', 'tracked recipe')
+    base = git(template, 'rev-parse', 'HEAD')
+    git(template, 'update-ref', 'refs/remotes/origin/main', base)
+  })
+
+  afterAll(() => removeGitRepository(template))
+
   beforeEach(() => {
     priorSession = process.env.CLAUDE_CODE_SESSION_ID
     process.env.CLAUDE_CODE_SESSION_ID = 'hook-change-test'
-    repo = gitRepository('hook-change')
+    repo = mkdtempSync(join(tmpdir(), 'hook-change-'))
+    cpSync(template, repo, { recursive: true })
     projectId = addProject(`hook-change-${newRecordId()}`, repo)
-    const recipePath = `${PLATFORM_SLUG}.jsonc`
-    writeFileSync(
-      join(repo, recipePath),
-      JSON.stringify({ worktree: { hookBranch: 'hook/{name}', create: [] } }),
-    )
-    git(repo, 'add', recipePath)
-    git(repo, 'commit', '-m', 'tracked recipe')
-    base = git(repo, 'rev-parse', 'HEAD')
-    git(repo, 'update-ref', 'refs/remotes/origin/main', base)
+    // The base recipe is fixed for this fixture. Provision and undo still use the checked-out recipe.
+    loadBase = spyOn(recipeLoader, 'loadRecipeAtBase').mockReturnValue({
+      base,
+      recipe,
+      declaredBaseRef: null,
+      snapshot: { source: { path: recipePath, commit: base }, recipe },
+    })
     db()
       .query('UPDATE project SET settings=? WHERE record_id=?')
       .run(
@@ -220,6 +236,7 @@ describe('tree create through a change', () => {
   })
 
   afterEach(() => {
+    loadBase.mockRestore()
     installRecordApiClient(null)
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession
@@ -322,7 +339,6 @@ describe('tree create through a change', () => {
   })
 
   test('tree remove releases the change tree, its empty branch, and its claim', async () => {
-    const refs = git(repo, 'for-each-ref', 'refs/heads')
     const path = await create()
     const change = record.changes[0]
     const run = runRows()[0] as { record_id: string }
@@ -332,16 +348,22 @@ describe('tree create through a change', () => {
 
     const processes = spyOn(processInventory, 'processWorkingDirectories').mockReturnValue({
       values: new Map(),
+      error: null,
+    })
+    const processTable = spyOn(processInventory, 'processTableSnapshot').mockReturnValue({
+      facts: [],
+      error: null,
     })
     try {
       await expect(removeHookTreeResult(path, 'operator-removal')).resolves.toMatchObject({
         outcome: 'absent',
       })
     } finally {
+      processTable.mockRestore()
       processes.mockRestore()
     }
     expect(existsSync(path)).toBeFalse()
-    expect(git(repo, 'for-each-ref', 'refs/heads')).toBe(refs)
+    expect(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads')).toBe('refs/heads/main')
     expect(record.trees.get(change!.id)).toMatchObject({ observed: 'absent', desired: 'released' })
     expect(record.openClaims()).toEqual([])
     expect(runRows()[0]).toMatchObject({ worktree: null })
@@ -426,6 +448,7 @@ function hookTreeRecordFixture() {
         id: previous?.id ?? newRecordId(),
         changeId,
         idempotencyKey: input.idempotencyKey ?? previous?.idempotencyKey ?? null,
+        outputs: input.outputs ?? previous?.outputs ?? null,
         error: input.error ?? null,
         remedy: input.remedy ?? null,
         waitName: null,

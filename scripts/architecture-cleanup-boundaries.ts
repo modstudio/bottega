@@ -2,7 +2,15 @@ export const cleanupBoundarySpecs = [
   {
     name: 'close-out-change-tree-adapter-boundary',
     file: 'orchestrator/src/close/close-out-change-tree.ts',
-    allowed: ['./close-out-preparation.ts', './close-out-report.ts', './tree-keep-decision.ts'],
+    allowed: [
+      '../database/db.ts',
+      '../git/git-environment.ts',
+      '../project/projects.ts',
+      '../resources/resource-claims.ts',
+      './close-out-preparation.ts',
+      './close-out-report.ts',
+      './tree-keep-decision.ts',
+    ],
     typeOnlyAllowed: [],
     reason: 'Keep hosted change-tree release adaptation outside legacy close-out policy.',
   },
