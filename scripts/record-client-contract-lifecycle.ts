@@ -16,7 +16,11 @@ export function lifecycleRecordSampleArguments(
   destination: { destinationSpaceId: string; projectId: string },
 ) {
   return {
-    closeLifecycleChange: () => [sampleId, { session: 'sample-session', epoch: 1, outcome: 'done' }, destination],
+    closeLifecycleChange: () => [
+      sampleId,
+      { session: 'sample-session', epoch: 1, outcome: 'done' },
+      destination,
+    ],
     clearLifecycleClaim: () => [sampleId, { machine: 'sample-machine' }, destination],
     listLifecycleClaims: () => [{ resourceId: sampleId }, destination],
     listLifecycleResources: () => [{ changeId: sampleId }, destination],

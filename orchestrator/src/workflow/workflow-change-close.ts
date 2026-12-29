@@ -70,7 +70,9 @@ function selectedProjects(options: CloseSelection, database: Database): Project[
   if (options.project) {
     const project = projectByName(options.project, database)
     if (!project) throw new Error(`unknown project ${options.project}`)
-    return !options.changeId && !project.settings.worktree?.create_through_change ? [] : [project]
+    return !options.changeId && !options.branch && !project.settings.worktree?.create_through_change
+      ? []
+      : [project]
   }
   const registered = projects(undefined, database)
   if (options.taskKey) {

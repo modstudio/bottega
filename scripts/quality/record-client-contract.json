@@ -651,6 +651,19 @@
     "status": 500
   },
   {
+    "sample": "record.closeLifecycleChange",
+    "method": "POST",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/close",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1,
+      "outcome": "done"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.completeBoardFilingLease",
     "method": "POST",
     "path": "/v1/board/messages/01990000-0000-7000-8000-000000000001/filing-lease/complete",
