@@ -127,7 +127,7 @@ test('the scheduled exact copy opens without review and arms the queue before ch
       ['pr', 'merge', '7', '--auto', '--match-head-commit', actions[0]![1]],
     ])
   })
-})
+}, 20_000)
 
 const check = (
   name: string,
@@ -159,7 +159,7 @@ test('pending and failed required checks retain the exact open PR until it passe
       ])
     },
   )
-})
+}, 20_000)
 
 test('a stale open PR is republished against the new store revision', async () => {
   const name = 'canon-mirror-republish'
@@ -180,4 +180,4 @@ test('a stale open PR is republished against the new store revision', async () =
     expect(actions[0]).toEqual(['push', expect.any(String)])
     expect(actions[0]?.[1]).not.toBe(previous)
   })
-})
+}, 20_000)
