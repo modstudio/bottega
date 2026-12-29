@@ -151,6 +151,8 @@ describe('hostedRouter', () => {
       'record.spend',
       'record.subjects',
       'record.task',
+      'record.taskRelations',
+      'record.taskState',
       'record.updateReportSubscription',
       'record.void',
       'record.whoami',

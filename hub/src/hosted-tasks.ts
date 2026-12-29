@@ -42,14 +42,24 @@ export const hostedTaskPullSerializers = {
 
 const rows = <T>(value: unknown) => value as T[]
 
+/** The live task of the space that `taskIdentity` names, by key or record id. */
+export async function findHostedTask(
+  tx: SQL,
+  spaceId: string,
+  taskIdentity: string,
+): Promise<HostedTask | null> {
+  const [task] = rows<HostedTask>(
+    await tx`
+    SELECT * FROM hub_task WHERE space_id=${spaceId}::uuid
+      AND (key=${taskIdentity} OR id::text=${taskIdentity})
+      AND deleted_at IS NULL`,
+  )
+  return task ?? null
+}
+
 export async function getHostedTask(client: SQL, identity: TaskIdentity, taskIdentity: string) {
   return withHostedTenant(client, identity, async (tx) => {
-    const task = rows<HostedTask>(
-      await tx`
-      SELECT * FROM hub_task WHERE space_id=${identity.spaceId}::uuid
-        AND (key=${taskIdentity} OR id::text=${taskIdentity})
-        AND deleted_at IS NULL`,
-    )[0]
+    const task = await findHostedTask(tx, identity.spaceId, taskIdentity)
     if (!task) return null
     const comments = rows<HostedComment>(
       await tx`

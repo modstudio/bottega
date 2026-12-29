@@ -456,7 +456,7 @@ count the tasks whose title or description breaks the task shape; closed tracker
 
 ## bottega task show
 
-**Synopsis:** `bottega task show <key> [--project <X>] [--json] [--fresh]`
+**Synopsis:** `bottega task show <key> [--project <X>] [--json] [--fresh] [--all-comments]`
 
 show a task with its documents and comments
 
@@ -465,6 +465,7 @@ show a task with its documents and comments
 - `--project <X>`: resolve the task in this project
 - `--json`: write the task record as JSON
 - `--fresh`: refresh the task from its tracker before showing it
+- `--all-comments`: print every comment instead of the newest few
 
 ### Related
 
