@@ -15,13 +15,13 @@ import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { branchMonitorConditions } from '../monitor/monitor-branches.ts'
 import { upsertProject } from '../project/projects.ts'
-import { reclaimCommand } from './reclaim-commands.ts'
 import {
   decideBranchReclaimEvidence,
   reclaimBranchesDryRun,
   reclaimWorktree,
   sharedWorktreeRefusal,
 } from './reclaim.ts'
+import { reclaimCommand } from './reclaim-commands.ts'
 
 function git(cwd: string, args: string[]): void {
   const result = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })

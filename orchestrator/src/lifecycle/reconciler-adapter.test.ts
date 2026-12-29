@@ -18,8 +18,8 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import {
-  reclaimMachineChangeTree,
   releaseChangeTreeByPath as closeOutRelease,
+  reclaimMachineChangeTree,
   reconcileMachineChangeTrees as reconcileForSweep,
 } from '../close/change-tree-release.ts'
 import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'

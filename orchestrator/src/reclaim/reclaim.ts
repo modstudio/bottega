@@ -290,7 +290,11 @@ function existingTreeGitRefusal(
       })
 }
 
-function proveWorktree(path: string, allowDirty = false): WorktreeProof {
+function proveWorktree(
+  path: string,
+  allowDirty = false,
+  issueLeaseHold?: ReclaimWorktreeOptions['issueLeaseHold'],
+): WorktreeProof {
   const rows = runRows(path)
   const row = rows[0]
   const project = row?.repo ? projectByName(row.repo) : projectAt(path)
@@ -330,6 +334,8 @@ function proveWorktree(path: string, allowDirty = false): WorktreeProof {
     mainCheckoutPath: project.path,
   })
   if (recipeRefusal) return { result: refuse(recipeRefusal) }
+  const issueHold = issueLeaseHold?.(path)
+  if (issueHold) return { result: refuse(issueHold) }
   return {
     result: {
       ok: true,
@@ -351,7 +357,7 @@ export function proveWorktreeReconstructible(
 
 function lockedWorktreeProof(path: string, options: ReclaimWorktreeOptions): WorktreeProof {
   options.beforeLockedProof?.()
-  return proveWorktree(path, options.allowDirty)
+  return proveWorktree(path, options.allowDirty, options.issueLeaseHold)
 }
 
 /** Reclaim one worktree only after its run rows and git state prove it reconstructible. */
@@ -360,10 +366,8 @@ export function reclaimWorktree(
   options: ReclaimWorktreeOptions,
 ): ReclaimResult {
   const path = existsSync(requestedPath) ? realpathSync(requestedPath) : resolve(requestedPath)
-  const preview = proveWorktree(path, options.allowDirty)
+  const preview = proveWorktree(path, options.allowDirty, options.issueLeaseHold)
   if (!preview.result.ok) return preview.result
-  const issueHold = options.issueLeaseHold(path)
-  if (issueHold) return refuse(issueHold)
   const previewOwner = preview.rows?.[0]
   const previewClaim = sharedWorktreeRefusal(path, previewOwner?.record_id)
   if (previewClaim) return previewClaim
@@ -381,8 +385,6 @@ export function reclaimWorktree(
         () => {
           const proof = lockedWorktreeProof(path, options)
           if (!proof.result.ok) return proof.result
-          const issueHold = options.issueLeaseHold(path)
-          if (issueHold) return refuse(issueHold)
           const lockedRows = proof.rows ?? []
           const lockedRow = lockedRows[0]
           const lockedClaim = sharedWorktreeRefusal(path, lockedRow?.record_id)
