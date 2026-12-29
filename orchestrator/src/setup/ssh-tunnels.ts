@@ -18,7 +18,13 @@ import {
   removeSshTunnelKey,
   sshTunnelKeyPath,
 } from '../ssh/ssh-tunnel-key.ts'
-import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from '../ssh/ssh-tunnel-targets.ts'
+import {
+  legacyCollisions,
+  namedIds,
+  namedRemovals,
+  resolveNamedTunnelTargets,
+  tunnelBrowserRoutes,
+} from '../ssh/ssh-tunnel-targets.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
