@@ -53,6 +53,7 @@ type TrackerWriteOptions = {
   confirm: string
   /** The destination the write belongs to, so a hosted local row lands where its caller read it. */
   hosted?: HostedTaskWriteOptions
+  verifyHostedParent?: (key: string, project: string) => Promise<void>
   cursorAbandoned?: (cursor: AbandonedTaskCursor) => void
 }
 

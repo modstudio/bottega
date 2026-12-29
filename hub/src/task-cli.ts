@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { requestedSpace } from '../../shared/command-space.ts'
 import {
   REMOVED_OVERRIDE_FLAGS,
   renderOverrideEntry,
@@ -17,6 +18,7 @@ import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
 import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { projects } from './projects.ts'
+import { hubCommandSpace } from './record-command-space.ts'
 import { refusalPass } from './refusal-pass-port.ts'
 import {
   createTask,
@@ -24,11 +26,17 @@ import {
   deleteTaskComment,
   duplicateCandidates,
   editTaskComment,
-  listTasks,
   showTask,
 } from './task.ts'
 import { closeThenPrune } from './task-close.ts'
 import { TaskClosedWithResidueError } from './task-closed-residue.ts'
+import {
+  checkTaskCreationSpace,
+  listCommandTaskDocuments,
+  listCommandTasks,
+  taskCommandParentVerifier,
+  taskCommandScope,
+} from './task-command-space.ts'
 import {
   createTaskDocument,
   deleteTaskDocument,
@@ -37,7 +45,6 @@ import {
   updateTaskDocument,
 } from './task-document.ts'
 import { exportTaskDocuments } from './task-document-export.ts'
-import { readTaskDocumentRecords } from './task-document-inventory.ts'
 import { assertNewVerbRole, assertSetVerbRole, putTaskDocument } from './task-document-put.ts'
 import {
   formatTaskDocumentShapeReport,
@@ -159,6 +166,7 @@ function refuseRemovedAllowDuplicate(options: TaskOptions): void {
 
 async function createTaskCommand(options: TaskOptions): Promise<void> {
   const project = required(options, 'project')
+  await checkTaskCreationSpace(project)
   const title = required(options, 'title')
   const body = taskBody(options)
   const delay = Number(process.env.BOTTEGA_TEST_DUPLICATE_DELAY_MS ?? 0)
@@ -187,6 +195,7 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
         (
           await createTask(input, {
             afterDuplicateSearch,
+            verifyHostedParent: taskCommandParentVerifier(),
           })
         ).key,
       )
@@ -197,8 +206,9 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
 }
 
 async function showTaskCommand(key: string, options: TaskOptions): Promise<void> {
-  const freshness = options.fresh ? await refreshTrackerTask(key, options.project) : null
-  const shown = freshness?.shown ?? (await showTask(key, { project: options.project }))
+  const scope = await taskCommandScope(key, options.project)
+  const freshness = options.fresh ? await refreshTrackerTask(key, scope.project) : null
+  const shown = freshness?.shown ?? (await showTask(key, scope))
   if (options.json) {
     console.log(
       JSON.stringify(
@@ -222,7 +232,7 @@ async function closeTask(key: string, options: TaskOptions): Promise<void> {
   try {
     result = await closeThenPrune(
       key,
-      { project: options.project },
+      await taskCommandScope(key, options.project),
       Boolean(options.keepBranches),
       optional(options, 'abandon'),
       await machineAttribution(),
@@ -292,7 +302,7 @@ function registerTaskCreationCommands(task: Command): void {
       open()
       const options = taskOptions(command)
       const rows = duplicateCandidates(
-        await listTasks({ project: required(options, 'project') }),
+        await listCommandTasks({ project: required(options, 'project') }),
         required(options, 'title'),
       )
       if (!options.json) throw new Error(`${PLATFORM_SLUG} task duplicates requires --json`)
@@ -357,11 +367,14 @@ function registerTaskShapeCommand(task: Command): void {
         throw new Error(`${flag} must be a whole number, not '${text}'`)
       }
       const closed = bound('--closed', command.opts().closed)
-      const read = await readTaskShapeDescriptions(await listTasks({ project: options.project }), {
-        calls: bound('--read-calls', command.opts().readCalls),
-        seconds: bound('--read-seconds', command.opts().readSeconds),
-        readClosed: readsClosedDescriptions(command.opts().list, closed),
-      })
+      const read = await readTaskShapeDescriptions(
+        await listCommandTasks({ project: options.project }),
+        {
+          calls: bound('--read-calls', command.opts().readCalls),
+          seconds: bound('--read-seconds', command.opts().readSeconds),
+          readClosed: readsClosedDescriptions(command.opts().list, closed),
+        },
+      )
       const report = measureTaskShape(read.tasks, closed)
       if (!options.json) {
         console.log(
@@ -394,7 +407,7 @@ function registerTaskQueryCommands(task: Command): void {
     .action(async (_options, command) => {
       open()
       const options = taskOptions(command)
-      const rows = await listTasks({
+      const rows = await listCommandTasks({
         project: options.project,
         status: options.status,
         parent: options.parent,
@@ -448,22 +461,18 @@ function registerTaskQueryCommands(task: Command): void {
     }
     if (!Object.keys(changes).length)
       throw new Error(`${PLATFORM_SLUG} task set requires a field to change`)
+    const scope = await taskCommandScope(key, options.project)
     const attribution = await machineAttribution()
     try {
-      const row = await setTaskThroughTracker(
-        key,
-        { project: options.project },
-        changes,
-        attribution,
-        {
-          force: Boolean(options.force),
-          expectedRevision: expectedRevision(options, key),
-          abandonReason: optional(options, 'abandon'),
-          confirm: ARRAY_MCP_STATUS_WRITE_CONFIRM,
-          cursorAbandoned: (cursor) =>
-            console.log(`cursor ${cursor.number} ${cursor.workflow}: abandoned (${cursor.reason})`),
-        },
-      )
+      const row = await setTaskThroughTracker(key, scope, changes, attribution, {
+        force: Boolean(options.force),
+        verifyHostedParent: taskCommandParentVerifier(),
+        expectedRevision: expectedRevision(options, key),
+        abandonReason: optional(options, 'abandon'),
+        confirm: ARRAY_MCP_STATUS_WRITE_CONFIRM,
+        cursorAbandoned: (cursor) =>
+          console.log(`cursor ${cursor.number} ${cursor.workflow}: abandoned (${cursor.reason})`),
+      })
       printTaskRow(row)
     } catch (error) {
       handleTaskClosedWithResidue(error)
@@ -495,7 +504,7 @@ function registerTaskLifecycleCommands(task: Command): void {
       open()
       const comment = await commentTaskThroughTracker(
         key,
-        { project: taskOptions(command).project },
+        await taskCommandScope(key, taskOptions(command).project),
         text,
         await machineAttribution(),
       )
@@ -511,7 +520,7 @@ function registerTaskLifecycleCommands(task: Command): void {
       const options = taskOptions(command)
       const edited = await editTaskComment(
         key,
-        { project: options.project },
+        await taskCommandScope(key, options.project),
         commentId,
         text,
         await machineAttribution(),
@@ -529,23 +538,38 @@ function registerTaskLifecycleCommands(task: Command): void {
       const options = taskOptions(command)
       await deleteTaskComment(
         key,
-        { project: options.project },
+        await taskCommandScope(key, options.project),
         commentId,
         await machineAttribution(),
         { expectedRevision: expectedRevision(options, key) },
       )
       console.log(`${key.toUpperCase()} comment ${commentId} deleted`)
     })
+}
+
+function registerTaskMaintenanceCommands(task: Command): void {
   task
     .command('import <file>')
     .description('backfill from a clustered commit history')
     .action(async (file) => {
       open()
-      console.log(`imported ${await importTasks(file)} tasks`)
+      console.log(
+        `imported ${await importTasks(
+          file,
+          requestedSpace() === undefined
+            ? undefined
+            : {
+                checkout: process.cwd(),
+                beforeImport: checkTaskCreationSpace,
+              },
+        )} tasks`,
+      )
     })
   task
     .command('push')
-    .description('audit hosted identity sets; --repair writes missing machine rows to the record')
+    .description(
+      'audit hosted identity sets across every space; --repair writes missing machine rows to the record',
+    )
     .option(
       '--repair',
       'write machine rows missing from the hosted record (hosted task tables directly, synced tables through the outbox)',
@@ -558,14 +582,16 @@ function registerTaskLifecycleCommands(task: Command): void {
   task
     .command('prune-foreign')
     .description('soft-delete foreign tasks from one hosted space')
-    .option('--space <id>', 'record space to inspect and clean')
     .option('--dry-run', 'list candidates without deleting them')
     .option('--confirm <N>', 'confirm the exact candidate count')
     .option('--project <name>', 'limit candidates to this project')
     .option('--only-present-elsewhere', 'limit candidates to tasks found in their target space')
     .option('--json', 'write the result as JSON')
     .action(async (_options, command) => {
-      await runHostedTaskMaintenance('prune-foreign', taskOptions(command))
+      await runHostedTaskMaintenance('prune-foreign', {
+        ...taskOptions(command),
+        space: (await hubCommandSpace())?.spaceId,
+      })
     })
 }
 
@@ -592,7 +618,7 @@ function registerTaskDocumentReadCommands(document: Command): void {
         body: taskBody(options),
         role: options.role,
       },
-      { project: options.project },
+      await taskCommandScope(key, options.project),
     )
     console.log(created.label)
   })
@@ -604,7 +630,7 @@ function registerTaskDocumentReadCommands(document: Command): void {
     .action(async (key, _options, command) => {
       open()
       const options = taskOptions(command)
-      const documents = await listTaskDocuments(key, { project: options.project })
+      const documents = await listTaskDocuments(key, await taskCommandScope(key, options.project))
       if (options.json) console.log(JSON.stringify(documents))
       else if (!documents.length) console.log('no documents')
       else
@@ -628,13 +654,16 @@ function registerTaskDocumentReadCommands(document: Command): void {
         const { document: current, previous } = await getTaskDocumentVersion(
           reference,
           required(options, 'version'),
-          { scope: { project: options.project } },
+          { scope: await taskCommandScope(reference, options.project, true) },
         )
         if (options.json) console.log(JSON.stringify(previous))
         else printPreviousTaskDocument(current, previous)
         return
       }
-      const item = await getTaskDocument(reference, { project: options.project })
+      const item = await getTaskDocument(
+        reference,
+        await taskCommandScope(reference, options.project, true),
+      )
       if (options.json) console.log(JSON.stringify(item))
       else printShownTaskDocument(item)
     })
@@ -660,7 +689,7 @@ function registerTaskDocumentInventoryCommands(document: Command): void {
     .action(async (_options, command) => {
       open()
       const options = taskOptions(command)
-      const report = measureTaskDocumentShape(await readTaskDocumentRecords(options.project))
+      const report = measureTaskDocumentShape(await listCommandTaskDocuments(options.project))
       console.log(options.json ? JSON.stringify(report) : formatTaskDocumentShapeReport(report))
     })
   document
@@ -679,7 +708,7 @@ function registerTaskDocumentInventoryCommands(document: Command): void {
     )
     .action(async (directory: string) => {
       open()
-      const count = await exportTaskDocuments(directory, () => readTaskDocumentRecords())
+      const count = await exportTaskDocuments(directory, () => listCommandTaskDocuments())
       console.log(`${count} documents written to ${directory}`)
     })
 }
@@ -707,7 +736,7 @@ function registerTaskDocumentVersionCommands(document: Command): void {
       const { document: current, ...page } = await listTaskDocumentVersions(
         reference,
         options.cursor === undefined ? {} : { cursor: required(options, 'cursor') },
-        { scope: { project: options.project } },
+        { scope: await taskCommandScope(reference, options.project, true) },
       )
       if (options.json) console.log(JSON.stringify(page))
       else printTaskDocumentVersions(current.label, page)
@@ -756,7 +785,7 @@ function registerTaskDocumentSetCommand(document: Command): void {
     if (!Object.keys(changes).length)
       throw new Error(`${PLATFORM_SLUG} task doc set requires a field to change`)
     const updated = await updateTaskDocument(reference, changes, {
-      scope: { project: options.project },
+      scope: await taskCommandScope(reference, options.project, true),
     })
     console.log(`${updated.label} updated; version ${updated.version}`)
   })
@@ -796,7 +825,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
         body,
         ...(options.version !== undefined ? { expectedVersion: required(options, 'version') } : {}),
       },
-      { project: options.project },
+      await taskCommandScope(key, options.project),
     )
     console.log(`${written.label} ${created ? 'created' : 'updated'}; version ${written.version}`)
   })
@@ -809,7 +838,7 @@ function registerTaskDocumentWriteCommands(document: Command): void {
       open()
       const options = taskOptions(command)
       const removed = await deleteTaskDocument(reference, {
-        scope: { project: options.project },
+        scope: await taskCommandScope(reference, options.project, true),
       })
       console.log(`${removed.label} removed from ${removed.task_key}`)
     })
@@ -820,6 +849,7 @@ export function registerTaskCommands(program: Command): void {
   registerTaskCreationCommands(task)
   registerTaskQueryCommands(task)
   registerTaskLifecycleCommands(task)
+  registerTaskMaintenanceCommands(task)
   const document = task
     .command('doc')
     .description('manage documents attached to tasks')

@@ -65,8 +65,13 @@ const endMs = (r: { end_at: string; open: number }, now = Date.now()) => interva
  * case in point — a day building tooling spends heavily and commits nothing a
  * task-based denominator can see. Hiding it would flatter every number above it.
  */
-export function tasksInWindow(from: string, to: string): TaskRow[] {
-  return projectTasksInWindow(intervalsInWindow(from, to), projects(), Date.now())
+function windowProjects(from: string, to: string, selected?: ReadonlySet<string>) {
+  const rows = intervalsInWindow(from, to)
+  return selected ? rows.filter((row) => row.project !== null && selected.has(row.project)) : rows
+}
+
+export function tasksInWindow(from: string, to: string, selected?: ReadonlySet<string>): TaskRow[] {
+  return projectTasksInWindow(windowProjects(from, to, selected), projects(), Date.now())
 }
 
 /** Everything the global strip derives from intervals, from one overlap scan. */
@@ -114,12 +119,14 @@ export function completedInWindow(from: string, to: string) {
  * parallel in two worktrees occupied one stretch of wall clock, and reporting
  * their sum would claim more hours than the day contains.
  */
-export function estateEngagedMs(from: string, to: string): number {
-  const rows = db()
-    .query<{ start_at: string; end_at: string; open: number }, [string, string]>(
-      `SELECT start_at, end_at, open FROM interval WHERE end_at >= ? AND start_at < ?`,
-    )
-    .all(from, to)
+export function estateEngagedMs(from: string, to: string, selected?: ReadonlySet<string>): number {
+  const rows = selected
+    ? windowProjects(from, to, selected)
+    : db()
+        .query<{ start_at: string; end_at: string; open: number }, [string, string]>(
+          `SELECT start_at, end_at, open FROM interval WHERE end_at >= ? AND start_at < ?`,
+        )
+        .all(from, to)
   const toMs = new Date(to).getTime()
   return engagedMs(
     rows.map((r) => ({

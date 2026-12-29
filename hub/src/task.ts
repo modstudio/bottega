@@ -156,7 +156,7 @@ const status = localTaskStatusCategory
 
 const registeredProject = registeredTaskProject
 
-function assertParent(key: string | null | undefined, project?: string) {
+function assertParent(key: string | null | undefined, project: string) {
   if (!key) return null
   return resolveTask(db(), key, project)
 }
@@ -451,6 +451,7 @@ export async function createTask(
     afterDuplicateSearch?: () => void
     hosted?: HostedOptions
     skipDuplicateCheck?: boolean
+    verifyHostedParent?: (key: string, project: string) => Promise<void>
   } = {},
 ): Promise<TaskRow> {
   if (!input.title.trim()) throw new Error('task title is required')
@@ -476,7 +477,8 @@ export async function createTask(
   }
   const category = status(input.status)
   const parent = input.parent?.toUpperCase()
-  assertParent(parent, input.project)
+  if (parent && options.verifyHostedParent) await options.verifyHostedParent(parent, input.project)
+  else assertParent(parent, input.project)
   void prefix
   const candidates = duplicateCandidates(
     await listTasks({ project: input.project }),
@@ -733,6 +735,7 @@ export async function setTask(
     force?: boolean
     expectedRevision?: number
     hosted?: HostedOptions
+    verifyHostedParent?: (key: string, project: string) => Promise<void>
   } & DoneTransitionOptions = {},
 ): Promise<TaskRow> {
   const upper = key.toUpperCase()
@@ -743,7 +746,9 @@ export async function setTask(
   const category = changes.status === undefined ? current.status_category : status(changes.status)
   const parent =
     changes.parent === undefined ? current.parent_key : (changes.parent?.toUpperCase() ?? null)
-  assertParent(parent, current.project)
+  if (parent && options.verifyHostedParent)
+    await options.verifyHostedParent(parent, current.project)
+  else assertParent(parent, current.project)
   if (category === 'done' && current.status_category !== 'done') {
     await prepareDoneTransition(current, attribution, options)
   }

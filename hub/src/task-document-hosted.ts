@@ -56,6 +56,28 @@ async function hostedDocumentForTask(
   return { document: requiredHostedDocument(document), project }
 }
 
+function cachedTaskDocumentOwner(value: string) {
+  const id = value.toLowerCase()
+  return db()
+    .query<{ task_key: string; project: string }, [string]>(
+      `SELECT d.task_key,t.project FROM task_document d
+       JOIN task t ON t.record_id=d.task_record_id WHERE d.record_id=?`,
+    )
+    .get(id)
+}
+
+function uncachedTaskDocumentRefusal(id: string): Error {
+  return new Error(
+    `use the label <KEY>/<n>; this machine has not pulled document ${id}. Run \`${PLATFORM_SLUG} task doc list <KEY>\` to find the label`,
+  )
+}
+
+export function taskDocumentMirrorOwner(value: string) {
+  const mirror = cachedTaskDocumentOwner(value)
+  if (!mirror) throw uncachedTaskDocumentRefusal(value.toLowerCase())
+  return mirror
+}
+
 export async function resolveHostedTaskDocument(
   value: string,
   scope: TaskScope = {},
@@ -75,12 +97,7 @@ export async function resolveHostedTaskDocument(
   }
 
   const id = value.toLowerCase()
-  const mirror = db()
-    .query<{ task_key: string; project: string }, [string]>(
-      `SELECT d.task_key,t.project FROM task_document d
-       JOIN task t ON t.record_id=d.task_record_id WHERE d.record_id=?`,
-    )
-    .get(id)
+  const mirror = cachedTaskDocumentOwner(value)
   if (!mirror) {
     const possibleProjects = scope.project
       ? projects().filter((project) => project.name === scope.project)
@@ -90,9 +107,7 @@ export async function resolveHostedTaskDocument(
       possibleProjects.every((project) => !usesHostedRecord(project.name, hosted))
     )
       return null
-    throw new Error(
-      `use the label <KEY>/<n>; this machine has not pulled document ${id}. Run \`${PLATFORM_SLUG} task doc list <KEY>\` to find the label`,
-    )
+    throw uncachedTaskDocumentRefusal(id)
   }
   if (!usesHostedRecord(mirror.project, hosted)) return null
   return hostedDocumentForTask(

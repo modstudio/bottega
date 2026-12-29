@@ -750,6 +750,22 @@ test.each([
   expect(requestedSpace()).toBeUndefined()
 })
 
+test('task document alias receives the entry space and strips the option', async () => {
+  const dispatch = entries([])
+  dispatch.hub = async (argv) => {
+    expect(argv).toEqual(['task', 'document', 'show', 'DEV-1/1'])
+    expect(requestedSpace()).toBe('fixture')
+    return 0
+  }
+  expect(
+    await dispatchBinary(
+      ['task', 'document', 'show', 'DEV-1/1', '--space=fixture'],
+      dispatch,
+      () => '',
+    ),
+  ).toBe(0)
+})
+
 test('worker entry receives the stripped arguments and typed space', async () => {
   const calls: string[] = []
   const dispatch = entries(calls)
@@ -783,6 +799,7 @@ test.each([
   [['--space=a', 'config', 'get', 'name', '--space=b'], 'repeated'],
   [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
   [['workflow', 'cursor', 'identity-map', '--space=a'], 'uses no space'],
+  [['task', 'push', '--space=a'], 'uses no space'],
 ])('entry refuses malformed or inapplicable space selections %j', async (argv, message) => {
   const calls: string[] = []
   const errors: string[] = []

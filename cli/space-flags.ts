@@ -33,8 +33,12 @@ export function parseSpaceFlags(
   }
   if (values.length === 0) return { argv }
 
+  const command =
+    stripped[0] === 'task' && stripped[1] === 'document'
+      ? ['task', 'doc', ...stripped.slice(2)]
+      : stripped
   const path = Object.keys(commandSpaces)
-    .filter((candidate) => candidate.split(' ').every((part, index) => stripped[index] === part))
+    .filter((candidate) => candidate.split(' ').every((part, index) => command[index] === part))
     .sort((left, right) => right.length - left.length)[0]
   if (!path && leading.length === 0) return { argv }
   if (values.length > 1 && path)

@@ -3,6 +3,32 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 export type CommandSpace = 'space' | 'owner' | 'none' | 'project-or-space'
 
 export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
+  'task close': 'owner',
+  'task comment': 'owner',
+  'task comment-delete': 'owner',
+  'task comment-edit': 'owner',
+  'task doc export': 'owner',
+  'task doc help': 'none',
+  'task doc list': 'owner',
+  'task doc new': 'owner',
+  'task doc put': 'owner',
+  'task doc rm': 'owner',
+  'task doc set': 'owner',
+  'task doc shape': 'owner',
+  'task doc show': 'owner',
+  'task doc versions': 'owner',
+  'task duplicates': 'owner',
+  'task help': 'none',
+  'task import': 'owner',
+  'task list': 'owner',
+  'task new': 'owner',
+  'task prune-foreign': 'space',
+  'task push': 'none',
+  'task recent': 'owner',
+  'task set': 'owner',
+  'task shape': 'owner',
+  'task show': 'owner',
+  'task tracker-new': 'none',
   'change close': 'none',
   'config get': 'project-or-space',
   'config list': 'project-or-space',
@@ -184,6 +210,7 @@ export const commandsRequiringSpace = new Set([
   'record space invite',
   'record space member remove',
   'record space unhide',
+  'task prune-foreign',
 ])
 
 export const commandSpaceOption = {

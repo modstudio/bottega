@@ -97,6 +97,14 @@ test('confined workflow text read refuses a typed space and keeps the usual reme
   expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining(WORKER_READ_TOOLS.workflow))
 })
 
+test.each([
+  ['task', 'show', 'DEV-2618'],
+  ['task', 'doc', 'show', 'DEV-2618/1'],
+])('confined task read refuses a typed space %j', async (...argv) => {
+  expect(await dispatchWorkerRecordRead(argv, 'fixture')).toBe(1)
+  expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
+})
+
 describe('outside the codex sandbox', () => {
   beforeEach(() => {
     delete process.env.CODEX_SANDBOX
