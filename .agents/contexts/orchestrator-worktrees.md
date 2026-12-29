@@ -8,7 +8,7 @@ paths:
 
 # A worktree belongs to the project
 
-A project's lifecycle is managed with hooks, fully managed or plugged in (root entry); one that declares none runs its stack's inferred recipe when Bottega can infer the stack from its lockfiles, and otherwise gets the built-in git worktree.
+A project's lifecycle is managed with hooks, fully managed or plugged in (root entry). A writing run or landing tree requires a registered project, its hosted record destination and a task key to create a tree through a change. Worktree setup uses the tracked recipe or the recipe inferred from the project's lockfiles when available. Readers use the read-only checkout path, and writing canon evaluations use the built-in Git creator in their scratch repository.
 
 `bottega tree refresh` fast-forwards a clean worktree to trunk and runs the recipe's repeatable `refresh` steps; it never rebases, and its refusal is a failure to report.
 
@@ -34,5 +34,5 @@ A folder whose run ownership cannot be named is held for the seven-day expiry wi
 
 **A release deploys from a detached checkout.** Releases and the canon mirror use `orchestrator/src/system-checkout.ts` to make and adopt detached checkouts at full commits, with no local branch or change. The mirror skips recipe setup. A run lease holds a live checkout, and close-out releases it after the job. Until the ownership marker exists, the Git lock reason proves the owner. Sweep adopts only an exact match and reports anything else.
 
-**Land from a project-provisioned tree.** `bottega tree open <run>` opens an architect-owned tree on a finished run's branch through the project's lifecycle; a command-template `create` must accept `{branch}`. `bottega tree remove` releases it; sweep only when it is clean and landed. Never land from a hand-made `git worktree add`.
+**Land from a project-provisioned tree.** `bottega tree open <run>` opens an architect-owned tree on a finished run's branch through its change and the project's lifecycle. `bottega tree remove` releases it; sweep only when it is clean and landed. Never land from a hand-made `git worktree add`.
 

@@ -196,7 +196,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
           JSON.stringify({
             trunk: 'main',
             space: 'space-a',
-            worktree: { create_through_change: true, branch: branchTemplate, recipe: {} },
+            worktree: { branch: branchTemplate, recipe: {} },
           }),
           projectId,
         )
@@ -354,7 +354,7 @@ test('tree open reuses the override change and releases its port block on remova
         JSON.stringify({
           trunk: 'main',
           space: 'space-a',
-          worktree: { create_through_change: true, branch: branchTemplate, recipePath },
+          worktree: { branch: branchTemplate, recipePath },
         }),
         projectId,
       )
@@ -732,6 +732,77 @@ test('tree open keeps a terminal run tree a live turn on the same chain still us
   }
 })
 
+function installLandingRecoveryRecord(projectId: string) {
+  const now = new Date().toISOString()
+  const change: LifecycleChangeRecord = {
+    id: newRecordId(),
+    projectId,
+    taskKey: 'DEV-3073',
+    attempt: 1,
+    mode: 'default',
+    currentStage: null,
+    outcome: null,
+    ownerSession: null,
+    ownerMachine: null,
+    leaseUntil: null,
+    epoch: 1,
+    createdAt: now,
+    updatedAt: now,
+  }
+  let tree: LifecycleResourceRecord | null = null
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'space-a',
+      personalSpaceId: 'space-a',
+      memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
+    }),
+    listLifecycleChanges: async () => ({ items: [], nextCursor: null }),
+    openLifecycleChange: async () => change,
+    takeLifecycleLease: async () => ({ epoch: 1, leaseUntil: now }),
+    listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+    listLifecycleResources: async () => ({ items: tree ? [tree] : [], nextCursor: null }),
+    listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
+    writeLifecycleAttempt: async () => ({}) as never,
+    writeLifecycleResourceIntent: async (changeId, input) => {
+      tree = {
+        id: newRecordId(),
+        changeId,
+        parentId: null,
+        name: null,
+        machine: input.machine,
+        kind: input.kind,
+        path: input.path ?? null,
+        branch: input.branch ?? null,
+        desired: input.desired,
+        observed: input.observed,
+        epoch: input.epoch,
+        observedAt: null,
+        undo: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      return tree
+    },
+    writeLifecycleResourceObservation: async (_id, input) => {
+      tree = { ...tree!, observed: input.observed, desired: input.desired ?? tree!.desired }
+      return tree
+    },
+    takeLifecycleClaim: async (resourceId, input) => ({
+      id: newRecordId(),
+      resourceId,
+      holderKind: input.holderKind,
+      holderId: input.holderId,
+      machine: input.machine,
+      liveUntil: input.liveUntil ?? null,
+      createdAt: now,
+      clearedAt: null,
+    }),
+    clearLifecycleClaim: async () => ({}) as never,
+  })
+}
+
 test.each([
   'ahead',
   'pushed newer',
@@ -752,6 +823,12 @@ test.each([
     repo: projectName,
     projectRecordId: projectId,
   })
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  process.env.CLAUDE_CODE_SESSION_ID = 'landing-recovery-test'
+  db()
+    .query('UPDATE project SET settings=? WHERE record_id=?')
+    .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), projectId)
+  installLandingRecoveryRecord(projectId)
   const stderr = spyOn(console, 'error').mockImplementation(() => {})
   try {
     const common = git(repository, 'rev-parse', 'HEAD')
@@ -786,16 +863,19 @@ test.each([
 
     db()
       .query(
-        'UPDATE run SET cwd=?,launch_cwd=?,branch=?,branch_kept=?,branch_kept_tip=? WHERE record_id=?',
+        'UPDATE run SET cwd=?,launch_cwd=?,branch=?,branch_kept=?,branch_kept_tip=?,launch_key=? WHERE record_id=?',
       )
-      .run(repository, repository, branch, branch, recorded, run)
+      .run(repository, repository, branch, branch, recorded, 'DEV-3073', run)
 
     if (scenario === 'template refusal') {
       db()
         .query('UPDATE project SET settings=? WHERE record_id=?')
-        .run(JSON.stringify({ trunk: 'main', worktree: { create: 'true' } }), projectId)
+        .run(
+          JSON.stringify({ trunk: 'main', space: 'space-a', worktree: { create: 'true' } }),
+          projectId,
+        )
       const refs = git(repository, 'show-ref')
-      await expect(openLandingTree(run)).rejects.toThrow('{branch}')
+      await expect(openLandingTree(run)).rejects.toThrow('use a tracked recipe')
       expect(git(repository, 'show-ref')).toBe(refs)
       return
     }
@@ -820,7 +900,75 @@ test.each([
     if (scenario === 'never pushed') expect(stderr).not.toHaveBeenCalled()
   } finally {
     stderr.mockRestore()
+    installRecordApiClient(null)
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
     removeGitRepository(repository)
     removeGitRepository(origin)
   }
 })
+
+test.each(['project', 'space', 'membership', 'key', 'template'] as const)(
+  'tree open refuses missing %s before reserving a landing row',
+  async (missing) => {
+    const repository = gitRepository('landing-admission')
+    const branch = 'DEV-3086-admission'
+    const projectId =
+      missing === 'project' ? null : addProject(`landing-admission-${newRecordId()}`, repository)
+    const run = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'ok',
+      projectRecordId: projectId ?? undefined,
+    })
+    try {
+      git(repository, 'branch', branch, 'HEAD')
+      db()
+        .query('UPDATE run SET cwd=?,launch_cwd=?,branch=?,launch_key=? WHERE record_id=?')
+        .run(repository, repository, branch, missing === 'key' ? null : 'DEV-3086', run)
+      if (projectId) {
+        db()
+          .query('UPDATE project SET settings=? WHERE record_id=?')
+          .run(
+            JSON.stringify({
+              trunk: 'main',
+              space:
+                missing === 'space' ? undefined : missing === 'membership' ? 'other' : 'space-a',
+              worktree: missing === 'template' ? { create: 'true' } : undefined,
+            }),
+            projectId,
+          )
+      }
+      installRecordApiClient({
+        ...createMemoryRecordApiClient(),
+        whoami: async () => ({
+          user: { id: 'user-a' },
+          activeSpaceId: 'space-a',
+          personalSpaceId: 'space-a',
+          memberships: [
+            { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
+          ],
+        }),
+      })
+      const rows = db().query('SELECT count(*) AS total FROM run').get()
+      const refs = git(repository, 'show-ref')
+      const trees = git(repository, 'worktree', 'list', '--porcelain')
+      const remedy = {
+        project: 'project add',
+        space: 'project set',
+        membership: 'record space invitations',
+        key: `run start implement --key <KEY> --base ${branch}`,
+        template: 'use a tracked recipe',
+      }[missing]
+      await expect(openLandingTree(run)).rejects.toThrow(
+        new RegExp(`tree.legacy-path-retired.*${remedy}`),
+      )
+      expect(db().query('SELECT count(*) AS total FROM run').get()).toEqual(rows)
+      expect(git(repository, 'show-ref')).toEqual(refs)
+      expect(git(repository, 'worktree', 'list', '--porcelain')).toEqual(trees)
+    } finally {
+      installRecordApiClient(null)
+      removeGitRepository(repository)
+    }
+  },
+)

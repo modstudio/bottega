@@ -43,6 +43,7 @@ export type ResolvedTaskBranch = {
 }
 
 export type DetachSpec = {
+  verifiedTreeDestination?: import('../lifecycle/tree-creation-admission.ts').VerifiedTreeDestination
   binding?: { cursorRecordId: string; stepSlug: string }
   specFromWorkflowStep?: boolean
   continuedWithFindings?: boolean
@@ -150,6 +151,7 @@ const detachRouting = (spec: DetachSpec) => ({
 
 function completeDetachSpec(spec: DetachSpec) {
   const complete: Required<Record<Exclude<keyof DetachSpec, 'transportPinSource'>, unknown>> = {
+    verifiedTreeDestination: undefined,
     binding: spec.binding,
     specFromWorkflowStep: spec.specFromWorkflowStep,
     continuedWithFindings: spec.continuedWithFindings,

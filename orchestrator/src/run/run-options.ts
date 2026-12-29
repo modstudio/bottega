@@ -3,6 +3,7 @@
 import type { Pack } from '../canon/canon.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
 import type { ProbeContextLimit } from '../dispatch/probe-launch-overrides.ts'
+import type { VerifiedTreeDestination } from '../lifecycle/tree-creation-admission.ts'
 import type { McpRequest } from '../mcp/mcp-preflight.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import type { ResolvedReviewTarget } from '../review/review-target.ts'
@@ -20,6 +21,8 @@ export type RunOptions = {
   agentExplicit?: boolean
   routedAgent?: RoutedSelection
   dispatchMcpPreflightedAgent?: string
+  canonEvaluation?: true
+  verifiedTreeDestination?: VerifiedTreeDestination
   schemaPath?: string
   mcp?: McpRequest
   probe?: boolean

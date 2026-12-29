@@ -1,7 +1,7 @@
 // concern: lifecycle change tree record selection
-/** Reads full project lists or only locally locked recorded changes. */
+/** Reads recorded project changes and discovers local change-tree locks. */
 
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -114,46 +114,4 @@ export function lockedChangeIds(projectPath: string): string[] {
     if (owner) ids.add(owner.changeId)
   }
   return [...ids]
-}
-
-function pathResolvesInside(path: string | null, root: string): boolean {
-  if (!path) return false
-  const resolvedRelative = relative(
-    realpathOrSpelled(resolve(root)),
-    realpathOrSpelled(resolve(path)),
-  )
-  return (
-    resolvedRelative !== '..' &&
-    !resolvedRelative.startsWith(`..${sep}`) &&
-    !isAbsolute(resolvedRelative)
-  )
-}
-
-export async function lockedProjectChangeRows(input: {
-  project: Project
-  changeIds: readonly string[]
-  selector: string | undefined
-  machine?: string
-  selectedOnly: boolean
-  service: LifecycleService
-  destination: Destination
-}): Promise<ChangeTreeRow[]> {
-  const rows: ChangeTreeRow[] = []
-  for (const changeId of input.changeIds) {
-    const change = await input.service.get(changeId, input.destination)
-    if (change.projectId !== input.project.recordId) continue
-    if (!matchesChangeSelector(change, input.selector)) continue
-    const candidate = row({
-      ...input,
-      change,
-      resources: await input.service.resources({ changeId }, input.destination),
-    })
-    if (
-      candidate &&
-      pathResolvesInside(candidate.tree.path, input.project.path) &&
-      selected(candidate, input.machine, input.selectedOnly)
-    )
-      rows.push(candidate)
-  }
-  return rows
 }

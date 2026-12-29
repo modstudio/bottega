@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -26,6 +26,7 @@ import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
@@ -246,7 +247,6 @@ async function withRequestedRelease(
       JSON.stringify({
         trunk: 'main',
         space: 'space-a',
-        worktree: { create_through_change: true },
       }),
       projectId,
     )
@@ -859,3 +859,77 @@ test.each([
     }
   })
 })
+
+test.each(['unlocked', 'locked', 'unreachable'] as const)(
+  'reconciler distinguishes an unavailable project destination from a failed read (%s)',
+  async (scenario) => {
+    const repository = gitRepository('missing-record-destination')
+    const treePath = join(repository, '.claude', 'worktrees', 'held')
+    const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+    const name = `no-destination-${crypto.randomUUID()}`
+    const projectA = addProject(name, repository)
+    const projectB = addProject(`hosted-${crypto.randomUUID()}`, `${repository}-hosted`)
+    process.env.CLAUDE_CODE_SESSION_ID = 'test-destination-reconcile'
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), projectB)
+    const read = new Set<string>()
+    try {
+      if (scenario === 'locked') {
+        mkdirSync(join(treePath, '..'), { recursive: true })
+        git(repository, 'worktree', 'add', '--detach', treePath, 'HEAD')
+        git(
+          repository,
+          'worktree',
+          'lock',
+          '--reason',
+          `${PLATFORM_SLUG} ${crypto.randomUUID()} e2`,
+          treePath,
+        )
+      }
+      installRecordApiClient({
+        ...createMemoryRecordApiClient(),
+        whoami: async () => ({
+          user: { id: 'user-a' },
+          activeSpaceId: 'space-a',
+          personalSpaceId: 'space-a',
+          memberships: [
+            { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
+          ],
+        }),
+        listLifecycleChanges: async ({ projectId }) => {
+          read.add(projectId)
+          if (scenario === 'unreachable')
+            throw new RecordApiRequestError('record offline', 'unreachable')
+          return { items: [], nextCursor: null }
+        },
+      })
+      const pass = reconcileMachineChangeTrees({ readTreeHolders: noTreeHolders })
+      if (scenario === 'unreachable') {
+        await expect(pass).rejects.toThrow('record offline')
+      } else {
+        const result = await pass
+        const reports = result.maintenance.filter((report) => report.project === name)
+        if (scenario === 'locked') {
+          expect(reports).toEqual([
+            {
+              project: name,
+              kind: 'held',
+              reason: expect.stringContaining(`project set ${name} --space`),
+            },
+          ])
+        } else {
+          expect(reports).toEqual([])
+        }
+      }
+      expect(read.has(projectA)).toBe(false)
+      expect(read.has(projectB)).toBe(true)
+    } finally {
+      installRecordApiClient(null)
+      if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+      else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+      db().query('DELETE FROM project WHERE record_id IN (?,?)').run(projectA, projectB)
+      removeGitRepository(repository)
+    }
+  },
+)

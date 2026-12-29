@@ -1,6 +1,7 @@
 // concern: lifecycle reconciler machine adapter
 /** Gathers local liveness and git facts for the hosted change-tree reconciler. */
 
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -17,7 +18,10 @@ import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import {
+  ProjectRecordDestinationRefusal,
+  requireProjectRecordDestination,
+} from '../record/record-project-destination-client.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
@@ -32,7 +36,6 @@ import {
 import {
   type ChangeTreeRow,
   lockedChangeIds,
-  lockedProjectChangeRows,
   matchesChangeSelector,
   projectChangeRows,
 } from './change-tree-recorded-rows.ts'
@@ -93,10 +96,10 @@ function declaredChildInventory(): {
   const databaseNames: string[] = []
   const errors: string[] = []
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
-    const tool = resolvedWorktreeTool(project)
-    if (!tool?.recipePath) continue
+    if (project.retiredAt && !existsSync(project.path)) continue
     try {
+      const tool = resolvedWorktreeTool(project)
+      if (!tool?.recipePath) continue
       const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
       if (!loaded.ok) throw new Error(loaded.errors.join('; '))
       if (!loaded.recipe) continue
@@ -296,6 +299,28 @@ async function adoptProjectOrphans(input: {
   return reports
 }
 
+async function projectReconcileDestination(
+  project: Project,
+  client: ReturnType<typeof recordApiClient>,
+  maintenance?: ReconcilePassResult['maintenance'],
+): Promise<Destination | null> {
+  try {
+    return {
+      destinationSpaceId: await requireProjectRecordDestination(
+        project.name,
+        project.settings,
+        client,
+      ),
+    }
+  } catch (error) {
+    if (!(error instanceof ProjectRecordDestinationRefusal)) throw error
+    if (maintenance && lockedChangeIds(project.path).length) {
+      maintenance.push({ project: project.name, kind: 'held', reason: error.message })
+    }
+    return null
+  }
+}
+
 async function adoptOrphanFindings(input: {
   service: LifecycleService
   session: string
@@ -305,15 +330,9 @@ async function adoptOrphanFindings(input: {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
   for (const project of projectsIncludingRetired()) {
-    if (!project.settings.worktree?.create_through_change) continue
-    const destination = {
-      destinationSpaceId: await requireProjectRecordDestination(
-        project.name,
-        project.settings,
-        client,
-      ),
-    }
-    reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
+    const destination = await projectReconcileDestination(project, client)
+    if (destination)
+      reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
   }
   return reports
 }
@@ -322,40 +341,23 @@ async function changeRows(input: {
   selector?: string
   machine?: string
   selectedOnly?: boolean
+  maintenance?: ReconcilePassResult['maintenance']
 }): Promise<Row[]> {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
   for (const project of projectsIncludingRetired()) {
-    const throughChange = project.settings.worktree?.create_through_change
-    const changeIds = throughChange ? [] : lockedChangeIds(project.path)
-    if (!throughChange && changeIds.length === 0) continue
-    const destination = {
-      destinationSpaceId: await requireProjectRecordDestination(
-        project.name,
-        project.settings,
-        client,
-      ),
-    }
+    const destination = await projectReconcileDestination(project, client, input.maintenance)
+    if (!destination) continue
     rows.push(
-      ...(throughChange
-        ? await projectChangeRows({
-            project,
-            selector: input.selector,
-            machine: input.machine,
-            selectedOnly: input.selectedOnly ?? false,
-            service,
-            destination,
-          })
-        : await lockedProjectChangeRows({
-            project,
-            changeIds,
-            selector: input.selector,
-            machine: input.machine,
-            selectedOnly: input.selectedOnly ?? false,
-            service,
-            destination,
-          })),
+      ...(await projectChangeRows({
+        project,
+        selector: input.selector,
+        machine: input.machine,
+        selectedOnly: input.selectedOnly ?? false,
+        service,
+        destination,
+      })),
     )
   }
   return rows
@@ -734,7 +736,7 @@ export async function reconcileMachineChangeTrees(input: {
     selector,
   })
   const maintenance = reconcileMaintenance()
-  orphanReports.push(...childOrphanReports(await changeRows({ machine })))
+  orphanReports.push(...childOrphanReports(await changeRows({ machine, maintenance })))
   const leases: RowLease[] = []
   const preparedRows: (Row | undefined)[] = []
   const initialReports: ReconcilePassResult['reports'] = orphanReports

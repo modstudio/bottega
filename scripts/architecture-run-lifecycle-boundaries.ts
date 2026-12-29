@@ -221,6 +221,7 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       '../session/heartbeat-requirement-adapter.ts',
       '../session/heartbeat-requirement-decision.ts',
       './run-project-context.ts',
+      './run-tree-admission.ts',
       './run-alive.ts',
       './run-claim-plan.ts',
       './run-executor.ts',

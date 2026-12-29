@@ -61,6 +61,7 @@ import { repoOf } from './run-project-context.ts'
 import { claimIdentity, resumeFacts } from './run-resume-kind.ts'
 import { recordRunStartupFailure } from './run-startup-failure.ts'
 import { admitNewRunReference } from './run-task-reference.ts'
+import { admitRunTree } from './run-tree-admission.ts'
 import {
   reconcileSupersededAskingTurns,
   supersededAskingTurnDecisions,
@@ -340,6 +341,19 @@ function clearResumedQuestionDelivery(
   clearQuestionDeliveryPendingForRuns(db(), runIds)
 }
 
+async function prepareDetachedTree(jobName: string, spec: DetachSpec, cwd: string) {
+  const creation = await admitRunTree({
+    cwd,
+    writesJob: Boolean(job(jobName).needs.writesRepo),
+    attaches: Boolean(spec.resume?.worktree ?? spec.resolvedTaskBranch?.worktree),
+    options: spec,
+    verified: spec.verifiedTreeDestination,
+  })
+  const verifiedTreeDestination = creation.kind === 'change' ? creation.destination : undefined
+  const startedByUserId = verifiedTreeDestination?.userId ?? (await signedInRecordUserId())
+  return { startedByUserId, verifiedTreeDestination }
+}
+
 /**
  * The depth check happens HERE TOO, before a row exists.
  *
@@ -362,13 +376,13 @@ async function detachResolved(
   beforeClaim: () => void = () => {},
 ): Promise<string> {
   const cwd = spec.cwd ?? process.cwd()
+  const { startedByUserId, verifiedTreeDestination } = await prepareDetachedTree(jobName, spec, cwd)
   const detachedLinks = await detachedRunLinks(cwd, spec)
   const mcpRequest = effectiveMcpRequest(spec.mcp, job(jobName)),
     firstTurn = resumeFacts(spec.resume?.kind ?? null, '', spec.resume?.parent ?? null).isFirstTurn
   const seed = detachedSeed(jobName, cwd, spec, firstTurn)
   const mcpDispatch = { selectedAgent, mcpRequest, firstTurn }
   const dispatchMcpPreflightedAgent = preflightDetachMcp(jobName, spec, mcpDispatch)
-  const startedByUserId = await signedInRecordUserId()
   const { identity, pendingRecordId, detached, links, binding } = detachedLinks
   mkdirSync(RUNS_DIR, { recursive: true })
   // Named by the clock alone, this collided: concurrent `bottega run start` calls for the
@@ -500,7 +514,7 @@ async function detachResolved(
       String(recordId),
       promptPath,
       jobName,
-      JSON.stringify({ ...spec, seed, dispatchMcpPreflightedAgent }),
+      JSON.stringify({ ...spec, seed, dispatchMcpPreflightedAgent, verifiedTreeDestination }),
     ]
     handoffStep = 'resolve coordinator working directory'
     const spawnFacts = callerCheckoutFacts(cwd)

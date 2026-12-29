@@ -4,7 +4,6 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
-import { projectByName } from '../project/project-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
   taskFlowWriteTarget,
@@ -84,10 +83,8 @@ type HandoffInput = {
 export function handoffTargetArguments(
   row: SelectableCursorRow,
   args: Record<string, string>,
-  database: Database = db(),
 ): Record<string, string> {
   const keyed = row.workflow_key && !args.key ? { ...args, key: row.workflow_key } : args
-  if (!projectByName(row.project, database)?.settings.worktree?.create_through_change) return keyed
   const source = JSON.parse(row.args) as Record<string, string>
   return source.change ? changeBoundCursorArguments(keyed, source.change) : keyed
 }
@@ -158,7 +155,7 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
-  const targetArgs = handoffTargetArguments(row, input.args, d)
+  const targetArgs = handoffTargetArguments(row, input.args)
   const expanded = await expandedCursorArguments({
     stored: targetArgs,
     workflow: input.workflow,

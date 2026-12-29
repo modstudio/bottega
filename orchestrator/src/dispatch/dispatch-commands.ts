@@ -181,6 +181,12 @@ type DispatchPresentation = {
     launchCwd: string
     notice: string | null
   }
+  admitTree?(input: {
+    writesJob: boolean
+    attaches: boolean
+    project: Project | null
+    key: string | null
+  }): Promise<DetachSpec['verifiedTreeDestination']>
   resolveDispatchOptions(jobName: string): Promise<DispatchOptions>
   harnessCursorAdapter(): {
     harnessSession: string | null
@@ -239,7 +245,6 @@ function flagsWithTaskKey(flags: DispatchFlags, key: string | undefined): Dispat
 async function prepareDispatchContext(
   flags: DispatchFlags,
   presentation: DispatchPresentation,
-  binding: { cursorRecordId: string; stepSlug: string } | undefined,
   requested: ReturnType<typeof job>,
 ) {
   const requestedCwd = existingRequestedCwd(flags.flag('cwd'))
@@ -249,7 +254,11 @@ async function prepareDispatchContext(
     explicitRepo,
   )
   reportCallerCheckoutNotice(notice, flags.has('porcelain'), presentation.error)
-  const project = assertDispatchableProject(explicitRepo, callerCwd, Boolean(requestedCwd))
+  const project = assertDispatchableProject(
+    explicitRepo,
+    callerCwd,
+    Boolean(requestedCwd) && !requested.needs.writesRepo,
+  )
   const projectName = project?.name ?? null
   const key = await taskKeyForDispatch(
     { project: projectName, key: flags.flag('key'), change: flags.flag('change') },
@@ -257,7 +266,6 @@ async function prepareDispatchContext(
     presentation.conflictingChangeTaskKeyRefusal,
   )
   const resolvedFlags = flagsWithTaskKey(flags, key)
-  const cursor = await cursorForJob(resolvedFlags, presentation, binding, projectName, requested)
   return {
     callerCwd,
     launchCwd,
@@ -266,7 +274,6 @@ async function prepareDispatchContext(
     project,
     projectName,
     resolvedFlags,
-    cursor,
   }
 }
 
@@ -720,6 +727,41 @@ function validatedDeliverables(values: string[], jobName: string): string[] {
   return values
 }
 
+async function prepareDispatchAdmission(
+  flags: DispatchFlags,
+  presentation: DispatchPresentation,
+  requested: ReturnType<typeof job>,
+  porcelain: boolean,
+  binding?: { cursorRecordId: string; stepSlug: string },
+) {
+  const context = await prepareDispatchContext(flags, presentation, requested)
+  const flag = context.resolvedFlags.flag
+  const resolvedTaskBranch = await resolveTaskBranchReuse(
+    {
+      porcelain,
+      base: flag('base'),
+      continueBranch: flag('continue'),
+      writesRepo: Boolean(requested.needs.writesRepo),
+      key: flag('key'),
+    },
+    (key, branch, report) => presentation.resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
+  )
+  const verifiedTreeDestination = await presentation.admitTree?.({
+    writesJob: Boolean(requested.needs.writesRepo),
+    attaches: Boolean(resolvedTaskBranch?.worktree),
+    project: context.project,
+    key: flag('key') ?? null,
+  })
+  const cursor = await cursorForJob(
+    context.resolvedFlags,
+    presentation,
+    binding,
+    context.projectName,
+    requested,
+  )
+  return { context, resolvedTaskBranch, verifiedTreeDestination, cursor }
+}
+
 export async function dispatchCommand(
   argv: string[],
   flags: DispatchFlags,
@@ -735,7 +777,6 @@ export async function dispatchCommand(
     validateSchema,
     warnCallerDrift,
     warnTaskBranchBypass,
-    resolveTaskBranchForDispatch,
     checkoutHasUncommittedWork,
     implicitReviewWarning,
     resolveDispatchOptions,
@@ -752,18 +793,10 @@ export async function dispatchCommand(
   const reviewRole = reviewRoleForDispatch(requested.findings, has('supplementary'))
   const { agent, agentExplicit, transport, transportExplicit, avoid, distinctModels } = resolved
   const probeOverrides = probeLaunchOverrides(flags, resolved, Boolean(requested.findings))
-  const context = await prepareDispatchContext(flags, presentation, binding, requested)
+  const { context, resolvedTaskBranch, verifiedTreeDestination, cursor } = await prepareDispatchAdmission(
+    flags, presentation, requested, porcelain, binding,
+  )
   flag = context.resolvedFlags.flag
-  // Check project-required inputs before reading the prompt so a missing key does not pay for stdin.
-  const { base, reviewRef, resolvedReviewTarget, seed } = prepareDispatchTarget({
-    flags: context.resolvedFlags,
-    presentation,
-    jobName,
-    callerCwd: context.callerCwd,
-    explicitRepo: context.explicitRepo,
-    callerChoseCwd: Boolean(context.requestedCwd),
-  })
-  reportDefaultSeed(flag('seed'), seed, porcelain, error)
   const taskKeyWarning = await taskWarningFor(context.resolvedFlags, presentation, context.project)
   const lens = flag('lens')
   reportLensDispatchNotices({
@@ -780,21 +813,21 @@ export async function dispatchCommand(
     lens,
     project: context.projectName,
   })
+  // Check project-required inputs before reading the prompt so a missing key does not pay for stdin.
+  const { base, reviewRef, resolvedReviewTarget, seed } = prepareDispatchTarget({
+    flags: context.resolvedFlags,
+    presentation,
+    jobName,
+    callerCwd: context.callerCwd,
+    explicitRepo: context.explicitRepo,
+    callerChoseCwd: Boolean(context.requestedCwd),
+  })
+  reportDefaultSeed(flag('seed'), seed, porcelain, error)
   if (requested.needs.readsRepo) warnCallerDrift(context.callerCwd, base)
   warnTaskBranchBypass(
     context.callerCwd,
     taskBranchBypassWarningKey(base, Boolean(requested.needs.writesRepo), flag('key')),
     base,
-  )
-  const resolvedTaskBranch = await resolveTaskBranchReuse(
-    {
-      porcelain,
-      base,
-      continueBranch: flag('continue'),
-      writesRepo: Boolean(requested.needs.writesRepo),
-      key: flag('key'),
-    },
-    (key, branch, report) => resolveTaskBranchForDispatch(context.callerCwd, key, branch, report),
   )
   if (requested.findings && requested.needs.readsRepo && !reviewRef) {
     error(`! ${implicitReviewWarning(context.callerCwd)}`)
@@ -849,10 +882,10 @@ export async function dispatchCommand(
    * wants to watch: the run still detaches underneath, and this process waits.
    */
   const detachByDefault = !has('follow')
-  if (has('detach') || detachByDefault) {
-    const id = await detach(jobName, prompt, false, {
-      ...cursorRunOptions(context.cursor, { agent, agentExplicit }),
-      schema,
+  const detachedPresentation = has('detach') || detachByDefault
+  const id = await detach(jobName, prompt, !detachedPresentation, {
+      ...cursorRunOptions(cursor, detachedPresentation ? { agent, agentExplicit } : { agent, agentExplicit, schema, lens }),
+      ...(detachedPresentation ? { schema, noWaitCapacity: has('no-wait-capacity') } : {}),
       label: flag('label'),
       lens,
       reviewRole,
@@ -869,7 +902,6 @@ export async function dispatchCommand(
       distinctModels,
       ...(transportExplicit ? { transport, transportPinSource: resolved.transportPinSource } : {}),
       noFailover: has('no-failover'),
-      noWaitCapacity: has('no-wait-capacity'),
       carry: has('carry'),
       ...reviewDetachFields(reviewRef, resolvedReviewTarget),
       cwd: context.callerCwd,
@@ -877,9 +909,11 @@ export async function dispatchCommand(
       deliverables,
       timeoutMinutes,
       resolvedTaskBranch,
+      ...(verifiedTreeDestination ? { verifiedTreeDestination } : {}),
       lensInputs,
     })
-    recordDispatchWarnings(id, [taskKeyWarning, context.cursor.warning], recordRunWarning)
+  recordDispatchWarnings(id, [taskKeyWarning, cursor.warning], recordRunWarning)
+  if (detachedPresentation) {
     presentation.detachedResult(id, json)
     if (!has('quiet') && !porcelain) {
       error(detachedRunCollectRemedy(id, presentation.runNumber))
@@ -895,49 +929,5 @@ export async function dispatchCommand(
     return
   }
 
-  /**
-   * The foreground path runs DETACHED too, and then watches the row.
-   * It used to spawn the agent as a child of this process, which meant the work died with the
-   * caller. That is not hypothetical: a `bottega run start` left in
-   * the foreground outlives an agent harness's command timeout, the harness
-   * kills the process group, run()'s signal handler forwards SIGTERM to the
-   * agent, and a run that was minutes from an answer is destroyed having
-   * written nothing. 26 runs in this database - 8% of every run ever made -
-   * died exactly that way, and the same kill was reproduced twice while this
-   * was being written.
-   *
-   * Detaching first means the worker owns the row and finishes regardless. A killed caller
-   * loses only its own view of the output: the run
-   * completes, records its verdict, and `bottega run show <id>` still has the answer. The wait
-   * is bounded by the agent's own timeout plus a margin, so a
-   * genuinely stuck run still returns control rather than hanging for ever.
-   */
-  const id = await detach(jobName, prompt, true, {
-    ...cursorRunOptions(context.cursor, { agent, agentExplicit, schema, lens }),
-    reviewRole,
-    label: flag('label'),
-    mcp: resolved.mcp,
-    model: flag('model'),
-    probe: has('probe'),
-    probeContextLimit: probeOverrides.contextLimit,
-    probeReaderSuites: probeOverrides.readerSuites,
-    seed,
-    key: flag('key'),
-    repo: context.projectName ?? undefined,
-    base,
-    avoid,
-    distinctModels,
-    ...(transportExplicit ? { transport, transportPinSource: resolved.transportPinSource } : {}),
-    noFailover: has('no-failover'),
-    carry: has('carry'),
-    ...reviewDetachFields(reviewRef, resolvedReviewTarget),
-    cwd: context.callerCwd,
-    launchCwd: context.launchCwd,
-    deliverables,
-    timeoutMinutes,
-    resolvedTaskBranch,
-    lensInputs,
-  })
-  recordDispatchWarnings(id, [taskKeyWarning, context.cursor.warning], recordRunWarning)
   await follow(id, has('quiet'))
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -13,7 +13,6 @@ import {
 } from '../../test/fixtures/offline-branch-landing.ts'
 import {
   lockedChangeIds,
-  lockedProjectChangeRows,
   matchesChangeSelector,
   projectChangeRows,
   selectedChangeTreeRow,
@@ -77,7 +76,7 @@ test('a project without a readable Git inventory has no locked change ids', () =
   expect(lockedChangeIds('/missing/project')).toEqual([])
 })
 
-test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} worktree locks`, async () => {
+test('discovers a change lock from a symlinked checkout', () => {
   const repository = gitRepository('locked-change-row')
   const repositoryLink = `${repository}-link`
   const worktreePath = join(repository, '.claude', 'worktrees', `orch-${change.id}`)
@@ -94,71 +93,12 @@ test(`a switched-off project reads only changes named by local ${PLATFORM_NAME} 
       worktreePath,
     )
     const ids = lockedChangeIds(repositoryLink)
-    const calls: string[] = []
-    const service = {
-      get: async (id: string) => {
-        calls.push(`get:${id}`)
-        return change
-      },
-      resources: async () => {
-        calls.push('resources')
-        return [{ ...tree, path: worktreePath }]
-      },
-    } as unknown as LifecycleService
-    const rows = await lockedProjectChangeRows({
-      project: { name: 'off', path: repositoryLink, recordId: 'project', settings: {} } as never,
-      changeIds: ids,
-      selector: change.taskKey,
-      machine: 'machine',
-      selectedOnly: true,
-      service,
-      destination: { destinationSpaceId: 'space' },
-    })
     expect(ids).toEqual([change.id])
-    expect(calls).toEqual([`get:${change.id}`, 'resources'])
-    expect(rows[0]?.tree.path).toBe(worktreePath)
   } finally {
     removeGitRepository(worktreePath)
     rmSync(repositoryLink, { force: true })
     removeGitRepository(repository)
   }
-})
-
-test('a locked change from another project is skipped before its resources are read', async () => {
-  let resourcesRead = false
-  const service = {
-    get: async () => ({ ...change, projectId: 'foreign-project' }),
-    resources: async () => {
-      resourcesRead = true
-      return [tree]
-    },
-  } as unknown as LifecycleService
-  const rows = await lockedProjectChangeRows({
-    project: { name: 'local', path: '/project', recordId: 'project', settings: {} } as never,
-    changeIds: [change.id],
-    selector: undefined,
-    selectedOnly: false,
-    service,
-    destination: { destinationSpaceId: 'space' },
-  })
-  expect(rows).toEqual([])
-  expect(resourcesRead).toBeFalse()
-})
-
-test('a locked change whose recorded tree resolves outside the project is skipped', async () => {
-  const service = {
-    get: async () => change,
-    resources: async () => [{ ...tree, path: '/other/project/tree' }],
-  } as unknown as LifecycleService
-  const rows = await lockedProjectChangeRows({
-    project: { name: 'local', path: '/project', recordId: 'project', settings: {} } as never,
-    changeIds: [change.id],
-    selector: undefined,
-    selectedOnly: false,
-    service,
-    destination: { destinationSpaceId: 'space' },
-  })
-  expect(rows).toEqual([])
 })
 
 test('#2088 full project rows retain their recorded project path', async () => {

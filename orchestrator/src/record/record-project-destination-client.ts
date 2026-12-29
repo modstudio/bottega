@@ -29,7 +29,9 @@ export async function requireProjectRecordDestination(
   settings: ProjectSettings | StoredProjectSettings | undefined,
   client: { whoami(): Promise<RecordIdentity> },
 ): Promise<string> {
-  const decision = projectDestinationFromIdentity(project, settings, await client.whoami())
+  const decision = declaredRecordSpace(settings)
+    ? projectDestinationFromIdentity(project, settings, await client.whoami())
+    : projectRecordDestination(project, null, [])
   if ('refused' in decision) throw new ProjectRecordDestinationRefusal(decision.remedy)
   return decision.spaceId
 }

@@ -7,8 +7,6 @@ import {
   heldTreeLiveHolderInFlight,
   heldTreeWorkIsUnique,
   LANDING_TREE_JOB,
-  landingTreeCommandBase,
-  landingTreeCommandCapability,
   landingTreeExistingCheckoutRefusal,
   landingTreeHoldDecision,
   landingTreeOpeningRefusal,
@@ -171,23 +169,6 @@ describe('landing-tree decisions', () => {
   test('names opening refusals and their remedies', () => {
     expect(landingTreeOpeningRefusal({ branch: null })).toContain('use a finished writer run')
   })
-  test('requires command templates to accept an existing branch', () => {
-    expect(landingTreeCommandCapability('scripts/tree add {branch} {base}')).toEqual({
-      allowed: true,
-    })
-    expect(landingTreeCommandCapability('scripts/tree add {base}')).toMatchObject({
-      allowed: false,
-    })
-    expect(
-      landingTreeCommandCapability({ pipeline: 'printf %s {branch} | scripts/tree add' }),
-    ).toEqual({ allowed: true })
-  })
-
-  test('uses registered trunk for command-template base', () => {
-    expect(landingTreeCommandBase('develop')).toBe('develop')
-    expect(() => landingTreeCommandBase(undefined)).toThrow('no registered trunk')
-  })
-
   test.each([
     [true, true, { action: 'release' }],
     [

@@ -290,12 +290,6 @@ export function preflight(
         `  ${PLATFORM_SLUG} project set ${project!.name} --settings '{"worktree":{"branch":"<template>"}}'`,
     )
   }
-  if (writesJob && tool?.branch?.includes('{key}') && !key) {
-    problems.push(
-      `this project's branch names must carry a ticket key (${tool.branch}), and orchestrator will ` +
-        `not invent one.\n  --key <KEY-123>`,
-    )
-  }
   if (writesJob && seedDecision.refusal) {
     problems.push(seedDecision.refusal)
   } else if (writesJob && createHasPlaceholder(tool?.create, 'seed') && !effectiveSeed) {

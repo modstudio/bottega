@@ -310,6 +310,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
+      'node:fs',
       'orchestrator/src/lifecycle/change-tree-undo.ts',
       'node:path',
       'shared/bounded-process.ts',
