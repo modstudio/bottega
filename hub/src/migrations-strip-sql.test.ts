@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { stripSqlComments } from './migrations.ts'
+import { stripSqlComments } from '../../shared/migration-source.ts'
 
 describe('stripSqlComments keeps quoted comment markers', () => {
   test('quoted -- and /* survive while real comments are removed', () => {

@@ -20,6 +20,7 @@ export const databaseBoundarySpecs: ImportBoundary[] = [
       'shared/refusal.ts',
       'shared/store-ahead-remedy.ts',
       `${source}applied-migration-compatibilities.ts`,
+      `${source}applied-migrations.ts`,
       `${source}agent-port-baseline-uuid-migration-preflight.ts`,
       `${source}gate-check-execution-uuid-migration-preflight.ts`,
       `${source}lens-port-migration-preflight.ts`,

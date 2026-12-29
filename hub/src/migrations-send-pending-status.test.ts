@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MIGRATIONS_FOLDER, stripSqlComments } from './migrations.ts'
+import { stripSqlComments } from '../../shared/migration-source.ts'
+import { MIGRATIONS_FOLDER } from './migrations.ts'
 
 function applySendPendingStatusMigration(database: Database) {
   const source = readFileSync(join(MIGRATIONS_FOLDER, '0025_send_pending_status.sql'), 'utf8')

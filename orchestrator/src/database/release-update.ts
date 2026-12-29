@@ -36,6 +36,7 @@ import {
 import { machineUpdateLockHeldEnvironment } from '../../../shared/update-lock.ts'
 import { MACHINE_JOURNAL_SCHEMA, MACHINE_JOURNAL_SCHEMA_VERSION } from '../machine-journal.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { appliedMigrations } from './applied-migrations.ts'
 import { withSynchronousDatabaseForMigrationStep } from './db.ts'
 import {
   clearMachineUpdateIntent,
@@ -219,21 +220,11 @@ function probeStagedMigrationDrops(
   return []
 }
 
-function appliedMigrations(): { when: number; hash: string }[] {
-  return withSynchronousDatabaseForMigrationStep((database) => {
-    const table = database
-      .query<{ present: number }, []>(
-        "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='orch_migrations'",
-      )
-      .get()
-    if (!table) return []
-    return database
-      .query<{ created_at: number; hash: string }, []>(
-        'SELECT created_at,hash FROM orch_migrations ORDER BY id',
-      )
-      .all()
-      .map((row) => ({ when: Number(row.created_at), hash: row.hash }))
-  })
+function storeHistory(): { when: number; hash: string }[] {
+  return withSynchronousDatabaseForMigrationStep(appliedMigrations).map((row) => ({
+    when: Number(row.created_at),
+    hash: row.hash,
+  }))
 }
 
 export function migrateInstalledBinary(target: string): void {
@@ -423,7 +414,7 @@ export async function prepareReleaseUpdate(input: {
     })
     if (identityRefusal) throw new Error(identityRefusal)
     const journal = candidate.journal
-    const decision = candidateStoreDecision(appliedMigrations(), journal)
+    const decision = candidateStoreDecision(storeHistory(), journal)
     if (decision.state === 'ahead') {
       throw new Error(storeAheadRefusal(resolution.version, input.manifest.version))
     }

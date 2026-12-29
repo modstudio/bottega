@@ -101,6 +101,8 @@ test('a supplied journal is judged even when the store is ahead of the running b
     expect(() => run(entries.slice(0, 1))).toThrow(
       'does not contain applied migration 0001_newer_than_binary',
     )
+    const sameTime = [entries[0]!, { ...entries[2]!, idx: 1, when: 2 }, { ...entries[1]!, idx: 2 }]
+    expect(run(sameTime).report).toContain('0002_drop work: 2 live rows')
     const divergent = entries.with(1, { ...entries[1]!, tag: '0001_other_branch' })
     expect(() => run(divergent)).toThrow('does not contain applied migration')
     expect(() => migrationDropDryRun({ log: () => {} }, {}, path)).toThrow('store ahead')

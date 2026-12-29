@@ -27,7 +27,6 @@ import {
 } from '../../shared/store-ahead-remedy.ts'
 import { measureFinishedWrite } from './write-hold-measurement.ts'
 
-export { stripSqlComments }
 export const MIGRATIONS_FOLDER = assetPath('hub', 'migrations')
 export const MIGRATIONS_TABLE = 'hub_migrations'
 export const SCHEMA_LOCK_TABLE = 'hub_schema_lock'

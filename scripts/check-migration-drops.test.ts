@@ -54,6 +54,8 @@ test.each([
   'DROP TABLE work; CREATE TABLE work (id INTEGER);',
   'CREATE TABLE next (id INTEGER); INSERT INTO next SELECT id FROM other; DROP TABLE work; ALTER TABLE next RENAME TO work;',
   'CREATE TABLE copy AS SELECT * FROM work; DROP TABLE work;',
+  'CREATE TABLE next AS SELECT * FROM work WHERE id = 1; DROP TABLE work; ALTER TABLE next RENAME TO work;',
+  'CREATE TABLE next AS SELECT (SELECT max(id) FROM work) AS id FROM other; DROP TABLE work; ALTER TABLE next RENAME TO work;',
   'CREATE TEMP TABLE copy AS SELECT * FROM work; DROP TABLE work; CREATE TABLE work (id INTEGER); DROP TABLE copy;',
 ])('the gate rejects a rebuild that loses the table or its rows %#', (sql) => {
   expect(migrationDropDeclarationErrors(rebuiltEntry('work'), sql)).toEqual([

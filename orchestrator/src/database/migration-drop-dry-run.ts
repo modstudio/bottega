@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { runningInstallationKind } from '../../../shared/install-root.ts'
 import { storeAheadMigrationRefusal } from '../../../shared/store-ahead-remedy.ts'
-import { pendingInJournal } from './applied-migration-compatibilities.ts'
+import { pendingInJournal } from './applied-migrations.ts'
 import { DB_PATH, openReadOnlyDatabase } from './db.ts'
 import {
   type MigrationJournalEntry,

@@ -25,11 +25,19 @@ function tableKey(node: Node, temporary = false): string {
   return temporary || schema === TEMP_SCHEMA ? `${TEMP_SCHEMA}.${name(node)}` : name(node)
 }
 
-/** The tables a statement reads its rows from. */
+/** A select keeps every row of its source only without these; a filtered copy needs a live count. */
+const ROW_FILTERS = new Set(['where_clause', 'limit_clause', 'having_clause'])
+
+const filtersRows = (node: Node): boolean =>
+  node.type === 'select_stmt' && node.clauses.some((clause) => ROW_FILTERS.has(clause.type))
+
+/** The tables a statement copies whole. A join can still lose rows, which review judges. */
 function rowSources(node: unknown, sources: Node[] = [], inFrom = false): Node[] {
   if (Array.isArray(node)) for (const item of node) rowSources(item, sources, inFrom)
   if (!node || typeof node !== 'object' || Array.isArray(node)) return sources
   const { type } = node as Node
+  // A column expression looks values up; it does not carry the rows of the table it reads.
+  if (type === 'select_clause' || filtersRows(node as Node)) return sources
   if (inFrom && (type === 'identifier' || type === 'member_expr')) sources.push(node as Node)
   else if (type === 'alias') rowSources((node as { expr: unknown }).expr, sources, inFrom)
   else if (type !== 'join_on_specification' && type !== 'join_using_specification')

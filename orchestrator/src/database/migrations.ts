@@ -23,10 +23,10 @@ import {
 import { RefusalError } from '../refusal-error.ts'
 import { assertAgentPortBaselineIdentities } from './agent-port-baseline-uuid-migration-preflight.ts'
 import {
-  appliedMigrations,
   hasMigrationCompatibilityColumn,
   MIGRATIONS_TABLE,
 } from './applied-migration-compatibilities.ts'
+import { appliedMigrations } from './applied-migrations.ts'
 import { gateCheckExecutionOrphanCounts } from './gate-check-execution-uuid-migration-preflight.ts'
 import {
   lensPortReferenceOrphanCounts,
@@ -54,8 +54,6 @@ import {
   workflowUuidReferenceOrphanCounts,
 } from './workflow-uuid-migration-preflight.ts'
 import { isWriteProbeTable } from './write-probe.ts'
-
-export { stripSqlComments }
 
 export const MIGRATIONS_FOLDER = assetPath('orchestrator', 'migrations')
 export const SCHEMA_LOCK_TABLE = 'orch_schema_lock'
@@ -173,7 +171,6 @@ export function migrationState(
   folder = MIGRATIONS_FOLDER,
 ): { pending: MigrationJournalEntry[]; ahead: string | null } {
   const journal = migrationJournal(folder)
-  if (!tableExists(d, MIGRATIONS_TABLE)) return { pending: journal, ahead: null }
   const applied = appliedMigrations(d)
   const expected = new Map(journal.map((entry) => [entry.when, migrationHash(entry, folder)]))
   const ahead = applied.find((row) => expected.get(Number(row.created_at)) !== row.hash)
