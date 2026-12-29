@@ -41,7 +41,6 @@ import {
   assertLocalArticleDelivery,
   type DocWriteContext,
   type DocWriteInput,
-  hostedArticleWriteFields,
   hostedDocWriteFields,
   localRevisionArticleFields,
   localRevisionArticleReferences,
@@ -53,11 +52,13 @@ import {
   readDocForWrite,
   readDocRevision,
   readDocs,
+  readSelectedDocTarget,
 } from './doc-authoritative-read.ts'
 import { assertDocBodyCommands, assertStoredDocBodyCommands } from './doc-command-check.ts'
 import { resolveConsumeDocTarget } from './doc-consume-target.ts'
 import { exportDocFiles, importDocFiles } from './doc-files.ts'
 import { contextTaskOwner, hostedDocClient } from './doc-hosted-client.ts'
+import { restoreHostedDocument } from './doc-hosted-restore.ts'
 import { hostedUnmirroredDoc } from './doc-hosted-unmirrored.ts'
 import {
   assertDocWriteRevisionForAuthority,
@@ -65,6 +66,7 @@ import {
 } from './doc-hosted-write-operation.ts'
 import { isDocInjectedForRun } from './doc-injection.ts'
 import { storedDocLintRefusal } from './doc-lint-adapter.ts'
+import { canMirrorHostedDoc } from './doc-local-resolver.ts'
 import {
   authoritativePackBudgetProjection,
   type PackBudgetProjection,
@@ -509,6 +511,17 @@ function effectiveDocDelivery(
   )
 }
 
+function hostedDocIsUnmirrored(
+  target: DocWriteTarget,
+  address: { scope: string; subject: string | null; owner: string | null; slug: string },
+  recordId: string,
+  requiresPrior = false,
+) {
+  if (target.explicitSpace) return !canMirrorHostedDoc(db(), address, recordId)
+  const { scope, subject, owner, slug } = address
+  return !getDoc(scope, subject, slug, owner) && (!requiresPrior || target.doc !== null)
+}
+
 async function writeDocWithOp(
   input: DocWriteInput,
   requestedOp?: 'import',
@@ -520,7 +533,7 @@ async function writeDocWithOp(
   const delivery = effectiveDocDelivery(input, owner, prior, kind)
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
-  const tree = await docTreeWriteFields(input, prior)
+  const tree = await docTreeWriteFields(input, prior, target.explicitSpace)
   assertDocBodyCommands(input, { kind, form: articleFields.form, audiences: tree.audiences })
   const lifecycle = localDocumentLifecycle(input, prior)
   assertLocalArticleDelivery(input, delivery, kind)
@@ -567,11 +580,11 @@ async function writeDocWithOp(
       }
       const hosted = await client.upsertDoc(hostedInput)
       assertHostedDocCompatible(hostedInput, hosted)
-      const mirrored = getDoc(input.scope, input.subject, input.slug, owner)
-      if (prior && !mirrored) {
+      if (hostedDocIsUnmirrored(target, { ...input, owner }, hosted.id, true)) {
         return hostedUnmirroredDoc({
           prior,
-          write: input,
+          write: { ...input, scope: input.scope as DocScope },
+          owner,
           recordId: hosted.id,
           revisionId: hosted.revisionId,
           updatedAt: nowIso(),
@@ -651,8 +664,10 @@ export async function setDocStatus(
   context: DocWriteContext,
   owner: string | null = null,
   selectedSpace?: DocWriteSpace,
+  suppliedTarget?: DocWriteTarget,
 ): Promise<Doc> {
-  const target = await readDocForWrite(scope, subject, slug, owner, selectedSpace)
+  const target =
+    suppliedTarget ?? (await readDocForWrite(scope, subject, slug, owner, selectedSpace))
   const current = target.doc
   if (!current) throw new Error(docWriteMissRefusal(scope, subject, slug, owner, selectedSpace))
   return setResolvedDoc(
@@ -762,7 +777,9 @@ export async function consumeDoc(
         expectedRevision: hostedExpected,
       })
       if (hosted.alreadyConsumed) return { ...doc, already_consumed: true }
-      if (!getDoc(scope, doc.subject, slug)) {
+      if (
+        hostedDocIsUnmirrored(target, { scope, subject: doc.subject, owner: null, slug }, hosted.id)
+      ) {
         return hostedUnmirroredDoc({
           prior: doc,
           body: patched.body,
@@ -815,13 +832,19 @@ export function exportDocs(dir: string): number {
 
 export type ImportDocsResult = { count: number; writeWarnings: string[] }
 
-export async function importDocs(dir: string, context: DocWriteContext): Promise<ImportDocsResult> {
+export async function importDocs(
+  dir: string,
+  context: DocWriteContext,
+  selection?: { space: DocWriteSpace; verifyProject(project: string): Promise<void> },
+): Promise<ImportDocsResult> {
   assertWorkerDocStoreWriteAllowed('importDocs')
   writableDb()
   resolvedDocWriteIdentity(context)
   const writeWarnings: string[] = []
-  const count = await importDocFiles(dir, async (doc) => {
-    const target = await readDocForWrite(doc.scope, doc.subject, doc.slug)
+  const write: Parameters<typeof importDocFiles>[1] = async (doc) => {
+    const target = selection
+      ? await readSelectedDocTarget(doc.scope, doc.subject, doc.slug, null, selection.space)
+      : await readDocForWrite(doc.scope, doc.subject, doc.slug)
     const written = await setDocWithOp(
       {
         ...doc,
@@ -832,8 +855,18 @@ export async function importDocs(dir: string, context: DocWriteContext): Promise
       { owner: null, target },
     )
     writeWarnings.push(...(written.writeWarnings ?? []))
+  }
+  if (!selection) return { count: await importDocFiles(dir, write), writeWarnings }
+  const documents: Array<Parameters<typeof write>[0]> = []
+  await importDocFiles(dir, async (doc) => {
+    documents.push(doc)
   })
-  return { count, writeWarnings }
+  const owners = new Set(
+    documents.flatMap(({ scope, subject }) => docWriteProjectName(scope, subject) ?? []),
+  )
+  for (const project of owners) await selection.verifyProject(project)
+  for (const doc of documents) await write(doc)
+  return { count: documents.length, writeWarnings }
 }
 
 function isAddressRevision(
@@ -868,15 +901,45 @@ async function restoredParentSlug(
   subject: string | null,
   slug: string,
   parentId: string | null,
+  selected?: DocWriteSpace,
 ): Promise<string | null> {
   return applyRecordReadAuthority({
     local: () => localRestoredParentSlug({ scope, subject, slug, parentId }),
     hosted: async () =>
       parentId === null
         ? null
-        : ((await readDocs({ scope, subject })).find(({ record_id }) => record_id === parentId)
-            ?.slug ?? null),
+        : ((await readDocs({ scope, subject }, undefined, selected)).find(
+            ({ record_id }) => record_id === parentId,
+          )?.slug ?? null),
   })
+}
+
+async function restoreAndMirrorHostedDoc(
+  address: Parameters<typeof restoreHostedDocument>[1],
+  state: Parameters<typeof restoreHostedDocument>[2],
+  target: DocWriteTarget,
+  input: Omit<Parameters<typeof commitDocRestore>[0], 'recordId' | 'revisionId' | 'revisionPolicy'>,
+) {
+  const { scope, subject, slug, owner } = address
+  const { current, revision, tree } = state
+  const client = await hostedExistingDocClient(scope, subject, slug, target)
+  const hosted = await restoreHostedDocument(client, address, state)
+  const identifiers = { recordId: hosted.id, revisionId: hosted.revisionId }
+  if (target.explicitSpace && !canMirrorHostedDoc(db(), address, hosted.id)) {
+    return hostedUnmirroredDoc({
+      prior: current,
+      write: revision,
+      owner,
+      ...identifiers,
+      updatedAt: nowIso(),
+      delivery: revision.delivery,
+      kind: revision.kind,
+      tree,
+      lifecycle: { status: revision.status, replacementSlug: revision.replacement_slug },
+      article: localRevisionArticleFields(revision),
+    })
+  }
+  return commitDocRestore({ ...input, ...identifiers, revisionPolicy: 'record-accepted' })
 }
 
 export async function restoreDoc(
@@ -886,6 +949,7 @@ export async function restoreDoc(
   revisionId: string,
   context: DocWriteContext & { suppliedRead?: { revision: DocRevision } },
   owner: string | null = null,
+  selected?: DocWriteSpace,
 ): Promise<Doc & { writeWarnings?: string[] }> {
   assertWorkerDocStoreWriteAllowed('restoreDoc')
   writableDb()
@@ -896,7 +960,9 @@ export async function restoreDoc(
   if (!revision || !isAddressRevision(revision, scope, subject, owner, slug)) {
     throw new Error(`no revision ${revisionId} for ${scope}/${subject ?? '_'}/${slug}`)
   }
-  const target = await readDocForWrite(scope, subject, slug, owner)
+  const target = selected
+    ? await readSelectedDocTarget(scope, subject, slug, owner, selected, true)
+    : await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
   const expectedCurrent = target.currentRevision ?? current?.revision ?? null
   assertLocalReferenceRestore(current, revision)
@@ -933,7 +999,13 @@ export async function restoreDoc(
   )
   const projectName = docWriteProjectName(scope, subject)
   const projectId = projectName ? (projectByName(subject!)?.recordId ?? null) : null
-  const parentSlug = await restoredParentSlug(scope, subject, slug, revision.parent_record_id)
+  const parentSlug = await restoredParentSlug(
+    scope,
+    subject,
+    slug,
+    revision.parent_record_id,
+    selected,
+  )
   const tree = await docTreeWriteFields(
     {
       scope,
@@ -947,6 +1019,7 @@ export async function restoreDoc(
       ...context,
     },
     current,
+    selected,
   )
   assertStoredDocBodyCommands(revision, tree.audiences, scope)
   return applyRecordWriteAuthority({
@@ -964,76 +1037,22 @@ export async function restoreDoc(
         identity,
         ...context,
       }),
-    hosted: async () => {
-      const client = await hostedExistingDocClient(scope, subject, slug, target)
-      let recordId = current?.record_id
-      let hostedExpected = context.expectedRevision
-      if (!recordId) {
-        const listed = await client.listDocs({
-          scope,
-          subject,
-          includeDeleted: true,
-          limit: 100,
-        })
-        const match = listed.items.find(
-          (row) =>
-            String(row.slug) === slug &&
-            (row.subject ?? null) === subject &&
-            (row.owner ?? null) === owner,
-        )
-        recordId = match && typeof match.id === 'string' ? match.id : undefined
-      }
-      if (!recordId) {
-        const created = await client.upsertDoc({
+    hosted: () =>
+      restoreAndMirrorHostedDoc(
+        { scope, subject, slug, owner, projectName },
+        { current, revision, tree, identity, expectedRevision: context.expectedRevision },
+        target,
+        {
           scope,
           subject,
           owner,
           slug,
-          title: revision.title,
-          body: revision.body,
-          delivery: revision.delivery,
-          audiences: revision.audiences,
-          parentRecordId: localParentRecordId({
-            scope,
-            subject,
-            owner,
-            parent_record_id: tree.parentId,
-            parent_slug: tree.parentSlug,
-          }),
-          position: revision.position,
-          featured: revision.featured,
-          status: revision.status,
-          kind: revision.kind,
-          ...hostedArticleWriteFields(localRevisionArticleReferences(revision), {
-            ...localRevisionArticleFields(revision),
-          }),
-          replacementSlug: revision.replacement_slug,
-          projectName,
-          ...hostedDocWriteIdentity(identity),
-          op: 'restore',
-        })
-        recordId = created.id
-        hostedExpected = created.revisionId
-      }
-      const hosted = await client.restoreDoc(recordId, {
-        revisionId: revision.record_id ?? recordId,
-        ...hostedDocWriteIdentity(identity),
-        expectedRevision: hostedExpected,
-      })
-      return commitDocRestore({
-        scope,
-        subject,
-        owner,
-        slug,
-        projectId,
-        ...restoredRevisionWriteFields(revision),
-        ...tree,
-        identity,
-        ...context,
-        recordId: hosted.id,
-        revisionId: hosted.revisionId,
-        revisionPolicy: 'record-accepted',
-      })
-    },
+          projectId,
+          ...restoredRevisionWriteFields(revision),
+          ...tree,
+          identity,
+          ...context,
+        },
+      ),
   }).then((restored) => addCanonWriteWarnings(restored, canonWarnings))
 }

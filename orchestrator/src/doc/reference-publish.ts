@@ -6,7 +6,12 @@ import { basename, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
-import { readDoc, readDocsForWrite } from './doc-authoritative-read.ts'
+import {
+  type DocWriteSpace,
+  readDoc,
+  readDocsForWrite,
+  readSelectedDocTarget,
+} from './doc-authoritative-read.ts'
 import { REFERENCE_GENERATOR } from './doc-generator.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
 import { setDoc } from './docs.ts'
@@ -68,14 +73,22 @@ function orderedReferenceFiles(files: string[], indexFile: string, indexBody: st
   return ordered
 }
 
+async function readReferencePage(slug: string, selected?: DocWriteSpace) {
+  if (!selected)
+    return { existing: await readDoc('project', PLATFORM_SLUG, slug), target: undefined }
+  const target = await readSelectedDocTarget('project', PLATFORM_SLUG, slug, null, selected)
+  return { existing: target.doc, target }
+}
+
 export async function publishReferenceDocs(
   root: string,
   files = trackedReferenceFiles(root),
+  selected?: DocWriteSpace,
 ): Promise<ReferencePublishResult[]> {
   const indexFile = files.find((file) => basename(file) === 'index.md')
   if (!indexFile)
     throw new Error('docs/reference/index.md is not tracked; regenerate the reference')
-  const currentIndex = await readDoc('project', PLATFORM_SLUG, 'cli')
+  const { existing: currentIndex } = await readReferencePage('cli', selected)
   if (!currentIndex) {
     throw new Error(
       `project/${PLATFORM_SLUG}/cli does not exist; restore the existing CLI article first`,
@@ -89,7 +102,7 @@ export async function publishReferenceDocs(
     const slug = pageSlug(file, indexFile)
     const parentSlug = file === indexFile ? currentIndex.parent_slug : 'cli'
     const pagePosition = file === indexFile ? currentIndex.position : position - 1
-    const existing = await readDoc('project', PLATFORM_SLUG, slug)
+    const { existing, target } = await readReferencePage(slug, selected)
     if (
       existing &&
       existing.form === 'reference' &&
@@ -102,25 +115,31 @@ export async function publishReferenceDocs(
       results.push({ slug, disposition: 'unchanged' })
       continue
     }
-    await setDoc({
-      scope: 'project',
-      subject: PLATFORM_SLUG,
-      slug,
-      title: title(body, file),
-      body,
-      delivery: currentIndex.delivery,
-      audiences: currentIndex.audiences,
-      parentSlug,
-      position: pagePosition,
-      kind: 'article',
-      form: 'reference',
-      reason: 'publish generated command reference',
-      generator: REFERENCE_GENERATOR,
-    })
+    await setDoc(
+      {
+        scope: 'project',
+        subject: PLATFORM_SLUG,
+        slug,
+        title: title(body, file),
+        body,
+        delivery: currentIndex.delivery,
+        audiences: currentIndex.audiences,
+        parentSlug,
+        position: pagePosition,
+        kind: 'article',
+        form: 'reference',
+        reason: 'publish generated command reference',
+        generator: REFERENCE_GENERATOR,
+      },
+      selected,
+      target,
+    )
     results.push({ slug, disposition: existing ? 'updated' : 'created' })
   }
   const expected = new Set(ordered.map((file) => pageSlug(file, indexFile)))
-  const removed = (await readDocsForWrite({ scope: 'project', subject: PLATFORM_SLUG }))
+  const removed = (
+    await readDocsForWrite({ scope: 'project', subject: PLATFORM_SLUG }, undefined, selected)
+  )
     .filter(
       ({ doc }) =>
         doc?.form === 'reference' && doc.parent_slug === 'cli' && !expected.has(doc.slug),

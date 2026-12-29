@@ -8,10 +8,12 @@ import { formatClassRanking, parseCurationRecord } from './note-evaluation-recor
 type Reader = typeof readNoteEvaluationRecord
 
 export async function readNoteClasses(
-  input: { project: string; revision?: string },
+  input: { project: string; revision?: string; space?: string },
   readRecord: Reader = readNoteEvaluationRecord,
 ): Promise<string> {
-  const document = await readRecord(input.project, input.revision)
+  const document = input.space
+    ? await readRecord(input.project, input.revision, undefined, input.space)
+    : await readRecord(input.project, input.revision)
   if (!document)
     throw new Error(
       `no note evaluation record for ${input.project}; run ${PLATFORM_SLUG} note evaluate --project ${input.project}`,

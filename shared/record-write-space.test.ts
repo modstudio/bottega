@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
 import {
   checkRequestedRecordSpaceOwner,
+  commandProjectsInSpace,
   type RecordWriteOwner,
   recordWriteSpace,
   requestedRecordWriteSpace,
@@ -97,4 +98,19 @@ test('checks a named owner by slug or id and leaves membership alone without a t
   await expect(checkRequestedRecordSpaceOwner('personal', owner, loadMemberships)).rejects.toThrow(
     'the owner belongs to space project-space; retry with --space project-space',
   )
+})
+
+test('projects in a space resolve declared slugs and IDs through membership', () => {
+  expect(
+    commandProjectsInSpace(
+      [
+        { name: 'slug', space: 'project-space' },
+        { name: 'id', space: 'project-id' },
+        { name: 'other', space: 'outside' },
+        { name: 'undeclared', space: null },
+      ],
+      memberships,
+      'project-id',
+    ),
+  ).toEqual(new Set(['slug', 'id']))
 })

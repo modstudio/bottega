@@ -120,14 +120,16 @@ inspect, validate, and hydrate canon
 
 ## bottega doc canon audit
 
-**Synopsis:** `bottega doc canon audit [--dry-run] [--json]`
+**Synopsis:** `bottega doc canon audit [--project <value>] [--dry-run] [--json] [--space <slug|id>]`
 
 audit repository canon and observations
 
 ### Options
 
+- `--project <value>`: select a project
 - `--dry-run`: show changes without applying them
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -135,7 +137,7 @@ audit repository canon and observations
 
 ## bottega doc canon check
 
-**Synopsis:** `bottega doc canon check [--cwd <value>] [--job <value>] [--all] [--json]`
+**Synopsis:** `bottega doc canon check [--cwd <value>] [--job <value>] [--all] [--json] [--space <slug|id>]`
 
 check the compiled canon pack
 
@@ -145,6 +147,7 @@ check the compiled canon pack
 - `--job <value>`: compile canon for this job
 - `--all`: include all rows
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -152,7 +155,7 @@ check the compiled canon pack
 
 ## bottega doc canon diff
 
-**Synopsis:** `bottega doc canon diff [--cwd <value>] [--job <value>] [--accept] [--json]`
+**Synopsis:** `bottega doc canon diff [--cwd <value>] [--job <value>] [--accept] [--json] [--space <slug|id>]`
 
 show or accept a canon pack difference
 
@@ -162,6 +165,7 @@ show or accept a canon pack difference
 - `--job <value>`: compile canon for this job
 - `--accept`: accept the current pack difference
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -169,7 +173,7 @@ show or accept a canon pack difference
 
 ## bottega doc canon eval
 
-**Synopsis:** `bottega doc canon eval [--cwd <value>] [--slug <value>] [--agent <value>] [--project <value>] [--force] [--json]`
+**Synopsis:** `bottega doc canon eval [--cwd <value>] [--slug <value>] [--agent <value>] [--project <value>] [--force] [--json] [--space <slug|id>]`
 
 run canon evaluations
 
@@ -181,6 +185,7 @@ run canon evaluations
 - `--project <value>`: select a project
 - `--force`: rerun completed evaluations
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -202,7 +207,7 @@ show canon evaluation results
 
 ## bottega doc canon hydrate
 
-**Synopsis:** `bottega doc canon hydrate [--project <value>] [--cwd <value>] [--user] [--check] [--dry-run] [--adopt]`
+**Synopsis:** `bottega doc canon hydrate [--project <value>] [--cwd <value>] [--user] [--check] [--dry-run] [--adopt] [--space <slug|id>]`
 
 hydrate stored canon into a working tree
 
@@ -214,6 +219,7 @@ hydrate stored canon into a working tree
 - `--check`: check without applying changes
 - `--dry-run`: show changes without applying them
 - `--adopt`: adopt hydrated user canon
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -221,7 +227,7 @@ hydrate stored canon into a working tree
 
 ## bottega doc canon import
 
-**Synopsis:** `bottega doc canon import [--project <value>] [--cwd <value>] [--reason <value>] [--user] [--dry-run]`
+**Synopsis:** `bottega doc canon import [--project <value>] [--cwd <value>] [--reason <value>] [--user] [--dry-run] [--space <slug|id>]`
 
 import rendered canon into the store
 
@@ -232,6 +238,7 @@ import rendered canon into the store
 - `--reason <value>`: record the reason for the change
 - `--user`: address the signed-in user document
 - `--dry-run`: show changes without applying them
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -239,7 +246,7 @@ import rendered canon into the store
 
 ## bottega doc canon lint
 
-**Synopsis:** `bottega doc canon lint [--cwd <value>] [--project <value>] [--user] [--baseline <value>] [--strict] [--write-baseline] [--json]`
+**Synopsis:** `bottega doc canon lint [--cwd <value>] [--project <value>] [--user] [--baseline <value>] [--strict] [--write-baseline] [--json] [--space <slug|id>]`
 
 lint canon files and budgets
 
@@ -252,6 +259,7 @@ lint canon files and budgets
 - `--strict`: fail when canon lint findings remain
 - `--write-baseline`: write the canon lint baseline
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -259,7 +267,7 @@ lint canon files and budgets
 
 ## bottega doc canon list
 
-**Synopsis:** `bottega doc canon list [--project <value>] [--user] [--json]`
+**Synopsis:** `bottega doc canon list [--project <value>] [--user] [--json] [--space <slug|id>]`
 
 list stored repository canon
 
@@ -268,6 +276,7 @@ list stored repository canon
 - `--project <value>`: select a project
 - `--user`: address the signed-in user document
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -293,7 +302,7 @@ show canon loaded by each harness
 
 ## bottega doc canon mirror
 
-**Synopsis:** `bottega doc canon mirror [--project <value>] [--dry-run]`
+**Synopsis:** `bottega doc canon mirror [--project <value>] [--dry-run] [--space <slug|id>]`
 
 mirror repository canon into projects
 
@@ -301,6 +310,7 @@ mirror repository canon into projects
 
 - `--project <value>`: select a project
 - `--dry-run`: show changes without applying them
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -324,7 +334,7 @@ search a project's code for a query
 
 ## bottega doc consume
 
-**Synopsis:** `bottega doc consume [slug] [--scope <value>] [--subject <value>] [--user] [--space <slug>] [--reason <value>] [--author <value>] [--expect <revision>] [--json]`
+**Synopsis:** `bottega doc consume [slug] [--scope <value>] [--subject <value>] [--user] [--reason <value>] [--author <value>] [--expect <revision>] [--json] [--space <slug|id>]`
 
 mark a resume brief consumed and hand its author's owed runs to the consuming session
 
@@ -333,11 +343,11 @@ mark a resume brief consumed and hand its author's owed runs to the consuming se
 - `--scope <value>`: select the document scope
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
-- `--space <slug>`: select a record space by id or slug
 - `--reason <value>`: record the reason for the change
 - `--author <value>`: record the revision author
 - `--expect <revision>`: require the current revision
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -345,13 +355,14 @@ mark a resume brief consumed and hand its author's owed runs to the consuming se
 
 ## bottega doc diff
 
-**Synopsis:** `bottega doc diff [scope] [subject] [slug] [from] [to] [--user]`
+**Synopsis:** `bottega doc diff [scope] [subject] [slug] [from] [to] [--user] [--space <slug|id>]`
 
 diff two document revisions
 
 ### Options
 
 - `--user`: address the signed-in user document
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -359,9 +370,13 @@ diff two document revisions
 
 ## bottega doc export
 
-**Synopsis:** `bottega doc export [dir]`
+**Synopsis:** `bottega doc export [dir] [--space <slug|id>]`
 
 export documents to a directory
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -369,7 +384,7 @@ export documents to a directory
 
 ## bottega doc get
 
-**Synopsis:** `bottega doc get [slug] [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--json]`
+**Synopsis:** `bottega doc get [slug] [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--json] [--space <slug|id>]`
 
 get a document with its metadata
 
@@ -380,6 +395,7 @@ get a document with its metadata
 - `--user`: address the signed-in user document
 - `--audience <value>`: filter or set document audiences
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -387,7 +403,7 @@ get a document with its metadata
 
 ## bottega doc history
 
-**Synopsis:** `bottega doc history [scope] [subject] [slug] [--user] [--json]`
+**Synopsis:** `bottega doc history [scope] [subject] [slug] [--user] [--json] [--space <slug|id>]`
 
 list document revision history
 
@@ -395,6 +411,7 @@ list document revision history
 
 - `--user`: address the signed-in user document
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -402,7 +419,7 @@ list document revision history
 
 ## bottega doc import
 
-**Synopsis:** `bottega doc import [dir] [--reason <value>] [--author <value>]`
+**Synopsis:** `bottega doc import [dir] [--reason <value>] [--author <value>] [--space <slug|id>]`
 
 import documents from a directory
 
@@ -410,6 +427,7 @@ import documents from a directory
 
 - `--reason <value>`: record the reason for the change
 - `--author <value>`: record the revision author
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -417,7 +435,7 @@ import documents from a directory
 
 ## bottega doc lint
 
-**Synopsis:** `bottega doc lint [--scope <value>] [--subject <value>] [--user] [--json]`
+**Synopsis:** `bottega doc lint [--scope <value>] [--subject <value>] [--user] [--json] [--space <slug|id>]`
 
 lint stored documents
 
@@ -427,6 +445,7 @@ lint stored documents
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -434,7 +453,7 @@ lint stored documents
 
 ## bottega doc list
 
-**Synopsis:** `bottega doc list [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--status <value>] [--kind <value>] [--article-subject <value>] [--match <value>] [--body-match <value>] [--json]`
+**Synopsis:** `bottega doc list [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--status <value>] [--kind <value>] [--article-subject <value>] [--match <value>] [--body-match <value>] [--json] [--space <slug|id>]`
 
 list document metadata and bodies
 
@@ -450,6 +469,7 @@ list document metadata and bodies
 - `--match <value>`: match document titles or slugs
 - `--body-match <value>`: match document body text
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -733,9 +753,13 @@ list skipped candidates
 
 ## bottega doc reference publish
 
-**Synopsis:** `bottega doc reference publish`
+**Synopsis:** `bottega doc reference publish [--space <slug|id>]`
 
 publish the generated command reference
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -743,7 +767,7 @@ publish the generated command reference
 
 ## bottega doc reorder
 
-**Synopsis:** `bottega doc reorder [--scope <value>] [--subject <value>] [--user] [--parent <value>] [--slug <value>] [--json]`
+**Synopsis:** `bottega doc reorder [--scope <value>] [--subject <value>] [--user] [--parent <value>] [--slug <value>] [--json] [--space <slug|id>]`
 
 replace one document sibling order
 
@@ -755,6 +779,7 @@ replace one document sibling order
 - `--parent <value>`: set the parent article slug
 - `--slug <value>`: select a canon evaluation
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -762,7 +787,7 @@ replace one document sibling order
 
 ## bottega doc restore
 
-**Synopsis:** `bottega doc restore [scope] [subject] [slug] [revision] [--user] [--reason <value>] [--author <value>] [--expect <revision>] [--json]`
+**Synopsis:** `bottega doc restore [scope] [subject] [slug] [revision] [--user] [--reason <value>] [--author <value>] [--expect <revision>] [--json] [--space <slug|id>]`
 
 restore a document revision
 
@@ -773,6 +798,7 @@ restore a document revision
 - `--author <value>`: record the revision author
 - `--expect <revision>`: require the current revision
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -780,7 +806,7 @@ restore a document revision
 
 ## bottega doc resumes
 
-**Synopsis:** `bottega doc resumes [--cwd <value>] [--json]`
+**Synopsis:** `bottega doc resumes [--cwd <value>] [--json] [--space <slug|id>]`
 
 list open resume briefs
 
@@ -788,6 +814,7 @@ list open resume briefs
 
 - `--cwd <value>`: use this working directory
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -795,7 +822,7 @@ list open resume briefs
 
 ## bottega doc revision
 
-**Synopsis:** `bottega doc revision [scope] [subject] [slug] [revision] [--user] [--audience <value>] [--json]`
+**Synopsis:** `bottega doc revision [scope] [subject] [slug] [revision] [--user] [--audience <value>] [--json] [--space <slug|id>]`
 
 show one document revision
 
@@ -804,6 +831,7 @@ show one document revision
 - `--user`: address the signed-in user document
 - `--audience <value>`: filter or set document audiences
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -811,7 +839,7 @@ show one document revision
 
 ## bottega doc rm
 
-**Synopsis:** `bottega doc rm [slug] [--scope <value>] [--subject <value>] [--user] [--space <slug>] [--cwd <value>] [--reason <value>] [--author <value>] [--expect <revision>] [--json]`
+**Synopsis:** `bottega doc rm [slug] [--scope <value>] [--subject <value>] [--user] [--cwd <value>] [--reason <value>] [--author <value>] [--expect <revision>] [--json] [--space <slug|id>]`
 
 remove a document
 
@@ -820,12 +848,12 @@ remove a document
 - `--scope <value>`: select the document scope
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
-- `--space <slug>`: select a record space by id or slug
 - `--cwd <value>`: use this working directory
 - `--reason <value>`: record the reason for the change
 - `--author <value>`: record the revision author
 - `--expect <revision>`: require the current revision
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -833,7 +861,7 @@ remove a document
 
 ## bottega doc search
 
-**Synopsis:** `bottega doc search [query] [--scope <value>] [--subject <value>] [--user] [--k <value>] [--include-drafts] [--json]`
+**Synopsis:** `bottega doc search [query] [--scope <value>] [--subject <value>] [--user] [--k <value>] [--include-drafts] [--json] [--space <slug|id>]`
 
 search documents semantically
 
@@ -845,6 +873,7 @@ search documents semantically
 - `-k, --k <value>`: limit semantic search results
 - `--include-drafts`: include draft documents
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -852,7 +881,7 @@ search documents semantically
 
 ## bottega doc set
 
-**Synopsis:** `bottega doc set [slug] [--scope <value>] [--subject <value>] [--user] [--space <slug>] [--cwd <value>] [--title <value>] [--file <value>] [--reason <value>] [--author <value>] [--expect <revision>] [--delivery <value>] [--audience <value>] [--parent <slug>] [--no-parent] [--position <value>] [--featured] [--no-featured] [--status <value>] [--kind <value>] [--replacement <slug>] [--form <value>] [--no-form] [--article-subject <value>] [--no-article-subject] [--related-subject <value>] [--no-related-subjects] [--source-file <value>] [--no-source-files] [--checked-at <commit>] [--no-checked-at] [--summary <text>] [--no-summary] [--json]`
+**Synopsis:** `bottega doc set [slug] [--scope <value>] [--subject <value>] [--user] [--cwd <value>] [--title <value>] [--file <value>] [--reason <value>] [--author <value>] [--expect <revision>] [--delivery <value>] [--audience <value>] [--parent <slug>] [--no-parent] [--position <value>] [--featured] [--no-featured] [--status <value>] [--kind <value>] [--replacement <slug>] [--form <value>] [--no-form] [--article-subject <value>] [--no-article-subject] [--related-subject <value>] [--no-related-subjects] [--source-file <value>] [--no-source-files] [--checked-at <commit>] [--no-checked-at] [--summary <text>] [--no-summary] [--json] [--space <slug|id>]`
 
 create or revise a document
 
@@ -861,7 +890,6 @@ create or revise a document
 - `--scope <value>`: select the document scope
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
-- `--space <slug>`: select a record space by id or slug
 - `--cwd <value>`: use this working directory
 - `--title <value>`: set the title
 - `--file <value>`: read the body from a file
@@ -891,6 +919,7 @@ create or revise a document
 - `--summary <text>`: set the written summary
 - `--no-summary`: clear the written summary
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -898,7 +927,7 @@ create or revise a document
 
 ## bottega doc show
 
-**Synopsis:** `bottega doc show [slug] [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--json]`
+**Synopsis:** `bottega doc show [slug] [--scope <value>] [--subject <value>] [--user] [--audience <value>] [--json] [--space <slug|id>]`
 
 show a document with its metadata
 
@@ -909,6 +938,7 @@ show a document with its metadata
 - `--user`: address the signed-in user document
 - `--audience <value>`: filter or set document audiences
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -916,7 +946,7 @@ show a document with its metadata
 
 ## bottega doc status
 
-**Synopsis:** `bottega doc status [slug] [--scope <value>] [--subject <value>] [--user] [--space <slug>] [--reason <value>] [--author <value>] [--expect <revision>] [--status <value>] [--replacement <slug>] [--json]`
+**Synopsis:** `bottega doc status [slug] [--scope <value>] [--subject <value>] [--user] [--reason <value>] [--author <value>] [--expect <revision>] [--status <value>] [--replacement <slug>] [--json] [--space <slug|id>]`
 
 change a document status
 
@@ -925,13 +955,13 @@ change a document status
 - `--scope <value>`: select the document scope
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
-- `--space <slug>`: select a record space by id or slug
 - `--reason <value>`: record the reason for the change
 - `--author <value>`: record the revision author
 - `--expect <revision>`: require the current revision
 - `--status <value>`: filter or set document status
 - `--replacement <slug>`: name the replacement document
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -955,7 +985,7 @@ manage the subject vocabulary for projects
 
 ## bottega doc subject add
 
-**Synopsis:** `bottega doc subject add [project] [name] [--definition <value>] [--json]`
+**Synopsis:** `bottega doc subject add [project] [name] [--definition <value>] [--json] [--space <slug|id>]`
 
 add a project subject
 
@@ -963,6 +993,7 @@ add a project subject
 
 - `--definition <value>`: set the subject definition
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -970,7 +1001,7 @@ add a project subject
 
 ## bottega doc subject define
 
-**Synopsis:** `bottega doc subject define [project] [subject] [--definition <value>] [--json]`
+**Synopsis:** `bottega doc subject define [project] [subject] [--definition <value>] [--json] [--space <slug|id>]`
 
 change a project subject definition
 
@@ -978,6 +1009,7 @@ change a project subject definition
 
 - `--definition <value>`: set the subject definition
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -985,7 +1017,7 @@ change a project subject definition
 
 ## bottega doc subject list
 
-**Synopsis:** `bottega doc subject list [project] [--retired] [--json]`
+**Synopsis:** `bottega doc subject list [project] [--retired] [--json] [--space <slug|id>]`
 
 list project subjects
 
@@ -993,6 +1025,7 @@ list project subjects
 
 - `--retired`: include retired subjects
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -1000,13 +1033,14 @@ list project subjects
 
 ## bottega doc subject rename
 
-**Synopsis:** `bottega doc subject rename [project] [subject] [name] [--json]`
+**Synopsis:** `bottega doc subject rename [project] [subject] [name] [--json] [--space <slug|id>]`
 
 rename a project subject
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -1014,11 +1048,13 @@ rename a project subject
 
 ## bottega doc subject reorder
 
-**Synopsis:** `bottega doc subject reorder [project] [subjects...]`
+**Synopsis:** `bottega doc subject reorder [project] [subjects...] [--space <slug|id>]`
 
 set the order of project subjects
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -1028,13 +1064,14 @@ Options are documented by `--help`.
 
 ## bottega doc subject retire
 
-**Synopsis:** `bottega doc subject retire [project] [subject] [--json]`
+**Synopsis:** `bottega doc subject retire [project] [subject] [--json] [--space <slug|id>]`
 
 retire a project subject
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -1056,7 +1093,7 @@ list document subjects
 
 ## bottega doc warnings
 
-**Synopsis:** `bottega doc warnings [--scope <value>] [--subject <value>] [--user] [--json]`
+**Synopsis:** `bottega doc warnings [--scope <value>] [--subject <value>] [--user] [--json] [--space <slug|id>]`
 
 show stored document warnings
 
@@ -1066,6 +1103,7 @@ show stored document warnings
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

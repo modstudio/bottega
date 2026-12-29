@@ -90,11 +90,19 @@ test.each([
 
 test('confined workflow text read refuses a typed space and keeps the usual remedy without one', async () => {
   const argv = ['workflow', 'text', 'show', 'attached-text:id']
-  expect(await dispatchWorkerRecordRead(argv, 'fixture')).toBe(1)
+  expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBe(1)
   expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
 
   expect(await dispatchWorkerRecordRead(argv)).toBe(1)
   expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining(WORKER_READ_TOOLS.workflow))
+})
+
+test.each([
+  { argv: ['task', 'show', 'DEV-2618'] },
+  { argv: ['task', 'doc', 'show', 'DEV-2618/1'] },
+])('confined task read refuses a typed space $argv', async ({ argv }) => {
+  expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBe(1)
+  expect(errorSpy).toHaveBeenLastCalledWith(expect.stringContaining('retry without --space'))
 })
 
 describe('outside the codex sandbox', () => {
@@ -107,3 +115,11 @@ describe('outside the codex sandbox', () => {
     expect(errorSpy).not.toHaveBeenCalled()
   })
 })
+
+test.each([{ argv: ['task', 'show', '--help'] }, { argv: ['task', 'doc', 'show', '--help'] }])(
+  'confined typed help uses normal dispatch for $argv',
+  async ({ argv }) => {
+    expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+  },
+)

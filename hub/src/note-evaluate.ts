@@ -47,14 +47,18 @@ const dependencies: Dependencies = {
 
 export async function evaluateNotes(
   project: string,
-  options: { skipCurate: boolean; emit(summary: string): void },
+  options: {
+    skipCurate: boolean
+    emit(summary: string): void
+    hosted?: Parameters<typeof listProjectSlimNotes>[0]['hosted']
+  },
   deps: Dependencies = dependencies,
 ): Promise<void> {
   const registered = deps.registeredProject(project)
   if (!registered) throw new Error(`unknown project '${project}'`)
   const [actionable, all] = await Promise.all([
-    deps.listNotes({ project, actionable: true }),
-    deps.listNotes({ project }),
+    deps.listNotes({ project, actionable: true, hosted: options.hosted }),
+    deps.listNotes({ project, hosted: options.hosted }),
   ])
   const notes = actionable.notes
   const result = await deps.evaluatePairs(project, notes, all.notes)
@@ -92,5 +96,7 @@ export async function evaluateNotes(
     })
   }
   options.emit(summary)
-  await deps.writeRecord(project, body)
+  if (options.hosted?.recordSpace)
+    await deps.writeRecord(project, body, undefined, options.hosted.recordSpace)
+  else await deps.writeRecord(project, body)
 }

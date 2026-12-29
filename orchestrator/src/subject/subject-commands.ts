@@ -1,6 +1,9 @@
 // concern: subject-commands
 /** Owns subject command semantics and presentation. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { projectByName } from '../project/projects.ts'
+import { explicitCommandSpace } from '../record/record-command-space.ts'
+import { listHostedCommandSubjects } from './subject-client.ts'
 import {
   addSubject,
   defineSubject,
@@ -39,13 +42,28 @@ export async function subjectCommand(
   presentation: Presentation,
 ): Promise<void> {
   const project = required(argv[2], 'project')
+  const selected = await subjectCommandSpace(project)
+  const read = (retired: boolean) =>
+    selected
+      ? listHostedCommandSubjects(project, selected.spaceId, retired)
+      : listSubjects(project, { retired })
+  const resolve = async (value: string) => {
+    if (!selected) return resolveSubject(project, value)
+    const rows = await read(true)
+    const byId = rows.find((row) => row.id === value)
+    const named = rows.filter((row) => !row.retiredAt && row.name === value)
+    if (byId) return byId
+    if (named.length === 1) return named[0]!
+    throw new Error(
+      `cannot resolve subject ${JSON.stringify(value)} in project ${project}; run ${PLATFORM_SLUG} doc subject list ${project}`,
+    )
+  }
   if (verb === 'list') {
     const includeRetired = flags.has('retired')
-    const rows = listSubjects(project, { retired: includeRetired })
+    const rows = await read(includeRetired)
     print(rows, flags, presentation)
     if (rows.length === 0 && !flags.has('json')) {
-      const qualifier =
-        !includeRetired && listSubjects(project, { retired: true }).length > 0 ? 'live ' : ''
+      const qualifier = !includeRetired && (await read(true)).length > 0 ? 'live ' : ''
       presentation.log(
         `project ${project} has no ${qualifier}subjects; add one with: ${PLATFORM_SLUG} doc subject add ${project} <name> --definition <definition>`,
       )
@@ -62,7 +80,7 @@ export async function subjectCommand(
     return
   }
   if (verb === 'rename') {
-    const target = resolveSubject(project, required(argv[3], 'subject id or name'))
+    const target = await resolve(required(argv[3], 'subject id or name'))
     print(
       [await renameSubject(project, target.id, required(argv[4], 'new name'))],
       flags,
@@ -71,7 +89,7 @@ export async function subjectCommand(
     return
   }
   if (verb === 'define') {
-    const target = resolveSubject(project, required(argv[3], 'subject id or name'))
+    const target = await resolve(required(argv[3], 'subject id or name'))
     print(
       [await defineSubject(project, target.id, required(flags.flag('definition'), '--definition'))],
       flags,
@@ -81,14 +99,24 @@ export async function subjectCommand(
   }
   if (verb === 'reorder') {
     const references = argv.slice(3)
-    const ids = references.map((reference) => resolveSubject(project, reference).id)
+    const ids = await Promise.all(
+      references.map(async (reference) => (await resolve(reference)).id),
+    )
     print(await reorderSubjects(project, ids), flags, presentation)
     return
   }
   if (verb === 'retire') {
-    const target = resolveSubject(project, required(argv[3], 'subject id or name'))
+    const target = await resolve(required(argv[3], 'subject id or name'))
     print([await retireSubject(project, target.id)], flags, presentation)
     return
   }
   throw new Error(`unknown subject command "${verb}"; use ${PLATFORM_SLUG} doc subject --help`)
+}
+
+function subjectCommandSpace(project: string) {
+  return explicitCommandSpace(() => {
+    const row = projectByName(project)
+    if (!row) throw new Error(`unknown project '${project}'`)
+    return row
+  })
 }

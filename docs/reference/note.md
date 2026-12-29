@@ -54,7 +54,7 @@ observations and their lifecycle
 
 ## bottega note class-answers
 
-**Synopsis:** `bottega note class-answers --version <n> [--project <name>] [--json] [--sample] [--seed <value>] [--out <directory>] [--per-class <n>] [--none <n>] [--include <labels>]`
+**Synopsis:** `bottega note class-answers --version <n> [--project <name>] [--json] [--sample] [--seed <value>] [--out <directory>] [--per-class <n>] [--none <n>] [--include <labels>] [--space <slug|id>]`
 
 read current answers for a declared note_class version
 
@@ -69,6 +69,7 @@ read current answers for a declared note_class version
 - `--per-class <n>`: draw up to this many answers per class (default: 15)
 - `--none <n>`: draw up to this many none answers (default: 60)
 - `--include <labels>`: include these comma-separated note labels
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -76,7 +77,7 @@ read current answers for a declared note_class version
 
 ## bottega note class-label
 
-**Synopsis:** `bottega note class-label --version <n> --file <path>`
+**Synopsis:** `bottega note class-label --version <n> --file <path> [--space <slug|id>]`
 
 record hand labels for a declared note_class version
 
@@ -84,6 +85,7 @@ record hand labels for a declared note_class version
 
 - `--version <n>`: select a declared note_class version
 - `--file <path>`: read filled blind.json rows from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -91,7 +93,7 @@ record hand labels for a declared note_class version
 
 ## bottega note classes
 
-**Synopsis:** `bottega note classes --project <name> [--revision <id>]`
+**Synopsis:** `bottega note classes --project <name> [--revision <id>] [--space <slug|id>]`
 
 rank classes from a project note evaluation
 
@@ -99,6 +101,7 @@ rank classes from a project note evaluation
 
 - `--project <name>`: read the note evaluation for this project
 - `--revision <id>`: read one named document revision
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -106,7 +109,7 @@ rank classes from a project note evaluation
 
 ## bottega note classify
 
-**Synopsis:** `bottega note classify --version <n> [--project <name>]`
+**Synopsis:** `bottega note classify --version <n> [--project <name>] [--space <slug|id>]`
 
 ask a declared note_class version over actionable project notes
 
@@ -114,6 +117,7 @@ ask a declared note_class version over actionable project notes
 
 - `--version <n>`: select a declared note_class version
 - `--project <name>`: classify actionable notes for this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -150,13 +154,14 @@ show or change scheduled note curation
 
 ## bottega note distinct
 
-**Synopsis:** `bottega note distinct <a> <b> [--project <name>]`
+**Synopsis:** `bottega note distinct <a> <b> [--project <name>] [--space <slug|id>]`
 
 record that two notes are related but distinct
 
 ### Options
 
 - `--project <name>`: resolve both notes in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -164,7 +169,7 @@ record that two notes are related but distinct
 
 ## bottega note drop
 
-**Synopsis:** `bottega note drop <reference> [--reason <reason>] [--project <name>]`
+**Synopsis:** `bottega note drop <reference> [--reason <reason>] [--project <name>] [--space <slug|id>]`
 
 drop a note with a recorded reason
 
@@ -172,6 +177,7 @@ drop a note with a recorded reason
 
 - `--reason <reason>`: record why the note is dropped
 - `--project <name>`: resolve the note in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -179,7 +185,7 @@ drop a note with a recorded reason
 
 ## bottega note evaluate
 
-**Synopsis:** `bottega note evaluate --project <name> [--skip-curate]`
+**Synopsis:** `bottega note evaluate --project <name> [--skip-curate] [--space <slug|id>]`
 
 evaluate duplicate pairs across a project note backlog
 
@@ -187,6 +193,7 @@ evaluate duplicate pairs across a project note backlog
 
 - `--project <name>`: evaluate actionable notes for this project
 - `--skip-curate`: run only the pair and cluster stages
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -194,11 +201,13 @@ evaluate duplicate pairs across a project note backlog
 
 ## bottega note keep
 
-**Synopsis:** `bottega note keep <references...>`
+**Synopsis:** `bottega note keep <references...> [--space <slug|id>]`
 
 acknowledge notes for the current session
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -208,7 +217,7 @@ Options are documented by `--help`.
 
 ## bottega note list
 
-**Synopsis:** `bottega note list [text] [--project <X>] [--stale] [--promoted-to <key>] [--reference <label|id>] [--session <ID>] [--actionable] [--kept] [--limit <n>] [--json] [--new]`
+**Synopsis:** `bottega note list [text] [--project <X>] [--stale] [--promoted-to <key>] [--reference <label|id>] [--session <ID>] [--actionable] [--kept] [--limit <n>] [--json] [--new] [--space <slug|id>]`
 
 list notes from the local record
 
@@ -224,6 +233,7 @@ list notes from the local record
 - `--limit <n>`: limit the number of notes shown
 - `--json`: write the note rows as JSON
 - `--new`: treat list as note text and show the filing remedy
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -231,7 +241,7 @@ list notes from the local record
 
 ## bottega note new
 
-**Synopsis:** `bottega note new <text> [--project <name>] [--same-as <reference>] [--new] [--automated] [--area <area>] [--anchor-json <json>] [--json]`
+**Synopsis:** `bottega note new <text> [--project <name>] [--same-as <reference>] [--new] [--automated] [--area <area>] [--anchor-json <json>] [--json] [--space <slug|id>]`
 
 file a new observation or another sighting; the text is a point on the first line, at most 200 characters, then optional evidence after one blank line, at most 1000 characters. Over-shape, secret-shaped or misspelled text is refused, and the refusal names the fix, as in bottega note new $'The gate times out\n\nSeen in run 12.'
 
@@ -244,6 +254,7 @@ file a new observation or another sighting; the text is a point on the first lin
 - `--area <area>`: classify the note under this area
 - `--anchor-json <json>`: use this explicit provenance anchor
 - `--json`: write the filed note and candidates as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -251,7 +262,7 @@ file a new observation or another sighting; the text is a point on the first lin
 
 ## bottega note promote
 
-**Synopsis:** `bottega note promote <reference> [--title <text>] [--task <key>] [--project <name>]`
+**Synopsis:** `bottega note promote <reference> [--title <text>] [--task <key>] [--project <name>] [--space <slug|id>]`
 
 promote a note to current task work
 
@@ -260,6 +271,7 @@ promote a note to current task work
 - `--title <text>`: title the created task
 - `--task <key>`: link the note to this existing task
 - `--project <name>`: resolve the note in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -269,7 +281,7 @@ promote a note to current task work
 
 **Synopsis:** `bottega note push [--dry-run]`
 
-migrate and verify the local note cache
+migrate and verify the local note cache across every space
 
 ### Options
 
@@ -281,7 +293,7 @@ migrate and verify the local note cache
 
 ## bottega note relink
 
-**Synopsis:** `bottega note relink <reference> --task <key> --reason <text> [--project <name>]`
+**Synopsis:** `bottega note relink <reference> --task <key> --reason <text> [--project <name>] [--space <slug|id>]`
 
 move this note's attachment to another task
 
@@ -290,6 +302,7 @@ move this note's attachment to another task
 - `--task <key>`: attach the note to this task
 - `--reason <text>`: record why the attachment moved
 - `--project <name>`: resolve the note in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -297,13 +310,14 @@ move this note's attachment to another task
 
 ## bottega note same
 
-**Synopsis:** `bottega note same <target> <source> [--project <name>]`
+**Synopsis:** `bottega note same <target> <source> [--project <name>] [--space <slug|id>]`
 
 merge another sighting into an existing note
 
 ### Options
 
 - `--project <name>`: resolve both notes in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -311,9 +325,13 @@ merge another sighting into an existing note
 
 ## bottega note stale
 
-**Synopsis:** `bottega note stale`
+**Synopsis:** `bottega note stale [--space <slug|id>]`
 
 mark vanished anchors and reap eligible notes
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

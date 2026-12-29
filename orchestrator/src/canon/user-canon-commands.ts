@@ -8,6 +8,7 @@ import { importCanon } from '../doc/canon-import.ts'
 import { nonCurrentCanonCollisionRefusal } from '../doc/canon-import-collision.ts'
 import {
   authoritativeCanonImportHistory,
+  type DocWriteSpace,
   readDocs as listDocs,
 } from '../doc/doc-authoritative-read.ts'
 import { canonFindingWarnings, userCanonWriteTargets } from '../doc/doc-write-allowed.ts'
@@ -89,6 +90,7 @@ function assertUserCanonHydrateOperator(flags: UserCanonFlags, workerProcess: ()
 export async function userCanonImportCommand(
   flags: UserCanonFlags,
   presentation: UserCanonPresentation,
+  selectedSpace?: DocWriteSpace,
 ): Promise<void> {
   const owner = await signedInDocOwner()
   const claudeHome = userCanonHomesFromEnvironment(
@@ -170,6 +172,7 @@ export async function userCanonImportCommand(
     address: { kind: 'user', owner },
     rows,
     reason,
+    selectedSpace,
   })
   const result = {
     ...imported,

@@ -56,6 +56,7 @@ export type DocWriteTarget = {
   spaceId: string | undefined
   spaceSlug?: string
   currentRevision?: string | null
+  explicitSpace?: DocWriteSpace
 }
 
 /**
@@ -223,15 +224,19 @@ async function readHostedParent(
 async function hostedDocRows(
   filters: DocListFilters,
   database?: Database,
+  selectedSpace?: DocWriteSpace,
 ): Promise<HostedDocRow[]> {
   const client = await hostedDocClient(filters.scope ?? 'global', filters.subject ?? null, {
     database,
+    destinationSpaceId: selectedSpace?.spaceId,
   })
-  const acrossReadableSpaces = docReadsAcrossReadableSpaces({
-    scope: filters.scope,
-    subject: filters.subject,
-    owner: filters.owner,
-  })
+  const acrossReadableSpaces =
+    !selectedSpace &&
+    docReadsAcrossReadableSpaces({
+      scope: filters.scope,
+      subject: filters.subject,
+      owner: filters.owner,
+    })
   const page = await listAllHostedDocs(client.listDocs, {
     scope: filters.scope,
     subject: filters.subject,
@@ -267,8 +272,12 @@ async function hostedDocRows(
   ).map((doc) => ({ doc, row: rowsByDoc.get(doc)! }))
 }
 
-async function hostedRows(filters: DocListFilters, database?: Database): Promise<Doc[]> {
-  return (await hostedDocRows(filters, database)).map(({ doc }) => doc)
+async function hostedRows(
+  filters: DocListFilters,
+  database?: Database,
+  selectedSpace?: DocWriteSpace,
+): Promise<Doc[]> {
+  return (await hostedDocRows(filters, database, selectedSpace)).map(({ doc }) => doc)
 }
 
 function filterAndOrderDocs(rows: readonly Doc[], filters: DocListFilters): Doc[] {
@@ -319,10 +328,37 @@ function hostedRowSpace(row: HostedRow): { id: string; label: string } | null {
   return { id: String(id), label: name == null ? String(id) : String(name) }
 }
 
+const DELETED_ADDRESS_PAGE_LIMIT = 100
+
+async function hostedAddressPage(
+  client: Awaited<ReturnType<typeof hostedDocClient>>,
+  query: Parameters<Awaited<ReturnType<typeof hostedDocClient>>['listDocs']>[0],
+  includeDeleted: boolean,
+) {
+  const live = await client.listDocs(query)
+  if (!includeDeleted || live.items.length || live.unreadable?.length) return live
+
+  const page = await client.listDocs({
+    ...query,
+    includeDeleted: true,
+    limit: DELETED_ADDRESS_PAGE_LIMIT,
+  })
+  if (
+    page.items.length + (page.unreadable?.length ?? 0) >= DELETED_ADDRESS_PAGE_LIMIT ||
+    page.nextCursor
+  )
+    throw new Error(
+      `the deleted document page is full for ${query.scope ?? '*'}/${query.subject ?? '_'}/${query.slug} (limit ${DELETED_ADDRESS_PAGE_LIMIT})`,
+    )
+  // The record orders by updated_at ascending, then by id.
+  return { ...page, items: [...page.items].reverse() }
+}
+
 async function hostedSingleDoc(
   filters: DocListFilters & { slug: string },
   refuseSpaceDuplicates = false,
   selectedSpace?: DocWriteSpace,
+  includeDeleted = false,
 ): Promise<{ doc: Doc | null; row: HostedRow | null }> {
   const client = await hostedDocClient(filters.scope ?? 'global', filters.subject ?? null, {
     destinationSpaceId: selectedSpace?.spaceId,
@@ -334,15 +370,19 @@ async function hostedSingleDoc(
       subject: filters.subject,
       owner: filters.owner,
     })
-  const page = await client.listDocs({
-    scope: filters.scope,
-    subject: filters.subject,
-    slug: filters.slug,
-    owner: filters.owner,
-    audience: filters.audience as DocAudience | undefined,
-    acrossReadableSpaces,
-    limit: acrossReadableSpaces ? 2 : 1,
-  })
+  const page = await hostedAddressPage(
+    client,
+    {
+      scope: filters.scope,
+      subject: filters.subject,
+      slug: filters.slug,
+      owner: filters.owner,
+      audience: filters.audience as DocAudience | undefined,
+      acrossReadableSpaces,
+      limit: acrossReadableSpaces || (selectedSpace && filters.subject === undefined) ? 2 : 1,
+    },
+    includeDeleted,
+  )
   if (page.unreadable?.length)
     throw new Error(page.unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '))
   const docs = await Promise.all(
@@ -397,7 +437,12 @@ function withReadRemedy<T>(read: () => Promise<T>): Promise<T> {
   })
 }
 
-export function readDocs(filters: DocListFilters = {}, database?: Database): Promise<Doc[]> {
+export function readDocs(
+  filters: DocListFilters = {},
+  database?: Database,
+  selectedSpace?: DocWriteSpace,
+): Promise<Doc[]> {
+  if (selectedSpace) return withReadRemedy(() => hostedRows(filters, database, selectedSpace))
   const { frontmatterOnly: _frontmatterOnly, ...localFilters } = filters
   const actions = {
     local: () => listDocsStore(resolvedFilters(localFilters), database),
@@ -411,7 +456,18 @@ export function readDocs(filters: DocListFilters = {}, database?: Database): Pro
 export function readDocsForWrite(
   filters: DocListFilters = {},
   database?: Database,
+  selected?: DocWriteSpace,
 ): Promise<DocWriteTarget[]> {
+  if (selected)
+    return readDocs(filters, database, selected).then((docs) =>
+      docs.map((doc) => ({
+        doc,
+        explicitSpace: selected,
+        spaceId: selected.spaceId,
+        spaceSlug: selected.slug,
+        currentRevision: doc.revision,
+      })),
+    )
   const { frontmatterOnly: _frontmatterOnly, ...localFilters } = filters
   const actions = {
     local: () =>
@@ -438,28 +494,47 @@ export function readDocsForWrite(
     : applyRecordReadAuthority<DocWriteTarget[]>(actions)
 }
 
-export async function readDocMetadata(filters: DocListFilters = {}): Promise<DocMetadata[]> {
+export async function readDocMetadata(
+  filters: DocListFilters = {},
+  selectedSpace?: DocWriteSpace,
+): Promise<DocMetadata[]> {
+  if (selectedSpace) return (await readDocs(filters, undefined, selectedSpace)).map(hostedMetadata)
   return applyRecordReadAuthority({
     local: () => listDocMetadataStore(resolvedFilters(filters)),
-    hosted: () =>
-      withReadRemedy(async () =>
-        (await hostedRows(filters)).map(
-          ({
-            body,
-            created_at: _created,
-            delivery: _delivery,
-            owner: _owner,
-            project_record_id: _project,
-            article_subject_id: _article,
-            ...doc
-          }) => ({
-            ...doc,
-            bytes: Buffer.byteLength(body),
-            ...effectiveDocSummary(doc.summary, body),
-          }),
-        ),
-      ),
+    hosted: () => withReadRemedy(async () => (await hostedRows(filters)).map(hostedMetadata)),
   })
+}
+
+function hostedMetadata({
+  body,
+  created_at: _created,
+  delivery: _delivery,
+  owner: _owner,
+  project_record_id: _project,
+  article_subject_id: _article,
+  ...doc
+}: Doc): DocMetadata {
+  return { ...doc, bytes: Buffer.byteLength(body), ...effectiveDocSummary(doc.summary, body) }
+}
+
+export async function readSelectedDocTarget(
+  scope: string,
+  subject: string | null | undefined,
+  slug: string,
+  owner: string | null,
+  selectedSpace: DocWriteSpace,
+  includeDeleted = false,
+): Promise<DocWriteTarget> {
+  const { doc } = await withReadRemedy(() =>
+    hostedSingleDoc({ scope, subject, slug, owner }, false, selectedSpace, includeDeleted),
+  )
+  return {
+    doc,
+    explicitSpace: selectedSpace,
+    spaceId: selectedSpace.spaceId,
+    spaceSlug: selectedSpace.slug,
+    currentRevision: doc?.revision ?? null,
+  }
 }
 
 export function readDoc(
@@ -593,11 +668,17 @@ async function hostedRevisionRead(
   subject: string | null,
   slug: string,
   owner: string | null,
+  selectedSpace?: DocWriteSpace,
 ): Promise<AuthoritativeDocHistory | null> {
-  const { doc } = await hostedSingleDoc({ scope, subject, slug, owner })
+  const { doc } = await hostedSingleDoc(
+    { scope, subject, slug, owner },
+    false,
+    selectedSpace,
+    Boolean(selectedSpace),
+  )
   if (!doc) return null
   const revisions = (await (
-    await hostedDocClient(scope, subject)
+    await hostedDocClient(scope, subject, { destinationSpaceId: selectedSpace?.spaceId })
   ).listRevisions(doc.record_id)) as HostedDocRevision[]
   return hostedDocRevisionRead(revisions)
 }
@@ -607,7 +688,10 @@ export function readDocHistory(
   subject: string | null,
   slug: string,
   owner: string | null = null,
+  selectedSpace?: DocWriteSpace,
 ): Promise<AuthoritativeDocHistory | null> {
+  if (selectedSpace)
+    return withReadRemedy(() => hostedRevisionRead(scope, subject, slug, owner, selectedSpace))
   return applyRecordReadAuthority({
     local: () => {
       const revisions = listStoredDocRevisions(scope, subject, slug, owner)

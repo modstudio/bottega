@@ -1,3 +1,4 @@
+import { hubCommandSpaceModules } from './architecture-hub-command-space-modules.ts'
 import { hubIngestModuleSpecs } from './architecture-hub-ingest-modules.ts'
 import { hubMcpModuleSpecs } from './architecture-hub-mcp-modules.ts'
 import { hubRefusalModuleSpecs } from './architecture-hub-refusal-modules.ts'
@@ -5,6 +6,7 @@ import { hubTaskDocumentModuleSpecs } from './architecture-hub-task-document-mod
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
 
 export const hubModuleSpecs = [
+  ...hubCommandSpaceModules,
   ...noteEvaluationModuleSpecs,
   ...hubMcpModuleSpecs,
   ...hubRefusalModuleSpecs,
@@ -604,6 +606,8 @@ export const hubModuleSpecs = [
       './note-classification-cli.ts',
       './note-duplicate-question.ts',
       './note-classes.ts',
+      './note-command-space.ts',
+      '../../shared/command-space.ts',
       './note-evaluate.ts',
       './note-outside.ts',
       './note-promote-cli.ts',
@@ -791,6 +795,7 @@ export const hubModuleSpecs = [
       './project-record-id.ts',
       './project-purge.ts',
       './query.ts',
+      './record-command-space.ts',
       './reconcile.ts',
       './rulings.ts',
       './serve.ts',
@@ -876,7 +881,9 @@ export const hubModuleSpecs = [
       './task-closed-residue.ts',
       './task-document.ts',
       './task-document-export.ts',
-      './task-document-inventory.ts',
+      './task-command-space.ts',
+      './record-command-space.ts',
+      '../../shared/command-space.ts',
       './task-document-put.ts',
       './task-document-shape-report.ts',
       './task-document-versions.ts',

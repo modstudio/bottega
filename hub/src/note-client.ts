@@ -275,7 +275,7 @@ export const hostedCreateOutsideNote = (body: HostedOutsideNoteBody, options?: O
   outsideNoteRequest(body, options)
 export const hostedListOutsideNotes = (project: string, options?: Options) =>
   request<OutsideNote[]>(`/v1/notes/outside?${new URLSearchParams({ project })}`, options)
-export type NoteClientOptions = Options
+export type NoteClientOptions = Options & { explicitRecordSpace?: string }
 
 async function outsideNoteRequest(body: HostedOutsideNoteBody, options: Options = {}) {
   const { baseUrl, url, fetch: requestFetch } = requestContext('/v1/notes/outside', options)

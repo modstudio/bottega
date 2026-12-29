@@ -11,6 +11,7 @@ export type DocSubjects = {
 }
 
 export type DocListFilters = {
+  space?: string
   scope?: string
   subject?: string | null
   audience?: DocAudience
@@ -21,6 +22,7 @@ export type DocListFilters = {
 }
 
 export type DocSetInput = {
+  space?: string
   scope: string
   subject: string | null
   slug: string
@@ -56,6 +58,7 @@ export type DocRevisionMetadata = {
 }
 
 export type DocArgvInput = {
+  space?: string
   scope?: string
   subject?: string | null
   slug?: string
@@ -143,20 +146,26 @@ function docSetFlags(input: DocArgvInput): string[] {
   ]
 }
 
+function docListArgv(input: DocArgvInput, space: string[]): string[] {
+  return [
+    'doc',
+    'list',
+    ...docAddressFlags(input),
+    ...space,
+    ...(input.audience ? ['--audience', input.audience] : []),
+    ...(input.status ? ['--status', input.status] : []),
+    ...(input.kind ? ['--kind', input.kind] : []),
+    ...(input.match !== undefined ? ['--match', input.match] : []),
+    ...(input.bodyMatch !== undefined ? ['--body-match', input.bodyMatch] : []),
+    '--json',
+  ]
+}
+
 export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
+  const space = input.space ? ['--space', input.space] : []
   switch (op) {
     case 'list':
-      return [
-        'doc',
-        'list',
-        ...docAddressFlags(input),
-        ...(input.audience ? ['--audience', input.audience] : []),
-        ...(input.status ? ['--status', input.status] : []),
-        ...(input.kind ? ['--kind', input.kind] : []),
-        ...(input.match !== undefined ? ['--match', input.match] : []),
-        ...(input.bodyMatch !== undefined ? ['--body-match', input.bodyMatch] : []),
-        '--json',
-      ]
+      return docListArgv(input, space)
     case 'get':
       return [
         'doc',
@@ -172,6 +181,7 @@ export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
         'set',
         input.slug!,
         ...docAddressFlags(input),
+        ...space,
         '--title',
         input.title!,
         '--reason',

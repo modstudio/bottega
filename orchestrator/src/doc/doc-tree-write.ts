@@ -2,7 +2,7 @@
 /** Derives document tree write fields from the authoritative document store. */
 
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
-import { type Doc, readDocs } from './doc-authoritative-read.ts'
+import { type Doc, type DocWriteSpace, readDocs } from './doc-authoritative-read.ts'
 import { deriveDocumentTreeWriteFields, type TreeWriteInput } from './doc-tree-rules.ts'
 import { type LocalDocTreeFields, localDocTreeFields } from './local-doc-tree-service.ts'
 
@@ -36,6 +36,7 @@ function hostedTreeFields(
 export function docTreeWriteFields(
   input: TreeWriteInput,
   prior: Doc | null,
+  selected?: DocWriteSpace,
 ): Promise<LocalDocTreeFields> {
   return applyRecordReadAuthority({
     local: () => localDocTreeFields(input, prior),
@@ -43,7 +44,11 @@ export function docTreeWriteFields(
       hostedTreeFields(
         input,
         prior,
-        await readDocs({ scope: input.scope, subject: input.subject, owner: input.owner ?? null }),
+        await readDocs(
+          { scope: input.scope, subject: input.subject, owner: input.owner ?? null },
+          undefined,
+          selected,
+        ),
       ),
   })
 }

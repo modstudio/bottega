@@ -61,7 +61,7 @@ tasks and task documents
 
 ## bottega task close
 
-**Synopsis:** `bottega task close <key> [--project <X>] [--keep-branches] [--abandon <reason>]`
+**Synopsis:** `bottega task close <key> [--project <X>] [--keep-branches] [--abandon <reason>] [--space <slug|id>]`
 
 close a task, release its claims, prune its branches, and clear its stored context
 
@@ -70,6 +70,7 @@ close a task, release its claims, prune its branches, and clear its stored conte
 - `--project <X>`: resolve the task in this project
 - `--keep-branches`: leave the task branches unpruned
 - `--abandon <reason>`: record why unlanded work may be abandoned
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -77,13 +78,14 @@ close a task, release its claims, prune its branches, and clear its stored conte
 
 ## bottega task comment
 
-**Synopsis:** `bottega task comment <key> <text> [--project <X>]`
+**Synopsis:** `bottega task comment <key> <text> [--project <X>] [--space <slug|id>]`
 
 add a comment to a task: one event with pointers, at most 1000 characters; tables and reports are task documents. Over-limit, secret-shaped or misspelled text is refused, and the refusal names the fix
 
 ### Options
 
 - `--project <X>`: resolve the task in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -91,7 +93,7 @@ add a comment to a task: one event with pointers, at most 1000 characters; table
 
 ## bottega task comment-delete
 
-**Synopsis:** `bottega task comment-delete <key> <comment-id> [--project <X>] [--expect <revision>]`
+**Synopsis:** `bottega task comment-delete <key> <comment-id> [--project <X>] [--expect <revision>] [--space <slug|id>]`
 
 delete one of your task comments
 
@@ -99,6 +101,7 @@ delete one of your task comments
 
 - `--project <X>`: resolve the task in this project
 - `--expect <revision>`: require this current comment revision
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -106,7 +109,7 @@ delete one of your task comments
 
 ## bottega task comment-edit
 
-**Synopsis:** `bottega task comment-edit <key> <comment-id> <text> [--project <X>] [--expect <revision>]`
+**Synopsis:** `bottega task comment-edit <key> <comment-id> <text> [--project <X>] [--expect <revision>] [--space <slug|id>]`
 
 edit one of your task comments; the new text is at most 1000 characters and passes the same secret and spelling checks
 
@@ -114,6 +117,7 @@ edit one of your task comments; the new text is at most 1000 characters and pass
 
 - `--project <X>`: resolve the task in this project
 - `--expect <revision>`: require this current comment revision
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -141,9 +145,13 @@ manage documents attached to tasks
 
 ## bottega task doc export
 
-**Synopsis:** `bottega task doc export <directory>`
+**Synopsis:** `bottega task doc export <directory> [--space <slug|id>]`
 
 back up every live task document to files, each with a SHA-256 of its body
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -161,7 +169,7 @@ display help for command
 
 ## bottega task doc list
 
-**Synopsis:** `bottega task doc list <key> [--project <X>] [--json]`
+**Synopsis:** `bottega task doc list <key> [--project <X>] [--json] [--space <slug|id>]`
 
 list documents attached to a task
 
@@ -169,6 +177,7 @@ list documents attached to a task
 
 - `--project <X>`: resolve the task in this project
 - `--json`: write the document summaries as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -176,7 +185,7 @@ list documents attached to a task
 
 ## bottega task doc new
 
-**Synopsis:** `bottega task doc new <key> [--project <X>] [--title <text>] [--role <role>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task doc new <key> [--project <X>] [--title <text>] [--role <role>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
 create a filed issue report document on a task
 
@@ -187,6 +196,7 @@ create a filed issue report document on a task
 - `--role <role>`: none is accepted: requirements, plan, research, acceptance are written with put, a handoff with agent context set
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -194,7 +204,7 @@ create a filed issue report document on a task
 
 ## bottega task doc put
 
-**Synopsis:** `bottega task doc put <key> [--project <X>] [--role <role>] [--version <token>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task doc put <key> [--project <X>] [--role <role>] [--version <token>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
 write a task's document of one type: create it, or revise the one it has
 
@@ -205,6 +215,7 @@ write a task's document of one type: create it, or revise the one it has
 - `--version <token>`: the current version, required to revise
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -212,13 +223,14 @@ write a task's document of one type: create it, or revise the one it has
 
 ## bottega task doc rm
 
-**Synopsis:** `bottega task doc rm <reference> [--project <X>]`
+**Synopsis:** `bottega task doc rm <reference> [--project <X>] [--space <slug|id>]`
 
 remove a task document
 
 ### Options
 
 - `--project <X>`: resolve the document in this project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -226,7 +238,7 @@ remove a task document
 
 ## bottega task doc set
 
-**Synopsis:** `bottega task doc set <reference> [--project <X>] [--title <text>] [--role <role>] [--no-role] [--version <token>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task doc set <reference> [--project <X>] [--title <text>] [--role <role>] [--no-role] [--version <token>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
 change fields on a task document
 
@@ -239,6 +251,7 @@ change fields on a task document
 - `--version <token>`: the current document version, required
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -246,7 +259,7 @@ change fields on a task document
 
 ## bottega task doc shape
 
-**Synopsis:** `bottega task doc shape [--project <X>] [--json]`
+**Synopsis:** `bottega task doc shape [--project <X>] [--json] [--space <slug|id>]`
 
 count and list the task documents outside the four types, by class
 
@@ -254,6 +267,7 @@ count and list the task documents outside the four types, by class
 
 - `--project <X>`: limit the count to this project
 - `--json`: write the counts and documents as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -261,7 +275,7 @@ count and list the task documents outside the four types, by class
 
 ## bottega task doc show
 
-**Synopsis:** `bottega task doc show <reference> [--project <X>] [--version <token>] [--json]`
+**Synopsis:** `bottega task doc show <reference> [--project <X>] [--version <token>] [--json] [--space <slug|id>]`
 
 show a task document
 
@@ -270,6 +284,7 @@ show a task document
 - `--project <X>`: resolve the document in this project
 - `--version <token>`: show this previous version
 - `--json`: write the document as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -277,7 +292,7 @@ show a task document
 
 ## bottega task doc versions
 
-**Synopsis:** `bottega task doc versions <reference> [--project <X>] [--cursor <cursor>] [--json]`
+**Synopsis:** `bottega task doc versions <reference> [--project <X>] [--cursor <cursor>] [--json] [--space <slug|id>]`
 
 list the previous versions of a Requirements or Plan document, newest first
 
@@ -286,6 +301,7 @@ list the previous versions of a Requirements or Plan document, newest first
 - `--project <X>`: resolve the document in this project
 - `--cursor <cursor>`: continue with older versions
 - `--json`: write the versions as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -293,7 +309,7 @@ list the previous versions of a Requirements or Plan document, newest first
 
 ## bottega task duplicates
 
-**Synopsis:** `bottega task duplicates [--project <X>] [--title <text>] [--json]`
+**Synopsis:** `bottega task duplicates [--project <X>] [--title <text>] [--json] [--space <slug|id>]`
 
 find possible duplicate tasks for a title
 
@@ -302,6 +318,7 @@ find possible duplicate tasks for a title
 - `--project <X>`: search tasks in this project
 - `--title <text>`: find tasks similar to this title
 - `--json`: write the candidates as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -319,9 +336,13 @@ display help for command
 
 ## bottega task import
 
-**Synopsis:** `bottega task import <file>`
+**Synopsis:** `bottega task import <file> [--space <slug|id>]`
 
 backfill from a clustered commit history
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -329,7 +350,7 @@ backfill from a clustered commit history
 
 ## bottega task list
 
-**Synopsis:** `bottega task list [--project <X>] [--status <Y>] [--parent <key>] [--json]`
+**Synopsis:** `bottega task list [--project <X>] [--status <Y>] [--parent <key>] [--json] [--space <slug|id>]`
 
 list tasks from the local record
 
@@ -339,6 +360,7 @@ list tasks from the local record
 - `--status <Y>`: limit tasks to this status
 - `--parent <key>`: limit tasks to this parent task
 - `--json`: write the task rows as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -346,7 +368,7 @@ list tasks from the local record
 
 ## bottega task new
 
-**Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
 create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...; a title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, so pass --body-file
 
@@ -358,6 +380,7 @@ create a task in its configured destination; a possible duplicate passes only th
 - `--parent <key>`: set the parent task key
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -365,18 +388,18 @@ create a task in its configured destination; a possible duplicate passes only th
 
 ## bottega task prune-foreign
 
-**Synopsis:** `bottega task prune-foreign [--space <id>] [--dry-run] [--confirm <N>] [--project <name>] [--only-present-elsewhere] [--json]`
+**Synopsis:** `bottega task prune-foreign [--dry-run] [--confirm <N>] [--project <name>] [--only-present-elsewhere] [--json] --space <slug|id>`
 
 soft-delete foreign tasks from one hosted space
 
 ### Options
 
-- `--space <id>`: record space to inspect and clean
 - `--dry-run`: list candidates without deleting them
 - `--confirm <N>`: confirm the exact candidate count
 - `--project <name>`: limit candidates to this project
 - `--only-present-elsewhere`: limit candidates to tasks found in their target space
 - `--json`: write the result as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -386,7 +409,7 @@ soft-delete foreign tasks from one hosted space
 
 **Synopsis:** `bottega task push [--repair] [--json]`
 
-audit hosted identity sets; --repair writes missing machine rows to the record
+audit hosted identity sets across every space; --repair writes missing machine rows to the record
 
 ### Options
 
@@ -399,13 +422,14 @@ audit hosted identity sets; --repair writes missing machine rows to the record
 
 ## bottega task recent
 
-**Synopsis:** `bottega task recent [--hours <N>]`
+**Synopsis:** `bottega task recent [--hours <N>] [--space <slug|id>]`
 
-what has been worked on, newest window first
+show work activity collected on this machine, newest window first
 
 ### Options
 
 - `--hours <N>`: set the recent-work window in hours (default: 48)
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -413,7 +437,7 @@ what has been worked on, newest window first
 
 ## bottega task set
 
-**Synopsis:** `bottega task set <key> [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--no-parent] [--assignee <name>] [--expect <revision>] [--force] [--abandon <reason>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task set <key> [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--no-parent] [--assignee <name>] [--expect <revision>] [--force] [--abandon <reason>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
 change task fields; external trackers support status when adapted; a replaced title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused
 
@@ -430,6 +454,7 @@ change task fields; external trackers support status when adapted; a replaced ti
 - `--abandon <reason>`: record why unlanded work may be abandoned
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -437,7 +462,7 @@ change task fields; external trackers support status when adapted; a replaced ti
 
 ## bottega task shape
 
-**Synopsis:** `bottega task shape [--project <X>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json]`
+**Synopsis:** `bottega task shape [--project <X>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json] [--space <slug|id>]`
 
 count the tasks whose title or description breaks the task shape; closed tracker descriptions are read only with --list, and are otherwise reported as unread
 
@@ -449,6 +474,7 @@ count the tasks whose title or description breaks the task shape; closed tracker
 - `--read-calls <n>`: bound the tracker calls (default: 8000)
 - `--read-seconds <n>`: bound the tracker read time (default: 300)
 - `--json`: write the counts as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -456,7 +482,7 @@ count the tasks whose title or description breaks the task shape; closed tracker
 
 ## bottega task show
 
-**Synopsis:** `bottega task show <key> [--project <X>] [--json] [--fresh] [--all-comments]`
+**Synopsis:** `bottega task show <key> [--project <X>] [--json] [--fresh] [--all-comments] [--space <slug|id>]`
 
 show a task with its documents and comments
 
@@ -466,6 +492,7 @@ show a task with its documents and comments
 - `--json`: write the task record as JSON
 - `--fresh`: refresh the task from its tracker before showing it
 - `--all-comments`: print every comment instead of the newest few
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

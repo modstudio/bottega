@@ -2,9 +2,9 @@
 import { requestedSpace } from '../../../shared/command-space.ts'
 import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { recordSpaceOwnerRequiredRemedy } from '../../../shared/record-remedies.ts'
-import { recordSpaceMembership } from '../../../shared/record-space-membership.ts'
 import {
   checkRequestedRecordSpaceOwner,
+  commandProjectsInSpace,
   requireRequestedRecordSpace,
 } from '../../../shared/record-write-space.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
@@ -27,10 +27,14 @@ async function requireProjectCommandSpace(project: Project, requested: string) {
   )
 }
 
-export async function explicitCommandSpace(project?: Project | null, requested = requestedSpace()) {
+export async function explicitCommandSpace(
+  project?: Project | null | (() => Project),
+  requested = requestedSpace(),
+) {
   if (requested === undefined) return
-  return project
-    ? requireProjectCommandSpace(project, requested)
+  const owner = typeof project === 'function' ? project() : project
+  return owner
+    ? requireProjectCommandSpace(owner, requested)
     : requireRequestedRecordSpace(requested, await memberships())
 }
 
@@ -76,13 +80,12 @@ export async function commandSpaceProjects(): Promise<Set<string> | undefined> {
   if (requested === undefined) return
   const memberSpaces = await memberships()
   const selected = requireRequestedRecordSpace(requested, memberSpaces)
-  return new Set(
-    [...projects(), ...projects({ retired: true })]
-      .filter(
-        ({ settings }) =>
-          recordSpaceMembership(declaredRecordSpace(settings) ?? '', memberSpaces)?.spaceId ===
-          selected.spaceId,
-      )
-      .map(({ name }) => name),
+  return commandProjectsInSpace(
+    [...projects(), ...projects({ retired: true })].map(({ name, settings }) => ({
+      name,
+      space: declaredRecordSpace(settings),
+    })),
+    memberSpaces,
+    selected.spaceId,
   )
 }

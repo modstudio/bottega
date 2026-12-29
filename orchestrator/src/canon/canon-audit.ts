@@ -63,10 +63,17 @@ async function filePlannedNotes(plan: CanonAuditProjectPlan): Promise<string[]> 
   return failures
 }
 
-export async function auditRepositoryCanon(input: { dryRun: boolean }): Promise<CanonAuditResult> {
+export async function auditRepositoryCanon(input: {
+  dryRun: boolean
+  project?: string
+  selectedProjects?: ReadonlySet<string>
+}): Promise<CanonAuditResult> {
   const reads: CanonAuditProjectRead[] = []
   for (const project of projects().filter(
-    (candidate) => candidate.settings.managedContext === true,
+    (candidate) =>
+      candidate.settings.managedContext === true &&
+      (!input.project || candidate.name === input.project) &&
+      (!input.selectedProjects || input.selectedProjects.has(candidate.name)),
   )) {
     reads.push(await readProject(project))
   }

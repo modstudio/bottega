@@ -225,12 +225,13 @@ function isDocRow(value: unknown): value is DocRow {
   )
 }
 
-export async function loadDocRows(repositoryRoot: string): Promise<DocRow[]> {
+export async function loadDocRows(repositoryRoot: string, space?: string): Promise<DocRow[]> {
   const child = await startBounded(
     [
       ...bottegaEntryArgv(PLATFORM_SLUG, resolve(repositoryRoot, 'bin', PLATFORM_SLUG)),
       'doc',
       'list',
+      ...(space ? ['--space', space] : []),
       '--json',
     ],
     { budget: 'self-cli', cwd: repositoryRoot },

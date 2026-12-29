@@ -42,14 +42,22 @@ export function declaredNoteClassQuestion(version: number): ChoiceQuestion {
   throw new Error(`note_class v${version} is not declared; declared versions: ${declared}`)
 }
 
+export function mapNoteClassification<T, R>(
+  values: readonly T[],
+  operation: (value: T) => Promise<R>,
+): Promise<R[]> {
+  return mapConcurrent(values, NOTE_DUPLICATE_CONCURRENCY, operation)
+}
+
 export async function classifyProjectNotes(
   project: string,
   version: number,
   deps: Dependencies = dependencies,
+  hosted?: Parameters<typeof listProjectSlimNotes>[0]['hosted'],
 ): Promise<{ asked: number; reused: number; failed: number }> {
   const question = declaredNoteClassQuestion(version)
-  const { notes } = await deps.listNotes({ project, actionable: true })
-  const results = await mapConcurrent(notes, NOTE_DUPLICATE_CONCURRENCY, (note) =>
+  const { notes } = await deps.listNotes({ project, actionable: true, hosted })
+  const results = await mapNoteClassification(notes, (note) =>
     deps.ask({
       question,
       subjectKind: NOTE_CLASS_SUBJECT_KIND,
@@ -89,10 +97,11 @@ export async function readProjectNoteClassAnswers(
   project: string,
   version: number,
   deps: Dependencies = dependencies,
+  hosted?: Parameters<typeof listProjectSlimNotes>[0]['hosted'],
 ): Promise<NoteClassAnswer[]> {
   declaredNoteClassQuestion(version)
   try {
-    const { notes } = await deps.listNotes({ project })
+    const { notes } = await deps.listNotes({ project, hosted })
     const notesById = new Map(notes.map((note) => [note.record_id, note]))
     const seen = new Set<string>()
     const answers: NoteClassAnswer[] = []

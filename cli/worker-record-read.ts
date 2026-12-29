@@ -61,6 +61,12 @@ export async function dispatchWorkerRecordRead(
   requested?: string,
 ): Promise<number | null> {
   const route = workerReadRoute(argv)
+  if (
+    requested &&
+    (route === 'task' || route === 'document') &&
+    argv.some((argument) => argument === '--help' || argument === '-h')
+  )
+    return null
   const callerKind = classifyCaller(process.env).kind
   const worker = callerKind === 'worker'
   const askUrl = Boolean(process.env.BOTTEGA_ASK_URL?.trim())
@@ -78,9 +84,12 @@ export async function dispatchWorkerRecordRead(
     codexSandbox: Boolean(process.env.CODEX_SANDBOX?.trim()),
     hostedConfigured,
   })
-  if (requested && route === 'workflow' && worker && (refusal || askUrl)) {
+  if (requested && route && worker && (refusal || askUrl)) {
+    const command =
+      route === 'workflow' ? 'workflow text show' : route === 'task' ? 'task show' : 'task doc show'
+    const owner = route === 'workflow' ? 'cursor' : 'task'
     console.error(
-      'workflow text show in a confined worker scope uses the cursor owner; retry without --space',
+      `${command} in a confined worker scope uses the ${owner} owner; retry without --space`,
     )
     return 1
   }

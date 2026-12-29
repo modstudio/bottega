@@ -34,10 +34,16 @@ export type NoteFilters = {
   text?: string
 }
 
+function noteReadDestinations(project: string | undefined, options: NoteClientOptions) {
+  return options.explicitRecordSpace
+    ? Promise.resolve([options.explicitRecordSpace])
+    : noteReadSpaces(project, options)
+}
+
 async function listHostedNoteAcknowledgements(
   options: NoteClientOptions = {},
 ): Promise<HostedAcknowledgement[]> {
-  const spaces = await noteReadSpaces(undefined, options)
+  const spaces = await noteReadDestinations(undefined, options)
   try {
     const results = await Promise.all(
       spaces.map((recordSpace) =>
@@ -245,7 +251,7 @@ async function readHostedNote(
   options: NoteClientOptions = {},
   project?: string,
 ): Promise<NoteRow> {
-  const spaces = await noteReadSpaces(project, options)
+  const spaces = await noteReadDestinations(project, options)
   try {
     for (const recordSpace of spaces) {
       let hostedNote: Awaited<ReturnType<typeof hostedGetNote>>
@@ -281,7 +287,7 @@ async function listHostedNoteRows(
   filters: NormalizedNoteFilters,
   options: NoteClientOptions = {},
 ): Promise<NoteRow[]> {
-  const spaces = await noteReadSpaces(filters.project, options)
+  const spaces = await noteReadDestinations(filters.project, options)
   try {
     const notesById = new Map<
       string,
@@ -347,7 +353,7 @@ async function listHostedSlimNoteRows(
   limit: number | undefined,
   options: NoteClientOptions = {},
 ): Promise<{ notes: SlimNote[]; total: number }> {
-  const spaces = await noteReadSpaces(filters.project, options)
+  const spaces = await noteReadDestinations(filters.project, options)
   try {
     const results = await Promise.all(
       spaces.map(async (recordSpace) => ({
@@ -427,7 +433,7 @@ export async function listNoteDuplicateCandidates(
   if (hostedWriteMode(hosted?.baseUrl ?? resolveHostedUrl()) !== 'hosted-configured')
     return listLocalNotes(normalizeNoteFilters({ project, actionable: true }))
   dependencies.startCredentialResolution()
-  const spaces = await noteReadSpaces(project, hosted ?? {})
+  const spaces = await noteReadDestinations(project, hosted ?? {})
   try {
     const results = await Promise.all(
       spaces.map(async (recordSpace) => {

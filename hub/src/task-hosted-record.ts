@@ -149,8 +149,11 @@ function documentReadFailure(cause: unknown): unknown {
 export async function listHostedTaskDocumentRecords(
   project?: string,
   hosted?: HostedTaskWriteOptions,
+  recordSpace?: string,
 ): Promise<TaskDocumentRecord[]> {
-  const spaces = [...hostedProjectSpaces(project, hosted)]
+  const spaces = recordSpace
+    ? [{ ...hosted, recordSpace }]
+    : [...hostedProjectSpaces(project, hosted)]
   if (!spaces.length) throw new Error(noRecordSpaceRefusal())
   const found = new Map<string, TaskDocumentRecord>()
   for (const options of spaces) {

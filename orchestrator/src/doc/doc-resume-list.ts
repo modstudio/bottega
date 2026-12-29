@@ -2,7 +2,8 @@
 /** Lists open resume briefs for the project containing one checkout path. */
 
 import { projectAt } from '../project/projects.ts'
-import { readDoc, readDocs } from './doc-authoritative-read.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
+import { type DocWriteSpace, readDoc, readDocs } from './doc-authoritative-read.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
 import { resumeTimestampMs } from './doc-resume-write.ts'
 
@@ -29,12 +30,21 @@ export async function readOpenResumeAtAddress(subject: string, slug: string) {
   return { writtenWithoutSession: frontmatter.written_without_session === 'true' }
 }
 
-export async function readOpenResumes(cwd: string, now = Date.now()): Promise<OpenResumeList> {
+export async function readOpenResumes(
+  cwd: string,
+  now = Date.now(),
+  selected?: DocWriteSpace,
+): Promise<OpenResumeList> {
   const project = projectAt(cwd)
+  if (selected) await checkCommandProjectSpace(project)
   if (!project) return { open: [], unreadable: [] }
   const open: OpenResumeList['open'] = []
   const unreadable: OpenResumeList['unreadable'] = []
-  for (const doc of await readDocs({ scope: 'resume', subject: project.name })) {
+  for (const doc of await readDocs(
+    { scope: 'resume', subject: project.name },
+    undefined,
+    selected,
+  )) {
     const fm = parseResumeFrontmatter(doc.body)
     if (!fm) unreadable.push({ slug: doc.slug, reason: 'no-frontmatter' })
     else if (!fm.status) unreadable.push({ slug: doc.slug, reason: 'no-readable-status' })

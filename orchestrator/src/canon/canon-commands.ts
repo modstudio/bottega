@@ -32,6 +32,11 @@ import {
 } from './canon.ts'
 import { applyHydration } from './canon-apply.ts'
 import { auditRepositoryCanon, type CanonAuditResult } from './canon-audit.ts'
+import {
+  canonCommandProjects,
+  checkCanonCommandOwner,
+  selectedCanonSpace,
+} from './canon-command-space.ts'
 import { canonGitRoot, collectCanonLintInput, collectCanonTree } from './canon-files.ts'
 import {
   composeCanonRows,
@@ -235,7 +240,7 @@ async function canonImportCommand(
 ): Promise<void> {
   if (flags.has('user')) {
     refuseUnsupportedFlags(flags, ['user', 'dry-run'])
-    await userCanonImportCommand(flags, presentation)
+    await userCanonImportCommand(flags, presentation, await selectedCanonSpace())
     return
   }
   refuseUnsupportedFlags(flags, ['project', 'cwd', 'reason', 'dry-run'])
@@ -269,6 +274,7 @@ async function canonImportCommand(
     address: { kind: 'project', subject: project.name, projectId: project.recordId },
     rows,
     reason,
+    selectedSpace: await selectedCanonSpace(),
   })
   const result = {
     ...imported,
@@ -335,13 +341,18 @@ async function canonHydrateCommand(
 }
 
 async function canonListCommand(flags: CanonFlags, presentation: CanonPresentation): Promise<void> {
+  const selected = await selectedCanonSpace()
   const rows = flags.has('user')
     ? composeCanonRows(
-        await listDocs({ scope: 'canon', subject: null }),
-        await listDocs({ scope: 'canon', subject: null, owner: await signedInDocOwner() }),
+        await listDocs({ scope: 'canon', subject: null }, undefined, selected),
+        await listDocs(
+          { scope: 'canon', subject: null, owner: await signedInDocOwner() },
+          undefined,
+          selected,
+        ),
         [],
       )
-    : await canonRows(requestedProject(flags).name)
+    : await storedRepositoryCanonRows(requestedProject(flags).name, undefined, selected)
   for (const row of rows) {
     const tier = classifyCanonFile({ path: row.slug, text: row.body })
     presentation.log(
@@ -354,6 +365,7 @@ export async function canonLintCommand(
   flags: CanonFlags,
   presentation: CanonPresentation,
 ): Promise<void> {
+  await checkCanonCommandOwner(flags, presentation.cwd())
   const result = flags.has('user')
     ? userCanonLint(
         await listDocs({
@@ -629,9 +641,11 @@ export async function dispatchCanonCommand(
 ): Promise<void> {
   if (argv[1] === 'mirror') {
     refuseUnsupportedFlags(flags, ['project', 'dry-run'])
+    const selectedProjects = await canonCommandProjects(flags)
     const { mirrorRepositoryCanon } = await import('./canon-mirror.ts')
     const results = await mirrorRepositoryCanon({
       project: flags.flag('project'),
+      selectedProjects,
       dryRun: flags.has('dry-run'),
     })
     for (const result of results) presentation.log(`${result.project}: ${result.text}`)
@@ -639,7 +653,12 @@ export async function dispatchCanonCommand(
     return
   }
   if (argv[1] === 'audit') {
-    const result = await auditRepositoryCanon({ dryRun: flags.has('dry-run') })
+    const selectedProjects = await canonCommandProjects(flags)
+    const result = await auditRepositoryCanon({
+      dryRun: flags.has('dry-run'),
+      project: flags.flag('project'),
+      selectedProjects,
+    })
     if (flags.has('json')) presentation.log(JSON.stringify(result))
     else printCanonAudit(result, presentation.log)
     return
@@ -648,6 +667,8 @@ export async function dispatchCanonCommand(
     await canonLoadCommand(flags, presentation)
     return
   }
+  if (argv[1] && ['check', 'diff', 'eval', 'import', 'hydrate', 'list'].includes(argv[1]))
+    await checkCanonCommandOwner(flags, presentation.cwd())
   if (await canonStoreCommand(argv[1], flags, presentation)) return
   await canonCommand(argv, flags, presentation)
 }

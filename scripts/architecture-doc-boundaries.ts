@@ -26,7 +26,8 @@ export const docBoundarySpecs = [
       './doc-set-command.ts',
       './local-doc-order.ts',
       './docs.ts',
-      './doc-write-space.ts',
+      './doc-command-space.ts',
+      './doc-command-reports.ts',
     ],
     reason:
       'Keep doc commands independent of database writes beyond docs, runs, routing, transports, and the CLI.',

@@ -7,7 +7,7 @@ import type { RecordCanonImportResult } from '../record/record-api-client.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { workerStoreWriteRefusal } from '../worker-store-write.ts'
 import { nonCurrentCanonCollisionRefusal } from './canon-import-collision.ts'
-import { readDocs } from './doc-authoritative-read.ts'
+import { type DocWriteSpace, readDocs } from './doc-authoritative-read.ts'
 import { hostedDocClient } from './doc-hosted-client.ts'
 import type { Doc } from './doc-read-store.ts'
 import { getDocStore, listDocsStore } from './doc-read-store.ts'
@@ -156,11 +156,20 @@ function assertCurrentCanonRevision(row: Doc, current: string | null, isCreate: 
   )
 }
 
+function cachedCanonLookup(subject: string | null, owner: string | null, selected?: DocWriteSpace) {
+  const live = listDocsStore({ scope: 'canon', subject, owner, status: 'current' })
+  const cached = selected
+    ? new Map(live.map((doc) => [doc.record_id, doc]))
+    : liveCanonBySlug(live, subject, owner)
+  return (slug: string, id: string) => cached.get(selected ? id : slug)
+}
+
 export async function importCanon(input: {
   address: LocalCanonImportAddress
   rows: CanonImportRow[]
   reason: string
   author?: string
+  selectedSpace?: DocWriteSpace
 }): Promise<CanonImportResult> {
   const refusal = workerStoreWriteRefusal('document', 'importCanon', process.env)
   if (refusal) throw new Error(refusal)
@@ -175,7 +184,7 @@ export async function importCanon(input: {
   const owner = input.address.kind === 'user' ? input.address.owner : null
   const projectId = input.address.kind === 'project' ? input.address.projectId : null
   const projectRecordId = projectId === null ? null : hostedProjectId(projectId)
-  const allRows = await readDocs({ scope: 'canon', subject, owner })
+  const allRows = await readDocs({ scope: 'canon', subject, owner }, undefined, input.selectedSpace)
   const collision = nonCurrentCanonCollisionRefusal({
     rows: allRows,
     desiredSlugs: rows.map((row) => row.slug),
@@ -191,9 +200,12 @@ export async function importCanon(input: {
   )
   const hosted = await applyRecordWriteAuthority<RecordCanonImportResult>({
     local: () => localCanonImportResult(input.address, rows, current),
-    hosted: async () => {
-      const subject = input.address.kind === 'project' ? input.address.subject : null
-      return (await hostedDocClient('canon', subject)).importCanon({
+    hosted: async () =>
+      (
+        await hostedDocClient('canon', subject, {
+          destinationSpaceId: input.selectedSpace?.spaceId,
+        })
+      ).importCanon({
         address:
           input.address.kind === 'user'
             ? { kind: 'user' }
@@ -206,20 +218,19 @@ export async function importCanon(input: {
         expectedRevisions,
         reason: identity.reason,
         author: identity.author,
-      })
-    },
+      }),
   })
   const written = writeTransaction(() => {
-    const live = listDocsStore({ scope: 'canon', subject, owner, status: 'current' })
-    const liveBySlug = liveCanonBySlug(live, subject, owner)
+    const matching = cachedCanonLookup(subject, owner, input.selectedSpace)
     for (const row of current) {
-      const existing = liveBySlug.get(row.slug)
+      const existing = matching(row.slug, row.record_id)
       if (existing) assertCurrentCanonRevision(row, existing.revision, false)
     }
     const at = nowIso()
     for (const result of hosted.rows) {
       const row = rows.find(({ slug }) => slug === result.slug)!
-      const existing = liveBySlug.get(row.slug)
+      const existing = matching(row.slug, result.id)
+      if (input.selectedSpace && existing?.slug !== result.slug) continue
       let stored: Doc
       if (existing) {
         db()
@@ -239,8 +250,8 @@ export async function importCanon(input: {
       insertLocalRevision(stored, 'import', identity, at, result.revisionId)
     }
     for (const result of hosted.deletions) {
-      const existing = liveBySlug.get(result.slug)
-      if (!existing) continue
+      const existing = matching(result.slug, result.id)
+      if (existing?.slug !== result.slug) continue
       insertLocalRevision(existing, 'delete', identity, at, result.revisionId)
       db().query('DELETE FROM doc WHERE record_id=?').run(existing.record_id)
     }

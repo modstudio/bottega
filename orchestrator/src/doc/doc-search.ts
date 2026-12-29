@@ -45,12 +45,13 @@ export async function checkRetrieval(runner: Runner = runRetrieval) {
 export async function searchDocs(
   query: string,
   k: number,
-  filter: { scope?: string; subject?: string; includeDrafts?: boolean } = {},
+  filter: { scope?: string; subject?: string; includeDrafts?: boolean; space?: string } = {},
   runner: Runner = runRetrieval,
 ): Promise<RetrievalDocSearchOutput & { notice?: string }> {
   const argv = [query, '--k', String(k), '--json']
   if (filter.scope !== undefined) argv.push('--scope', filter.scope)
   if (filter.subject !== undefined) argv.push('--subject', filter.subject)
+  if (filter.space) argv.push('--space', filter.space)
   if (filter.includeDrafts) argv.push('--include-drafts')
   const result = await runner(argv)
   if (result.exitCode !== 0) {

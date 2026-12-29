@@ -7,12 +7,16 @@ import { writeTransaction } from './db.ts'
 import { projects } from './projects.ts'
 import { createTask } from './task.ts'
 
-export async function importTasks(file: string): Promise<number> {
-  const checkout = assetPath()
+export async function importTasks(
+  file: string,
+  selection?: { checkout: string; beforeImport(project: string): Promise<void> },
+): Promise<number> {
+  const checkout = selection?.checkout ?? assetPath()
   const project = projectOf(checkout)
   const prefix = projects().find((candidate) => candidate.name === project)?.settings
     .keyPrefixes?.[0]
   if (!project || !prefix) throw new Error('the local project must declare a key prefix')
+  await selection?.beforeImport(project)
   const items = JSON.parse(readFileSync(file, 'utf8')) as {
     title: string
     opened: string

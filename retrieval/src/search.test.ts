@@ -357,3 +357,59 @@ test('a pre-status index is readable as current and a refresh repairs draft stat
     rmSync(directory, { recursive: true })
   }
 })
+
+test('typed-space search filters before the cut and names a conflicting address', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'retrieval-space-search-'))
+  const row = (slug: string, body: string) => ({
+    scope: 'global',
+    subject: null,
+    slug,
+    title: slug,
+    body,
+    status: 'current' as const,
+  })
+  const other = row('outside', 'Outside space ranks first.')
+  const first = row('selected-first', 'This is selected.')
+  const second = row('selected-second', 'This is also selected.')
+  const duplicate = row('duplicated', 'Selected version.')
+  const duplicateTitle = row('duplicate-title', 'Identical body.')
+  const notices = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const result = await search('question', 2, {
+      repositoryRoot: '/unused',
+      databasePath: join(directory, 'retrieval.db'),
+      space: 'selected',
+      loadRows: async (_root, space) =>
+        space
+          ? [first, second, duplicate, duplicateTitle]
+          : [
+              other,
+              first,
+              second,
+              duplicate,
+              row('duplicated', 'Different body.'),
+              duplicateTitle,
+              { ...duplicateTitle, title: 'Other title' },
+            ],
+      clients: {
+        embed: async (_url, input) =>
+          input.map(() => [1, ...Array.from<number>({ length: 1_023 }).fill(0)]),
+        rerank: async (_url, _query, inputs) =>
+          inputs.map((input) => (/Outside space|version|Different body/.test(input) ? 20 : 1)),
+      },
+    })
+    expect(result.results.map(({ slug }) => slug).sort()).toEqual([
+      'selected-first',
+      'selected-second',
+    ])
+    expect(notices).toHaveBeenCalledWith(expect.stringContaining('global/_/duplicated'))
+    expect(notices).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'global/_/duplicate-title: readable spaces contain different titles or bodies',
+      ),
+    )
+  } finally {
+    notices.mockRestore()
+    rmSync(directory, { recursive: true })
+  }
+})

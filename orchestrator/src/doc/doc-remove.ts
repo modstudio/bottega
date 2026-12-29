@@ -1,12 +1,13 @@
 // concern: document removal
 /** Owns the single document removal path. */
 import { collectCanonLintInput as productionCanonLintInput } from '../canon/canon-files.ts'
+import { db } from '../database/db.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { storedCanonRemovalRefusal } from './canon-removal.ts'
 import type { DocWriteContext } from './doc-article-fields.ts'
 import type { DocWriteTarget } from './doc-authoritative-read.ts'
 import { contextTaskOwner, hostedDocClient } from './doc-hosted-client.ts'
-import { type Doc, getDocStore } from './doc-read-store.ts'
+import { canMirrorHostedDoc, type Doc, getDocStore } from './doc-read-store.ts'
 import { assertLocalStoredReferenceWrite } from './doc-reference-write.ts'
 import { assertLocalRevisionWrite } from './doc-revision-store.ts'
 import { docWriteProjectName } from './doc-write-allowed.ts'
@@ -94,7 +95,10 @@ export async function removeStoredDoc(
         expectedRevision: hostedExpected,
         generator: context.generator,
       })
-      if (!getDocStore(scope, subject, slug, owner)) return true
+      const unmirrored = target.explicitSpace
+        ? !canMirrorHostedDoc(db(), { scope, subject, owner, slug }, hosted.id)
+        : !getDocStore(scope, subject, slug, owner)
+      if (unmirrored) return true
       return commitDocRemove({
         scope,
         subject,

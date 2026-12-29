@@ -17,6 +17,7 @@ import {
   readDocReference,
   readDocRevisions,
   readDocs,
+  readSelectedDocTarget,
 } from './doc-authoritative-read.ts'
 import { setDocCheckedAgainst } from './doc-checked-against-service.ts'
 import { reorderDocs } from './doc-order-service.ts'
@@ -496,6 +497,32 @@ test('hosted revision listing locates its document with the bounded slug query',
   expect(calls).toEqual([
     expect.objectContaining({ scope: 'global', subject: null, slug: 'authority', limit: 1 }),
   ])
+})
+
+test('a full deleted document page cannot establish the newest tombstone', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const client = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...client,
+    listDocs: async (query) => ({
+      items: query.includeDeleted
+        ? Array.from({ length: query.limit! }, () =>
+            hostedRow({ id: newRecordId(), deletedAt: '2026-11-23' }),
+          )
+        : [],
+      nextCursor: null,
+    }),
+  })
+  await expect(
+    readSelectedDocTarget(
+      'global',
+      null,
+      'authority',
+      null,
+      { spaceId: 'team', slug: 'Team' },
+      true,
+    ),
+  ).rejects.toThrow('the deleted document page is full for global/_/authority')
 })
 
 test('checked-against updates preserve the authoritative hosted body instead of the local mirror', async () => {

@@ -1,8 +1,10 @@
 // concern: subject-client
 /** Binds subject requests to a project's declared record destination. */
+
 import { projectRowByName } from '../project/projects.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import type { RecordSubject } from '../record/record-subjects.ts'
 
 type BindWriteDestination<Method> = Method extends (
   ...args: [...infer Args, { destinationSpaceId: string }]
@@ -66,4 +68,23 @@ export const subjectClient = {
   async retire(project: string, id: string) {
     return (await hostedSubjectClient(project)).retireProjectSubject(withProjectId({ project, id }))
   },
+}
+
+export async function listHostedCommandSubjects(
+  project: string,
+  spaceId: string,
+  includeRetired: boolean,
+) {
+  const client = recordApiClient()
+  const items: RecordSubject[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listProjectSubjects(
+      { project, includeRetired, order: 'catalog', cursor, limit: 100 },
+      { destinationSpaceId: spaceId },
+    )
+    items.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return items
 }

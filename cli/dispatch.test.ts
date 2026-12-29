@@ -750,6 +750,22 @@ test.each([
   expect(requestedSpace()).toBeUndefined()
 })
 
+test('task document alias receives the entry space and strips the option', async () => {
+  const dispatch = entries([])
+  dispatch.hub = async (argv) => {
+    expect(argv).toEqual(['task', 'document', 'show', 'DEV-1/1'])
+    expect(requestedSpace()).toBe('fixture')
+    return 0
+  }
+  expect(
+    await dispatchBinary(
+      ['task', 'document', 'show', 'DEV-1/1', '--space=fixture'],
+      dispatch,
+      () => '',
+    ),
+  ).toBe(0)
+})
+
 test('worker entry receives the stripped arguments and typed space', async () => {
   const calls: string[] = []
   const dispatch = entries(calls)
@@ -768,13 +784,19 @@ test('worker entry receives the stripped arguments and typed space', async () =>
   expect(calls).toEqual([])
 })
 
-test('entry forwards an unmoved option to its owner', async () => {
-  const calls: string[] = []
-  await dispatchBinary(['--space', 'fixture', 'doc', 'list'], entries(calls), () => '')
-  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
-  calls.length = 0
-  await dispatchBinary(['doc', 'list', '--space', 'fixture'], entries(calls), () => '')
-  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
+test.each([
+  { argv: ['--space', 'fixture', 'doc', 'list'] },
+  { argv: ['doc', 'list', '--space', 'fixture'] },
+  { argv: ['doc', 'list', '--space', 'fixture', '--help'] },
+])('entry installs the space for doc list $argv', async ({ argv }) => {
+  const words: string[] = [...argv]
+  const dispatch = entries([])
+  dispatch.orch = async (args) => {
+    expect(args).toEqual(['doc', 'list', ...(words.includes('--help') ? ['--help'] : [])])
+    expect(requestedSpace()).toBe('fixture')
+    return 0
+  }
+  expect(await dispatchBinary(words, dispatch, () => '')).toBe(0)
 })
 
 test.each([
@@ -783,6 +805,7 @@ test.each([
   [['--space=a', 'config', 'get', 'name', '--space=b'], 'repeated'],
   [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
   [['workflow', 'cursor', 'identity-map', '--space=a'], 'uses no space'],
+  [['task', 'push', '--space=a'], 'uses no space'],
 ])('entry refuses malformed or inapplicable space selections %j', async (argv, message) => {
   const calls: string[] = []
   const errors: string[] = []

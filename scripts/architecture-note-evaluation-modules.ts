@@ -78,6 +78,7 @@ export const noteEvaluationModuleSpecs = [
   {
     file: 'hub/src/note-classification-cli.ts',
     allowed: [
+      './note-command-space.ts',
       'node:fs',
       'node:path',
       './attribute.ts',

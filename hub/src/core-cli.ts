@@ -47,6 +47,7 @@ import { purgeHubProject, resolvePurgeRecordId } from './project-purge.ts'
 import { projects } from './projects.ts'
 import { estateEngagedMs, tasksInWindow } from './query.ts'
 import { printReconcile, reconcileOpenIntervals } from './reconcile.ts'
+import { hubCommandSpace } from './record-command-space.ts'
 import {
   DEFAULT_STATS_DAYS,
   listOpenRulings,
@@ -130,10 +131,10 @@ export function emptyTaskWindowMessage(from: string): string {
   return `nothing recorded in that window — run \`${PLATFORM_SLUG} record pull --since ${from}\` first`
 }
 
-function printTasks(hours = '48'): void {
+function printTasks(hours = '48', selected?: ReadonlySet<string>): void {
   const from = hoursAgo(Number(hours))
   const to = nowIso()
-  const rows = tasksInWindow(from, to)
+  const rows = tasksInWindow(from, to, selected)
   if (!rows.length) {
     console.log(emptyTaskWindowMessage(from))
     return
@@ -153,7 +154,7 @@ function printTasks(hours = '48'): void {
   }
   console.log(
     `\n${rows.length} rows. Estate engaged time over the window: ` +
-      `${human(estateEngagedMs(from, to))} — the union across every task at once, ` +
+      `${human(estateEngagedMs(from, to, selected))} — the union across every task at once, ` +
       'which is why it is less than these rows added up.',
   )
 }
@@ -337,11 +338,11 @@ function registerCollectionCommands(program: Command): void {
     })
   program
     .command('tasks')
-    .description('what has been worked on, newest window first')
+    .description('show work activity collected on this machine, newest window first')
     .option('--hours <N>', 'set the recent-work window in hours', '48')
-    .action((options: { hours: string }) => {
+    .action(async (options: { hours: string }) => {
       requireDatabase()
-      printTasks(options.hours)
+      printTasks(options.hours, (await hubCommandSpace())?.projects())
     })
 }
 

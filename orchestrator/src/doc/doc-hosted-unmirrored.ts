@@ -5,8 +5,9 @@ import type { Doc } from './doc-authoritative-read.ts'
 import type { TreeWriteFields } from './doc-tree-rules.ts'
 
 type HostedUnmirroredSet = {
-  prior: Doc
-  write: Pick<Doc, 'title' | 'body'>
+  prior: Doc | null
+  write: Pick<Doc, 'scope' | 'subject' | 'slug' | 'title' | 'body'>
+  owner: Doc['owner']
   recordId: string
   revisionId: string
   updatedAt: string
@@ -47,8 +48,17 @@ export function hostedUnmirroredDoc(
       already_consumed: input.alreadyConsumed,
     }
   }
+  const base = input.prior ?? {
+    record_id: input.recordId,
+    scope: input.write.scope,
+    subject: input.write.subject,
+    owner: input.owner,
+    project_record_id: null,
+    slug: input.write.slug,
+    created_at: input.updatedAt,
+  }
   return {
-    ...input.prior,
+    ...base,
     record_id: input.recordId,
     title: input.write.title,
     body: input.write.body,

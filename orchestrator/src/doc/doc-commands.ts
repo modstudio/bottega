@@ -32,9 +32,17 @@ import {
   type DocListFilters,
   type DocRevision,
   type DocRevisionMetadata,
+  type DocWriteSpace,
   docForAudience,
-  readDocForWrite,
 } from './doc-authoritative-read.ts'
+import { lintDocs, listDocWarnings } from './doc-command-reports.ts'
+import {
+  checkOtherDocOrderSpace,
+  documentCommandTarget,
+  documentListSpace,
+  transferCommandDocs,
+  typedDocumentSpace,
+} from './doc-command-space.ts'
 import { type ConsumeDocHandoff, handleDocConsumeCommand } from './doc-consume-command.ts'
 import type { DocHistoryPresentation } from './doc-history-source.ts'
 import { reorderDocs } from './doc-order-service.ts'
@@ -44,18 +52,13 @@ import { searchDocs } from './doc-search-service.ts'
 import { docSetArgumentRefusal, effectiveDocSetTitle } from './doc-set-command.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
-import { resolveDocWriteSpace } from './doc-write-space.ts'
 import { type SelectedDocWriteTree, withDocWriteTreeRemedy } from './doc-write-tree.ts'
 import {
   docSubjects,
-  exportDocs,
-  importDocs,
-  lintStoredDoc,
   restoreDoc,
   setDocStatus,
   signedInDocOwner,
   storedDocWarnings,
-  summarizeDocLint,
   validateDocAddressFilter,
 } from './docs.ts'
 
@@ -96,6 +99,7 @@ type DocCommandPorts = {
     subject: string | null
     slug: string
     owner: string | null
+    selectedSpace?: DocWriteSpace
   }): Promise<DocHistory | null>
 }
 
@@ -109,110 +113,6 @@ export function validateUserAddress(user: boolean, hasSubject: boolean): void {
 
 export function userAddressScope(user: boolean, explicitScope: string | undefined) {
   return user ? (explicitScope ?? 'canon') : explicitScope
-}
-
-async function lintDocs(
-  flags: DocFlags,
-  presentation: DocPresentation,
-  address: { scope: string | undefined; subject: string | null; owner: string | null },
-): Promise<void> {
-  const linted = await listedLintedDocs(flags, lintStoredDoc, address)
-  const findings = linted.flatMap(projectListedDocFindings)
-  const summary = summarizeDocLint(
-    linted.map(({ doc, findings: docFindings }) => ({
-      kind: doc.kind,
-      status: doc.status,
-      findings: docFindings,
-    })),
-  )
-  if (flags.has('json')) presentation.log(JSON.stringify({ findings, summary }))
-  else {
-    for (const finding of findings) {
-      presentation.log(
-        `${finding.scope}/${finding.subject ?? '_'}/${finding.slug}:${finding.line} ${finding.rule} ${finding.level} ${finding.message}`,
-      )
-      presentation.log(`  remedy: ${finding.remedy}`)
-    }
-    presentation.log('summary:')
-    for (const row of summary) {
-      presentation.log(
-        `${row.kind}/${row.status} documents=${row.documents} errors=${row.errors} stale-reference-errors=${row.staleReferenceErrors} unverifiable-reference-errors=${row.unverifiableReferenceErrors}`,
-      )
-    }
-  }
-  if (findings.some(({ level }) => level === 'error')) presentation.exitCode?.(1)
-}
-
-async function listedLintedDocs(
-  flags: DocFlags,
-  lint: (
-    doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
-  ) => ReturnType<typeof lintStoredDoc>,
-  address: { scope: string | undefined; subject: string | null; owner: string | null },
-) {
-  return (
-    await authoritativeDocs({
-      scope: address.scope,
-      ...(flags.has('subject') || flags.has('user') ? { subject: address.subject } : {}),
-      owner: address.owner,
-    })
-  ).map((doc) => ({
-    doc,
-    findings: lint(doc),
-  }))
-}
-
-async function listedDocFindings(
-  flags: DocFlags,
-  lint: (
-    doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
-  ) => ReturnType<typeof lintStoredDoc>,
-  address: { scope: string | undefined; subject: string | null; owner: string | null },
-) {
-  return (await listedLintedDocs(flags, lint, address)).flatMap(projectListedDocFindings)
-}
-
-function projectListedDocFindings({
-  doc,
-  findings,
-}: Awaited<ReturnType<typeof listedLintedDocs>>[number]) {
-  return findings.map((finding) => ({
-    scope: doc.scope,
-    subject: doc.subject,
-    slug: doc.slug,
-    ...finding,
-  }))
-}
-
-function docWarningAddress(doc: { scope: string; subject: string | null; slug: string }) {
-  return `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
-}
-
-async function listDocWarnings(
-  flags: DocFlags,
-  presentation: DocPresentation,
-  address: { scope: string | undefined; subject: string | null; owner: string | null },
-): Promise<void> {
-  if (!address.scope)
-    throw new Error(`${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--user] [--json]`)
-  const warnings = (await listedDocFindings(flags, storedDocWarnings, address)).map(
-    ({ scope: warningScope, subject, slug, line, message, remedy }) => ({
-      address: docWarningAddress({ scope: warningScope, subject, slug }),
-      line,
-      message,
-      remedy,
-    }),
-  )
-  if (flags.has('json')) {
-    presentation.log(JSON.stringify(warnings))
-    return
-  }
-  if (!warnings.length) {
-    presentation.log('warnings: none')
-    return
-  }
-  for (const warning of warnings)
-    presentation.log(`${warning.address}:${warning.line} ${warning.message}; ${warning.remedy}`)
 }
 
 function docDelivery(value: string | undefined): 'inject' | 'demand' | undefined {
@@ -302,7 +202,8 @@ async function semanticSearch(
     ...(flags.has('include-drafts') ? { includeDrafts: true } : {}),
   }
   validateDocAddressFilter(filter)
-  const output = await searchDocs(query, Number(rawK), filter)
+  const selected = await documentListSpace(filter.scope, filter.subject)
+  const output = await searchDocs(query, Number(rawK), filter, undefined, undefined, selected)
   if (output.notice) presentation.error(output.notice)
   if (flags.has('json')) {
     const { notice: _notice, ...searchOutput } = output
@@ -336,17 +237,20 @@ async function keywordListDocs(
   filters: DocListFilters,
   match: string | undefined,
   bodyMatch: string | undefined,
+  selection?: DocWriteSpace,
 ) {
   const normalizedMatch = match?.toLocaleLowerCase()
   const metadata = [
     ...(match !== undefined
-      ? (await authoritativeDocMetadata({ ...filters, match })).filter((doc) =>
+      ? (await authoritativeDocMetadata({ ...filters, match }, selection)).filter((doc) =>
           [doc.title, doc.slug].some((value) =>
             value.toLocaleLowerCase().includes(normalizedMatch!),
           ),
         )
       : []),
-    ...(bodyMatch !== undefined ? await authoritativeDocMetadata({ ...filters, bodyMatch }) : []),
+    ...(bodyMatch !== undefined
+      ? await authoritativeDocMetadata({ ...filters, bodyMatch }, selection)
+      : []),
   ]
   const selected = [...new Map(metadata.map((doc) => [doc.record_id, doc])).values()]
     .sort(
@@ -358,15 +262,12 @@ async function keywordListDocs(
     )
     .slice(0, DOC_KEYWORD_LIST_LIMIT)
     .map((doc) =>
-      filters.audience
-        ? authoritativeDocForAudience(
-            doc.scope,
-            doc.subject,
-            doc.slug,
-            filters.audience as (typeof DOC_AUDIENCES)[number],
-            filters.owner ?? null,
-          )
-        : authoritativeDoc(doc.scope, doc.subject, doc.slug, filters.owner ?? null),
+      readDoc(
+        { scope: doc.scope, subject: doc.subject, owner: filters.owner ?? null },
+        doc.slug,
+        filters.audience as DocAudience | undefined,
+        selection,
+      ),
     )
   return (await Promise.all(selected)).filter((doc) => doc !== null)
 }
@@ -375,16 +276,31 @@ async function listedDocs(
   filters: DocListFilters,
   match: string | undefined,
   bodyMatch: string | undefined,
+  selected?: DocWriteSpace,
 ) {
-  if (match === undefined && bodyMatch === undefined) return authoritativeDocs(filters)
-  return keywordListDocs(filters, match, bodyMatch)
+  if (match === undefined && bodyMatch === undefined)
+    return authoritativeDocs(filters, undefined, selected)
+  return keywordListDocs(filters, match, bodyMatch, selected)
 }
 
-function readDoc(
+async function readDoc(
   address: { scope: string; subject: string | null | undefined; owner: string | null },
   slug: string,
   audience: DocAudience | undefined,
+  selected?: DocWriteSpace,
 ) {
+  if (selected) {
+    const { doc } = await documentCommandTarget(
+      address.scope,
+      address.subject,
+      slug,
+      address.owner,
+      selected,
+    )
+    return doc && audience
+      ? docForAudience(doc, audience, `${doc.scope}/${doc.subject ?? '_'}/${slug}`)
+      : doc
+  }
   return audience
     ? authoritativeDocForAudience(address.scope, address.subject, slug, audience, address.owner)
     : authoritativeDoc(address.scope, address.subject, slug, address.owner)
@@ -425,7 +341,12 @@ async function handledReadDocCommand(
     const filters = readDocFilters(flags, address)
     const match = flags.flag('match')
     const bodyMatch = flags.flag('body-match')
-    const rows = await listedDocs(filters, match, bodyMatch)
+    const rows = await listedDocs(
+      filters,
+      match,
+      bodyMatch,
+      await documentListSpace(address.scope, address.subject),
+    )
     if (has('json'))
       presentation.log(
         JSON.stringify(
@@ -457,6 +378,7 @@ async function handledReadDocCommand(
     },
     slug,
     docReadAudience(flags.flag('audience')),
+    await typedDocumentSpace(),
   )
   if (!doc)
     throw new Error(
@@ -578,8 +500,15 @@ async function handleSetDocCommand(
   if (addressRefusal) throw new Error(addressRefusal)
   const scope = address.scope!
   const subject = readDocSubject(flags, address)
-  const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
-  const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
+  const selectedSpace = await typedDocumentSpace()
+  const target = await documentCommandTarget(
+    scope,
+    subject,
+    slug!,
+    address.owner,
+    selectedSpace,
+    'create',
+  )
   const argumentRefusal = docSetArgumentRefusal(
     {
       ...argumentInput,
@@ -630,13 +559,22 @@ async function handleSetDocCommand(
       target,
     ),
   )
-  const root = repoRootForDoc(doc, canonTree?.root)
+  printSetDocResult(doc, canonTree?.root, body, has('json'), presentation)
+  return true
+}
+
+function printSetDocResult(
+  doc: Awaited<ReturnType<typeof setDocFromCommand>>,
+  tree: string | undefined,
+  body: string,
+  json: boolean,
+  presentation: DocPresentation,
+) {
+  const root = repoRootForDoc(doc, tree)
   const warnings = root ? checkDoc(body, { repoRoot: root }) : []
   const lintWarnings = storedDocWarnings(doc)
-  if (has('json'))
-    presentation.log(
-      JSON.stringify({ ...doc, lintFindings: lintWarnings, warnings, tree: canonTree?.root }),
-    )
+  if (json)
+    presentation.log(JSON.stringify({ ...doc, lintFindings: lintWarnings, warnings, tree: tree }))
   else {
     presentation.log(`set ${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`)
     printDocWriteWarnings(doc.writeWarnings, presentation)
@@ -644,7 +582,6 @@ async function handleSetDocCommand(
       presentation.error(`warning: line ${warning.line}: ${warning.message}`)
     for (const warning of warnings) presentation.error(`warning: ${warning.message}`)
   }
-  return true
 }
 
 function printDocWriteWarnings(
@@ -665,19 +602,30 @@ async function handleReorderDocCommand(
     throw new Error(
       `${PLATFORM_SLUG} doc reorder --scope S [--subject X] [--parent SLUG|UUID] --slug SLUG|UUID...`,
     )
-  const docs = await authoritativeDocs({ scope: address.scope, subject: address.subject })
-  const resolve = (value: string): string => {
+  const space = await typedDocumentSpace()
+  const docs = await authoritativeDocs(
+    { scope: address.scope, subject: address.subject },
+    undefined,
+    space,
+  )
+  const resolve = async (value: string): Promise<string> => {
     const row = docs.find((doc) => doc.slug === value || doc.record_id === value.toLowerCase())
-    if (!row) throw new Error(`no ${address.scope}/${address.subject ?? '_'}/${value} document`)
+    if (!row) {
+      if (space) await checkOtherDocOrderSpace(address.scope!, address.subject, value, space)
+      throw new Error(`no ${address.scope}/${address.subject ?? '_'}/${value} document`)
+    }
     return row.record_id
   }
-  const orderedIds = (flags.values?.('slug') ?? []).map(resolve)
-  const result = await reorderDocs({
-    scope: address.scope,
-    subject: address.subject,
-    parentId: flags.flag('parent') ? resolve(flags.flag('parent')!) : null,
-    orderedIds,
-  })
+  const orderedIds = await Promise.all((flags.values?.('slug') ?? []).map(resolve))
+  const result = await reorderDocs(
+    {
+      scope: address.scope,
+      subject: address.subject,
+      parentId: flags.flag('parent') ? await resolve(flags.flag('parent')!) : null,
+      orderedIds,
+    },
+    space,
+  )
   presentation.log(
     flags.has('json') ? JSON.stringify(result) : `reordered ${orderedIds.length} documents`,
   )
@@ -700,9 +648,13 @@ async function handleStatusDocCommand(
       `${PLATFORM_SLUG} doc status <slug> --scope S [--subject X] --status STATUS [--replacement SLUG] --reason TEXT [--expect REVISION]`,
     )
   }
+  const space = await typedDocumentSpace()
+  const subject = readDocSubject(flags, address)
+  const target =
+    space && (await documentCommandTarget(address.scope, subject, slug, address.owner, space))
   const result = await setDocStatus(
     address.scope,
-    readDocSubject(flags, address),
+    target?.doc?.subject ?? subject,
     slug,
     status,
     flags.flag('replacement'),
@@ -712,7 +664,8 @@ async function handleStatusDocCommand(
       expectedRevision: flags.flag('expect'),
     },
     address.owner,
-    await resolveDocWriteSpace('doc status', flags.flag('space')),
+    space,
+    target,
   )
   if (flags.has('json')) presentation.log(JSON.stringify(result))
   else
@@ -809,8 +762,8 @@ async function handleRemoveDocCommand(
     )
   const scope = address.scope
   const subject = readDocSubject(flags, address)
-  const selectedSpace = await resolveDocWriteSpace('doc rm', flags.flag('space'))
-  const target = await readDocForWrite(scope, subject, slug, address.owner, selectedSpace)
+  const selectedSpace = await typedDocumentSpace()
+  const target = await documentCommandTarget(scope, subject, slug, address.owner, selectedSpace)
   if (!target.doc)
     throw new Error(docWriteMissRefusal(scope, subject, slug, address.owner, selectedSpace))
   const canonTree = commandDocWriteTree(scope, target.doc!.subject, flags, presentation, ports)
@@ -851,22 +804,13 @@ async function handleSubjectsOrTransferDocCommand(
   const reason = flags.flag('reason')
   if (sub === 'import' && !reason?.trim())
     throw new Error(`${PLATFORM_SLUG} doc import <dir> --reason TEXT [--author NAME]`)
-  const result = await transferDocs(sub, dir, {
+  const result = await transferCommandDocs(sub, dir, {
     reason: reason!,
     author: flags.flag('author'),
   })
   presentation.log(`${sub === 'export' ? 'exported' : 'imported'} ${result.count} docs`)
   printDocWriteWarnings(result.writeWarnings, presentation)
   return true
-}
-
-async function transferDocs(
-  sub: 'export' | 'import',
-  dir: string,
-  context: { reason: string; author?: string },
-): Promise<{ count: number; writeWarnings: string[] }> {
-  if (sub === 'export') return { count: exportDocs(dir), writeWarnings: [] }
-  return importDocs(dir, context)
 }
 
 function handleHistoryOutput(
@@ -901,7 +845,17 @@ async function selectedDocHistory(
   owner: string | null,
   ports: Pick<DocCommandPorts, 'revisionHistory'>,
 ): Promise<DocHistory | null> {
-  return ports.revisionHistory({ ...address, owner })
+  const selectedSpace = await typedDocumentSpace()
+  if (selectedSpace)
+    await documentCommandTarget(
+      address.scope,
+      address.subject,
+      address.slug,
+      owner,
+      selectedSpace,
+      'history',
+    )
+  return ports.revisionHistory({ ...address, owner, ...(selectedSpace ? { selectedSpace } : {}) })
 }
 
 async function restoreDocCommand(
@@ -941,6 +895,7 @@ async function restoreDocCommand(
         : undefined,
     },
     owner,
+    await typedDocumentSpace(),
   )
   printRestoreResult(restored, flags, presentation, scope, subject, slug)
 }
@@ -968,6 +923,8 @@ async function handleHistoryDocCommand(
   const selectedHistory = await selectedDocHistory(address, owner, ports)
   const revisions = selectedHistory?.revisions ?? []
   if (sub === 'restore') {
+    if (!selectedHistory && (await typedDocumentSpace()))
+      throw new Error(`no document ${scope}/${subject ?? '_'}/${slug}`)
     await restoreDocCommand(argv, flags, presentation, owner, address, selectedHistory)
     return true
   }
@@ -1002,7 +959,11 @@ async function handleResumesDocCommand(
   presentation: DocPresentation,
 ): Promise<boolean> {
   if (sub !== 'resumes') return false
-  const result = await readOpenResumes(flags.flag('cwd') ?? presentation.cwd())
+  const result = await readOpenResumes(
+    flags.flag('cwd') ?? presentation.cwd(),
+    undefined,
+    await typedDocumentSpace(),
+  )
   if (flags.has('json')) presentation.log(JSON.stringify(result))
   else {
     for (const row of result.open)
