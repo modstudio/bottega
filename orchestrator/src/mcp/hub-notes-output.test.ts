@@ -27,7 +27,10 @@ test('the note filer reads the UUID, label, and candidate identities from JSON',
   })
 })
 
-test('every filing through fileNote is automated, so it answers no duplicate pair', () => {
+test('a filing through fileNote answers no duplicate pair unless a tool says its agent chose', () => {
   expect(fileNoteArgs({ text: 'point', new: true })).toContain('--automated')
   expect(fileNoteArgs({ text: 'point', same_as: 'project#1' })).toContain('--automated')
+  expect(fileNoteArgs({ text: 'point', new: true }, { answersPairs: true })).not.toContain(
+    '--automated',
+  )
 })

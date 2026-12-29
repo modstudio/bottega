@@ -46,8 +46,15 @@ export async function hubOutput(args: string[], cwd = process.cwd()): Promise<st
 
 type FileNoteInput = { text: string; project?: string; same_as?: string; new?: boolean }
 
-/** Always `--automated`: nobody filing through here read the candidates on the CLI. */
-export function fileNoteArgs(input: FileNoteInput, anchor?: FiledNoteAnchor): string[] {
+type FileNoteArgsOptions = {
+  anchor?: FiledNoteAnchor
+  /** An agent passed new or same_as itself, so the filing answers duplicate pairs. */
+  answersPairs?: boolean
+}
+
+/** `--automated` unless a tool says its agent chose, so a new program caller answers nothing. */
+export function fileNoteArgs(input: FileNoteInput, options: FileNoteArgsOptions = {}): string[] {
+  const { anchor, answersPairs } = options
   return [
     'note',
     'new',
@@ -55,14 +62,14 @@ export function fileNoteArgs(input: FileNoteInput, anchor?: FiledNoteAnchor): st
     ...(input.project ? ['--project', input.project] : []),
     ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),
     ...(anchor ? ['--anchor-json', JSON.stringify(anchor)] : []),
-    '--automated',
+    ...(answersPairs ? [] : ['--automated']),
     '--json',
   ]
 }
 
 export async function fileNote(
   input: FileNoteInput,
-  options: { cwd?: string; anchor?: FiledNoteAnchor } = {},
+  options: { cwd?: string } & FileNoteArgsOptions = {},
 ) {
   if (input.same_as && input.new) throw new Error('same_as and new are mutually exclusive')
   let cwd = options.cwd ?? process.cwd()
@@ -78,7 +85,7 @@ export async function fileNote(
     if (worker?.launch_cwd) cwd = worker.launch_cwd
   }
   if (!projectAt(cwd)) throw new Error(`cannot file note: no registered project contains ${cwd}`)
-  const output = await hubOutput(fileNoteArgs(input, options.anchor), cwd)
+  const output = await hubOutput(fileNoteArgs(input, options), cwd)
   return parseFiledNoteOutput(output.trim())
 }
 
