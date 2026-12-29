@@ -566,7 +566,7 @@ manage hosted config access
 
 ## bottega record space access grant
 
-**Synopsis:** `bottega record space access grant <email> [--space <slug|id>]`
+**Synopsis:** `bottega record space access grant <email> --space <slug|id>`
 
 grant config access to a member
 
@@ -604,7 +604,7 @@ list members and config access
 
 ## bottega record space access withdraw
 
-**Synopsis:** `bottega record space access withdraw <email> [--space <slug|id>]`
+**Synopsis:** `bottega record space access withdraw <email> --space <slug|id>`
 
 withdraw config access from a member
 
@@ -843,7 +843,7 @@ list invitations available to the signed-in account
 
 ## bottega record space invite
 
-**Synopsis:** `bottega record space invite --email <email> [--role <role>] [--space <slug|id>]`
+**Synopsis:** `bottega record space invite --email <email> [--role <role>] --space <slug|id>`
 
 invite an email address to a record space
 

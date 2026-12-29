@@ -169,12 +169,15 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
 }
 
 export const commandsRequiringSpace = new Set([
+  'record space access grant',
+  'record space access withdraw',
   'record space hide',
   'record space intake block',
   'record space intake pause',
   'record space intake resume',
   'record space intake set',
   'record space intake unblock',
+  'record space invite',
   'record space member remove',
   'record space unhide',
 ])

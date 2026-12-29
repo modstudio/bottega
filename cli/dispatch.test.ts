@@ -750,6 +750,24 @@ test.each([
   expect(requestedSpace()).toBeUndefined()
 })
 
+test('worker entry receives the stripped arguments and typed space', async () => {
+  const calls: string[] = []
+  const dispatch = entries(calls)
+  dispatch.workerRecordRead = async (argv, requested) => {
+    expect(argv).toEqual(['workflow', 'text', 'show', 'attached-text:id', '--json'])
+    expect(requested).toBe('fixture')
+    return 1
+  }
+  expect(
+    await dispatchBinary(
+      ['workflow', 'text', 'show', 'attached-text:id', '--space', 'fixture', '--json'],
+      dispatch,
+      () => '',
+    ),
+  ).toBe(1)
+  expect(calls).toEqual([])
+})
+
 test('entry forwards an unmoved option to its owner', async () => {
   const calls: string[] = []
   await dispatchBinary(['--space', 'fixture', 'doc', 'list'], entries(calls), () => '')

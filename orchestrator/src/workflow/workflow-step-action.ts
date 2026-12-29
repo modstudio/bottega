@@ -96,7 +96,6 @@ export async function dispatchForStep(
   },
 ): Promise<void> {
   const target = await (ports.read ?? stepActionTarget)(input.cursor)
-  if (ports.read) await checkCommandProjectSpace(target.project)
   const decision = decideStepDispatch({
     cursor: input.cursor,
     project: target.project,
@@ -133,7 +132,6 @@ async function authorizeLandAction(
   read?: StepActionRead,
 ): Promise<void> {
   const target = await (read ?? stepActionTarget)(cursor)
-  if (read) await checkCommandProjectSpace(target.project)
   if (!target.actions.includes(required)) {
     const declared = target.actions.length ? target.actions.join(', ') : 'none'
     throw new Error(

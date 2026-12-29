@@ -580,7 +580,6 @@ export const recordModules = [
     './record-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/moderation-hide-reason.ts',
-    '../../../shared/record-space-owner-destination.ts',
     '../../../shared/removal-report.ts',
     '../database/db.ts',
     '../postgres/postgres-migrate.ts',

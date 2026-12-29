@@ -16,12 +16,9 @@ export const reviewModules: ReviewModule[] = [
     '../record/record-command-space.ts',
     '../record/record-live-catalogue.ts',
     'node:fs',
-    '../../../shared/record-api-url.ts',
-    '../../../shared/record-space-owner-destination.ts',
     '../cli/args.ts',
     '../database/db.ts',
     '../project/projects.ts',
-    '../record/record-space.ts',
     './lenses.ts',
   ]),
   module('orchestrator/src/review/review-calibration.ts', [

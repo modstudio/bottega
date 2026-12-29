@@ -18,19 +18,20 @@ async function memberships() {
   return (await recordMemberships()).memberships
 }
 
+async function requireProjectCommandSpace(project: Project, requested: string) {
+  return requireRequestedRecordSpace(
+    requested,
+    await memberships(),
+    { kind: 'project', name: project.name },
+    { [project.name]: declaredRecordSpace(project.settings) },
+  )
+}
+
 export async function explicitCommandSpace(project?: Project | null, requested = requestedSpace()) {
   if (requested === undefined) return
-  const members = await memberships()
   return project
-    ? requireRequestedRecordSpace(
-        requested,
-        members,
-        { kind: 'project', name: project.name },
-        {
-          [project.name]: declaredRecordSpace(project.settings),
-        },
-      )
-    : requireRequestedRecordSpace(requested, members)
+    ? requireProjectCommandSpace(project, requested)
+    : requireRequestedRecordSpace(requested, await memberships())
 }
 
 export async function requiredCommandSpace(
@@ -59,12 +60,7 @@ export async function checkCommandProjectSpace(project: Project | string | null)
     throw new Error(
       'no registered project owns this command; retry without --space or from a registered project',
     )
-  await checkRequestedRecordSpaceOwner(
-    requested,
-    { kind: 'project', name: row.name },
-    memberships,
-    { [row.name]: declaredRecordSpace(row.settings) },
-  )
+  await requireProjectCommandSpace(row, requested)
 }
 
 export async function checkCommandNamedSpace(owner: string) {
