@@ -94,6 +94,11 @@ import { assertCurrentMachineHomeWriteAuthority } from './settings-machine-write
 import { mergeMachinePermissionOverlay } from './settings-permission-overlay.ts'
 import { parseSettingsFile, renderOwnedSettingsFile } from './settings-render.ts'
 import {
+  planSettingsSshApprovals,
+  readRecordedSshRules,
+  withoutRecordedSshRules,
+} from './settings-ssh-approvals.ts'
+import {
   applySettingsWrite,
   planSettingsWrite,
   writeNewSettingsFileAtomically,
@@ -257,8 +262,11 @@ function applyUserSettings(
   try {
     const existing = tryReadSettingsFile(path)
     const parsed = existing ?? parseSettingsFile('{}')
+    const recorded = readRecordedSshRules(deps.environment)
     const merged = mergeMachinePermissionOverlay(
-      row ? parseStoredOwnedSettings(row.body) : parsed.owned,
+      row
+        ? parseStoredOwnedSettings(row.body)
+        : withoutRecordedSshRules(parsed.owned, recorded.rules),
       readMachinePermissions(deps.environment),
     )
     const settingsSourceDetail = row ? undefined : 'product hooks only; no user settings row'
@@ -279,7 +287,8 @@ function applyUserSettings(
       globalUse,
       runtime,
     ).superseded.some((hook) => hook.script === 'block-agent.py')
-    const owned = productHooks.settings
+    const ssh = planSettingsSshApprovals(productHooks.settings, recorded, deps.environment)
+    const owned = ssh.settings
     const subagentHooks =
       row && subagentBlockingOn(merged.settings.options)
         ? merged.settings.options?.subagentHooks
@@ -306,22 +315,24 @@ function applyUserSettings(
       )
     }
     const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
-    const settingsResult = applyRenderedUserSettings({
-      path,
-      target,
-      rendered,
-      exists: existing !== null,
-      check,
-      settingsSourceDetail,
-      unmatchedDropDetail: unmatchedDropDetail(merged.unmatchedDrops),
-      superseded: productHooks.superseded,
-      subagentHooksRemoved:
-        !subagentBlockingOn(merged.settings.options) &&
-        (renderedBlockAgentPresent ||
-          productHooks.superseded.some((hook) => hook.script === 'block-agent.py')),
-      subagentHooks,
-      deps,
-    })
+    const write = () =>
+      applyRenderedUserSettings({
+        path,
+        target,
+        rendered,
+        exists: existing !== null,
+        check,
+        settingsSourceDetail: [settingsSourceDetail, ...ssh.details].filter(Boolean).join('; '),
+        unmatchedDropDetail: unmatchedDropDetail(merged.unmatchedDrops),
+        superseded: productHooks.superseded,
+        subagentHooksRemoved:
+          !subagentBlockingOn(merged.settings.options) &&
+          (renderedBlockAgentPresent ||
+            productHooks.superseded.some((hook) => hook.script === 'block-agent.py')),
+        subagentHooks,
+        deps,
+      })
+    const settingsResult = check ? write() : ssh.apply(write)
     if (missingEnvironment.length === 0) return [settingsResult]
     return [
       settingsResult,

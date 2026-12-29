@@ -70,6 +70,11 @@ import {
   type SettingsDrift,
   settingsFileOwnedSettings,
 } from './settings-render.ts'
+import {
+  planSettingsSshApprovals,
+  readRecordedSshRules,
+  withoutRecordedSshRules,
+} from './settings-ssh-approvals.ts'
 
 type SettingsFlags = {
   has(name: string): boolean
@@ -368,7 +373,12 @@ export async function settingsRenderCheckCommand(
   const path = settingsFilePath(target, process.env, cwd)
   const parsed = flags.has('json') ? tryReadSettingsFile(path) : readSettingsFile(path)
   const existing = await settingsRow(target, owner)
-  const storeOwned = effectiveStoredSettings(target, existing?.body)
+  const recorded = target.kind === 'user' ? readRecordedSshRules(process.env) : undefined
+  const fallback =
+    parsed && recorded ? withoutRecordedSshRules(parsed.owned, recorded.rules) : undefined
+  const base = effectiveStoredSettings(target, existing?.body, fallback)
+  const ssh = recorded ? planSettingsSshApprovals(base, recorded, process.env) : undefined
+  const storeOwned = ssh?.settings ?? base
   if (
     target.kind === 'project' &&
     ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
@@ -409,6 +419,7 @@ export async function settingsRenderCheckCommand(
         revision: existing?.revision ?? null,
         settings: summarizeSettings(storeOwned),
         missingEnvironment,
+        ...(ssh?.details.length ? { sshApprovalWarnings: ssh.details } : {}),
         drifted,
         drift: redactedDrift(drift, fileOwned, storeOwned),
         findings: findings.map((finding) => ({
@@ -422,6 +433,7 @@ export async function settingsRenderCheckCommand(
     if (drifted || !existing || missingEnvironment.length > 0) presentation.exitCode(1)
     return
   }
+  for (const detail of ssh?.details ?? []) presentation.log(detail)
   logDrift(fileOwned, storeOwned, drift, presentation.log)
   printFindings(findings, presentation.log)
   if (missingEnvironment.length > 0) {
@@ -452,9 +464,10 @@ function checkSettingsEnvironment(
 function effectiveStoredSettings(
   target: SettingsTargetKind,
   body: string | undefined,
+  fallback?: OwnedSettings,
 ): OwnedSettings {
-  if (!body) return emptyOwned()
-  const hosted = parseStoreOwned(body)
+  if (!body && !fallback) return emptyOwned()
+  const hosted = body ? parseStoreOwned(body) : fallback!
   if (target.kind === 'project') return hosted
   const merged = mergeMachinePermissionOverlay(hosted, readMachinePermissions()).settings
   return withMachineProductHooks(

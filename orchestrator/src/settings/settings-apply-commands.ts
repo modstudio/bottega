@@ -61,6 +61,7 @@ import {
   parseSettingsFile,
   renderOwnedSettingsFile,
 } from './settings-render.ts'
+import { planSettingsSshApprovals, readRecordedSshRules } from './settings-ssh-approvals.ts'
 import {
   applySettingsWrite,
   planSettingsWrite,
@@ -217,6 +218,8 @@ export async function settingsAdoptCommand(
       ? userLocalSettingsPath(claudeHomeFromEnvironment(process.env))
       : projectLocalSettingsPath(root)
   const local = readLocalPermissionLists(localPath)
+  const { rules: recorded, detail } = readRecordedSshRules(process.env)
+  if (detail) presentation.log(detail)
   const selected = new Set(
     flags.has('all') ? PERMISSION_LISTS.flatMap((name) => local[name]) : requestedRules,
   )
@@ -233,6 +236,7 @@ export async function settingsAdoptCommand(
       )
   }
   const owned = parseStoredOwnedSettings(row.body)
+  for (const rule of recorded) selected.delete(rule)
   const adopted = adoptPermissionRules(owned, local, selected)
   await writeOwned(
     targetAddress(target, owner),
@@ -332,7 +336,12 @@ export async function settingsRenderWriteCommand(
     target.kind === 'user'
       ? mergeMachinePermissionOverlay(hosted, readMachinePermissions()).settings
       : hosted
-  const owned = withProductHooksForTarget(target, merged, hosted.options)
+  const base = withProductHooksForTarget(target, merged, hosted.options)
+  const ssh =
+    target.kind === 'user'
+      ? planSettingsSshApprovals(base, readRecordedSshRules(process.env), process.env)
+      : undefined
+  const owned = ssh?.settings ?? base
   const droppedEnv = flags.values?.('drop-env') ?? []
   const { environment, missingEnvironment } = selectRenderWriteEnvironment({
     target,
@@ -345,6 +354,7 @@ export async function settingsRenderWriteCommand(
   })
   const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
   const plan = existing ? planSettingsWrite(path, rendered) : null
+  for (const detail of ssh?.details ?? []) presentation.log(detail)
   logWritePlan(
     target,
     path,
@@ -358,7 +368,9 @@ export async function settingsRenderWriteCommand(
     presentation.exitCode(1)
     return
   }
-  applyRenderWritePlan(plan, path, rendered, presentation.log)
+  const write = () => applyRenderWritePlan(plan, path, rendered, presentation.log)
+  if (ssh) ssh.apply(write)
+  else write()
   if (missingEnvironment.length > 0) {
     presentation.log(
       missingSettingsEnvironmentRefusal(userSettingsEnvPath(root), missingEnvironment),
