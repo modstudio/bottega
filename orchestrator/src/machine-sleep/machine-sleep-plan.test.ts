@@ -82,6 +82,14 @@ function stubClient(failAt?: string): {
       labels: { [MACHINE_ID_LABEL_KEY]: machineId, [PURPOSE_LABEL_KEY]: 'sleep' },
     },
     {
+      ...image(24, '2026-11-30T00:00:00Z'),
+      labels: {
+        [MACHINE_LABEL_KEY]: 'old-box',
+        [MACHINE_ID_LABEL_KEY]: machineId,
+        [PURPOSE_LABEL_KEY]: 'sleep',
+      },
+    },
+    {
       ...image(25, '2026-12-01T00:00:00Z'),
       labels: {
         [MACHINE_LABEL_KEY]: 'old-box',
@@ -314,7 +322,7 @@ test('successful confirmation and retention delete the server last', async () =>
       labels: { project: 'fixture', [MACHINE_LABEL_KEY]: 'box', [MACHINE_ID_LABEL_KEY]: machineId },
     },
   ])
-  expect(deletedImageIds).toEqual([29, 26])
+  expect(deletedImageIds).toEqual([29, 26, 24])
   expect(createdImageInputs).toHaveLength(1)
   expect(createdImageInputs[0]?.labels).toMatchObject({
     [MACHINE_ID_LABEL_KEY]: machineId,

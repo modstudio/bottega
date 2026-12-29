@@ -11,11 +11,11 @@ test('quiet wake writes nothing on success and one stderr line on refusal', asyn
     error: (line: string) => stderr.push(line),
     setExitCode: (code: number) => exitCodes.push(code),
   }
-  await machineWakeCommand('linux-1', true, dependencies)
+  await machineWakeCommand('10000000-0000-4000-8000-000000000003', true, dependencies)
   expect({ stdout, stderr, exitCodes }).toEqual({ stdout: [], stderr: [], exitCodes: [] })
 
   dependencies.wake = async () => {
-    throw new Error('wake refused\nwith detail')
+    throw new Error('wake refused\r\nwith detail')
   }
   await machineWakeCommand('linux-1', true, dependencies)
   expect(stderr).toEqual(['wake refused with detail'])

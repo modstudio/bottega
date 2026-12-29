@@ -387,45 +387,71 @@ function wakeInventory(input: {
   return { dependencies, queries, writes, poweredOn, requestedNames }
 }
 
+const typedNames = [
+  {
+    typed: wakeId,
+    shortName: oldName,
+    recordNames: [],
+    recreatedName: oldName,
+    nameSelector: null,
+  },
+  {
+    typed: oldName,
+    shortName: oldName,
+    recordNames: [oldName],
+    recreatedName: oldName,
+    nameSelector: `${MACHINE_LABEL_KEY}=${oldName}`,
+  },
+  {
+    typed: wakeId,
+    shortName: newName,
+    recordNames: [],
+    recreatedName: oldName,
+    nameSelector: null,
+  },
+  {
+    typed: oldName,
+    shortName: newName,
+    recordNames: [oldName],
+    recreatedName: newName,
+    nameSelector: `${MACHINE_LABEL_KEY} in (${newName},${oldName})`,
+  },
+  {
+    typed: newName,
+    shortName: newName,
+    recordNames: [newName],
+    recreatedName: newName,
+    nameSelector: `${MACHINE_LABEL_KEY} in (${newName},${oldName})`,
+  },
+]
+
 for (const status of ['running', 'off', 'deleted'] as const) {
   test(`wakes a ${status} machine by UUID and both short names across a rename`, async () => {
-    for (const shortName of [oldName, newName]) {
-      const names = shortName === oldName ? [oldName] : [oldName, newName]
-      for (const typed of [wakeId, ...names]) {
-        const legacySelector =
-          shortName === oldName
-            ? `${MACHINE_LABEL_KEY}=${oldName}`
-            : `${MACHINE_LABEL_KEY} in (${newName},${oldName})`
-        const f = wakeInventory({
-          serverStatus: status,
-          label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
-          shortName,
-          legacySelector,
+    for (const { typed, shortName, recordNames, recreatedName, nameSelector } of typedNames) {
+      const f = wakeInventory({
+        serverStatus: status,
+        label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
+        shortName,
+        legacySelector: nameSelector ?? undefined,
+      })
+      const result = await machineWake(typed, f.dependencies)
+      expect(result).toMatchObject({
+        branch: { running: 'already-running', off: 'powered-on', deleted: 'recreated' }[status],
+        serverId: status === 'deleted' ? 77 : 7,
+      })
+      expect(f.requestedNames).toEqual(recordNames)
+      expect(f.poweredOn).toEqual(status === 'off' ? [7] : [])
+      expect(f.queries[0]).toBe(`server:${labelById}`)
+      if (status === 'deleted') {
+        const expected = [`image:${labelById},${PURPOSE_LABEL_KEY}=sleep`, `ip:${labelById}`]
+        if (nameSelector) expected.unshift(`server:${nameSelector}`)
+        expect(f.queries.slice(1)).toEqual(expected)
+        expect(f.writes[0]).toMatchObject({
+          name: recreatedName,
+          labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: recreatedName },
         })
-        const result = await machineWake(typed, f.dependencies)
-        expect(result).toMatchObject({
-          branch: { running: 'already-running', off: 'powered-on', deleted: 'recreated' }[status],
-          serverId: status === 'deleted' ? 77 : 7,
-        })
-        expect(f.requestedNames).toEqual(typed === wakeId ? [] : [typed])
-        expect(f.poweredOn).toEqual(status === 'off' ? [7] : [])
-        expect(f.queries).toEqual([
-          `server:${labelById}`,
-          ...(status === 'deleted'
-            ? [
-                ...(typed === wakeId ? [] : [`server:${legacySelector}`]),
-                `image:${labelById},${PURPOSE_LABEL_KEY}=sleep`,
-              ]
-            : []),
-          ...(status === 'running' ? [] : [`ip:${labelById}`]),
-        ])
-        if (status === 'deleted') {
-          const name = typed === wakeId ? oldName : shortName
-          expect(f.writes[0]).toMatchObject({
-            name,
-            labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: name },
-          })
-        }
+      } else {
+        expect(f.queries.slice(1)).toEqual(status === 'off' ? [`ip:${labelById}`] : [])
       }
     }
   })
