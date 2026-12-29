@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-identity.ts'
 import {
   continuationBranchAvailability,
@@ -19,6 +20,10 @@ const base: ResumeTreeFacts = {
   branchTip: 'branch-tip',
   retainedTip: 'retained-tip',
   recordedTip: 'recorded-tip',
+  pushed: { source: 'absent', tip: null },
+  pushedRelation: null,
+  pushedNewer: false,
+  retryCommand: `${PLATFORM_SLUG} tree open 3970`,
 }
 
 const worktrees = parseWorktreeList(`worktree /projects/workshop
@@ -331,3 +336,49 @@ describe('resume creation decision', () => {
     })
   })
 })
+
+test.each([
+  ['local fast-forward', 'local', 'pushed-ahead', false, 'pushed', { advanceFrom: 'local' }],
+  [
+    'local diverged',
+    'local',
+    'diverged',
+    false,
+    'local',
+    { notice: expect.stringContaining('pushed') },
+  ],
+  ['local ahead', 'local', 'candidate-ahead', false, 'local', {}],
+  ['snapshot ahead', null, 'candidate-ahead', false, 'retained-tip', {}],
+  ['snapshot equal', null, 'same', false, 'retained-tip', {}],
+  ['snapshot behind', null, 'pushed-ahead', false, 'pushed', {}],
+  ['snapshot unavailable', null, null, false, 'pushed', {}],
+  [
+    'newer pushed',
+    null,
+    'diverged',
+    true,
+    'pushed',
+    { notice: expect.stringContaining('retained-tip') },
+  ],
+  [
+    'snapshot newer or tied',
+    null,
+    'diverged',
+    false,
+    null,
+    { reason: expect.stringContaining('git branch technical/ADN-123-orch-3970 pushed') },
+  ],
+] as const)(
+  'plans recovery with %s from plain facts',
+  (_label, branchTip, pushedRelation, pushedNewer, tip, details) => {
+    expect(
+      resumeTreePlan({
+        ...base,
+        branchTip,
+        pushed: { source: 'fresh', tip: 'pushed' },
+        pushedRelation,
+        pushedNewer,
+      }),
+    ).toMatchObject({ tip, ...details })
+  },
+)

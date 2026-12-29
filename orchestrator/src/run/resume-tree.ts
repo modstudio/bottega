@@ -4,6 +4,15 @@
  * Knows only observed tree and ref facts. Must not read Git, run rows, or project settings.
  */
 
+import { shellQuote } from '../../../shared/shell-quote.ts'
+
+export type PushedTip =
+  | { source: 'absent'; tip: null }
+  | { source: 'fresh'; tip: string }
+  | { source: 'last-fetched'; tip: string | null }
+
+export type TipRelation = 'same' | 'pushed-ahead' | 'candidate-ahead' | 'diverged'
+
 export type ResumeTreeFacts = {
   rootId: string
   branch: string
@@ -12,6 +21,10 @@ export type ResumeTreeFacts = {
   branchTip: string | null
   retainedTip: string | null
   recordedTip: string | null
+  pushed: PushedTip
+  pushedRelation: TipRelation | null
+  pushedNewer: boolean
+  retryCommand: string
 }
 
 export type ResumeTreePlan =
@@ -36,11 +49,26 @@ export type ResumeTreePlan =
       existingBranch: string
       tip: string
       tipSource: Exclude<ResumeTipSource, null>
+      advanceFrom?: string
+      notice?: string
       rootId: string
     }
-  | { action: 'refuse'; branch: string; tip: null; tipSource: null; rootId: string }
+  | {
+      action: 'refuse'
+      branch: string
+      tip: null
+      tipSource: null
+      rootId: string
+      reason?: string
+      notice?: string
+    }
 
-type ResumeTipSource = 'branch ref' | 'retained ref' | 'recorded close-out tip' | null
+type ResumeTipSource =
+  | 'branch ref'
+  | 'retained ref'
+  | 'recorded close-out tip'
+  | 'pushed tip'
+  | null
 
 export type ContinuationBranchPlan = {
   branch: string | null
@@ -191,39 +219,98 @@ export function continuationBranchPlan(input: {
   return { branch: null, tip: null, source: 'none' }
 }
 
-/** Select the recoverable tip in descending order of authority. */
-export function resumeTreePlan(facts: ResumeTreeFacts): ResumeTreePlan {
-  const tip = facts.branchTip ?? facts.retainedTip ?? facts.recordedTip
-  const tipSource: ResumeTipSource = facts.branchTip
-    ? 'branch ref'
-    : facts.retainedTip
-      ? 'retained ref'
-      : facts.recordedTip
-        ? 'recorded close-out tip'
-        : null
-  if (facts.recordedTreeMatches) {
-    return {
-      action: 'attach-recorded',
-      branch: facts.branch,
-      tip,
-      tipSource,
-      rootId: facts.rootId,
-    }
-  }
-  if (!tip || !tipSource)
-    return {
-      action: 'refuse',
-      branch: facts.branch,
-      tip: null,
-      tipSource: null,
-      rootId: facts.rootId,
-    }
+function snapshotTip(facts: ResumeTreeFacts) {
+  if (facts.retainedTip) return { tip: facts.retainedTip, source: 'retained ref' as const }
+  if (facts.recordedTip)
+    return { tip: facts.recordedTip, source: 'recorded close-out tip' as const }
+  return { tip: null, source: null }
+}
+
+export function resumeOriginNotice(branch: string, pushed: PushedTip): string | undefined {
+  if (pushed.source !== 'last-fetched') return undefined
+  return pushed.tip
+    ? `could not refresh origin/${branch}; using last fetched tip ${pushed.tip}`
+    : `could not refresh origin/${branch}; no last fetched tip is available`
+}
+
+function divergedRefusal(facts: ResumeTreeFacts, snapshot: string, pushed: string): string {
+  const branch = /^[a-zA-Z0-9_./-]+$/.test(facts.branch) ? facts.branch : shellQuote(facts.branch)
+  return (
+    `branch ${facts.branch} has diverged: recorded tip ${snapshot}, pushed tip ${pushed}. ` +
+    `In the main checkout run git branch ${branch} ${snapshot} or git branch ${branch} ${pushed}, ` +
+    `then run ${facts.retryCommand} again`
+  )
+}
+
+function recreate(
+  facts: ResumeTreeFacts,
+  tip: string,
+  tipSource: Exclude<ResumeTipSource, null>,
+  details: { advanceFrom?: string; notice?: string } = {},
+): ResumeTreePlan {
+  const notice = [resumeOriginNotice(facts.branch, facts.pushed), details.notice]
+    .filter(Boolean)
+    .join('. ')
   return {
     action: facts.hasCreate ? 'recreate-then-restore' : 'recreate-on-branch',
+    rootId: facts.rootId,
     branch: facts.branch,
     existingBranch: facts.branch,
     tip,
     tipSource,
-    rootId: facts.rootId,
+    ...(details.advanceFrom ? { advanceFrom: details.advanceFrom } : {}),
+    ...(notice ? { notice } : {}),
   }
+}
+
+function refuse(facts: ResumeTreeFacts, reason?: string): ResumeTreePlan {
+  const notice = resumeOriginNotice(facts.branch, facts.pushed)
+  return {
+    action: 'refuse',
+    rootId: facts.rootId,
+    branch: facts.branch,
+    tip: null,
+    tipSource: null,
+    ...(reason ? { reason } : {}),
+    ...(notice ? { notice } : {}),
+  }
+}
+
+function recreateFromLocal(facts: ResumeTreeFacts, local: string): ResumeTreePlan {
+  const pushed = facts.pushed.tip
+  if (pushed && facts.pushedRelation === 'pushed-ahead')
+    return recreate(facts, pushed, 'pushed tip', { advanceFrom: local })
+  const notice =
+    pushed && facts.pushedRelation === 'diverged'
+      ? `keeping local branch ${facts.branch}; it diverges from pushed tip ${pushed}`
+      : undefined
+  return recreate(facts, local, 'branch ref', { notice })
+}
+
+/** Choose a recoverable tip from observations supplied by the caller. */
+export function resumeTreePlan(facts: ResumeTreeFacts): ResumeTreePlan {
+  const snapshot = snapshotTip(facts)
+  if (facts.recordedTreeMatches) {
+    return {
+      action: 'attach-recorded',
+      rootId: facts.rootId,
+      branch: facts.branch,
+      tip: facts.branchTip ?? snapshot.tip,
+      tipSource: facts.branchTip ? 'branch ref' : snapshot.source,
+    }
+  }
+  if (facts.branchTip) return recreateFromLocal(facts, facts.branchTip)
+  const pushed = facts.pushed.tip
+  if (pushed && snapshot.tip && facts.pushedRelation === 'diverged') {
+    return facts.pushedNewer
+      ? recreate(facts, pushed, 'pushed tip', {
+          notice: `pushed tip ${pushed} does not include recorded tip ${snapshot.tip}`,
+        })
+      : refuse(facts, divergedRefusal(facts, snapshot.tip, pushed))
+  }
+  if (pushed && facts.pushedRelation !== 'candidate-ahead' && facts.pushedRelation !== 'same')
+    return recreate(facts, pushed, 'pushed tip')
+  return snapshot.tip && snapshot.source
+    ? recreate(facts, snapshot.tip, snapshot.source)
+    : refuse(facts)
 }

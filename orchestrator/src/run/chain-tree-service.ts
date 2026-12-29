@@ -364,8 +364,10 @@ export function prepareContinuationTreeAttachment(input: {
   return tree ? { plan: null, tree } : null
 }
 
+import { readPushedTip, resumeOriginFacts } from './resume-origin.ts'
+
 /** Resolve the continuation branch, attach a chain tree when possible, and otherwise plan recovery. */
-export function continuationChainTree(input: {
+export async function continuationChainTree(input: {
   rootId: string
   rootBranch: string | null
   rootBranchTip: string | null
@@ -377,14 +379,14 @@ export function continuationChainTree(input: {
   writesRepo: boolean
   cursorWorktree?: string | null
   cursorTreeAttribution?: CursorTreeAttributionPort
-}): {
+}): Promise<{
   project: Project | null
   recordedTreeMatches: boolean
   plan: ResumeTreePlan | null
   branchSource: ReturnType<typeof continuationBranchPlan>['source']
   attachedTree: PreparedChainTree | null
   candidatePaths: string[]
-} {
+}> {
   const latestBranchTip =
     input.latest.branch && input.project
       ? gitContext(
@@ -418,28 +420,22 @@ export function continuationChainTree(input: {
         })
       : null
   const attachedTree = attachment?.tree ?? null
-  const worktreeTool = input.project ? resolvedWorktreeTool(input.project) : null
   const plan =
     attachment?.plan ??
     (branch && input.project
-      ? resumeTreePlan({
+      ? await planContinuationRecovery({
           rootId: input.rootId,
           branch,
-          recordedTreeMatches: Boolean(attachedTree),
-          hasCreate: Boolean(
-            worktreeTool?.create || worktreeTool?.recipe || worktreeTool?.recipePath,
-          ),
+          project: input.project,
           branchTip,
-          retainedTip: gitContext(
-            input.project.path,
-            'rev-parse',
-            '--verify',
-            `refs/orch/retained/${input.rootId}^{commit}`,
-          ),
           recordedTip: input.rootBranchTip,
+          attached: Boolean(attachedTree),
+          writes: input.writesRepo,
         })
       : null)
   if (plan?.action === 'refuse') {
+    if (plan.notice) console.error(plan.notice)
+    if (plan.reason) throw new Error(plan.reason)
     throw new Error(
       `run ${input.rootId} cannot recreate its continuation tree for branch ${branch}: ` +
         'no retained tip exists',
@@ -463,4 +459,40 @@ export function continuationChainTree(input: {
     attachedTree,
     candidatePaths: chainTreePaths(input.rootId),
   }
+}
+
+async function planContinuationRecovery(input: {
+  rootId: string
+  branch: string
+  project: Project
+  branchTip: string | null
+  recordedTip: string | null
+  attached: boolean
+  writes: boolean
+}) {
+  const { rootId, branch, project, branchTip, recordedTip } = input
+  const tool = resolvedWorktreeTool(project)
+  const tips = {
+    branchTip,
+    recordedTip,
+    retainedTip: gitContext(
+      project.path,
+      'rev-parse',
+      '--verify',
+      `refs/orch/retained/${rootId}^{commit}`,
+    ),
+  }
+  const pushed =
+    input.writes && !input.attached
+      ? await readPushedTip(project.path, branch)
+      : { source: 'absent' as const, tip: null }
+  return resumeTreePlan({
+    rootId,
+    branch,
+    recordedTreeMatches: input.attached,
+    hasCreate: Boolean(tool?.create && !tool.recipe && !tool.recipePath),
+    retryCommand: `${PLATFORM_SLUG} run continue ${rootId}`,
+    ...tips,
+    ...resumeOriginFacts(project.path, tips, pushed),
+  })
 }

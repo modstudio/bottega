@@ -20,7 +20,7 @@ type RetryContextRow = {
   branch_kept_tip: string | null
 }
 
-export function freshRetryContext(input: {
+export async function freshRetryContext(input: {
   id: string
   row: RetryContextRow
   neverStarted: boolean
@@ -55,7 +55,7 @@ export function freshRetryContext(input: {
     input.row.root_record_id,
   )
   const workspace = input.needsWritingWorkspace
-    ? resolveWritingRetryWorkspace({
+    ? await resolveWritingRetryWorkspace({
         id: input.id,
         rootId: input.row.root_record_id,
         job: input.row.job,

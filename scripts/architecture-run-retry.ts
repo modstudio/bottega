@@ -27,6 +27,7 @@ export const runRetryModuleSpecs = [
       './continuation-tree-decision.ts',
       './continuation-tree-service.ts',
       './resume-tree.ts',
+      './resume-origin.ts',
       './run-retry.ts',
       './run-alive.ts',
       './run-control.ts',

@@ -44,6 +44,14 @@ test('change tree claim keeps the existing base and branch precedence', () => {
       { branch: 'task-branch', tip: 'task-tip' },
     ),
   ).toEqual({ explicitBase: 'resume-base', existingBranch: true })
+  expect(
+    changeTreeOptions(
+      { existingBranch: 'resume-branch', existingBranchTip: 'pushed-tip' },
+      null,
+      { base: 'original-launch-base' },
+      null,
+    ),
+  ).toEqual({ explicitBase: 'pushed-tip', existingBranch: true })
   expect(changeTreeOptions({}, null, {}, null)).toEqual({ existingBranch: false })
 })
 

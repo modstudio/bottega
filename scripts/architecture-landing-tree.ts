@@ -66,6 +66,7 @@ export const landingTreeModules = [
       '../run/run-status.ts',
       '../run/run-terminal-lifecycle-store.ts',
       '../run/resume-tree.ts',
+      '../run/resume-origin.ts',
       '../run/synthetic-lifecycle-job.ts',
       '../worktree/worktree.ts',
       '../worktree/worktree-attribution.ts',

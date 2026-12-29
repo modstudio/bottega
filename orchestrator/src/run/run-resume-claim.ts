@@ -2,7 +2,7 @@
 /** Prepares and restores a retained conversation branch during tree creation. */
 
 import { assertBranchRefMayBeCreated, observeBranchRef } from '../branch/branch-ref-guard.ts'
-import { git, gitContext } from '../git/git-environment.ts'
+import { checkedOutWorktree, git, gitContext } from '../git/git-environment.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ResumeTreePlan } from './resume-tree.ts'
 
@@ -15,12 +15,24 @@ export function prepareResumeBranchIfNeeded(
   repoRoot: string,
   plan: RecreateResumeTreePlan | undefined,
 ): void {
-  if (plan?.action !== 'recreate-on-branch') return
-  const current = observeBranchRef(repoRoot, plan.branch).exactTip
-  if (!current) {
+  if (!plan) return
+  if (plan.advanceFrom) {
+    const holdingPath = checkedOutWorktree(repoRoot, plan.branch)
+    if (holdingPath)
+      throw new Error(`cannot advance branch ${plan.branch}: it is checked out at ${holdingPath}`)
     assertBranchRefMayBeCreated(repoRoot, plan.branch)
     // branch-ref-guard: assertBranchRefMayBeCreated
-    git(['update-ref', `refs/heads/${plan.branch}`, plan.tip], repoRoot)
+    git(['update-ref', `refs/heads/${plan.branch}`, plan.tip, plan.advanceFrom], repoRoot)
+    return
+  }
+  if (plan.action !== 'recreate-on-branch') return
+  if (!observeBranchRef(repoRoot, plan.branch).exactTip) {
+    assertBranchRefMayBeCreated(repoRoot, plan.branch)
+    // branch-ref-guard: assertBranchRefMayBeCreated
+    git(
+      ['update-ref', `refs/heads/${plan.branch}`, plan.tip, '0'.repeat(plan.tip.length)],
+      repoRoot,
+    )
   }
 }
 
@@ -53,7 +65,7 @@ export function restoreResumeIfNeeded(
   treeCreated: boolean,
 ): Worktree {
   if (!plan) return created
-  if (treeCreated && plan.action === 'recreate-then-restore') {
+  if (treeCreated && plan.action === 'recreate-then-restore' && created.branch !== plan.branch) {
     try {
       git(['reset', '--hard', plan.tip], created.path)
     } catch {

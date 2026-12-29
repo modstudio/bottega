@@ -646,7 +646,7 @@ function recreatedTreePlan(
 
 function recordContinuationTreeSource(
   childId: string,
-  branchSource: ReturnType<typeof continuationChainTree>['branchSource'],
+  branchSource: Awaited<ReturnType<typeof continuationChainTree>>['branchSource'],
   treePlan: ResumeTreePlan | null,
 ): void {
   let text = `continuation tree source: ${branchSource}; no repository branch`
@@ -661,7 +661,7 @@ function recordContinuationTreeSource(
 async function reportAndRecordTree(
   childId: string,
   jobName: string,
-  branchSource: ReturnType<typeof continuationChainTree>['branchSource'],
+  branchSource: Awaited<ReturnType<typeof continuationChainTree>>['branchSource'],
   treePlan: ResumeTreePlan | null,
   dependencies: ContinueRunDependencies,
 ): Promise<boolean> {
@@ -743,7 +743,7 @@ function continuationChainTreeFor(
   })
 }
 
-function continuationWorkspace(input: {
+async function continuationWorkspace(input: {
   id: string
   row: {
     repo: string | null
@@ -758,7 +758,7 @@ function continuationWorkspace(input: {
   cursorWorktree: string | null
   cursorTreeAttribution: CursorTreeAttributionPort | undefined
 }) {
-  const tree = continuationChainTreeFor(
+  const tree = await continuationChainTreeFor(
     input.id,
     input.row,
     input.latest,
@@ -815,6 +815,8 @@ function continuationResume(input: {
   attachedTree: PreparedChainTree | null
   messageBinding: ReturnType<typeof optionalContinuationMessageBinding>
 }) {
+  const treePlan = recreatedTreePlan(input.treePlan)
+  if (treePlan?.notice) console.error(treePlan.notice)
   return {
     kind: continuationResumeKind(input.checkpoint.hasCheckpoint),
     parent: input.id,
@@ -830,7 +832,7 @@ function continuationResume(input: {
       input.attachedTree,
     ),
     recordedWorktreeOwnerRunId: input.attachedTree?.ownerRunId,
-    treePlan: recreatedTreePlan(input.treePlan),
+    treePlan,
     readOnlyBase: continuationReadOnlyBase(input.treeDecision),
     continuationMessage: input.messageBinding,
   }
@@ -917,7 +919,7 @@ export async function continueRun(
     checkpoint,
     continuation,
     treeDecision,
-  } = continuationWorkspace({
+  } = await continuationWorkspace({
     id,
     row,
     latest,

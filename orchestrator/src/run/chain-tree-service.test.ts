@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
+import {
+  addProject,
+  git as fixtureGit,
+  gitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
@@ -492,7 +498,7 @@ test("the latest turn's dirty tree on the branch remains attachable", () => {
   expect(prepared).toMatchObject({ ownerRunId: root, worktree: { path: tree, branch } })
 })
 
-test('retry refuses a live latest turn on its own recorded tree', () => {
+test('retry refuses a live latest turn on its own recorded tree', async () => {
   const repository = trackResidue(join(dir, `chain-tree-live-retry-repo-${newRecordId()}`))
   const tree = trackResidue(join(dir, `chain-tree-live-retry-held-${newRecordId()}`))
   const branch = 'DEV-2644-live-retry'
@@ -525,7 +531,7 @@ test('retry refuses a live latest turn on its own recorded tree', () => {
     )
     .run(tree, tree, branch, tip, process.pid, root)
 
-  expect(() =>
+  await expect(
     resolveWritingRetryWorkspace({
       id: root,
       rootId: root,
@@ -537,12 +543,12 @@ test('retry refuses a live latest turn on its own recorded tree', () => {
       branchKeptTip: tip,
       strandedRecordOnly: false,
     }),
-  ).toThrow(
+  ).rejects.toThrow(
     `run ${root} still has a live owner on worktree ${tree}; ` +
       `wait for or stop it, then retry ${PLATFORM_SLUG} run retry ${root}`,
   )
 })
-test("retry records the live branch tip as an attached tree's base", () => {
+test("retry records the live branch tip as an attached tree's base", async () => {
   const repository = trackResidue(join(dir, `chain-tree-retry-base-repo-${newRecordId()}`))
   const tree = trackResidue(join(dir, `chain-tree-retry-base-held-${newRecordId()}`))
   const branch = 'DEV-2644-retry-base'
@@ -578,7 +584,7 @@ test("retry records the live branch tip as an attached tree's base", () => {
     )
     .run(tree, tree, branch, recordedBase, root)
 
-  const workspace = resolveWritingRetryWorkspace({
+  const workspace = await resolveWritingRetryWorkspace({
     id: root,
     rootId: root,
     job: 'implement',
@@ -593,7 +599,7 @@ test("retry records the live branch tip as an attached tree's base", () => {
   expect(workspace.worktree).toMatchObject({ path: tree, base: liveTip })
 })
 
-test('a non-writing continuation does not switch a detached chain tree', () => {
+test('a non-writing continuation does not switch a detached chain tree', async () => {
   const repository = trackResidue(join(dir, `chain-tree-reader-repo-${newRecordId()}`))
   const tree = trackResidue(join(dir, `chain-tree-reader-held-${newRecordId()}`))
   const branch = 'DEV-2644-reader'
@@ -624,7 +630,7 @@ test('a non-writing continuation does not switch a detached chain tree', () => {
     .query('UPDATE run SET cwd=?,worktree=?,branch=?,base_commit=? WHERE record_id=?')
     .run(tree, tree, branch, tip, root)
 
-  const result = continuationChainTree({
+  const result = await continuationChainTree({
     rootId: root,
     rootBranch: branch,
     rootBranchTip: tip,
@@ -637,7 +643,7 @@ test('a non-writing continuation does not switch a detached chain tree', () => {
   expect(branchOf(tree)).toBeNull()
 })
 
-test('a writing continuation refuses leaked database state before recreating a missing tree', () => {
+test('a writing continuation refuses leaked database state before recreating a missing tree', async () => {
   const repository = trackResidue(join(dir, `chain-tree-missing-repo-${newRecordId()}`))
   const missingTree = join(dir, `chain-tree-missing-${newRecordId()}`)
   const branch = 'DEV-2644-missing-tree'
@@ -673,7 +679,7 @@ test('a writing continuation refuses leaked database state before recreating a m
     )
     .run(newRecordId(), root, root, nowIso())
 
-  expect(() =>
+  await expect(
     continuationChainTree({
       rootId: root,
       rootBranch: branch,
@@ -682,8 +688,110 @@ test('a writing continuation refuses leaked database state before recreating a m
       project: projectByName(projectName),
       writesRepo: true,
     }),
-  ).toThrow(
+  ).rejects.toThrow(
     `cannot recreate its missing tree because it still holds database stopal_orch_3 ` +
       `(owning turn ${root}, resource_claim state retained)`,
   )
 })
+
+test('continue and retry recover the pushed tip of a missing local branch', async () => {
+  const repository = trackResidue(gitRepository('chain-resume-origin'))
+  const origin = trackResidue(mkdtempSync(join(tmpdir(), 'chain-resume-remote-')))
+  const branch = 'DEV-3073-chain'
+  const recorded = git(['rev-parse', 'HEAD'], repository)
+  fixtureGit(repository, 'commit', '--allow-empty', '-qm', 'advance')
+  const pushed = git(['rev-parse', 'HEAD'], repository)
+  fixtureGit(repository, 'clone', '--bare', '--shared', repository, origin)
+  fixtureGit(origin, 'branch', branch, pushed)
+  fixtureGit(repository, 'remote', 'add', 'origin', origin)
+  const projectName = `chain-resume-${newRecordId()}`
+  const projectId = addProject(projectName, repository)
+  const root = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'failed',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  db()
+    .query('UPDATE run SET cwd=?,branch=?,branch_kept_tip=? WHERE record_id=?')
+    .run(repository, branch, recorded, root)
+  const results = await Promise.allSettled([
+    continuationChainTree({
+      rootId: root,
+      rootBranch: branch,
+      rootBranchTip: recorded,
+      latest: { record_id: root, branch },
+      project: projectByName(projectName),
+      writesRepo: true,
+    }).then((result) => result.plan?.tip),
+    resolveWritingRetryWorkspace({
+      id: root,
+      rootId: root,
+      job: 'implement',
+      launchKey: 'DEV-3073',
+      repo: projectName,
+      projectId,
+      branchKept: branch,
+      branchKeptTip: recorded,
+      strandedRecordOnly: false,
+    }).then((result) => result.commit),
+  ])
+  expect(results).toEqual([
+    { status: 'fulfilled', value: pushed },
+    { status: 'fulfilled', value: pushed },
+  ])
+})
+
+test.each(['recorded', 'pushed'] as const)(
+  'retry accepts the %s branch recovery command',
+  async (choice) => {
+    const repository = trackResidue(gitRepository('retry-diverged'))
+    const origin = trackResidue(mkdtempSync(join(tmpdir(), 'retry-diverged-remote-')))
+    const branch = 'DEV-3073-retry'
+    const common = git(['rev-parse', 'HEAD'], repository)
+    fixtureGit(
+      repository,
+      '-c',
+      'alias.fixture=!GIT_COMMITTER_DATE=2003-01-01T00:00:00Z git commit --allow-empty -qm recorded',
+      'fixture',
+    )
+    const recorded = git(['rev-parse', 'HEAD'], repository)
+    git(['reset', '--hard', common], repository)
+    fixtureGit(
+      repository,
+      '-c',
+      'alias.fixture=!GIT_COMMITTER_DATE=2002-01-01T00:00:00Z git commit --allow-empty -qm pushed',
+      'fixture',
+    )
+    const pushed = git(['rev-parse', 'HEAD'], repository)
+    fixtureGit(repository, 'clone', '--bare', '--shared', repository, origin)
+    fixtureGit(origin, 'branch', branch, pushed)
+    fixtureGit(repository, 'remote', 'add', 'origin', origin)
+    const projectName = `retry-diverged-${newRecordId()}`
+    const projectId = addProject(projectName, repository)
+    const root = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'failed',
+      repo: projectName,
+      projectRecordId: projectId,
+    })
+    const resolve = () =>
+      resolveWritingRetryWorkspace({
+        id: root,
+        rootId: root,
+        job: 'implement',
+        launchKey: 'DEV-3073',
+        repo: projectName,
+        projectId,
+        branchKept: branch,
+        branchKeptTip: recorded,
+        strandedRecordOnly: false,
+      })
+    const expected = choice === 'recorded' ? recorded : pushed
+    await expect(resolve()).rejects.toThrow(`git branch ${branch} ${expected}`)
+    git(['branch', branch, expected], repository)
+    expect((await resolve()).commit).toBe(expected)
+  },
+)
