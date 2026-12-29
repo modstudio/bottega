@@ -112,7 +112,7 @@ delete branches proven safe to reclaim
 
 **Synopsis:** `bottega tree create --name <text> --key <KEY> [--base <ref>] [--seed <value>] [--cwd <path>]`
 
-create a task worktree with the change’s branch and folder names, and print its path
+create a worktree for a task and print its path; the branch and folder names are generated
 
 ### Options
 

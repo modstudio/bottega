@@ -303,7 +303,7 @@ type LogicDependencies = {
 }
 
 const TREE_DESCRIPTIONS = {
-  create: 'create a task worktree with the change’s branch and folder names, and print its path',
+  create: 'create a worktree for a task and print its path; the branch and folder names are generated',
   open: 'open an architect-owned worktree on a finished run branch',
   remove: 'release an architect-owned worktree',
   refresh: 'fast-forward a clean worktree and refresh its provisions',

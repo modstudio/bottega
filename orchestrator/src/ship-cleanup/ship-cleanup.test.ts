@@ -53,7 +53,7 @@ test('ship cleanup output names each released tree and where to deploy from', as
     `open workflow cursor 1207 (ship-task, ${PLATFORM_SLUG}) worktree claim was cleared`,
   )
   expect(output).toContain(
-    `deploy from: the landing branch main — pull it in the main checkout /projects/ship-fixture, or run ${PLATFORM_SLUG} tree create --name deploy-main --base origin/main`,
+    `deploy from: the landing branch main — pull it in the main checkout /projects/ship-fixture, or run ${PLATFORM_SLUG} release run ${report.project} --rung <name> --at <commit>`,
   )
   const outputWithoutDeclaredTrunk = formatShipCleanup({ ...report, landingBranch: null })
   expect(outputWithoutDeclaredTrunk).toContain(
