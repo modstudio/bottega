@@ -3,14 +3,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import {
-  type InstalledTunnelArtifact,
-  isLegacyTunnel,
   type NamedSshTunnel,
   type NamedTunnelTarget,
   namedTunnelRefusal,
-  namedTunnelUnitName,
   type SshTunnel,
-  type TunnelDeclaration,
   tunnelDeclarationText,
 } from '../setup/ssh-tunnels-policy.ts'
 import { addressFor, allowed, orderedLogins } from './ssh-render.ts'
@@ -22,7 +18,10 @@ export function resolveNamedTunnelTargets(
   machineId: string,
 ): NamedTunnelTarget[] {
   const own = entries.find((entry) => entry.machineId === machineId)
-  if (!own) throw new Error('this machine has no accepted SSH host entry; retry machine update')
+  if (!own)
+    throw new Error(
+      'this machine has no accepted SSH host entry; publish it with machine update, then retry machine setup apply',
+    )
   const networks = new Set(own.addresses.map(({ network }) => network))
   return declarations.map((declaration) => {
     const text = tunnelDeclarationText(declaration)
@@ -73,45 +72,4 @@ export function tunnelBrowserRoutes(
     routes.set(currentName, { name: currentName, socksPort: declaration.localPort, source })
   }
   return [...routes.values()]
-}
-
-export function legacyCollisions(
-  named: readonly NamedSshTunnel[],
-  installed: readonly InstalledTunnelArtifact[],
-) {
-  return named.flatMap((declaration) =>
-    installed
-      .filter(
-        (unit) =>
-          !unit.named &&
-          (unit.name === namedTunnelUnitName(declaration) ||
-            unit.socksPort === declaration.localPort),
-      )
-      .map((unit) => ({ declaration, unit })),
-  )
-}
-
-export function namedIds(
-  declarations: readonly NamedSshTunnel[],
-  installed: readonly InstalledTunnelArtifact[],
-) {
-  const ids = new Map<string, string>()
-  for (const declaration of declarations) {
-    const marker = installed.find(({ name }) => name === namedTunnelUnitName(declaration))?.named
-    if (marker?.declaration === tunnelDeclarationText(declaration))
-      ids.set(marker.declaration, marker.entryId)
-  }
-  return ids
-}
-
-export function namedRemovals(
-  declarations: readonly TunnelDeclaration[],
-  installed: readonly InstalledTunnelArtifact[],
-): string[] {
-  const names = new Set(
-    declarations.map((tunnel) =>
-      isLegacyTunnel(tunnel) ? tunnel.name : namedTunnelUnitName(tunnel),
-    ),
-  )
-  return installed.filter((unit) => unit.named && !names.has(unit.name)).map(({ name }) => name)
 }

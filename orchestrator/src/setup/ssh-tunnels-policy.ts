@@ -179,6 +179,47 @@ export function namedTunnelUnitName(tunnel: NamedSshTunnel): string {
   return tunnel.kind === 'local' ? `${tunnel.name}.${tunnel.localPort}` : tunnel.name
 }
 
+export function legacyCollisions(
+  named: readonly NamedSshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+) {
+  return named.flatMap((declaration) =>
+    installed
+      .filter(
+        (unit) =>
+          !unit.named &&
+          (unit.name === namedTunnelUnitName(declaration) ||
+            unit.socksPort === declaration.localPort),
+      )
+      .map((unit) => ({ declaration, unit })),
+  )
+}
+
+export function namedIds(
+  declarations: readonly NamedSshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+) {
+  const ids = new Map<string, string>()
+  for (const declaration of declarations) {
+    const marker = installed.find(({ name }) => name === namedTunnelUnitName(declaration))?.named
+    if (marker?.declaration === tunnelDeclarationText(declaration))
+      ids.set(marker.declaration, marker.entryId)
+  }
+  return ids
+}
+
+export function namedRemovals(
+  declarations: readonly TunnelDeclaration[],
+  installed: readonly InstalledTunnelArtifact[],
+): string[] {
+  const names = new Set(
+    declarations.map((tunnel) =>
+      isLegacyTunnel(tunnel) ? tunnel.name : namedTunnelUnitName(tunnel),
+    ),
+  )
+  return installed.filter((unit) => unit.named && !names.has(unit.name)).map(({ name }) => name)
+}
+
 type NamedUnit = { name: string; target: NamedTunnelTarget; knownHosts: string }
 
 export type ResolvedSshTunnel = (SshTunnel | NamedUnit) & {
@@ -225,6 +266,18 @@ function tunnelMarker(tunnel: ResolvedSshTunnel): string {
   return 'target' in tunnel
     ? `machine.tunnels entry=${tunnel.target.entryId} declaration=${tunnelDeclarationText(tunnel.target.declaration).replaceAll('-', '%2D')}`
     : `machine.tunnels alias=${tunnel.alias}`
+}
+
+/** Read back what tunnelMarker wrote; hyphens are escaped because a plist comment may not hold two. */
+export function parseTunnelMarker(text: string): Pick<InstalledTunnelArtifact, 'alias' | 'named'> {
+  const alias = text.match(/machine\.tunnels alias=([A-Za-z0-9._-]+)/)?.[1] ?? null
+  const named = text.match(/machine\.tunnels entry=([A-Fa-f0-9-]{36}) declaration=(\S+)/)
+  return {
+    alias,
+    ...(named
+      ? { named: { entryId: named[1]!, declaration: named[2]!.replaceAll('%2D', '-') } }
+      : {}),
+  }
 }
 
 function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
@@ -318,16 +371,22 @@ function tunnelSubdomainHosts(tunnel: SshTunnel, subdomains: readonly string[]):
   return subdomains.map((label) => `${label}.${tunnel.name}`).sort()
 }
 
+/** The one form of an authorized key that may only forward, and only to the listed hosts. */
+export function tunnelForwardingKey(key: string, hosts: readonly string[], from = ''): string {
+  const permits = hosts.map((host) => `permitopen="${host}:*"`)
+  const options = [from, 'restrict', 'port-forwarding', 'command="/bin/false"', ...permits]
+  return `${options.filter(Boolean).join(',')} ${key}`
+}
+
 export function tunnelAuthorizedKeysLine(
   tunnel: SshTunnel,
   publicKey: string,
   subdomains: readonly string[] = [],
 ): string {
-  const permits = [
-    `permitopen="${tunnel.name}:*"`,
-    ...tunnelSubdomainHosts(tunnel, subdomains).map((host) => `permitopen="${host}:*"`),
-  ]
-  return `restrict,port-forwarding,command="/bin/false",${permits.join(',')} ${publicKey.trim()}`
+  return tunnelForwardingKey(publicKey.trim(), [
+    tunnel.name,
+    ...tunnelSubdomainHosts(tunnel, subdomains),
+  ])
 }
 
 export function tunnelRemoteHostsLine(

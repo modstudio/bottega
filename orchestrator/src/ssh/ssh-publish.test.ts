@@ -102,6 +102,7 @@ function fixture(
       now: () => options.now ?? 200,
       user: () => 'shmuel',
       machineKey: () => 'ssh-ed25519 QUFBQQ==',
+      tunnelKey: () => 'ssh-ed25519 VFRUVA==',
       hostKey: () => 'ssh-ed25519 QkJCQg==',
       providerAddress: () => options.providerAddress ?? null,
       identity: () => ({

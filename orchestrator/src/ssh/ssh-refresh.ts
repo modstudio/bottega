@@ -86,7 +86,7 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
     try {
       await (options.reconcileTunnels ?? applySshTunnels)(
         undefined,
-        {},
+        declared ? { declaredSubdomains: () => declared } : {},
         {
           kind: 'refresh',
           entries,

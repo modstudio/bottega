@@ -35,6 +35,7 @@ export const sshModules: SshModule[] = [
     '../../../shared/shell-quote.ts',
     '../../../shared/ssh-host-entry.ts',
     '../recipe/env-file.ts',
+    '../setup/ssh-tunnels-policy.ts',
     '../setup/ssh-wake.ts',
     './ssh-file-layout.ts',
     './ssh-list.ts',

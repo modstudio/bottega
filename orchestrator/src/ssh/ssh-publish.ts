@@ -59,7 +59,7 @@ export type PublishDependencies = {
   now(): number
   user(): string
   machineKey(): string
-  tunnelKey?(): string
+  tunnelKey(): string
   hostKey(): string
   providerAddress(provider: NetworkProvider): string | null
   identity(): { id: string; shortName: string; formerShortNames: string[] }
@@ -81,6 +81,7 @@ function dependencies(): PublishDependencies {
     now: Date.now,
     user: () => userInfo().username,
     machineKey: () => readOrCreateSshMachineKey(),
+    tunnelKey: () => readOrCreateSshTunnelKey(resolveStateRoot(process.env)).publicKey,
     hostKey: () => readOwnSshHostKey(),
     providerAddress: readNetworkProviderAddress,
     identity: () => ({
@@ -187,7 +188,7 @@ export async function publishCurrentMachineSshHost(
     hostKey: deps.hostKey(),
     tunnelPublicKeys: parseTunnels(deps.machineValue('machine.tunnels')).every(isLegacyTunnel)
       ? []
-      : [deps.tunnelKey?.() ?? readOrCreateSshTunnelKey(resolveStateRoot(deps.env)).publicKey],
+      : [deps.tunnelKey()],
     wakeProvider: deps.machineValue('machine.sleep.provider') || null,
     signer,
     signedAt: now,

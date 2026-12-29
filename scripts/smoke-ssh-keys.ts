@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
+import { tunnelForwardingKey } from '../orchestrator/src/setup/ssh-tunnels-policy.ts'
 import { machineSshKey } from '../orchestrator/src/ssh/ssh-file-layout.ts'
 import { keyFileScript } from '../orchestrator/src/ssh/ssh-key-session.ts'
 import { transactKeyBlock } from '../orchestrator/src/ssh/ssh-key-transaction.ts'
@@ -25,7 +26,7 @@ import {
   pinnedSshArgs,
   probeKeyLogin,
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
-import { planSshBlock, tunnelForwardingKey } from '../orchestrator/src/ssh/ssh-render.ts'
+import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
 import { startBounded, startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
@@ -59,9 +60,13 @@ async function proveForwardingKey(input: {
   run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', identity])
   const key = readFileSync(`${identity}.pub`, 'utf8').trim().split(' ').slice(0, 2).join(' ')
   const authorized = join(root, 'tunnel-authorized')
-  writeFileSync(authorized, `${tunnelForwardingKey(key, ['box'], 'from="127.0.0.1"')}\n`, {
-    mode: 0o600,
-  })
+  writeFileSync(
+    authorized,
+    `${tunnelForwardingKey(key, ['127.0.0.1', 'box'], 'from="127.0.0.1"')}\n`,
+    {
+      mode: 0o600,
+    },
+  )
   const known = join(root, 'tunnel-known')
   writeFileSync(known, `tunnel-smoke ${hostKey}\n`, { mode: 0o600 })
   const port = loopbackPort()

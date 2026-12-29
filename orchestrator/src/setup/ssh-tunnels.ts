@@ -18,13 +18,7 @@ import {
   removeSshTunnelKey,
   sshTunnelKeyPath,
 } from '../ssh/ssh-tunnel-key.ts'
-import {
-  legacyCollisions,
-  namedIds,
-  namedRemovals,
-  resolveNamedTunnelTargets,
-  tunnelBrowserRoutes,
-} from '../ssh/ssh-tunnel-targets.ts'
+import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from '../ssh/ssh-tunnel-targets.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
@@ -35,9 +29,13 @@ import {
   decideTunnelArtifactReconciliation,
   type InstalledTunnelArtifact,
   isLegacyTunnel,
+  legacyCollisions,
   type NamedSshTunnel,
   type NamedTunnelTarget,
+  namedIds,
+  namedRemovals,
   namedTunnelUnitName,
+  parseTunnelMarker,
   parseTunnels,
   type RegisteredMachineNames,
   type ResolvedSshTunnel,
@@ -397,15 +395,10 @@ async function managedNames(directory: string, prefix: string, suffix: string): 
 }
 
 function installedArtifact(name: string, text: string | null): InstalledTunnelArtifact {
-  const alias = text?.match(/machine\.tunnels alias=([A-Za-z0-9._-]+)/)?.[1] ?? null
   const parsedPort = Number(text?.match(/127\.0\.0\.1:(\d+)/)?.[1])
-  const marker = text?.match(/machine\.tunnels entry=([A-Fa-f0-9-]{36}) declaration=([^\s]+)/)
   return {
     name,
-    alias,
-    ...(marker
-      ? { named: { entryId: marker[1]!, declaration: marker[2]!.replaceAll('%2D', '-') } }
-      : {}),
+    ...parseTunnelMarker(text ?? ''),
     socksPort: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : null,
   }
 }
@@ -449,24 +442,44 @@ async function reconcileSystemd(
     await rm(join(deps.systemdDirectory, name), { force: true })
     changed = true
   }
-  const changedUnits: Array<{ name: string; loaded: boolean }> = []
+  const changedUnits: ChangedSystemdUnit[] = []
   for (const tunnel of tunnels) {
     const name = tunnelSystemdUnitName(tunnel.name)
     const loaded = deps.loaded('systemd', name)
-    if (await reconcileFile(join(deps.systemdDirectory, name), renderTunnelSystemdUnit(tunnel))) {
-      changedUnits.push({ name, loaded })
+    const path = join(deps.systemdDirectory, name)
+    const previous = await readIfPresent(path)
+    if (await reconcileFile(path, renderTunnelSystemdUnit(tunnel))) {
+      changedUnits.push({ name, path, loaded, previous })
       changed = true
     } else if (!loaded) {
       runOrThrow(deps, [systemctl, '--user', 'enable', '--now', name])
       changed = true
     }
   }
-  if (changedUnits.length || remove.size) runOrThrow(deps, [systemctl, '--user', 'daemon-reload'])
-  for (const unit of changedUnits) {
-    runOrThrow(deps, [systemctl, '--user', 'enable', '--now', unit.name])
-    if (unit.loaded) runOrThrow(deps, [systemctl, '--user', 'restart', unit.name])
-  }
+  if (changedUnits.length || remove.size) await activateSystemdUnits(changedUnits, systemctl, deps)
   return changed
+}
+
+type ChangedSystemdUnit = { name: string; path: string; loaded: boolean; previous: string | null }
+
+/** A unit that was not activated gets its old text back, so the next pass sees the change again. */
+async function activateSystemdUnits(
+  units: readonly ChangedSystemdUnit[],
+  systemctl: string,
+  deps: SshTunnelApplyDependencies,
+): Promise<void> {
+  const pending = [...units]
+  try {
+    runOrThrow(deps, [systemctl, '--user', 'daemon-reload'])
+    for (const unit of units) {
+      runOrThrow(deps, [systemctl, '--user', 'enable', '--now', unit.name])
+      if (unit.loaded) runOrThrow(deps, [systemctl, '--user', 'restart', unit.name])
+      pending.shift()
+    }
+  } catch (error) {
+    for (const { path, previous } of pending) await reconcileFile(path, previous)
+    throw error
+  }
 }
 
 async function reconcileLaunchd(
@@ -633,8 +646,9 @@ export async function applySshTunnels(
   const directory = tunnelStateDirectory(deps.stateRoot)
   const installed = await installedSupervisorArtifacts(deps)
   const installedNamed = installed.filter((unit) => unit.named)
-  if (refresh && !named.length && !installedNamed.length) return unchanged
+  // The key goes last, so a key that is still here means an earlier cleanup did not finish.
   const hasNamedState = named.length > 0 || installedNamed.length > 0 || hasNamedKey(deps.stateRoot)
+  if (refresh && !hasNamedState) return unchanged
   if (!refresh && (legacy.length || !hasNamedState))
     validateTunnelMachineNames(legacy, await registeredTunnelNames(deps), deps.ownShortName())
   const collisions = legacyCollisions(named, installed)
@@ -654,7 +668,7 @@ export async function applySshTunnels(
   const removeNames = new Set([
     ...legacyState.remove,
     ...collisions.map(({ unit }) => unit.name),
-    ...namedRemovals(tunnels, installedNamed),
+    ...namedRemovals(refresh ? named : tunnels, installedNamed),
   ])
   const desired = [...legacyState.resolved.tunnels, ...resolved]
   const owned = refresh ? installedNamed : installed

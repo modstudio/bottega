@@ -3,8 +3,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import {
   type NamedSshTunnel,
+  parseTunnelMarker,
   renderTunnelLaunchdPlist,
   renderTunnelSystemdUnit,
+  tunnelDeclarationText,
 } from '../setup/ssh-tunnels-policy.ts'
 import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from './ssh-tunnel-targets.ts'
 
@@ -116,4 +118,11 @@ test.each<[NamedSshTunnel, string, string]>([
   expect(systemd).toContain(
     `machine.tunnels entry=${box.id} declaration=box:${declaration.localPort}`,
   )
+  const hyphenated = { ...target!, declaration: { ...declaration, name: 'big--box' } }
+  const plist = renderTunnelLaunchdPlist({ ...unit, target: hyphenated })
+  expect(plist.match(/<!-- (machine.*?) -->/)?.[1]).not.toContain('--')
+  expect(parseTunnelMarker(plist).named).toEqual({
+    entryId: box.id,
+    declaration: tunnelDeclarationText(hyphenated.declaration),
+  })
 })

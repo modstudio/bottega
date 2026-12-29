@@ -10,6 +10,7 @@ import {
   type SshLogin,
 } from '../../../shared/ssh-host-entry.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
+import { tunnelForwardingKey } from '../setup/ssh-tunnels-policy.ts'
 import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import { acceptedEntries, type ListedSshHost } from './ssh-list.ts'
@@ -72,12 +73,6 @@ export function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySe
   return from ? `${from} ${key}` : key
 }
 
-export function tunnelForwardingKey(key: string, names: readonly string[], from = ''): string {
-  const destinations = ['127.0.0.1', ...names].map((name) => `permitopen="${name}:*"`)
-  const options = [from, 'restrict', 'port-forwarding', 'command="/bin/false"', ...destinations]
-  return `${options.filter(Boolean).join(',')} ${key}`
-}
-
 function tunnelKeyLines(
   incoming: readonly SerializedSshHostEntry[],
   names: readonly string[],
@@ -86,7 +81,7 @@ function tunnelKeyLines(
   return incoming.flatMap((host) => [
     authorizedKey(host, networks),
     ...host.tunnelPublicKeys.map((key) =>
-      tunnelForwardingKey(key, names, authorizedFrom(host, networks)),
+      tunnelForwardingKey(key, ['127.0.0.1', ...names], authorizedFrom(host, networks)),
     ),
   ])
 }
