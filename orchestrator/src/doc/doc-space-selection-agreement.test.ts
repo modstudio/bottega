@@ -604,9 +604,14 @@ function hostedRevision(row: HostedRow): RecordDocRevision {
   }
 }
 
-test('typed history and restore use the selected tombstone revision', async () => {
+test('typed history and restore use the newest tombstone revision when no live row exists', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
-  const remote = { ...hostedRow('team-space', 'Team docs'), deletedAt: '2026-12-01' }
+  const older = { ...hostedRow('team-space', 'Team docs'), deletedAt: '2026-11-29' }
+  const remote = {
+    ...hostedRow('team-space', 'Team docs'),
+    deletedAt: '2026-12-01',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  }
   const home = hostedRow('personal-space', 'Personal')
   const created = { ...hostedRevision(remote), id: newRecordId() }
   const tombstone = { ...hostedRevision(remote), op: 'delete' as const, at: remote.deletedAt }
@@ -623,8 +628,9 @@ test('typed history and restore use the selected tombstone revision', async () =
       return { id, revisionId: newRecordId() }
     },
   )
-  installHostedRows([home, remote], {
-    listRevisions: async (id) => (id === remote.id ? [tombstone, created] : [hostedRevision(home)]),
+  installHostedRows([home, older, remote], {
+    listRevisions: async (id) =>
+      id === remote.id ? [tombstone, created] : [hostedRevision(older)],
     restoreDoc: restore,
   })
   const log = spyOn(commandOutput, 'log').mockImplementation(() => {})
@@ -652,6 +658,39 @@ test('typed history and restore use the selected tombstone revision', async () =
     log.mockRestore()
   }
 })
+
+test.each(['history', 'restore'] as const)(
+  'typed %s uses the live document after deletion and recreation',
+  async (verb) => {
+    process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+    const deleted = { ...hostedRow('team-space', 'Team docs'), deletedAt: '2026-11-28' }
+    const live: HostedRow = {
+      ...hostedRow('team-space', 'Team docs'),
+      updatedAt: '2026-11-29T00:00:00.000Z',
+    }
+    const restore = mock(async (id: string) => ({ id, revisionId: newRecordId() }))
+    installHostedRows([deleted, live], {
+      listRevisions: async (id) => [hostedRevision(id === live.id ? live : deleted)],
+      restoreDoc: restore,
+    })
+    const log = spyOn(commandOutput, 'log').mockImplementation(() => {})
+    const argv = ['doc', verb, 'global', '-', 'remote-global']
+    try {
+      if (verb === 'history') {
+        await invokeDoc([...argv, '--json'], 'Team docs')
+        expect(JSON.parse(String(log.mock.calls[0]?.[0]))[0].record_id).toBe(live.latestRevisionId)
+      } else {
+        await invokeDoc(
+          [...argv, '1', '--expect', String(live.latestRevisionId), '--reason', 'Test restore'],
+          'Team docs',
+        )
+        expect(restore.mock.calls.map(([id]) => id)).toEqual([live.id])
+      }
+    } finally {
+      log.mockRestore()
+    }
+  },
+)
 
 test('typed subject list reads memberships once', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'

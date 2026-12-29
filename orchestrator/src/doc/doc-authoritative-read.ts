@@ -328,6 +328,32 @@ function hostedRowSpace(row: HostedRow): { id: string; label: string } | null {
   return { id: String(id), label: name == null ? String(id) : String(name) }
 }
 
+const DELETED_ADDRESS_PAGE_LIMIT = 100
+
+async function hostedAddressPage(
+  client: Awaited<ReturnType<typeof hostedDocClient>>,
+  query: Parameters<Awaited<ReturnType<typeof hostedDocClient>>['listDocs']>[0],
+  includeDeleted: boolean,
+) {
+  const live = await client.listDocs(query)
+  if (!includeDeleted || live.items.length || live.unreadable?.length) return live
+
+  const page = await client.listDocs({
+    ...query,
+    includeDeleted: true,
+    limit: DELETED_ADDRESS_PAGE_LIMIT,
+  })
+  if (
+    page.items.length + (page.unreadable?.length ?? 0) >= DELETED_ADDRESS_PAGE_LIMIT ||
+    page.nextCursor
+  )
+    throw new Error(
+      `the deleted document page is full for ${query.scope ?? '*'}/${query.subject ?? '_'}/${query.slug} (limit ${DELETED_ADDRESS_PAGE_LIMIT})`,
+    )
+  // The record orders by updated_at ascending, then by id.
+  return { ...page, items: [...page.items].reverse() }
+}
+
 async function hostedSingleDoc(
   filters: DocListFilters & { slug: string },
   refuseSpaceDuplicates = false,
@@ -344,16 +370,19 @@ async function hostedSingleDoc(
       subject: filters.subject,
       owner: filters.owner,
     })
-  const page = await client.listDocs({
-    scope: filters.scope,
-    subject: filters.subject,
-    slug: filters.slug,
-    owner: filters.owner,
-    audience: filters.audience as DocAudience | undefined,
-    acrossReadableSpaces,
-    ...(includeDeleted ? { includeDeleted } : {}),
-    limit: acrossReadableSpaces || (selectedSpace && filters.subject === undefined) ? 2 : 1,
-  })
+  const page = await hostedAddressPage(
+    client,
+    {
+      scope: filters.scope,
+      subject: filters.subject,
+      slug: filters.slug,
+      owner: filters.owner,
+      audience: filters.audience as DocAudience | undefined,
+      acrossReadableSpaces,
+      limit: acrossReadableSpaces || (selectedSpace && filters.subject === undefined) ? 2 : 1,
+    },
+    includeDeleted,
+  )
   if (page.unreadable?.length)
     throw new Error(page.unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '))
   const docs = await Promise.all(
