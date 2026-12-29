@@ -319,9 +319,10 @@ test('render retains management asks for external logins omitted from this machi
     logins: [ops],
     addresses: [{ network: 'other', host: '198.51.100.10', port: 22 }],
   }
-  const plan = renderSshFiles(fixture('/tmp/ssh-render', [own, box, laptop]))
+  const here = { ...own, logins: [...own.logins, { ...ops, default: false }] }
+  const plan = renderSshFiles(fixture('/tmp/ssh-render', [here, box, laptop]))
   const metadata = readMetadata(plan.hosts)
-  expect(metadata.managementAskLogins).toEqual(['ops@box', 'ops@laptop'])
+  expect(metadata.managementAskLogins).toEqual([`ops@${own.name}`, 'ops@box', 'ops@laptop'])
   const rules = sshApprovalRules(metadata)
   expect(rules).toContain('Bash(ssh ops@box)')
   expect(rules).not.toContain('Bash(ssh ops@laptop)')

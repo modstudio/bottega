@@ -237,7 +237,7 @@ export function renderSshFiles(input: {
   if (!ownLogin)
     throw new Error(`this machine has no ${PLATFORM_SLUG} SSH login for user ${input.user}`)
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
-  const managementAskLogins = peers.flatMap(({ name, logins }) =>
+  const managementAskLogins = entries.flatMap(({ name, logins }) =>
     logins
       .filter(({ kind, approval }) => kind === 'external' && approval === 'ask')
       .map(({ user }) => `${user}@${name}`),
