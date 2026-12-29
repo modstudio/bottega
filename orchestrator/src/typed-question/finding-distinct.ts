@@ -5,9 +5,13 @@ import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { parseFindingReference } from '../review/review-duplicate-link.ts'
-import { findingForRunReviewOrdinal } from '../review/review-finding-lookup.ts'
+import { findingForRunReviewOrdinal, findingPairLinked } from '../review/review-finding-lookup.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
-import { FINDING_DUPLICATE_QUESTION, findingPairSubjectRef } from './finding-duplicate-question.ts'
+import {
+  FINDING_DUPLICATE_QUESTION,
+  findingPairSubjectRef,
+  parseFindingPairSubjectRef,
+} from './finding-duplicate-question.ts'
 
 function findingNamed(database: Database, value: string) {
   const reference = parseFindingReference(value)
@@ -27,10 +31,7 @@ export function recordFindingPairDistinct(first: string, second: string): void {
   const a = findingNamed(database, first)
   const b = findingNamed(database, second)
   if (a.record_id === b.record_id) throw new Error('a finding cannot be distinct from itself')
-  if (
-    a.duplicate_of_finding_record_id === b.record_id ||
-    b.duplicate_of_finding_record_id === a.record_id
-  ) {
+  if (findingPairLinked(database, a.record_id, b.record_id)) {
     throw new Error(
       `${first} and ${second} are already linked by --duplicate and count as the same; name a pair that is not linked`,
     )
@@ -54,16 +55,9 @@ export function recordFindingPairDistinct(first: string, second: string): void {
 
 /** Yes when the pair is linked, no when ruled distinct, null when nobody answered. */
 export function findingDuplicateAnswer(database: Database, subjectRef: string): boolean | null {
-  const [firstId, secondId, ...rest] = subjectRef.split(':')
-  if (!firstId || !secondId || rest.length) return null
-  const linked = database
-    .query(
-      `SELECT 1 FROM review_finding
-        WHERE (record_id=?1 AND duplicate_of_finding_record_id=?2)
-           OR (record_id=?2 AND duplicate_of_finding_record_id=?1)`,
-    )
-    .get(firstId, secondId)
-  if (linked) return true
+  const pair = parseFindingPairSubjectRef(subjectRef)
+  if (!pair) return null
+  if (findingPairLinked(database, ...pair)) return true
   const distinct = database
     .query(
       `SELECT 1 FROM typed_question_outcome

@@ -66,6 +66,7 @@ export const typedQuestionModules = [
     '../../../shared/typed-question/typed-question-blocks.ts',
     '../../../shared/typed-question/typed-question-render.ts',
     '../database/db.ts',
+    '../review/review-finding-lookup.ts',
     '../run/question-open.ts',
     '../run/run-status.ts',
     './finding-distinct.ts',

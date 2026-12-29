@@ -19,37 +19,8 @@ export type TypedQuestionAnswerRow = {
 export type TypedQuestionJudgment = {
   label: ((subjectRef: string, subjectKind: string) => boolean | null) | null
   threshold: number | null
-  /**
-   * For a question that suggests: what somebody answered about a suggested subject, or null when
-   * nobody looked. When present, precision counts answered suggestions only.
-   */
+  /** For a question that suggests: the answer about a subject, or null when nobody looked. */
   answer?: (subjectRef: string) => boolean | null
-}
-
-/** Of the subjects at or above the threshold, how many were answered and how many confirmed. */
-function suggestionCounts(
-  answers: readonly TypedQuestionAnswerRow[],
-  metricRows: readonly TypedQuestionMetricRow[],
-  threshold: number,
-  answerOf: (subjectRef: string) => boolean | null,
-) {
-  const suggested = new Set(
-    answers
-      .filter((_, index) => {
-        const row = metricRows[index]!
-        return row.error === null && row.probability !== null && row.probability >= threshold
-      })
-      .map((answer) => answer.subject_ref),
-  )
-  const given = [...suggested].map(answerOf)
-  const judged = given.filter((value) => value !== null).length
-  const confirmed = given.filter((value) => value === true).length
-  return {
-    judged,
-    confirmed,
-    notLookedAt: given.length - judged,
-    precision: judged ? confirmed / judged : null,
-  }
 }
 
 /** Group answers by question and version and measure each group; the caller supplies the outcomes. */
@@ -73,6 +44,10 @@ export function typedQuestionBlocks(
       error: answer.error,
       latencyMs: answer.latency_ms,
       inputTokens: answer.input_tokens,
+      suggestion: answerOf && {
+        subject: answer.subject_ref,
+        answer: answerOf(answer.subject_ref),
+      },
     }))
     const metrics = typedQuestionMetrics(metricRows, threshold)
     return {
@@ -86,9 +61,6 @@ export function typedQuestionBlocks(
       pending: label ? metrics.pending : null,
       baseRate: label ? metrics.baseRate : null,
       auc: label ? metrics.auc : null,
-      ...(answerOf && threshold !== null
-        ? suggestionCounts(answers, metricRows, threshold, answerOf)
-        : { judged: null, confirmed: null, notLookedAt: null }),
     }
   })
 }

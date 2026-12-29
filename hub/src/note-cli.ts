@@ -296,6 +296,12 @@ function registerNoteReferenceCommands(note: Command): void {
         await reference(source, options.project),
       )
       console.log(noteSameLine(row))
+      if (!row.answerRecorded) {
+        console.error(
+          `the notes are merged, but no note-duplicate answer is available, so the same ruling was not recorded; run ${TYPESAFE_CREDENTIAL_SET_COMMAND} so later rulings are`,
+        )
+        process.exitCode = 1
+      }
     })
   note
     .command('keep <references...>')
@@ -580,7 +586,7 @@ export const noteCandidateLine = (note: {
     : `${note.label} probability ${note.probability.toFixed(2)}  ${notePoint(note.text)}`
 
 /** How to answer a shown pair; both commands need both notes, so only after filing. */
-export const noteAnswerLine = (existing: string, filed: string) =>
+const noteAnswerLine = (existing: string, filed: string) =>
   `  same: ${PLATFORM_SLUG} note same ${existing} ${filed}; distinct: ${PLATFORM_SLUG} note distinct ${existing} ${filed}`
 
 export function noteFiledJson(

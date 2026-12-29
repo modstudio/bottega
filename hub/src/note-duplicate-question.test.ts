@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { newRecordId } from '../../shared/record-id.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
-import { createNote } from './note.ts'
+import { createNote, mergeNote } from './note.ts'
 import {
   NOTE_DUPLICATE_CANDIDATES,
   noteDuplicateQuestionCandidates,
@@ -221,6 +221,15 @@ test('a filing no surface marks as answering records nothing, --same-as included
   expect(noteDuplicateLabel(db(), `${existing.record_id}:${hash}`)).toBeNull()
   await createNote({ text, cwd, sameAs: existing.record_id, answersPairs: true })
   expect(noteDuplicateAnswer(db(), `${existing.record_id}:${hash}`)).toBeTrue()
+})
+
+test('a merge with no answer available still merges and says none was recorded', async () => {
+  const cwd = '/fixtures/repos/workshop'
+  const file = { cwd, forceNew: true }
+  const target = (await createNote({ text: `merge target ${newRecordId()}`, ...file })).note
+  const source = (await createNote({ text: `merge source ${newRecordId()}`, ...file })).note
+  const merged = await mergeNote(target.record_id, source.record_id)
+  expect(merged).toMatchObject({ record_id: target.record_id, answerRecorded: false })
 })
 
 test('filing with --new records no only for the pairs the filer was shown', async () => {

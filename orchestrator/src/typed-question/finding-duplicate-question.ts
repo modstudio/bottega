@@ -10,6 +10,11 @@ export function findingPairSubjectRef(firstFindingId: string, secondFindingId: s
   return [firstFindingId, secondFindingId].sort((a, b) => a.localeCompare(b)).join(':')
 }
 
+export function parseFindingPairSubjectRef(subjectRef: string): [string, string] | null {
+  const [firstId, secondId, ...rest] = subjectRef.split(':')
+  return firstId && secondId && !rest.length ? [firstId, secondId] : null
+}
+
 export const FINDING_DUPLICATE_QUESTION = {
   id: 'finding_duplicate',
   version: 1,

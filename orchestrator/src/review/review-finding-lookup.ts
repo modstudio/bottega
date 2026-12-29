@@ -1,5 +1,5 @@
 // concern: review-finding-lookup
-/** Resolves a run's finding by the ordinal shown for it. Reads only. */
+/** Resolves a run's finding by the ordinal shown for it, and the link between two. Reads only. */
 
 import type { Database } from 'bun:sqlite'
 
@@ -30,4 +30,17 @@ export function findingForRunReviewOrdinal(
         WHERE scored_lens.run_record_id=? AND finding_lens.run_record_id=scored_lens.run_record_id`,
     )
     .get(ordinal, runId)
+}
+
+/** Whether `--duplicate` links these two findings, in either direction. */
+export function findingPairLinked(database: Database, firstId: string, secondId: string): boolean {
+  return Boolean(
+    database
+      .query(
+        `SELECT 1 FROM review_finding
+          WHERE (record_id=?1 AND duplicate_of_finding_record_id=?2)
+             OR (record_id=?2 AND duplicate_of_finding_record_id=?1)`,
+      )
+      .get(firstId, secondId),
+  )
 }
