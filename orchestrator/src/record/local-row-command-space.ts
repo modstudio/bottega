@@ -2,8 +2,8 @@
 /** Resolves the project or personal space of locally stored evidence for CLI commands. */
 import type { Database } from 'bun:sqlite'
 import { requestedSpace } from '../../../shared/command-space.ts'
-import { recordSpaceMembership } from '../../../shared/record-space-membership.ts'
 import {
+  commandProjectsInSpace,
   type RecordWriteOwner,
   requestedRecordWriteSpace,
   requireRequestedRecordSpace,
@@ -36,15 +36,16 @@ export async function localRowCommandSpace(database?: Database) {
       registered.map(({ name, settings }) => [name, declaredRecordSpace(settings)]),
     ),
   }
+  const projectNames = commandProjectsInSpace(
+    registered.map(({ name }) => ({ name, space: facts.declaredSpaces[name] })),
+    identity.memberships,
+    selected.spaceId,
+  )
   return {
     ...selected,
     includesPersonal: identity.personalSpaceId === selected.spaceId,
     projectIds: registered
-      .filter(
-        ({ name }) =>
-          recordSpaceMembership(facts.declaredSpaces[name] ?? '', identity.memberships)?.spaceId ===
-          selected.spaceId,
-      )
+      .filter(({ name }) => projectNames.has(name))
       .map(({ recordId }) => recordId),
     check(projectRecordId: string | null) {
       const project = projectRecordId === null ? null : projectById.get(projectRecordId)

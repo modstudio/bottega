@@ -6,17 +6,31 @@ import { questionsById } from '../question-store/question-store-read.ts'
 import { commandSpaceIdentity } from '../record/record-command-space.ts'
 import { openChainQuestions } from './question-open.ts'
 
+export async function checkQuestionSpaceOwner(
+  spaceId: unknown,
+  memberships?: Awaited<ReturnType<typeof commandSpaceIdentity>>['memberships'],
+) {
+  const requested = requestedSpace()
+  if (requested === undefined) return
+  if (typeof spaceId !== 'string' || !spaceId)
+    throw new Error('could not establish the question space; retry without --space')
+  requireRequestedRecordSpace(
+    requested,
+    memberships ?? (await commandSpaceIdentity()).memberships,
+    {
+      kind: 'space',
+      value: spaceId,
+    },
+  )
+}
+
 export async function checkQuestionCommandSpace(ids: readonly string[], runId?: string) {
   const requested = requestedSpace()
   if (requested === undefined) return
   const { memberships } = await commandSpaceIdentity()
-  function check(row: Record<string, unknown>) {
-    if (typeof row.space_id !== 'string' || !row.space_id)
-      throw new Error('could not establish the question space; retry without --space')
-    requireRequestedRecordSpace(requested!, memberships, { kind: 'space', value: row.space_id })
-  }
   if (!ids.length && runId) {
-    for (const row of await openChainQuestions<Record<string, unknown>>(db(), runId)) check(row)
+    for (const row of await openChainQuestions<Record<string, unknown>>(db(), runId))
+      await checkQuestionSpaceOwner(row.space_id, memberships)
     return
   }
   for (let offset = 0; offset < ids.length; offset += 100) {
@@ -25,7 +39,7 @@ export async function checkQuestionCommandSpace(ids: readonly string[], runId?: 
     for (const id of batch) {
       const row = byId.get(id)
       if (!row) throw new Error(`no question ${id}`)
-      check(row)
+      await checkQuestionSpaceOwner(row.space_id, memberships)
     }
   }
 }

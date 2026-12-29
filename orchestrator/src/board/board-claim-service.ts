@@ -3,6 +3,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { claimBoundToOpenCursor } from './board-claim-cursor-binding.ts'
 import {
@@ -496,22 +497,19 @@ export function listClaims(
 }
 
 export function listLocalClaimsInSpace(
-  projectIds: string[],
-  includePersonal: boolean,
+  space: LocalRowSpaceFilter,
   all: boolean,
   env: Environment = process.env,
   database = db(),
   clock = Date.now(),
 ): ClaimView[] {
   requireLocalBoardRead(env, database)
+  const filter = localRowSpaceFilter('project_record_id', space)
   const rows = database
     .query(
-      `SELECT ${CLAIM_COLUMNS} FROM board_claim
-       WHERE project_record_id IN (SELECT value FROM json_each(?))
-          OR (? AND project_record_id IS NULL)
-       ORDER BY taken_at,record_id`,
+      `SELECT ${CLAIM_COLUMNS} FROM board_claim WHERE ${filter.sql} ORDER BY taken_at,record_id`,
     )
-    .all(JSON.stringify(projectIds), Number(includePersonal)) as ClaimRow[]
+    .all(...filter.args) as ClaimRow[]
   return rows.map((row) => view(row, clock, database)).filter((row) => all || row.live)
 }
 

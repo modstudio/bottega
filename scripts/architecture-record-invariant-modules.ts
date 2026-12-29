@@ -32,7 +32,6 @@ export const recordInvariantModules = [
   ]),
   module('orchestrator/src/record/local-row-command-space.ts', [
     '../../../shared/command-space.ts',
-    '../../../shared/record-space-membership.ts',
     '../../../shared/record-write-space.ts',
     '../project/declared-record-space.ts',
     '../project/projects.ts',

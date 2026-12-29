@@ -131,7 +131,13 @@ test('board commands preflight owners and claim or deliver only messages in the 
     threadRootId: newRecordId(),
     scopeProjectIds: [q],
   }
-  const visible = [owner, selected, unknown, mixed, unrelated, ended, orphan]
+  const crossSpaceReply = {
+    ...message('Team author replies to a home notice', 8, q),
+    kind: 'reply' as const,
+    threadRootId: owner.id,
+    audience: `session:${reader}`,
+  }
+  const visible = [owner, selected, unknown, mixed, unrelated, ended, orphan, crossSpaceReply]
   const claim = (project: string): HostedBoardClaim => ({
     id: newRecordId(),
     project,
@@ -173,7 +179,12 @@ test('board commands preflight owners and claim or deliver only messages in the 
       }
     },
     async getBoardThread(id) {
-      return { root: visible.find((row) => row.id === id)!, replies: [] }
+      const message = visible.find((row) => row.id === id)!
+      const rootId = message.threadRootId ?? id
+      return {
+        root: visible.find((row) => row.id === rootId)!,
+        replies: visible.filter((row) => row.threadRootId === rootId),
+      }
     },
     async getBoardStatus(id) {
       return { message: visible.find((row) => row.id === id)!, receipts: [] }
@@ -411,6 +422,20 @@ test('board commands preflight owners and claim or deliver only messages in the 
     expect(scope.includes(orphan.id)).toBe(true)
     expect(scope.includes(orphanWithoutScope.id)).toBe(false)
     for (const list of Object.values(lists)) await list()
+    const homeNotices = JSON.parse(await cli(['read', '--all'], 'home')).notices
+    expect(homeNotices.map((row: { id: string }) => row.id).sort()).toEqual(
+      [owner.id, crossSpaceReply.id].sort(),
+    )
+    const teamNotices = JSON.parse(await cli(['read', '--all'], 'team')).notices
+    expect(teamNotices.map((row: { id: string }) => row.id)).toEqual([selected.id])
+
+    const cachedReceipts = db().query('SELECT * FROM hosted_board_receipt_cache WHERE message_id=?')
+    const replyReceiptsBefore = cachedReceipts.all(crossSpaceReply.id)
+    const writesBefore = [...writes]
+    await expect(cli(['ack', crossSpaceReply.id])).rejects.toThrow('retry with --space home')
+    expect(output).toEqual([])
+    expect(writes).toEqual(writesBefore)
+    expect(cachedReceipts.all(crossSpaceReply.id)).toEqual(replyReceiptsBefore)
     receiptAvailable = false
     await expect(cli(['ack', selected.id])).rejects.toThrow('receipt unavailable')
     expect(

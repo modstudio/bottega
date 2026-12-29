@@ -1,13 +1,13 @@
 // concern: operator-waiting
 /** Thin CLI adapters for relaying and listing people's rulings. */
 
-import { requestedSpace } from '../../../shared/command-space.ts'
 import type {
   ClaimedOperatorNotification,
   OperatorWaitingItem,
 } from '../../../shared/orch-contract.ts'
 import { bareQuestionSelector } from '../cli/args.ts'
-import { checkCommandNamedSpace, explicitCommandSpace } from '../record/record-command-space.ts'
+import { explicitCommandSpace } from '../record/record-command-space.ts'
+import { checkQuestionSpaceOwner } from '../run/question-command-space.ts'
 import { claimOperatorNotifications, operatorWaiting, relayQuestion } from './operator-waiting.ts'
 
 type Presentation = { log(value: string): void }
@@ -38,11 +38,7 @@ export async function relayCommand(
     note.trim(),
     undefined,
     undefined,
-    async (spaceId) => {
-      if (requestedSpace() === undefined) return
-      if (!spaceId) throw new Error('could not establish the question space; retry without --space')
-      await checkCommandNamedSpace(spaceId)
-    },
+    checkQuestionSpaceOwner,
   )
   presentation.log(`question ${id} is waiting on the operator`)
 }

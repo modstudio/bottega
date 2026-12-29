@@ -1,9 +1,10 @@
 import type { Command } from 'commander'
 import { checkedRunIdentifier } from '../run/run-command-space.ts'
+import { typedBoardClaimList } from './board-claim-space-list.ts'
 import {
+  boardCommandSpace,
   checkBoardClaimCommandSpace,
   checkBoardClaimProjectSpace,
-  typedBoardClaimList,
 } from './board-command-space.ts'
 import {
   boardClaimList,
@@ -62,14 +63,15 @@ export function registerBoardClaimCommands(
     .description('list board claims')
     .option('--project <name>', 'limit claims to this project')
     .option('--all', 'include claims that are not live')
-    .action(async (options) =>
-      console.log(
-        JSON.stringify(
-          (await typedBoardClaimList(options.project, Boolean(options.all))) ??
-            (await boardClaimList(options.project, Boolean(options.all))),
-        ),
-      ),
-    )
+    .action(async (options) => {
+      if (options.project) await checkBoardClaimProjectSpace(options.project)
+      const space = await boardCommandSpace()
+      const all = Boolean(options.all)
+      const result = space
+        ? await typedBoardClaimList(space, options.project, all)
+        : await boardClaimList(options.project, all)
+      console.log(JSON.stringify(result))
+    })
   claim
     .command('release-task <key>')
     .description('repair a task claim after its cursor has closed')

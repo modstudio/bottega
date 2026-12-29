@@ -8,22 +8,16 @@ import { db } from '../database/db.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectAt, projectsIncludingRetired } from '../project/projects.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
-import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
+import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { checkCommandProjectSpace, commandSpaceIdentity } from '../record/record-command-space.ts'
-import {
-  claimProject,
-  listLocalClaimsInSpace,
-  localBoardClaimProject,
-} from './board-claim-service.ts'
+import { claimProject, localBoardClaimProject } from './board-claim-service.ts'
+import { hostedBoardClaimProject } from './board-claim-space-list.ts'
 import {
   localBoardMessageRootProject,
   resolveBoardClaimIdentifier,
   resolveBoardMessageIdentifier,
   resolveLocalBoardMessageIdentifier,
 } from './board-message-identifier.ts'
-import { boardMode } from './board-mode.ts'
-import { claimResult } from './board-operation-results.ts'
 import type { MessageRow } from './board-store.ts'
 
 export type BoardCommandSpace = NonNullable<Awaited<ReturnType<typeof boardCommandSpace>>>
@@ -191,43 +185,4 @@ export async function checkBoardClaimCommandSpace(id: string) {
   }
   const project = await hostedBoardClaimProject(recordId, space.registered)
   space.check([project === null ? null : space.forProject(project)])
-}
-
-async function hostedBoardClaimProject(
-  recordId: string,
-  projects: Space['registered'],
-): Promise<string | null> {
-  const signal = AbortSignal.timeout(15_000)
-  const client = recordApiClient()
-  for (const project of projects) {
-    let after: string | undefined
-    do {
-      const page = await client.listBoardClaims(project.name, project.recordId, { after, signal })
-      if (page.claims.some((row) => row.id === recordId)) return project.name
-      after = page.nextCursor ?? undefined
-    } while (after)
-  }
-  return null
-}
-
-export async function typedBoardClaimList(project: string | undefined, all: boolean) {
-  if (requestedSpace() === undefined) return
-  if (project) await checkCommandProjectSpace(project)
-  const space = (await boardCommandSpace())!
-  const selected = space.projects.filter(({ name }) => project === undefined || project === name)
-  if (boardMode('shared', process.env) === 'local') {
-    const claims = listLocalClaimsInSpace(
-      selected.map(({ recordId }) => recordId),
-      project === undefined && space.includesPersonal,
-      all,
-    )
-    return { claims: claims.map(claimResult) }
-  }
-  const hosted: HostedBoardClaim[] = []
-  const client = recordApiClient()
-  const signal = AbortSignal.timeout(15_000)
-  for (const { name, recordId } of selected) {
-    hosted.push(...(await listAllBoardClaims(client, name, recordId, { openOnly: !all, signal })))
-  }
-  return { claims: (all ? hosted : hosted.filter((claim) => claim.live)).map(claimResult) }
 }
