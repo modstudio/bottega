@@ -676,6 +676,12 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     ).toEqual([])
 
     const cleanup = await takeLifecycleLease({ ...write, machine: MACHINE, ttlSeconds: 30 })
+    const repeatedIntent = { ...intent, epoch: cleanup!.epoch }
+    expect(await writeLifecycleResourceIntent(repeatedIntent)).toEqual({ kind: 'closed' })
+    expect(
+      await writeLifecycleResourceIntent({ ...repeatedIntent, desired: 'released' }),
+    ).toMatchObject({ kind: 'ok', resource: { id: tree.resource.id } })
+
     const orphan = {
       ...intent,
       epoch: cleanup!.epoch,

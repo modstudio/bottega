@@ -354,6 +354,7 @@ export async function writeLifecycleResourceIntent(
       FOR SHARE
     `
     if (!valid[0]) return { kind: 'fenced' }
+    if (valid[0].outcome !== null && input.desired !== 'released') return { kind: 'closed' }
     const existing = await tx`
       SELECT * FROM lifecycle_resource
       WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
@@ -363,7 +364,6 @@ export async function writeLifecycleResourceIntent(
       ORDER BY id LIMIT 1
     `
     if (existing[0]) return { kind: 'ok', resource: resourceRow(existing[0]) }
-    if (valid[0].outcome !== null && input.desired !== 'released') return { kind: 'closed' }
     const rows = await tx`
       INSERT INTO lifecycle_resource
         (id,space_id,project_id,change_id,parent_id,name,machine,kind,path,branch,desired,observed,
