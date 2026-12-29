@@ -44,7 +44,7 @@ export function allowedMachineHosts(
   )
 }
 
-function orderedLogins(logins: readonly SshLogin[]): SshLogin[] {
+export function orderedLogins(logins: readonly SshLogin[]): SshLogin[] {
   return [...logins.filter((login) => login.default), ...logins.filter((login) => !login.default)]
 }
 

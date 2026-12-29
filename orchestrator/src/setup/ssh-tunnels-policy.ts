@@ -160,7 +160,27 @@ export function tunnelLaunchdLabel(name: string): string {
   return `${SSH_TUNNEL_LAUNCHD_PREFIX}${name}`
 }
 
-export type ResolvedSshTunnel = SshTunnel & {
+export type NamedTunnelTarget = {
+  declaration: NamedSshTunnel
+  entryId: string
+  currentName: string
+  user: string
+  hostname: string
+  sshPort: number
+}
+
+export function tunnelDeclarationText(tunnel: NamedSshTunnel): string {
+  const local = `${tunnel.name}:${tunnel.localPort}`
+  return tunnel.kind === 'local' ? `${local}=127.0.0.1:${tunnel.remotePort}` : local
+}
+
+export function namedTunnelUnitName(tunnel: NamedSshTunnel): string {
+  return tunnel.kind === 'local' ? `${tunnel.name}.${tunnel.localPort}` : tunnel.name
+}
+
+type NamedUnit = { name: string; target: NamedTunnelTarget; knownHosts: string }
+
+export type ResolvedSshTunnel = (SshTunnel | NamedUnit) & {
   sshPath: string
   keyPath: string
   user: string
@@ -168,12 +188,49 @@ export type ResolvedSshTunnel = SshTunnel & {
   sshPort: number
 }
 
+function namedSshOptions(unit: NamedUnit): string[] {
+  return [
+    '-o',
+    `HostKeyAlias=${PLATFORM_SLUG}-${unit.target.entryId}`,
+    '-o',
+    `UserKnownHostsFile="${unit.knownHosts}"`,
+    '-o',
+    'GlobalKnownHostsFile=/dev/null',
+    '-o',
+    'StrictHostKeyChecking=yes',
+    '-o',
+    'UpdateHostKeys=no',
+    '-o',
+    'HostKeyAlgorithms=ssh-ed25519',
+    '-o',
+    'CertificateFile=none',
+    '-o',
+    'ForwardAgent=no',
+    '-o',
+    'ConnectTimeout=10',
+  ]
+}
+
+function forwardingArgs(tunnel: ResolvedSshTunnel): string[] {
+  if (!('target' in tunnel)) return ['-D', `127.0.0.1:${tunnel.socksPort}`]
+  const declaration = tunnel.target.declaration
+  const bind = `127.0.0.1:${declaration.localPort}`
+  return declaration.kind === 'local'
+    ? ['-L', `${bind}:127.0.0.1:${declaration.remotePort}`]
+    : ['-D', bind]
+}
+
+function tunnelMarker(tunnel: ResolvedSshTunnel): string {
+  return 'target' in tunnel
+    ? `machine.tunnels entry=${tunnel.target.entryId} declaration=${tunnelDeclarationText(tunnel.target.declaration).replaceAll('-', '%2D')}`
+    : `machine.tunnels alias=${tunnel.alias}`
+}
+
 function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
   return [
     tunnel.sshPath,
     '-N',
-    '-D',
-    `127.0.0.1:${tunnel.socksPort}`,
+    ...forwardingArgs(tunnel),
     '-F',
     'none',
     '-i',
@@ -188,6 +245,7 @@ function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
     'ServerAliveInterval=30',
     '-o',
     'BatchMode=yes',
+    ...('target' in tunnel ? namedSshOptions(tunnel) : []),
     '-p',
     String(tunnel.sshPort),
     `${tunnel.user}@${tunnel.hostname}`,
@@ -207,7 +265,7 @@ export function renderTunnelPacSystemdUnit(
 }
 
 export function renderTunnelSystemdUnit(tunnel: ResolvedSshTunnel): string {
-  return `# machine.tunnels alias=${tunnel.alias}\n[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to ${tunnel.name}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${tunnelSshArgv(tunnel).map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
+  return `# ${tunnelMarker(tunnel)}\n[Unit]\nDescription=${PLATFORM_SLUG} ${'target' in tunnel && tunnel.target.declaration.kind === 'local' ? 'local' : 'SOCKS'} tunnel to ${tunnel.name}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${tunnelSshArgv(tunnel).map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
 }
 
 function xml(value: string): string {
@@ -252,7 +310,7 @@ export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {
   const args = tunnelSshArgv(tunnel)
     .map((arg) => `    <string>${xml(arg)}</string>`)
     .join('\n')
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<!-- machine.tunnels alias=${xml(tunnel.alias)} -->\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<!-- ${xml(tunnelMarker(tunnel))} -->\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
 }
 
 function tunnelSubdomainHosts(tunnel: SshTunnel, subdomains: readonly string[]): string[] {
@@ -279,7 +337,7 @@ export function tunnelRemoteHostsLine(
 }
 
 export function renderTunnelProxyPac(
-  tunnels: readonly SshTunnel[],
+  tunnels: readonly Pick<SshTunnel, 'name' | 'socksPort'>[],
   subdomains: readonly string[] = [],
 ): string {
   return `function FindProxyForURL(url, host) {\n${tunnels

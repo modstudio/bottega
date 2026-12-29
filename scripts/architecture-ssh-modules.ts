@@ -23,6 +23,12 @@ export const sshModules: SshModule[] = [
   ]),
   module('orchestrator/src/ssh/ssh-file-layout.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/ssh/ssh-publish-refresh.ts', ['./ssh-publish.ts', './ssh-refresh.ts']),
+  module('orchestrator/src/ssh/ssh-tunnel-targets.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/ssh-host-entry.ts',
+    '../setup/ssh-tunnels-policy.ts',
+    './ssh-render.ts',
+  ]),
   module('orchestrator/src/ssh/ssh-render.ts', [
     'node:net',
     '../../../shared/brand.ts',
