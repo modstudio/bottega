@@ -18,10 +18,14 @@ export async function readNoteEvaluationRecord(
   project: string,
   revision?: string,
   deps: Dependencies = dependencies,
+  space?: string,
 ): Promise<EvaluationDocument | null> {
-  if (revision) return deps.revision('project', project, NOTE_EVALUATION_RECORD_SLUG, revision)
+  if (revision)
+    return space
+      ? deps.revision('project', project, NOTE_EVALUATION_RECORD_SLUG, revision, undefined, space)
+      : deps.revision('project', project, NOTE_EVALUATION_RECORD_SLUG, revision)
   return (
-    (await deps.list({ scope: 'project', subject: project })).find(
+    (await deps.list({ scope: 'project', subject: project, ...(space ? { space } : {}) })).find(
       (document) => document.slug === NOTE_EVALUATION_RECORD_SLUG,
     ) ?? null
   )

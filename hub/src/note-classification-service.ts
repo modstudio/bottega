@@ -46,9 +46,10 @@ export async function classifyProjectNotes(
   project: string,
   version: number,
   deps: Dependencies = dependencies,
+  hosted?: Parameters<typeof listProjectSlimNotes>[0]['hosted'],
 ): Promise<{ asked: number; reused: number; failed: number }> {
   const question = declaredNoteClassQuestion(version)
-  const { notes } = await deps.listNotes({ project, actionable: true })
+  const { notes } = await deps.listNotes({ project, actionable: true, hosted })
   const results = await mapConcurrent(notes, NOTE_DUPLICATE_CONCURRENCY, (note) =>
     deps.ask({
       question,
@@ -89,10 +90,11 @@ export async function readProjectNoteClassAnswers(
   project: string,
   version: number,
   deps: Dependencies = dependencies,
+  hosted?: Parameters<typeof listProjectSlimNotes>[0]['hosted'],
 ): Promise<NoteClassAnswer[]> {
   declaredNoteClassQuestion(version)
   try {
-    const { notes } = await deps.listNotes({ project })
+    const { notes } = await deps.listNotes({ project, hosted })
     const notesById = new Map(notes.map((note) => [note.record_id, note]))
     const seen = new Set<string>()
     const answers: NoteClassAnswer[] = []

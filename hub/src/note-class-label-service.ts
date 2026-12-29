@@ -54,6 +54,7 @@ export async function recordNoteClassLabels(
   version: number,
   file: string,
   deps: Dependencies = dependencies,
+  resolveNotes?: (labels: string[]) => Promise<Array<{ label: string; record_id: string }>>,
 ): Promise<{ written: number; skipped: number }> {
   const question = declaredNoteClassQuestion(version)
   const parsed = parseNoteClassLabelRows(readLabelFile(file, version))
@@ -61,7 +62,9 @@ export async function recordNoteClassLabels(
     throw new Error(
       `note_class label file must be a JSON array of objects with string label, text and class:\n${parsed.problems.map((problem) => `- ${problem}`).join('\n')}; ${rerunRemedy(version, file)}`,
     )
-  const notes = await deps.listNotes({})
+  const notes = resolveNotes
+    ? await resolveNotes(parsed.rows.filter((row) => row.class !== '').map((row) => row.label))
+    : await deps.listNotes({})
   const noteRecordIdsByLabel = new Map(notes.map((note) => [note.label, note.record_id]))
   const validation = validateNoteClassLabels(
     parsed.rows,

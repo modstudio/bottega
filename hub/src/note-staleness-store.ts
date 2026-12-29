@@ -99,7 +99,6 @@ export async function applyHostedStaleness(
   registered: RegisteredProject[],
   hosted?: NoteClientOptions,
 ): Promise<StalenessResult> {
-  const identity = await hostedTaskIdentity(hosted)
   const maintenance = [
     ...changes.map((row) => ({ kind: row.action, ...row, project_name: row.project })),
     ...deletedRows.map((row) => ({
@@ -108,14 +107,17 @@ export async function applyHostedStaleness(
       project_name: row.project,
     })),
   ]
-  const partitioned = await partitionProjectRows(maintenance, registered, identity, () =>
-    Promise.reject(new Error('invariant: a note always names its project')),
-  )
+  const partitioned = hosted?.explicitRecordSpace
+    ? { destinations: new Map([[hosted.explicitRecordSpace, maintenance]]), refusals: new Map() }
+    : await partitionProjectRows(maintenance, registered, await hostedTaskIdentity(hosted), () =>
+        Promise.reject(new Error('invariant: a note always names its project')),
+      )
   const failures = [...partitioned.refusals].map(
     ([project, refusal]) => `${project}: ${refusal.reason}`,
   )
   const totals: StalenessResult = result([], 0)
   for (const [spaceId, rows] of partitioned.destinations) {
+    if (!rows.length) continue
     const stale = rows.flatMap((row) => (row.kind === 'mark' && 'reason' in row ? [row] : []))
     const annotated = rows.flatMap((row) =>
       row.kind === 'annotate' && 'reason' in row ? [row] : [],

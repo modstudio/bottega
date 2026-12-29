@@ -19,6 +19,7 @@ export const docRevision = (
   slug: string,
   revisionId: string | number,
   audience?: DocAudience,
+  space?: string,
 ) =>
   jsonDocument<DocRevision>([
     'doc',
@@ -28,5 +29,6 @@ export const docRevision = (
     slug,
     String(revisionId),
     ...(audience ? ['--audience', audience] : []),
+    ...(space ? ['--space', space] : []),
     '--json',
   ])

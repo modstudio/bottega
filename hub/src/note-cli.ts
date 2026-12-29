@@ -1,6 +1,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { repeatable } from '../../shared/cli-repeat-guard.ts'
+import { requestedSpace } from '../../shared/command-space.ts'
 import { notePoint } from '../../shared/note-point.ts'
 import { TYPESAFE_CREDENTIAL_SET_COMMAND } from '../../shared/typed-question/client.ts'
 import { NOTE_SHAPE } from '../../shared/write-shape.ts'
@@ -27,6 +28,12 @@ import {
   noteClassifyCommand,
   noteClassLabelCommand,
 } from './note-classification-cli.ts'
+import {
+  commandNoteReference,
+  type NoteCommandSpace,
+  noteCommandSpace,
+  refuseOutsideNoteSpace,
+} from './note-command-space.ts'
 import { recordNoteDuplicateDistinct } from './note-duplicate-question.ts'
 import { evaluateNotes } from './note-evaluate.ts'
 import { promoteNoteCommand } from './note-promote-cli.ts'
@@ -78,6 +85,27 @@ const resolveReference = createHostedNoteReferenceResolver()
 const reference = (value: string, project?: string) =>
   resolveReference(value, project ?? projectOf(process.cwd()))
 
+async function commandReference(value: string, project?: string, space?: NoteCommandSpace) {
+  return space
+    ? (await commandNoteReference(space, value, project ?? projectOf(process.cwd()))).record_id
+    : reference(value, project)
+}
+
+async function noteCreationOptions(project?: string) {
+  if (requestedSpace() !== undefined && project) refuseOutsideNoteSpace(project)
+  const space = await noteCommandSpace()
+  return (
+    space && {
+      hosted: space.hosted,
+      checkProject(project: string) {
+        refuseOutsideNoteSpace(project)
+        space.checkProject(project)
+      },
+      space,
+    }
+  )
+}
+
 function explicitNoteAnchor(value: string | undefined): Parameters<typeof createNote>[0]['anchor'] {
   return value ? parseExplicitNoteAnchor(JSON.parse(value)) : undefined
 }
@@ -86,7 +114,12 @@ async function listNoteCommand(text: string | undefined, options: NoteOptions): 
   const sessions = [...(options.session ?? [])]
   if (options.kept && !sessions.length && noteSessionId()) sessions.push(noteSessionId()!)
   const session = sessions.length ? sessions : undefined
-  const result = await noteListRows(text, options, session)
+  if (requestedSpace() !== undefined && options.project) refuseOutsideNoteSpace(options.project)
+  const space = await noteCommandSpace()
+  const result =
+    space && options.project && !space.projects().has(options.project)
+      ? { notes: [], total: 0 }
+      : await noteListRows(text, options, session, space?.hosted)
   if (options.json) console.log(JSON.stringify(result.notes))
   else if (!result.notes.length) console.log('no notes')
   else {
@@ -123,14 +156,23 @@ export async function noteListRows(
 async function keepNoteCommand(ids: string[], project?: string): Promise<void> {
   const session = noteSessionId()
   if (!session) throw new Error(`${PLATFORM_SLUG} note keep requires a session environment`)
-  for (const id of ids) {
-    const result = await acknowledgeNote(await reference(id, project), session)
+  const space = await noteCommandSpace()
+  const targets = space
+    ? await Promise.all(ids.map((id) => commandReference(id, project, space)))
+    : ids
+  for (const id of targets) {
+    const result = await acknowledgeNote(space ? id : await reference(id, project), session, {
+      hosted: space?.hosted,
+    })
     console.log(noteKeepLine(result.note, result.alreadyAcknowledged))
   }
 }
 
 async function staleNoteCommand(): Promise<void> {
-  const result = await staleNotes()
+  const space = await noteCommandSpace()
+  const result = await staleNotes(
+    space ? { hosted: space.hosted, selectedProjects: space.projects() } : undefined,
+  )
   for (const row of result.reasons) console.log(noteStaleLine(row))
   console.log(
     `${result.marked} marked stale; ${result.annotated} annotated; ${result.restored} restored; ${result.deleted} deleted`,
@@ -156,27 +198,42 @@ function curatorNoteCommand(options: NoteOptions): void {
 
 async function evaluateNoteCommand(options: NoteOptions): Promise<void> {
   open()
+  const selection = await noteCommandSpace()
+  selection?.checkProject(options.project!)
   await evaluateNotes(options.project!, {
+    hosted: selection?.hosted,
     skipCurate: Boolean(options.skipCurate),
     emit: (summary) => console.log(summary),
   })
 }
 
 async function classesNoteCommand(options: NoteOptions): Promise<void> {
-  console.log(await readNoteClasses({ project: options.project!, revision: options.revision }))
+  const selection = await noteCommandSpace()
+  selection?.checkProject(options.project!)
+  console.log(
+    await readNoteClasses({
+      project: options.project!,
+      revision: options.revision,
+      space: selection?.spaceId,
+    }),
+  )
 }
 
 async function newNoteCommand(text: string, options: NoteOptions): Promise<void> {
   const same = options.sameAs
-  let result = await createNote({
-    text,
-    area: options.area,
-    sameAs: same ? await reference(same, options.project) : undefined,
-    forceNew: Boolean(options.new),
-    anchor: explicitNoteAnchor(options.anchorJson),
-    project: options.project,
-  })
-  if (!result.note) result = await resolveDuplicateNote(text, options, result)
+  const selection = await noteCreationOptions(options.project)
+  let result = await createNote(
+    {
+      text,
+      area: options.area,
+      sameAs: same ? await commandReference(same, options.project, selection?.space) : undefined,
+      forceNew: Boolean(options.new),
+      anchor: explicitNoteAnchor(options.anchorJson),
+      project: options.project,
+    },
+    selection,
+  )
+  if (!result.note) result = await resolveDuplicateNote(text, options, result, selection)
   if (!result.note) return
   if (result.outside) return writeOutsideNoteResult(result.note, result.candidates, options.json)
   if (options.json) console.log(JSON.stringify(noteFiledJson(result.note, result.candidates)))
@@ -208,6 +265,7 @@ async function resolveDuplicateNote(
   text: string,
   options: NoteOptions,
   result: Awaited<ReturnType<typeof createNote>>,
+  selection?: Awaited<ReturnType<typeof noteCreationOptions>>,
 ): Promise<Awaited<ReturnType<typeof createNote>>> {
   if (options.json) {
     console.log(JSON.stringify(noteFiledJson(null, result.candidates)))
@@ -222,12 +280,15 @@ async function resolveDuplicateNote(
   const answer = prompt(NOTE_DUPLICATE_PROMPT)?.trim() ?? ''
   const filed =
     answer && answer !== 'new'
-      ? await createNote({
-          text,
-          area: options.area,
-          sameAs: await reference(answer, options.project),
-          project: options.project,
-        })
+      ? await createNote(
+          {
+            text,
+            area: options.area,
+            sameAs: await commandReference(answer, options.project, selection?.space),
+            project: options.project,
+          },
+          selection,
+        )
       : answer === 'new'
         ? await createNote({
             text,
@@ -249,10 +310,12 @@ function registerNoteRelinkCommand(note: Command): void {
     .option('--project <name>', 'resolve the note in this project')
     .action(async (noteReference, options: NoteOptions) => {
       open()
+      const space = await noteCommandSpace()
       const row = await relinkNote(
-        await reference(noteReference, options.project),
+        await commandReference(noteReference, options.project, space),
         options.task!,
         options.reason!,
+        { hosted: space?.hosted },
       )
       console.log(row.promoted_task)
     })
@@ -266,9 +329,19 @@ function registerNoteReferenceCommands(note: Command): void {
     .option('--project <name>', 'resolve both notes in this project')
     .action(async (a, b, options: NoteOptions) => {
       open()
+      const space = await noteCommandSpace()
+      const live =
+        space &&
+        (await Promise.all(
+          [a, b].map((value) =>
+            commandNoteReference(space, value, options.project ?? projectOf(process.cwd())),
+          ),
+        ))
       const recorded = await recordNoteDuplicateDistinct(
-        await reference(a, options.project),
-        await reference(b, options.project),
+        live?.[0]?.record_id ?? (await reference(a, options.project)),
+        live?.[1]?.record_id ?? (await reference(b, options.project)),
+        undefined,
+        live,
       )
       if (recorded) console.log('notes recorded as distinct')
       else {
@@ -284,9 +357,11 @@ function registerNoteReferenceCommands(note: Command): void {
     .option('--project <name>', 'resolve both notes in this project')
     .action(async (target, source, options: NoteOptions) => {
       open()
+      const space = await noteCommandSpace()
       const row = await mergeNote(
-        await reference(target, options.project),
-        await reference(source, options.project),
+        await commandReference(target, options.project, space),
+        await commandReference(source, options.project, space),
+        { hosted: space?.hosted },
       )
       console.log(noteSameLine(row))
     })
@@ -298,6 +373,10 @@ function registerNoteReferenceCommands(note: Command): void {
       open()
       await keepNoteCommand(references, options.project)
     })
+  registerNoteDispositionCommands(note)
+}
+
+function registerNoteDispositionCommands(note: Command): void {
   note
     .command('promote <reference>')
     .description('promote a note to current task work')
@@ -306,12 +385,17 @@ function registerNoteReferenceCommands(note: Command): void {
     .option('--project <name>', 'resolve the note in this project')
     .action(async (noteReference, options: NoteOptions) => {
       open()
-      const row = await promoteNoteCommand(await reference(noteReference, options.project), {
-        task: options.task,
-        taskFlagPresent: options.task !== undefined,
-        title: options.title,
-        titleFlagPresent: options.title !== undefined,
-      })
+      const space = await noteCommandSpace()
+      const row = await promoteNoteCommand(
+        await commandReference(noteReference, options.project, space),
+        {
+          task: options.task,
+          taskFlagPresent: options.task !== undefined,
+          title: options.title,
+          titleFlagPresent: options.title !== undefined,
+        },
+        space?.hosted,
+      )
       const project = projects().find((candidate) => candidate.name === row.project)
       const linkedDone =
         options.task !== undefined &&
@@ -330,9 +414,14 @@ function registerNoteReferenceCommands(note: Command): void {
       open()
       if (!options.reason)
         throw new Error(`${PLATFORM_SLUG} note drop <LABEL|UUID|NUMBER> --reason "..."`)
+      const space = await noteCommandSpace()
       console.log(
         noteDropLine(
-          await dropNote(await reference(noteReference, options.project), options.reason),
+          await dropNote(
+            await commandReference(noteReference, options.project, space),
+            options.reason,
+            { hosted: space?.hosted },
+          ),
         ),
       )
     })
@@ -465,7 +554,7 @@ function registerNoteMaintenanceCommands(note: Command): void {
     })
   note
     .command('push')
-    .description('migrate and verify the local note cache')
+    .description('migrate and verify the local note cache across every space')
     .option('--dry-run', 'report local counts without writing hosted notes')
     .action(async (options: NoteOptions) => {
       open()

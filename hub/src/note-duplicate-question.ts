@@ -215,14 +215,17 @@ export async function recordNoteDuplicateDistinct(
   firstRecordId: string,
   secondRecordId: string,
   ask = askHubTypedQuestion,
+  liveNotes?: { record_id: string; project: string; text: string; created_at: string }[],
 ): Promise<boolean> {
   if (firstRecordId === secondRecordId) throw new Error('a note cannot be distinct from itself')
-  const notes = db()
-    .query<
-      { record_id: string; project: string; text: string; created_at: string },
-      [string, string]
-    >('SELECT record_id,project,text,created_at FROM note WHERE record_id IN (?,?)')
-    .all(firstRecordId, secondRecordId)
+  const notes =
+    liveNotes ??
+    db()
+      .query<
+        { record_id: string; project: string; text: string; created_at: string },
+        [string, string]
+      >('SELECT record_id,project,text,created_at FROM note WHERE record_id IN (?,?)')
+      .all(firstRecordId, secondRecordId)
   if (notes.length !== 2) throw new Error('both distinct notes must exist')
   if (notes[0]!.project !== notes[1]!.project)
     throw new Error('notes from different projects cannot be ruled distinct')

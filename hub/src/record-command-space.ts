@@ -33,6 +33,10 @@ export async function hubCommandSpace(
   const selected = requireRequestedRecordSpace(requested, memberships)
   return {
     ...selected,
+    memberSpaceIds: [
+      selected.spaceId,
+      ...memberships.filter((row) => row.spaceId !== selected.spaceId).map((row) => row.spaceId),
+    ],
     checkProject(project: string | null) {
       if (project === null) {
         requireRequestedRecordSpace(requested, memberships, {

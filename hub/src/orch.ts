@@ -940,12 +940,14 @@ export async function writeNoteEvaluationRecord(
   project: string,
   body: string,
   dependencies: { list: typeof docList; set: typeof docSet } = { list: docList, set: docSet },
+  space?: string,
 ): Promise<DocRow> {
-  const current = (await dependencies.list({ scope: 'project', subject: project })).find(
-    (document) => document.slug === NOTE_EVALUATION_RECORD_SLUG,
-  )
+  const current = (
+    await dependencies.list({ scope: 'project', subject: project, ...(space ? { space } : {}) })
+  ).find((document) => document.slug === NOTE_EVALUATION_RECORD_SLUG)
   return dependencies.set({
     scope: 'project',
+    ...(space ? { space } : {}),
     subject: project,
     slug: NOTE_EVALUATION_RECORD_SLUG,
     title: `Note evaluation: ${project}`,

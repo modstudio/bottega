@@ -250,22 +250,34 @@ export async function acknowledgeNote(
   const at = nowIso()
   if (mode === 'hosted-configured') {
     const acknowledgement = await sendHostedNoteAcknowledgement(note, sessionId, at, options.hosted)
-    writeTransaction((conn) => {
-      conn
-        .query(
-          `INSERT INTO note_acknowledgement (record_id,note_record_id,session_id,acknowledged_at,sightings)
-           VALUES (?,?,?,?,?) ON CONFLICT(note_record_id,session_id) DO UPDATE SET
-           record_id=excluded.record_id,acknowledged_at=excluded.acknowledged_at,
-           sightings=excluded.sightings`,
+    const cacheAcknowledgement = () =>
+      writeTransaction((conn) => {
+        if (
+          options.hosted?.explicitRecordSpace &&
+          !conn.query('SELECT 1 FROM note WHERE record_id=?').get(note.record_id)
         )
-        .run(
-          acknowledgement.id,
-          note.record_id,
-          sessionId,
-          acknowledgement.acknowledged_at,
-          acknowledgement.sightings,
-        )
-    })
+          return
+        conn
+          .query(
+            `INSERT INTO note_acknowledgement (record_id,note_record_id,session_id,acknowledged_at,sightings)
+         VALUES (?,?,?,?,?) ON CONFLICT(note_record_id,session_id) DO UPDATE SET
+         record_id=excluded.record_id,acknowledged_at=excluded.acknowledged_at,
+         sightings=excluded.sightings`,
+          )
+          .run(
+            acknowledgement.id,
+            note.record_id,
+            sessionId,
+            acknowledgement.acknowledged_at,
+            acknowledgement.sightings,
+          )
+      })
+    if (options.hosted?.explicitRecordSpace)
+      applyHostedWriteLocally(
+        `note ${note.label} was acknowledged in the record; its local copy will arrive on the next record pull`,
+        cacheAcknowledgement,
+      )
+    else cacheAcknowledgement()
     return { note, alreadyAcknowledged: false }
   }
   const existingSightings = localNoteAcknowledgementSightings(note.record_id, sessionId)
@@ -455,9 +467,10 @@ async function createLocalNoteRow(
 
 export async function createNote(
   input: CreateNoteInput,
-  options: { hosted?: NoteClientOptions } = {},
+  options: { hosted?: NoteClientOptions; checkProject?: (project: string) => void } = {},
 ): Promise<CreateNoteResult> {
   const { text, anchor, targetProject } = noteCreationContext(input)
+  options.checkProject?.(targetProject)
   // A sighting stores no text of its own.
   if (!input.sameAs) await assertNoteText(text)
   if (!isRegisteredNoteProject(targetProject))
@@ -736,6 +749,7 @@ type StaleDeps = {
   readFile(path: string): string | null
   now(): Date
   hosted: NoteClientOptions
+  selectedProjects: ReadonlySet<string>
 }
 
 async function defaultRunExists(ids: string[]): Promise<Set<string>> {
@@ -810,7 +824,10 @@ export async function staleNotes(deps: Partial<StaleDeps> = {}): Promise<StaleRe
   const ancestry = deps.ancestry ?? noteAncestry
   const readFile = deps.readFile ?? stalenessFileReader
   const clock = deps.now?.() ?? new Date()
-  const notes = await listNotes({}, deps.hosted)
+  const loaded = await listNotes({}, deps.hosted)
+  const notes = deps.selectedProjects
+    ? loaded.filter((note) => deps.selectedProjects?.has(note.project))
+    : loaded
   const runIds = [
     ...new Set(
       notes.flatMap((note) =>

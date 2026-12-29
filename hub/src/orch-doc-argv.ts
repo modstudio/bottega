@@ -11,6 +11,7 @@ export type DocSubjects = {
 }
 
 export type DocListFilters = {
+  space?: string
   scope?: string
   subject?: string | null
   audience?: DocAudience
@@ -21,6 +22,7 @@ export type DocListFilters = {
 }
 
 export type DocSetInput = {
+  space?: string
   scope: string
   subject: string | null
   slug: string
@@ -56,6 +58,7 @@ export type DocRevisionMetadata = {
 }
 
 export type DocArgvInput = {
+  space?: string
   scope?: string
   subject?: string | null
   slug?: string
@@ -150,6 +153,7 @@ export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
         'doc',
         'list',
         ...docAddressFlags(input),
+        ...(input.space ? ['--space', input.space] : []),
         ...(input.audience ? ['--audience', input.audience] : []),
         ...(input.status ? ['--status', input.status] : []),
         ...(input.kind ? ['--kind', input.kind] : []),
@@ -172,6 +176,7 @@ export function docArgv(op: DocOp, input: DocArgvInput = {}): string[] {
         'set',
         input.slug!,
         ...docAddressFlags(input),
+        ...(input.space ? ['--space', input.space] : []),
         '--title',
         input.title!,
         '--reason',

@@ -45,7 +45,9 @@ test('task owner commands refuse before writing or filter their lists to the req
   const registry = spyOn(register, 'everyRegisteredProject').mockImplementation(register.projects)
   const token = spyOn(session, 'readRecordSessionTokenAsync').mockResolvedValue('fixture')
   let reads = 0
-  const client = spyOn(record, 'createRecordClient').mockReturnValue({
+  const createRecordClient = record.createRecordClient
+  const client = spyOn(record, 'createRecordClient').mockImplementation((options) => ({
+    ...createRecordClient(options),
     whoami: async () => {
       reads++
       return {
@@ -58,7 +60,7 @@ test('task owner commands refuse before writing or filter their lists to the req
         ],
       }
     },
-  } as ReturnType<typeof record.createRecordClient>)
+  }))
   const log = spyOn(console, 'log').mockImplementation(() => {})
   const project = spyOn(attribution, 'projectOf').mockReturnValue('gamma')
   const taskList = spyOn(taskClient, 'hostedListTasks').mockImplementation(async (options) => {

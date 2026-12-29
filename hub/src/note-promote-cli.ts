@@ -1,6 +1,7 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { promoteNote, promotionTaskInput } from './note.ts'
+import type { NoteClientOptions } from './note-client.ts'
 import { promotionTitleRefusal, requiredPromotionTitle } from './note-promotion-body.ts'
 import { getNote } from './note-read.ts'
 import { projects } from './projects.ts'
@@ -48,9 +49,13 @@ export function promotionFlags(input: PromotionFlags): PromotionTarget {
   return { taskKey, title: undefined }
 }
 
-export async function promoteNoteCommand(id: string, flags: PromotionFlags) {
+export async function promoteNoteCommand(
+  id: string,
+  flags: PromotionFlags,
+  hosted?: NoteClientOptions,
+) {
   const target = promotionFlags(flags)
-  const note = await getNote(id)
+  const note = await getNote(id, hosted)
   const project = projects().find((candidate) => candidate.name === note.project)
   if (!project) throw new Error(`unknown project '${note.project}'`)
   let existingTaskKey = target.taskKey
@@ -74,7 +79,7 @@ export async function promoteNoteCommand(id: string, flags: PromotionFlags) {
     }
   }
   try {
-    return await promoteNote(id, { existingTaskKey, title: target.title })
+    return await promoteNote(id, { existingTaskKey, title: target.title, hosted })
   } catch (error) {
     if (!created) throw error
     throw new Error(
