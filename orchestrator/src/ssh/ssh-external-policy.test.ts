@@ -160,7 +160,7 @@ test.each([
   error?: string
   expected?: SshLogin
 }>)('next login: $name', ({ host, request, user, expected, error }) => {
-  const decide = () => nextLogin(request, hosts, host, user)
+  const decide = () => nextLogin(request, hosts, host, user, host.name)
   if (error) expect(decide).toThrow(error)
   else expect(decide()).toEqual(expected!)
 })
@@ -181,6 +181,7 @@ test.each([
         hosts,
         { ...server, logins: [restrictedLogin] },
         login.user,
+        server.name,
       )
     if (error) expect(repair).toThrow(error)
     else {
@@ -335,10 +336,26 @@ test.each([
     hosts,
     multiLogin,
     otherLogin.user,
+    server.name,
   )
   expect(
     updatedLogins(multiLogin.logins, changed, makeDefault)
       .filter((item) => item.default)
       .map((item) => item.user),
   ).toEqual([...defaults])
+})
+
+test('changing approval requires set for an existing login and other edits preserve it', () => {
+  const host = { ...serverWithLogin, logins: [{ ...login, approval: 'ask' as const }] }
+  const destination = `${login.user}@${host.name}`
+  expect(nextLogin({ verb: 'add' }, hosts, host, login.user, host.name).approval).toBe('ask')
+  expect(
+    nextLogin({ verb: 'set', machines: 'all' }, hosts, host, login.user, host.name).approval,
+  ).toBe('ask')
+  expect(
+    nextLogin({ verb: 'set', approval: 'none' }, hosts, host, login.user, host.name).approval,
+  ).toBe('none')
+  expect(() =>
+    nextLogin({ verb: 'add', approval: 'none' }, hosts, host, login.user, host.name),
+  ).toThrow(`ssh set ${destination} --approval none`)
 })

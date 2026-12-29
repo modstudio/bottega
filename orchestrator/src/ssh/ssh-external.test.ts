@@ -1,11 +1,16 @@
 import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SerializedSshHostEntry, SshLogin } from '../../../shared/ssh-host-entry.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { recordApiClientOver } from '../record/record-api-client.ts'
 import { editExternalSsh } from './ssh-external.ts'
 import { settleExternalRecord } from './ssh-external-record.ts'
+import { managedSshFiles } from './ssh-file-layout.ts'
 import { KeyConnectionError } from './ssh-key-transport.ts'
+import { hostsHeader, metadataLine } from './ssh-open-policy.ts'
 import { planSshBlock } from './ssh-render.ts'
 
 const logins: SshLogin[] = ['first', 'second', 'third'].map((user, index) => ({
@@ -195,3 +200,79 @@ test.each(['second@fixture-server', 'fixture-server'])(
     }
   },
 )
+
+test.each([
+  ['box', 'operator refused', ['approval:ops@box']],
+  ['ops@box', undefined, ['approval:ops@box', 'connect']],
+  ['ssh://box', 'Use --via box', []],
+  ['ssh://ops@box:22', 'Use --via ops@box', []],
+  ['ssh://laptop@box', undefined, ['connect']],
+  ['ssh://laptop', undefined, ['connect']],
+] as const)('checks approval before any --via connection to %s', async (via, denial, expected) => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-via-approval-'))
+  const events: string[] = []
+  try {
+    mkdirSync(join(home, '.ssh'))
+    writeFileSync(
+      join(home, '.ssh', managedSshFiles.hosts),
+      [
+        hostsHeader,
+        metadataLine('laptop', [
+          {
+            name: 'box',
+            logins: [
+              { user: 'ops', kind: 'external', approval: 'ask' },
+              { user: 'laptop', kind: 'external', approval: 'none' },
+            ],
+          },
+        ]),
+        'Host box',
+        '',
+      ].join('\n'),
+    )
+    await expect(
+      editExternalSsh(
+        { verb: 'remove', destination: `first@${server.name}`, via, log() {} },
+        {
+          approvalRefusal(login) {
+            events.push(`approval:${login}`)
+            return denial
+          },
+          recordApiClient: () =>
+            recordApiClientOver(async () => {
+              throw new Error('unexpected record request')
+            }),
+          machineId: () => operator.machineId,
+          async listAcceptedSshHosts() {
+            return [operator, { ...server, status: 'accepted' }]
+          },
+          async externalRecord() {
+            return {
+              spaceId: server.spaceId,
+              prepare: () => async () => {
+                events.push('write')
+                throw new Error('unexpected record write')
+              },
+            }
+          },
+          async openKeySession() {
+            events.push('connect')
+            throw new Error('connection sentinel')
+          },
+          async verifyWriteLogin() {
+            throw new Error('unexpected preflight')
+          },
+          async probeKeyLogin() {
+            throw new Error('unexpected login probe')
+          },
+          noteExternalKeyBlock() {},
+          trustHead: () => null,
+        },
+        { HOME: home },
+      ),
+    ).rejects.toThrow(denial ?? 'connection sentinel')
+    expect(events).toEqual([...expected])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

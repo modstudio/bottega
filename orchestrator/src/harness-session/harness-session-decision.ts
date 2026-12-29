@@ -28,12 +28,19 @@ const TEMPORARY_PUBLICATION =
   /^\.\d+-.+\.json\.[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/i
 const POSIX_SHELLS = new Set(['sh', 'dash', 'bash', 'zsh', 'ksh', 'ash'])
 
+function commandWords(command: string): string[] {
+  return Array.from(
+    command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g),
+    (word) => word[1] ?? word[2] ?? word[3] ?? '',
+  )
+}
+
 function executableBasename(command: string): string {
-  return (command.trim().split(/\s+/, 1)[0] ?? '').split('/').at(-1) ?? ''
+  return (commandWords(command)[0] ?? '').split('/').at(-1) ?? ''
 }
 
 function isPosixShell(command: string): boolean {
-  const tokens = command.trim().split(/\s+/)
+  const tokens = commandWords(command)
   const executable = executableBasename(command)
   if (POSIX_SHELLS.has(executable)) return true
   return executable === 'busybox' && executableBasename(tokens[1] ?? '') === 'sh'
@@ -113,4 +120,86 @@ export function unpublishedHarnessProcesses(
             publication.identity.startTime === process.startTime,
         ),
     )
+}
+
+export const KNOWN_HARNESS_EXECUTABLES = [
+  'claude',
+  'codex',
+  'codex-*',
+  'grok',
+  'goose',
+  'goosed',
+  'opencode',
+  'gemini',
+  'cursor-agent',
+] as const
+
+const interpreters = new Set(['node', 'bun', 'deno', 'python', 'python3'])
+const packages = new Map([
+  ['@anthropic-ai/claude-code', 'claude'],
+  ['@openai/codex', 'codex'],
+  ['@google/gemini-cli', 'gemini'],
+  ['opencode-ai', 'opencode'],
+])
+const detachedMarkers = [
+  'CLAUDECODE',
+  'CODEX_THREAD_ID',
+  'CODEX_CI',
+  'GROK_AGENT',
+  'GROK_SESSION_ID',
+  'AGENT_SESSION_ID',
+  'OPENCODE_PID',
+]
+
+function knownExecutable(name: string) {
+  return KNOWN_HARNESS_EXECUTABLES.some((pattern) =>
+    pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern,
+  )
+}
+
+function harnessExecutable(command: string): string | undefined {
+  const name = executableBasename(command).toLowerCase()
+  if (knownExecutable(name)) return name
+  if (!interpreters.has(name)) return undefined
+  const script = commandWords(command)
+    .slice(1)
+    .find((arg) => !arg.startsWith('-'))
+  if (!script) return undefined
+  const basename = (script.split('/').at(-1) ?? '').toLowerCase().replace(/\.[^.]+$/, '')
+  if (knownExecutable(basename)) return basename
+  const path = `/${script.toLowerCase()}/`
+  for (const [pkg, harness] of packages) {
+    if (path.includes(`/${pkg}/`)) return harness
+  }
+}
+
+export type HarnessAncestry =
+  | { kind: 'terminal' }
+  | { kind: 'claude' }
+  | { kind: 'refuse'; reason: string }
+
+export function classifyHarnessAncestry(
+  pid: number,
+  processes: readonly ProcessTreeSample[] | null,
+  env: Record<string, string | undefined>,
+): HarnessAncestry {
+  if (!processes) return { kind: 'refuse', reason: 'process table unavailable' }
+  const byPid = new Map(processes.map((process) => [process.pid, process]))
+  const visited = new Set<number>()
+  let current = pid
+  let nearest: string | undefined
+  while (true) {
+    const process = byPid.get(current)
+    if (!process?.command.trim() || visited.has(current))
+      return { kind: 'refuse', reason: `cannot follow process ancestry at pid ${current}` }
+    visited.add(current)
+    nearest ??= harnessExecutable(process.command)
+    if (current === 1) break
+    current = process.ppid
+  }
+  if (nearest === 'claude') return { kind: 'claude' }
+  if (nearest) return { kind: 'refuse', reason: `${nearest} cannot ask for SSH approval` }
+  const marker = detachedMarkers.find((name) => env[name] !== undefined)
+  if (marker) return { kind: 'refuse', reason: `agent marker ${marker} has no harness ancestor` }
+  return { kind: 'terminal' }
 }

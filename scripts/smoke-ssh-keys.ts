@@ -30,7 +30,7 @@ import {
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
 import { listAcceptedSshHosts } from '../orchestrator/src/ssh/ssh-list.ts'
 import { refreshSshFiles } from '../orchestrator/src/ssh/ssh-refresh.ts'
-import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
+import { approvalMatches, planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
 import { startBounded, startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
@@ -53,6 +53,71 @@ function loopbackPort(): number {
   const port = listener.port
   listener.stop(true)
   return port
+}
+
+function proveApprovalMatch(input: {
+  root: string
+  daemonLog: string
+  identity: string
+  target: KeyTarget
+}): void {
+  const { root, daemonLog, identity, target } = input
+  const check = join(root, 'approval-check')
+  const config = join(root, 'approval-config')
+  const known = join(root, 'approval-known-hosts')
+  writeFileSync(known, `box ${target.hostKey}\n`)
+  writeFileSync(
+    config,
+    [
+      'Host box',
+      '  HostName 127.0.0.1',
+      `  Port ${target.address.port}`,
+      `  User ${target.user}`,
+      `  IdentityFile "${identity}"`,
+      '  IdentitiesOnly yes',
+      '  BatchMode yes',
+      '  HostKeyAlias box',
+      `  UserKnownHostsFile "${known}"`,
+      '  GlobalKnownHostsFile /dev/null',
+      '  StrictHostKeyChecking yes',
+      ...approvalMatches(
+        { name: 'box', logins: [{ user: target.user, kind: 'external', approval: 'ask' }] },
+        check,
+      ),
+      '',
+    ].join('\n'),
+  )
+  const ssh = (args: string[]) =>
+    startBoundedSync(['ssh', '-F', config, ...args], { budget: 'setup-command' })
+  for (const script of [undefined, 'exit 1', 'kill -TERM $$']) {
+    if (script) writeFileSync(check, `#!/bin/sh\n${script}\n`, { mode: 0o700 })
+    for (const args of [[`${target.user}@box`], ['-l', target.user, 'box'], ['box']]) {
+      const result = ssh(['-G', ...args])
+      assert.equal(result.exitCode, 0, result.stderr)
+      assert.match(
+        result.stdout,
+        /^proxycommand .*SSH connection blocked by the approval check.*$/m,
+      )
+    }
+  }
+  assert.doesNotMatch(
+    ssh(['-G', `${target.user === 'ops' ? 'laptop' : 'ops'}@box`]).stdout,
+    /^proxycommand .*SSH connection blocked by the approval check.*$/m,
+  )
+  writeFileSync(check, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+  const allowed = ssh(['box', 'printf ssh-approval-allowed'])
+  assert.equal(allowed.exitCode, 0, allowed.stderr)
+  assert.equal(allowed.stdout, 'ssh-approval-allowed')
+  // The daemon logs an earlier disconnect late, so only accepted keys prove a contact.
+  const accepted = () => readFileSync(daemonLog, 'utf8').match(/Accepted publickey/g)?.length ?? 0
+  const before = accepted()
+  assert.ok(before > 0)
+  writeFileSync(check, '#!/bin/sh\necho "SSH test approval refused" >&2\nexit 1\n')
+  const denied = ssh(['box', 'printf ssh-approval-refused'])
+  assert.notEqual(denied.exitCode, 0)
+  assert.equal(denied.stdout, '')
+  assert.equal(denied.stderr.match(/SSH test approval refused/g)?.length, 1)
+  assert.equal(accepted(), before)
 }
 
 async function proveForwardingKey(input: {
@@ -390,6 +455,8 @@ try {
     user: account,
     hostKey,
   }
+  proveApprovalMatch({ root, daemonLog, identity, target })
+  console.log('Real loopback SSH reached only when the approval check permitted it')
   const original = '# keep this line exactly\r\n'
   const read = () => readFileSync(file, 'latin1')
   const open = () => openKeySession(target)

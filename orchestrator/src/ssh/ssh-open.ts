@@ -1,13 +1,11 @@
 // concern: interactive SSH adapter
 /** Opens SSH using only the local generated host configuration. */
 
-import { readFileSync } from 'node:fs'
 import { constants } from 'node:os'
-import { join } from 'node:path'
 import { startParentBound } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
-import { managedSshFiles } from './ssh-file-layout.ts'
+import { readSshApprovalHosts } from './ssh-hosts-file.ts'
 import { planSshOpen, refreshRemedy, sshWakeArgv } from './ssh-open-policy.ts'
 
 export async function openSsh(
@@ -17,15 +15,9 @@ export async function openSsh(
   platformBin?: string,
 ): Promise<number> {
   if (!env.HOME) throw new Error('HOME is unset; set HOME before opening SSH')
-  const path = join(env.HOME, '.ssh', managedSshFiles.hosts)
-  let contents: string
-  try {
-    contents = readFileSync(path, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    throw new Error(`SSH host files have not been written; ${refreshRemedy}`)
-  }
-  const { argv, wakeMachineId } = planSshOpen(path, contents, destination, command)
+  const file = readSshApprovalHosts(env)
+  if (!file) throw new Error(`SSH host files have not been written; ${refreshRemedy}`)
+  const { argv, wakeMachineId } = planSshOpen(file.path, file.text, destination, command)
   if (wakeMachineId) await wakeBeforeOpen(wakeMachineId, env, platformBin)
   const child = startParentBound(argv, { name: 'interactive SSH', env, inheritStdio: true })
   const code = await child.exited
