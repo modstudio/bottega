@@ -13,6 +13,7 @@ review runs, lenses, tiers, and confinement
 - [bottega review confinement clear](#bottega-review-confinement-clear)
 - [bottega review confinement report](#bottega-review-confinement-report)
 - [bottega review coverage-audit](#bottega-review-coverage-audit)
+- [bottega review distinct](#bottega-review-distinct)
 - [bottega review funnel](#bottega-review-funnel)
 - [bottega review funnel help](#bottega-review-funnel-help)
 - [bottega review funnel policy](#bottega-review-funnel-policy)
@@ -54,6 +55,7 @@ review runs, lenses, tiers, and confinement
 - [bottega review complete](./review.md#bottega-review-complete)
 - [bottega review confinement](./review.md#bottega-review-confinement)
 - [bottega review coverage-audit](./review.md#bottega-review-coverage-audit)
+- [bottega review distinct](./review.md#bottega-review-distinct)
 - [bottega review funnel](./review.md#bottega-review-funnel)
 - [bottega review lens](./review.md#bottega-review-lens)
 - [bottega review list](./review.md#bottega-review-list)
@@ -179,6 +181,16 @@ audit completed reviews whose evidence covered trunk
 ### Options
 
 - `--json`: write the audit as JSON
+
+### Related
+
+- [bottega review](./review.md#bottega-review)
+
+## bottega review distinct
+
+**Synopsis:** `bottega review distinct <a> <b>`
+
+record that two suggested duplicate findings are different defects
 
 ### Related
 

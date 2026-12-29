@@ -1,0 +1,1 @@
+ALTER TABLE "space_agent" ADD COLUMN "second_only" boolean DEFAULT false NOT NULL;

@@ -9,6 +9,11 @@ export type TypedQuestionMetricRow = {
   error: string | null
   latencyMs: number
   inputTokens: number | null
+  /**
+   * Only for a question that suggests: the subject and what somebody answered about it, null when
+   * nobody looked. Precision then counts answered suggestions only.
+   */
+  suggestion?: { subject: string; answer: boolean | null }
 }
 
 export type TypedQuestionMetrics = {
@@ -23,6 +28,10 @@ export type TypedQuestionMetrics = {
   logLoss: number | null
   ece: number | null
   precision: number | null
+  /** Suggestions somebody answered, those answered yes, and those nobody answered. */
+  judged: number | null
+  confirmed: number | null
+  notLookedAt: number | null
   recall: number | null
   warnedRate: number | null
   latencyP50Ms: number
@@ -87,6 +96,37 @@ export function typedQuestionCalibration(
   }
 }
 
+/**
+ * The one definition of precision. A question that suggests counts each suggested subject once and
+ * only if answered; any other counts its labeled answers at or above the threshold.
+ */
+function precisionFigures(
+  warned: readonly TypedQuestionMetricRow[],
+  labeledPrecision: { hits: number; of: number },
+  suggests: boolean,
+): Pick<TypedQuestionMetrics, 'precision' | 'judged' | 'confirmed' | 'notLookedAt'> {
+  const ratio = (hits: number, of: number) => (of ? hits / of : null)
+  if (!suggests) {
+    const precision = ratio(labeledPrecision.hits, labeledPrecision.of)
+    return { precision, judged: null, confirmed: null, notLookedAt: null }
+  }
+  const given = [
+    ...new Map(
+      warned.flatMap(({ suggestion }) =>
+        suggestion ? [[suggestion.subject, suggestion.answer] as const] : [],
+      ),
+    ).values(),
+  ]
+  const judged = given.filter((answer) => answer !== null).length
+  const confirmed = given.filter((answer) => answer === true).length
+  return {
+    precision: ratio(confirmed, judged),
+    judged,
+    confirmed,
+    notLookedAt: given.length - judged,
+  }
+}
+
 export function typedQuestionMetrics(
   rows: readonly TypedQuestionMetricRow[],
   threshold: number | null,
@@ -118,7 +158,11 @@ export function typedQuestionMetrics(
     baseRate: labeled.length ? positives.length / labeled.length : null,
     auc: auc(labeled),
     ...calibrationMetrics,
-    precision: warnedLabeled?.length ? truePositives / warnedLabeled.length : null,
+    ...precisionFigures(
+      warned ?? [],
+      { hits: truePositives, of: warnedLabeled?.length ?? 0 },
+      threshold !== null && rows.some((row) => row.suggestion),
+    ),
     recall: warnedLabeled && positives.length ? truePositives / positives.length : null,
     warnedRate: warned && answered.length ? warned.length / answered.length : null,
     latencyP50Ms: nearestRank(

@@ -97,6 +97,7 @@ export function registerSpaceAgentServiceProof(input: {
     contextTokens: 200_000,
     routeMetered: true,
     trainsOnInputs: false,
+    secondOnly: true,
     operatedBy: 'service-proof-operator-initial',
     billing: 'service-proof-billing-initial',
     enabled: false,
@@ -118,6 +119,7 @@ export function registerSpaceAgentServiceProof(input: {
     contextTokens: 256_000,
     routeMetered: false,
     trainsOnInputs: true,
+    secondOnly: false,
     operatedBy: 'service-proof-operator-changed',
     billing: 'service-proof-billing-changed',
     enabled: true,
@@ -139,6 +141,7 @@ export function registerSpaceAgentServiceProof(input: {
     contextTokens: null,
     routeMetered: false,
     trainsOnInputs: false,
+    secondOnly: false,
     operatedBy: 'service-proof-operator-nullable',
     billing: 'service-proof-billing-nullable',
     enabled: true,
@@ -173,6 +176,7 @@ export function registerSpaceAgentServiceProof(input: {
       enabled: _enabled,
       disabledReason: _disabledReason,
       contextTokens: _contextTokens,
+      secondOnly: _secondOnly,
       ...legacyChanged
     } = {
       ...changed,
@@ -182,6 +186,7 @@ export function registerSpaceAgentServiceProof(input: {
     expect(await upsertRecordSpaceAgent({ ...spaceA, ...legacyChanged })).toEqual({
       ...legacyChanged,
       contextTokens: initial.contextTokens,
+      secondOnly: initial.secondOnly,
       enabled: false,
       disabledReason: initial.disabledReason,
     })

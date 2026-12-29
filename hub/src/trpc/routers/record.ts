@@ -23,6 +23,7 @@ import {
   updateHostedReportSubscription,
 } from '../../hosted-reports.ts'
 import { listHostedPreviousVersions } from '../../hosted-task-document-revision.ts'
+import { readHostedTaskRelations, readHostedTaskState } from '../../hosted-task-page.ts'
 import {
   hostedBoard,
   hostedFlightDone,
@@ -109,6 +110,7 @@ async function hostedWriteIdentity(ctx: Context, spaceId: string) {
   }
 }
 
+const hostedTaskInput = z.object({ key: z.string().min(1).max(64), spaceId: spaceId.optional() })
 const machineInput = z.object({ machineId: z.string().uuid().optional() })
 const workInput = z.object({
   hours: z.union([z.literal(24), z.literal(48), z.literal(168), z.literal(720)]),
@@ -589,19 +591,42 @@ const recordCoreRouter = t.router({
       const { identity } = await hostedWriteIdentity(ctx, input.spaceId)
       return sendHostedReportSubscriptionTest(recordDatabase(ctx), identity, input.id)
     }),
-  task: t.procedure
-    .input(z.object({ key: z.string().min(1).max(64), spaceId: spaceId.optional() }))
-    .query(async ({ ctx, input }) => {
-      const { identity } = await hostedIdentity(ctx)
-      const detail = await hostedTaskDetail(
-        recordDatabase(ctx),
-        identity,
-        input.key,
-        input.spaceId ?? identity.spaceId,
-      )
-      if (!detail) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
-      return detail
-    }),
+  task: t.procedure.input(hostedTaskInput).query(async ({ ctx, input }) => {
+    const { identity } = await hostedIdentity(ctx)
+    const detail = await hostedTaskDetail(
+      recordDatabase(ctx),
+      identity,
+      input.key,
+      input.spaceId ?? identity.spaceId,
+    )
+    if (!detail) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
+    return detail
+  }),
+  taskState: t.procedure.input(hostedTaskInput).query(async ({ ctx, input }) => {
+    const { client, identity } = await hostedIdentity(ctx)
+    const spaceId = input.spaceId ?? identity.spaceId
+    const state = await readHostedTaskState(
+      recordDatabase(ctx),
+      identity,
+      client,
+      input.key,
+      spaceId,
+    )
+    if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
+    return state
+  }),
+  taskRelations: t.procedure.input(hostedTaskInput).query(async ({ ctx, input }) => {
+    const { identity } = await hostedIdentity(ctx)
+    const spaceId = input.spaceId ?? identity.spaceId
+    const relations = await readHostedTaskRelations(
+      recordDatabase(ctx),
+      identity,
+      input.key,
+      spaceId,
+    )
+    if (!relations) throw new TRPCError({ code: 'NOT_FOUND', message: missingTaskLine(input.key) })
+    return relations
+  }),
   documentVersions: t.procedure
     .input(
       z.object({

@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,12 +15,13 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { systemdServicePath } from '../../../shared/service-path.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import type { ListedSshHost } from '../ssh/ssh-list.ts'
 import {
   applySshTunnels,
   gatherSshTunnelPlanFact,
   type SshTunnelApplyDependencies,
 } from './ssh-tunnels.ts'
-import { type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts'
+import { parseTunnels, type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts'
 
 const gx10: SshTunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
 const hetzner: SshTunnel = { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }
@@ -39,6 +48,18 @@ async function fixture(platform: 'linux' | 'darwin') {
     forwarding: async () => true,
     registeredMachineNames: async () => ({ kind: 'read', names: ['gx10', 'hetzner'] }),
     ownShortName: () => null,
+    listHosts: async () => [ownHost, boxHost],
+    machineId: () => ownHost.machineId!,
+    tunnelKey: (root) => {
+      const privatePath = join(root, 'ssh-tunnels', 'id_ed25519')
+      const created = !existsSync(privatePath)
+      if (created) {
+        mkdirSync(join(root, 'ssh-tunnels'), { recursive: true })
+        writeFileSync(privatePath, 'test fixture')
+        writeFileSync(`${privatePath}.pub`, 'ssh-ed25519 AAAA')
+      }
+      return { privatePath, publicKey: 'ssh-ed25519 AAAA', created }
+    },
     run: (argv) => {
       commands.push(argv)
       if (argv[0] === '/bin/ssh-keygen') {
@@ -393,3 +414,202 @@ test('this machine short name enters validation through the dependency seam', as
     await rm(f.root, { recursive: true, force: true })
   }
 })
+
+const ownHost = {
+  status: 'accepted',
+  id: '10000000-0000-4000-8000-000000000001',
+  spaceId: '',
+  machineId: '10000000-0000-4000-8000-000000000010',
+  name: 'desktop',
+  addresses: [{ network: 'mesh', host: '192.0.2.1', port: 22 }],
+  logins: [
+    { kind: PLATFORM_SLUG, user: 'dev', allowedMachineIds: 'all', default: true, approval: 'none' },
+  ],
+  sshPublicKey: 'ssh-ed25519 AAAA',
+  hostKey: 'ssh-ed25519 BBBB',
+  tunnelPublicKeys: [],
+  wakeProvider: null,
+  signer: '',
+  signedAt: 1,
+  signature: '',
+} satisfies ListedSshHost
+const boxHost = {
+  ...ownHost,
+  name: 'box',
+  id: '10000000-0000-4000-8000-000000000002',
+  machineId: '10000000-0000-4000-8000-000000000020',
+  addresses: [{ network: 'mesh', host: '192.0.2.20', port: 2222 }],
+}
+
+test('refresh follows a signed rename without restarting a unit or changing the automatic proxy', async () => {
+  const f = await fixture('darwin')
+  const declarations = parseTunnels('box:1081,box:8010=127.0.0.1:8000')
+  const env = { HOME: f.deps.home, [STATE_HOME_ENV]: f.stateRoot }
+  const scope = {
+    kind: 'refresh' as const,
+    entries: [ownHost, boxHost],
+    machineId: ownHost.machineId,
+    env,
+  }
+  try {
+    await applySshTunnels(declarations, f.deps, scope)
+    expect(f.commands.some((argv) => argv[0]?.endsWith('/networksetup'))).toBeFalse()
+    f.commands.length = 0
+    const renamedScope = { ...scope, entries: [ownHost, { ...boxHost, name: 'laptop' }] }
+    await expect(applySshTunnels(declarations, f.deps, renamedScope)).resolves.toMatchObject({
+      changed: true,
+    })
+    const pac = readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')
+    expect(pac).toContain('"laptop"')
+    expect(pac).not.toContain('"box"')
+    expect(f.commands).toEqual([])
+    await expect(applySshTunnels(declarations, f.deps, renamedScope)).resolves.toMatchObject({
+      changed: false,
+    })
+    expect(f.commands).toEqual([])
+    await applySshTunnels([], f.deps, renamedScope)
+    expect(existsSync(join(f.stateRoot, 'ssh-tunnels', 'id_ed25519'))).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('refresh preserves a conflicting legacy unit and setup migrates it before starting the new unit', async () => {
+  const f = await fixture('linux')
+  const declarations = parseTunnels('box:1081')
+  const legacy = { alias: 'old', name: 'box', socksPort: 1081 }
+  f.deps.ownShortName = () => 'box'
+  const unit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-box.service`)
+  const oldKey = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-box')
+  const env = { HOME: f.deps.home, [STATE_HOME_ENV]: f.stateRoot }
+  const scope = {
+    kind: 'refresh' as const,
+    entries: [ownHost, boxHost],
+    machineId: ownHost.machineId,
+    env,
+  }
+  try {
+    await applySshTunnels([legacy], f.deps)
+    const before = readFileSync(unit)
+    f.commands.length = 0
+    await expect(applySshTunnels(declarations, f.deps, scope)).rejects.toThrow(
+      `box:1081 conflicts with installed legacy unit ${PLATFORM_SLUG}-tunnel-box.service; run \`${PLATFORM_SLUG} machine setup apply --yes\``,
+    )
+    expect(readFileSync(unit)).toEqual(before)
+    expect(existsSync(oldKey)).toBeTrue()
+    expect(f.commands).toEqual([])
+    await applySshTunnels(declarations, f.deps)
+    const stop = f.commands.findIndex((argv) => argv.includes('disable'))
+    const start = f.commands.findIndex((argv) => argv.includes('enable'))
+    expect(stop).toBeGreaterThanOrEqual(0)
+    expect(start).toBeGreaterThan(stop)
+    expect(readFileSync(unit, 'utf8')).toContain(`entry=${boxHost.id}`)
+    expect(existsSync(oldKey)).toBeFalse()
+    const namedKey = join(f.stateRoot, 'ssh-tunnels', 'id_ed25519')
+    expect(readFileSync(namedKey, 'utf8')).toBe('test fixture')
+    expect(existsSync(`${namedKey}.pub`)).toBeTrue()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+async function refreshFixture() {
+  const f = await fixture('linux')
+  const env = { HOME: f.deps.home, [STATE_HOME_ENV]: f.stateRoot }
+  const scope = {
+    kind: 'refresh' as const,
+    entries: [ownHost, boxHost],
+    machineId: ownHost.machineId,
+    env,
+  }
+  return {
+    ...f,
+    scope,
+    unit: join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-box.service`),
+    namedKey: join(f.stateRoot, 'ssh-tunnels', 'id_ed25519'),
+  }
+}
+
+test.each(['daemon-reload', 'restart'])(
+  'a failed %s is retried by the next refresh',
+  async (failing) => {
+    const f = await refreshFixture()
+    const declarations = parseTunnels('box:1081')
+    const run = f.deps.run
+    try {
+      await applySshTunnels(declarations, f.deps, f.scope)
+      const moved = { ...boxHost, addresses: [{ network: 'mesh', host: '192.0.2.21', port: 22 }] }
+      const scope = { ...f.scope, entries: [ownHost, moved] }
+      f.deps.run = (argv) =>
+        argv.includes(failing) ? { exitCode: 1, stdout: '', stderr: 'no bus' } : run(argv)
+      await expect(applySshTunnels(declarations, f.deps, scope)).rejects.toThrow('no bus')
+      expect(readFileSync(f.unit, 'utf8')).toContain('192.0.2.20')
+      f.deps.run = run
+      f.commands.length = 0
+      await applySshTunnels(declarations, f.deps, scope)
+      expect(readFileSync(f.unit, 'utf8')).toContain('192.0.2.21')
+      expect(f.commands.some((argv) => argv.includes('restart'))).toBeTrue()
+    } finally {
+      await rm(f.root, { recursive: true, force: true })
+    }
+  },
+)
+
+test('an interrupted cleanup of the last named tunnel is finished by the next refresh', async () => {
+  const f = await refreshFixture()
+  const pac = join(f.stateRoot, 'proxy.pac')
+  try {
+    await applySshTunnels(parseTunnels('box:1081'), f.deps, f.scope)
+    await rm(pac)
+    mkdirSync(pac)
+    await expect(applySshTunnels([], f.deps, f.scope)).rejects.toThrow()
+    expect(existsSync(f.unit)).toBeFalse()
+    expect(existsSync(f.namedKey)).toBeTrue()
+    await rm(pac, { recursive: true })
+    writeFileSync(pac, 'stale')
+    await applySshTunnels([], f.deps, f.scope)
+    expect(existsSync(pac)).toBeFalse()
+    expect(existsSync(f.namedKey)).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('refresh stops a named tunnel redeclared in the old form and leaves the rest to setup', async () => {
+  const f = await refreshFixture()
+  try {
+    await applySshTunnels(parseTunnels('box:1081'), f.deps, f.scope)
+    await applySshTunnels(parseTunnels('old=box:1082'), f.deps, f.scope)
+    expect(existsSync(f.unit)).toBeFalse()
+    expect(existsSync(f.namedKey)).toBeFalse()
+    expect(f.loaded.has(`${PLATFORM_SLUG}-tunnel-box.service`)).toBeFalse()
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test.each(['signer-revoked', 'absent'])(
+  'refresh stops a tunnel when its host is %s',
+  async (reason) => {
+    const f = await refreshFixture()
+    const declarations = parseTunnels('box:1081')
+    try {
+      await applySshTunnels(declarations, f.deps, f.scope)
+      const entries: ListedSshHost[] = [ownHost]
+      if (reason !== 'absent') entries.push({ ...boxHost, status: 'refused', reason })
+      await expect(
+        applySshTunnels(declarations, f.deps, { ...f.scope, entries }),
+      ).resolves.toMatchObject({
+        changed: true,
+        message: expect.stringContaining('box:1081 stopped'),
+      })
+      expect(existsSync(f.unit)).toBeFalse()
+      const repeated = await applySshTunnels(declarations, f.deps, { ...f.scope, entries })
+      expect(repeated.message).toBeNull()
+      await applySshTunnels(declarations, f.deps, f.scope)
+      expect(existsSync(f.unit)).toBeTrue()
+    } finally {
+      await rm(f.root, { recursive: true, force: true })
+    }
+  },
+)

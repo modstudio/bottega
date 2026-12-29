@@ -99,6 +99,7 @@ const declarationWith = (overrides: Partial<RecordSpaceAgent> = {}): RecordSpace
   contextTokens: null,
   routeMetered: false,
   trainsOnInputs: false,
+  secondOnly: false,
   operatedBy: 'vendor',
   billing: 'subscription',
   enabled: true,

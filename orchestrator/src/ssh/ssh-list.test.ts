@@ -17,6 +17,7 @@ const privateKey = new Uint8Array(32).fill(7)
 const signer = '_23456789012345678901-'
 const trustState: TrustState = {
   head: new Uint8Array(32),
+  revoked: new Map(),
   recoveryPublicKey: new Uint8Array(32),
   keys: new Map([
     [

@@ -128,7 +128,7 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
         JSON.stringify({
           trunk: 'main',
           space: 'space-a',
-          worktree: { create_through_change: true, branch: tool.branch, recipe: {} },
+          worktree: { branch: tool.branch, recipe: {} },
         }),
         projectId,
       )

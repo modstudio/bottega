@@ -2,6 +2,12 @@
 /** Owns the stable text rendering shared by local and confined task reads. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  CONTEXT_ITEM_LABELS,
+  type ContextItemKind,
+  splitContextItems,
+  WORKING_STATE_NOTE,
+} from '../../shared/context-item-vocabulary.ts'
 import { groupTaskDocuments } from '../../shared/task-document-shape.ts'
 import type { TaskDocumentVersion, TaskDocumentVersionPage } from './task-document-revision.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
@@ -32,7 +38,51 @@ function printDocumentGroup(heading: string, documents: TaskDocumentSummary[]): 
   }
 }
 
-export function printShownTask(shown: ShownTask): void {
+type ShownStateItem = { kind: ContextItemKind; body: string; updatedAt: string }
+
+const SHOWN_COMMENTS = 5
+
+function printStateGroup(heading: string, items: readonly ShownStateItem[], note?: string): void {
+  if (!items.length) return
+  console.log(`\n${heading}:`)
+  if (note) console.log(note)
+  for (const item of items)
+    console.log(
+      `  ${CONTEXT_ITEM_LABELS[item.kind]}  ${item.updatedAt}\n    ${item.body.replaceAll('\n', '\n    ')}`,
+    )
+}
+
+/** `null` is a failed read, which must not look like a task with nothing recorded. */
+function printTaskState(key: string, items: readonly ShownStateItem[] | null): void {
+  if (!items) {
+    console.log(
+      `\nDecisions and working state could not be read; run \`${PLATFORM_SLUG} agent context show --task ${key}\` to see why`,
+    )
+    return
+  }
+  const { decisions, working } = splitContextItems(items)
+  printStateGroup('Decisions', decisions)
+  printStateGroup('Working state', working, WORKING_STATE_NOTE)
+}
+
+function printComments(key: string, comments: readonly TaskComment[], all: boolean): void {
+  const shown = all ? comments : comments.slice(-SHOWN_COMMENTS)
+  const hidden = comments.length - shown.length
+  if (hidden)
+    console.log(
+      `\n${hidden} older ${hidden === 1 ? 'comment' : 'comments'} hidden; print all with \`${PLATFORM_SLUG} task show ${key} --all-comments\``,
+    )
+  for (const comment of shown)
+    console.log(
+      `\n${comment.id}  ${comment.created_at}  ${comment.actor_name ?? 'unknown'}${comment.revision === undefined ? '' : `  revision ${comment.revision}`}\n${comment.body}`,
+    )
+}
+
+/** A confined read passes no `view`: it has no task state to show and prints every comment. */
+export function printShownTask(
+  shown: ShownTask,
+  view?: { state: readonly ShownStateItem[] | null; allComments: boolean },
+): void {
   printTaskRow(shown.task)
   if (shown.task.revision !== undefined) console.log(`revision: ${shown.task.revision}`)
   if (shown.task.retired_reason) console.log(`retired: ${shown.task.retired_reason}`)
@@ -41,10 +91,8 @@ export function printShownTask(shown: ShownTask): void {
   const { typed, older } = groupTaskDocuments(shown.documents)
   printDocumentGroup('documents', typed)
   printDocumentGroup('older documents', older)
-  for (const comment of shown.comments)
-    console.log(
-      `\n${comment.id}  ${comment.created_at}  ${comment.actor_name ?? 'unknown'}${comment.revision === undefined ? '' : `  revision ${comment.revision}`}\n${comment.body}`,
-    )
+  if (view) printTaskState(shown.task.key, view.state)
+  printComments(shown.task.key, shown.comments, view?.allComments ?? true)
 }
 
 export function printTaskDocumentVersions(label: string, page: TaskDocumentVersionPage): void {

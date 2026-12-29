@@ -2,7 +2,7 @@
 /** Creates the one machine key only when absent and reads only this machine's server host key. */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { sshPublicKeyWithoutLabel } from '../../../shared/ssh-host-entry.ts'
@@ -32,14 +32,22 @@ export function readOrCreateSshMachineKey(
   env: Record<string, string | undefined> = process.env,
   spawn: typeof startBoundedSync = startBoundedSync,
 ): string {
-  const directory = join(requireHome(env), '.ssh')
-  const privatePath = join(directory, machineSshKey)
+  return readOrCreateSshKeyPair(join(requireHome(env), '.ssh', machineSshKey), 'machine', spawn)
+    .publicKey
+}
+
+export function readOrCreateSshKeyPair(
+  privatePath: string,
+  label: 'machine' | 'tunnel',
+  spawn: typeof startBoundedSync = startBoundedSync,
+): { privatePath: string; publicKey: string; created: boolean } {
+  const directory = dirname(privatePath)
   const publicPath = `${privatePath}.pub`
   const privateExists = existsSync(privatePath)
   const publicExists = existsSync(publicPath)
   if (privateExists !== publicExists) {
     throw new Error(
-      `machine key pair is incomplete at ${privatePath}; restore its matching public key from backup, then retry machine update`,
+      `${label} key pair is incomplete at ${privatePath}; restore its matching public key from backup, then retry machine update`,
     )
   }
   if (!privateExists) {
@@ -55,7 +63,7 @@ export function readOrCreateSshMachineKey(
     }
   }
   if (!statSync(privatePath).isFile())
-    throw new Error(`machine private key is not a regular file: ${privatePath}`)
+    throw new Error(`${label} private key is not a regular file: ${privatePath}`)
   chmodSync(privatePath, 0o600)
   chmodSync(publicPath, 0o600)
   const publicKey = safePublicKey(publicPath)
@@ -64,12 +72,12 @@ export function readOrCreateSshMachineKey(
     throw new RefusalError(
       refusal(
         'ssh.machine-key.public-mismatch',
-        `refusing machine key pair at ${privatePath}: the public key does not match`,
+        `refusing ${label} key pair at ${privatePath}: the public key does not match`,
         { kind: 'edit', text: 'restore the matching public key from backup' },
       ),
     )
   }
-  return publicKey
+  return { privatePath, publicKey, created: !privateExists }
 }
 
 export function readOwnSshHostKey(path = '/etc/ssh/ssh_host_ed25519_key.pub'): string {

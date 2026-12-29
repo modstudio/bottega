@@ -6,8 +6,6 @@ import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { guardedTreeReleaseCommand } from '../lifecycle/run-tree-holder.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
-import type { WorktreeCreate } from '../worktree/worktree-template.ts'
-import { createHasPlaceholder } from '../worktree/worktree-template.ts'
 
 export { LANDING_TREE_JOB }
 export const LANDING_TREE_AGENT = '(architect)'
@@ -57,15 +55,8 @@ export function landingTreeRunAdoptionDecision(input: LandingTreeRunAdoptionFact
   return input.openedIssueKey !== null && input.candidateIssueKey === input.openedIssueKey
 }
 
-export function landingTreeOpeningRefusal(input: {
-  branch: string | null
-  commandHasBranch?: boolean
-}): string | null {
-  if (!input.branch) return 'the conversation has no recorded branch; use a finished writer run'
-  if (input.commandHasBranch === false) {
-    return 'the command-template create lifecycle has no {branch} placeholder; edit the project register so worktree.create accepts {branch} to open an existing branch'
-  }
-  return null
+export function landingTreeOpeningRefusal(input: { branch: string | null }): string | null {
+  return input.branch ? null : 'the conversation has no recorded branch; use a finished writer run'
 }
 
 export function landingTreeExistingCheckoutRefusal(input: {
@@ -82,30 +73,6 @@ export function landingTreeExistingCheckoutRefusal(input: {
     `branch ${input.branch} already has a tree at ${input.path}, owned by terminal run ${input.terminalRun.recordId}; ` +
     `do not work in that tree, because close-out may release it at any time; run ${releaseCommand}, then ${input.retryCommand}`
   )
-}
-
-export function landingTreeCommandCapability(
-  create: WorktreeCreate | string,
-): { allowed: true } | { allowed: false; reason: string } {
-  return createHasPlaceholder(create, 'branch')
-    ? { allowed: true }
-    : {
-        allowed: false,
-        reason: landingTreeOpeningRefusal({
-          branch: 'recorded',
-          commandHasBranch: false,
-        })!,
-      }
-}
-
-/** A command-backed landing tree compares its existing branch with registered trunk. */
-export function landingTreeCommandBase(trunk: string | undefined): string {
-  if (!trunk?.trim()) {
-    throw new Error(
-      'the project has no registered trunk; set settings.trunk before opening a command-template landing tree',
-    )
-  }
-  return trunk.trim()
 }
 
 export type LandingTreeHoldKind = 'landing-progress' | 'unique-work' | 'other'

@@ -7,18 +7,31 @@ export type ParsedDuplicateFinding = {
   otherOrdinal: number
 }
 
+export type FindingReference = { runId: string; ordinal: number }
+
+/** How every command names one finding of one run. */
+const FINDING_REFERENCE_SHAPE = '<findings-run>#<finding-number>'
+
+function matchFindingReference(value: string): FindingReference | null {
+  const matched = value.match(/^([^#]+)#(\d+)$/)
+  return matched ? { runId: matched[1]!, ordinal: Number(matched[2]) } : null
+}
+
 export function parseDuplicateFinding(value: string): ParsedDuplicateFinding {
-  const matched = value.match(/^(\d+)=([^#]+)#(\d+)$/)
-  if (!matched) {
-    throw new Error(
-      `bad --duplicate ${JSON.stringify(value)}; use N=<findings-run>#<finding-number>`,
-    )
+  const matched = value.match(/^(\d+)=(.*)$/)
+  const other = matched && matchFindingReference(matched[2]!)
+  if (!other) {
+    throw new Error(`bad --duplicate ${JSON.stringify(value)}; use N=${FINDING_REFERENCE_SHAPE}`)
   }
-  return {
-    ordinal: Number(matched[1]),
-    otherRunId: matched[2]!,
-    otherOrdinal: Number(matched[3]),
+  return { ordinal: Number(matched[1]), otherRunId: other.runId, otherOrdinal: other.ordinal }
+}
+
+export function parseFindingReference(value: string): FindingReference {
+  const reference = matchFindingReference(value)
+  if (!reference) {
+    throw new Error(`bad finding ${JSON.stringify(value)}; use ${FINDING_REFERENCE_SHAPE}`)
   }
+  return reference
 }
 
 export type DuplicateFindingFacts = {

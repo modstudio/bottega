@@ -305,6 +305,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../enforcement/enforcement-resolution.ts',
       '../jobs/jobs.ts',
       '../lens/lenses.ts',
+      '../lifecycle/tree-creation-admission.ts',
       '../project/projects.ts',
       '../route/failover.ts',
       '../mcp/mcp-preflight.ts',
@@ -471,6 +472,7 @@ export const importBoundaries: ImportBoundary[] = [
     'Keep failover independent of execution transports, contracts, and worktrees.',
     [
       '../run/continuation-message.ts',
+      '../lifecycle/tree-creation-admission.ts',
       '../run/run-types.ts',
       '../review/review-role.ts',
       '../review/review-target.ts',
@@ -539,6 +541,7 @@ export const importBoundaries: ImportBoundary[] = [
       './record/machine-identity.ts',
       './review/review-capture-refusal.ts',
       './review/review-duplicate-link.ts',
+      './review/review-finding-lookup.ts',
       './review/review.ts',
       './review/review-outbox.ts',
       './review/review-triage.ts',

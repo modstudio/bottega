@@ -649,12 +649,13 @@ change this machine name
 
 ## bottega machine retire
 
-**Synopsis:** `bottega machine retire <short-name> [--yes]`
+**Synopsis:** `bottega machine retire <short-name|machine-uuid> [--key <keyId>] [--yes]`
 
-retire a machine and permanently reserve its names
+retire a machine, reserve its names and revoke its SSH access
 
 ### Options
 
+- `--key <keyId>`: select the machine trust key when it cannot be inferred
 - `--yes`: retire without interactive confirmation
 
 ### Related
@@ -1042,7 +1043,7 @@ set up this machine: level and projects
 
 **Synopsis:** `bottega machine setup apply [--in <folder>] [--yes] [--answers <file>] [--json] [--level <record|full>] [--include <folder>]`
 
-apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`
+apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`. machine.tunnels accepts comma-separated entries: <host>:<port> for browser pages, <host>:<port>=127.0.0.1:<remote-port> for a loopback port, and legacy <ssh-alias>=<name>:<socks-port>. Set the declaration with config set machine.tunnels. Use the signed machine name in new entries
 
 ### Options
 

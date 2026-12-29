@@ -69,6 +69,7 @@ import {
   TASK_SHAPE_READ_SECONDS,
 } from './task-shape-read.ts'
 import { formatTaskShapeReport, measureTaskShape } from './task-shape-report.ts'
+import { readTaskState } from './task-state.ts'
 import { createAdvertisedTrackerTaskKey } from './tracker-new.ts'
 import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
 import {
@@ -79,6 +80,7 @@ import {
 
 type TaskOptions = {
   abandon?: string
+  allComments?: boolean
   allowDuplicate?: string | boolean
   assignee?: string
   body?: string
@@ -224,7 +226,11 @@ async function showTaskCommand(key: string, options: TaskOptions): Promise<void>
     )
     return
   }
-  printShownTask(shown)
+  const state = await readTaskState(shown.task.key).then(
+    (read) => read.items,
+    () => null,
+  )
+  printShownTask(shown, { state, allComments: Boolean(options.allComments) })
 }
 
 async function closeTask(key: string, options: TaskOptions): Promise<void> {
@@ -423,6 +429,7 @@ function registerTaskQueryCommands(task: Command): void {
     .option('--project <X>', 'resolve the task in this project')
     .option('--json', 'write the task record as JSON')
     .option('--fresh', 'refresh the task from its tracker before showing it')
+    .option('--all-comments', 'print every comment instead of the newest few')
     .action(async (key, _options, command) => {
       open()
       await showTaskCommand(key, taskOptions(command))

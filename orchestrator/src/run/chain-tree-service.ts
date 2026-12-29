@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db, sessionId } from '../database/db.ts'
 import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-identity.ts'
 import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/git-environment.ts'
+import type { VerifiedTreeDestination } from '../lifecycle/tree-creation-admission.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
@@ -377,11 +378,13 @@ export async function continuationChainTree(input: {
   }
   project: Project | null
   writesRepo: boolean
+  admitRebuild?: (branch: string) => Promise<VerifiedTreeDestination | undefined>
   cursorWorktree?: string | null
   cursorTreeAttribution?: CursorTreeAttributionPort
 }): Promise<{
   project: Project | null
   recordedTreeMatches: boolean
+  verifiedTreeDestination?: VerifiedTreeDestination
   plan: ResumeTreePlan | null
   branchSource: ReturnType<typeof continuationBranchPlan>['source']
   attachedTree: PreparedChainTree | null
@@ -407,19 +410,12 @@ export async function continuationChainTree(input: {
     (branch && input.project
       ? gitContext(input.project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
       : null)
-  const attachment =
-    input.writesRepo && branch && input.project
-      ? prepareContinuationTreeAttachment({
-          rootId: input.rootId,
-          projectPath: input.project.path,
-          branch,
-          branchTip,
-          cursorWorktree: input.cursorWorktree ?? null,
-          cursorTreeAttribution: input.cursorTreeAttribution ?? noCursorTreeAttribution,
-          retryCommand: `${PLATFORM_SLUG} run continue ${input.rootId}`,
-        })
-      : null
+  const attachment = continuationWriterAttachment(input, branch, branchTip)
   const attachedTree = attachment?.tree ?? null
+  const verifiedTreeDestination =
+    input.writesRepo && !attachedTree && branch && input.project
+      ? await input.admitRebuild?.(branch)
+      : undefined
   const plan =
     attachment?.plan ??
     (branch && input.project
@@ -453,12 +449,31 @@ export async function continuationChainTree(input: {
   }
   return {
     project: input.project,
+    verifiedTreeDestination,
     recordedTreeMatches: Boolean(attachedTree),
     plan,
     branchSource: branchPlan.source,
     attachedTree,
     candidatePaths: chainTreePaths(input.rootId),
   }
+}
+
+function continuationWriterAttachment(
+  input: Parameters<typeof continuationChainTree>[0],
+  branch: string | null,
+  branchTip: string | null,
+) {
+  return input.writesRepo && branch && input.project
+    ? prepareContinuationTreeAttachment({
+        rootId: input.rootId,
+        projectPath: input.project.path,
+        branch,
+        branchTip,
+        cursorWorktree: input.cursorWorktree ?? null,
+        cursorTreeAttribution: input.cursorTreeAttribution ?? noCursorTreeAttribution,
+        retryCommand: `${PLATFORM_SLUG} run continue ${input.rootId}`,
+      })
+    : null
 }
 
 async function planContinuationRecovery(input: {

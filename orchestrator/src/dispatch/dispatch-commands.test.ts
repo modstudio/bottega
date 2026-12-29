@@ -165,6 +165,7 @@ test('an unbound keyed harness dispatch refuses before detach', async () => {
           launchCwd: '/tmp',
           notice: null,
         }),
+        resolveTaskBranchForDispatch: async () => null,
         harnessCursorAdapter: () => ({
           harnessSession: 'session-fixture',
           passUnbound: () => null,

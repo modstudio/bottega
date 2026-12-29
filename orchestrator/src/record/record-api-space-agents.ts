@@ -33,6 +33,7 @@ const body = z
     contextTokens: z.number().int().positive().nullable().optional(),
     routeMetered: z.boolean(),
     trainsOnInputs: z.boolean(),
+    secondOnly: z.boolean().optional(),
     operatedBy: z.string().min(1),
     billing: z.string().min(1),
     enabled: z.boolean().optional(),

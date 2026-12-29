@@ -352,10 +352,6 @@
     "reason": "untested"
   },
   {
-    "route": "POST /v1/machine/retire",
-    "reason": "untested"
-  },
-  {
     "route": "POST /v1/members/permission",
     "reason": "untested"
   },

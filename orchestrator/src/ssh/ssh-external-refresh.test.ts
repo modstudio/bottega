@@ -51,6 +51,7 @@ test('external refresh retries an unapplied block after one hour, then skips it 
       root,
       entries,
       machineId,
+      trustHead: null,
       now: () => time,
       async apply({ body }) {
         bodies.push(body)
@@ -96,12 +97,13 @@ test('refresh shares the caller’s remembered block and reapplies it when the s
       root,
       entries: [own, refused, server],
       machineId,
+      trustHead: null,
       async apply({ body }) {
         bodies.push(body)
       },
     })
   try {
-    noteExternalKeyBlock(root, server.id, 'runner', body)
+    noteExternalKeyBlock(root, server.id, 'runner', body, null)
     expect(await refresh()).toEqual([])
     expect(bodies).toEqual([])
 
@@ -113,6 +115,62 @@ test('refresh shares the caller’s remembered block and reapplies it when the s
     }
     expect(await refresh()).toEqual([])
     expect(bodies).toEqual([body, body])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('external refresh drops a revoked peer from the authorized keys block', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-revoke-'))
+  const peer = {
+    ...own,
+    id: server.id,
+    machineId: server.id,
+    name: 'peer',
+    sshPublicKey: 'ssh-ed25519 CCCC',
+  }
+  const bodies: Array<string | null> = []
+  const refresh = (entry: ListedSshHost) =>
+    refreshExternalKeyBlocks({
+      root,
+      machineId,
+      trustHead: null,
+      entries: [own, server, entry],
+      async apply({ body }) {
+        bodies.push(body)
+      },
+    })
+  try {
+    await refresh(peer)
+    await refresh({ ...peer, status: 'refused', reason: 'signer-revoked' })
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0]).toContain('CCCC')
+    expect(bodies[1]).not.toContain('CCCC')
+    expect(bodies[1]).toContain('AAAA')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a revocation makes a machine check a server whose keys it believes are current', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-stale-'))
+  let applied = 0
+  const refresh = (trustHead: Uint8Array) =>
+    refreshExternalKeyBlocks({
+      root,
+      machineId,
+      trustHead,
+      entries: [own, server],
+      async apply() {
+        applied++
+      },
+    })
+  try {
+    await refresh(new Uint8Array(32).fill(1))
+    await refresh(new Uint8Array(32).fill(1))
+    expect(applied).toBe(1)
+    await refresh(new Uint8Array(32).fill(2))
+    expect(applied).toBe(2)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

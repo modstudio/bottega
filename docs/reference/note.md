@@ -241,7 +241,7 @@ list notes from the local record
 
 ## bottega note new
 
-**Synopsis:** `bottega note new <text> [--project <name>] [--same-as <reference>] [--new] [--area <area>] [--anchor-json <json>] [--json] [--space <slug|id>]`
+**Synopsis:** `bottega note new <text> [--project <name>] [--same-as <reference>] [--new] [--automated] [--area <area>] [--anchor-json <json>] [--json] [--space <slug|id>]`
 
 file a new observation or another sighting; the text is a point on the first line, at most 200 characters, then optional evidence after one blank line, at most 1000 characters. Over-shape, secret-shaped or misspelled text is refused, and the refusal names the fix, as in bottega note new $'The gate times out\n\nSeen in run 12.'
 
@@ -250,6 +250,7 @@ file a new observation or another sighting; the text is a point on the first lin
 - `--project <name>`: file the note for this project
 - `--same-as <reference>`: record a sighting of this existing note
 - `--new`: file a distinct note despite possible duplicates
+- `--automated`: a program is filing: record no answer about duplicate pairs
 - `--area <area>`: classify the note under this area
 - `--anchor-json <json>`: use this explicit provenance anchor
 - `--json`: write the filed note and candidates as JSON

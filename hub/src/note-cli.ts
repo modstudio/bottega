@@ -48,6 +48,7 @@ type NoteOptions = {
   actionable?: boolean
   anchorJson?: string
   area?: string
+  automated?: boolean
   disable?: boolean
   dryRun?: boolean
   enable?: boolean
@@ -227,6 +228,7 @@ async function newNoteCommand(text: string, options: NoteOptions): Promise<void>
       area: options.area,
       sameAs: same ? await commandReference(same, options.project, selection?.space) : undefined,
       forceNew: Boolean(options.new),
+      answersPairs: !options.automated,
       anchor: explicitNoteAnchor(options.anchorJson),
       project: options.project,
     },
@@ -237,7 +239,10 @@ async function newNoteCommand(text: string, options: NoteOptions): Promise<void>
   if (result.outside) return writeOutsideNoteResult(result.note, result.candidates, options.json)
   if (options.json) console.log(JSON.stringify(noteFiledJson(result.note, result.candidates)))
   else {
-    for (const candidate of result.candidates) console.log(`near ${noteCandidateLine(candidate)}`)
+    for (const candidate of result.candidates) {
+      console.log(`near ${noteCandidateLine(candidate)}`)
+      console.log(noteAnswerLine(candidate.label, result.note.label))
+    }
     for (const line of noteFiledOutput(result.note)) console.log(line)
   }
 }
@@ -284,6 +289,7 @@ async function resolveDuplicateNote(
             text,
             area: options.area,
             sameAs: await commandReference(answer, options.project, selection?.space),
+            answersPairs: !options.automated,
             project: options.project,
           },
           selection,
@@ -294,6 +300,7 @@ async function resolveDuplicateNote(
               text,
               area: options.area,
               forceNew: true,
+              answersPairs: !options.automated,
               project: options.project,
             },
             selection,
@@ -366,6 +373,11 @@ function registerNoteReferenceCommands(note: Command): void {
         { hosted: space?.hosted },
       )
       console.log(noteSameLine(row))
+      if (!row.answerRecorded) {
+        console.error(
+          `the notes are merged; no note-duplicate answer is available, so this pair's ruling was not recorded. To record later rulings, run ${TYPESAFE_CREDENTIAL_SET_COMMAND}`,
+        )
+      }
     })
   note
     .command('keep <references...>')
@@ -578,6 +590,7 @@ export function registerNoteCommands(program: Command): void {
     .option('--project <name>', 'file the note for this project')
     .option('--same-as <reference>', 'record a sighting of this existing note')
     .option('--new', 'file a distinct note despite possible duplicates')
+    .option('--automated', 'a program is filing: record no answer about duplicate pairs')
     .option('--area <area>', 'classify the note under this area')
     .option('--anchor-json <json>', 'use this explicit provenance anchor')
     .option('--json', 'write the filed note and candidates as JSON')
@@ -661,6 +674,10 @@ export const noteCandidateLine = (note: {
   note.probability === undefined
     ? `${note.label} score ${note.score.toFixed(3)}  ${notePoint(note.text)}`
     : `${note.label} probability ${note.probability.toFixed(2)}  ${notePoint(note.text)}`
+
+/** How to answer a shown pair; both commands need both notes, so only after filing. */
+const noteAnswerLine = (existing: string, filed: string) =>
+  `  same: ${PLATFORM_SLUG} note same ${existing} ${filed}; distinct: ${PLATFORM_SLUG} note distinct ${existing} ${filed}`
 
 export function noteFiledJson(
   note: {

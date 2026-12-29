@@ -8,7 +8,7 @@ import {
 } from '../../shared/typed-question/typed-question-blocks.ts'
 import type { TypedQuestionReportBlock } from '../../shared/typed-question/typed-question-render.ts'
 import { db } from './db.ts'
-import { noteDuplicateLabel } from './note-duplicate-question.ts'
+import { noteDuplicateAnswer, noteDuplicateLabel } from './note-duplicate-question.ts'
 import { TYPED_QUESTION_DECLARATIONS } from './typed-question-declarations.ts'
 
 export function typedQuestionLabelResolver(questionId: string, database: Database) {
@@ -36,6 +36,10 @@ export function hubTypedQuestionReport(
     return {
       label: declared ? typedQuestionLabelResolver(declared.id, database) : null,
       threshold: declared?.threshold ?? null,
+      answer:
+        declared?.id === 'note_duplicate'
+          ? (subjectRef) => noteDuplicateAnswer(database, subjectRef)
+          : undefined,
     }
   })
 }

@@ -32,6 +32,7 @@ import { tracedRecordFetch } from '../../shared/record-call-trace.ts'
 import { RecordProjectsSchema } from '../../shared/record-project-contract.ts'
 import { hostedRequestSafety, hostedRequestSafetyStatement } from '../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../shared/record-request-headers.ts'
+import { RECORD_CONTEXT_ITEMS_ROUTE } from '../../shared/record-routes.ts'
 import type { RunDetailReviewLens } from '../../shared/review-presentation.ts'
 import { SubjectOutputSchema } from '../../shared/subjects.ts'
 import {
@@ -44,6 +45,7 @@ import {
 import { recordBigintSchema } from './record-bigint.ts'
 import { recordBoardClient } from './record-board-client.ts'
 import { type RecordClientOptions, recordWriteDestinationHeaders } from './record-client-options.ts'
+import { TaskStateItemSchema } from './task-state-item.ts'
 
 function runningVersion(): string {
   const identity = installationIdentity(import.meta.dir, process.env)
@@ -948,6 +950,15 @@ export function createRecordClient(options: RecordClientOptions) {
         headers: recordWriteDestinationHeaders(spaceId),
         body: JSON.stringify(voidInputSchema.parse(input)),
       }),
+    contextItems: (holder: string, spaceId: string) =>
+      request(
+        options,
+        query(RECORD_CONTEXT_ITEMS_ROUTE, { holder }),
+        z.array(TaskStateItemSchema),
+        {
+          headers: recordRequestHeaders({ destinationSpaceId: spaceId }),
+        },
+      ),
     reviews: (input: RecordReviewListInput = {}) =>
       request(
         options,

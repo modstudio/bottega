@@ -1,5 +1,5 @@
 // concern: machine-name-command
-/** Applies machine rename and retirement after command-edge validation. */
+/** Applies machine rename after command-edge validation. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { writeMachineNames } from '../../../shared/machine-config.ts'
@@ -64,11 +64,3 @@ export async function renameMachine(input: {
 /** The confirmation line machine rename prints: the names the record now holds. */
 export const renameConfirmation = (names: MachineNamePair) =>
   `renamed: short name ${names.shortName}, display name ${names.displayName}`
-
-export async function retireMachine(shortName: string): Promise<string> {
-  const refusal = shortNameRefusal(shortName)
-  if (refusal) throw new Error(refusal)
-  const retire = recordApiClient().retireMachine
-  if (!retire) throw new Error('hosted record does not support machine retirement')
-  return (await retire(shortName)).machineId
-}

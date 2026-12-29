@@ -67,6 +67,7 @@ test('shared declaration carries declared enablement but no probe state', () => 
     max_concurrent: 2,
     route_metered: 0,
     trains_on_inputs: 0,
+    second_only: 0,
   } satisfies AgentRow)
   expect(declaration).toEqual({
     name: 'codex',
@@ -86,6 +87,7 @@ test('shared declaration carries declared enablement but no probe state', () => 
     contextTokens: 200000,
     routeMetered: false,
     trainsOnInputs: false,
+    secondOnly: false,
     enabled: false,
     disabledReason: 'machine-only',
   })
@@ -116,6 +118,7 @@ test('shared declaration omits a window discovered by the harness', () => {
     max_concurrent: null,
     route_metered: 0,
     trains_on_inputs: 0,
+    second_only: 0,
   })
 
   expect(declaration).not.toHaveProperty('contextTokens')
@@ -144,6 +147,7 @@ test('shared declaration carries a marker-declared window despite a harness prob
     max_concurrent: null,
     route_metered: 0,
     trains_on_inputs: 0,
+    second_only: 0,
   })
 
   expect(declaration.contextTokens).toBe(200_000)

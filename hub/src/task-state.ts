@@ -1,17 +1,8 @@
 import { z } from 'zod'
-import { CONTEXT_ITEM_KINDS } from '../../shared/context-item-vocabulary.ts'
 import { parseOrchestratorJson } from './orch.ts'
+import { TaskStateItemSchema } from './task-state-item.ts'
 
-const TaskStateSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      kind: z.enum(CONTEXT_ITEM_KINDS),
-      body: z.string(),
-      updatedAt: z.string(),
-    }),
-  ),
-})
+const TaskStateSchema = z.object({ items: z.array(TaskStateItemSchema) })
 
 /** The stored context items of one task, read through the orchestrator that owns them. */
 export const readTaskState = (key: string) =>

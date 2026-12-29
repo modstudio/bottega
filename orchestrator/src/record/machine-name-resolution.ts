@@ -29,12 +29,13 @@ export function decideMachineNameResolution(
   requested: string,
   matches: readonly HostedNameMatch[],
 ): MachineNameResolution {
-  if (matches.length > 1)
+  const live = matches.filter((match) => match.retired_at == null)
+  if (live.length > 1)
     return {
       status: 'ambiguous',
       reason: `machine name ${requested} matches more than one machine; retry ${PLATFORM_SLUG} machine wake with a machine UUID`,
     }
-  const match = matches[0]
+  const match = live[0] ?? matches[0]
   if (!match) return { status: 'unknown' }
   if (match.retired_at != null)
     return {
@@ -48,3 +49,11 @@ export function decideMachineNameResolution(
     claimedNames: [],
   }
 }
+
+export const machineRetirementTargetSchema = z.union([z.string().uuid(), machineShortNameSchema])
+export const machineRetirementMatchSchema = z.object({
+  id: z.string().uuid(),
+  shortName: z.string().nullable(),
+  retired: z.boolean(),
+})
+export type MachineRetirementMatch = z.infer<typeof machineRetirementMatchSchema>

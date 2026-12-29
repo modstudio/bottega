@@ -16,9 +16,56 @@ import { FAKE_HARNESS_SCRIPT } from './fake-harness.ts'
 import { RELEASE_BUN_VERSION } from './release-config.ts'
 import { measureReleaseStartup, releaseStartupHostDecision } from './release-startup.ts'
 import { run } from './release-support.ts'
+import {
+  SMOKE_RECORD_SPACE,
+  SMOKE_RECORD_TOKEN,
+  SMOKE_TASK_KEY,
+  SMOKE_TASK_PREFIX,
+  serveSmokeRecord,
+} from './smoke-record.ts'
 
 const version = '0.1.0'
 const scratch = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-release-smoke-`))
+const writingProject = 'release-writing-smoke'
+const writingRepository = '/tmp/writing-repository'
+const ADMIT_FAKE_CODEX = `"UPDATE agent SET caps=json_set(caps, '$.replyFile', json('true')), probed_at=datetime('now'), probe_result=json_object('ok', json('true'), 'source', 'release smoke fixture') WHERE name='codex';"`
+// A hosted install refuses a project without a space, so the writing project has its own state.
+const RUN_RELEASE_PROBE_SCRIPT = `#!/bin/sh
+set -eu
+export BOTTEGA_STATE_HOME=/tmp/writing-state
+export BOTTEGA_RECORD_API_URL="$1"
+export BOTTEGA_KEYSTORE=file
+umask 077
+mkdir -p "$BOTTEGA_STATE_HOME/record"
+printf '%s\\n' '${SMOKE_RECORD_TOKEN}' > "$BOTTEGA_STATE_HOME/record/session"
+cd ${writingRepository}
+${PLATFORM_SLUG} agent list
+sqlite3 "$BOTTEGA_STATE_HOME/orchestrator/orchestrator.db" ${ADMIT_FAKE_CODEX}
+${PLATFORM_SLUG} project add ${writingRepository} --name ${writingProject} --stack git --settings '{"keyPrefixes":["${SMOKE_TASK_PREFIX}"],"trunk":"main","space":"${SMOKE_RECORD_SPACE}"}'
+dispatch_output=$(${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'dispatch.unbound-run', reason: "'the release smoke has no workflow for its writing probe'", followedBy: 'run start' })} implement --key ${SMOKE_TASK_KEY} --agent codex "Make the release smoke fixture commit." 2>&1) || {
+  printf '%s\\n' "$dispatch_output"
+  exit 1
+}
+printf '%s\\n' "$dispatch_output"
+run_number=$(printf '%s\\n' "$dispatch_output" | sed -n 's/.*detached as run \\([0-9][0-9]*\\):.*/\\1/p')
+case "$run_number" in
+  ""|*[!0-9]*) echo "run start did not report exactly one detached run number" >&2; exit 1 ;;
+esac
+${PLATFORM_SLUG} run wait "$run_number"
+${PLATFORM_SLUG} run result "$run_number"
+${PLATFORM_SLUG} score "$run_number" full right faithful --note "Release smoke read the writing probe result."
+writing_worktree=$(cat /tmp/mcp-state/writing-worktree)
+attempt=0
+while test -e "$writing_worktree" && test "$attempt" -lt 30; do
+  sleep 1
+  attempt=$((attempt + 1))
+done
+test ! -e "$writing_worktree" || {
+  ${PLATFORM_SLUG} run close-out "$run_number"
+  exit 1
+}
+`
+
 const VERIFY_RELEASE_PROBE_SCRIPT = `#!/bin/sh
 set -eu
 writing_worktree=$(cat /tmp/mcp-state/writing-worktree)
@@ -30,7 +77,7 @@ case "$writing_hooks" in
     ;;
 esac
 writing_branch=$(cat /tmp/mcp-state/writing-branch)
-test "$(git -C /tmp/probe-repository log -1 --format=%s "$writing_branch")" = "DEV-1091 guarded binary smoke"
+test "$(git -C ${writingRepository} log -1 --format=%s "$writing_branch")" = "DEV-1091 guarded binary smoke"
 `
 
 async function freePort(): Promise<number> {
@@ -96,6 +143,10 @@ try {
   const verifyReleaseProbe = join(scratch, 'verify-release-probe')
   writeFileSync(verifyReleaseProbe, VERIFY_RELEASE_PROBE_SCRIPT)
   chmodSync(verifyReleaseProbe, 0o755)
+  const runReleaseProbe = join(scratch, 'run-release-probe')
+  writeFileSync(runReleaseProbe, RUN_RELEASE_PROBE_SCRIPT)
+  chmodSync(runReleaseProbe, 0o755)
+  const record = serveSmokeRecord('0.0.0.0', writingProject)
   const containerScript = `set -eux
 exec 1>&2
 export DEBIAN_FRONTEND=noninteractive
@@ -146,7 +197,7 @@ if printf '%s\\n' "$probe_output" | grep -Fq 'bun install'; then
   exit 1
 fi
 
-apt-get install -y --no-install-recommends git sqlite3 ripgrep bubblewrap socat >/dev/null
+apt-get install -y --no-install-recommends git lsof sqlite3 ripgrep bubblewrap socat >/dev/null
 git init --initial-branch=main /tmp/probe-repository >/dev/null
 git -C /tmp/probe-repository config user.email smoke@example.invalid
 git -C /tmp/probe-repository config user.name 'Release Smoke'
@@ -158,6 +209,9 @@ git clone --bare /tmp/probe-repository /tmp/probe-origin.git >/dev/null
 git -C /tmp/probe-repository remote add origin /tmp/probe-origin.git
 git -C /tmp/probe-repository fetch origin
 git -C /tmp/probe-repository remote set-head origin --auto
+git clone /tmp/probe-origin.git ${writingRepository} >/dev/null
+git -C ${writingRepository} config user.email smoke@example.invalid
+git -C ${writingRepository} config user.name 'Release Smoke'
 printf '%s\\n' '{"keyPrefixes":["DEV"],"trunk":"main","docs":{"protocol":"orch-docs"}}' > /tmp/release-smoke-settings.json
 useradd --create-home --shell /bin/sh smoke
 mkdir -p /tmp/fake-bin /tmp/mcp-state /home/smoke/.codex
@@ -165,8 +219,8 @@ cp /fake-harness /tmp/fake-bin/codex
 chmod 755 /tmp/fake-bin/codex
 printf '%s\\n' '{}' > /home/smoke/.codex/auth.json
 : > /home/smoke/.codex/config.toml
-sqlite3 /tmp/state/orchestrator/orchestrator.db "UPDATE agent SET caps=json_set(caps, '$.replyFile', json('true')), probed_at=datetime('now'), probe_result=json_object('ok', json('true'), 'source', 'release smoke fixture') WHERE name='codex';"
-chown -R smoke:smoke /tmp/state /tmp/probe-repository /tmp/probe-origin.git /tmp/mcp-state /home/smoke/.codex
+sqlite3 /tmp/state/orchestrator/orchestrator.db ${ADMIT_FAKE_CODEX}
+chown -R smoke:smoke /tmp/state /tmp/probe-repository ${writingRepository} /tmp/probe-origin.git /tmp/mcp-state /home/smoke/.codex
 su -s /bin/sh smoke -c '
   set -eux
   export HOME=/home/smoke
@@ -211,16 +265,19 @@ su -s /bin/sh smoke -c '
   test -n "$provision_ref"
   ${installedBinary} workflow next --cursor "$cursor" --artifact "$provision_ref" --note "Probe repository and smoke task created."
   ${installedBinary} workflow probe -- git status --short
-  dispatch_output=$(${installedBinary} workflow dispatch implement --cursor "$cursor" --agent codex "Make the release smoke fixture commit." 2>&1)
-  printf "%s\\n" "$dispatch_output"
-  run_number=$(printf "%s\\n" "$dispatch_output" | sed -n "s/.*detached as run \\([0-9][0-9]*\\):.*/\\1/p")
-  case "$run_number" in
-    ""|*[!0-9]*) echo "workflow dispatch did not report exactly one detached run number" >&2; exit 1 ;;
+  if refusal=$(${installedBinary} run start implement --key "$smoke_task" --agent codex "Refuse the local writing probe." 2>&1); then
+    echo "writing run unexpectedly started in release-smoke" >&2
+    exit 1
+  fi
+  printf "%s\\n" "$refusal" | grep -F "tree.legacy-path-retired"
+  printf "%s\\n" "$refusal" | grep -F "project set release-smoke --space <slug>"
+  exec_output=$(${installedBinary} workflow exec -- /tmp/run-release-probe http://host.docker.internal:${record.server.port} 2>&1)
+  printf "%s\\n" "$exec_output"
+  exec_id=$(printf "%s\\n" "$exec_output" | sed -n "s/^exec \\([0-9][0-9]*\\) passed$/\\1/p")
+  case "$exec_id" in
+    ""|*[!0-9]*) echo "workflow exec did not report exactly one writing probe exec number" >&2; exit 1 ;;
   esac
-  ${installedBinary} run wait "$run_number"
-  ${installedBinary} run result "$run_number"
-  ${installedBinary} score "$run_number" full right faithful --note "Release smoke read the writing probe result."
-  ${installedBinary} workflow next --cursor "$cursor" --run "$run_number" --note "Writing probe completed."
+  ${installedBinary} workflow next --cursor "$cursor" --artifact "exec:$exec_id" --note "Writing probe completed."
 '
 su -s /bin/sh smoke -c '
   set -eux
@@ -275,13 +332,20 @@ echo 'second install preserved an unrelated file and left only it and ${PLATFORM
       `${verifyReleaseProbe}:/tmp/verify-release-probe:ro`,
       '-v',
       `${join(import.meta.dir, '..', '.agents')}:/workflow-tree:ro`,
+      '-v',
+      `${runReleaseProbe}:/tmp/run-release-probe:ro`,
       'debian:stable-slim',
       'sh',
       '-c',
       containerScript,
     ])
     console.log(output)
+    const trees = [...record.trees.values()]
+    if (trees.length !== 1 || trees[0]?.observed !== 'absent') {
+      throw new Error('release smoke record did not observe the writing worktree as absent')
+    }
   } finally {
+    record.server.stop(true)
     server.stop(true)
   }
 } finally {

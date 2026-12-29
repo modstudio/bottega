@@ -79,6 +79,7 @@ test('K8b-6 keys agents and port baselines by UUID without losing their values',
       request_settings: null,
       route_metered: 1,
       trains_on_inputs: 1,
+      second_only: 0,
     })
 
     expect(column(database, 'port_baseline', 'record_id')).toEqual({

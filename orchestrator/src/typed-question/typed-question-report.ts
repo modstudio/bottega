@@ -8,9 +8,14 @@ import {
 } from '../../../shared/typed-question/typed-question-blocks.ts'
 import type { TypedQuestionReportBlock } from '../../../shared/typed-question/typed-question-render.ts'
 import { db } from '../database/db.ts'
+import { findingPairLinked } from '../review/review-finding-lookup.ts'
 import { questionsForRunChain } from '../run/question-open.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { FINDING_DUPLICATE_QUESTION } from './finding-duplicate-question.ts'
+import { findingDuplicateAnswer } from './finding-distinct.ts'
+import {
+  FINDING_DUPLICATE_QUESTION,
+  parseFindingPairSubjectRef,
+} from './finding-duplicate-question.ts'
 import {
   SPEC_UNSETTLED_QUESTION,
   SPEC_UNSETTLED_QUESTION_V2,
@@ -70,27 +75,13 @@ export async function specUnsettledLabel(
 }
 
 export function findingDuplicateLabel(database: Database, subjectRef: string): boolean | null {
-  const [firstId, secondId, ...rest] = subjectRef.split(':')
-  if (!firstId || !secondId || rest.length) return null
+  const pair = parseFindingPairSubjectRef(subjectRef)
+  if (!pair) return null
   const findings = database
-    .query(
-      `SELECT record_id,duplicate_of_finding_record_id,disposition
-         FROM review_finding WHERE record_id IN (?,?)`,
-    )
-    .all(firstId, secondId) as {
-    record_id: string
-    duplicate_of_finding_record_id: string | null
-    disposition: string | null
-  }[]
+    .query('SELECT disposition FROM review_finding WHERE record_id IN (?,?)')
+    .all(...pair) as { disposition: string | null }[]
   if (findings.length !== 2) return null
-  if (
-    findings.some(
-      (finding) =>
-        finding.duplicate_of_finding_record_id ===
-        (finding.record_id === firstId ? secondId : firstId),
-    )
-  )
-    return true
+  if (findingPairLinked(database, ...pair)) return true
   return findings.every((finding) => finding.disposition !== null) ? false : null
 }
 
@@ -136,6 +127,10 @@ export async function typedQuestionReport(
             ? (subjectRef) => findingDuplicateLabel(database, subjectRef)
             : null,
       threshold: declaredThreshold(questionId, questionVersion),
+      answer:
+        questionId === FINDING_DUPLICATE_QUESTION.id
+          ? (subjectRef) => findingDuplicateAnswer(database, subjectRef)
+          : undefined,
     }
   })
 }

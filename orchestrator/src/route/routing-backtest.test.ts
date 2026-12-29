@@ -457,6 +457,21 @@ describe('routing backtest statistics', () => {
   })
 })
 
+test('static replay eligibility never admits a second-only agent', () => {
+  const original = db().query("SELECT second_only FROM agent WHERE name='codex'").get() as {
+    second_only: number
+  }
+  try {
+    expect(staticEligible('codex', 'file-question', 0)).toBeTrue()
+    db().query("UPDATE agent SET second_only=1 WHERE name='codex'").run()
+    refreshAgents()
+    expect(staticEligible('codex', 'file-question', 0)).toBeFalse()
+  } finally {
+    db().query("UPDATE agent SET second_only=? WHERE name='codex'").run(original.second_only)
+    refreshAgents()
+  }
+})
+
 test('static replay eligibility honors the agent declared job list', () => {
   const original = db().query("SELECT jobs FROM agent WHERE name='codex'").get() as {
     jobs: string | null

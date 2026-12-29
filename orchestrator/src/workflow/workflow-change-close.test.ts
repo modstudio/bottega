@@ -57,7 +57,6 @@ const database = testDatabaseFixture((d) => {
     JSON.stringify({
       keyPrefixes: ['DEV'],
       space: 'fixture-space',
-      worktree: { create_through_change: false },
     }),
   )
   d.query('INSERT INTO project (record_id, name, path, settings) VALUES (?, ?, ?, ?)').run(

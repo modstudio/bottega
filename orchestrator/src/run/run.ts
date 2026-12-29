@@ -40,7 +40,6 @@ import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
 import { trackedRecipeLoopbackAddresses } from '../recipe/tracked-recipe.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { startedByUserIdForRun } from '../record/record-attribution.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import {
   CALIBRATION_SUFFIX_RESERVE_BYTES,
@@ -136,6 +135,7 @@ import type { TerminalInput } from './run-terminal.ts'
 import { finishRunWithFallback } from './run-terminal-fallback.ts'
 import { resolveRunBound } from './run-timeout.ts'
 import { prepareRunTransport } from './run-transport-preflight.ts'
+import { prepareRunTreeAdmission } from './run-tree-admission.ts'
 import { bindRecordedTreeServiceInstruction } from './run-tree-service-contract.ts'
 import type { RunResult } from './run-types.ts'
 import * as workerHome from './run-worker-home.ts'
@@ -155,7 +155,6 @@ export async function run(
   writableDb()
   assertMigrationDispatchAllowedAndRecord(db(), opts.resume !== undefined)
   runMigration.enableRunSchemaReload(opts.reserveId)
-  const startedByUserId = await startedByUserIdForRun(opts.reserveId !== undefined)
   const requestedJob = job(opts.job)
   const { harness: harnessDelegation, mcpRequest } = harness.harnessDispatch(
     requestedJob.needs,
@@ -166,6 +165,11 @@ export async function run(
   const requestedTransport = resolveRunTransport(opts)
   const callerCwd = opts.cwd ?? process.cwd(),
     runProjectName = opts.repo ?? repoOf(callerCwd)
+  const { startedByUserId, verifiedTreeDestination } = await prepareRunTreeAdmission(
+    opts,
+    callerCwd,
+    writesJob,
+  )
   const { reviewTarget, seed, implicitReview } = prepareRunPreflight(
     opts,
     callerCwd,
@@ -479,7 +483,7 @@ export async function run(
   let { stamp, outPath } = unclaimedPaths(RUNS_DIR, opts.reserveId, name, opts.job)
   const endpoint = await prepareRunLaunchEnvironment(a, runProject)
   const claimedRun = await claimRun({
-    opts,
+    opts: { ...opts, verifiedTreeDestination },
     runsDir: RUNS_DIR,
     stamp,
     name,

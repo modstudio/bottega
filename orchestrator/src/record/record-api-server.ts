@@ -14,6 +14,7 @@ import { RECORD_API_KEY_HEADER_NAME } from '../../../shared/record-request-heade
 import { probeRecord, recordMigrationCount } from '../postgres/postgres-migrate.ts'
 import {
   listHostedMachineNames,
+  lookupHostedMachineRetirement,
   renameHostedMachine,
   resolveHostedMachineName,
   retireHostedMachine,
@@ -694,6 +695,7 @@ function recordApiAccessDependencies(
     renameMachine: renameHostedMachine,
     resolveMachineName: resolveHostedMachineName,
     retireMachine: retireHostedMachine,
+    lookupMachineRetirement: lookupHostedMachineRetirement,
     listSshHosts: listHostedSshHosts,
     writeSshHost: writeHostedSshHost,
     removeSshHost: removeHostedSshHost,

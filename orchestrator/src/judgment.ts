@@ -25,6 +25,7 @@ import {
   type ParsedDuplicateFinding,
   parseDuplicateFinding,
 } from './review/review-duplicate-link.ts'
+import { findingForRunReviewOrdinal } from './review/review-finding-lookup.ts'
 import { enqueueReview, enqueueReviewFinding } from './review/review-outbox.ts'
 import {
   assertRunReviewFindingIntegrity,
@@ -166,36 +167,9 @@ function storedReviewFindings(reviewRecordId: string) {
     .all(reviewRecordId) as { ordinal: number; disposition: string | null }[]
 }
 
-function findingForRunReviewOrdinal(
-  runId: string,
-  ordinal: number,
-): {
-  record_id: string
-  review_record_id: string
-  duplicate_of_finding_record_id: string | null
-} | null {
-  return db()
-    .query<
-      {
-        record_id: string
-        review_record_id: string
-        duplicate_of_finding_record_id: string | null
-      },
-      [number, string]
-    >(
-      `SELECT finding.record_id,finding.review_record_id,finding.duplicate_of_finding_record_id
-         FROM review_lens scored_lens
-         JOIN review_finding finding
-           ON finding.review_record_id=scored_lens.review_record_id AND finding.ordinal=?
-         JOIN review_lens finding_lens ON finding_lens.record_id=finding.review_lens_record_id
-        WHERE scored_lens.run_record_id=? AND finding_lens.run_record_id=scored_lens.run_record_id`,
-    )
-    .get(ordinal, runId)
-}
-
 function recordDuplicateFindingLink(currentRunId: string, link: ParsedDuplicateFinding): void {
-  const current = findingForRunReviewOrdinal(currentRunId, link.ordinal)
-  const other = findingForRunReviewOrdinal(link.otherRunId, link.otherOrdinal)
+  const current = findingForRunReviewOrdinal(db(), currentRunId, link.ordinal)
+  const other = findingForRunReviewOrdinal(db(), link.otherRunId, link.otherOrdinal)
   const runs = db()
     .query<{ record_id: string; job: string; head_commit: string | null }, [string, string]>(
       'SELECT record_id,job,head_commit FROM run WHERE record_id IN (?,?)',

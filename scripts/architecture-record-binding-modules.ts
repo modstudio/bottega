@@ -31,6 +31,7 @@ export const recordBindingModules: RecordModule[] = [
     'zod',
     '../../../shared/context-item-vocabulary.ts',
     '../../../shared/hosted-secret-mask.ts',
+    '../../../shared/record-routes.ts',
     './record-api-client-paths.ts',
     './record-auth.ts',
     './record-context-items.ts',
@@ -41,6 +42,7 @@ export const recordBindingModules: RecordModule[] = [
   ]),
   module('orchestrator/src/record/record-api-client-context-items.ts', [
     '../../../shared/context-item-vocabulary.ts',
+    '../../../shared/record-routes.ts',
     './record-api-client-paths.ts',
     './record-context-items.ts',
   ]),

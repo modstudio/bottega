@@ -215,7 +215,8 @@ export async function fileWorkerNote(
     input.sameAs
       ? { text: input.text, project: input.project, same_as: input.sameAs }
       : { text: input.text, project: input.project, new: true },
-    { cwd: run.tree, anchor },
+    // The `new` above is this service's own; only a same_as the worker passed answers.
+    { cwd: run.tree, anchor, answersPairs: Boolean(input.sameAs) },
   )
   if (!filed.noteRecordId || !filed.noteLabel)
     throw new Error('The note service completed without returning a filed note identity.')

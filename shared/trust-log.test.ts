@@ -205,3 +205,17 @@ test('decoder refuses an extra field', () => {
   ])
   expect(() => decodeTrustLogEntry(encode(extra, { dcbor: true }))).toThrow('extra field')
 })
+
+test('retains a revoked signing key until the ID is trusted again', () => {
+  const entries = chain()
+  expect(verifyTrustLog(entries, { spaceId: space }).revoked.get(second.keyId)).toEqual(
+    second.signingPublicKey,
+  )
+  const added = signed(
+    { kind: 'add', ...second },
+    trustLogEntryHash(entries.at(-1)!),
+    privateKey(1),
+    5,
+  )
+  expect(verifyTrustLog([...entries, added], { spaceId: space }).revoked.size).toBe(0)
+})

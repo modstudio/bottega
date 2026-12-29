@@ -141,6 +141,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     name: 'setup-service-boundary',
     file: 'orchestrator/src/setup/setup-service.ts',
     allowed: [
+      './ssh-tunnels-policy.ts',
       'bun:sqlite',
       'node:fs',
       'node:os',
@@ -537,6 +538,10 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     name: 'ssh-tunnels-boundary',
     file: 'orchestrator/src/setup/ssh-tunnels.ts',
     allowed: [
+      '../record/machine-identity.ts',
+      '../ssh/ssh-list.ts',
+      '../ssh/ssh-tunnel-key.ts',
+      '../ssh/ssh-tunnel-targets.ts',
       'node:fs',
       'node:fs/promises',
       'node:os',

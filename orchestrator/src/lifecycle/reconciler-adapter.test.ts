@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -26,6 +26,8 @@ import { closeOutRun, releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
 import { acquireIssueLease } from '../issue/issue-lease.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
@@ -35,6 +37,7 @@ import {
   childOrphanReports,
   executeForcedReclaim,
   guardedPlainRemoval,
+  isChangeTreePath,
   reclaimChangeTreeRefusal,
   reconcileLeaseDisposition,
   reconcileMachineChangeTrees,
@@ -229,6 +232,7 @@ const tree: LifecycleResourceRecord = {
 
 async function withRequestedRelease(
   run: (fixture: {
+    repository: string
     path: string
     projectId: string
     tree: () => LifecycleResourceRecord
@@ -246,7 +250,6 @@ async function withRequestedRelease(
       JSON.stringify({
         trunk: 'main',
         space: 'space-a',
-        worktree: { create_through_change: true },
       }),
       projectId,
     )
@@ -302,6 +305,7 @@ async function withRequestedRelease(
       },
     })
     await run({
+      repository,
       path,
       projectId,
       tree: () => treeRecord,
@@ -757,6 +761,91 @@ test('reconcile settles stale present observation after the folder has gone', as
   })
 })
 
+test.each([true, false])(
+  'close-out holds a change tree with locked=%s when membership is lost',
+  async (locked) => {
+    await withRequestedRelease(async ({ repository, path, tree, projectId }) => {
+      const branch = tree().branch!
+      const id = addRun({
+        agent: 'codex',
+        job: 'implement',
+        status: 'ok',
+        projectRecordId: projectId,
+      })
+      try {
+        db()
+          .query('UPDATE run SET worktree=?, minted_branch=? WHERE record_id=?')
+          .run(path, branch, id)
+        db()
+          .query('UPDATE project SET settings=? WHERE record_id=?')
+          .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectId)
+        if (!locked) git(repository, 'worktree', 'unlock', path)
+        await expect(
+          closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
+        ).rejects.toThrow(ProjectRecordDestinationRefusal)
+        expect(existsSync(path)).toBeTrue()
+        expect(git(repository, 'rev-parse', `refs/heads/${branch}`)).toBe(
+          git(path, 'rev-parse', 'HEAD'),
+        )
+        const inventory = git(repository, 'worktree', 'list', '--porcelain')
+        expect(inventory.includes(`locked ${PLATFORM_SLUG} ${tree().changeId} e2`)).toBe(locked)
+        if (locked) {
+          const selector = tree().changeId
+          await expect(reclaimMachineChangeTree(selector)).rejects.toThrow(
+            `no change tree matches ${selector} among projects that could be read. Could not read requested-release-`,
+          )
+          await expect(reclaimMachineChangeTree(selector)).rejects.toThrow(/lost-space/)
+        }
+      } finally {
+        db().query('DELETE FROM run WHERE record_id=?').run(id)
+      }
+    })
+  },
+)
+
+test('close-out releases project B’s change tree while project A’s hosted read fails', async () => {
+  await withRequestedRelease(async ({ path, tree, projectId }) => {
+    const repositoryA = gitRepository('lost-membership')
+    const pathA = `${repositoryA}-tree`
+    const projectA = addProject(`lost-membership-${crypto.randomUUID()}`, repositoryA)
+    const id = addRun({
+      agent: 'codex',
+      job: 'implement',
+      status: 'ok',
+      projectRecordId: projectId,
+    })
+    try {
+      db().query('UPDATE run SET worktree=? WHERE record_id=?').run(path, id)
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', space: 'lost-space' }), projectA)
+      git(repositoryA, 'worktree', 'add', '--detach', pathA, 'HEAD')
+      await expect(isChangeTreePath(pathA)).rejects.toThrow(ProjectRecordDestinationRefusal)
+      await expect(isChangeTreePath(repositoryA)).rejects.toThrow(ProjectRecordDestinationRefusal)
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), projectA)
+      const client = recordApiClient()
+      installRecordApiClient({
+        ...client,
+        listLifecycleChanges: async (query, options) => {
+          if (query.projectId === projectA) throw new Error('project A hosted read failed')
+          return client.listLifecycleChanges(query, options)
+        },
+      })
+      await expect(isChangeTreePath(pathA)).rejects.toThrow('project A hosted read failed')
+      await closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease })
+      expect(tree().observed).toBe('absent')
+      expect(existsSync(path)).toBeFalse()
+    } finally {
+      db().query('DELETE FROM run WHERE record_id=?').run(id)
+      db().query('DELETE FROM project WHERE record_id=?').run(projectA)
+      removeGitRepository(pathA)
+      removeGitRepository(repositoryA)
+    }
+  })
+})
+
 test.each([
   'coordinator',
   'sweep',
@@ -767,6 +856,9 @@ test.each([
 ] as const)('%s respects its authority over a live issue lease', async (operation) => {
   await withRequestedRelease(async ({ path, tree, projectId }) => {
     const platform = addProject(PLATFORM_SLUG, path)
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), platform)
     const id = addRun({
       agent: 'codex',
       job: 'issue-worker',
@@ -859,3 +951,79 @@ test.each([
     }
   })
 })
+
+test.each(['unlocked', 'locked', 'unreachable'] as const)(
+  'reconciler distinguishes an unavailable project destination from a failed read (%s)',
+  async (scenario) => {
+    const repository = gitRepository('missing-record-destination')
+    const hostedRepository = gitRepository('hosted-record-destination')
+    const treePath = join(repository, '.claude', 'worktrees', 'held')
+    const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+    const name = `no-destination-${crypto.randomUUID()}`
+    const projectA = addProject(name, repository)
+    const projectB = addProject(`hosted-${crypto.randomUUID()}`, hostedRepository)
+    process.env.CLAUDE_CODE_SESSION_ID = 'test-destination-reconcile'
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', space: 'space-a' }), projectB)
+    const read = new Set<string>()
+    try {
+      if (scenario === 'locked') {
+        mkdirSync(join(treePath, '..'), { recursive: true })
+        git(repository, 'worktree', 'add', '--detach', treePath, 'HEAD')
+        git(
+          repository,
+          'worktree',
+          'lock',
+          '--reason',
+          `${PLATFORM_SLUG} ${crypto.randomUUID()} e2`,
+          treePath,
+        )
+      }
+      installRecordApiClient({
+        ...createMemoryRecordApiClient(),
+        whoami: async () => ({
+          user: { id: 'user-a' },
+          activeSpaceId: 'space-a',
+          personalSpaceId: 'space-a',
+          memberships: [
+            { space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' },
+          ],
+        }),
+        listLifecycleChanges: async ({ projectId }) => {
+          read.add(projectId)
+          if (scenario === 'unreachable')
+            throw new RecordApiRequestError('record offline', 'unreachable')
+          return { items: [], nextCursor: null }
+        },
+      })
+      const pass = reconcileMachineChangeTrees({ readTreeHolders: noTreeHolders })
+      if (scenario === 'unreachable') {
+        await expect(pass).rejects.toThrow('record offline')
+      } else {
+        const result = await pass
+        const reports = result.maintenance.filter((report) => report.project === name)
+        if (scenario === 'locked') {
+          expect(reports).toEqual([
+            {
+              project: name,
+              kind: 'held',
+              reason: expect.stringContaining(`project set ${name} --space`),
+            },
+          ])
+        } else {
+          expect(reports).toEqual([])
+        }
+      }
+      expect(read.has(projectA)).toBe(false)
+      expect(read.has(projectB)).toBe(true)
+    } finally {
+      installRecordApiClient(null)
+      if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+      else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+      db().query('DELETE FROM project WHERE record_id IN (?,?)').run(projectA, projectB)
+      removeGitRepository(repository)
+      removeGitRepository(hostedRepository)
+    }
+  },
+)

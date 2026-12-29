@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
+import { lookupHostedMachineRetirement, retireHostedMachine } from './machine-name-record.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import { registerRecordSshHostRoutes, SSH_HOSTS_PAGE_SIZE } from './record-api-ssh-host.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -118,12 +119,13 @@ const pgIds = {
   outsideHost: '01990000-0000-7000-8000-000000003011',
   otherSpaceHost: '01990000-0000-7000-8000-000000003012',
   server: '01990000-0000-7000-8000-000000003013',
+  claim: '01990000-0000-7000-8000-000000003014',
 }
 const pgIdentity: RecordIdentity = {
   user: { id: pgIds.user, email: 'ssh-host-user@example.test' },
   activeSpaceId: pgIds.personal,
   personalSpaceId: pgIds.personal,
-  memberships: [{ space_id: pgIds.personal, permission: 'write' }],
+  memberships: [{ space_id: pgIds.personal, slug: 'ssh-personal-fixture', permission: 'write' }],
 }
 const pgEntry = (overrides: Partial<SerializedSshHostEntry> = {}): SerializedSshHostEntry => ({
   ...entry,
@@ -211,6 +213,48 @@ postgres('hosted SSH host row policy', () => {
           entry: pgEntry({ name: 'claimed-server', signedAt: 201 }),
         }),
       ).rejects.toThrow('collides with a server')
+      const lookup = (target: string, identity = pgIdentity) =>
+        lookupHostedMachineRetirement({ url: actorUrl!, identity, target })
+      const claimed = { id: pgIds.machine, shortName: 'claimed-server', retired: false }
+      await admin`INSERT INTO machine_name_claim (id,space_id,short_name,machine_id,claimed_at) VALUES
+        (${pgIds.claim}::uuid,${pgIds.personal}::uuid,'machine-one',${pgIds.machine}::uuid,now())`
+      expect(await lookup(pgIds.machine)).toEqual([claimed])
+      expect(await lookup('claimed-server')).toEqual([claimed])
+      expect(await lookup('machine-one')).toEqual([claimed])
+      expect(await lookup('machine-none')).toEqual([])
+      const stranger: RecordIdentity = {
+        ...pgIdentity,
+        user: { id: pgIds.otherUser, email: 'ssh-host-other@example.test' },
+        activeSpaceId: pgIds.otherUserSpace,
+        personalSpaceId: pgIds.otherUserSpace,
+        memberships: [
+          { space_id: pgIds.otherUserSpace, slug: 'ssh-other-user-fixture', permission: 'write' },
+        ],
+      }
+      expect(await lookup(pgIds.machine, stranger)).toEqual([])
+      const retirement = { url: actorUrl!, machineId: pgIds.machine }
+      await expect(retireHostedMachine({ ...retirement, identity: stranger })).rejects.toThrow(
+        'unknown machine',
+      )
+      const first = '2026-12-01T00:00:00.000Z'
+      await retireHostedMachine({ ...retirement, identity: pgIdentity, now: first })
+      await retireHostedMachine({ ...retirement, identity: pgIdentity })
+      const [mine] = await admin`SELECT retired_at FROM machine WHERE id=${pgIds.machine}::uuid`
+      const [other] =
+        await admin`SELECT retired_at FROM machine WHERE id=${pgIds.secondMachine}::uuid`
+      expect(new Date(mine.retired_at).toISOString()).toBe(first)
+      expect(other.retired_at).toBeNull()
+      expect(await lookup('machine-one')).toEqual([{ ...claimed, retired: true }])
+      await expect(
+        writeHostedSshHost({
+          url: actorUrl!,
+          identity: pgIdentity,
+          entry: pgEntry({ name: 'claimed-server', signedAt: 201 }),
+        }),
+      ).rejects.toThrow('SSH host machine is retired')
+      expect(
+        (await listHostedSshHosts({ url: actorUrl!, identity: pgIdentity, limit: 100 })).hosts,
+      ).toContainEqual(expect.objectContaining({ id: pgIds.host }))
     } finally {
       await admin`DELETE FROM ssh_host WHERE space_id IN
         (${pgIds.personal}::uuid,${pgIds.otherUserSpace}::uuid,${pgIds.otherSpace}::uuid)`

@@ -171,6 +171,19 @@ function booleanFlag(name: string, value: string | undefined): boolean | undefin
   return value === 'true'
 }
 
+function routingSwitches(
+  flag: (name: string) => string | undefined,
+): Pick<AgentMutation, 'routeMetered' | 'trainsOnInputs' | 'secondOnly'> {
+  const routeMetered = booleanFlag('route-metered', flag('route-metered'))
+  const trainsOnInputs = booleanFlag('trains-on-inputs', flag('trains-on-inputs'))
+  const secondOnly = booleanFlag('second-only', flag('second-only'))
+  return {
+    ...(routeMetered !== undefined ? { routeMetered } : {}),
+    ...(trainsOnInputs !== undefined ? { trainsOnInputs } : {}),
+    ...(secondOnly !== undefined ? { secondOnly } : {}),
+  }
+}
+
 function mutation(argv: string[]): AgentMutation {
   const flag = (name: string) => flagValue(argv, name)
   const apiKeySecret = flag('api-key-secret')
@@ -179,8 +192,6 @@ function mutation(argv: string[]): AgentMutation {
   const requestSettings = flag('request-settings')
   const enabled = booleanFlag('enabled', flag('enabled'))
   const billing = flag('billing')
-  const routeMetered = booleanFlag('route-metered', flag('route-metered'))
-  const trainsOnInputs = booleanFlag('trains-on-inputs', flag('trains-on-inputs'))
   const context = flag('context-tokens'),
     jobs = flag('jobs'),
     prefer = flag('prefer'),
@@ -195,8 +206,7 @@ function mutation(argv: string[]): AgentMutation {
     ...providerMutation(argv, provider),
     ...requestSettingsMutation(argv, requestSettings),
     ...(billing ? { billing: billing as AgentMutation['billing'] } : {}),
-    ...(routeMetered !== undefined ? { routeMetered } : {}),
-    ...(trainsOnInputs !== undefined ? { trainsOnInputs } : {}),
+    ...routingSwitches(flag),
     ...(context ? { contextTokens: Number(context) } : {}),
     ...(enabled !== undefined ? { enabled } : {}),
     ...(flag('reason') !== undefined ? { reason: flag('reason')! } : {}),
@@ -316,7 +326,8 @@ export function spaceAgentPresentation(
   if (!declarations.length) return [`space ${space} has no agent declarations`]
   return declarations.map((declaration) => {
     const state = declaration.enabled ? 'enabled' : `disabled — ${declaration.disabledReason}`
-    return `${declaration.name} harness=${declaration.harness} model=${declaration.model} ${state}`
+    const secondOnly = declaration.secondOnly ? ' second-only' : ''
+    return `${declaration.name} harness=${declaration.harness} model=${declaration.model} ${state}${secondOnly}`
   })
 }
 
@@ -346,7 +357,7 @@ export async function agentsCommand(
   }))
   for (const { agent, readiness } of rows)
     presentation.log(
-      `${agent.name.padEnd(7)} ${readiness} ${agent.billing.padEnd(13)} repo=${agent.caps.readsRepo ? 'y' : 'n'} mcp=${agent.caps.mcp ? 'y' : 'n'} schema=${agent.caps.schema ? 'y' : 'n'}  ${agent.notes}`,
+      `${agent.name.padEnd(7)} ${readiness} ${agent.billing.padEnd(13)} repo=${agent.caps.readsRepo ? 'y' : 'n'} mcp=${agent.caps.mcp ? 'y' : 'n'} schema=${agent.caps.schema ? 'y' : 'n'}${agent.secondOnly ? ' second-only' : ''}  ${agent.notes}`,
     )
   presentation.log(
     `\nready: ${
@@ -368,6 +379,7 @@ export async function agentsPayload() {
       caps,
       model: agent.model,
       operatedBy: agent.operatedBy,
+      secondOnly: Boolean(agent.secondOnly),
       contextTokens: Number.isFinite(agent.contextTokens) ? agent.contextTokens : null,
       maxPromptBytes: Number.isFinite(agent.maxPromptBytes) ? agent.maxPromptBytes : null,
       timeoutMs: agent.timeoutMs,

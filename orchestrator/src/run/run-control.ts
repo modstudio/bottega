@@ -4,6 +4,7 @@
  * behavior and resume-tree selection. Must not know transports, worktree mechanics,
  * routing, reviews, or the CLI.
  */
+
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -25,7 +26,7 @@ import {
   continuationChainTree,
   type PreparedChainTree,
 } from './chain-tree-service.ts'
-import { requireContinuationCheckout } from './continuation-checkout-service.ts'
+import { admittedContinuationCheckout } from './continuation-checkout-service.ts'
 import {
   type ContinuationCheckpointContext,
   continuationCheckpointContext,
@@ -64,6 +65,7 @@ import { continuationResumeKind } from './run-resume-kind.ts'
 import { packedResumePromptWithCarriedAttachments } from './run-resume-prompt.ts'
 import { type ContinuationInstruction, renderCheckpointContinuationPrompt } from './run-retry.ts'
 import { type RenewTaskClaim, renewTaskClaimBestEffort } from './run-task-claim-renewal.ts'
+import { admitRebuiltRunTree } from './run-tree-admission.ts'
 import { terminalSharedGitConfigForRecordedRun } from './shared-git-config-run.ts'
 
 export type RunControlPresentation = {
@@ -724,7 +726,7 @@ function prepareContinuationAuthority(authority: RootAuthority, id: string): Roo
 
 function continuationChainTreeFor(
   id: string,
-  row: { branch_kept: string | null; branch_kept_tip: string | null },
+  row: { branch_kept: string | null; branch_kept_tip: string | null; launch_key: string | null },
   latest: ChainTurn,
   project: Project | null,
   writesRepo: boolean,
@@ -738,6 +740,7 @@ function continuationChainTreeFor(
     latest,
     project,
     writesRepo,
+    admitRebuild: (branch) => admitRebuiltRunTree(project, row.launch_key, branch),
     cursorWorktree,
     cursorTreeAttribution,
   })
@@ -747,22 +750,38 @@ async function continuationWorkspace(input: {
   id: string
   row: {
     repo: string | null
+    cwd: string | null
     base_commit: string | null
     branch_kept: string | null
     branch_kept_tip: string | null
+    launch_key: string | null
   }
   latest: ChainTurn
-  project: Project | null
   readsRepo: boolean
   writesRepo: boolean
   cursorWorktree: string | null
   cursorTreeAttribution: CursorTreeAttributionPort | undefined
 }) {
+  const checkout = await admittedContinuationCheckout(
+    {
+      rootId: input.id,
+      operation: 'continued',
+      requiresRepo: input.readsRepo,
+      latestCwd: input.latest.cwd,
+      rootCwd: input.row.cwd,
+      rootRepo: input.row.repo,
+    },
+    {
+      writesRepo: input.writesRepo,
+      launchKey: input.row.launch_key,
+      recordedBranch: input.latest.branch ?? input.row.branch_kept,
+    },
+  )
   const tree = await continuationChainTreeFor(
     input.id,
     input.row,
     input.latest,
-    input.project,
+    checkout.project,
     input.writesRepo,
     input.cursorWorktree,
     input.cursorTreeAttribution,
@@ -786,7 +805,7 @@ async function continuationWorkspace(input: {
   const treeDecision = requireContinuationTree({
     rootId: input.id,
     projectName: input.row.repo,
-    projectPath: input.project?.path ?? null,
+    projectPath: checkout.project?.path ?? null,
     readsRepo: input.readsRepo,
     writesRepo: input.writesRepo,
     recordedTreeMatches: tree.recordedTreeMatches,
@@ -796,6 +815,7 @@ async function continuationWorkspace(input: {
   })
   return {
     ...tree,
+    checkout,
     checkpoint,
     continuation,
     treeDecision,
@@ -903,31 +923,15 @@ export async function continueRun(
       .all(id, id) as ChainTurn[],
   )
   const jobNeeds = job(row.job).needs
-  const checkout = requireContinuationCheckout({
-    rootId: id,
-    operation: 'continued',
-    requiresRepo: Boolean(jobNeeds.readsRepo),
-    latestCwd: latest.cwd,
-    rootCwd: row.cwd,
-    rootRepo: row.repo,
-  })
-  const {
-    project,
-    plan: treePlan,
-    branchSource,
-    attachedTree,
-    checkpoint,
-    continuation,
-    treeDecision,
-  } = await continuationWorkspace({
+  const workspace = await continuationWorkspace({
     id,
     row,
     latest,
-    project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
     ...continuationCursorTree(dependencies),
   })
+  const { project, plan: treePlan, checkpoint, continuation, treeDecision, checkout } = workspace
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),
     id,
@@ -955,7 +959,7 @@ export async function continueRun(
     treePlan,
     latest,
     projectPath: project?.path ?? null,
-    attachedTree,
+    attachedTree: workspace.attachedTree,
     messageBinding,
   })
   const childId = await detach(row.job, prompt, {
@@ -964,10 +968,17 @@ export async function continueRun(
       continuationTreeCwd(treeDecision, checkout.cwd, checkout.project?.path ?? null),
     repo: row.repo ?? undefined,
     ...launch,
+    verifiedTreeDestination: workspace.verifiedTreeDestination,
     transport: chainTransport(id) ?? undefined,
     resume,
   })
-  const reported = await reportAndRecordTree(childId, row.job, branchSource, treePlan, dependencies)
+  const reported = await reportAndRecordTree(
+    childId,
+    row.job,
+    workspace.branchSource,
+    treePlan,
+    dependencies,
+  )
   auditRunMutation(authority, 'continue', continuationMessage ?? null, db(), childId)
   await renewContinuedRunClaim(dependencies, row)
   return { childId, job: row.job, reported }

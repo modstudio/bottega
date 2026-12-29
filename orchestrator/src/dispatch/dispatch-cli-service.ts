@@ -1,5 +1,6 @@
 // concern: dispatch-commands
 /** Owns dispatch composition across routing, transport, and run-dispatch ports. Must not know CLI grammar. */
+
 import { createHash } from 'node:crypto'
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -40,6 +41,7 @@ import { delegationMode } from '../jobs/delegation.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS, job } from '../jobs/jobs.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { admitTreeCreation } from '../lifecycle/tree-creation-admission.ts'
 import {
   effectiveMcpRequest,
   type McpRequest,
@@ -770,6 +772,10 @@ export async function doCommand(
       resolveReviewTarget,
       resolveCallerCheckout: (cwd, repo) => resolveCallerCheckout(presentation.cwd(), cwd, repo),
       resolveDispatchOptions: resolveOptions,
+      admitTree: async (input) => {
+        const decision = await admitTreeCreation(input)
+        return decision.kind === 'change' ? decision.destination : undefined
+      },
       harnessCursorAdapter,
       lookupTaskKey,
       lookupChangeTaskKey,
