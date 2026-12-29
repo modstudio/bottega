@@ -35,6 +35,17 @@ export function missingRequiredCapability(
   return null
 }
 
+/** Applies the concurrency limit to a candidate that is otherwise admitted. */
+export function capacityAdmission(
+  verdict: { eligible: boolean; why: string },
+  maxConcurrent: number | null | undefined,
+  running: number,
+): { eligible: boolean; why: string; capacityBlocked: boolean } {
+  return verdict.eligible && maxConcurrent && running >= maxConcurrent
+    ? { eligible: false, why: `at capacity (${maxConcurrent} running)`, capacityBlocked: true }
+    : { ...verdict, capacityBlocked: false }
+}
+
 /** Stable quality-rank tie order shared by the incumbent and cost policies. */
 export function routeCandidateTieOrder<T extends RouteTieCandidate>(left: T, right: T): number {
   return (

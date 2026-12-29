@@ -61,7 +61,7 @@ import {
   readRouteCostPolicy,
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
-import { missingRequiredCapability } from './route-policy.ts'
+import { capacityAdmission, missingRequiredCapability } from './route-policy.ts'
 import { routingMcpFacts } from './route-required-mcp-facts.ts'
 import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
 import { excludeSecondOnly } from './route-second-only.ts'
@@ -135,8 +135,8 @@ type CandidateOptions = {
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
   acpRuntimeGaps?: AcpRuntimeGapPort
-  /** The dispatch excludes a first reviewer's model (--distinct-from). */
-  secondOpinion?: boolean
+  /** Models the dispatch excludes as a first reviewer's (--distinct-from). */
+  excludedModels?: string[]
 }
 
 /**
@@ -246,7 +246,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     repositoryReader = currentProjectRepository,
     credentialFacts,
     acpRuntimeGaps = runtimeAcpRuntimeGaps,
-    secondOpinion = false,
+    excludedModels,
   } = options
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
@@ -402,10 +402,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       why = missingCapability
     }
     ;({ eligible, why } = applyRuntimeEligibility(eligible, why, a, acpRuntimeGaps, mcpWhy))
-    if (eligible && a.maxConcurrent && runningRunIds.length >= a.maxConcurrent) {
-      eligible = false
-      why = `at capacity (${a.maxConcurrent} running)`
-    }
+    const admission = capacityAdmission({ eligible, why }, a.maxConcurrent, runningRunIds.length)
     return {
       agent: name,
       runs: hist.get(name)?.runs ?? 0,
@@ -424,8 +421,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       // A free or no-cost agent spends no metered quota, so on a genuine tie it
       // keeps the paid subscriptions in reserve for work that needs them.
       free: a.billing === 'none' || a.billing === 'free',
-      eligible,
-      why,
+      ...admission,
       cooling: optionalCoolingPhrase(failure),
       billingHold: billingHold ?? null,
       billingHoldRefusal: billingHold ? billingKeyHoldRefusal(billingHold) : null,
@@ -438,7 +434,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
   })
 
   const findingsJob = Boolean(j.findings)
-  excludeSecondOnly(result, AGENTS, { explicitlyNamedAgent, findingsJob, secondOpinion })
+  excludeSecondOnly(result, AGENTS, { explicitlyNamedAgent, findingsJob, excludedModels })
   const provenScores = result
     .filter((c) => c.evidence >= MIN_SAMPLE && c.score !== null)
     .map((c) => c.score!)
@@ -544,7 +540,7 @@ export function evidenceFor(
     project: string | null | undefined
     credentialFacts?: ProviderCredentialFacts
     acpRuntimeGaps?: AcpRuntimeGapPort
-    secondOpinion?: boolean
+    excludedModels?: string[]
   },
 ): {
   cands: Candidate[]
@@ -563,7 +559,7 @@ export function evidenceFor(
     transportPinSource,
     credentialFacts,
     acpRuntimeGaps,
-    secondOpinion,
+    excludedModels,
   } = options
   const requested =
     lens?.trim() && job(jobName).findings
@@ -579,7 +575,7 @@ export function evidenceFor(
     projectName,
     credentialFacts,
     acpRuntimeGaps,
-    secondOpinion,
+    excludedModels,
   })
   if (requested) {
     const scoped =
@@ -593,7 +589,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
-            secondOpinion,
+            excludedModels,
           })
         : candidates(jobName, promptBytes, {
             stack: requested.value,
@@ -604,7 +600,7 @@ export function evidenceFor(
             projectName,
             credentialFacts,
             acpRuntimeGaps,
-            secondOpinion,
+            excludedModels,
           })
     // A cooling candidate cannot establish that a scoped comparison is available.
     const eligible = scoped.filter((c) => c.eligible && !c.cooling)
@@ -654,12 +650,8 @@ function evidenceForPick(
     project: constraints.project,
     credentialFacts: constraints.credentialFacts,
     acpRuntimeGaps: constraints.acpRuntimeGaps,
-    secondOpinion: excludesFirstReviewer(constraints),
+    excludedModels: constraints.models,
   })
-}
-
-function excludesFirstReviewer(constraints: RouteConstraints): boolean {
-  return Boolean(constraints.models?.length)
 }
 
 function evidenceCellName(ev: ReturnType<typeof evidenceFor>): string {
@@ -744,11 +736,7 @@ function admittedCandidates(
   const requested = new Set(constraints.agents ?? [])
   const models = new Set(constraints.models ?? [])
   const blockedPreferred = candidates.find(
-    (candidate) =>
-      candidate.preferred &&
-      candidate.why.startsWith('at capacity') &&
-      candidate.maxConcurrent !== null &&
-      candidate.runningRunIds.length >= candidate.maxConcurrent,
+    (candidate) => candidate.preferred && candidate.capacityBlocked,
   )
   if (blockedPreferred && !constraints.noWaitCapacity) {
     throw preferredLaneCapacityWaitError(
@@ -766,7 +754,7 @@ function admittedCandidates(
   if (!eligible.length) {
     const capacityBlocked = candidates.filter(
       (candidate) =>
-        candidate.why.startsWith('at capacity') &&
+        candidate.capacityBlocked &&
         !requested.has(candidate.agent) &&
         !models.has(canonicalEffectiveModel(candidate, constraints)),
     )
@@ -889,7 +877,7 @@ function pickExternal(
         transportPinSource: avoid.transportPinSource,
         projectName: avoid.project,
         credentialFacts: avoid.credentialFacts,
-        secondOpinion: excludesFirstReviewer(avoid),
+        excludedModels: avoid.models,
         priceCost: true,
       }),
   })

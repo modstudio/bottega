@@ -484,8 +484,7 @@ export function pickCommand(
     false,
     lens,
   )
-  const secondOpinion = distinctModels.length > 0
-  const ev = evidenceFor(jobName, 0, stack, { lens, project, secondOpinion })
+  const ev = evidenceFor(jobName, 0, stack, { lens, project, excludedModels: distinctModels })
   if (lens) {
     const resolved = resolveLens(lens, project)
     log(

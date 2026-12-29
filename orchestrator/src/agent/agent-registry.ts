@@ -510,9 +510,9 @@ export function addAgent(name: string, input: AgentMutation): AgentRow {
       input.jobs == null ? null : JSON.stringify(input.jobs),
       input.preferredJobs === undefined ? null : JSON.stringify(input.preferredJobs),
       input.maxConcurrent ?? null,
-      input.routeMetered ? 1 : 0,
-      input.trainsOnInputs ? 1 : 0,
-      input.secondOnly ? 1 : 0,
+      storedSwitch(0, input.routeMetered),
+      storedSwitch(0, input.trainsOnInputs),
+      storedSwitch(0, input.secondOnly),
     )
   refreshAgents()
   return agentRows().find((row) => row.name === name)!
@@ -574,11 +574,6 @@ function agentEnabledFields(current: AgentRow, input: AgentMutation) {
           ? null
           : current.disabled_reason,
   }
-}
-
-function storedTrainsOnInputs(current: AgentRow, input: AgentMutation): number {
-  if (input.trainsOnInputs === undefined) return current.trains_on_inputs
-  return input.trainsOnInputs ? 1 : 0
 }
 
 function capacityLossAudit(audit: CapacityLossAudit | undefined): object {
@@ -714,7 +709,7 @@ export function setAgent(
         : JSON.stringify(input.preferredJobs),
       input.maxConcurrent === undefined ? current.max_concurrent : input.maxConcurrent,
       storedSwitch(current.route_metered, input.routeMetered),
-      storedTrainsOnInputs(current, input),
+      storedSwitch(current.trains_on_inputs, input.trainsOnInputs),
       storedSwitch(current.second_only, input.secondOnly),
       name,
     )

@@ -15,15 +15,18 @@ export function excludeSecondOnly(
   dispatch: {
     explicitlyNamedAgent: string | undefined
     findingsJob: boolean
-    secondOpinion: boolean
+    /** Models the dispatch excludes because a first reviewer used them. */
+    excludedModels: readonly string[] | undefined
   },
 ): void {
-  if (dispatch.findingsJob && dispatch.secondOpinion) return
+  const secondOpinion = Boolean(dispatch.excludedModels?.length)
+  if (dispatch.findingsJob && secondOpinion) return
   for (const candidate of candidates) {
     if (!agents[candidate.agent]?.secondOnly) continue
     if (dispatch.explicitlyNamedAgent === candidate.agent) continue
-    if (!candidate.eligible && !candidate.why.startsWith('at capacity')) continue
+    if (!candidate.eligible && !candidate.capacityBlocked) continue
     candidate.eligible = false
+    candidate.capacityBlocked = false
     candidate.why = `set to take second reviews only; clear with ${PLATFORM_SLUG} agent set ${candidate.agent} --second-only false`
   }
 }
