@@ -16,6 +16,8 @@ import {
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
 import type { RecordApiClient, RecordDocUpsertInput } from '../record/record-api-client.ts'
+import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
+import { hostsHeader, metadataLine } from '../ssh/ssh-open-policy.ts'
 import { parseStoredOwnedSettings, serializeOwnedSettings } from './settings.ts'
 import {
   migrateStoredSettingsEnvironmentNames,
@@ -595,6 +597,44 @@ describe('settings render write', () => {
     expect(stale.logs.join('\n')).not.toContain('added env key PLAIN')
     expect(stale.code()).toBe(1)
   })
+})
+
+test('settings write and check agree on SSH asks, and adoption skips generated rules', async () => {
+  const path = join(claude, 'settings.json')
+  const sshDir = join(root, '.ssh')
+  mkdirSync(sshDir)
+  writeFileSync(
+    join(sshDir, managedSshFiles.hosts),
+    [
+      hostsHeader,
+      metadataLine('laptop', [
+        { name: 'box', logins: [{ user: 'ops', kind: 'external', approval: 'ask' }] },
+      ]),
+      'Host box',
+      '',
+    ].join('\n'),
+  )
+  await seedUser()
+  await settingsRenderWriteCommand(
+    flags({ user: true, write: true, yes: true }),
+    shown().port,
+    () => false,
+  )
+  const ask = JSON.parse(readFileSync(path, 'utf8')).permissions.ask as string[]
+  expect(ask).toContain('Bash(ssh ops@box)')
+  const check = shown()
+  await settingsRenderCheckCommand(flags({ user: true, check: true }), check.port)
+  expect(check.code()).toBe(0)
+  expect(check.logs.join('\n')).toContain('drift: none')
+
+  const handWritten = 'Bash(git status)'
+  writeFileSync(
+    join(claude, 'settings.local.json'),
+    JSON.stringify({ permissions: { ask: [...ask, handWritten] } }),
+  )
+  await settingsAdoptCommand(flags({ user: true, all: true }), [], shown().port)
+  const stored = parseStoredOwnedSettings(getDoc('settings', null, 'settings', OWNER)!.body)
+  expect(stored.permissions).toEqual({ ask: [handWritten] })
 })
 
 describe('settings adopt', () => {
