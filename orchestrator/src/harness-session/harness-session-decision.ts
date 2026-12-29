@@ -165,9 +165,7 @@ function harnessExecutable(command: string): string | undefined {
     .slice(1)
     .find((arg) => !arg.startsWith('-'))
   if (!script) return undefined
-  const basename = executableBasename(script)
-    .toLowerCase()
-    .replace(/\.[^.]+$/, '')
+  const basename = (script.split('/').at(-1) ?? '').toLowerCase().replace(/\.[^.]+$/, '')
   if (knownExecutable(basename)) return basename
   const path = `/${script.toLowerCase()}/`
   for (const [pkg, harness] of packages) {
@@ -189,18 +187,18 @@ export function classifyHarnessAncestry(
   const byPid = new Map(processes.map((process) => [process.pid, process]))
   const visited = new Set<number>()
   let current = pid
+  let nearest: string | undefined
   while (true) {
     const process = byPid.get(current)
     if (!process?.command.trim() || visited.has(current))
       return { kind: 'refuse', reason: `cannot follow process ancestry at pid ${current}` }
     visited.add(current)
-    if (isClaudeHarness(process)) return { kind: 'claude' }
-    const harness = harnessExecutable(process.command)
-    if (harness === 'claude') return { kind: 'claude' }
-    if (harness) return { kind: 'refuse', reason: `${harness} cannot ask for SSH approval` }
+    nearest ??= isClaudeHarness(process) ? 'claude' : harnessExecutable(process.command)
     if (current === 1) break
     current = process.ppid
   }
+  if (nearest === 'claude') return { kind: 'claude' }
+  if (nearest) return { kind: 'refuse', reason: `${nearest} cannot ask for SSH approval` }
   const marker = detachedMarkers.find((name) => env[name] !== undefined)
   if (marker) return { kind: 'refuse', reason: `agent marker ${marker} has no harness ancestor` }
   return { kind: 'terminal' }
