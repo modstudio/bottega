@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from 'bun:test'
-import type {
-  LifecycleChangeRecord,
-  LifecycleResourceRecord,
+import {
+  LIFECYCLE_CLOSE_OUTCOMES,
+  type LifecycleChangeRecord,
+  type LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
@@ -56,7 +57,7 @@ const database = testDatabaseFixture((d) => {
   )
 })
 
-test.each(['done', 'abandoned'] as const)(
+test.each(LIFECYCLE_CLOSE_OUTCOMES)(
   'the close pass records %s after the tree and branch are gone',
   async (outcome) => {
     const d = database()

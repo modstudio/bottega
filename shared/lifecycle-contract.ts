@@ -33,7 +33,8 @@ export type LifecycleChangeRecord = {
   updatedAt: string
 }
 
-export type LifecycleCloseOutcome = 'done' | 'abandoned'
+export const LIFECYCLE_CLOSE_OUTCOMES = ['done', 'abandoned'] as const
+export type LifecycleCloseOutcome = (typeof LIFECYCLE_CLOSE_OUTCOMES)[number]
 
 export type LifecycleCloseWrite = {
   session: string

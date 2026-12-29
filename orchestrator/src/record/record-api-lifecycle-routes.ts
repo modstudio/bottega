@@ -20,6 +20,7 @@ import type {
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
+  LIFECYCLE_CLOSE_OUTCOMES,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -634,7 +635,7 @@ function registerLifecycleCloseRoute(
   const schema = z.object({
     session: z.string().min(1),
     epoch: z.number().int().nonnegative(),
-    outcome: z.enum(['done', 'abandoned']),
+    outcome: z.enum(LIFECYCLE_CLOSE_OUTCOMES),
   })
   app.post('/v1/lifecycle/changes/:id/close', async (context) => {
     const tenant = helpers.scope(context)

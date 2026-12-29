@@ -242,7 +242,7 @@ export function registerChangeCommands(program: Command): void {
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. A held change names the remaining resource, run, cursor, lease or branch. Finish cleanup with ${PLATFORM_SLUG} change reconcile, finish the named cursor or run, or retry on the owning machine. For an unreadable project, run ${PLATFORM_SLUG} record doctor and retry.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
+      `\nUse this after workflow cleanup or branch disposal, or to account for stranded changes. Release remaining resources with ${PLATFORM_SLUG} change reconcile on the owning machine. Land outstanding branch work or dispose of the branch with ${PLATFORM_SLUG} tree branch dispose. Finish any named run or cursor and wait for another session’s lease to clear. When finish evidence is missing, complete the workflow or record the task or branch disposition. If the record cannot be read, run ${PLATFORM_SLUG} record doctor and retry from an attributed session.\n\nExample\n  ${PLATFORM_SLUG} change close DEV-3084 --dry-run`,
     )
     .action(async (key: string | undefined, options: { dryRun?: boolean }) => {
       const { closeFinishedChanges } = await import('../workflow/workflow-change-close.ts')
