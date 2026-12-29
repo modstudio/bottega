@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
@@ -153,6 +155,7 @@ test('board commands preflight owners and claim or deliver only messages in the 
     boardChanges: visible.map((message) => ({ message, tags: [], receipts: [] })),
   })
   const writes: string[] = []
+  const hostedMutations: string[] = []
   let membershipAvailable = true
   let receiptAvailable = true
   installRecordApiClient({
@@ -177,6 +180,14 @@ test('board commands preflight owners and claim or deliver only messages in the 
     },
     async listBoardClaims(_project, id) {
       return { claims: id === p ? [homeClaim] : id === q ? [teamClaim] : [] }
+    },
+    async postBoardMessage(input) {
+      hostedMutations.push(input.title)
+      throw new Error('unexpected hosted post')
+    },
+    async takeBoardClaim(input) {
+      hostedMutations.push(input.project)
+      throw new Error('unexpected hosted claim')
     },
     async putBoardReceipt(input, destination) {
       if (!receiptAvailable) throw new RecordApiRequestError('receipt unavailable', 'unreachable')
@@ -289,10 +300,18 @@ test('board commands preflight owners and claim or deliver only messages in the 
       db()
         .query(
           `INSERT INTO board_claim (record_id,project,project_record_id,subject_kind,subject_value,
-             holder_kind,duration_ms,taken_at,renewed_at,lapses_at)
-           VALUES (?,'board-space-team',?,'resource',?,'operator',3600000,?,?,?)`,
+             holder_kind,holder_session,duration_ms,taken_at,renewed_at,lapses_at)
+           VALUES (?,'board-space-team',?,'resource',?,'architect',?,3600000,?,?,?)`,
         )
-        .run(id, projectId, id, seenAt, seenAt, new Date(Date.now() + 3600000).toISOString())
+        .run(
+          id,
+          projectId,
+          id,
+          reader,
+          seenAt,
+          seenAt,
+          new Date(Date.now() + 3600000).toISOString(),
+        )
     }
     for (const [space, id] of [
       ['team', localClaim],
@@ -300,6 +319,11 @@ test('board commands preflight owners and claim or deliver only messages in the 
     ] as const) {
       const report = JSON.parse(await cli(['claim', 'list'], space))
       expect(report.claims.map((row: { recordId: string }) => row.recordId)).toEqual([id])
+    }
+    const claimsBefore = db().query('SELECT * FROM board_claim ORDER BY record_id').all()
+    for (const verb of ['renew', 'release']) {
+      await expect(cli(['claim', verb, personalClaim])).rejects.toThrow('retry with --space home')
+      expect(db().query('SELECT * FROM board_claim ORDER BY record_id').all()).toEqual(claimsBefore)
     }
     await expect(cli(['claim', 'list', '--project', 'board-space-home'])).rejects.toThrow(
       'retry with --space home',
@@ -345,6 +369,33 @@ test('board commands preflight owners and claim or deliver only messages in the 
       .run(BOARD_HOSTED_ADOPTED_KEY)
     for (const [name, argv] of Object.entries(targets))
       await expect(cli(argv), name).rejects.toThrow('retry with --space home')
+    const cwdBefore = process.cwd()
+    try {
+      process.chdir(join(cwd, 'hub'))
+      expect(projectAt(process.cwd())?.recordId).toBe(q)
+      await expect(
+        cli(['claim', 'take', 'resource:fixture', '--project', 'board-space-team', '--run', run]),
+      ).rejects.toThrow('retry with --space home')
+      expect(db().query('SELECT * FROM board_claim ORDER BY record_id').all()).toEqual(claimsBefore)
+    } finally {
+      process.chdir(cwdBefore)
+    }
+    const unregistered = mkdtempSync(join(tmpdir(), 'board-space-unregistered-'))
+    const messagesBefore = db().query('SELECT * FROM board_message ORDER BY record_id').all()
+    try {
+      process.chdir(unregistered)
+      expect(projectAt(process.cwd())).toBeNull()
+      for (const argv of [targets['board post'], targets['board ask']]) {
+        await expect(cli(argv)).rejects.toThrow('retry with --space home')
+        expect(db().query('SELECT * FROM board_message ORDER BY record_id').all()).toEqual(
+          messagesBefore,
+        )
+      }
+    } finally {
+      process.chdir(cwdBefore)
+      rmSync(unregistered, { recursive: true, force: true })
+    }
+    expect(hostedMutations).toEqual([])
     expect(writes).toEqual([])
     await expect(cli(['status', unknown.id])).rejects.toThrow(
       'could not establish the board item space',

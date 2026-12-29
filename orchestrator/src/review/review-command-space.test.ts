@@ -175,6 +175,17 @@ test('review space cases check owners before writing and scope reports to select
       await expect(cli(argv), name).rejects.toThrow('retry with --space home')
       expect(database.query('SELECT * FROM review ORDER BY number').all(), name).toEqual(before)
     }
+    const decisionsBefore = database
+      .query('SELECT * FROM review_funnel_decision ORDER BY record_id')
+      .all()
+    const branch = gitAt(cwd, ['branch', '--show-current']).stdout.trim() || 'HEAD'
+    await expect(cli(['review', 'tier', branch, '--cwd', cwd])).rejects.toThrow(
+      'retry with --space home',
+    )
+    expect(database.query('SELECT * FROM review ORDER BY number').all()).toEqual(before)
+    expect(database.query('SELECT * FROM review_funnel_decision ORDER BY record_id').all()).toEqual(
+      decisionsBefore,
+    )
     for (const run of Object.values(lists)) await run()
     await expect(cli(['review', 'show', personal])).rejects.toThrow('retry with --space home')
     expect(await cli(['review', 'show', personal, '--json'], 'home')).toContain(personal)

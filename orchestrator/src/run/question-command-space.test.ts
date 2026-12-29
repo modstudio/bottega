@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
@@ -12,6 +13,8 @@ import { register as logic } from '../commands/logic.ts'
 import { register as ruling } from '../commands/rulings.ts'
 import { drainStdout } from '../commands/support.ts'
 import { db, sessionId } from '../database/db.ts'
+import * as notes from '../mcp/hub-notes.ts'
+import { projectAt, upsertProject } from '../project/projects.ts'
 
 let originalUrl: string | undefined
 beforeEach(() => {
@@ -26,21 +29,40 @@ afterEach(() => {
 test('question owner commands refuse mixed spaces before mutation and list the selected space', async () => {
   const home = newRecordId()
   const team = newRecordId()
+  const cwd = gitToplevel(process.cwd())!
+  const homeProject = newRecordId()
+  const teamProject = newRecordId()
+  upsertProject({
+    recordId: homeProject,
+    name: 'question-space-home',
+    path: cwd,
+    settings: { space: 'home' },
+  })
+  upsertProject({
+    recordId: teamProject,
+    name: 'question-space-team',
+    path: '/fixture/question-team',
+    settings: { space: 'team' },
+  })
+  expect(projectAt(cwd)?.recordId).toBe(homeProject)
   const run = addRun({
     agent: 'codex',
     job: 'implement',
     status: 'asking',
     probe: 1,
     session: sessionId(),
+    projectRecordId: teamProject,
   })
-  db()
-    .query(
-      "UPDATE project SET settings=json_set(settings,'$.space','team') WHERE name='run-fixture'",
-    )
-    .run()
   const runNumber = db()
     .query<{ number: number }, [string]>('SELECT number FROM run WHERE record_id=?')
     .get(run)!.number
+  const relayRun = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'asking',
+    session: sessionId(),
+    projectRecordId: teamProject,
+  })
   const at = new Date().toISOString()
   const optional = Object.fromEntries(
     'workflow_cursor_id workflow_key project workflow_slug mode_slug session_id answer answer_basis answered_at answered_by asked_via answerer_kind answer_channel closed_at close_reason overturned_at overturned_by overturn_reason replacement filed_as filed_ref filed_record_id filed_label filed_at'
@@ -58,6 +80,30 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     question: n ? 'team question' : 'home question',
   }))
   const [owned, selected] = rows as [(typeof rows)[number], (typeof rows)[number]]
+  const relay = { ...owned, record_id: newRecordId(), run_record_id: relayRun, number: 25 }
+  const answered = {
+    ...selected,
+    record_id: newRecordId(),
+    number: 23,
+    cwd,
+    answer: 'Use the project convention.',
+    answered_at: at,
+  }
+  const closed = {
+    ...owned,
+    record_id: newRecordId(),
+    number: 24,
+    run_record_id: null,
+    workflow_cursor_record_id: newRecordId(),
+    workflow_cursor_number: 17,
+    project_name: 'question-space-home',
+    closed_at: at,
+    close_reason: 'advanced-without-ruling',
+  }
+  const recoverable = (repo: string, projectRecordId: string) =>
+    addRun({ agent: 'codex', job: 'implement', status: 'asking', repo, projectRecordId })
+  const ownedRecoverable = recoverable('home-recoverable-run', homeProject)
+  const selectedRecoverable = recoverable('team-recoverable-run', teamProject)
   const client = createMemoryRecordApiClient()
   const identity = await client.whoami()
   let membershipAvailable = true
@@ -78,8 +124,15 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     },
     async readQuestions(input, destination) {
       if (input.read === 'by-id')
-        return { items: rows.filter((row) => input.ids.includes(row.record_id)) }
-      if (input.read === 'for-runs' || input.read === 'for-run') return { items: rows }
+        return {
+          items: [...rows, answered, closed, relay].filter((row) =>
+            input.ids.includes(row.record_id),
+          ),
+        }
+      if (input.read === 'for-runs')
+        return { items: [...rows, relay].filter((row) => input.runIds.includes(row.run_record_id)) }
+      if (input.read === 'for-run')
+        return { items: [...rows, relay].filter((row) => input.runId === row.run_record_id) }
       if (input.read === 'by-number') return { items: [] }
       const matched = rows.filter((row) => row.space_id === destination?.destinationSpaceId)
       if (input.read === 'inbox') {
@@ -166,12 +219,44 @@ test('question owner commands refuse mixed spaces before mutation and list the s
       await expect(cli(argv), name).rejects.toThrow('retry with --space home')
       expect(db().query('SELECT * FROM run').all(), name).toEqual(before)
     }
+    const note = spyOn(notes, 'fileNote').mockImplementation(async () => {
+      throw new Error('unexpected note filing')
+    })
+    try {
+      await expect(cli(['ruling', 'file', answered.record_id, '--as', 'canon'])).rejects.toThrow(
+        'retry with --space home',
+      )
+      expect(note).not.toHaveBeenCalled()
+    } finally {
+      note.mockRestore()
+    }
+    const auditBefore = db().query('SELECT * FROM run_mutation_audit').all()
+    await expect(cli(['relay', relayRun, '--note', 'Operator review'])).rejects.toThrow(
+      'retry with --space home',
+    )
+    await expect(cli(['answer', closed.record_id, 'Late ruling'])).rejects.toThrow(
+      'retry with --space home',
+    )
+    expect(db().query('SELECT * FROM run_mutation_audit').all()).toEqual(auditBefore)
+    expect(db().query('SELECT * FROM run').all()).toEqual(before)
     expect(writes).toEqual([])
     for (const argv of Object.values(lists)) {
       const result = await cli(argv)
       expect(result).toContain('team question')
       expect(result).not.toContain('home question')
     }
+    const unscoped = await cli(['inbox', '--all'], null)
+    expect(unscoped).toContain('home-recoverable-run')
+    expect(unscoped).toContain('team-recoverable-run')
+    expect(db().query('SELECT * FROM run').all()).toEqual(before)
+    const scoped = await cli(['inbox', '--all'])
+    expect(scoped).toContain('team-recoverable-run')
+    expect(scoped).not.toContain('home-recoverable-run')
+    expect(
+      db()
+        .query('SELECT status FROM run WHERE record_id IN (?,?)')
+        .all(ownedRecoverable, selectedRecoverable),
+    ).toEqual([{ status: 'asking' }, { status: 'asking' }])
     membershipAvailable = false
     expect(await cli(lists['question inbox'], null)).toContain('home question')
   } finally {

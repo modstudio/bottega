@@ -54,7 +54,6 @@ function reviewScopeProposal(
   space?: LocalRowSpaceFilter,
 ): ReturnType<typeof proposeReviewScopes> {
   const projectOwner = localRowSpaceFilter('record_id', space)
-  const reviewOwner = localRowSpaceFilter('r.project_record_id', space)
   const projects = database
     .query(
       `SELECT name,path,settings FROM project WHERE retired_at IS NULL AND ${projectOwner.sql} ORDER BY name`,
@@ -69,10 +68,10 @@ function reviewScopeProposal(
        JOIN run ON run.record_id=rl.run_record_id
        JOIN project p ON p.record_id=r.project_record_id
        LEFT JOIN review_finding rf ON rf.review_lens_record_id=rl.record_id
-       WHERE ${routingReviewRunEvidenceSql('run', 'rl')} AND ${reviewOwner.sql}
+       WHERE ${routingReviewRunEvidenceSql('run', 'rl')}
        ORDER BY p.name,r.recorded_at,r.record_id,rl.record_id,rf.ordinal`,
     )
-    .all(...reviewOwner.args) as EvidenceRow[]
+    .all() as EvidenceRow[]
   const byProject = new Map<string, Map<string, ReviewScopeRun>>()
   for (const row of evidence) {
     const runs = byProject.get(row.project) ?? new Map<string, ReviewScopeRun>()
