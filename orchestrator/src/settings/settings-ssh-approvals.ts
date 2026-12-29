@@ -2,7 +2,11 @@
 import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
+import {
+  resolveStatePaths,
+  resolveStateRoot,
+  type StateEnvironment,
+} from '../../../shared/state-directory.ts'
 import type { OwnedSettings } from '../../../shared/stored-settings.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { sshApprovalRules } from '../ssh/ssh-approval-rules.ts'
