@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import type { Project } from '../project/projects.ts'
+import { sshLinkTargets } from './ssh-protected-paths.ts'
 
 /** Operator env file denied by every readonly-lens profile. */
 export const READONLY_LENS_OPERATOR_ENV_FILE = '~/.claude/.env'
@@ -35,6 +36,7 @@ export function workerDenyReadPaths(
   const paths = [
     ...READONLY_LENS_DENY_PATHS.map(expandHome).map((path) => resolve(path)),
     ...fileBackedSecretPaths(environment),
+    ...sshLinkTargets(homedir()),
     ...resolveSecretPaths(project),
   ]
   const denied = new Set(paths)

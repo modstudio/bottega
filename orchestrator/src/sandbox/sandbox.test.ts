@@ -428,6 +428,7 @@ test('probe sandbox profile allows loopback and writes only to the throwaway dir
   expect(profile.network.allowUnixSockets).toEqual([])
   expect(profile.network.allowLocalBinding).toBe(true)
   expect(profile.filesystem.allowWrite).toEqual([resolve(scratch)])
+  expect(profile.filesystem.denyWrite).toContain(join(homedir(), '.ssh'))
   expect(profile.filesystem.denyRead).toEqual(
     expect.arrayContaining([
       ...READONLY_LENS_DENY_PATHS.map((path) => path.replace(/^~/, homedir())),

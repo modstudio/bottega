@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { protectSshTargets, sshDenyWritePaths } from './ssh-protected-paths.ts'
+import { protectSshTargets, sshDenyWritePaths, sshLinkTargets } from './ssh-protected-paths.ts'
 
 test('SSH link targets remain protected when inside a writable root', () => {
   const home = mkdtempSync(join(tmpdir(), 'protected-ssh-'))
@@ -24,8 +24,20 @@ test('SSH link targets remain protected when inside a writable root', () => {
       allowWrite: [writable],
     })
     expect(profile.denyRead).toContain(key)
-    expect(profile.denyWrite).toContain(config)
+    expect(profile.denyWrite).toEqual(expect.arrayContaining([config, key]))
+    expect(sshLinkTargets(home)).toEqual([config, key])
     expect(profile.allowWithinDeny).not.toContain(writable)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('SSH files that are not links add nothing beyond the denied folder', () => {
+  const home = mkdtempSync(join(tmpdir(), 'plain-ssh-'))
+  try {
+    mkdirSync(join(home, '.ssh'))
+    writeFileSync(join(home, '.ssh', 'config'), 'fixture')
+    expect(sshLinkTargets(home)).toEqual([])
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

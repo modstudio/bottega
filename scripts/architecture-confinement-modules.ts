@@ -74,6 +74,7 @@ export const confinementModules: ConfinementModule[] = [
     '../../../shared/config-directory.ts',
     '../../../shared/file-backed-secret-paths.ts',
     '../project/projects.ts',
+    './ssh-protected-paths.ts',
   ]),
   module('orchestrator/src/sandbox/sandbox.ts', [
     '../../../shared/brand.ts',

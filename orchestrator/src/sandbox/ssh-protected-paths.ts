@@ -4,7 +4,7 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { machineSshKey, managedSshFiles } from '../ssh/ssh-file-layout.ts'
-import { carveBackOutsideProtected } from './area-read-policy.ts'
+import { carveBackOutsideProtected, isAtOrBelow } from './area-read-policy.ts'
 
 export function sshDenyWritePaths(home: string): string[] {
   const directory = join(home, '.ssh')
@@ -19,6 +19,16 @@ function resolvedSshPaths(paths: readonly string[]): string[] {
       return []
     }
   })
+}
+
+/** Link targets outside ~/.ssh, which a denial of that directory does not reach. */
+export function sshLinkTargets(home: string): string[] {
+  const directory = join(home, '.ssh')
+  const covered = [directory, ...resolvedSshPaths([directory])]
+  const files = [...sshDenyWritePaths(home), join(directory, machineSshKey)]
+  return [...new Set(resolvedSshPaths(files))].filter(
+    (target) => !covered.some((parent) => isAtOrBelow(target, parent)),
+  )
 }
 
 export function protectSshTargets(
@@ -37,7 +47,12 @@ export function protectSshTargets(
     ...filesystem,
     denyRead: [...new Set([...filesystem.denyRead, ...privateKey])],
     denyWrite: [
-      ...new Set([...filesystem.denyWrite, ...managedPaths, ...resolvedSshPaths(managedPaths)]),
+      ...new Set([
+        ...filesystem.denyWrite,
+        ...managedPaths,
+        ...resolvedSshPaths(managedPaths),
+        ...privateKey,
+      ]),
     ],
     allowWithinDeny: filesystem.allowWithinDeny.filter((path) =>
       carveBackOutsideProtected(path, privateKey),
