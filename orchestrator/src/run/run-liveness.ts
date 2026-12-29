@@ -332,9 +332,11 @@ function terminalizeHarnessFailures(
 export function repairAskingTurns(
   database: Database,
   finishedAt: string,
+  members?: ReadonlySet<string>,
 ): { supersededCount: number; repairedAbandoned: string[] } {
-  const superseded = supersededAskingTurnDecisions(database)
-  const overwrittenAbandons = overwrittenAbandonedAskingTurnDecisions(database)
+  const inScope = ({ recordId }: { recordId: string }) => !members || members.has(recordId)
+  const superseded = supersededAskingTurnDecisions(database).filter(inScope)
+  const overwrittenAbandons = overwrittenAbandonedAskingTurnDecisions(database).filter(inScope)
   if (!superseded.length && !overwrittenAbandons.length) {
     return { supersededCount: 0, repairedAbandoned: [] }
   }

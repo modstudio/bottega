@@ -115,6 +115,11 @@ function hostedBoardOrigin(row: Record<string, unknown>): HostedBoardMessage['or
     harness: row.author_harness == null ? null : String(row.author_harness),
     project: row.author_project_name == null ? null : String(row.author_project_name),
     projectStored: row.author_project_id != null,
+    ...(row.author_project_id == null
+      ? { projectId: null }
+      : row.author_project_name == null
+        ? {}
+        : { projectId: String(row.author_project_id) }),
     runId: row.author_run_id == null ? null : String(row.author_run_id),
   }
 }

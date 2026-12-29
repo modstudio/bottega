@@ -87,6 +87,7 @@ function claimView(
   return {
     id: String(row.id),
     project: projectName,
+    projectId: String(row.project_id),
     subject: {
       kind: String(row.subject_kind) as ClaimSubject['kind'],
       value: String(row.subject_value),

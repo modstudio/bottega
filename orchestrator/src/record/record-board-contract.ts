@@ -44,6 +44,7 @@ type HostedBoardOrigin = {
   harness: string | null
   project: string | null
   projectStored?: boolean
+  projectId?: string | null
   runId: string | null
 }
 
@@ -207,6 +208,7 @@ export type HostedBoardOverview = {
 
 export type HostedBoardClaim = {
   id: string
+  projectId?: string | null
   project: string
   subject: { kind: 'task' | 'path' | 'resource' | 'queued-task'; value: string }
   holder: string

@@ -232,7 +232,7 @@ export type OpenRuling = {
   age: number
 }
 
-export function listOpenRulings(now = Date.now()): OpenRuling[] {
+export function listOpenRulings(now = Date.now(), spaceId?: string): OpenRuling[] {
   const rows = db()
     .query<
       {
@@ -241,13 +241,13 @@ export function listOpenRulings(now = Date.now()): OpenRuling[] {
         session_id: string | null
         asked_at: string
       },
-      []
+      string[]
     >(
       `SELECT number question_id, task_key, session_id, asked_at FROM question
-      WHERE answered_at IS NULL AND closed_at IS NULL
+      WHERE answered_at IS NULL AND closed_at IS NULL ${spaceId ? 'AND space_id=?' : ''}
       ORDER BY task_key IS NULL, task_key, number`,
     )
-    .all()
+    .all(...(spaceId ? [spaceId] : []))
   return rows.map((row) => {
     const at = Date.parse(row.asked_at)
     return {
@@ -260,22 +260,22 @@ export function listOpenRulings(now = Date.now()): OpenRuling[] {
   })
 }
 
-export function rulingsPayload(now = Date.now()) {
-  return { stale_after: rulingsStaleAfter(), questions: listOpenRulings(now) }
+export function rulingsPayload(now = Date.now(), spaceId?: string) {
+  return { stale_after: rulingsStaleAfter(), questions: listOpenRulings(now, spaceId) }
 }
 
-export function rulingsStatsPayload(days = DEFAULT_STATS_DAYS, now = Date.now()) {
+export function rulingsStatsPayload(days = DEFAULT_STATS_DAYS, now = Date.now(), spaceId?: string) {
   const questionRows = db()
-    .query<RulingMeasureQuestion, []>(
-      `SELECT record_id question_record_id, asked_at, answered_at, asked_via, answerer_kind, overturned_at, closed_at FROM question`,
+    .query<RulingMeasureQuestion, string[]>(
+      `SELECT record_id question_record_id, asked_at, answered_at, asked_via, answerer_kind, overturned_at, closed_at FROM question ${spaceId ? 'WHERE space_id=?' : ''}`,
     )
-    .all()
+    .all(...(spaceId ? [spaceId] : []))
   const deliveryRows = db()
-    .query<RulingMeasureDelivery, []>(
+    .query<RulingMeasureDelivery, string[]>(
       `SELECT q.record_id question_record_id,d.mode,d.outcome FROM question_delivery d
-       JOIN question q ON q.record_id=d.question_record_id`,
+       JOIN question q ON q.record_id=d.question_record_id ${spaceId ? 'WHERE q.space_id=?' : ''}`,
     )
-    .all()
+    .all(...(spaceId ? [spaceId] : []))
   const staleAfter = rulingsStaleAfter()
   return {
     stale_after: staleAfter,

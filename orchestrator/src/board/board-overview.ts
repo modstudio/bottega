@@ -1,8 +1,14 @@
 // concern: board-overview
 /** Builds the operator's side-effect-free overview from local and hosted-cache roots. */
+
 import { db } from '../database/db.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
+import {
+  type BoardCommandSpace,
+  boardHostedRowsInSpace,
+  boardLocalRowsInSpace,
+} from './board-command-space.ts'
 import {
   BOARD_READ_REFRESH_BUDGET_MS,
   cachedHostedBoardMessages,
@@ -126,13 +132,16 @@ function statusEntry(
     : { ...base, kind: 'notice' }
 }
 
-async function localEntries(clock: number): Promise<GatheredBoardOverviewRow[]> {
-  const roots = messageRows().filter(
+async function localEntries(
+  clock: number,
+  rows = messageRows(),
+): Promise<GatheredBoardOverviewRow[]> {
+  const roots = rows.filter(
     (row) =>
       row.thread_root_record_id === null && (row.kind === 'notice' || row.kind === 'question'),
   )
   const replyCounts = new Map<string, number>()
-  for (const row of messageRows()) {
+  for (const row of rows) {
     if (row.kind !== 'reply' || row.thread_root_record_id === null) continue
     replyCounts.set(
       row.thread_root_record_id,
@@ -182,6 +191,11 @@ function hostedEntries(messages: HostedBoardMessage[], clock: number): GatheredB
     .filter((row) => row.message !== null) as GatheredBoardOverviewRow[]
 }
 
+function hostedMessages(space?: BoardCommandSpace) {
+  const messages = cachedHostedBoardMessages(db())
+  return space ? boardHostedRowsInSpace(messages, space) : messages
+}
+
 export async function listBoardOverview(
   filters: BoardOverviewFilters = {},
   input: {
@@ -190,6 +204,7 @@ export async function listBoardOverview(
     budgetMs?: number
     client?: RecordApiClient
     refresh?: typeof refreshHostedBoard
+    space?: BoardCommandSpace
   } = {},
 ): Promise<{ messages: BoardOverviewEntry[]; warning: string | null }> {
   const clock = input.clock ?? Date.now()
@@ -204,8 +219,11 @@ export async function listBoardOverview(
     )
   const rows =
     refreshed.status === 'local'
-      ? await localEntries(clock)
-      : hostedEntries(cachedHostedBoardMessages(db()), clock)
+      ? await localEntries(
+          clock,
+          input.space ? boardLocalRowsInSpace(messageRows(), input.space) : undefined,
+        )
+      : hostedEntries(hostedMessages(input.space), clock)
   return {
     messages: boardOverview(rows, filters),
     warning: refreshed.status === 'local' ? null : hostedBoardVerificationWarning(),

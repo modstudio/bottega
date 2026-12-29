@@ -50,9 +50,20 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../run/run-root-record.ts',
     './keyed-run-cursor-admission.ts',
   ]),
+  module('orchestrator/src/run/question-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../../../shared/record-write-space.ts',
+    '../database/db.ts',
+    '../question-store/question-store-read.ts',
+    '../record/record-command-space.ts',
+    './question-open.ts',
+  ]),
   module('orchestrator/src/run/run-message-commands.ts', [
     // Parses and validates --for-override at the answer edge.
     '../refusal-override/override-binding.ts',
+    '../../../shared/command-space.ts',
+    '../record/local-row-command-space.ts',
+    './question-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/orch-contract.ts',
     '../agent/agent-registry.ts',

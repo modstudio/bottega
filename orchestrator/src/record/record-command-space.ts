@@ -16,7 +16,11 @@ export async function commandSpaceIdentity() {
   if (!recordApiConfigured() && !recordApiClientInjected())
     throw new Error('a typed --space requires a hosted record; retry without --space')
   const identity = await recordApiClient().whoami()
-  return { ...recordMembershipsFromIdentity(identity), personalSpaceId: identity.personalSpaceId }
+  return {
+    ...recordMembershipsFromIdentity(identity),
+    personalSpaceId: identity.personalSpaceId,
+    userId: String(identity.user.id),
+  }
 }
 
 async function memberships() {

@@ -1,6 +1,7 @@
 // concern: hosted-board-read-cache
 /** Refreshes the hosted read cache and narrows visible rows to this machine's readers. */
 
+import { attachCachedTags } from './board-hosted-cache-readers.ts'
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
@@ -383,26 +384,6 @@ type CachedRow = { message: HostedBoardMessage; tags: BoardTag[]; successor?: nu
 
 type HostedClaimFacts = { rootAuthorReceivedReply: boolean; successorClaimed: boolean }
 
-function attachCachedTags<T extends { id: string; payload: string }>(
-  database: Database,
-  messages: T[],
-): Array<CachedRow & Omit<T, 'id' | 'payload'>> {
-  const tags = database
-    .query('SELECT message_id,kind,value,origin FROM hosted_board_message_tag_cache ORDER BY rowid')
-    .all() as Array<BoardTag & { message_id: string }>
-  const tagsByMessage = new Map<string, BoardTag[]>()
-  for (const { message_id: messageId, ...tag } of tags) {
-    const existing = tagsByMessage.get(messageId)
-    if (existing) existing.push(tag)
-    else tagsByMessage.set(messageId, [tag])
-  }
-  return messages.map(({ id, payload, ...rest }) => ({
-    ...rest,
-    message: JSON.parse(payload) as HostedBoardMessage,
-    tags: tagsByMessage.get(id) ?? [],
-  }))
-}
-
 function loadCachedRows(database: Database): CachedRow[] {
   const messages = database
     .query('SELECT id,payload FROM hosted_board_message_cache ORDER BY rowid')
@@ -731,6 +712,21 @@ export async function cachedMessageAddressed(
   return messageAddressed(row, loadClaimContext(database, reader, true, clock, row, null, claims))
 }
 
+function cachedReadClaims(
+  database: Database,
+  client?: RecordApiClient,
+  claims?: HostedBoardClaim[],
+) {
+  return (
+    claims ??
+    prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    })
+  )
+}
 export async function claimCachedHosted(
   reader: string,
   all = false,
@@ -738,19 +734,13 @@ export async function claimCachedHosted(
   database: Database = db(),
   hostedClaims?: HostedBoardClaim[],
   client?: RecordApiClient,
+  allowedIds?: ReadonlySet<string>,
 ): Promise<HostedCacheNotice[]> {
-  const claims =
-    hostedClaims ??
-    (await prefetchHostedTaskClaims({
-      messages: cachedRows(database).map((row) => row.message),
-      database,
-      client,
-      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
-    }))
+  const claims = await cachedReadClaims(database, client, hostedClaims)
   return claimCachedHostedFromContext(
     loadClaimContext(database, reader, all, clock, undefined, null, claims),
     false,
-  )
+  ).filter((notice) => !allowedIds || allowedIds.has(notice.id))
 }
 
 function claimCachedHostedFromContext(
@@ -824,20 +814,14 @@ export async function claimCachedHostedForPush(
   readerRunRecordId: string | null = null,
   client?: RecordApiClient,
   hostedClaims?: HostedBoardClaim[],
+  allowedIds?: ReadonlySet<string>,
 ): Promise<{
   notices: HostedCacheNotice[]
   withheldOlderCount: number
   deferredReplySuccessors: DeferredReplySuccessor[]
   warning: string | null
 }> {
-  const claims =
-    hostedClaims ??
-    (await prefetchHostedTaskClaims({
-      messages: cachedRows(database).map((row) => row.message),
-      database,
-      client,
-      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
-    }))
+  const claims = await cachedReadClaims(database, client, hostedClaims)
   const context = loadClaimContext(
     database,
     reader,
@@ -850,7 +834,9 @@ export async function claimCachedHostedForPush(
   const beganAt = reader === OPERATOR_READER ? ('unbounded' as const) : context.readerBeganAt
   const selected = selectPushNotices(
     beganAt,
-    claimCachedHostedFromContext(context, true),
+    claimCachedHostedFromContext(context, true).filter(
+      (notice) => !allowedIds || allowedIds.has(notice.id),
+    ),
     clock,
     claimReplySuccessors,
   )

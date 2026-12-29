@@ -2,6 +2,7 @@
 /** Owns answer, retry, and continuation command behavior. Must not know CLI grammar. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { LateWorkflowRulingResultSchema } from '../../../shared/orch-contract.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { resumePromptByteLimit } from '../agent/agents.ts'
@@ -27,6 +28,7 @@ import { applyContextMoment, type ContextMomentPorts } from '../doc/context-mome
 import { newestTurnOutputPath } from '../evidence/evidence-query.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS } from '../jobs/jobs.ts'
+import { localRowCommandSpace, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import {
   parseForOverrideArgs,
   requireUserForBinding,
@@ -42,6 +44,7 @@ import { answeredQuestionContextMoments } from '../workflow/workflow-context-mom
 import { renewTaskClaim } from '../workflow/workflow-task-claim.ts'
 import { answerValueArgs } from './answer-value-args.ts'
 import { cursorTreeAttribution, cursorWorktreeForBinding } from './cursor-tree-adapter.ts'
+import { checkQuestionCommandSpace } from './question-command-space.ts'
 import { parseQuestionIdentifier, resolveQuestionIdentifier } from './question-identifier.ts'
 import { answerClosedWorkflowQuestion } from './question-mutation.ts'
 import { rulingAttributionDecision } from './question-vocabulary.ts'
@@ -148,6 +151,16 @@ function requireAttachedOperatorFlags(
   }
 }
 
+async function resolveAnswerSources<T, U>(
+  sources: readonly T[],
+  resolve: (source: T) => Promise<U>,
+) {
+  if (requestedSpace() === undefined) return Promise.all(sources.map(resolve))
+  const values: U[] = []
+  for (const source of sources) values.push(await resolve(source))
+  return values
+}
+
 export async function answerInputFromArgv(
   argv: string[],
   recordOnly: boolean,
@@ -161,11 +174,12 @@ export async function answerInputFromArgv(
   const bound = parseForOverrideArgs(channelArgs.argv)
   const parsed = parseAnswerTextSources(bound.argv, refusedOptions)
   const fromOperator = bound.argv.includes('--from-operator')
-  const operatorQuestionIds = await Promise.all(
-    (parsed.fromOperatorIds ?? []).map(async (identifier) => ({
+  const operatorQuestionIds = await resolveAnswerSources(
+    parsed.fromOperatorIds ?? [],
+    async (identifier) => ({
       identifier,
       questionId: await resolveQuestionIdentifier(db(), identifier),
-    })),
+    }),
   )
   let rulings: AnswerRunInput['rulings']
   let allowPartialRecordOnly = false
@@ -180,32 +194,30 @@ export async function answerInputFromArgv(
           `working forms:\n${ANSWER_WORKING_FORMS}`,
       )
     }
-    rulings = await Promise.all(
-      parsed.byId.map(async (source) => {
-        const parsedIdentifier = parseQuestionIdentifier(source.identifier)
-        if (parsedIdentifier.kind === 'record-id') allowPartialRecordOnly = true
-        const questionId = await resolveQuestionIdentifier(db(), source.identifier)
-        const perQuestion = operatorQuestionIds.some(
-          (operatorQuestion) => operatorQuestion.questionId === questionId,
+    rulings = await resolveAnswerSources(parsed.byId, async (source) => {
+      const parsedIdentifier = parseQuestionIdentifier(source.identifier)
+      if (parsedIdentifier.kind === 'record-id') allowPartialRecordOnly = true
+      const questionId = await resolveQuestionIdentifier(db(), source.identifier)
+      const perQuestion = operatorQuestionIds.some(
+        (operatorQuestion) => operatorQuestion.questionId === questionId,
+      )
+      const attribution = rulingAttributionDecision(fromOperator, perQuestion)
+      if (attribution.kind === 'conflict') {
+        throw new Error(
+          `--from-operator cannot be combined with ${questionOperatorFlag(source.identifier)}; use --from-operator for every ruling or ${questionOperatorFlag('<id>')} for individual rulings`,
         )
-        const attribution = rulingAttributionDecision(fromOperator, perQuestion)
-        if (attribution.kind === 'conflict') {
-          throw new Error(
-            `--from-operator cannot be combined with ${questionOperatorFlag(source.identifier)}; use --from-operator for every ruling or ${questionOperatorFlag('<id>')} for individual rulings`,
-          )
-        }
-        return {
-          questionId,
-          text: cliRuling(
-            source.file !== undefined ? helpers.readWorkerFile(source.file) : source.text!,
-          ),
-          ...(source.identifier === valueArgs.questionIdentifier
-            ? { typedValue: valueArgs.raw }
-            : {}),
-          fromOperator: attribution.kind === 'operator',
-        }
-      }),
-    )
+      }
+      return {
+        questionId,
+        text: cliRuling(
+          source.file !== undefined ? helpers.readWorkerFile(source.file) : source.text!,
+        ),
+        ...(source.identifier === valueArgs.questionIdentifier
+          ? { typedValue: valueArgs.raw }
+          : {}),
+        fromOperator: attribution.kind === 'operator',
+      }
+    })
   } else if (
     parsed.commandFile !== undefined ||
     (!parsed.positionals.length && !process.stdin.isTTY)
@@ -264,6 +276,28 @@ export async function retryCommand(
   )
 }
 
+async function repairCommandAskingTurns(id: string) {
+  const database = db()
+  const now = new Date().toISOString()
+  if (requestedSpace() === undefined) {
+    repairAskingTurns(database, now)
+    return
+  }
+  const root =
+    database
+      .query<{ id: string }, [string]>(
+        'SELECT COALESCE(parent_run_record_id,record_id) id FROM run WHERE record_id=?',
+      )
+      .get(id)?.id ?? id
+  const owner = localRowSpaceFilter('project_record_id', await localRowCommandSpace(database))
+  const members = database
+    .query<{ record_id: string }, (string | number)[]>(
+      `SELECT record_id FROM run WHERE (record_id=? OR parent_run_record_id=?) AND ${owner.sql}`,
+    )
+    .all(root, root, ...owner.args)
+  repairAskingTurns(database, now, new Set(members.map(({ record_id }) => record_id)))
+}
+
 export async function answerCommand(
   id: string,
   argv: string[],
@@ -277,7 +311,11 @@ export async function answerCommand(
 ): Promise<void> {
   const helpers = answerRunHelpers(presentation)
   const input = await answerInputFromArgv(argv, recordOnly, json, flags, helpers, refusedOptions)
-  repairAskingTurns(db(), new Date().toISOString())
+  await checkQuestionCommandSpace(
+    Array.isArray(input.rulings) ? input.rulings.map(({ questionId }) => questionId) : [],
+    id,
+  )
+  await repairCommandAskingTurns(id)
   const admissionResult = await (dependencies.admitKeyedTurn ?? admitKeyedTurn)({
     runId: id,
     turn: 'answer',
@@ -334,6 +372,7 @@ export async function answerClosedWorkflowQuestionCommand(
   )
   if (Array.isArray(input.rulings))
     throw new Error('a workflow question accepts one ruling; pass the ruling as the message')
+  await checkQuestionCommandSpace([target.questionRecordId])
   await answerClosedWorkflowQuestion({
     questionId: target.questionRecordId,
     cursorId: target.cursorRecordId,
@@ -397,7 +436,7 @@ export async function continueCommand(
         )
       }
     : undefined
-  repairAskingTurns(db(), new Date().toISOString())
+  await repairCommandAskingTurns(id)
   const resumed = await dependencies.continueRun(
     id,
     message,

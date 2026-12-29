@@ -11,6 +11,7 @@ import { db } from '../database/db.ts'
 import { allQuestionRulingsPaged, questionRulings } from '../question-store/question-store-read.ts'
 
 type RulingListOptions = {
+  spaceId?: string
   since?: string
   changedAfter?: string | null
   kind: 'workflow' | 'run' | 'all'
@@ -39,9 +40,10 @@ async function queryRulings(options: RulingListOptions): Promise<{
   const after = options.changedAfter ?? null
   const result =
     options.since === undefined && after === null
-      ? { items: await allQuestionRulingsPaged(db(), options.kind), cursor: null }
+      ? { items: await allQuestionRulingsPaged(db(), options.kind, options.spaceId), cursor: null }
       : await questionRulings(db(), {
           kind: options.kind,
+          spaceId: options.spaceId,
           ...(options.since ? { since: options.since } : {}),
           ...(after === null ? {} : { changedAfter: String(after) }),
         })
