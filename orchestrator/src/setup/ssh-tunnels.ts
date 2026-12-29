@@ -313,7 +313,7 @@ async function resolveTunnels(
   directory: string,
   deps: SshTunnelApplyDependencies,
 ): Promise<{
-  tunnels: Array<ResolvedSshTunnel & { publicKey: string; keyCreated: boolean }>
+  tunnels: Array<ResolvedSshTunnel & SshTunnel & { publicKey: string; keyCreated: boolean }>
   changed: boolean
 }> {
   if (!tunnels.length) return { tunnels: [], changed: false }
