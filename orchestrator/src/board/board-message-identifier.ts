@@ -65,6 +65,18 @@ export function boardMessageKind(
   return row.thread_root_record_id === null ? 'root' : 'reply'
 }
 
+export function localBoardMessageRootProject(database: Database, recordId: string) {
+  const locality = localMessageIsMachineScoped(database, recordId) ? 'machine-audience' : 'shared'
+  requireLocalBoardRead(process.env, database, locality)
+  return database
+    .query<{ author_project: string | null }, [string]>(
+      `SELECT root.author_project FROM board_message message JOIN board_message root
+       ON root.record_id=COALESCE(message.thread_root_record_id,message.record_id)
+       WHERE message.record_id=?`,
+    )
+    .get(recordId)?.author_project
+}
+
 function uploadedShadow(database: Database, recordId: string, kind: 'message' | 'claim'): boolean {
   const row = database
     .query<{ state: 'pending' | 'uploaded' | 'refused' }, [string, string]>(

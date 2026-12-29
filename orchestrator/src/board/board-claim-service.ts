@@ -525,6 +525,19 @@ export function localClaimSubject(
     .get(recordId)
 }
 
+export function localBoardClaimProject(
+  recordId: string,
+  environment: Environment,
+  database = db(),
+) {
+  requireLocalBoardRead(environment, database)
+  return database
+    .query<{ project_record_id: string | null }, [string]>(
+      'SELECT project_record_id FROM board_claim WHERE record_id=?',
+    )
+    .get(recordId)?.project_record_id
+}
+
 /** Release the live claims held by a swept session; lapsed rows stay for the existing lapse path. */
 export function releaseSessionClaims(
   session: string,

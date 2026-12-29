@@ -51,7 +51,7 @@ take over another session's run chains; an owner whose process cannot be establi
 
 ## bottega session brief
 
-**Synopsis:** `bottega session brief [session] [--all]`
+**Synopsis:** `bottega session brief [session] [--all] [--space <slug|id>]`
 
 write one or every live session's resume brief without resuming it
 
@@ -64,6 +64,7 @@ Examples:
 ### Options
 
 - `--all`: brief every open session before a user-present restart
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

@@ -356,6 +356,7 @@ export const boardModules: BoardModule[] = [
     './board-thread-policy.ts',
   ]),
   module('orchestrator/src/board/board-operations.ts', [
+    './board-command-space.ts',
     '../../../shared/brand.ts',
     '../../../shared/board-duration.ts',
     '../../../shared/board-purpose.ts',

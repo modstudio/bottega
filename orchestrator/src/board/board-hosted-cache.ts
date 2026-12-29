@@ -1,7 +1,6 @@
 // concern: hosted-board-read-cache
 /** Refreshes the hosted read cache and narrows visible rows to this machine's readers. */
 
-import { attachCachedTags } from './board-hosted-cache-readers.ts'
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
@@ -19,7 +18,7 @@ import {
   type HostedBoardMessage,
 } from '../record/record-board-contract.ts'
 import type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
-import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
+import { attachCachedTags, hostedMessageIsLive } from './board-hosted-cache-readers.ts'
 import { renderCachedHostedMessage } from './board-hosted-cache-render.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
 import {

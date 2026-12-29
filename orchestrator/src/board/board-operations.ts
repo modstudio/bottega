@@ -15,11 +15,7 @@ import { DEFAULT_TASK_KEY_PATTERN } from '../project/project-settings.ts'
 import { projectAt, projectByName, projectRowByName, projects } from '../project/projects.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import { machineId } from '../record/machine-identity.ts'
-import {
-  type RecordApiClient,
-  RecordApiRequestError,
-  recordApiClient,
-} from '../record/record-api-client.ts'
+import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type {
   HostedBoardMessage,
@@ -52,6 +48,7 @@ import {
   type TakeClaimInput,
   takeClaim,
 } from './board-claim-service.ts'
+import { canQueueBoardReceipt } from './board-command-space.ts'
 import { markBoardDeliveriesDelivered } from './board-delivery.ts'
 import { cachedAudienceAtPosting, queueHostedBoardAcknowledgement } from './board-hosted-cache.ts'
 import { cacheHostedBoardReceipt } from './board-hosted-receipt-cache.ts'
@@ -739,11 +736,7 @@ export async function boardAcknowledge(id: string, inputContext?: Context) {
       )
       cacheHostedBoardReceipt(receipt)
     } catch (error) {
-      if (
-        !(error instanceof RecordApiRequestError) ||
-        (error.kind !== 'unreachable' && error.kind !== 'server')
-      )
-        throw error
+      if (!canQueueBoardReceipt(error)) throw error
       queueHostedBoardAcknowledgement(
         resolved.recordId,
         session,

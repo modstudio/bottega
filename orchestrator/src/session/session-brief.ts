@@ -22,6 +22,7 @@ import type { ObservedHarnessSessionPublication } from '../harness-session/harne
 import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 import { projectByName } from '../project/project-read.ts'
 import { orchestratorProseGate } from '../prose-service.ts'
+import { explicitCommandSpace } from '../record/record-command-space.ts'
 import { detach } from '../run/run-dispatch.ts'
 import { confirmRunProcessTermination, planRecordedRunTermination } from '../run/run-process.ts'
 import { stopRun } from '../run/run-stop.ts'
@@ -157,6 +158,7 @@ export type SessionBriefInputs = {
   context: Array<Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'>>
   cleared: Array<
     Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source' | 'revision'> & {
+      recordId?: string
       reason: string
     }
   >
@@ -262,6 +264,18 @@ type SessionBriefAddress = {
   cwd: string
 }
 
+async function sessionBriefSpace(projectName: string, database: Database, requested?: string) {
+  if (requested === undefined) return
+  return explicitCommandSpace(() => {
+    const project = projectByName(projectName, database)
+    if (!project)
+      throw new Error(
+        `brief project ${projectName} is not registered; retry without --space or register the project`,
+      )
+    return project
+  }, requested)
+}
+
 function sessionBriefAddress(
   sessionId: string,
   session: OpenSession,
@@ -323,8 +337,11 @@ async function assertBriefMayBeReplaced(input: {
   slug: string
   sessionId: string
   read: typeof readOpenResumeAtAddress
+  space?: Awaited<ReturnType<typeof sessionBriefSpace>>
 }): Promise<void> {
-  const existing = await input.read(input.project, input.slug)
+  const existing = input.space
+    ? await input.read(input.project, input.slug, input.space)
+    : await input.read(input.project, input.slug)
   if (!existing || existing.writtenWithoutSession) return
   throw new Error(
     `resume brief ${input.project}/${input.slug} is already open and was not written without the session\nremedy: consume it with ${PLATFORM_SLUG} doc consume ${input.slug} --scope resume --subject ${input.project}, then retry ${PLATFORM_SLUG} session brief ${input.sessionId}`,
@@ -337,12 +354,19 @@ async function dropStaleContextAfterBrief(input: {
   slug: string
   inputs: SessionBriefInputs
   drop: typeof dropContextItemsForSessionBrief
+  spaceId?: string
 }): Promise<void> {
   if (!input.inputs.cleared.length) return
   try {
     await input.drop({
       session: input.sessionId,
-      items: input.inputs.cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
+      items: input.inputs.cleared.map(({ holder, id, revision, recordId }) => ({
+        holder,
+        id,
+        revision,
+        ...(input.spaceId ? { recordId } : {}),
+      })),
+      ...(input.spaceId ? { spaceId: input.spaceId } : {}),
     })
   } catch (error) {
     throw new Error(
@@ -388,6 +412,7 @@ export async function writeSessionBrief(
     now?: () => string
     signal?: AbortSignal
     stop?: (runId: string) => Promise<void>
+    space?: string
   } = {},
 ) {
   if (dependencies.signal?.aborted) throw abortedSessionBriefError(sessionId)
@@ -401,6 +426,7 @@ export async function writeSessionBrief(
     )
   const inputs = await (dependencies.gather ?? gatherSessionBriefInputs)(session, database)
   const address = sessionBriefAddress(sessionId, session, inputs, database)
+  const space = await sessionBriefSpace(address.project, database, dependencies.space)
   if (!inputs.cursors.length && !inputs.context.length && !inputs.transcriptPath)
     throw new Error(
       `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
@@ -411,6 +437,7 @@ export async function writeSessionBrief(
     slug,
     sessionId,
     read: dependencies.read ?? readOpenResumeAtAddress,
+    space,
   })
   const runId = await (dependencies.dispatch ?? detach)('brief', briefPrompt(inputs), {
     cwd: address.cwd,
@@ -439,7 +466,8 @@ export async function writeSessionBrief(
   const body = resumeBody(inputs, address, summary, written)
   let stored: Awaited<ReturnType<typeof setDoc>>
   try {
-    stored = await (dependencies.write ?? setDoc)({
+    const write = dependencies.write ?? setDoc
+    const doc = {
       scope: 'resume',
       subject: address.project,
       slug,
@@ -447,7 +475,8 @@ export async function writeSessionBrief(
       body,
       delivery: 'demand',
       reason: `write external resume brief for session ${sessionId}`,
-    })
+    } satisfies Parameters<typeof setDoc>[0]
+    stored = space ? await write(doc, space) : await write(doc)
   } catch (error) {
     throw new Error(
       `resume brief for session ${sessionId} could not be stored: ${error instanceof Error ? error.message : String(error)}\nremedy: correct the reported document error, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
@@ -460,6 +489,7 @@ export async function writeSessionBrief(
     slug,
     inputs,
     drop: dependencies.drop ?? dropContextItemsForSessionBrief,
+    spaceId: space?.spaceId,
   })
   return { session: sessionId, runId: run.finalId, brief: stored, inputs }
 }

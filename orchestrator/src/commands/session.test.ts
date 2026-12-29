@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command, CommanderError } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
@@ -37,6 +38,14 @@ async function runRegisteredCommand(argv: readonly string[]) {
   process.exitCode = originalExitCode
   return { code, output: stdout.join('') }
 }
+
+test('session brief refuses --all with a typed space', async () => {
+  const result = await withRequestedSpace('team', () =>
+    runRegisteredCommand(['session', 'brief', '--all']),
+  )
+  expect(result.code).toBe(1)
+  expect(result.output).toContain('retry without --space')
+})
 
 test('session adopt maps --cut-off to cut-off consent for a recently seen gone process', async () => {
   const prior = process.env.CLAUDE_CODE_SESSION_ID

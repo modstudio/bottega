@@ -413,6 +413,7 @@ async function dropSessionContextItemForLifecycle(input: {
   reason: string
   /** The hosted space the item was listed from; without it the holder's own destination applies. */
   spaceId?: string
+  recordId?: string
 }) {
   assertWorkerDocStoreWriteAllowed('dropSessionContextItemForLifecycle')
   const holder = input.holder ?? `session:${input.session}`
@@ -422,6 +423,8 @@ async function dropSessionContextItemForLifecycle(input: {
     : undefined
   const item = await getContextItem(holder, input.id, db(), listedIn)
   if (!item) return { holder, id: input.id, outcome: 'already-absent' as const }
+  if (input.recordId && item.recordId !== input.recordId)
+    return { holder, id: input.id, outcome: 'already-absent' as const }
   if (survivesBulkRemoval(item)) return { holder, id: input.id, outcome: 'kept' as const }
   const result = await applyRecordWriteAuthority({
     local: () =>
@@ -448,7 +451,8 @@ async function dropSessionContextItemForLifecycle(input: {
 /** Clear context selected by the established stale-context policy before an external brief. */
 export async function dropContextItemsForSessionBrief(input: {
   session: string
-  items: Array<{ holder: string; id: string; revision: string }>
+  items: Array<{ holder: string; id: string; revision: string; recordId?: string }>
+  spaceId?: string
 }) {
   const results: Array<{
     holder: string
@@ -456,6 +460,7 @@ export async function dropContextItemsForSessionBrief(input: {
     outcome: 'dropped' | 'already-absent' | 'kept'
   }> = []
   for (const item of input.items) {
+    if (input.spaceId && !item.recordId) continue
     const address = splitContextHolder(item.holder)
     const ownership = holderOwnershipRefusal(
       item.holder,
@@ -472,6 +477,8 @@ export async function dropContextItemsForSessionBrief(input: {
       id: item.id,
       localExpectedRevision: item.revision,
       reason: 'clear stale context before external session brief',
+      spaceId: input.spaceId,
+      recordId: input.spaceId ? item.recordId : undefined,
     })
     results.push({ holder: result.holder, id: result.id, outcome: result.outcome })
   }

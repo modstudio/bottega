@@ -341,7 +341,7 @@ const SQL_PREPARE_EXEMPTIONS: readonly SqlExemption[] = [
   ),
   ...exempt(
     'orchestrator/src/score/duel.ts',
-    ['991f82c38cf5da83', '321c3dcef01b1308'],
+    ['991f82c38cf5da83', '76fc64592b52763c'],
     'duel query composes shared task and change identity SQL fragments',
   ),
   ...exempt(

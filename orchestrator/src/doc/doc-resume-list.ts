@@ -22,8 +22,12 @@ export type OpenResumeList = {
 }
 
 /** Reads only the replacement guard needed by the external session-brief writer. */
-export async function readOpenResumeAtAddress(subject: string, slug: string) {
-  const stored = await readDoc('resume', subject, slug)
+export async function readOpenResumeAtAddress(
+  subject: string,
+  slug: string,
+  selectedSpace?: DocWriteSpace,
+) {
+  const stored = await readDoc('resume', subject, slug, null, { selectedSpace })
   if (!stored) return null
   const frontmatter = parseResumeFrontmatter(stored.body)
   if (frontmatter?.status !== 'open') return null

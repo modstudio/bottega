@@ -142,64 +142,64 @@ function resolveTierBranch(repo: string, cwd: string, value: string): string {
   throw new Error('review tier accepts a branch, task key, run id, or explicit <from>..<to> range')
 }
 
-async function resolveTierTarget(value: string, cwd: string): Promise<ResolvedTierTarget> {
-  if (classifyRunIdentifier(value)) {
-    const runId = resolveRunIdentifier(db(), value)
-    await checkRunCommandSpace([runId])
-    const row = db().query(TIER_RUN_SQL).get(runId) as {
-      repo: string | null
-      job: string
-      branch: string | null
-      base_commit: string | null
-      input_tree: string | null
-      head_commit: string | null
-    } | null
-    if (!row) throw new Error(`no run ${runId}`)
-    const project = row.repo ? projectByName(row.repo) : null
-    if (!project) throw new Error(`run ${runId} has no registered project`)
-    // Measure a live writer at its tip; otherwise classify the recorded input tree.
-    const writer = (() => {
-      try {
-        return job(row.job).needs.writesRepo
-      } catch {
-        return false
-      }
-    })()
-    const branchLive =
-      writer &&
-      row.branch &&
-      startBoundedSync(['git', 'show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`], {
-        budget: 'git-plumbing',
-        cwd: project.path,
-        env: targetGitEnvironment(project.path),
-      }).exitCode === 0
-    const reviewed = branchLive ? `refs/heads/${row.branch}` : (row.input_tree ?? row.head_commit)
-    if (!reviewed) throw new Error(`run ${runId} has no recorded input tree or head commit`)
-    const trunk = project.settings.trunk?.trim()
-    if (!trunk) throw new Error(`project ${project.name} has no trunk configured`)
-    const reviewedTip = branchLive
-      ? resolveTierTargetCommit(project.path, reviewed)
-      : (row.head_commit ?? reviewed)
-    const from = (() => {
-      try {
-        return resolveReviewBase(project.path, reviewedTip, trunk)
-      } catch {
-        return null
-      }
-    })()
-    if (!from) {
-      throw new Error(
-        `cannot find merge-base between reviewed tip ${reviewedTip} and trunk ${trunk}`,
-      )
+async function resolveTierRunTarget(value: string): Promise<ResolvedTierTarget> {
+  const runId = resolveRunIdentifier(db(), value)
+  await checkRunCommandSpace([runId])
+  const row = db().query(TIER_RUN_SQL).get(runId) as {
+    repo: string | null
+    job: string
+    branch: string | null
+    base_commit: string | null
+    input_tree: string | null
+    head_commit: string | null
+  } | null
+  if (!row) throw new Error(`no run ${runId}`)
+  const project = row.repo ? projectByName(row.repo) : null
+  if (!project) throw new Error(`run ${runId} has no registered project`)
+  // Measure a live writer at its tip; otherwise classify the recorded input tree.
+  const writer = (() => {
+    try {
+      return job(row.job).needs.writesRepo
+    } catch {
+      return false
     }
-    return {
-      repo: project.path,
-      from,
-      to: branchLive ? reviewedTip : reviewed,
-      branch: row.branch ?? reviewedTip,
-      project,
+  })()
+  const branchLive =
+    writer &&
+    row.branch &&
+    startBoundedSync(['git', 'show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`], {
+      budget: 'git-plumbing',
+      cwd: project.path,
+      env: targetGitEnvironment(project.path),
+    }).exitCode === 0
+  const reviewed = branchLive ? `refs/heads/${row.branch}` : (row.input_tree ?? row.head_commit)
+  if (!reviewed) throw new Error(`run ${runId} has no recorded input tree or head commit`)
+  const trunk = project.settings.trunk?.trim()
+  if (!trunk) throw new Error(`project ${project.name} has no trunk configured`)
+  const reviewedTip = branchLive
+    ? resolveTierTargetCommit(project.path, reviewed)
+    : (row.head_commit ?? reviewed)
+  const from = (() => {
+    try {
+      return resolveReviewBase(project.path, reviewedTip, trunk)
+    } catch {
+      return null
     }
+  })()
+  if (!from) {
+    throw new Error(`cannot find merge-base between reviewed tip ${reviewedTip} and trunk ${trunk}`)
   }
+  return {
+    repo: project.path,
+    from,
+    to: branchLive ? reviewedTip : reviewed,
+    branch: row.branch ?? reviewedTip,
+    project,
+  }
+}
+
+async function resolveTierTarget(value: string, cwd: string): Promise<ResolvedTierTarget> {
+  if (classifyRunIdentifier(value)) return resolveTierRunTarget(value)
   const project = projectAt(cwd)
   if (!project) throw new Error('review tier target is not inside a registered project')
   await checkCommandProjectSpace(project)

@@ -7,12 +7,13 @@ import {
 import { db } from '../database/db.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectAt, projectsIncludingRetired } from '../project/projects.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { checkCommandProjectSpace, commandSpaceIdentity } from '../record/record-command-space.ts'
-import { claimProject, listClaims } from './board-claim-service.ts'
+import { claimProject, listClaims, localBoardClaimProject } from './board-claim-service.ts'
 import {
+  localBoardMessageRootProject,
   resolveBoardClaimIdentifier,
   resolveBoardMessageIdentifier,
   resolveLocalBoardMessageIdentifier,
@@ -89,6 +90,7 @@ export async function boardCommandSpace() {
     localOwner,
     claimOwner,
     forProject,
+    forProjectId,
     projects: registered.filter(({ name }) => forProject(name) === selected.spaceId),
     registered: registered.filter(({ name }) => forProject(name) !== null),
     check(owners: readonly string[]) {
@@ -145,6 +147,14 @@ export function boardLocalRowsInSpace(rows: MessageRow[], space: Space) {
   )
 }
 
+export function canQueueBoardReceipt(error: unknown) {
+  return (
+    requestedSpace() === undefined &&
+    error instanceof RecordApiRequestError &&
+    (error.kind === 'unreachable' || error.kind === 'server')
+  )
+}
+
 export async function checkBoardPostingProjectSpace() {
   if (requestedSpace() === undefined) return
   const project = projectAt(process.cwd())
@@ -168,14 +178,8 @@ export async function checkBoardMessageCommandSpace(ids: readonly string[], loca
       const thread = await recordApiClient().getBoardThread(recordId)
       space.check(space.hostedOwner(thread.root))
     } else {
-      const root = database
-        .query<{ author_project: string | null }, [string]>(
-          `SELECT root.author_project FROM board_message message JOIN board_message root
-           ON root.record_id=COALESCE(message.thread_root_record_id,message.record_id)
-          WHERE message.record_id=?`,
-        )
-        .get(recordId)
-      const owner = root ? space.forProject(root.author_project) : null
+      const project = localBoardMessageRootProject(database, recordId)
+      const owner = project === undefined ? null : space.forProject(project)
       space.check(owner ? [owner] : [])
     }
   }
@@ -193,12 +197,9 @@ export async function checkBoardClaimCommandSpace(id: string) {
   const database = db()
   const { source, recordId } = resolveBoardClaimIdentifier(database, id, process.env)
   if (source === 'local') {
-    const row = database
-      .query<{ project: string | null }, [string]>(
-        'SELECT project FROM board_claim WHERE record_id=?',
-      )
-      .get(recordId)
-    const owner = row ? space.forProject(row.project) : null
+    const projectId = localBoardClaimProject(recordId, process.env, database)
+    const owner =
+      projectId === null ? space.forProject(null) : projectId ? space.forProjectId(projectId) : null
     space.check(owner ? [owner] : [])
     return
   }
