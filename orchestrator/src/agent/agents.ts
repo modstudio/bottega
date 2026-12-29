@@ -307,7 +307,7 @@ function codexSandboxArgs(o: Omit<ArgvOpts, 'prompt'>): string[] {
     ...codexPermissionArgs({
       profileName: PLATFORM_SLUG,
       sandbox,
-      writableRoots: o.writableRoots ?? [],
+      writableRoots: sandbox === 'workspace-write' ? (o.writableRoots ?? []) : [],
       denyRead: o.denyReadPaths ?? workerDenyReadPaths(null),
       networkEnabled: o.sandboxWorkspaceWriteNetworkAccess === true,
       excludeTempWrites: !o.write && sandbox === 'workspace-write',

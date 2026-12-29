@@ -56,7 +56,8 @@ describe('codex worker shell environment', () => {
   test('read-only and full-access launches use their respective sandbox settings', () => {
     const codex = BUILTIN_AGENTS.codex!
     const options = { prompt: 'p', out: '/tmp/out', denyReadPaths: ['/fixture/private'] }
-    const readOnly = codex.argv({ ...options, sandbox: 'read-only' })
+    const readOnly = codex.argv({ ...options, sandbox: 'read-only', writableRoots: ['/granted'] })
+    expect(readOnly.join(' ')).not.toContain('/granted')
     expect(readOnly).toContain(`permissions.${PLATFORM_SLUG}.extends=":read-only"`)
     expect(readOnly).not.toContain('-s')
     const fullAccess = codex.argv({ ...options, sandbox: 'exec' })
