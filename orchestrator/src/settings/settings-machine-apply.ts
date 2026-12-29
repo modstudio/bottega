@@ -2,14 +2,13 @@
 /** Applies hosted user settings and canon to this machine. Must not know CLI grammar or scheduling. */
 import type { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import {
   resolveOrchestratorDatabase,
   resolveRunsDirectory,
-  resolveStatePaths,
 } from '../../../shared/state-directory.ts'
 import {
   applyUserCanonHomePlans,
@@ -27,7 +26,6 @@ import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
-import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
 import { cachedProjectSpaces } from '../project-space-cache.ts'
 import {
@@ -55,6 +53,7 @@ import {
   type SubagentHooksChoice,
   subagentBlockingOn,
 } from './settings.ts'
+import { trySettingsApplyLease } from './settings-apply-lock.ts'
 import {
   readSettingsEnv,
   selectedSettingsEnvironment,
@@ -93,6 +92,11 @@ import { decideMachineSettingsScope } from './settings-machine-scope.ts'
 import { assertCurrentMachineHomeWriteAuthority } from './settings-machine-write-authority.ts'
 import { mergeMachinePermissionOverlay } from './settings-permission-overlay.ts'
 import { parseSettingsFile, renderOwnedSettingsFile } from './settings-render.ts'
+import {
+  planSettingsSshApprovals,
+  readRecordedSshRules,
+  withoutRecordedSshRules,
+} from './settings-ssh-approvals.ts'
 import {
   applySettingsWrite,
   planSettingsWrite,
@@ -257,8 +261,11 @@ function applyUserSettings(
   try {
     const existing = tryReadSettingsFile(path)
     const parsed = existing ?? parseSettingsFile('{}')
+    const recorded = readRecordedSshRules(deps.environment)
     const merged = mergeMachinePermissionOverlay(
-      row ? parseStoredOwnedSettings(row.body) : parsed.owned,
+      row
+        ? parseStoredOwnedSettings(row.body)
+        : withoutRecordedSshRules(parsed.owned, recorded.rules),
       readMachinePermissions(deps.environment),
     )
     const settingsSourceDetail = row ? undefined : 'product hooks only; no user settings row'
@@ -279,49 +286,40 @@ function applyUserSettings(
       globalUse,
       runtime,
     ).superseded.some((hook) => hook.script === 'block-agent.py')
-    const owned = productHooks.settings
+    const ssh = planSettingsSshApprovals(productHooks.settings, recorded, deps.environment)
+    const owned = ssh.settings
     const subagentHooks =
       row && subagentBlockingOn(merged.settings.options)
         ? merged.settings.options?.subagentHooks
         : undefined
-    let environment: Record<string, string> | undefined
-    let missingEnvironment: string[] = []
-    let secretsPath = ''
-    if (row) {
-      secretsPath = userSettingsEnvPath(home)
-      const secrets = readSettingsEnv(secretsPath)
-      const names = new Set(ownedEnvironmentNames(owned))
-      const removed = parsed.envKeys.filter((name) => !names.has(name))
-      const unprotected = removed.filter((name) => !secrets.has(name))
-      if (unprotected.length) {
-        throw unprotectedEnvironmentRefusal(path, unprotected, false)
-      }
-      const selection = selectedSettingsEnvironment(secrets, owned.envKeys ?? [])
-      missingEnvironment = selection.missing
-      environment = environmentForSettingsApply(
-        owned,
-        selection.selected,
-        selection.missing,
-        existing !== null,
-      )
-    }
+    const { environment, missingEnvironment, secretsPath } = row
+      ? machineApplyEnvironment({
+          home,
+          path,
+          owned,
+          envKeys: parsed.envKeys,
+          exists: existing !== null,
+        })
+      : { environment: undefined, missingEnvironment: [], secretsPath: '' }
     const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
-    const settingsResult = applyRenderedUserSettings({
-      path,
-      target,
-      rendered,
-      exists: existing !== null,
-      check,
-      settingsSourceDetail,
-      unmatchedDropDetail: unmatchedDropDetail(merged.unmatchedDrops),
-      superseded: productHooks.superseded,
-      subagentHooksRemoved:
-        !subagentBlockingOn(merged.settings.options) &&
-        (renderedBlockAgentPresent ||
-          productHooks.superseded.some((hook) => hook.script === 'block-agent.py')),
-      subagentHooks,
-      deps,
-    })
+    const write = () =>
+      applyRenderedUserSettings({
+        path,
+        target,
+        rendered,
+        exists: existing !== null,
+        check,
+        settingsSourceDetail: [settingsSourceDetail, ...ssh.details].filter(Boolean).join('; '),
+        unmatchedDropDetail: unmatchedDropDetail(merged.unmatchedDrops),
+        superseded: productHooks.superseded,
+        subagentHooksRemoved:
+          !subagentBlockingOn(merged.settings.options) &&
+          (renderedBlockAgentPresent ||
+            productHooks.superseded.some((hook) => hook.script === 'block-agent.py')),
+        subagentHooks,
+        deps,
+      })
+    const settingsResult = check ? write() : ssh.apply(write)
     if (missingEnvironment.length === 0) return [settingsResult]
     return [
       settingsResult,
@@ -332,6 +330,27 @@ function applyUserSettings(
     ]
   } catch (error) {
     return [refusal(target, error)]
+  }
+}
+
+function machineApplyEnvironment(input: {
+  home: string
+  path: string
+  owned: Parameters<typeof ownedEnvironmentNames>[0]
+  envKeys: string[]
+  exists: boolean
+}) {
+  const { home, path, owned, envKeys, exists } = input
+  const secretsPath = userSettingsEnvPath(home)
+  const secrets = readSettingsEnv(secretsPath)
+  const names = new Set(ownedEnvironmentNames(owned))
+  const unprotected = envKeys.filter((name) => !names.has(name) && !secrets.has(name))
+  if (unprotected.length) throw unprotectedEnvironmentRefusal(path, unprotected, false)
+  const { selected, missing } = selectedSettingsEnvironment(secrets, owned.envKeys ?? [])
+  return {
+    environment: environmentForSettingsApply(owned, selected, missing, exists),
+    missingEnvironment: missing,
+    secretsPath,
   }
 }
 
@@ -658,9 +677,7 @@ export async function applyMachineSettings(
         : []
     assertMachineSettingsWriteAuthority(environment, local, checkoutPaths, overrides)
   }
-  const stateDirectory = resolveStatePaths(deps.environment).orchestratorDirectory
-  mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
-  const lease = tryKernelLease(join(stateDirectory, 'settings-apply.lock'), true)
+  const lease = trySettingsApplyLease(deps.environment)
   if (!lease) {
     return [{ target: SETTINGS_APPLY_LOCK_TARGET, outcome: 'skipped', changed: false }]
   }

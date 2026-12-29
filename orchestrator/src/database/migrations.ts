@@ -14,7 +14,7 @@ import {
   baselineMismatchRefusal,
   journalWhenOrderRefusal,
 } from '../../../shared/migration-refusals.ts'
-import { splitMigrationSource } from '../../../shared/migration-source.ts'
+import { splitMigrationSource, stripSqlComments } from '../../../shared/migration-source.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import {
   storeAheadMigrationRefusal,
@@ -26,6 +26,7 @@ import {
   hasMigrationCompatibilityColumn,
   MIGRATIONS_TABLE,
 } from './applied-migration-compatibilities.ts'
+import { appliedMigrations } from './applied-migrations.ts'
 import { gateCheckExecutionOrphanCounts } from './gate-check-execution-uuid-migration-preflight.ts'
 import {
   lensPortReferenceOrphanCounts,
@@ -45,6 +46,7 @@ import {
   type MigrationJournalEntry,
   validatedMigrationJournalEntries,
 } from './migration-compatibility.ts'
+import { migrationDropTransactionCheck, type PassDropRefusal } from './migration-drop-check.ts'
 import { monitorReleaseClaimOrphanCounts } from './monitor-release-claim-uuid-migration-preflight.ts'
 import { reportTaskFlowBackfill, TASK_FLOW_MIGRATION } from './task-flow-migration-preflight.ts'
 import {
@@ -52,6 +54,7 @@ import {
   workflowUuidReferenceOrphanCounts,
 } from './workflow-uuid-migration-preflight.ts'
 import { isWriteProbeTable } from './write-probe.ts'
+
 export const MIGRATIONS_FOLDER = assetPath('orchestrator', 'migrations')
 export const SCHEMA_LOCK_TABLE = 'orch_schema_lock'
 const SCHEMA_INVARIANT = "Only the main checkout's binary migrates the store."
@@ -168,10 +171,7 @@ export function migrationState(
   folder = MIGRATIONS_FOLDER,
 ): { pending: MigrationJournalEntry[]; ahead: string | null } {
   const journal = migrationJournal(folder)
-  if (!tableExists(d, MIGRATIONS_TABLE)) return { pending: journal, ahead: null }
-  const applied = d
-    .query(`SELECT hash, created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`)
-    .all() as { hash: string; created_at: number; version: string | null }[]
+  const applied = appliedMigrations(d)
   const expected = new Map(journal.map((entry) => [entry.when, migrationHash(entry, folder)]))
   const ahead = applied.find((row) => expected.get(Number(row.created_at)) !== row.hash)
   return {
@@ -266,47 +266,6 @@ function normalizeSql(source: string): string {
     )
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-/**
- * Strip SQL comments outside string literals. A regex strip corrupts a quoted
- * '--' or '/*', and the stripped text is what reaches exec, so the walk has to
- * know where strings are. Single-quoted literals with '' escapes are the only
- * string form these journals use.
- */
-export function stripSqlComments(source: string): string {
-  let result = ''
-  let inString = false
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]!
-    if (inString) {
-      result += char
-      if (char === "'") {
-        if (source[i + 1] === "'") result += source[++i]!
-        else inString = false
-      }
-      continue
-    }
-    if (char === "'") {
-      inString = true
-      result += char
-      continue
-    }
-    if (char === '-' && source[i + 1] === '-') {
-      const end = source.indexOf('\n', i)
-      if (end === -1) break
-      i = end - 1
-      continue
-    }
-    if (char === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2)
-      if (end === -1) break
-      i = end + 1
-      continue
-    }
-    result += char
-  }
-  return result
 }
 
 function withoutSqlComments(source: string): string {
@@ -931,8 +890,10 @@ function migrationEntityLabel(tag: string): { migration: string; parent: string 
 function prepareMigrationEntry(
   d: Database,
   entry: MigrationJournalEntry,
-  beforeApply?: BeforeMigrationApply,
+  beforeApply: BeforeMigrationApply | undefined,
+  checkDrops: () => void,
 ): void {
+  checkDrops()
   if (beforeApply?.migration === entry.tag) beforeApply.action(d)
   const orphanCounts = migrationOrphanCounts(d, entry.tag)
   if (orphanCounts.length) {
@@ -976,6 +937,7 @@ function applyMigrationRange(
   folder: string,
   beforeMigration?: string,
   beforeApply?: BeforeMigrationApply,
+  passDrop?: PassDropRefusal,
 ): string[] {
   d.exec('PRAGMA busy_timeout = 15000')
   const journal = migrationJournal(folder)
@@ -1005,7 +967,11 @@ function applyMigrationRange(
     const taskFlowMigrationPending =
       allowed.has(TASK_FLOW_MIGRATION) &&
       state.pending.some((entry) => entry.tag === TASK_FLOW_MIGRATION)
-    for (const entry of state.pending.filter((entry) => allowed.has(entry.tag))) {
+    // Refusing a declared drop rolls back this entire range. Legacy cutover phases
+    // that finished in earlier transactions keep their valid store versions.
+    const pending = state.pending.filter((entry) => allowed.has(entry.tag))
+    const checkDrops = migrationDropTransactionCheck(d, pending, passDrop)
+    for (const [index, entry] of pending.entries()) {
       if (BACKFILL_SCHEMA_BOUNDARIES.has(entry.tag)) {
         const boundary = allowedEntries.findIndex((candidate) => candidate.tag === entry.tag)
         const boundaryEntries = allowedEntries.slice(0, boundary)
@@ -1017,7 +983,7 @@ function applyMigrationRange(
           folder,
         )
       }
-      prepareMigrationEntry(d, entry, beforeApply)
+      prepareMigrationEntry(d, entry, beforeApply, () => checkDrops(entry, index))
       createMigrationsTable(d)
       executeMigrationSource(d, migrationSource(entry, folder))
       recordMigration(d, entry, folder)
@@ -1049,13 +1015,26 @@ function applyMigrationRange(
   }
 }
 
+export type MigrationRangeOptions = {
+  beforeMigration?: string
+  beforeApply?: BeforeMigrationApply
+  passDrop?: PassDropRefusal
+}
+
+export function applyConfiguredMigrations(d: Database, options: MigrationRangeOptions): string[] {
+  return options.beforeMigration
+    ? applyMigrationsBefore(d, options.beforeMigration)
+    : applyMigrations(d, MIGRATIONS_FOLDER, options.beforeApply, options.passDrop)
+}
+
 /** Apply the complete pending journal and re-run every shipped backfill. */
 export function applyMigrations(
   d: Database,
   folder = MIGRATIONS_FOLDER,
   beforeApply?: BeforeMigrationApply,
+  passDrop?: PassDropRefusal,
 ): string[] {
-  return applyMigrationRange(d, folder, undefined, beforeApply)
+  return applyMigrationRange(d, folder, undefined, beforeApply, passDrop)
 }
 
 /** Apply pending entries up to, but not including, one named migration. */

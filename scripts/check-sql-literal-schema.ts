@@ -241,6 +241,11 @@ const SQL_PREPARE_EXEMPTIONS: readonly SqlExemption[] = [
     'workflow UUID migration preflight intentionally reads the legacy schema before 0153 rebuilds it',
   ),
   ...exempt(
+    'orchestrator/src/database/migration-drop-check.ts',
+    ['4ec7c53222c8a758'],
+    'a journal live count is prepared against the local schema immediately before its migration',
+  ),
+  ...exempt(
     'orchestrator/src/database/migrations.ts',
     [
       'af1c320e825c0607',

@@ -281,6 +281,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-outcome.test.ts',
   'scripts/check-gitleaks-plan.test.ts',
   'scripts/check-cascade-preservation.test.ts',
+  'scripts/check-migration-drops.test.ts',
   'scripts/identity-inventory.test.ts',
   'scripts/storage-lifecycle-check.test.ts',
   'scripts/identity-state-class-check.test.ts',

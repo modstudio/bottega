@@ -24,6 +24,7 @@ import {
   SETTINGS_SLUG,
   serializeOwnedSettings,
 } from './settings.ts'
+import { trySettingsApplyLease } from './settings-apply-lock.ts'
 import { assertNoUnknownStoredSettingsEdit } from './settings-edit-refusal.ts'
 import {
   mergeSettingsEnv,
@@ -61,6 +62,7 @@ import {
   parseSettingsFile,
   renderOwnedSettingsFile,
 } from './settings-render.ts'
+import { planSettingsSshApprovals, readRecordedSshRules } from './settings-ssh-approvals.ts'
 import {
   applySettingsWrite,
   planSettingsWrite,
@@ -217,6 +219,8 @@ export async function settingsAdoptCommand(
       ? userLocalSettingsPath(claudeHomeFromEnvironment(process.env))
       : projectLocalSettingsPath(root)
   const local = readLocalPermissionLists(localPath)
+  const { rules: recorded, detail } = readRecordedSshRules(process.env)
+  if (detail) presentation.log(detail)
   const selected = new Set(
     flags.has('all') ? PERMISSION_LISTS.flatMap((name) => local[name]) : requestedRules,
   )
@@ -233,6 +237,7 @@ export async function settingsAdoptCommand(
       )
   }
   const owned = parseStoredOwnedSettings(row.body)
+  for (const rule of recorded) selected.delete(rule)
   const adopted = adoptPermissionRules(owned, local, selected)
   await writeOwned(
     targetAddress(target, owner),
@@ -324,27 +329,53 @@ export async function settingsRenderWriteCommand(
       ),
     )
   }
+  const lockRequired = target.kind === 'user' && flags.has('yes')
+  const lease = lockRequired ? trySettingsApplyLease(process.env) : null
+  if (lockRequired && !lease)
+    throw new Error(
+      `settings apply is running; retry ${PLATFORM_SLUG} machine settings render --write`,
+    )
+  try {
+    renderAndWriteSettings({ target, root, body: row.body, flags, presentation })
+  } finally {
+    lease?.release()
+  }
+}
+
+function renderAndWriteSettings(input: {
+  target: Target
+  root: string
+  body: string
+  flags: Flags
+  presentation: Presentation
+}) {
+  const { target, root, body, flags, presentation } = input
   const path = target.kind === 'user' ? userSettingsPath(root) : projectSettingsPath(root)
   const existing = tryReadSettingsFile(path)
   const parsed = existing ?? parseSettingsFile('{}')
-  const hosted = parseStoredOwnedSettings(row.body)
+  const hosted = parseStoredOwnedSettings(body)
   const merged =
     target.kind === 'user'
       ? mergeMachinePermissionOverlay(hosted, readMachinePermissions()).settings
       : hosted
-  const owned = withProductHooksForTarget(target, merged, hosted.options)
-  const droppedEnv = flags.values?.('drop-env') ?? []
+  const base = withProductHooksForTarget(target, merged, hosted.options)
+  const ssh =
+    target.kind === 'user'
+      ? planSettingsSshApprovals(base, readRecordedSshRules(process.env), process.env)
+      : undefined
+  const owned = ssh?.settings ?? base
   const { environment, missingEnvironment } = selectRenderWriteEnvironment({
     target,
     root,
     path,
     fileEnvKeys: parsed.envKeys,
     owned,
-    droppedEnv,
+    droppedEnv: flags.values?.('drop-env') ?? [],
     fileExists: existing !== null,
   })
   const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
   const plan = existing ? planSettingsWrite(path, rendered) : null
+  for (const detail of ssh?.details ?? []) presentation.log(detail)
   logWritePlan(
     target,
     path,
@@ -358,13 +389,21 @@ export async function settingsRenderWriteCommand(
     presentation.exitCode(1)
     return
   }
-  applyRenderWritePlan(plan, path, rendered, presentation.log)
+  applySshRenderWrite(ssh, () => applyRenderWritePlan(plan, path, rendered, presentation.log))
   if (missingEnvironment.length > 0) {
     presentation.log(
       missingSettingsEnvironmentRefusal(userSettingsEnvPath(root), missingEnvironment),
     )
     presentation.exitCode(1)
   }
+}
+
+function applySshRenderWrite(
+  ssh: ReturnType<typeof planSettingsSshApprovals> | undefined,
+  write: () => void,
+) {
+  if (ssh) ssh.apply(write)
+  else write()
 }
 
 function selectRenderWriteEnvironment(input: {

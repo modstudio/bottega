@@ -70,6 +70,11 @@ import {
   type SettingsDrift,
   settingsFileOwnedSettings,
 } from './settings-render.ts'
+import {
+  planSettingsSshApprovals,
+  readRecordedSshRules,
+  withoutRecordedSshRules,
+} from './settings-ssh-approvals.ts'
 
 type SettingsFlags = {
   has(name: string): boolean
@@ -322,6 +327,9 @@ export async function settingsImportCommand(
   const cwd = presentation.cwd()
   const path = settingsFilePath(target, process.env, cwd)
   const parsed = readSettingsFile(path)
+  const recorded = target.kind === 'user' ? readRecordedSshRules(process.env) : undefined
+  const owned = withoutRecordedSshRules(parsed.owned, recorded?.rules ?? [])
+  if (recorded?.detail) presentation.log(recorded.detail)
   const existing = await settingsRow(target, owner)
   const storeOwned = existing ? parseStoreOwned(existing.body) : emptyOwned()
   const localLists = readLocalPermissionLists(settingsLocalPath(target, process.env, cwd))
@@ -329,7 +337,7 @@ export async function settingsImportCommand(
   const findings = lintSettings(lintTargets(target, parsed.owned, cwd))
 
   presentation.log(`read ${path}`)
-  logOwnedCounts(parsed.owned, presentation.log)
+  logOwnedCounts(owned, presentation.log)
   logAdoption(adoption, presentation.log)
   printFindings(findings, presentation.log)
 
@@ -351,7 +359,7 @@ export async function settingsImportCommand(
     owner,
     slug: SETTINGS_SLUG,
     title: SETTINGS_SLUG,
-    body: serializeOwnedSettings(parsed.owned),
+    body: serializeOwnedSettings(owned),
     delivery: 'demand',
     reason: 'imported from Claude settings',
   })
@@ -368,19 +376,7 @@ export async function settingsRenderCheckCommand(
   const path = settingsFilePath(target, process.env, cwd)
   const parsed = flags.has('json') ? tryReadSettingsFile(path) : readSettingsFile(path)
   const existing = await settingsRow(target, owner)
-  const storeOwned = effectiveStoredSettings(target, existing?.body)
-  if (
-    target.kind === 'project' &&
-    ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
-  ) {
-    throw new RefusalError(
-      codedRefusal(
-        'settings.render-project-env-user-only',
-        'refusing settings render: env is user-only',
-        { kind: 'edit', text: 'remove project env and envKeys from the project settings row' },
-      ),
-    )
-  }
+  const { storeOwned, warnings, warningFields } = settingsCheckPlan(target, existing?.body, parsed)
   const secretsPath = userSettingsEnvPath(claudeHomeFromEnvironment(process.env))
   const { environment, missingEnvironment } = checkSettingsEnvironment(
     target,
@@ -409,6 +405,7 @@ export async function settingsRenderCheckCommand(
         revision: existing?.revision ?? null,
         settings: summarizeSettings(storeOwned),
         missingEnvironment,
+        ...warningFields,
         drifted,
         drift: redactedDrift(drift, fileOwned, storeOwned),
         findings: findings.map((finding) => ({
@@ -422,6 +419,7 @@ export async function settingsRenderCheckCommand(
     if (drifted || !existing || missingEnvironment.length > 0) presentation.exitCode(1)
     return
   }
+  for (const detail of warnings) presentation.log(detail)
   logDrift(fileOwned, storeOwned, drift, presentation.log)
   printFindings(findings, presentation.log)
   if (missingEnvironment.length > 0) {
@@ -431,6 +429,37 @@ export async function settingsRenderCheckCommand(
     presentation.log(`no settings row for ${targetLabel(target)}`)
   }
   if (drifted || !existing || missingEnvironment.length > 0) presentation.exitCode(1)
+}
+
+function settingsCheckPlan(
+  target: SettingsTargetKind,
+  body: string | undefined,
+  parsed: ReturnType<typeof tryReadSettingsFile>,
+) {
+  const recorded = target.kind === 'user' ? readRecordedSshRules(process.env) : undefined
+  const fallback =
+    parsed && recorded ? withoutRecordedSshRules(parsed.owned, recorded.rules) : undefined
+  const base = effectiveStoredSettings(target, body, fallback)
+  const ssh = recorded ? planSettingsSshApprovals(base, recorded, process.env) : undefined
+  const storeOwned = ssh?.settings ?? base
+  if (
+    target.kind === 'project' &&
+    ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
+  ) {
+    throw new RefusalError(
+      codedRefusal(
+        'settings.render-project-env-user-only',
+        'refusing settings render: env is user-only',
+        { kind: 'edit', text: 'remove project env and envKeys from the project settings row' },
+      ),
+    )
+  }
+  const warnings = ssh?.details ?? []
+  return {
+    storeOwned,
+    warnings,
+    warningFields: warnings.length ? { sshApprovalWarnings: warnings } : {},
+  }
 }
 
 function checkSettingsEnvironment(
@@ -452,9 +481,10 @@ function checkSettingsEnvironment(
 function effectiveStoredSettings(
   target: SettingsTargetKind,
   body: string | undefined,
+  fallback?: OwnedSettings,
 ): OwnedSettings {
-  if (!body) return emptyOwned()
-  const hosted = parseStoreOwned(body)
+  if (!body && !fallback) return emptyOwned()
+  const hosted = body ? parseStoreOwned(body) : fallback!
   if (target.kind === 'project') return hosted
   const merged = mergeMachinePermissionOverlay(hosted, readMachinePermissions()).settings
   return withMachineProductHooks(

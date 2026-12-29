@@ -152,7 +152,9 @@ export function formatSshHostList(hosts: readonly ListedSshHost[], json: boolean
             .map(({ network, host: value, port }) => `${network}=${value}:${port}`)
             .join(',')
         : 'no address'
-      const users = host.logins.map(({ user }) => user).join(',')
+      const users = host.logins
+        .map(({ user, approval }) => (approval === 'ask' ? `${user} (ask)` : user))
+        .join(',')
       return `${host.name}\t${addresses}\t${users}\t${host.hostKey}`
     })
     .join('\n')

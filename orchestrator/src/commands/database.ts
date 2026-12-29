@@ -62,6 +62,12 @@ export function registerDatabaseCommands(
     program
       .command('migrate')
       .description('apply pending orchestrator store migrations')
+      .option(
+        '--dry-run',
+        'report pending drop counts for the orchestrator store without applying migrations',
+      )
+      .option('--journal <path>', 'read a different checkout journal with --dry-run')
+      .option('--json', 'emit the dry-run report as JSON')
       .option('--backfill-spec-sha', 'backfill missing run specification hashes'),
     'machine migrate',
   )
@@ -71,7 +77,7 @@ export function registerDatabaseCommands(
       return (await import('../database/database-commands.ts')).migrateCommand(
         presentation,
         undefined,
-        {},
+        { dryRun: options.dryRun, journal: options.journal, json: options.json },
       )
     })
   program

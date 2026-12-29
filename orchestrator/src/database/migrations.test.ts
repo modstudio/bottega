@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
-import { splitMigrationSource } from '../../../shared/migration-source.ts'
+import { splitMigrationSource, stripSqlComments } from '../../../shared/migration-source.ts'
 import {
   applyMigrations,
   applyMigrationsBefore,
@@ -11,7 +11,6 @@ import {
   expectedSchemaHash,
   MIGRATIONS_FOLDER,
   migrationJournal,
-  stripSqlComments,
 } from './migrations.ts'
 import { migratedTestDatabase, migrationBoundaryTestDatabase } from './test-database.fixture.ts'
 import { WRITE_PROBE_TABLE_PREFIX } from './write-probe.ts'

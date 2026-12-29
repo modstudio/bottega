@@ -19,6 +19,7 @@ export type CommandRoute = {
     label: string
     options?: Readonly<Record<string, boolean>>
     fixedArguments?: readonly string[]
+    skipWithOption?: string
   }[]
   /** Leading non-option arguments forwarded to every composite part. */
   positionals?: readonly string[]
@@ -344,9 +345,12 @@ export const ROUTES = (
           label: 'orchestrator migrate',
           options: {
             '--backfill-spec-sha': false,
+            '--dry-run': false,
+            '--journal': true,
+            '--json': false,
           },
         },
-        { owner: 'hub', argv: ['migrate'], label: 'hub migration' },
+        { owner: 'hub', argv: ['migrate'], label: 'hub migration', skipWithOption: '--dry-run' },
       ],
     },
     {

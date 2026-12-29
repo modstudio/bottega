@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CONNECTION_SCHEMA_INVARIANT } from '../../../shared/connection-schema-invariant.ts'
+import { stripSqlComments } from '../../../shared/migration-source.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
 import { dir } from '../../test/fixtures/store.ts'
 import {
@@ -35,7 +36,6 @@ import {
   readUserVersion,
   SCHEMA_LOCK_TABLE,
   schemaVersionLabel,
-  stripSqlComments,
 } from '../database/migrations.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { upsertProject } from '../project/projects.ts'

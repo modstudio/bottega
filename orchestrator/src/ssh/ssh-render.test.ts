@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { planSshWakeText } from '../setup/ssh-wake.ts'
+import { sshApprovalRules } from './ssh-approval-rules.ts'
 import type { ListedSshHost } from './ssh-list.ts'
-import { planSshOpen } from './ssh-open-policy.ts'
+import { planSshOpen, readMetadata } from './ssh-open-policy.ts'
 import { renderSshFiles, tunnelLoopbackNote } from './ssh-render.ts'
 
 const local = '10000000-0000-4000-8000-000000000001'
@@ -307,4 +308,31 @@ test('revoked signer drops the host and keys while another peer remains', () => 
       ]),
     ),
   ).toThrow('invalid-signature')
+})
+
+test('render retains management asks for external logins omitted from this machine', () => {
+  const ops = { ...login, kind: 'external', user: 'ops', approval: 'ask' } as const
+  const box = { ...remote, name: 'box', logins: [ops] }
+  const laptop = {
+    ...remote,
+    name: 'laptop',
+    logins: [ops],
+    addresses: [{ network: 'other', host: '198.51.100.10', port: 22 }],
+  }
+  const here = { ...own, logins: [...own.logins, { ...ops, default: false }] }
+  const plan = renderSshFiles(fixture('/tmp/ssh-render', [here, box, laptop]))
+  const metadata = readMetadata(plan.hosts)
+  expect(metadata.managementAskLogins).toEqual([`ops@${own.name}`, 'ops@box', 'ops@laptop'])
+  const rules = sshApprovalRules(metadata)
+  expect(rules).toContain('Bash(ssh ops@box)')
+  expect(rules).not.toContain('Bash(ssh ops@laptop)')
+  expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh add box)`)
+  expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh add * --via=box)`)
+  expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh set ops@laptop *)`)
+  expect(rules).toContain(`Bash(${PLATFORM_SLUG} ssh remove laptop *)`)
+  expect(plan.hosts).toContain('Match originalhost box user ops !exec')
+  expect(plan.hosts).not.toContain('Match originalhost laptop')
+  expect(() => readMetadata(plan.hosts.replace('"ops@laptop"', '"laptop"'))).toThrow(
+    'metadata is invalid',
+  )
 })

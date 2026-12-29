@@ -188,10 +188,10 @@ describe('current machine SSH host publication', () => {
   test('rename reuses the machine row and preserves a verified external login', async () => {
     const external = {
       kind: 'external' as const,
-      user: 'other',
+      user: 'ops',
       default: false,
       allowedMachineIds: 'all' as const,
-      approval: 'none' as const,
+      approval: 'ask' as const,
     }
     const signedOld = stored(unsigned({ name: 'machine-old', logins: [bottegaLogin, external] }))
     const resolvedWithCurrentName = { ...signedOld, name: 'machine-new' }

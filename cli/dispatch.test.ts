@@ -593,7 +593,7 @@ Parts:
 migrate the orchestrator and hub stores
 
 Parts:
-  orchestrator migrate: --backfill-spec-sha
+  orchestrator migrate: --backfill-spec-sha, --dry-run, --journal <value>, --json
   hub migration`,
   },
   {
@@ -823,4 +823,16 @@ test.each([
   } finally {
     console.error = originalError
   }
+})
+
+test('a public migration dry run never invokes hub migration', async () => {
+  const calls: string[] = []
+  expect(
+    await dispatchBinary(
+      ['machine', 'migrate', '--dry-run', '--json', '--journal', 'candidate.json'],
+      entries(calls),
+      () => '',
+    ),
+  ).toBe(0)
+  expect(calls).toEqual(['orchestrator: migrate --dry-run --json --journal candidate.json'])
 })
