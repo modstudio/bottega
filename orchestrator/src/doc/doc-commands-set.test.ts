@@ -49,6 +49,7 @@ test('doc set requires a title only when no stored title exists', () => {
 test('the doc write-path class-measure signatures are absent', () => {
   const sources = {
     commands: readFileSync(new URL('doc-commands.ts', import.meta.url), 'utf8'),
+    reports: readFileSync(new URL('doc-command-reports.ts', import.meta.url), 'utf8'),
     docs: readFileSync(new URL('docs.ts', import.meta.url), 'utf8'),
     lint: readFileSync(new URL('doc-lint.ts', import.meta.url), 'utf8'),
     lintAdapter: readFileSync(new URL('doc-lint-adapter.ts', import.meta.url), 'utf8'),
@@ -70,7 +71,7 @@ test('the doc write-path class-measure signatures are absent', () => {
     [sources.canonLint, 'file.text.split(/\\r?\\n/).flatMap'],
     [sources.lint, "doc.kind === 'article' ? ''"],
     [sources.tree, "if (input.scope !== 'canon') return undefined"],
-    [sources.commands, 'listedLintedDocs(flags, lintStoredDoc)'],
+    [sources.reports, 'listedLintedDocs(flags, lintStoredDoc)'],
     [sources.prose, 'const prose = proseOnly(line)\n'],
     [sources.commandRegistration, "o('--k <value>')"],
     [sources.lintAdapter, 'selectedTree?.project?.name'],

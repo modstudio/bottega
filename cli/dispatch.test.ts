@@ -784,13 +784,18 @@ test('worker entry receives the stripped arguments and typed space', async () =>
   expect(calls).toEqual([])
 })
 
-test('entry forwards an unmoved option to its owner', async () => {
-  const calls: string[] = []
-  await dispatchBinary(['--space', 'fixture', 'doc', 'list'], entries(calls), () => '')
-  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
-  calls.length = 0
-  await dispatchBinary(['doc', 'list', '--space', 'fixture'], entries(calls), () => '')
-  expect(calls).toEqual(['orchestrator: doc list --space fixture'])
+test.each([
+  ['--space', 'fixture', 'doc', 'list'],
+  ['doc', 'list', '--space', 'fixture'],
+  ['doc', 'list', '--space', 'fixture', '--help'],
+])('entry installs the space for doc list %j', async (...argv) => {
+  const dispatch = entries([])
+  dispatch.orch = async (args) => {
+    expect(args).toEqual(['doc', 'list', ...(argv.includes('--help') ? ['--help'] : [])])
+    expect(requestedSpace()).toBe('fixture')
+    return 0
+  }
+  expect(await dispatchBinary(argv, dispatch, () => '')).toBe(0)
 })
 
 test.each([

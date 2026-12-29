@@ -20,6 +20,31 @@ export const privateDocImports = [
 ] as const
 
 export const docModules: DocModule[] = [
+  module('orchestrator/src/doc/doc-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../record/record-command-space.ts',
+    '../record/record-space.ts',
+    './doc-authoritative-read.ts',
+    './doc-files.ts',
+    './doc-write-allowed.ts',
+    './docs.ts',
+    '../../../shared/record-id.ts',
+    '../record/record-api-client.ts',
+    './doc-hosted-client.ts',
+  ]),
+  module('orchestrator/src/doc/doc-command-reports.ts', [
+    '../../../shared/brand.ts',
+    './doc-authoritative-read.ts',
+    './doc-command-space.ts',
+    './docs.ts',
+  ]),
+  module('orchestrator/src/canon/canon-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../../../shared/record-remedies.ts',
+    '../project/projects.ts',
+    '../record/record-api-client.ts',
+    '../record/record-command-space.ts',
+  ]),
   module('orchestrator/src/doc/doc-consume-target.ts', [
     '../../../shared/brand.ts',
     './doc-authoritative-read.ts',
@@ -30,6 +55,7 @@ export const docModules: DocModule[] = [
     './doc-authoritative-read.ts',
     './doc-resume-frontmatter.ts',
     './doc-resume-write.ts',
+    '../record/record-command-space.ts',
   ]),
   module('orchestrator/src/doc/doc-space-selection.ts', []),
   module('orchestrator/src/doc/doc-write-space.ts', [
@@ -266,7 +292,7 @@ export const docModules: DocModule[] = [
     './doc-consume-target.ts',
     './doc-removal-service.ts',
     './docs.ts',
-    './doc-write-space.ts',
+    './doc-command-space.ts',
   ]),
   module('orchestrator/src/doc/doc-command-mentions.ts', [
     '../../../shared/brand.ts',
@@ -288,6 +314,7 @@ export const docModules: DocModule[] = [
     '../../../shared/orch-contract.ts',
     './doc-read-store.ts',
     './doc-search.ts',
+    './doc-authoritative-read.ts',
   ]),
   module('orchestrator/src/doc/doc-order.ts', []),
   module('orchestrator/src/doc/local-doc-order.ts', [

@@ -881,12 +881,16 @@ async function fileFailure(result: MirrorResult, project: Project): Promise<void
 }
 export async function mirrorRepositoryCanon(input: {
   project?: string
+  selectedProjects?: ReadonlySet<string>
   dryRun: boolean
   port?: CanonMirrorPort
   noteFailure?: (result: MirrorResult, project: Project) => Promise<void>
 }): Promise<MirrorResult[]> {
   const selected = projects().filter(
-    (p) => p.settings.managedContext === true && (!input.project || p.name === input.project),
+    (p) =>
+      p.settings.managedContext === true &&
+      (!input.project || p.name === input.project) &&
+      (!input.selectedProjects || input.selectedProjects.has(p.name)),
   )
   if (input.project && selected.length === 0)
     throw new Error(`unknown managed project ${JSON.stringify(input.project)}`)

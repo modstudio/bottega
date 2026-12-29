@@ -138,6 +138,7 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
       `${source}canon.ts`,
       `${source}canon-apply.ts`,
       `${source}canon-audit.ts`,
+      `${source}canon-command-space.ts`,
       `${source}canon-empty-store-refusal.ts`,
       `${source}canon-files.ts`,
       `${source}canon-hydrate.ts`,

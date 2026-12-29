@@ -53,6 +53,7 @@ import {
   readDocForWrite,
   readDocRevision,
   readDocs,
+  readSelectedDocTarget,
 } from './doc-authoritative-read.ts'
 import { assertDocBodyCommands, assertStoredDocBodyCommands } from './doc-command-check.ts'
 import { resolveConsumeDocTarget } from './doc-consume-target.ts'
@@ -520,7 +521,7 @@ async function writeDocWithOp(
   const delivery = effectiveDocDelivery(input, owner, prior, kind)
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
-  const tree = await docTreeWriteFields(input, prior)
+  const tree = await docTreeWriteFields(input, prior, target.explicitSpace)
   assertDocBodyCommands(input, { kind, form: articleFields.form, audiences: tree.audiences })
   const lifecycle = localDocumentLifecycle(input, prior)
   assertLocalArticleDelivery(input, delivery, kind)
@@ -651,8 +652,10 @@ export async function setDocStatus(
   context: DocWriteContext,
   owner: string | null = null,
   selectedSpace?: DocWriteSpace,
+  suppliedTarget?: DocWriteTarget,
 ): Promise<Doc> {
-  const target = await readDocForWrite(scope, subject, slug, owner, selectedSpace)
+  const target =
+    suppliedTarget ?? (await readDocForWrite(scope, subject, slug, owner, selectedSpace))
   const current = target.doc
   if (!current) throw new Error(docWriteMissRefusal(scope, subject, slug, owner, selectedSpace))
   return setResolvedDoc(
@@ -815,13 +818,19 @@ export function exportDocs(dir: string): number {
 
 export type ImportDocsResult = { count: number; writeWarnings: string[] }
 
-export async function importDocs(dir: string, context: DocWriteContext): Promise<ImportDocsResult> {
+export async function importDocs(
+  dir: string,
+  context: DocWriteContext,
+  selection?: { space: DocWriteSpace; verifyProject(project: string): Promise<void> },
+): Promise<ImportDocsResult> {
   assertWorkerDocStoreWriteAllowed('importDocs')
   writableDb()
   resolvedDocWriteIdentity(context)
   const writeWarnings: string[] = []
-  const count = await importDocFiles(dir, async (doc) => {
-    const target = await readDocForWrite(doc.scope, doc.subject, doc.slug)
+  const write: Parameters<typeof importDocFiles>[1] = async (doc) => {
+    const target = selection
+      ? await readSelectedDocTarget(doc.scope, doc.subject, doc.slug, null, selection.space)
+      : await readDocForWrite(doc.scope, doc.subject, doc.slug)
     const written = await setDocWithOp(
       {
         ...doc,
@@ -832,8 +841,18 @@ export async function importDocs(dir: string, context: DocWriteContext): Promise
       { owner: null, target },
     )
     writeWarnings.push(...(written.writeWarnings ?? []))
+  }
+  if (!selection) return { count: await importDocFiles(dir, write), writeWarnings }
+  const documents: Array<Parameters<typeof write>[0]> = []
+  await importDocFiles(dir, async (doc) => {
+    documents.push(doc)
   })
-  return { count, writeWarnings }
+  const owners = new Set(
+    documents.flatMap(({ scope, subject }) => docWriteProjectName(scope, subject) ?? []),
+  )
+  for (const project of owners) await selection.verifyProject(project)
+  for (const doc of documents) await write(doc)
+  return { count: documents.length, writeWarnings }
 }
 
 function isAddressRevision(
@@ -868,14 +887,16 @@ async function restoredParentSlug(
   subject: string | null,
   slug: string,
   parentId: string | null,
+  selected?: DocWriteSpace,
 ): Promise<string | null> {
   return applyRecordReadAuthority({
     local: () => localRestoredParentSlug({ scope, subject, slug, parentId }),
     hosted: async () =>
       parentId === null
         ? null
-        : ((await readDocs({ scope, subject })).find(({ record_id }) => record_id === parentId)
-            ?.slug ?? null),
+        : ((await readDocs({ scope, subject }, undefined, selected)).find(
+            ({ record_id }) => record_id === parentId,
+          )?.slug ?? null),
   })
 }
 
@@ -886,6 +907,7 @@ export async function restoreDoc(
   revisionId: string,
   context: DocWriteContext & { suppliedRead?: { revision: DocRevision } },
   owner: string | null = null,
+  selected?: DocWriteSpace,
 ): Promise<Doc & { writeWarnings?: string[] }> {
   assertWorkerDocStoreWriteAllowed('restoreDoc')
   writableDb()
@@ -896,7 +918,7 @@ export async function restoreDoc(
   if (!revision || !isAddressRevision(revision, scope, subject, owner, slug)) {
     throw new Error(`no revision ${revisionId} for ${scope}/${subject ?? '_'}/${slug}`)
   }
-  const target = await readDocForWrite(scope, subject, slug, owner)
+  const target = await readDocForWrite(scope, subject, slug, owner, selected)
   const current = target.doc
   const expectedCurrent = target.currentRevision ?? current?.revision ?? null
   assertLocalReferenceRestore(current, revision)
@@ -933,7 +955,13 @@ export async function restoreDoc(
   )
   const projectName = docWriteProjectName(scope, subject)
   const projectId = projectName ? (projectByName(subject!)?.recordId ?? null) : null
-  const parentSlug = await restoredParentSlug(scope, subject, slug, revision.parent_record_id)
+  const parentSlug = await restoredParentSlug(
+    scope,
+    subject,
+    slug,
+    revision.parent_record_id,
+    selected,
+  )
   const tree = await docTreeWriteFields(
     {
       scope,
@@ -947,6 +975,7 @@ export async function restoreDoc(
       ...context,
     },
     current,
+    selected,
   )
   assertStoredDocBodyCommands(revision, tree.audiences, scope)
   return applyRecordWriteAuthority({

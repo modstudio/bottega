@@ -21,7 +21,7 @@ import { endpointsFromEnvironment, probeEndpointStatuses } from './services/endp
 
 function usage(): never {
   throw new Error(
-    'usage: bun retrieval/src/search-cli.ts "<query>" [--k N] [--json] [--scope S] [--subject X] [--include-drafts] [--code --project <path>]',
+    'usage: bun retrieval/src/search-cli.ts "<query>" [--k N] [--json] [--scope S] [--subject X] [--space S] [--include-drafts] [--code --project <path>]',
   )
 }
 
@@ -67,6 +67,7 @@ export function parseSearchArguments(argv: string[]): {
   projectPath?: string
   scope?: string
   subject?: string
+  space?: string
   includeDrafts: boolean
 } {
   let query: string | undefined
@@ -76,6 +77,7 @@ export function parseSearchArguments(argv: string[]): {
   let projectPath: string | undefined
   let scope: string | undefined
   let subject: string | undefined
+  let space: string | undefined
   let includeDrafts = false
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
@@ -91,6 +93,9 @@ export function parseSearchArguments(argv: string[]): {
     } else if (argument === '--subject') {
       subject = argv[++index]
       if (!subject) usage()
+    } else if (argument === '--space') {
+      space = argv[++index]
+      if (!space || space.startsWith('-')) usage()
     } else if (argument === '--k') {
       const value = argv[++index]
       if (!value || !/^\d+$/.test(value)) usage()
@@ -101,7 +106,7 @@ export function parseSearchArguments(argv: string[]): {
   if (!query) usage()
   if (code && !projectPath) usage()
   if (!code && projectPath) usage()
-  if (code && (scope || subject || includeDrafts)) usage()
+  if (code && (scope || subject || space || includeDrafts)) usage()
   return {
     query,
     k,
@@ -111,6 +116,7 @@ export function parseSearchArguments(argv: string[]): {
     ...(projectPath ? { projectPath } : {}),
     ...(scope ? { scope } : {}),
     ...(subject ? { subject } : {}),
+    ...(space ? { space } : {}),
   }
 }
 
@@ -148,14 +154,14 @@ export async function main(argv: string[]): Promise<void> {
     if (statuses.some((status) => !status.reachable)) process.exitCode = 1
     return
   }
-  const { query, k, json, code, projectPath, scope, subject, includeDrafts } =
+  const { query, k, json, code, projectPath, scope, subject, space, includeDrafts } =
     parseSearchArguments(argv)
   const output = code
     ? CodeSearchOutputSchema.parse(
         await searchCode(await registeredCodeProject(projectPath!), query, k),
       )
     : RetrievalDocSearchOutputSchema.parse(
-        await search(query, k, { scope, subject, includeDrafts }),
+        await search(query, k, { scope, subject, space, includeDrafts }),
       )
   if (json) {
     console.log(JSON.stringify(output))

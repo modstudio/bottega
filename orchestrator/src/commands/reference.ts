@@ -4,6 +4,7 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import type { ReferencePublishResult } from '../doc/reference-publish.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { log } from './support.ts'
 
 type ReferenceCommandDependencies = {
@@ -20,6 +21,7 @@ export function register(
     .command('publish')
     .description('publish tracked generated command-reference pages')
     .action(async () => {
+      await checkCommandProjectSpace(PLATFORM_SLUG)
       const cwd = process.cwd()
       const root = gitToplevel(cwd)
       if (!root)

@@ -1,10 +1,20 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
+import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { register as registerDocs } from '../commands/docs.ts'
+import { register as registerReference } from '../commands/reference.ts'
+import { register as registerSubjects } from '../commands/subjects.ts'
+import * as commandOutput from '../commands/support.ts'
 import { upsertProject } from '../project/projects.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { readDoc, readDocs, readDocsForWrite } from './doc-authoritative-read.ts'
@@ -89,26 +99,27 @@ function removeCommand(scope: string, slug: string, subject?: string, space?: st
     ['scope', scope],
     ['reason', 'test removal'],
     ...(subject ? ([['subject', subject]] as const) : []),
-    ...(space ? ([['space', space]] as const) : []),
   ])
-  return docCommand(
-    'rm',
-    args,
-    { has: (name) => values.has(name), flag: (name) => values.get(name) },
-    {
-      log: () => undefined,
-      error: () => undefined,
-      write: () => undefined,
-      stdinText: async () => '',
-      stdinIsTTY: false,
-      cwd: () => process.cwd(),
-    },
-    {
-      selectDocWriteTree: () => undefined,
-      collectCanonLintInput: undefined as never,
-      consumeResumeHandoff: undefined as never,
-      revisionHistory: async () => null,
-    },
+  return withRequestedSpace(space, () =>
+    docCommand(
+      'rm',
+      args,
+      { has: (name) => values.has(name), flag: (name) => values.get(name) },
+      {
+        log: () => undefined,
+        error: () => undefined,
+        write: () => undefined,
+        stdinText: async () => '',
+        stdinIsTTY: false,
+        cwd: () => process.cwd(),
+      },
+      {
+        selectDocWriteTree: () => undefined,
+        collectCanonLintInput: undefined as never,
+        consumeResumeHandoff: undefined as never,
+        revisionHistory: async () => null,
+      },
+    ),
   )
 }
 
@@ -264,4 +275,163 @@ test('an existing hosted write refuses when its read row names no space', async 
       reason: 'exercise missing target guard',
     }),
   ).rejects.toThrow('the read target names no space')
+})
+
+test('typed addresses act on a misplaced row, name a different space, and refuse an unseen write owner', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  upsertProject({
+    recordId: newRecordId(),
+    name: PLATFORM_SLUG,
+    path: process.cwd(),
+    settings: { space: 'Personal' },
+  })
+  const misplaced = {
+    ...hostedRow('team-space', 'Team docs'),
+    scope: 'project',
+    subject: PLATFORM_SLUG,
+  }
+  const fixture = installHostedRows([misplaced])
+
+  await expect(
+    removeCommand('project', misplaced.slug as string, PLATFORM_SLUG, 'Personal'),
+  ).rejects.toThrow('retry with --space Team docs')
+  expect(fixture.deletes).toEqual([])
+  await removeCommand('project', misplaced.slug as string, PLATFORM_SLUG, 'Team docs')
+  expect(fixture.deletes).toEqual([{ id: misplaced.id, destination: 'team-space' }])
+
+  await expect(removeCommand('project', 'missing', PLATFORM_SLUG, 'Team docs')).rejects.toThrow(
+    'no project/',
+  )
+  await expect(
+    withRequestedSpace('Team docs', () =>
+      docCommand(
+        'set',
+        ['doc', 'set', 'new-doc'],
+        {
+          has: (name) => ['scope', 'subject', 'reason', 'title'].includes(name),
+          flag: (name) =>
+            ({ scope: 'project', subject: PLATFORM_SLUG, title: 'New doc', reason: 'test' })[name],
+        },
+        {
+          log: () => undefined,
+          error: () => undefined,
+          write: () => undefined,
+          stdinText: async () => {
+            throw new Error('stdin must not be read before owner refusal')
+          },
+          stdinIsTTY: false,
+          cwd: () => process.cwd(),
+        },
+        {
+          selectDocWriteTree: () => undefined,
+          collectCanonLintInput: undefined as never,
+          consumeResumeHandoff: undefined as never,
+          revisionHistory: async () => null,
+        },
+      ),
+    ),
+  ).rejects.toThrow('retry with --space Personal')
+})
+
+test('doc owner commands refuse the wrong space before writes, and a typed list ignores the checkout project', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const checkout = gitToplevel(process.cwd())!
+  upsertProject({
+    recordId: newRecordId(),
+    name: PLATFORM_SLUG,
+    path: checkout,
+    canon: true,
+    settings: { space: 'Personal', managedContext: true },
+  })
+  const remote = { ...hostedRow('team-space', 'Team docs'), slug: 'selected-doc' }
+  const home = { ...hostedRow('personal-space', 'Personal'), slug: 'unselected-doc' }
+  const fixture = installHostedRows([remote, home])
+  const output: string[] = []
+  const log = spyOn(commandOutput, 'log').mockImplementation((value) => output.push(String(value)))
+  const invoke = (argv: string[], space: string) => {
+    const cmd = new Command().exitOverride()
+    registerDocs(cmd)
+    registerReference(cmd)
+    registerSubjects(cmd)
+    const relative = ['subject', 'reference', 'canon'].includes(argv[1]!) ? argv.slice(1) : argv
+    return withRequestedSpace(space, () => cmd.parseAsync(relative, { from: 'user' }))
+  }
+  try {
+    const project = ['--project', PLATFORM_SLUG]
+    const tree = ['--cwd', checkout]
+    const commands: Record<string, string[]> = {
+      'doc canon audit': project,
+      'doc canon check': tree,
+      'doc canon diff': tree,
+      'doc canon eval': project,
+      'doc canon hydrate': [...project, ...tree],
+      'doc canon import': [...project, ...tree],
+      'doc canon lint': [...project, ...tree],
+      'doc canon list': project,
+      'doc canon mirror': project,
+      'doc reference publish': [],
+      'doc resumes': tree,
+      'doc subject add': [PLATFORM_SLUG, 'Topic'],
+      'doc subject define': [PLATFORM_SLUG, 'Topic'],
+      'doc subject list': [PLATFORM_SLUG],
+      'doc subject rename': [PLATFORM_SLUG, 'Topic', 'Other'],
+      'doc subject reorder': [PLATFORM_SLUG, 'Topic'],
+      'doc subject retire': [PLATFORM_SLUG, 'Topic'],
+    }
+    expect(Object.keys(commands).sort()).toEqual(
+      Object.entries(commandSpaces)
+        .filter(
+          ([path, kind]) =>
+            path.startsWith('doc ') && !path.startsWith('doc port ') && kind === 'owner',
+        )
+        .map(([path]) => path)
+        .sort(),
+    )
+    for (const [path, flags] of Object.entries(commands))
+      await expect(invoke([...path.split(' '), ...flags], 'Team docs')).rejects.toThrow(
+        'retry with --space Personal',
+      )
+    expect(fixture.reads()).toBe(0)
+    expect(fixture.deletes).toEqual([])
+    await invoke(['doc', 'list', '--json'], 'Team docs')
+    expect(JSON.parse(output[0] ?? '[]').map(({ slug }: { slug: string }) => slug)).toEqual([
+      'selected-doc',
+    ])
+    await expect(
+      invoke(['doc', 'list', '--scope', 'project', '--subject', PLATFORM_SLUG], 'Team docs'),
+    ).rejects.toThrow('retry with --space Personal')
+  } finally {
+    log.mockRestore()
+  }
+})
+
+test('typed import checks every project before writing the first document', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const dir = mkdtempSync(join(tmpdir(), 'typed-doc-import-'))
+  try {
+    upsertProject({
+      recordId: newRecordId(),
+      name: PLATFORM_SLUG,
+      path: process.cwd(),
+      settings: { space: 'Personal' },
+    })
+    const fixture = installHostedRows([])
+    for (const part of ['global/_', `project/${PLATFORM_SLUG}`]) {
+      mkdirSync(join(dir, part), { recursive: true })
+      writeFileSync(join(dir, part, 'test.md'), '---\ntitle: "Title"\n---\n\nBody.\n')
+    }
+    const program = new Command().exitOverride()
+    registerDocs(program)
+    await expect(
+      withRequestedSpace('Team docs', () =>
+        program.parseAsync(['doc', 'import', dir, '--reason', 'Test the complete preflight'], {
+          from: 'user',
+        }),
+      ),
+    ).rejects.toThrow('retry with --space Personal')
+    expect(fixture.reads()).toBe(0)
+    expect(fixture.rows()).toEqual([])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

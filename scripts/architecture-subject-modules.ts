@@ -31,5 +31,8 @@ export const subjectModules = [
   module('orchestrator/src/subject/subject-commands.ts', [
     '../../../shared/brand.ts',
     './subjects.ts',
+    '../record/record-command-space.ts',
+    '../project/projects.ts',
+    './subject-client.ts',
   ]),
 ]

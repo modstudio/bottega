@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { getDoc } from '../../test/fixtures/doc-local-read.ts'
 import {
@@ -476,5 +477,84 @@ test('project canon hydrate refuses an empty store that would delete managed tre
   } finally {
     rmSync(root, { recursive: true, force: true })
     rmSync(main, { recursive: true, force: true })
+  }
+})
+
+test('matching typed hydrate retains the global and project layers', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'canon-hydrate-typed-space-'))
+  const project = 'hydrate-selected-project'
+  const client = createMemoryRecordApiClient()
+  const backupUrl = process.env.BOTTEGA_RECORD_API_URL
+  try {
+    spawnFixtureGitSync(['init'], { cwd: root })
+    process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+    upsertProject({
+      name: project,
+      path: root,
+      canon: true,
+      recordId: newRecordId(),
+      settings: { space: 'project-home' },
+    })
+    installRecordApiClient({
+      ...client,
+      whoami: async () => ({
+        user: { id: 'fixture' },
+        activeSpaceId: 'workspace-id',
+        personalSpaceId: 'workspace-id',
+        memberships: [
+          { space_id: 'workspace-id', slug: 'workspace', permission: 'write' },
+          { space_id: 'project-space-id', slug: 'project-home', permission: 'write' },
+        ],
+      }),
+      listDocs: async (query, destination) => ({
+        items: [
+          hostedStoredDoc({
+            id: newRecordId(),
+            scope: 'canon',
+            subject: query.subject ?? null,
+            owner: null,
+            slug: query.subject ? 'AGENTS.md' : '.agents/rules/global.md',
+            title: 'Fixture canon',
+            body: query.subject ? 'Project canon.\n' : 'Global canon.\n',
+            delivery: 'inject',
+            status: 'current',
+            kind: 'working',
+            projectName: query.subject ?? null,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            deletedAt: null,
+            latestRevisionId: newRecordId(),
+          }),
+        ].filter(
+          () =>
+            !destination?.destinationSpaceId ||
+            destination.destinationSpaceId ===
+              (query.subject ? 'project-space-id' : 'workspace-id'),
+        ),
+        nextCursor: null,
+      }),
+    })
+    const values = new Map([
+      ['project', project],
+      ['cwd', root],
+    ])
+    const invoke = (output: string[]) =>
+      dispatchCanonCommand(
+        ['canon', 'hydrate'],
+        { has: (key) => key === 'dry-run' || values.has(key), flag: (key) => values.get(key) },
+        { log: (value) => output.push(String(value)), exitCode: () => {}, cwd: () => root },
+      )
+    const plain: string[] = []
+    const typed: string[] = []
+    await invoke(plain)
+    await withRequestedSpace('project-home', () => invoke(typed))
+    expect(typed).toEqual(plain)
+    expect(typed).toContain('write AGENTS.md')
+    expect(typed).toContain('write .agents/rules/global.md')
+  } finally {
+    if (backupUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = backupUrl
+    installRecordApiClient(client)
+    rmSync(root, { recursive: true, force: true })
   }
 })
