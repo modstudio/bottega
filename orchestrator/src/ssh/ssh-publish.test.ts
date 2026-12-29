@@ -202,6 +202,15 @@ describe('current machine SSH host publication', () => {
     expect(writes[0]?.logins).toContainEqual(external)
   })
 
+  test('publishing replaces every preserved login for the current user', async () => {
+    const duplicate = { ...bottegaLogin, kind: 'external' as const, default: false }
+    const { deps, writes } = fixture({
+      existing: stored(unsigned({ logins: [bottegaLogin, duplicate] })),
+    })
+    await publishCurrentMachineSshHost(deps)
+    expect(writes[0]?.logins).toEqual([bottegaLogin])
+  })
+
   test('unverifiable own entry reuses its id but drops unverified logins and tunnel keys', async () => {
     const bad = stored(
       unsigned({

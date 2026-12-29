@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
 import { db } from '../database/db.ts'
+import type { ListedSshHost } from '../ssh/ssh-list.ts'
+import { bestEffortRefreshSshFiles, refreshSshFiles } from '../ssh/ssh-refresh.ts'
 import {
   blockedOutboxLines,
   projectRegisterLines,
@@ -344,4 +350,86 @@ test('waiting docs are grouped once per unregistered project with its remedy', (
   ).toEqual([
     `record cache waiting: 2 docs on unregistered project alpha\nrefusal: record.cache-waiting-unregistered-project\ncleared by: ${PLATFORM_SLUG} project add alpha`,
   ])
+})
+
+test('scheduled sync installs a renamed SSH host without changing its pinned key alias', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'record-sync-ssh-'))
+  try {
+    const env = { HOME: home, [STATE_HOME_ENV]: join(home, 'state') }
+    const localId = '10000000-0000-4000-8000-000000000001'
+    const peerId = '10000000-0000-4000-8000-000000000002'
+    const own = {
+      status: 'accepted',
+      spaceId: localId,
+      id: localId,
+      machineId: localId,
+      name: 'local-box',
+      addresses: [{ network: 'mesh', host: '100.64.0.1', port: 22 }],
+      logins: [
+        {
+          user: 'operator',
+          kind: PLATFORM_SLUG,
+          default: true,
+          allowedMachineIds: 'all',
+          approval: 'none',
+        },
+      ],
+      sshPublicKey: 'ssh-ed25519 AAAA',
+      hostKey: 'ssh-ed25519 BBBB',
+      signedAt: 1,
+      wakeProvider: null,
+      tunnelPublicKeys: [],
+      signer: '',
+      signature: '',
+    } satisfies ListedSshHost
+    const peer = {
+      ...own,
+      id: peerId,
+      machineId: peerId,
+      name: 'old-peer',
+      addresses: [{ network: 'mesh', host: '100.64.0.2', port: 22 }],
+      sshPublicKey: 'ssh-ed25519 CCCC',
+      hostKey: 'ssh-ed25519 DDDD',
+    }
+    const refresh = () =>
+      refreshSshFiles({
+        env,
+        identity: () => ({ id: localId, user: 'operator' }),
+        list: async () => [own, peer],
+      })
+    const sync = () =>
+      syncCommand(
+        { backfill: false },
+        { log: () => {} },
+        {
+          sync: async () => ({
+            configured: true,
+            pushed: 0,
+            failed: 0,
+            pending: 0,
+            quarantined: [],
+            blocked: [],
+          }),
+          boardAdoption: { database: db(), hostedConfigured: () => false, signedIn: () => false },
+          refreshSsh: () =>
+            bestEffortRefreshSshFiles({ sessionPresent: true, failuresOnly: true, refresh }),
+        },
+      )
+    const hosts = join(home, '.ssh', `${PLATFORM_SLUG}_hosts`)
+    const knownHosts = join(home, '.ssh', `known_hosts_${PLATFORM_SLUG}`)
+    await sync()
+    expect(readFileSync(hosts, 'utf8')).toContain('Host old-peer\n')
+    const pinnedKey = readFileSync(knownHosts, 'utf8')
+    expect(pinnedKey).toBe(`${PLATFORM_SLUG}-${peerId} ${peer.hostKey}\n`)
+
+    peer.name = 'new-peer'
+    await sync()
+    const updatedHosts = readFileSync(hosts, 'utf8')
+    expect(updatedHosts).toContain('Host new-peer\n')
+    expect(updatedHosts).not.toContain('old-peer')
+    expect(readFileSync(knownHosts, 'utf8')).toBe(pinnedKey)
+    expect(readFileSync(join(home, '.ssh', 'config'), 'utf8')).toContain(`Include "${hosts}"`)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

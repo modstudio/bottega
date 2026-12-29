@@ -52,6 +52,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/self-spawn.ts',
       '../record/machine-name.ts',
       '../recipe/env-file.ts',
+      '../ssh/ssh-file-layout.ts',
     ],
     typeOnlyAllowed: [],
     reason:
@@ -441,6 +442,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './ssh-wake.ts',
       './ssh-tunnels.ts',
       '../ssh/ssh-publish.ts',
+      '../ssh/ssh-publish-refresh.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',
@@ -543,6 +545,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/machine-config.ts',
       '../../../shared/state-directory.ts',
       '../../../shared/self-spawn.ts',
+      '../ssh/ssh-file-layout.ts',
       './setup-systemd-schedules.ts',
       './ssh-tunnel-pac.ts',
       './ssh-tunnel-subdomains.ts',

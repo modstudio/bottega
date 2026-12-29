@@ -862,6 +862,7 @@ export const recordSyncCommandBoundaries: ImportBoundary[] = [
       '../../../shared/refusal.ts',
       '../board/board-auto-adoption.ts',
       './record-sync.ts',
+      '../ssh/ssh-refresh.ts',
       './record-tunnel-error.ts',
     ],
     'Enforce the record-sync-command concern boundary.',

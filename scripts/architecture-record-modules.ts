@@ -393,7 +393,7 @@ export const recordModules = [
     './machine-name.ts',
     './record-api-client.ts',
     './record-sync.ts',
-    '../ssh/ssh-publish.ts',
+    '../ssh/ssh-publish-refresh.ts',
   ]),
   module('orchestrator/src/record/record-review-lens-values.ts', ['./record-sync-contract.ts']),
   module('orchestrator/src/record/record-question-values.ts', [

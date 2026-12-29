@@ -157,6 +157,7 @@ export const agentProbeModules = [
     '../run/run-usage-columns.ts',
     '../sandbox/codex-mcp-scope.ts',
     '../sandbox/sandbox.ts',
+    '../sandbox/worker-deny-read-paths.ts',
     '../transport/codex-quota.ts',
     '../transport/quota-readings.ts',
     '../transport/transport-goose-context-profile.ts',

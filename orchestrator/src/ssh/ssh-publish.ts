@@ -225,9 +225,7 @@ export async function publishCurrentMachineSshHost(
     allowedMachineIds: 'all',
     approval: 'none',
   }
-  const preserved = (existing?.logins ?? []).filter(
-    (login) => !(login.kind === PLATFORM_SLUG && login.user === currentUser),
-  )
+  const preserved = (existing?.logins ?? []).filter((login) => login.user !== currentUser)
   const now = deps.now()
   const unsigned: UnsignedSshHostEntry = unsignedSshHostEntrySchema.parse({
     id: existingRaw?.id ?? Bun.randomUUIDv7(),

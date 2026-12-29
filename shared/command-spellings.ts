@@ -460,6 +460,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'ssh',
   'ssh help',
   'ssh list',
+  'ssh open',
   'task',
   'task close',
   'task comment',

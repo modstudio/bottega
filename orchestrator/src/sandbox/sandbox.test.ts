@@ -43,7 +43,6 @@ import {
   prepareGrokMcpHome,
   prepareSandboxHome,
   prepareWorkerHomeMirror,
-  READONLY_LENS_DENY_PATHS,
   READONLY_LENS_DENY_WRITE_PATHS,
   readonlyLensDeniesLoginKeychain,
   readonlyLensDeniesOperatorEnvFile,
@@ -52,9 +51,9 @@ import {
   sandboxReasonPrefix,
   sandboxRuntimeConfig,
   withoutRegisteredOrchAskServer,
-  workerDenyReadPaths,
 } from './sandbox.ts'
 import { treeServiceProfile as buildTreeServiceProfile } from './tree-service-profile.ts'
+import { READONLY_LENS_DENY_PATHS, workerDenyReadPaths } from './worker-deny-read-paths.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 
 const ROOT = runningOrchestratorRoot()
@@ -429,6 +428,7 @@ test('probe sandbox profile allows loopback and writes only to the throwaway dir
   expect(profile.network.allowUnixSockets).toEqual([])
   expect(profile.network.allowLocalBinding).toBe(true)
   expect(profile.filesystem.allowWrite).toEqual([resolve(scratch)])
+  expect(profile.filesystem.denyWrite).toContain(join(homedir(), '.ssh'))
   expect(profile.filesystem.denyRead).toEqual(
     expect.arrayContaining([
       ...READONLY_LENS_DENY_PATHS.map((path) => path.replace(/^~/, homedir())),
@@ -571,7 +571,15 @@ describe('readonly-lens sandbox profile', () => {
       ...workerRuntimeReadCarvebacks(environment, null),
     ])
     expect(profile.filesystem.allowWrite).toEqual(['/runs/tree', '/runs/evidence'])
-    expect(profile.filesystem.denyWrite).toEqual(['/tmp/claude', '/private/tmp/claude'])
+    expect(profile.filesystem.denyWrite).toEqual([
+      '/tmp/claude',
+      '/private/tmp/claude',
+      join(homedir(), '.ssh'),
+      join(homedir(), '.ssh', 'config'),
+      join(homedir(), '.ssh', 'authorized_keys'),
+      join(homedir(), '.ssh', `${PLATFORM_SLUG}_hosts`),
+      join(homedir(), '.ssh', `known_hosts_${PLATFORM_SLUG}`),
+    ])
     expect(profile.filesystem.allowWrite).not.toContain(hubLoginTokenDirectory(environment))
     expect(profile.network.allowedDomains).toEqual([
       'cli-chat-proxy.grok.com',

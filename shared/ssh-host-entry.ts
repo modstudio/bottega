@@ -4,10 +4,8 @@
 import { z } from 'zod'
 import { PLATFORM_SLUG } from './brand.ts'
 
-const safeToken = z
-  .string()
-  .min(1)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/)
+export const SSH_HOST_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/
+const safeToken = z.string().min(1).regex(SSH_HOST_TOKEN_PATTERN)
 const safeHost = z
   .string()
   .min(1)

@@ -145,11 +145,19 @@ function logSyncCounts(
 export async function syncCommand(
   options: { backfill: boolean },
   presentation: { log(value: string): void },
-  dependencies = {
+  dependencies: {
+    sync: typeof syncRecord
+    boardAdoption: Parameters<typeof automaticallyAdoptHostedBoard>[1]
+    refreshSsh?: () => Promise<string | null>
+  } = {
     sync: syncRecord,
+    refreshSsh: async () =>
+      (await import('../ssh/ssh-refresh.ts')).bestEffortRefreshSshFiles({ failuresOnly: true }),
     boardAdoption: {} as Parameters<typeof automaticallyAdoptHostedBoard>[1],
   },
 ): Promise<void> {
+  const sshRefresh = await dependencies.refreshSsh?.()
+  if (sshRefresh) presentation.log(sshRefresh)
   let result: Awaited<ReturnType<typeof syncRecord>>
   try {
     result = await dependencies.sync({ backfill: options.backfill })

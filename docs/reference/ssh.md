@@ -2,22 +2,24 @@
 
 # ssh
 
-list signed SSH hosts
+list and open signed SSH hosts
 
 - [bottega ssh](#bottega-ssh)
 - [bottega ssh help](#bottega-ssh-help)
 - [bottega ssh list](#bottega-ssh-list)
+- [bottega ssh open](#bottega-ssh-open)
 
 ## bottega ssh
 
 **Synopsis:** `bottega ssh`
 
-list signed SSH hosts
+list and open signed SSH hosts
 
 ### Related
 
 - [bottega ssh help](./ssh.md#bottega-ssh-help)
 - [bottega ssh list](./ssh.md#bottega-ssh-list)
+- [bottega ssh open](./ssh.md#bottega-ssh-open)
 
 ## bottega ssh help
 
@@ -38,6 +40,20 @@ list signed SSH hosts accepted from the record
 ### Options
 
 - `--json`: write the host verdicts as JSON
+
+### Related
+
+- [bottega ssh](./ssh.md#bottega-ssh)
+
+## bottega ssh open
+
+**Synopsis:** `bottega ssh open <destination> [command...]`
+
+open a login shell or run a command on an accepted SSH host
+
+### Options
+
+Options are documented by `--help`.
 
 ### Related
 

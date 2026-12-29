@@ -18,7 +18,8 @@ import {
   codexProjectServersFromSelection,
   codexTransportMcpScope,
 } from '../sandbox/codex-mcp-scope.ts'
-import { prepareCodexHome, workerDenyReadPaths } from '../sandbox/sandbox.ts'
+import { prepareCodexHome } from '../sandbox/sandbox.ts'
+import { workerDenyReadPaths } from '../sandbox/worker-deny-read-paths.ts'
 import { harnessCollectsQuotaReadings } from '../transport/codex-quota.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
 import type {

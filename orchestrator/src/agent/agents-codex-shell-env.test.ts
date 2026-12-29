@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { workerDenyReadPaths } from '../sandbox/sandbox.ts'
+import { workerDenyReadPaths } from '../sandbox/worker-deny-read-paths.ts'
 import { BUILTIN_AGENTS } from './agents.ts'
 
 const shellSets = (argv: string[]) =>

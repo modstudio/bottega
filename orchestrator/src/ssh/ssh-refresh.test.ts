@@ -1,0 +1,125 @@
+import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import type { ListedSshHost } from './ssh-list.ts'
+import { bestEffortRefreshSshFiles, refreshSshFiles } from './ssh-refresh.ts'
+
+test('a second refresh skips and a refused record leaves every file unchanged', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-refresh-'))
+  try {
+    const env = { HOME: home, [STATE_HOME_ENV]: join(home, 'state') }
+    const directory = join(home, '.ssh')
+    mkdirSync(directory)
+    const files = [
+      'config',
+      'authorized_keys',
+      `${PLATFORM_SLUG}_hosts`,
+      `known_hosts_${PLATFORM_SLUG}`,
+    ]
+    for (const name of files) writeFileSync(join(directory, name), name)
+    const pending = Promise.withResolvers<ListedSshHost[]>()
+    const options = {
+      env,
+      list: () => pending.promise,
+      identity: () => ({ id: 'local', user: 'operator' }),
+    }
+    const refresh = refreshSshFiles(options)
+    expect(await refreshSshFiles(options)).toEqual({ status: 'busy' })
+    pending.resolve([
+      {
+        status: 'refused',
+        id: 'peer',
+        name: 'remote',
+        machineId: null,
+        reason: 'invalid-signature',
+      },
+    ])
+    await expect(refresh).rejects.toThrow('remote refused: invalid-signature')
+    for (const name of files) expect(readFileSync(join(directory, name), 'utf8')).toBe(name)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('the scheduled refresh reports a failure and stays quiet about a standing condition', async () => {
+  const standing = async () => ({
+    status: 'refreshed' as const,
+    collisions: ['example-peer'],
+    omitted: [],
+  })
+  const failing = async () => {
+    throw new Error('record unreachable')
+  }
+  const busy = async () => ({ status: 'busy' as const })
+  const run = (refresh: typeof refreshSshFiles, failuresOnly: boolean) =>
+    bestEffortRefreshSshFiles({ sessionPresent: true, failuresOnly, refresh })
+  expect(await run(standing, false)).toContain('hand-written entries kept for example-peer')
+  expect(await run(standing, true)).toBeNull()
+  expect(await run(failing, true)).toContain('record unreachable')
+  expect(await run(busy, true)).toContain('another refresh is running')
+})
+
+test('an own entry without the running user’s product login leaves all files unchanged', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-refresh-login-'))
+  try {
+    const env = { HOME: home, [STATE_HOME_ENV]: join(home, 'state') }
+    const directory = join(home, '.ssh')
+    mkdirSync(directory)
+    const files = {
+      config: 'Host manual\r\n  HostName 192.0.2.10',
+      authorized_keys: [
+        'ssh-ed25519 AAAA',
+        `# >>> ${PLATFORM_SLUG} ssh`,
+        'from="192.0.2.21" ssh-ed25519 BBBB',
+        `# <<< ${PLATFORM_SLUG} ssh`,
+      ].join('\n'),
+      [`${PLATFORM_SLUG}_hosts`]: 'existing host config\n',
+      [`known_hosts_${PLATFORM_SLUG}`]: 'existing pinned keys\n',
+    }
+    for (const [name, contents] of Object.entries(files))
+      writeFileSync(join(directory, name), contents)
+    const id = '10000000-0000-4000-8000-000000000001'
+    const own = {
+      status: 'accepted',
+      spaceId: id,
+      id,
+      machineId: id,
+      name: 'local-box',
+      addresses: [{ network: 'public', host: '192.0.2.20', port: 22 }],
+      logins: [
+        {
+          user: 'operator',
+          kind: 'external',
+          default: true,
+          allowedMachineIds: 'all',
+          approval: 'none',
+        },
+      ],
+      sshPublicKey: 'ssh-ed25519 CCCC',
+      hostKey: 'ssh-ed25519 DDDD',
+      signedAt: 1,
+      wakeProvider: null,
+      tunnelPublicKeys: [],
+      signer: '',
+      signature: '',
+    } satisfies ListedSshHost
+    const result = await bestEffortRefreshSshFiles({
+      sessionPresent: true,
+      refresh: () =>
+        refreshSshFiles({
+          env,
+          list: async () => [own],
+          identity: () => ({ id, user: 'operator' }),
+        }),
+    })
+    expect(result).toContain(`no ${PLATFORM_SLUG} SSH login for user operator`)
+    expect(result).toContain(`retry ${PLATFORM_SLUG} machine update`)
+    for (const [name, contents] of Object.entries(files))
+      expect(readFileSync(join(directory, name))).toEqual(Buffer.from(contents))
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

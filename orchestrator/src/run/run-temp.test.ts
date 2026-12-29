@@ -64,20 +64,26 @@ test('run temp is private and refuses paths that are not real directories', () =
 describe('confined run temp', () => {
   const fallback = join(tmpdir(), `run-temp-missing-fallback-${process.pid}`)
   const previousFallback = process.env.CLAUDE_TMPDIR
+  const previousHome = process.env.HOME
+  let root: string
   beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'run-temp-launch-'))
+    process.env.HOME = root
     rmSync(fallback, { recursive: true, force: true })
     process.env.CLAUDE_TMPDIR = fallback
   })
   afterEach(() => {
     if (previousFallback === undefined) delete process.env.CLAUDE_TMPDIR
     else process.env.CLAUDE_TMPDIR = previousFallback
+    if (previousHome === undefined) delete process.env.HOME
+    else process.env.HOME = previousHome
+    rmSync(root, { recursive: true, force: true })
     rmSync(fallback, { recursive: true, force: true })
   })
 
   test.skipIf(!sandboxRuntime.available)(
     `a confined writer can create a file in its existing run temp when the fallback is missing${confinedLaunchSkip}`,
     async () => {
-      const root = mkdtempSync(join(tmpdir(), 'run-temp-launch-'))
       const worktree = join(root, 'worktree')
       const scratchDir = join(root, 'scratch')
       const runtimeDir = join(root, 'runtime')
@@ -132,7 +138,6 @@ describe('confined run temp', () => {
         expect(existsSync(fallback)).toBe(false)
       } finally {
         await resetSandbox()
-        rmSync(root, { recursive: true, force: true })
       }
     },
   )
