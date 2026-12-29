@@ -11,42 +11,15 @@ import {
 } from './hook-tree.ts'
 
 describe('hook-tree lifecycle decisions', () => {
-  test('holds hook trees without an expiry and leaves ordinary holds unchanged', () => {
-    const ordinary = { held: false as const, expiredAt: '2026-09-16T00:00:00.000Z' }
-    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: true }, ordinary)).toEqual({
+  test('holds a hook tree while it exists and holds no other tree', () => {
+    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: true })).toEqual({
       held: true,
-      until: null,
       reason: `hook tree; remove with ${PLATFORM_SLUG} tree remove <path>`,
       inFlightRef: 'hook tree, kept by its owner',
       suppressBlock: true,
     })
-    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: false }, ordinary)).toBe(ordinary)
-    expect(hookTreeHoldDecision({ job: 'implement', treeExists: true }, ordinary)).toBe(ordinary)
-  })
-
-  test('does not change an explicit hold when a hook tree is absent', () => {
-    const explicit = {
-      held: true as const,
-      until: '2099-01-01T00:00:00.000Z',
-      reason: 'ordinary hold',
-    }
-    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: false }, explicit)).toBe(explicit)
-  })
-
-  test('suppresses a held hook tree without suppressing a held ordinary run tree', () => {
-    const ordinary = {
-      held: true as const,
-      until: null,
-      reason: 'ordinary hold',
-      inFlightRef: null,
-      suppressBlock: false,
-    }
-    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: true }, ordinary)).toMatchObject({
-      held: true,
-      inFlightRef: 'hook tree, kept by its owner',
-      suppressBlock: true,
-    })
-    expect(hookTreeHoldDecision({ job: 'implement', treeExists: true }, ordinary)).toBe(ordinary)
+    expect(hookTreeHoldDecision({ job: HOOK_TREE_JOB, treeExists: false })).toEqual({ held: false })
+    expect(hookTreeHoldDecision({ job: 'implement', treeExists: true })).toEqual({ held: false })
   })
 
   test('keeps hook trees out of sweep without changing ordinary runs', () => {

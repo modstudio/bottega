@@ -212,7 +212,7 @@ export function landingOrHookTreeHold(
     landingRows
       .filter((row) => row.worktree && existsSync(row.worktree))
       .every((row) => !worktreeDirty(row.worktree!).dirty),
-    hookTreeHoldDecision({ job: hook, treeExists }, { held: false as const }),
+    hookTreeHoldDecision({ job: hook, treeExists }),
   )
 }
 

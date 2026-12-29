@@ -15,7 +15,6 @@ type HookTreeHoldFacts = HookTreeIdentity & { treeExists: boolean }
 
 export type HookTreeHold = {
   held: true
-  until: null
   reason: string
   inFlightRef: string
   suppressBlock: true
@@ -26,16 +25,15 @@ function isHookTree(run: HookTreeIdentity): boolean {
 }
 
 /** Hook trees stay held while their recorded tree exists. */
-export function hookTreeHoldDecision<T>(run: HookTreeHoldFacts, ordinary: T): T | HookTreeHold {
+export function hookTreeHoldDecision(run: HookTreeHoldFacts): HookTreeHold | { held: false } {
   return isHookTree(run) && run.treeExists
     ? {
         held: true,
-        until: null,
         reason: `hook tree; remove with ${PLATFORM_SLUG} tree remove <path>`,
         inFlightRef: 'hook tree, kept by its owner',
         suppressBlock: true,
       }
-    : ordinary
+    : { held: false }
 }
 
 /** Sweep never owns a person's hook tree. */

@@ -182,7 +182,7 @@ export function landingTreeHoldDecision<T>(
   ordinary: T,
 ):
   | T
-  | { held: true; until: null; reason: string; hold: 'unique-work' }
+  | { held: true; reason: string; hold: 'unique-work' }
   | { held: false; kept: true; reason: string } {
   if (row.job !== LANDING_TREE_JOB || !row.treeExists) return ordinary
   if (!clean) {
@@ -193,7 +193,6 @@ export function landingTreeHoldDecision<T>(
           '--reason <abandoned|superseded|throwaway> --note "<why>"'
     return {
       held: true,
-      until: null,
       reason: `landing tree holds unique work; land it, or dispose it with ` + remedy,
       hold: 'unique-work' as const,
     }

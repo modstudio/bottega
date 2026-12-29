@@ -900,7 +900,7 @@ export async function doctorCommand(
   const dirtyHolds = heldCandidates.filter(
     ({ worktree }) => existsSync(worktree) && worktreeDirty(worktree).dirty,
   ).length
-  log(`held worktrees ${dirtyHolds} (${dirtyHolds} dirty)`)
+  log(`held worktrees ${dirtyHolds} (uncommitted work)`)
   const { mainCheckoutFacts, mainCheckoutInvariant } = await import(
     '../project/main-checkout-invariant.ts'
   )

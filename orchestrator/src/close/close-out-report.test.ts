@@ -31,7 +31,6 @@ describe('close-out held-tree JSON shape', () => {
     expect(
       heldConversationCloseOutResult('run-id', '/tmp/held-tree', {
         held: true,
-        until: null,
         reason: `hook tree; remove with ${PLATFORM_SLUG} tree remove <path>`,
         inFlightRef: 'hook tree, kept by its owner',
         suppressBlock: true,
