@@ -58,13 +58,50 @@ export function addressFor(
   )
 }
 
-export function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+function authorizedFrom(host: SerializedSshHostEntry, networks: ReadonlySet<string>): string {
   const ips = host.addresses
     .filter(({ network, host }) => (network === 'public' || networks.has(network)) && isIP(host))
     .map(({ host }) => host)
+  return ips.length ? `from="${[...new Set(ips)].join(',')}"` : ''
+}
+
+export function authorizedKey(host: SerializedSshHostEntry, networks: ReadonlySet<string>) {
+  const from = authorizedFrom(host, networks)
   const key = host.sshPublicKey
   if (!key) throw new Error(`SSH machine ${host.name} has no public key`)
-  return ips.length ? `from="${[...new Set(ips)].join(',')}" ${key}` : key
+  return from ? `${from} ${key}` : key
+}
+
+export function tunnelForwardingKey(key: string, names: readonly string[], from = ''): string {
+  const destinations = ['127.0.0.1', ...names].map((name) => `permitopen="${name}:*"`)
+  const options = [from, 'restrict', 'port-forwarding', 'command="/bin/false"', ...destinations]
+  return `${options.filter(Boolean).join(',')} ${key}`
+}
+
+function tunnelKeyLines(
+  incoming: readonly SerializedSshHostEntry[],
+  names: readonly string[],
+  networks: ReadonlySet<string>,
+) {
+  return incoming.flatMap((host) => [
+    authorizedKey(host, networks),
+    ...host.tunnelPublicKeys.map((key) =>
+      tunnelForwardingKey(key, names, authorizedFrom(host, networks)),
+    ),
+  ])
+}
+
+export function tunnelLoopbackNote(names: readonly string[], hostsText: string): string | null {
+  const existing = new Set(
+    hostsText.split('\n').flatMap((line) => {
+      const [ip, ...labels] = line.split('#', 1)[0]!.trim().split(/\s+/)
+      return ip === '127.0.0.1' ? labels.map((label) => label.toLowerCase()) : []
+    }),
+  )
+  const missing = names.filter((name) => !existing.has(name.toLowerCase()))
+  return missing.length
+    ? `SSH tunnel loopback names are missing from /etc/hosts. Run: printf '%s\\n' ${shellQuote(`127.0.0.1 ${missing.join(' ')}`)} | sudo tee -a /etc/hosts`
+    : null
 }
 
 function stanza(host: OpenHost, address: { host: string; port: number }, alias: string) {
@@ -166,6 +203,7 @@ export function renderSshFiles(input: {
   user: string
   includePath: string
   platformBin: string
+  tunnelSubdomains?: readonly string[]
   config: { path: string; text: string }
   authorized: { path: string; text: string }
 }) {
@@ -181,9 +219,10 @@ export function renderSshFiles(input: {
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
   const networks = new Set(own.addresses.map(({ network }) => network))
   const rendered = renderPeers(peers, input.machineId, networks)
-  const incoming = allowedMachineHosts(entries, ownLogin, input.machineId).map((host) =>
-    authorizedKey(host, networks),
-  )
+  const incoming = allowedMachineHosts(entries, ownLogin, input.machineId)
+  const tunnelNames = incoming.some(({ tunnelPublicKeys }) => tunnelPublicKeys.length)
+    ? [own.name, ...(input.tunnelSubdomains ?? []).map((label) => `${label}.${own.name}`)]
+    : []
   const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
   const manual = literalHostNames(unmanagedConfig)
   const legacy = sshWakeBlockAliases(unmanagedConfig)
@@ -204,10 +243,11 @@ export function renderSshFiles(input: {
     authorized: planSshBlock(
       input.authorized.text,
       input.authorized.path,
-      incoming.join('\n'),
+      tunnelKeyLines(incoming, tunnelNames, networks).join('\n'),
       'bottom',
     ),
     collisions,
+    tunnelNames,
     omitted: rendered.omitted,
   }
 }
