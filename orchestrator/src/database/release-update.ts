@@ -49,11 +49,11 @@ import {
   type SwappedUpdateState,
 } from './machine-update-recovery.ts'
 import type { MigrationJournalEntryWithHash } from './migration-compatibility.ts'
-import { type MigrationDropResult, migrationDropReportSchema } from './migration-drop-decision.ts'
 import {
-  MIGRATION_DROP_BLOCKED_EXIT,
-  MIGRATION_DROP_UNDECIDED_EXIT,
-} from './migration-drop-dry-run.ts'
+  type MigrationDropResult,
+  migrationDropExitCode,
+  migrationDropReportSchema,
+} from './migration-drop-decision.ts'
 import {
   type CandidateStoreDecision,
   candidateIdentityRefusal,
@@ -195,12 +195,7 @@ export function stagedMigrationDropReport(result: {
 }): MigrationDropResult[] | null {
   try {
     const report = migrationDropReportSchema.parse(JSON.parse(result.stdout))
-    const status = report.drops.some((drop) => drop.state === 'blocked')
-      ? MIGRATION_DROP_BLOCKED_EXIT
-      : report.drops.some((drop) => drop.state === 'undecided')
-        ? MIGRATION_DROP_UNDECIDED_EXIT
-        : 0
-    return result.exitCode === status ? report.drops : null
+    return result.exitCode === migrationDropExitCode(report.drops) ? report.drops : null
   } catch {
     return null
   }

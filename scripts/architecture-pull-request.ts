@@ -88,6 +88,19 @@ export const pullRequestModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/refusal-override/refusal-override-entry.ts',
+    allowed: [
+      'bun:sqlite',
+      'node:fs',
+      '../database/db.ts',
+      '../database/migrations.ts',
+      './refusal-override-pass.ts',
+      './refusal-override-request.ts',
+      './refusal-override-rules.ts',
+    ],
+    typeOnlyAllowed: ['bun:sqlite', './refusal-override-request.ts'],
+  },
+  {
     file: 'orchestrator/src/refusal-override/refusal-override-feedback.ts',
     allowed: [
       '../../../shared/write-shape.ts',

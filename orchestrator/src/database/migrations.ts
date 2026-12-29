@@ -216,6 +216,30 @@ export function storeJournalPosition(
     : { state: 'positioned', index }
 }
 
+/**
+ * The entries of another checkout's journal this store has not applied, matched by journal time.
+ * It refuses a journal that lacks a migration this store already applied.
+ */
+export function pendingInJournal(
+  d: Database,
+  journal: readonly MigrationJournalEntry[],
+): MigrationJournalEntry[] {
+  if (!tableExists(d, MIGRATIONS_TABLE)) return [...journal]
+  const applied = d
+    .query<{ created_at: number; version: string | null }, []>(
+      `SELECT created_at, version FROM ${MIGRATIONS_TABLE} ORDER BY created_at`,
+    )
+    .all()
+  const known = new Set(journal.map((entry) => entry.when))
+  const unknown = applied.find((row) => !known.has(Number(row.created_at)))
+  if (unknown)
+    throw new Error(
+      `journal does not contain applied migration ${unknown.version ?? unknown.created_at}; use a journal from a newer checkout`,
+    )
+  const done = new Set(applied.map((row) => Number(row.created_at)))
+  return journal.filter((entry) => !done.has(entry.when))
+}
+
 export function storeMigrationState(
   d: Database,
   folder = MIGRATIONS_FOLDER,

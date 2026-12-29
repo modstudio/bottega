@@ -45,3 +45,40 @@ test('the gate accepts declared rebuilds and applied legacy entries', () => {
   ).toEqual([])
   expect(migrationDropDeclarationErrors({ ...entry, idx: 259 }, sql)).toEqual([])
 })
+
+const rebuiltEntry = (target: string) => ({ ...entry, drops: [{ target, rebuilt: true as const }] })
+
+test('the gate rejects a rebuild that never creates the table again', () => {
+  expect(migrationDropDeclarationErrors(rebuiltEntry('work'), 'DROP TABLE work;')).toEqual([
+    expect.stringContaining('declares work rebuilt but its SQL does not create it again'),
+  ])
+})
+
+test('the gate accepts the rename forms of a rebuild', () => {
+  expect(
+    migrationDropDeclarationErrors(
+      rebuiltEntry('work'),
+      'CREATE TABLE next (id INTEGER); DROP TABLE work; ALTER TABLE next RENAME TO work;',
+    ),
+  ).toEqual([])
+  expect(
+    migrationDropDeclarationErrors(
+      rebuiltEntry('work_old'),
+      'ALTER TABLE work RENAME TO work_old; CREATE TABLE work (id INTEGER); DROP TABLE work_old;',
+    ),
+  ).toEqual([])
+})
+
+test('the gate rejects a declared drop inside a backfill block', () => {
+  expect(
+    migrationDropDeclarationErrors(entry, '-- BACKFILL\nDROP TABLE work;\n-- /BACKFILL\n'),
+  ).toEqual([expect.stringContaining('drops work in a backfill block')])
+})
+
+test('a temporary table does not exempt the stored table of the same name', () => {
+  const create = 'CREATE TEMP TABLE jobs (id INTEGER);'
+  expect(migrationDropDeclarationErrors(entry, `${create} DROP TABLE main.jobs;`)).toEqual([
+    expect.stringContaining('drops jobs without a declaration'),
+  ])
+  expect(migrationDropDeclarationErrors(entry, `${create} DROP TABLE jobs;`)).toEqual([])
+})

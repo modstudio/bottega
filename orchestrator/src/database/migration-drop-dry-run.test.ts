@@ -1,9 +1,11 @@
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DB_PATH, db } from './db.ts'
-import { MIGRATION_DROP_BLOCKED_EXIT, migrationDropDryRun } from './migration-drop-dry-run.ts'
+import { MIGRATION_DROP_BLOCKED_EXIT } from './migration-drop-decision.ts'
+import { migrationDropDryRun } from './migration-drop-dry-run.ts'
 import { migrationJournal, readUserVersion } from './migrations.ts'
 import { stagedMigrationDropReport } from './release-update.ts'
 
@@ -68,6 +70,39 @@ test('the installed probe reports each pending count without changing the live s
     expect(snapshot()).toEqual(before)
   } finally {
     database.exec('DROP TABLE drop_probe_fixture')
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test('a supplied journal is judged even when the store is ahead of the running binary', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'drop-ahead-'))
+  const path = join(folder, 'store.db')
+  const journal = join(folder, 'candidate.json')
+  const live = { live: 'SELECT count(*) FROM work', clearedBy: { kind: 'edit', text: 'Drain' } }
+  const entries = [
+    { tag: '0000_known', idx: 0, when: 1 },
+    { tag: '0001_newer_than_binary', idx: 1, when: 2 },
+    { tag: '0002_drop', idx: 2, when: 3, drops: [{ target: 'work', ...live }] },
+  ]
+  try {
+    using store = new Database(path)
+    store.exec(`CREATE TABLE orch_migrations (id INTEGER, hash TEXT, created_at INTEGER, version TEXT);
+      INSERT INTO orch_migrations VALUES (1, 'a', 1, '0000_known'), (2, 'b', 2, '0001_newer_than_binary');
+      CREATE TABLE work (id INTEGER); INSERT INTO work VALUES (1), (2);`)
+    const run = (supplied: unknown[]) => {
+      writeFileSync(journal, JSON.stringify({ entries: supplied }))
+      const lines: string[] = []
+      const exit = migrationDropDryRun({ log: (line) => lines.push(line) }, { journal }, path)
+      return { exit, report: lines.join('\n') }
+    }
+    const result = run(entries)
+    expect(result.exit).toBe(MIGRATION_DROP_BLOCKED_EXIT)
+    expect(result.report).toContain('0002_drop work: 2 live rows')
+    expect(() => run(entries.slice(0, 1))).toThrow(
+      'does not contain applied migration 0001_newer_than_binary',
+    )
+    expect(() => migrationDropDryRun({ log: () => {} }, {}, path)).toThrow('store is ahead')
+  } finally {
     rmSync(folder, { recursive: true, force: true })
   }
 })

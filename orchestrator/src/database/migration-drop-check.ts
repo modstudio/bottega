@@ -6,7 +6,13 @@ import { refusal, renderRemedy } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { MigrationJournalEntry } from './migration-compatibility.ts'
-import { decideMigrationDrop, type MigrationDropResult } from './migration-drop-decision.ts'
+import {
+  decideMigrationDrop,
+  decideOutstandingDrops,
+  entryDropsMayApply,
+  type MigrationDropResult,
+  migrationDropKey,
+} from './migration-drop-decision.ts'
 
 export const MIGRATION_LIVE_ROWS = 'migration.live-rows'
 
@@ -76,15 +82,11 @@ export function liveRowsRefusal(drops: readonly MigrationDropResult[]): RefusalE
   )
 }
 
-function dropKey(drop: MigrationDropResult): string {
-  return JSON.stringify([drop.migration, drop.target])
-}
-
 export function dropOverrideSubject(blocked: readonly MigrationDropResult[]): {
   kind: 'migration'
   id: string
 } {
-  return { kind: 'migration', id: `[${blocked.map(dropKey).join(',')}]` }
+  return { kind: 'migration', id: `[${blocked.map(migrationDropKey).join(',')}]` }
 }
 
 export type PassDropRefusal = (
@@ -101,27 +103,12 @@ export function migrationDropTransactionCheck(
   const covered = new Set<string>()
   return (entry, index) => {
     if (!entry.drops?.length) return
-    const checks = countMigrationDrops(database, [entry])
-    if (
-      checks.every(
-        (drop) =>
-          drop.state === 'clear' || (covered.has(dropKey(drop)) && drop.state === 'blocked'),
-      )
-    )
-      return
-
-    const outstanding = [
-      ...checks,
-      ...countMigrationDrops(database, pending.slice(index + 1)),
-    ].filter((drop) => drop.state !== 'blocked' || !covered.has(dropKey(drop)))
-    const blocked = outstanding.filter((drop) => drop.state === 'blocked')
-    if (
-      checks.some((drop) => drop.state === 'undecided') ||
-      covered.size > 0 ||
-      !blocked.length ||
-      !pass?.(database, dropOverrideSubject(blocked))
-    )
+    const own = countMigrationDrops(database, [entry])
+    if (entryDropsMayApply(own, covered)) return
+    const later = countMigrationDrops(database, pending.slice(index + 1))
+    const { outstanding, passable } = decideOutstandingDrops(own, later, covered)
+    if (!passable || !pass?.(database, dropOverrideSubject(passable)))
       throw liveRowsRefusal(outstanding)
-    for (const drop of blocked) covered.add(dropKey(drop))
+    for (const drop of passable) covered.add(migrationDropKey(drop))
   }
 }

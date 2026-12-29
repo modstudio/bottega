@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import { validatedMigrationJournalEntries } from './migration-compatibility.ts'
-import { decideMigrationDrop } from './migration-drop-decision.ts'
+import {
+  decideMigrationDrop,
+  decideOutstandingDrops,
+  entryDropsMayApply,
+  migrationDropKey,
+} from './migration-drop-decision.ts'
 
 const live = {
   target: 'jobs.payload',
@@ -43,4 +48,25 @@ test('classifies clear, blocked, undecided and rebuilt targets', () => {
     'undecided',
   ])
   expect(decideMigrationDrop('fixture', rebuilt, null)).toMatchObject({ state: 'clear', count: 0 })
+})
+
+test('one pass covers the exact blocked set, and never an undecided or later-found drop', () => {
+  const blocked = decideMigrationDrop('a', live, 2)
+  const later = decideMigrationDrop('b', { ...live, target: 'archive' }, 1)
+  const undecided = decideMigrationDrop('a', { ...live, target: 'other' }, null)
+  const none = new Set<string>()
+  const covered = new Set([migrationDropKey(blocked)])
+
+  expect(decideOutstandingDrops([blocked], [later], none).passable).toEqual([blocked, later])
+  expect(decideOutstandingDrops([blocked, undecided], [], none)).toEqual({
+    outstanding: [blocked, undecided],
+    passable: null,
+  })
+  expect(decideOutstandingDrops([later], [], covered)).toEqual({
+    outstanding: [later],
+    passable: null,
+  })
+  expect(entryDropsMayApply([blocked], covered)).toBe(true)
+  expect(entryDropsMayApply([blocked], none)).toBe(false)
+  expect(entryDropsMayApply([undecided], covered)).toBe(false)
 })

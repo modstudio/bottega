@@ -44,7 +44,36 @@ export function splitMigrationSource(source: string): MigrationSourceParts {
  * string form these journals use.
  */
 export function stripSqlComments(source: string): string {
-  return source.replace(/'(?:[^']|'')*(?:'|$)|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (token) =>
-    token.startsWith("'") ? token : '',
-  )
+  let result = ''
+  let inString = false
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i]!
+    if (inString) {
+      result += char
+      if (char === "'") {
+        if (source[i + 1] === "'") result += source[++i]!
+        else inString = false
+      }
+      continue
+    }
+    if (char === "'") {
+      inString = true
+      result += char
+      continue
+    }
+    if (char === '-' && source[i + 1] === '-') {
+      const end = source.indexOf('\n', i)
+      if (end === -1) break
+      i = end - 1
+      continue
+    }
+    if (char === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2)
+      if (end === -1) break
+      i = end + 1
+      continue
+    }
+    result += char
+  }
+  return result
 }

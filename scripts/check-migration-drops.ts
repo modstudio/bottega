@@ -13,6 +13,7 @@ import {
   migrationJournal,
   stripSqlComments,
 } from '../orchestrator/src/database/migrations.ts'
+import { splitMigrationSource } from '../shared/migration-source.ts'
 
 function name(node: Node): string {
   if (node.type === 'identifier') return node.name.toLowerCase()
@@ -20,37 +21,52 @@ function name(node: Node): string {
   throw new Error(`cannot identify SQLite migration target in ${node.type}`)
 }
 
-function collectAlterDrops(
-  statement: Extract<Node, { type: 'alter_table_stmt' }>,
-  created: Set<string>,
-  dropped: Set<string>,
-): void {
-  const table = name(statement.table)
-  for (const action of statement.actions.items) {
-    if (action.type === 'alter_action_drop_column') dropped.add(`${table}.${name(action.column)}`)
-    if (action.type === 'alter_action_rename' && created.delete(table)) {
-      created.add(name(action.newName))
-    }
-  }
+const TEMP_SCHEMA = 'temp'
+
+/** The key of a table: its name, prefixed only when it lives in the temporary schema. */
+function tableKey(node: Node, temporary = false): string {
+  const schema = node.type === 'member_expr' ? name(node.object) : null
+  return temporary || schema === TEMP_SCHEMA ? `${TEMP_SCHEMA}.${name(node)}` : name(node)
 }
 
-function droppedTargets(source: string): Set<string> {
+type DropFacts = {
+  /** Targets this SQL drops that it did not create. */
+  dropped: Set<string>
+  /** Dropped tables that stand again at the end, under their own name or the name they had. */
+  rebuilt: Set<string>
+}
+
+function dropFacts(source: string): DropFacts {
   const created = new Set<string>()
   const dropped = new Set<string>()
+  const formerName = new Map<string, string>()
   const sql = stripSqlComments(source)
-  if (!sql.trim()) return dropped
-  for (const statement of parse(sql, { dialect: 'sqlite' }).statements) {
-    if (statement.type === 'create_table_stmt' && !statement.ifNotExistsKw) {
-      created.add(name(statement.name))
-    } else if (statement.type === 'drop_table_stmt') {
-      for (const table of statement.tables.items.map(name)) {
-        if (!created.delete(table)) dropped.add(table)
-      }
-    } else if (statement.type === 'alter_table_stmt') {
-      collectAlterDrops(statement, created, dropped)
+  if (!sql.trim()) return { dropped, rebuilt: new Set() }
+
+  const dropTable = (node: Node): void => {
+    const temporary = `${TEMP_SCHEMA}.${name(node)}`
+    // An unqualified name resolves to the temporary table while one stands.
+    const key = node.type !== 'member_expr' && created.has(temporary) ? temporary : tableKey(node)
+    if (!created.delete(key)) dropped.add(key)
+  }
+  const alterTable = (statement: Extract<Node, { type: 'alter_table_stmt' }>): void => {
+    const table = tableKey(statement.table)
+    for (const action of statement.actions.items) {
+      if (action.type === 'alter_action_drop_column') dropped.add(`${table}.${name(action.column)}`)
+      if (action.type !== 'alter_action_rename') continue
+      const next = name(action.newName)
+      if (created.delete(table)) created.add(next)
+      else formerName.set(next, formerName.get(table) ?? table)
     }
   }
-  return dropped
+  for (const statement of parse(sql, { dialect: 'sqlite' }).statements) {
+    if (statement.type === 'create_table_stmt' && !statement.ifNotExistsKw)
+      created.add(tableKey(statement.name, statement.kind !== undefined))
+    else if (statement.type === 'drop_table_stmt') statement.tables.items.forEach(dropTable)
+    else if (statement.type === 'alter_table_stmt') alterTable(statement)
+  }
+  const stands = (table: string): boolean => created.has(formerName.get(table) ?? table)
+  return { dropped, rebuilt: new Set([...dropped].filter(stands)) }
 }
 
 export function migrationDropDeclarationErrors(
@@ -58,9 +74,21 @@ export function migrationDropDeclarationErrors(
   source: string,
 ): string[] {
   if (entry.idx <= LAST_LEGACY_DROP_INDEX) return []
-  const actual = droppedTargets(source)
+  const { ddl, backfill } = splitMigrationSource(source)
+  const { dropped: actual, rebuilt } = dropFacts(ddl)
   const declared = new Set(entry.drops?.map((drop) => drop.target.toLowerCase()))
   return [
+    ...[...dropFacts(backfill).dropped].map(
+      (target) =>
+        `${entry.tag} drops ${target} in a backfill block, which runs again after the live-row check; move the drop out of the block`,
+    ),
+    ...(entry.drops ?? [])
+      .filter((drop) => 'rebuilt' in drop && actual.has(drop.target.toLowerCase()))
+      .filter((drop) => !rebuilt.has(drop.target.toLowerCase()))
+      .map(
+        (drop) =>
+          `${entry.tag} declares ${drop.target} rebuilt but its SQL does not create it again; declare a live count and remedy`,
+      ),
     ...[...actual]
       .filter((target) => !declared.has(target))
       .map(

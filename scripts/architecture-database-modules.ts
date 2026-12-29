@@ -95,7 +95,6 @@ export const databaseModules: ArchitectureModule[] = [
     './migration-compatibility.ts',
     './release-update-decision.ts',
     './migration-drop-decision.ts',
-    './migration-drop-dry-run.ts',
   ]),
   module('orchestrator/src/database/post-update-steps.ts', [
     'node:fs',
@@ -127,6 +126,7 @@ export const databaseModules: ArchitectureModule[] = [
     './migration-drop-decision.ts',
   ]),
   module('orchestrator/src/database/migration-drop-dry-run.ts', [
+    'bun:sqlite',
     'node:fs',
     '../../../shared/brand.ts',
     './db.ts',
