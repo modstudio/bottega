@@ -107,6 +107,7 @@ export function registerBoardPostingProjectProof(input: {
     expect(rootResponse.status).toBe(200)
     const root = await json(rootResponse)
     expect((root.origin as Record<string, unknown>).project).toBe(input.originProject)
+    expect((root.origin as Record<string, unknown>).projectId).toBe(input.originProjectId)
     expect((root.origin as Record<string, unknown>).projectStored).toBe(true)
 
     const replyResponse = await fetch(`${input.origin()}/v1/board/messages/${rootId}/replies`, {
@@ -159,6 +160,13 @@ export function registerBoardPostingProjectProof(input: {
         `SELECT author_project_id IS NULL FROM board_message WHERE id='${rootId}';`,
       ),
     ).toBe('t')
+    const clearedResponse = await fetch(`${input.origin()}/v1/board/threads/${rootId}`, {
+      headers: headers(input.tokenA()),
+    })
+    expect(clearedResponse.status).toBe(200)
+    const cleared = await json(clearedResponse)
+    const clearedOrigin = (cleared.root as { origin: Record<string, unknown> }).origin
+    expect(clearedOrigin.projectId).toBeNull()
   })
 
   test('a duplicate project name is addressed by id without weakening project-scoped audiences', async () => {

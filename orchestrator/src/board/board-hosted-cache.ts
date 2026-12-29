@@ -733,13 +733,13 @@ export async function claimCachedHosted(
   database: Database = db(),
   hostedClaims?: HostedBoardClaim[],
   client?: RecordApiClient,
-  allowedIds?: ReadonlySet<string>,
+  include?: (id: string, eligible: boolean) => boolean,
 ): Promise<HostedCacheNotice[]> {
   const claims = await cachedReadClaims(database, client, hostedClaims)
   return claimCachedHostedFromContext(
     loadClaimContext(database, reader, all, clock, undefined, null, claims),
     false,
-  ).filter((notice) => !allowedIds || allowedIds.has(notice.id))
+  ).filter(({ id }) => !include || include(id, true))
 }
 
 function claimCachedHostedFromContext(
@@ -813,7 +813,7 @@ export async function claimCachedHostedForPush(
   readerRunRecordId: string | null = null,
   client?: RecordApiClient,
   hostedClaims?: HostedBoardClaim[],
-  allowedIds?: ReadonlySet<string>,
+  include?: (id: string, eligible: boolean) => boolean,
 ): Promise<{
   notices: HostedCacheNotice[]
   withheldOlderCount: number
@@ -833,11 +833,10 @@ export async function claimCachedHostedForPush(
   const beganAt = reader === OPERATOR_READER ? ('unbounded' as const) : context.readerBeganAt
   const selected = selectPushNotices(
     beganAt,
-    claimCachedHostedFromContext(context, true).filter(
-      (notice) => !allowedIds || allowedIds.has(notice.id),
-    ),
+    claimCachedHostedFromContext(context, true),
     clock,
     claimReplySuccessors,
+    include && (({ id }, eligible) => include(id, eligible)),
   )
   const notices: HostedCacheNotice[] = []
   const deferred: DeferredReplySuccessor[] = selected.deferredReplySuccessors.map((notice) => ({

@@ -14,8 +14,10 @@ import { projectAt, upsertProject } from '../project/projects.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { hostedBoardMessageView } from '../record/record-board-messages.ts'
+import { boardCommandSpace, hostedBoardSpaceFilter } from './board-command-space.ts'
 import { registerBoardCommands } from './board-commands.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
+import { postNotice } from './board-service.ts'
 import { suggestBoardPost } from './board-suggestions.ts'
 
 let originalUrl: string | undefined
@@ -107,11 +109,30 @@ test('board commands preflight owners and claim or deliver only messages in the 
   const owner = message('Home notice', 1, p)
   const selected = message('Team notice', 2, q)
   const unknown = message('Unknown notice', 3)
-  const visible = [owner, selected, unknown]
-  const claim = (project: string, projectId?: string): HostedBoardClaim => ({
+  const unknownScope = newRecordId()
+  const mixed = {
+    ...message('Known and unknown scope', 4),
+    scopeProjectIds: [q, unknownScope],
+    audience: 'session:another-reader',
+  }
+  const unrelated = {
+    ...message('Unknown notice for another reader', 5),
+    audience: 'session:another-reader',
+  }
+  const ended = {
+    ...message('Expired unknown notice', 6),
+    expiresAt: seenAt,
+  }
+  const orphan = {
+    ...message('Reply without a cached root', 7, p),
+    kind: 'reply' as const,
+    threadRootId: newRecordId(),
+    scopeProjectIds: [q],
+  }
+  const visible = [owner, selected, unknown, mixed, unrelated, ended, orphan]
+  const claim = (project: string): HostedBoardClaim => ({
     id: newRecordId(),
     project,
-    projectId,
     subject: { kind: 'resource', value: project },
     holder: 'fixture',
     holderSession: null,
@@ -126,9 +147,8 @@ test('board commands preflight owners and claim or deliver only messages in the 
     previousClaimIds: [],
     supersededByClaimId: null,
   })
-  const homeClaim = claim('home claim', p)
-  const teamClaim = claim('team claim', q)
-  const unknownClaim = claim('unknown claim')
+  const homeClaim = claim('home claim')
+  const teamClaim = claim('team claim')
   const client = createMemoryRecordApiClient({
     boardChanges: visible.map((message) => ({ message, tags: [], receipts: [] })),
   })
@@ -152,8 +172,11 @@ test('board commands preflight owners and claim or deliver only messages in the 
     async getBoardThread(id) {
       return { root: visible.find((row) => row.id === id)!, replies: [] }
     },
+    async getBoardStatus(id) {
+      return { message: visible.find((row) => row.id === id)!, receipts: [] }
+    },
     async listBoardClaims(_project, id) {
-      return { claims: id === p ? [homeClaim] : id === q ? [teamClaim, unknownClaim] : [] }
+      return { claims: id === p ? [homeClaim] : id === q ? [teamClaim] : [] }
     },
     async putBoardReceipt(input, destination) {
       if (!receiptAvailable) throw new RecordApiRequestError('receipt unavailable', 'unreachable')
@@ -219,22 +242,29 @@ test('board commands preflight owners and claim or deliver only messages in the 
   const lists = {
     'board list': async () => {
       const report = JSON.parse(await cli(['list']))
-      expect(report.messages.map((row: { recordId: string }) => row.recordId)).toEqual([
-        selected.id,
-      ])
-      expect(warnings).toContain('omitted 1 board messages with unknown space')
+      expect(report.messages.map((row: { recordId: string }) => row.recordId).sort()).toEqual(
+        [selected.id, mixed.id].sort(),
+      )
+      expect(warnings).toEqual(['omitted 2 board messages with unknown space'])
       expect(report.messages[0].origin).not.toHaveProperty('projectId')
+      expect(JSON.parse(await cli(['list', '--kind', 'question'])).messages).toEqual([])
+      expect(warnings).toEqual([])
+      expect(JSON.parse(await cli(['list', '--open'])).messages).toEqual([])
+      expect(warnings).toEqual([])
+      await cli(['list', '--include-ended'])
+      expect(warnings).toEqual(['omitted 3 board messages with unknown space'])
     },
     'board claim list': async () => {
       const report = JSON.parse(await cli(['claim', 'list']))
       expect(report.claims.map((row: { recordId: string }) => row.recordId)).toEqual([teamClaim.id])
       expect(report.claims[0]).not.toHaveProperty('projectId')
-      expect(warnings).toContain('omitted 1 board claims with unknown space')
+      expect(warnings).toEqual([])
     },
     'board read': async () => {
       for (const flags of [['--claim'], []]) {
         const report = JSON.parse(await cli(['read', ...flags]))
         expect(report.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
+        expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
       }
       expect(writes).toEqual([selected.id])
     },
@@ -277,6 +307,39 @@ test('board commands preflight owners and claim or deliver only messages in the 
     membershipAvailable = false
     expect(JSON.parse(await cli(['claim', 'list'], null)).claims).toEqual([])
     membershipAvailable = true
+    const localSelected = postNotice(
+      { audience: `session:${reader}`, title: 'Local team notice', body: 'Team notice' },
+      {},
+    )
+    const localUnknown = postNotice(
+      { audience: `session:${reader}`, title: 'Local unknown notice', body: 'Unknown notice' },
+      {},
+    )
+    const localUnrelated = postNotice(
+      { audience: 'operator', title: 'Local unreadable notice', body: 'Unrelated notice' },
+      {},
+    )
+    for (const [message, project] of [
+      [localSelected, 'board-space-team'],
+      [localUnknown, 'unregistered-project'],
+      [localUnrelated, 'unregistered-project'],
+    ] as const) {
+      db()
+        .query('UPDATE board_message SET author_project=? WHERE record_id=?')
+        .run(project, message.recordId)
+    }
+    expect(
+      JSON.parse(await cli(['list'])).messages.map((row: { recordId: string }) => row.recordId),
+    ).toEqual([localSelected.recordId])
+    expect(warnings).toEqual(['omitted 2 board messages with unknown space'])
+    expect(JSON.parse(await cli(['list', '--open'])).messages).toEqual([])
+    expect(warnings).toEqual([])
+    for (const flags of [['--claim'], []]) {
+      expect(
+        JSON.parse(await cli(['read', ...flags])).notices.map((row: { id: string }) => row.id),
+      ).toEqual([String(localSelected.number)])
+      expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
+    }
     db()
       .query("INSERT OR REPLACE INTO schema_meta(key,value) VALUES (?,'1')")
       .run(BOARD_HOSTED_ADOPTED_KEY)
@@ -286,6 +349,16 @@ test('board commands preflight owners and claim or deliver only messages in the 
     await expect(cli(['status', unknown.id])).rejects.toThrow(
       'could not establish the board item space',
     )
+    expect(JSON.parse(await cli(['status', mixed.id])).message.recordId).toBe(mixed.id)
+    await expect(cli(['status', mixed.id], 'home')).rejects.toThrow(
+      'could not establish the board item space',
+    )
+    const space = await withRequestedSpace('team', boardCommandSpace)
+    expect(space).toBeDefined()
+    const orphanWithoutScope = { ...orphan, id: newRecordId(), scopeProjectIds: [] }
+    const scope = hostedBoardSpaceFilter([orphan, orphanWithoutScope], space!)
+    expect(scope.includes(orphan.id)).toBe(true)
+    expect(scope.includes(orphanWithoutScope.id)).toBe(false)
     for (const list of Object.values(lists)) await list()
     receiptAvailable = false
     await expect(cli(['ack', selected.id])).rejects.toThrow('receipt unavailable')

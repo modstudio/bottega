@@ -47,7 +47,6 @@ export function claimResult(value: ClaimView | HostedBoardClaim): BoardClaimResu
   const recordId = 'recordId' in value ? value.recordId : value.id
   const {
     id: _id,
-    projectId: _projectId,
     previousClaimIds: _previousClaimIds,
     supersededByClaimId: _supersededByClaimId,
     ...fields

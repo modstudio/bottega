@@ -210,6 +210,7 @@ export function selectPushNotices<
   candidates: T[],
   clock: number,
   claimReplySuccessors = true,
+  include?: (notice: T, eligible: boolean) => boolean,
 ): {
   notices: T[]
   withheldOlderCount: number
@@ -229,6 +230,9 @@ export function selectPushNotices<
       clock,
       reportReplySuccessor: notice.reportReplySuccessor,
     })
+    const eligible =
+      decision !== 'withheld' && (!notice.reportReplySuccessor || claimReplySuccessors)
+    if (include && !include(notice, eligible)) return []
     if (decision === 'withheld') {
       withheldOlderCount += 1
       return []

@@ -62,8 +62,7 @@ export async function boardCommandSpace() {
   }
   function hostedOwner(root: HostedBoardMessage) {
     if (root.scopeProjectIds.length) {
-      const spaces = root.scopeProjectIds.map(forProjectId)
-      return spaces.every((space): space is string => space !== null) ? spaces : []
+      return root.scopeProjectIds.map(forProjectId)
     }
     const authorProject = root.origin.projectId
     if (authorProject === undefined) return []
@@ -79,28 +78,18 @@ export async function boardCommandSpace() {
     const space = forProject(root.author_project)
     return space === null ? [] : [space]
   }
-  function claimOwner(claim: HostedBoardClaim) {
-    const space =
-      claim.projectId === undefined
-        ? null
-        : claim.projectId === null
-          ? identity.personalSpaceId
-          : forProjectId(claim.projectId)
-    return space === null ? [] : [space]
-  }
   return {
     ...selected,
     hostedOwner,
     localOwner,
-    claimOwner,
     forProject,
     forProjectId,
     includesPersonal: identity.personalSpaceId === selected.spaceId,
     projects: registered.filter(({ name }) => forProject(name) === selected.spaceId),
     registered: registered.filter(({ name }) => forProject(name) !== null),
-    check(owners: readonly string[]) {
+    check(owners: readonly (string | null)[]) {
       if (owners.includes(selected.spaceId)) return
-      if (!owners[0]) throw unknownOwner()
+      if (!owners[0] || owners.includes(null)) throw unknownOwner()
       requireRequestedRecordSpace(requested!, identity.memberships, {
         kind: 'space',
         value: owners[0],
@@ -109,47 +98,39 @@ export async function boardCommandSpace() {
   }
 }
 
-function rowsInSpace<T>(rows: T[], space: Space, classify: (row: T) => string[], noun: string) {
+function boardSpaceFilter(space: Space, classify: (id: string) => (string | null)[]) {
   let unknown = 0
-  const matching = rows.filter((row) => {
-    const owners = classify(row)
-    if (!owners.length) unknown++
-    return owners.includes(space.spaceId)
+  return {
+    includes(id: string, reportUnknown = true) {
+      const owners = classify(id)
+      if (reportUnknown && owners.every((owner) => owner === null)) unknown++
+      return owners.includes(space.spaceId)
+    },
+    report() {
+      if (unknown) console.error(`omitted ${unknown} board messages with unknown space`)
+    },
+  }
+}
+
+export function hostedBoardSpaceFilter(rows: HostedBoardMessage[], space: Space) {
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  return boardSpaceFilter(space, (id) => {
+    const row = byId.get(id)
+    if (!row) return []
+    if (row.threadRootId === null) return space.hostedOwner(row)
+    const root = byId.get(row.threadRootId)
+    return root ? space.hostedOwner(root) : row.scopeProjectIds.map(space.forProjectId)
   })
-  if (unknown) console.error(`omitted ${unknown} board ${noun} with unknown space`)
-  return matching
 }
 
-export function boardHostedRowsInSpace(rows: HostedBoardMessage[], space: Space) {
-  const roots = new Map(
-    rows.filter(({ threadRootId }) => threadRootId === null).map((row) => [row.id, row]),
-  )
-  return rowsInSpace(
-    rows,
-    space,
-    (row) => {
-      const root = row.threadRootId === null ? row : roots.get(row.threadRootId)
-      return root ? space.hostedOwner(root) : []
-    },
-    'messages',
-  )
-}
-
-export function boardLocalRowsInSpace(rows: MessageRow[], space: Space) {
-  const roots = new Map(
-    rows
-      .filter(({ thread_root_record_id }) => thread_root_record_id === null)
-      .map((row) => [row.record_id, row]),
-  )
-  return rowsInSpace(
-    rows,
-    space,
-    (row) => {
-      const root = row.thread_root_record_id === null ? row : roots.get(row.thread_root_record_id)
-      return root ? space.localOwner(root) : []
-    },
-    'messages',
-  )
+export function localBoardSpaceFilter(rows: MessageRow[], space: Space) {
+  const byId = new Map(rows.map((row) => [row.record_id, row]))
+  return boardSpaceFilter(space, (id) => {
+    const row = byId.get(id)
+    if (!row) return []
+    const root = row.thread_root_record_id === null ? row : byId.get(row.thread_root_record_id)
+    return root ? space.localOwner(root) : []
+  })
 }
 
 export function canQueueBoardReceipt(error: unknown) {
@@ -208,21 +189,25 @@ export async function checkBoardClaimCommandSpace(id: string) {
     space.check(owner ? [owner] : [])
     return
   }
+  const project = await hostedBoardClaimProject(recordId, space.registered)
+  space.check([project === null ? null : space.forProject(project)])
+}
+
+async function hostedBoardClaimProject(
+  recordId: string,
+  projects: Space['registered'],
+): Promise<string | null> {
   const signal = AbortSignal.timeout(15_000)
   const client = recordApiClient()
-  for (const project of space.registered) {
+  for (const project of projects) {
     let after: string | undefined
     do {
       const page = await client.listBoardClaims(project.name, project.recordId, { after, signal })
-      const claim = page.claims.find((row) => row.id === recordId)
-      if (claim) {
-        space.check(space.claimOwner(claim))
-        return
-      }
+      if (page.claims.some((row) => row.id === recordId)) return project.name
       after = page.nextCursor ?? undefined
     } while (after)
   }
-  throw unknownOwner()
+  return null
 }
 
 export async function typedBoardClaimList(project: string | undefined, all: boolean) {
@@ -244,11 +229,5 @@ export async function typedBoardClaimList(project: string | undefined, all: bool
   for (const { name, recordId } of selected) {
     hosted.push(...(await listAllBoardClaims(client, name, recordId, { openOnly: !all, signal })))
   }
-  const claims = rowsInSpace(
-    hosted.filter((claim) => all || claim.live),
-    space,
-    space.claimOwner,
-    'claims',
-  )
-  return { claims: claims.map(claimResult) }
+  return { claims: (all ? hosted : hosted.filter((claim) => claim.live)).map(claimResult) }
 }

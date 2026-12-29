@@ -6,8 +6,8 @@ import type { BoardPurpose } from '../../../shared/board-purpose.ts'
 import { db, writableDb } from '../database/db.ts'
 import {
   type BoardCommandSpace,
-  boardHostedRowsInSpace,
-  boardLocalRowsInSpace,
+  hostedBoardSpaceFilter,
+  localBoardSpaceFilter,
 } from './board-command-space.ts'
 
 import {
@@ -102,11 +102,6 @@ export const deliveryWarning = (...warnings: Array<string | null>): string | nul
   return unique.length ? unique.join(' ') : null
 }
 
-function hostedIds(space?: BoardCommandSpace) {
-  if (space)
-    return new Set(boardHostedRowsInSpace(cachedHostedBoardMessages(), space).map(({ id }) => id))
-}
-
 function readScopedLocalNotices(
   all: boolean,
   env: Record<string, string | undefined>,
@@ -114,8 +109,12 @@ function readScopedLocalNotices(
 ) {
   const database = writableDb()
   const now = Date.now()
-  const rows = boardLocalRowsInSpace(localBoardRows(database), space)
-  const notices = claimNotices(all, env, now, database, rows)
+  const rows = localBoardRows(database)
+  const scope = localBoardSpaceFilter(rows, space)
+  const notices = claimNotices(all, env, now, database, rows).filter(({ recordId }) =>
+    scope.includes(recordId),
+  )
+  scope.report()
   markNoticesDelivered(
     notices.map(({ recordId }) => recordId),
     env,
@@ -124,6 +123,27 @@ function readScopedLocalNotices(
     rows,
   )
   return notices
+}
+
+function claimScopedLocalNotices(
+  all: boolean,
+  env: Record<string, string | undefined>,
+  space: BoardCommandSpace,
+) {
+  const database = writableDb()
+  const rows = localBoardRows(database)
+  const scope = localBoardSpaceFilter(rows, space)
+  const result = claimPushNotices(
+    all,
+    env,
+    Date.now(),
+    database,
+    true,
+    rows,
+    ({ recordId }, eligible) => scope.includes(recordId, eligible),
+  )
+  scope.report()
+  return result
 }
 
 export async function claimBoardNotices(
@@ -148,14 +168,7 @@ export async function claimBoardNotices(
   })
   if (refreshed.status === 'local') {
     const local = input.space
-      ? claimPushNotices(
-          all,
-          env,
-          Date.now(),
-          writableDb(),
-          true,
-          boardLocalRowsInSpace(localBoardRows(), input.space),
-        )
+      ? claimScopedLocalNotices(all, env, input.space)
       : claimPushNotices(all, env)
     return {
       notices: local.notices.map(deliveryNotice).map(sessionStartNotice),
@@ -167,6 +180,7 @@ export async function claimBoardNotices(
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
+  const scope = input.space && hostedBoardSpaceFilter(cachedHostedBoardMessages(), input.space)
   const hosted = await claimCachedHostedForPush(
     sessionReader(env),
     all,
@@ -176,8 +190,9 @@ export async function claimBoardNotices(
     null,
     undefined,
     refreshed.claims,
-    hostedIds(input.space),
+    scope?.includes,
   )
+  scope?.report()
   return {
     notices: hosted.notices.map(deliveryNotice).map(sessionStartNotice),
     warning: deliveryWarning(hosted.warning, hostedBoardVerificationWarning()),
@@ -215,6 +230,7 @@ export async function readBoardNotices(
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
+  const scope = input.space && hostedBoardSpaceFilter(cachedHostedBoardMessages(), input.space)
   const hosted = await claimCachedHosted(
     sessionReader(env),
     all,
@@ -222,8 +238,9 @@ export async function readBoardNotices(
     undefined,
     refreshed.claims,
     undefined,
-    hostedIds(input.space),
+    scope?.includes,
   )
+  scope?.report()
   await markCachedHostedDelivered(
     sessionReader(env),
     hosted.map((notice) => notice.id),

@@ -522,6 +522,7 @@ export function claimPushNotices(
   database: Database = writableDb(),
   claimReplySuccessors = true,
   sourceRows: MessageRow[] = messageRows(database),
+  include?: (notice: { recordId: string }, eligible: boolean) => boolean,
 ): {
   notices: ReturnType<typeof claimNotices>
   withheldOlderCount: number
@@ -537,6 +538,7 @@ export function claimPushNotices(
     claimNotices(all, env, clock, database, sourceRows),
     clock,
     claimReplySuccessors,
+    include,
   )
   const notices = selected.notices.filter((notice) => {
     if (!notice.reportReplySuccessor) return true
