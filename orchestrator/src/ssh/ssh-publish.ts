@@ -59,7 +59,7 @@ export type PublishDependencies = {
   now(): number
   user(): string
   machineKey(): string
-  tunnelKey?(stateRoot: string): string
+  tunnelKey?(): string
   hostKey(): string
   providerAddress(provider: NetworkProvider): string | null
   identity(): { id: string; shortName: string; formerShortNames: string[] }
@@ -187,11 +187,7 @@ export async function publishCurrentMachineSshHost(
     hostKey: deps.hostKey(),
     tunnelPublicKeys: parseTunnels(deps.machineValue('machine.tunnels')).every(isLegacyTunnel)
       ? []
-      : [
-          (deps.tunnelKey ?? ((root) => readOrCreateSshTunnelKey(root).publicKey))(
-            resolveStateRoot(deps.env),
-          ),
-        ],
+      : [deps.tunnelKey?.() ?? readOrCreateSshTunnelKey(resolveStateRoot(deps.env)).publicKey],
     wakeProvider: deps.machineValue('machine.sleep.provider') || null,
     signer,
     signedAt: now,
