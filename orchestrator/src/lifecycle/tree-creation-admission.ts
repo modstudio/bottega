@@ -97,6 +97,7 @@ async function hostedTreeDestination(project: Project): Promise<Destination> {
           return identity
         },
       },
+      { refuseUndeclaredLocally: true },
     )
     return {
       projectId: project.recordId,

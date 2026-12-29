@@ -28,10 +28,12 @@ export async function requireProjectRecordDestination(
   project: string,
   settings: ProjectSettings | StoredProjectSettings | undefined,
   client: { whoami(): Promise<RecordIdentity> },
+  options: { refuseUndeclaredLocally?: true } = {},
 ): Promise<string> {
-  const decision = declaredRecordSpace(settings)
-    ? projectDestinationFromIdentity(project, settings, await client.whoami())
-    : projectRecordDestination(project, null, [])
+  const decision =
+    options.refuseUndeclaredLocally && !declaredRecordSpace(settings)
+      ? projectRecordDestination(project, null, [])
+      : projectDestinationFromIdentity(project, settings, await client.whoami())
   if ('refused' in decision) throw new ProjectRecordDestinationRefusal(decision.remedy)
   return decision.spaceId
 }

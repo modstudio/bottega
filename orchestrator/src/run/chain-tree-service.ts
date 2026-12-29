@@ -413,7 +413,9 @@ export async function continuationChainTree(input: {
   const attachment = continuationWriterAttachment(input, branch, branchTip)
   const attachedTree = attachment?.tree ?? null
   const verifiedTreeDestination =
-    input.writesRepo && !attachedTree ? await input.admitRebuild?.() : undefined
+    input.writesRepo && !attachedTree && branch && input.project
+      ? await input.admitRebuild?.()
+      : undefined
   const plan =
     attachment?.plan ??
     (branch && input.project

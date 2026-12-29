@@ -310,6 +310,7 @@ async function projectReconcileDestination(
         project.name,
         project.settings,
         client,
+        { refuseUndeclaredLocally: true },
       ),
     }
   } catch (error) {
