@@ -1,20 +1,15 @@
 // concern: canon-mirror
 /** Owns the scheduled store-to-repository canon publication lifecycle. */
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { inspectCheckout } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { conformingNoteText } from '../../../shared/write-shape.ts'
-import {
-  assertBranchRefMayBeCreated,
-  assertBranchRefMayBeDeleted,
-} from '../branch/branch-ref-guard.ts'
 import {
   type CloseOutResult,
   closeOutRunPrepared,
@@ -39,10 +34,11 @@ import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { type Project, projects, registeredCheckoutRoots, stackAt } from '../project/projects.ts'
 import { createPullRequestAdmittedWithPolicy } from '../pull-request/pr-admission.ts'
 import { assertPullRequestTaskCursorAdmission } from '../pull-request/task-cursor-admission.ts'
-import { recordCreatedWorktreeClaims, settleClaims } from '../resources/resource-claims.ts'
+import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
-import { CANON_MIRROR_JOB, canonMirrorBranchName } from '../run/synthetic-lifecycle-job.ts'
+import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
+import { adoptSystemCheckout, createSystemCheckout } from '../system-checkout.ts'
 import { resolveProjectAutonomy } from '../workflow/autonomy-scopes.ts'
 import { productionWorkflowTree } from '../workflow/workflow-tree-store.ts'
 import {
@@ -50,7 +46,6 @@ import {
   inspectTreeOwnership,
   readWorktreeMarker,
 } from '../worktree/worktree-attribution.ts'
-import { attributeWorktree } from '../worktree/worktree-create.ts'
 import { applyHydration } from './canon-apply.ts'
 import { collectCanonLintInput, collectCanonTreeAtRef } from './canon-files.ts'
 import { emptyStoreHydrationRefusal, hydrationDrift, planHydration } from './canon-hydrate.ts'
@@ -60,6 +55,7 @@ import {
   canonMirrorAuthoritativeSnapshot,
   type VersionedReviewFunnelPolicy,
 } from './canon-mirror-authoritative-snapshot.ts'
+import { mirrorCheckoutDirty } from './canon-mirror-checkout.ts'
 import { appendMirrorFailure, mirrorFailureText } from './canon-mirror-failure.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 import { canonMirrorLintDecision } from './canon-mirror-lint-decision.ts'
@@ -74,7 +70,6 @@ import {
 } from './canon-mirror-revisions.ts'
 import {
   canonHydrateEmptyProjectStoreRefusal,
-  canonMirrorBranchUnownedRefusal,
   canonMirrorLandingMovedRefusal,
   canonMirrorPullRequestForeignRefusal,
   canonMirrorWorktreeNoBranchRefusal,
@@ -149,24 +144,24 @@ function canonMirrorForgePort(
         'git',
         'push',
         `--force-with-lease=${branch}:${expected ?? ''}`,
-        '-u',
         'origin',
         `HEAD:refs/heads/${branch}`,
       ])
     },
     pullRequest,
-    openPullRequest(path, title, bodyFile, policy) {
+    openPullRequest(path, branch, title, bodyFile, policy) {
       createPullRequestAdmittedWithPolicy(
         ['--title', title, '--body-file', bodyFile],
         path,
         policy,
         githubEnvironment,
+        branch,
       )
-      const opened = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      const opened = pullRequest(path, branch)
       if (!opened) throw new Error('opened pull request could not be read back')
       return opened
     },
-    refreshPullRequest(path, number, title, bodyFile) {
+    refreshPullRequest(path, branch, number, title, bodyFile) {
       portCommand(path, [
         'gh',
         'pr',
@@ -177,7 +172,7 @@ function canonMirrorForgePort(
         '--body-file',
         bodyFile,
       ])
-      const refreshed = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      const refreshed = pullRequest(path, branch)
       if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
       return refreshed
     },
@@ -193,15 +188,11 @@ const canonCloseOutOptions = { intent: 'landed' as const, releaseChangeTree: noC
 
 export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
   const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
-  const portSpawn = (cwd: string, args: string[]) => spawn(cwd, args, githubEnvironment)
   const port: CanonMirrorPort = {
     acquireLease: (runId) => acquireRunLease(runId),
     fetch: (p) => {
       portCommand(p.path, ['git', 'fetch', 'origin', p.settings.trunk!])
     },
-    localBranch: (p, branch) =>
-      portSpawn(p.path, ['git', 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
-        .exitCode === 0,
     remoteBranchTip: (p, branch) => {
       const out = portCommand(p.path, [
         'git',
@@ -217,10 +208,7 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       return out ? (out.split(/\s+/)[0] ?? null) : null
     },
     refTip: (p, ref) => portCommand(p.path, ['git', 'rev-parse', ref]),
-    treeDirty: (path) => {
-      const cleanliness = inspectCheckout(path).cleanliness
-      return cleanliness === 'indeterminate' ? cleanliness : cleanliness === 'dirty'
-    },
+    treeDirty: mirrorCheckoutDirty,
     unpushedCommitCount: (path, refs) =>
       Number(portCommand(path, ['git', 'rev-list', '--count', 'HEAD', '--not', ...refs])),
     resetTree: (path, base) => {
@@ -233,20 +221,14 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       const [sha, at] = out.split('\0')
       return sha && at ? { sha, at } : null
     },
-    createTree: ({ project, path, branch, base, record }) => {
-      mkdirSync(dirname(path), { recursive: true })
-      assertBranchRefMayBeCreated(project.path, branch)
-      // branch-ref-guard: assertBranchRefMayBeCreated
-      const child = portSpawn(project.path, ['git', 'worktree', 'add', '-B', branch, path, base])
-      if (existsSync(path)) record(base)
-      if (child.exitCode !== 0) {
-        const detail = child.stderr?.toString().trim() || `exit ${child.exitCode}`
-        const safe = screenCanonMirrorError(detail)
-        throw new Error(`git worktree add failed: ${safe}`)
-      }
-      if (!existsSync(path)) throw new Error(`git worktree add did not create ${path}`)
-      return base
+    createTree: ({ project, path, base, runId }) => {
+      createSystemCheckout(
+        { path, branch: '', base, repoRoot: project.path, source: 'git', mintedBranch: null },
+        runId,
+        CANON_MIRROR_JOB,
+      )
     },
+    treeHead: (path) => portCommand(path, ['git', 'rev-parse', '--verify', 'HEAD']),
     changedPaths: (path) =>
       splitNulPaths(
         portCommand(path, ['git', ...nulPathListArgs(['diff', '--cached', '--name-only'])]),
@@ -267,11 +249,6 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
         systemJob: CANON_MIRROR_JOB,
         checkoutRoots: registeredCheckoutRoots(),
       })
-    },
-    releaseBranch: (p, branch, expected) => {
-      assertBranchRefMayBeDeleted(p.path, branch)
-      // branch-ref-guard: assertBranchRefMayBeDeleted
-      portCommand(p.path, ['git', 'update-ref', '-d', `refs/heads/${branch}`, expected])
     },
     prepareRelease: prepareCloseOut,
     releaseRun: (runId, preparation) => {
@@ -326,19 +303,13 @@ function createLifecycleRun(project: Project, key: string): string {
       ) as { record_id: string }
   ).record_id
 }
-function recordTree(
-  runId: string,
-  project: Project,
-  path: string,
-  branch: string,
-  base: string,
-): void {
+function recordTree(runId: string, project: Project, path: string, base: string): void {
   writeTransaction(() => {
     db()
       .query(
-        `UPDATE run SET cwd=?,worktree=?,branch=?,minted_branch=?,base_commit=?,worktree_source='git' WHERE record_id=?`,
+        `UPDATE run SET cwd=?,worktree=?,base_commit=?,worktree_source='git' WHERE record_id=?`,
       )
-      .run(path, path, branch, branch, base, runId)
+      .run(project.path, path, base, runId)
     recordCreatedWorktreeClaims(db(), {
       rootRunId: runId,
       runId,
@@ -346,7 +317,7 @@ function recordTree(
       owned: true,
       path,
       head: base,
-      mintedBranch: branch,
+      mintedBranch: null,
       label: String(runId),
       claimedAt: nowIso(),
     })
@@ -379,23 +350,22 @@ function releaseLifecycle(
 type Publication = { tip: string; base: string }
 function remoteOwnershipRefusal(
   branch: string,
-  remoteTip: string | null,
-  previous: Publication | null,
-): string | null {
-  if (remoteTip === null || remoteTip === previous?.tip) return null
-  return previous
-    ? `refusing remote branch ${branch}: expected recorded tip ${previous.tip}, found ${remoteTip ?? 'absent'}`
+  remoteTip: string,
+  newest: Publication | null,
+): string {
+  return newest
+    ? `refusing remote branch ${branch}: expected recorded tip ${newest.tip}, found ${remoteTip}`
     : `refusing unowned remote branch ${branch} at ${remoteTip}; no prior canon-mirror publication recorded it`
 }
-function previousPublication(project: Project, branch: string, runId: string): Publication | null {
+function recordedPublication(project: Project, key: string, runId: string, tip: string | null) {
   return db()
-    .query<Publication, [string, string, string, string]>(
+    .query<Publication, [string, string, string, string, string | null]>(
       `SELECT head_commit tip,base_commit base FROM run
-     WHERE record_id<>? AND job=? AND branch=? AND head_commit IS NOT NULL
-       AND project_record_id=?
+     WHERE record_id<>? AND job=? AND launch_key=? AND head_commit IS NOT NULL
+       AND project_record_id=? AND head_commit=COALESCE(?,head_commit)
      ORDER BY number DESC LIMIT 1`,
     )
-    .get(runId, CANON_MIRROR_JOB, branch, project.recordId) as Publication | null
+    .get(runId, CANON_MIRROR_JOB, key, project.recordId, tip)
 }
 function releaseOwnedLeftover(
   project: Project,
@@ -407,37 +377,39 @@ function releaseOwnedLeftover(
 ): string | null {
   if (!existsSync(path)) return null
   const owners = db()
-    .query<{ record_id: string }, [string, string, string]>(
-      `SELECT record_id FROM run WHERE job=? AND worktree=?
+    .query<
+      { record_id: string; launch_key: string | null; base_commit: string | null },
+      [string, string, string]
+    >(
+      `SELECT record_id,launch_key,base_commit FROM run WHERE job=? AND worktree=?
      AND project_record_id=? ORDER BY number`,
     )
     .all(CANON_MIRROR_JOB, path, project.recordId)
-  const ownership = inspectTreeOwnership(
-    path,
+  const marker = readWorktreeMarker(path)
+  const owner = marker.runRecordId
+    ? owners.find((row) => row.record_id === marker.runRecordId)
+    : owners.at(-1)
+  if (!owner) throw canonMirrorWorktreeUnownedRefusal()
+  const adoption = adoptSystemCheckout(
+    owner.record_id,
+    CANON_MIRROR_JOB,
+    dryRun,
+    CANON_MIRROR_JOB,
     project.path,
-    owners.map((r) => r.record_id),
   )
-  const markerRecordId = readWorktreeMarker(path).runRecordId
-  const markerRun = markerRecordId
-    ? (db()
-        .query<{ record_id: string; branch: string | null; base_commit: string | null }, [string]>(
-          'SELECT record_id,branch,base_commit FROM run WHERE record_id=?',
-        )
-        .get(markerRecordId) ?? null)
-    : null
+  if (adoption.kind === 'held') throw new Error(adoption.reason)
   if (
-    markerRun === null ||
-    ownership !== 'owned' ||
-    !owners.some((r) => r.record_id === markerRun.record_id)
-  ) {
+    adoption.kind !== 'would-adopt' &&
+    inspectTreeOwnership(path, project.path, [owner.record_id]) !== 'owned'
+  )
     throw canonMirrorWorktreeUnownedRefusal()
-  }
-  if (!markerRun.branch || !markerRun.base_commit) throw canonMirrorWorktreeNoBranchRefusal()
-  const remoteTip = port.remoteBranchTip(project, markerRun.branch)
+  const branch = canonMirrorPublicationBranch(CANON_MIRROR_JOB, owner.launch_key)
+  if (!branch || !owner.base_commit) throw canonMirrorWorktreeNoBranchRefusal()
+  const remoteTip = port.remoteBranchTip(project, branch)
   const dirty = port.treeDirty(path)
   const unpushedCommitCount = port.unpushedCommitCount(
     path,
-    remoteTip ? [markerRun.base_commit, remoteTip] : [markerRun.base_commit],
+    remoteTip ? [owner.base_commit, remoteTip] : [owner.base_commit],
   )
   const disposition = decideLeftoverDisposition({
     dirty,
@@ -446,13 +418,13 @@ function releaseOwnedLeftover(
   })
   const message = leftoverDispositionMessage(disposition, {
     path,
-    branch: markerRun.branch,
+    branch,
     unpushedCommitCount,
   })
   if (disposition.action === 'report') return message
   if (disposition.action === 'refuse') throw new Error(message!)
-  if (disposition.action === 'reclaim') port.resetTree(path, markerRun.base_commit)
-  const closed = port.releaseRun(markerRun.record_id, preparation)
+  if (disposition.action === 'reclaim') port.resetTree(path, owner.base_commit)
+  const closed = port.releaseRun(owner.record_id, preparation)
   execution.questionRootIds.push(...(closed.questionRootIds ?? []))
   if (closed.cursorCleanup) execution.cursorCleanups.push(closed.cursorCleanup)
   if (!['released', 'absent'].includes(closed.outcome) || existsSync(path)) {
@@ -463,37 +435,7 @@ function releaseOwnedLeftover(
   return null
 }
 
-function proveLocalBranchOwnership(
-  branch: string,
-  previous: Publication | null,
-  tip: string | null,
-): void {
-  if (tip === null) return
-  if (previous && (tip === previous.tip || tip === previous.base)) return
-  throw canonMirrorBranchUnownedRefusal(
-    branch,
-    tip,
-    previous?.tip ?? 'none',
-    previous?.base ?? 'none',
-  )
-}
-function settleReleasedBranch(runId: string, branch: string): void {
-  writeTransaction(() => {
-    db().query('UPDATE run SET branch_kept=NULL,branch_kept_tip=NULL WHERE record_id=?').run(runId)
-    settleClaims(db(), {
-      rootRunId: runId,
-      kind: 'branch',
-      state: 'released',
-      settledAt: nowIso(),
-      detail: 'local canon mirror branch deleted at its recorded tip',
-      by: { verb: 'canon-mirror:runCanonMirror', session: sessionId() },
-      allocationKey: `refs/heads/${branch}`,
-    })
-  })
-}
-
 type MirrorExecution = {
-  treeCreated: boolean
   pushed: boolean
   base: string | null
   commit: string | null
@@ -504,28 +446,25 @@ type MirrorExecution = {
 
 function mirrorOwnership(
   project: Project,
+  key: string,
   branch: string,
   runId: string,
   port: CanonMirrorPort,
   execution: MirrorExecution,
-): { previous: Publication | null; remoteTip: string | null } {
-  const previous = previousPublication(project, branch, runId)
+): Publication | null {
   const remoteTip = port.remoteBranchTip(project, branch)
-  const localTip = port.localBranch(project, branch)
-    ? port.refTip(project, `refs/heads/${branch}`)
-    : null
-  execution.knownCommits = [remoteTip, localTip, previous?.tip, previous?.base].filter(
+  if (remoteTip === null) return null
+  const previous = recordedPublication(project, key, runId, remoteTip)
+  const recorded = previous ?? recordedPublication(project, key, runId, null)
+  execution.knownCommits = [remoteTip, recorded?.tip, recorded?.base].filter(
     (tip): tip is string => typeof tip === 'string',
   )
-  proveLocalBranchOwnership(branch, previous, localTip)
-  const refusal = remoteOwnershipRefusal(branch, remoteTip, previous)
-  if (refusal) throw new Error(refusal)
-  return { previous, remoteTip }
+  if (!previous) throw new Error(remoteOwnershipRefusal(branch, remoteTip, recorded))
+  return previous
 }
 
 function emptyMirrorExecution(): MirrorExecution {
   return {
-    treeCreated: false,
     pushed: false,
     base: null,
     commit: null,
@@ -549,10 +488,6 @@ async function finishMirrorCursorCleanups(
     for (const notice of closed.clearedCursorClaims ?? []) outcome.text += `; ${notice}`
   }
   return outcome
-}
-
-function recordPushedTip(runId: string, commit: string): void {
-  db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
 }
 
 function refuseEmptyStoreHydration(projectRowCount: number, deleteCount: number): void {
@@ -642,30 +577,10 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
     rows,
     lastPathCommit: (file) => port.lastPathCommit(project.path, base, file),
   })
-  const { previous, remoteTip } = mirrorOwnership(project, branch, runId, port, execution)
-  port.createTree({
-    project,
-    path,
-    branch,
-    base,
-    runId,
-    record: (createdBase) => {
-      attributeWorktree(
-        {
-          path,
-          branch,
-          base: createdBase,
-          repoRoot: project.path,
-          source: 'git',
-          mintedBranch: branch,
-        },
-        runId,
-        () => recordTree(runId, project, path, branch, createdBase),
-      )
-      execution.treeCreated = true
-      execution.base = createdBase
-    },
-  })
+  const previous = mirrorOwnership(project, key, branch, runId, port, execution)
+  recordTree(runId, project, path, base)
+  execution.base = base
+  port.createTree({ project, path, base, runId })
   const baseline = lintCanon(collectCanonLintInput(path)).findings
   applyHydration(path, plan)
   port.stage(path)
@@ -683,9 +598,9 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
     canonMirrorCommitBody(revisionRows(input.revisions, changed)),
   )
   execution.commit = commit
-  port.push(path, branch, remoteTip === null ? null : previous!.tip)
+  db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
+  port.push(path, branch, previous?.tip ?? null)
   execution.pushed = true
-  recordPushedTip(runId, commit)
   return finishPullRequestPublication(input, commit, base, previous, lintWarnings)
 }
 
@@ -724,8 +639,8 @@ function finishPullRequestPublication(
     )
     const title = `${key} sync canon from the store`
     const pr = existing
-      ? port.refreshPullRequest(path, existing.number, title, bodyFile)
-      : port.openPullRequest(path, title, bodyFile, input.reviewPolicy)
+      ? port.refreshPullRequest(path, branch, existing.number, title, bodyFile)
+      : port.openPullRequest(path, branch, title, bodyFile, input.reviewPolicy)
     const decision = decideCanonMirrorMerge({
       shipLevel: input.shipLevel,
       headMatches: pr.headSha === commit,
@@ -785,59 +700,52 @@ async function finishMirrorQuestionCleanup(
   return outcome
 }
 
-function cleanupMirrorExecution(
-  input: MirrorPublicationInput,
-  outcome: MirrorResult,
-): string | null {
-  const { execution, port, runId, releasePreparation } = input
-  let cleanupFailure: string | null = null
-  if (execution.treeCreated && !execution.pushed && !execution.commit && execution.base) {
-    try {
-      port.resetTree(input.path, execution.base)
-    } catch (cause) {
-      cleanupFailure = screenCanonMirrorError(
-        `canon mirror cleanup reset failed: ${screenCanonMirrorError(cause)}`,
-      )
-    }
-  }
-  const lifecycleFailure = releaseLifecycle(port, runId, releasePreparation, execution)
-  if (lifecycleFailure)
-    cleanupFailure = cleanupFailure ? `${cleanupFailure}; ${lifecycleFailure}` : lifecycleFailure
-  if (!cleanupFailure) return null
-  appendMirrorFailure({
-    outcome,
-    reason: cleanupFailure,
+function prepareMirrorRemoval(input: MirrorPublicationInput, outcome: MirrorResult): void {
+  const { execution, port, runId, path } = input
+  if (!execution.base || !existsSync(path)) return
+  const adoption = adoptSystemCheckout(
     runId,
-    started: input.started,
-    setTerminal: setRunTerminal,
-  })
-  return cleanupFailure
+    CANON_MIRROR_JOB,
+    false,
+    CANON_MIRROR_JOB,
+    input.project.path,
+  )
+  if (adoption.kind === 'held') throw new Error(adoption.reason)
+  if (execution.pushed) return
+
+  const head = port.treeHead(path)
+  if (execution.commit) {
+    if (head !== execution.commit || port.treeDirty(path) !== false)
+      throw new Error(
+        'detached checkout kept because its HEAD or cleanliness could not be confirmed',
+      )
+    outcome.text += '; push was not confirmed and the next run rebuilds it from the store'
+  } else {
+    if (head !== execution.base)
+      throw new Error('detached checkout kept because HEAD differs from its recorded base')
+    port.resetTree(path, execution.base)
+  }
 }
 
-function finishMirrorLifecycle(input: MirrorPublicationInput, outcome: MirrorResult): void {
-  const { project, port, runId, branch, execution } = input
-  const cleanupFailure = cleanupMirrorExecution(input, outcome)
-  const releasableTip = execution.pushed
-    ? execution.commit
-    : execution.commit
-      ? null
-      : execution.base
-  if (releasableTip && !cleanupFailure) {
-    try {
-      port.releaseBranch(project, branch, releasableTip)
-      settleReleasedBranch(runId, branch)
-    } catch (cause) {
-      const reason = screenCanonMirrorError(cause, execution.knownCommits)
-      appendMirrorFailure({
-        outcome,
-        reason: `local branch ${branch} could not be released: ${reason}`,
-        runId,
-        started: input.started,
-        setTerminal: setRunTerminal,
-      })
-    }
-  } else if (execution.treeCreated && !execution.pushed) {
-    outcome.text += `; local branch ${branch} retained because no remote copy was proven`
+function cleanupMirrorExecution(input: MirrorPublicationInput, outcome: MirrorResult): void {
+  const { execution, port, runId, releasePreparation } = input
+  let failure: string | null
+  try {
+    prepareMirrorRemoval(input, outcome)
+    failure = releaseLifecycle(port, runId, releasePreparation, execution)
+  } catch (cause) {
+    failure = screenCanonMirrorError(
+      `canon mirror cleanup failed: ${screenCanonMirrorError(cause)}`,
+    )
+  }
+  if (failure) {
+    appendMirrorFailure({
+      outcome,
+      reason: failure,
+      runId,
+      started: input.started,
+      setTerminal: setRunTerminal,
+    })
   }
 }
 
@@ -859,7 +767,7 @@ function runMirrorLocked(input: MirrorPublicationInput): MirrorResult {
       return outcome
     } finally {
       lease?.release()
-      finishMirrorLifecycle(input, outcome)
+      cleanupMirrorExecution(input, outcome)
     }
   })
 }
@@ -878,9 +786,10 @@ async function mirrorProject(
       failed: true,
       text: mirrorFailureText('registered project has no landing branch in settings.trunk'),
     }
+  const branch = canonMirrorPublicationBranch(CANON_MIRROR_JOB, key)
+  if (!branch) return missingMirrorKey(project)
   const started = Date.now()
   const runId = createLifecycleRun(project, key)
-  const branch = canonMirrorBranchName(key)
   const path = join(project.path, '.claude', 'worktrees', 'canon-mirror')
   const execution = emptyMirrorExecution()
   let releasePreparation: CloseOutPreparation | null = null

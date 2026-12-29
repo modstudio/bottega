@@ -55,6 +55,7 @@ import {
   type VersionedReviewFunnelPolicy,
 } from '../review-funnel/review-funnel-policy.ts'
 import { reviewFunnelVerdictForChangeWithPolicy } from '../review-funnel/review-funnel-verdict-service.ts'
+import { canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
 import {
   type AdmissionDecision,
   type AdmissionOverride,
@@ -709,6 +710,7 @@ function createPullRequestAdmittedChange(
   change: PullRequestChange,
   policy: VersionedReviewFunnelPolicy,
   githubEnvironment: GitHubTokenEnvironment = {},
+  pushedHead?: string,
 ): { output: string; overrideId: string | null } {
   const trunk = change.project.settings.trunk!.trim()
   const existing = pullRequestForBranch(cwd, change.branch, trunk, githubEnvironment)
@@ -744,24 +746,9 @@ function createPullRequestAdmittedChange(
     releaseDecision = { decided: false, required: [], rungs: [], error, changedPaths: null }
   }
 
-  let createResult: PullRequestCreateResult | null = null
-  if (!existing) {
-    pushPullRequestBranch(cwd, change.branch, githubEnvironment)
-    let stdout = ''
-    let failure: string | null = null
-    try {
-      const process = startBoundedSync(['gh', 'pr', 'create', ...args, '--base', trunk], {
-        budget: 'gh',
-        cwd,
-        env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
-      })
-      stdout = process.stdout.trim()
-      if (process.exitCode !== 0) failure = process.stderr.trim() || `exit ${process.exitCode}`
-    } catch (cause) {
-      failure = String((cause as Error)?.message ?? cause)
-    }
-    createResult = { stdout, failure }
-  }
+  const createResult = existing
+    ? null
+    : openPullRequestAtForge(args, cwd, trunk, change.branch, githubEnvironment, pushedHead)
   let created: BranchPullRequest | null = null
   if (createResult?.failure === null) {
     try {
@@ -789,6 +776,34 @@ function createPullRequestAdmittedChange(
   return {
     output,
     overrideId: checked.overrideId,
+  }
+}
+
+function openPullRequestAtForge(
+  args: string[],
+  cwd: string,
+  trunk: string,
+  branch: string,
+  githubEnvironment: GitHubTokenEnvironment,
+  pushedHead?: string,
+): PullRequestCreateResult {
+  if (!pushedHead) pushPullRequestBranch(cwd, branch, githubEnvironment)
+  const headArgs = pushedHead ? ['--head', pushedHead] : []
+  try {
+    const process = startBoundedSync(
+      ['gh', 'pr', 'create', ...args, '--base', trunk, ...headArgs],
+      {
+        budget: 'gh',
+        cwd,
+        env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
+      },
+    )
+    return {
+      stdout: process.stdout.trim(),
+      failure: process.exitCode === 0 ? null : process.stderr.trim() || `exit ${process.exitCode}`,
+    }
+  } catch (cause) {
+    return { stdout: '', failure: String((cause as Error)?.message ?? cause) }
   }
 }
 
@@ -822,14 +837,16 @@ export function createPullRequestAdmittedWithPolicy(
   args: string[],
   cwd: string,
   policy: VersionedReviewFunnelPolicy,
-  githubEnvironment: GitHubTokenEnvironment = {},
+  githubEnvironment: GitHubTokenEnvironment,
+  branch: string,
 ): { output: string; overrideId: string | null } {
   return createPullRequestAdmittedChange(
     args,
     cwd,
-    resolvePullRequestChange(cwd),
+    resolvePullRequestChange(cwd, 'HEAD', db(), git, branch),
     policy,
     githubEnvironment,
+    branch,
   )
 }
 
@@ -866,13 +883,29 @@ export async function createPullRequest(
 
 function recordedRunBranches(database: Database, project: Project): string[] {
   const rows = database
-    .query<{ branch: string | null; minted_branch: string | null }, [string]>(
-      `SELECT branch,minted_branch FROM run
+    .query<
+      {
+        branch: string | null
+        minted_branch: string | null
+        job: string
+        launch_key: string | null
+      },
+      [string]
+    >(
+      `SELECT branch,minted_branch,job,launch_key FROM run
         WHERE project_record_id=?`,
     )
     .all(project.recordId)
   return [
-    ...new Set(rows.flatMap((row) => [row.branch, row.minted_branch]).filter(Boolean)),
+    ...new Set(
+      rows
+        .flatMap((row) => [
+          row.branch,
+          row.minted_branch,
+          canonMirrorPublicationBranch(row.job, row.launch_key),
+        ])
+        .filter(Boolean),
+    ),
   ] as string[]
 }
 

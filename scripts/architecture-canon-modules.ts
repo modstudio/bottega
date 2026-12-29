@@ -27,6 +27,16 @@ export const canonModules: CanonModule[] = [
     '../refusal-error.ts',
   ]),
   module('orchestrator/src/canon/canon-mirror-pull-request.ts', ['./canon-mirror-port.ts']),
+  module('orchestrator/src/canon/canon-mirror-checkout.ts', [
+    'node:fs',
+    '../../../shared/git.ts',
+    '../git/git-environment.ts',
+    '../project/project-lock.ts',
+    '../run/synthetic-lifecycle-job.ts',
+    '../system-checkout.ts',
+    '../worktree/worktree-attribution.ts',
+    './canon-mirror-leftover.ts',
+  ]),
   module('orchestrator/src/canon/canon-mirror-port.ts', [
     '../close/close-out.ts',
     '../close/close-out-preparation.ts',

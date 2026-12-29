@@ -44,7 +44,7 @@ test('an empty project canon store refuses publication and leaves other projects
       port: {
         ...canonMirrorPortFor({}),
         fetch: () => {},
-        localBranch: () => false,
+
         remoteBranchTip: () => null,
         releaseRun: () => ({ outcome: 'released', detail: 'fixture release' }),
       },

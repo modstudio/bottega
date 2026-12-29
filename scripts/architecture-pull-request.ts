@@ -391,6 +391,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/secret-shaped.ts',
       '../config/github-token.ts',
       '../database/db.ts',
+      '../run/synthetic-lifecycle-job.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
       '../record/landing-outbox.ts',

@@ -51,7 +51,7 @@ export function mirrorFixturePort(
   return {
     ...systemCanonMirrorPort,
     fetch: () => {},
-    localBranch: () => false,
+
     refTip: () => head,
     treeDirty: systemCanonMirrorPort.treeDirty,
     unpushedCommitCount: systemCanonMirrorPort.unpushedCommitCount,
@@ -69,14 +69,6 @@ export function mirrorFixturePort(
       checks: 'passed',
     }),
     releaseRun: systemCanonMirrorPort.releaseRun,
-    releaseBranch: (_project, branch, expected) => {
-      if (
-        spawnFixtureGitSync(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], {
-          cwd: root,
-        }).exitCode === 0
-      )
-        spawnFixtureGitSync(['update-ref', '-d', `refs/heads/${branch}`, expected], { cwd: root })
-    },
     ...overrides,
   }
 }
