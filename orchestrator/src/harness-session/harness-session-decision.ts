@@ -175,30 +175,31 @@ function harnessExecutable(command: string): string | undefined {
 
 export type HarnessAncestry =
   | { kind: 'terminal' }
-  | { kind: 'claude' }
+  | { kind: 'claude'; ageSeconds: number | undefined }
   | { kind: 'refuse'; reason: string }
 
 export function classifyHarnessAncestry(
   pid: number,
-  processes: readonly ProcessTreeSample[] | null,
+  processes: readonly (ProcessTreeSample & { ageSeconds?: number })[] | null,
   env: Record<string, string | undefined>,
 ): HarnessAncestry {
   if (!processes) return { kind: 'refuse', reason: 'process table unavailable' }
   const byPid = new Map(processes.map((process) => [process.pid, process]))
   const visited = new Set<number>()
   let current = pid
-  let nearest: string | undefined
+  let nearest: { name: string; ageSeconds: number | undefined } | undefined
   while (true) {
     const process = byPid.get(current)
     if (!process?.command.trim() || visited.has(current))
       return { kind: 'refuse', reason: `cannot follow process ancestry at pid ${current}` }
     visited.add(current)
-    nearest ??= harnessExecutable(process.command)
+    const name = nearest ? undefined : harnessExecutable(process.command)
+    if (name) nearest = { name, ageSeconds: process.ageSeconds }
     if (current === 1) break
     current = process.ppid
   }
-  if (nearest === 'claude') return { kind: 'claude' }
-  if (nearest) return { kind: 'refuse', reason: `${nearest} cannot ask for SSH approval` }
+  if (nearest?.name === 'claude') return { kind: 'claude', ageSeconds: nearest.ageSeconds }
+  if (nearest) return { kind: 'refuse', reason: `${nearest.name} cannot ask for SSH approval` }
   const marker = detachedMarkers.find((name) => env[name] !== undefined)
   if (marker) return { kind: 'refuse', reason: `agent marker ${marker} has no harness ancestor` }
   return { kind: 'terminal' }
