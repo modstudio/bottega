@@ -262,7 +262,7 @@ async function liveRunState(database: ReturnType<typeof db>) {
             run.agent, run.job, run.repo, run.cwd, run.started_at,
             COALESCE(run.label, run.prompt_head) AS prompt_head, run.status
        FROM run JOIN run root ON root.record_id=COALESCE(run.parent_run_record_id,run.record_id)
-       WHERE run.status IN ('running','asking') ORDER BY run.number DESC`,
+       WHERE run.status IN ('running','asking') AND ${agentExecutionStatsSql('run')} ORDER BY run.number DESC`,
     )
     .all() as Array<
     Record<string, unknown> & {

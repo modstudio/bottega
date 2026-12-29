@@ -27,13 +27,14 @@ export type ReleaseAtCommitDependencies = {
     project: Pick<Project, 'path' | 'settings'>,
     commit: string,
     rungBranch: string,
-  ): void
+  ): string
   deploy(target: CheckoutReleaseTarget, path: string, commit: string): ReleaseResult
   id(): string
   now(): number
 }
 
 type EnsureCommitGitRunner = {
+  resolve(cwd: string, ref: string): string
   observe(cwd: string, ref: string): GitRefObservation
   fetch(args: string[], cwd: string, env: NodeJS.ProcessEnv): void
 }
@@ -43,9 +44,13 @@ type ReleaseTreeRemovalResult =
   | { outcome: 'kept'; reason: string }
   | { outcome: 'failed'; detail: string }
 
+export type ReleaseCheckout = {
+  path: string
+  finish(failure: string | null): Promise<ReleaseTreeRemovalResult>
+}
+
 export type ReleaseTreeLifecycle = {
-  create(projectPath: string, name: string, commit: string): string
-  remove(path: string): Promise<ReleaseTreeRemovalResult>
+  create(projectPath: string, name: string, commit: string): Promise<ReleaseCheckout>
 }
 
 const releaseAtCommitDependencies: ReleaseAtCommitDependencies = {
@@ -57,6 +62,7 @@ const releaseAtCommitDependencies: ReleaseAtCommitDependencies = {
 }
 
 const ensureCommitGitRunner: EnsureCommitGitRunner = {
+  resolve: (cwd, ref) => git(['rev-parse', '--verify', '--end-of-options', ref], cwd),
   observe: observeGitRef,
   fetch: (args, cwd, env) => {
     git(args, cwd, env)
@@ -84,11 +90,11 @@ export function ensureCommitWithGit(
   commit: string,
   rungBranch: string,
   runner: EnsureCommitGitRunner,
-): void {
+): string {
   const cwd = project.path
   const env = targetGitEnvironment(cwd)
   const ref = `${commit}^{commit}`
-  if (commitIsPresent(runner.observe(cwd, ref), commit, cwd)) return
+  if (commitIsPresent(runner.observe(cwd, ref), commit, cwd)) return runner.resolve(cwd, ref)
 
   const trunk = project.settings.trunk
   if (!trunk) throw new Error('project has no trunk; set trunk, then retry')
@@ -112,14 +118,15 @@ export function ensureCommitWithGit(
       `commit ${commit} is not on origin's ${branches.join(' or ')} after fetching in checkout ${cwd}; run ${remedy}`,
     )
   }
+  return runner.resolve(cwd, ref)
 }
 
 function ensureCommit(
   project: Pick<Project, 'path' | 'settings'>,
   commit: string,
   rungBranch: string,
-): void {
-  ensureCommitWithGit(project, commit, rungBranch, ensureCommitGitRunner)
+): string {
+  return ensureCommitWithGit(project, commit, rungBranch, ensureCommitGitRunner)
 }
 
 /** The single capability predicate shared by merge ordering and machine update. */
@@ -147,30 +154,30 @@ export async function releaseAtCommit(input: {
   const target = dependencies.resolve(input.project, input.rung, input.commit)
   const provisionStarted = dependencies.now()
   const treeName = `release-${input.rung}-${dependencies.id()}`
-  dependencies.ensureCommit(target.project, input.commit, target.selected.branch)
-  const path = input.lifecycle.create(target.project.path, treeName, input.commit)
+  const commit = dependencies.ensureCommit(target.project, input.commit, target.selected.branch)
+  const { path, finish } = await input.lifecycle.create(target.project.path, treeName, commit)
   const provisionMs = dependencies.now() - provisionStarted
   let result: ReleaseResult | undefined
-  let failure: unknown
+  let failure: { cause: unknown; detail: string } | undefined
   const deployStarted = dependencies.now()
   try {
-    result = dependencies.deploy(target, path, input.commit)
+    result = dependencies.deploy(target, path, commit)
   } catch (cause) {
-    failure = cause
+    failure = { cause, detail: cause instanceof Error ? cause.message : String(cause) }
   }
   const deployMs = dependencies.now() - deployStarted
   const releaseStarted = dependencies.now()
   let residue: string | undefined
   try {
-    residue = removalResidue(await input.lifecycle.remove(path))
+    const deployError = result && result.exitCode !== 0 ? `deploy exited ${result.exitCode}` : null
+    residue = removalResidue(await finish(failure?.detail ?? deployError))
   } catch (cause) {
     residue = cause instanceof Error ? cause.message : String(cause)
   }
   const releaseMs = dependencies.now() - releaseStarted
   if (failure) {
-    if (!residue) throw failure
-    const detail = failure instanceof Error ? failure.message : String(failure)
-    throw new Error(`${detail}; release checkout residue: ${residue}`)
+    if (!residue) throw failure.cause
+    throw new Error(`${failure.detail}; release checkout residue: ${residue}`)
   }
   return { result: result!, provisionMs, deployMs, releaseMs, ...(residue ? { residue } : {}) }
 }

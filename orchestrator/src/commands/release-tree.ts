@@ -1,26 +1,13 @@
 // concern: cli composition
-/** Binds release-at-commit policy to the owned hook-tree lifecycle. */
+/** Binds release-at-commit policy to the detached checkout lifecycle. */
 
-import { createReleaseTree, removeHookTreeResult } from '../hook-tree/tree.ts'
-import {
-  type ReleaseAtCommitReport,
-  type ReleaseTreeLifecycle,
-  releaseAtCommit,
-} from '../release/release-at-commit.ts'
-
-const hookTreeReleaseLifecycle: ReleaseTreeLifecycle = {
-  create(projectPath, name, commit) {
-    return createReleaseTree({ cwd: projectPath, name, base: commit })
-  },
-  remove(path) {
-    return removeHookTreeResult(path, 'operator-removal')
-  },
-}
+import { type ReleaseAtCommitReport, releaseAtCommit } from '../release/release-at-commit.ts'
+import { createReleaseCheckout } from '../release/release-checkout-tree.ts'
 
 export function releaseAtCommitFromHookTree(input: {
   project: string
   rung: string
   commit: string
 }): Promise<ReleaseAtCommitReport> {
-  return releaseAtCommit({ ...input, lifecycle: hookTreeReleaseLifecycle })
+  return releaseAtCommit({ ...input, lifecycle: { create: createReleaseCheckout } })
 }

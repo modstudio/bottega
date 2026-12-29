@@ -744,6 +744,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-liveness-policy.ts',
   ]),
   module('orchestrator/src/run/run-host-capacity.ts', [
+    './synthetic-lifecycle-job.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../database/migration-drain-state.ts',

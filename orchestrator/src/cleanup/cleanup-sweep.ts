@@ -34,6 +34,7 @@ import {
   orphansWithOwnershipEvidence,
   reclaimOrphanProcess,
 } from '../reclaim/orphan-process-reclaim.ts'
+import { adoptReleaseCheckout } from '../release/release-checkout-tree.ts'
 import type { DockerResource } from '../resources/docker-resources.ts'
 import { sweepIdleMainStacks } from '../resources/main-stack.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
@@ -50,7 +51,7 @@ import {
 } from '../run/run-lease.ts'
 import { backfillRunRecordsForSweep } from '../run/run-outbox.ts'
 import { TERMINAL_RUN_STATUS_SET, TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { LANDING_TREE_JOB, RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import type { GrokTrustObservation } from '../sandbox/grok-trust.ts'
 import type { ProjectTaskListReader } from '../workflow/project-task-list.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
@@ -698,6 +699,14 @@ async function sweepRecordedRow(
     pointerUnchanged: current?.worktree === r.worktree,
   })
   if (pointerRuling.action === 'skip') return
+  if (r.job === RELEASE_TREE_JOB) {
+    const reason = adoptReleaseCheckout(r.record_id, dry)
+    if (reason) {
+      keep(`${r.record_id}  held: ${r.worktree}`, reason)
+      if (projectName) state.addHold(projectName, r.worktree)
+      return
+    }
+  }
   if (r.job === LANDING_TREE_JOB) {
     const landing = landingTreeSweepRuling(r)
     if (!landing.approved) {

@@ -11,6 +11,7 @@ import { git } from '../git/git-environment.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
+import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import {
   appendProvisioningPhases,
   measureProvisioningPhase,
@@ -43,7 +44,6 @@ import { loadRecipeAtBase } from './recipe-loader.ts'
 import {
   allocationEnvironmentVariable,
   creationRecipeSteps,
-  hookBranchName,
   type TrackedRecipe,
 } from './recipe-schema.ts'
 import { readSnapshot, readTreeRecipeSnapshot } from './recipe-snapshot.ts'
@@ -144,22 +144,6 @@ function writeTrackedEnvironment(
   return measureProvisioningPhase(input.runId, 'env', 'env files', () =>
     writeTrackedEnvFiles(recipe, context, input.repoRoot, secrets),
   )
-}
-
-/** Read the same tracked config used by creation and decide its hook branch. */
-export function trackedHookBranch(input: {
-  tool: ResolvedWorktreeTool
-  repoRoot: string
-  baseRef?: string
-  name: string
-  key?: string
-}): string {
-  const { recipe } = loadRecipeAtBase({
-    ...input,
-    recipePath: input.tool.recipePath!,
-    recipeInferred: input.tool.recipeInferred,
-  })
-  return hookBranchName(recipe.hookBranch, input.name, input.key)
 }
 
 function renderedPlaceholder(name: string): string {
@@ -711,7 +695,11 @@ function runTrackedProvisioning(input: {
     allocations: prepared.snapshot.allocations!.databases,
   }
   const databases = phase('database', 'provisioned databases', () =>
-    createProvisionedDatabases(prepared.recipe, databaseContext),
+    createProvisionedDatabases(prepared.recipe, databaseContext, undefined, (key, owned) => {
+      prepared.snapshot.databaseOwnership ??= {}
+      prepared.snapshot.databaseOwnership[key] = owned
+      writeSnapshot(createInput.runId, prepared.snapshot)
+    }),
   )
   prepared.snapshot.databaseOwnership = databases.ownership
   const composeDown = () =>
@@ -839,12 +827,13 @@ export function provisionTrackedRecipeInExistingTree(
     throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
   const worktree: Worktree = {
     path: input.path,
-    branch: input.branch,
+    branch: input.detached ? '' : input.branch,
     base: '',
     repoRoot: input.repoRoot,
     source: 'recipe',
-    mintedBranch:
-      input.mintedBranch === undefined
+    mintedBranch: input.detached
+      ? null
+      : input.mintedBranch === undefined
         ? input.existingBranch
           ? null
           : input.branch
@@ -990,6 +979,9 @@ function runTrackedTeardown(input: {
           allocations: stored.snapshot.allocations?.databases ?? {},
         },
         stored.snapshot.databaseOwnership,
+        undefined,
+        db().query('SELECT 1 FROM run WHERE record_id=? AND job=?').get(runId, RELEASE_TREE_JOB) !==
+          null,
       ),
     )
     for (const step of stored.snapshot.recipe.verifyDown ?? []) results.push(runStep(step, context))
