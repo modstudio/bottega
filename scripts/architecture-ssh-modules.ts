@@ -47,6 +47,22 @@ export const sshModules: SshModule[] = [
     './support.ts',
     'commander',
   ]),
+  module('orchestrator/src/ssh/ssh-approval-rules.ts', [
+    '../../../shared/brand.ts',
+    './ssh-open-policy.ts',
+  ]),
+  module('orchestrator/src/ssh/ssh-approval-check.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/caller-classification.ts',
+    '../../../shared/state-directory.ts',
+    '../harness-session/harness-session-decision.ts',
+    '../resources/process-inventory.ts',
+    '../settings/settings-files.ts',
+    '../settings/settings-ssh-approvals.ts',
+    '../settings/settings.ts',
+    './ssh-approval-rules.ts',
+    './ssh-open-policy.ts',
+  ]),
   module('orchestrator/src/ssh/ssh-file-layout.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/ssh/ssh-publish-refresh.ts', ['./ssh-publish.ts', './ssh-refresh.ts']),
   module('orchestrator/src/ssh/ssh-tunnel-targets.ts', [

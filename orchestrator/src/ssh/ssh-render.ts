@@ -164,7 +164,7 @@ export function approvalMatches(host: OpenHost, platformBin: string): string[] {
   requireSshPath(platformBin, 'approval binary')
   const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
   return ask.flatMap(({ user }) => [
-    `Match originalhost ${host.name} user ${user} !exec "${bin} ssh approval-check ${user}@${host.name}"`,
+    `Match originalhost ${host.name} user ${user} !exec "${bin} ssh approval-check ${user}@${host.name} || exit $?"`,
     `  ProxyCommand /bin/sh -c 'echo "SSH connection blocked by the approval check" >&2; exit 1'`,
   ])
 }

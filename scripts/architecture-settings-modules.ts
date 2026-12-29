@@ -482,6 +482,17 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
   ]),
+  module('orchestrator/src/settings/settings-ssh-approvals.ts', [
+    'node:crypto',
+    'node:fs',
+    'node:path',
+    '../../../shared/state-directory.ts',
+    '../../../shared/stored-settings.ts',
+    '../ssh/ssh-approval-rules.ts',
+    '../ssh/ssh-file-layout.ts',
+    '../ssh/ssh-open-policy.ts',
+    './settings.ts',
+  ]),
   module('orchestrator/src/settings/settings-machine-apply.ts', [
     '../../../shared/brand.ts',
     'bun:sqlite',
