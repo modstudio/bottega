@@ -18,7 +18,7 @@ const pathIn = (repo: string) => join(repo, '.claude', 'worktrees', 'canon-mirro
 
 test('a push failure releases the checkout, then two passes publish to the same branch and pull request', async () => {
   const project = 'cm-detached-publication'
-  const repo = mkdtempSync('/tmp/cm-publication-')
+  const repo = mirrorRepository(project)
   const origin = mkdtempSync('/tmp/cm-origin-')
   const forge = canonMirrorPortFor({})
   let failPush = true
@@ -26,8 +26,6 @@ test('a push failure releases the checkout, then two passes publish to the same 
   const refreshed: number[] = []
   const leaseTips: (string | null)[] = []
   try {
-    git(repo, 'init', '-b', 'main')
-    git(repo, 'commit', '--allow-empty', '-m', 'Fixture base')
     git(origin, 'init', '--bare')
     git(repo, 'remote', 'add', 'origin', origin)
     await registerManagedMirror(repo, project)
