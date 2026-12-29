@@ -6,7 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { planSshWakeText } from '../setup/ssh-wake.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 import { planSshOpen } from './ssh-open-policy.ts'
-import { renderSshFiles } from './ssh-render.ts'
+import { renderSshFiles, tunnelLoopbackNote } from './ssh-render.ts'
 
 const local = '10000000-0000-4000-8000-000000000001'
 const peer = '10000000-0000-4000-8000-000000000002'
@@ -26,7 +26,7 @@ const base = {
   hostKey: 'ssh-ed25519 BBBB',
   signedAt: 1,
   wakeProvider: null,
-  tunnelPublicKeys: ['ssh-ed25519 CCCC'],
+  tunnelPublicKeys: [],
 } as const
 const own = {
   ...base,
@@ -247,4 +247,25 @@ test('a server renders only for its allowed machine and contributes neither a wa
     ]),
   )
   expect(denied.hosts).not.toContain('fixture-server')
+})
+
+test('tunnel keys use the same allowed peers and pin the current name and declared subdomains', () => {
+  const author = { ...remote, tunnelPublicKeys: ['ssh-ed25519 CCCC'] }
+  const input = fixture('/tmp/ssh-test', [{ ...own, name: 'laptop' }, author])
+  const plan = renderSshFiles({ ...input, tunnelSubdomains: ['docs', 'web'] })
+  expect(plan.authorized).toContain(
+    'from="192.0.2.20,100.64.0.2",restrict,port-forwarding,command="/bin/false",permitopen="127.0.0.1:*",permitopen="laptop:*",permitopen="docs.laptop:*",permitopen="web.laptop:*" ssh-ed25519 CCCC',
+  )
+  expect(
+    tunnelLoopbackNote(
+      plan.tunnelNames,
+      '127.0.0.1 laptop docs.laptop # local\n192.0.2.1 web.laptop',
+    ),
+  ).toContain('sudo tee -a /etc/hosts')
+  expect(tunnelLoopbackNote(plan.tunnelNames, '127.0.0.1 LAPTOP docs.laptop web.laptop')).toBeNull()
+})
+
+test('declared subdomains have no effect on any of the four files without published tunnel keys', () => {
+  const input = fixture('/tmp/ssh-test')
+  expect(renderSshFiles({ ...input, tunnelSubdomains: ['web'] })).toEqual(renderSshFiles(input))
 })

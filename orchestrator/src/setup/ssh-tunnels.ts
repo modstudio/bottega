@@ -2,7 +2,7 @@
 /** Reconciles dynamic per-host tunnel state without writing to any remote host. */
 
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
@@ -10,7 +10,15 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue, storedMachineNames } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { machineId } from '../record/machine-identity.ts'
 import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
+import { acceptedEntries, type ListedSshHost, listAcceptedSshHosts } from '../ssh/ssh-list.ts'
+import {
+  readOrCreateSshTunnelKey,
+  removeSshTunnelKey,
+  sshTunnelKeyPath,
+} from '../ssh/ssh-tunnel-key.ts'
+import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from '../ssh/ssh-tunnel-targets.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
@@ -20,6 +28,14 @@ import { type DeclaredTunnelSubdomains, declaredTunnelSubdomains } from './ssh-t
 import {
   decideTunnelArtifactReconciliation,
   type InstalledTunnelArtifact,
+  isLegacyTunnel,
+  legacyCollisions,
+  type NamedSshTunnel,
+  type NamedTunnelTarget,
+  namedIds,
+  namedRemovals,
+  namedTunnelUnitName,
+  parseTunnelMarker,
   parseTunnels,
   type RegisteredMachineNames,
   type ResolvedSshTunnel,
@@ -33,7 +49,9 @@ import {
   TUNNEL_PAC_NAME,
   TUNNEL_PAC_SYSTEMD_UNIT,
   TUNNEL_PAC_URL,
+  type TunnelDeclaration,
   tunnelAuthorizedKeysLine,
+  tunnelDeclarationText,
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
@@ -43,7 +61,7 @@ import {
 const KEY_PREFIX = 'id_ed25519-'
 
 export type SshTunnelPlanFact = {
-  tunnels: SshTunnel[]
+  tunnels: TunnelDeclaration[]
   residue: boolean
   names: RegisteredMachineNames
 }
@@ -65,12 +83,20 @@ export type SshTunnelApplyDependencies = {
   forwarding(socksPort: number): Promise<boolean>
   registeredMachineNames(): Promise<RegisteredMachineNames>
   ownShortName(): string | null
+  listHosts: typeof listAcceptedSshHosts
+  machineId(): string
+  tunnelKey: typeof readOrCreateSshTunnelKey
   platformArgv: string[]
   declaredSubdomains(): DeclaredTunnelSubdomains
 }
 
 function tunnelStateDirectory(stateRoot: string): string {
   return join(stateRoot, 'ssh-tunnels')
+}
+
+function hasNamedKey(stateRoot: string): boolean {
+  const path = sshTunnelKeyPath(stateRoot)
+  return existsSync(path) || existsSync(`${path}.pub`)
 }
 
 function proxyPacPath(stateRoot: string): string {
@@ -123,6 +149,7 @@ export function gatherSshTunnelPlanFact(
   const { systemdDirectory, launchdDirectory } = supervisorDirectories(environment)
   const residue =
     existsSync(proxyPacPath(stateRoot)) ||
+    hasNamedKey(stateRoot) ||
     hasManagedNames(tunnelStateDirectory(stateRoot), KEY_PREFIX, '') ||
     (platform === 'linux' &&
       hasManagedNames(
@@ -141,9 +168,11 @@ export function gatherSshTunnelPlanFact(
   }
 }
 
-function defaultDependencies(): SshTunnelApplyDependencies {
-  const stateRoot = resolveStateRoot(process.env)
-  const { home, systemdDirectory, launchdDirectory } = supervisorDirectories(process.env)
+function defaultDependencies(
+  environment: Record<string, string | undefined>,
+): SshTunnelApplyDependencies {
+  const stateRoot = resolveStateRoot(environment)
+  const { home, systemdDirectory, launchdDirectory } = supervisorDirectories(environment)
   const run = (argv: string[]): CommandResult => startBoundedSync(argv, { budget: 'process-table' })
   return {
     platform: process.platform,
@@ -215,6 +244,9 @@ function defaultDependencies(): SshTunnelApplyDependencies {
       message: 'machine rows were not supplied by setup planning',
     }),
     ownShortName: () => storedMachineNames()?.shortName ?? null,
+    listHosts: listAcceptedSshHosts,
+    machineId,
+    tunnelKey: readOrCreateSshTunnelKey,
   }
 }
 
@@ -310,7 +342,7 @@ async function resolveTunnels(
   directory: string,
   deps: SshTunnelApplyDependencies,
 ): Promise<{
-  tunnels: Array<ResolvedSshTunnel & { publicKey: string; keyCreated: boolean }>
+  tunnels: Array<ResolvedSshTunnel & SshTunnel & { publicKey: string; keyCreated: boolean }>
   changed: boolean
 }> {
   if (!tunnels.length) return { tunnels: [], changed: false }
@@ -363,11 +395,10 @@ async function managedNames(directory: string, prefix: string, suffix: string): 
 }
 
 function installedArtifact(name: string, text: string | null): InstalledTunnelArtifact {
-  const alias = text?.match(/machine\.tunnels alias=([A-Za-z0-9._-]+)/)?.[1] ?? null
   const parsedPort = Number(text?.match(/127\.0\.0\.1:(\d+)/)?.[1])
   return {
     name,
-    alias,
+    ...parseTunnelMarker(text ?? ''),
     socksPort: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : null,
   }
 }
@@ -411,24 +442,44 @@ async function reconcileSystemd(
     await rm(join(deps.systemdDirectory, name), { force: true })
     changed = true
   }
-  const changedUnits: Array<{ name: string; loaded: boolean }> = []
+  const changedUnits: ChangedSystemdUnit[] = []
   for (const tunnel of tunnels) {
     const name = tunnelSystemdUnitName(tunnel.name)
     const loaded = deps.loaded('systemd', name)
-    if (await reconcileFile(join(deps.systemdDirectory, name), renderTunnelSystemdUnit(tunnel))) {
-      changedUnits.push({ name, loaded })
+    const path = join(deps.systemdDirectory, name)
+    const previous = await readIfPresent(path)
+    if (await reconcileFile(path, renderTunnelSystemdUnit(tunnel))) {
+      changedUnits.push({ name, path, loaded, previous })
       changed = true
     } else if (!loaded) {
       runOrThrow(deps, [systemctl, '--user', 'enable', '--now', name])
       changed = true
     }
   }
-  if (changedUnits.length || remove.size) runOrThrow(deps, [systemctl, '--user', 'daemon-reload'])
-  for (const unit of changedUnits) {
-    runOrThrow(deps, [systemctl, '--user', 'enable', '--now', unit.name])
-    if (unit.loaded) runOrThrow(deps, [systemctl, '--user', 'restart', unit.name])
-  }
+  if (changedUnits.length || remove.size) await activateSystemdUnits(changedUnits, systemctl, deps)
   return changed
+}
+
+type ChangedSystemdUnit = { name: string; path: string; loaded: boolean; previous: string | null }
+
+/** A unit that was not activated gets its old text back, so the next pass sees the change again. */
+async function activateSystemdUnits(
+  units: readonly ChangedSystemdUnit[],
+  systemctl: string,
+  deps: SshTunnelApplyDependencies,
+): Promise<void> {
+  const pending = [...units]
+  try {
+    runOrThrow(deps, [systemctl, '--user', 'daemon-reload'])
+    for (const unit of units) {
+      runOrThrow(deps, [systemctl, '--user', 'enable', '--now', unit.name])
+      if (unit.loaded) runOrThrow(deps, [systemctl, '--user', 'restart', unit.name])
+      pending.shift()
+    }
+  } catch (error) {
+    for (const { path, previous } of pending) await reconcileFile(path, previous)
+    throw error
+  }
 }
 
 async function reconcileLaunchd(
@@ -463,7 +514,7 @@ async function reconcileLaunchd(
     const loaded = deps.loaded('launchd', label)
     if (current === rendered && loaded) continue
     if (loaded) runOrThrow(deps, [controller, 'bootout', `gui/${deps.uid}/${label}`])
-    await writeFile(target, rendered, { encoding: 'utf8', mode: 0o644 })
+    if (current !== rendered) await writeFile(target, rendered, { encoding: 'utf8', mode: 0o644 })
     runOrThrow(deps, [controller, 'bootstrap', `gui/${deps.uid}`, target])
     changed = true
   }
@@ -514,57 +565,26 @@ async function removeDroppedKeys(
     await rm(join(directory, name), { force: true })
     changed = true
   }
-  if (!retainedNames.size) await rm(directory, { recursive: true, force: true })
   return changed
 }
 
-export async function applySshTunnels(
-  tunnels: readonly SshTunnel[],
-  dependencies: Partial<SshTunnelApplyDependencies> = {},
-): Promise<SshTunnelApplyResult> {
-  const deps = { ...defaultDependencies(), ...dependencies }
-  const registeredNames = await registeredTunnelNames(deps)
-  validateTunnelMachineNames(tunnels, registeredNames, deps.ownShortName())
-  if (deps.platform !== 'linux' && deps.platform !== 'darwin') {
-    if (!tunnels.length) return { changed: false, message: null }
-    throw new Error(
-      `SSH tunnel supervisor is unavailable on ${deps.platform}; clear the declaration with \`${PLATFORM_SLUG} config delete machine.tunnels\`, or run setup on Linux or macOS`,
-    )
-  }
-  const directory = tunnelStateDirectory(deps.stateRoot)
-  const installedArtifacts = await installedSupervisorArtifacts(deps)
-  const portRefusal = reusedRenamePortRefusal(tunnels, installedArtifacts)
-  if (portRefusal) throw new Error(portRefusal)
-  const declared = deps.declaredSubdomains()
-  const resolved = await resolveTunnels(tunnels, directory, deps)
-  const observedNames = await observedTunnelNames(tunnels, deps)
-  const decision = decideTunnelArtifactReconciliation({
-    desired: tunnels,
-    installed: installedArtifacts,
-    observedNames,
-  })
-  const removeNames = new Set(decision.remove)
-  const unitsChanged =
-    deps.platform === 'linux'
-      ? await reconcileSystemd(resolved.tunnels, deps, installedArtifacts, removeNames)
-      : await reconcileLaunchd(resolved.tunnels, deps, installedArtifacts, removeNames)
-  const pacChanged = await reconcileFile(
-    proxyPacPath(deps.stateRoot),
-    tunnels.length ? renderTunnelProxyPac(tunnels, declared.subdomains) : null,
-  )
-  const pacAgentChanged = await reconcilePacAgent(tunnels.length > 0, deps)
-  const automaticProxy = await reconcileAutomaticProxy(tunnels.length > 0, deps)
-  const retainedNames = new Set([
-    ...tunnels.map(({ name }) => name),
-    ...installedArtifacts.map(({ name }) => name).filter((name) => !removeNames.has(name)),
-  ])
-  const keysChanged = await removeDroppedKeys(directory, retainedNames)
-  if (!tunnels.length)
-    return {
-      changed:
-        unitsChanged || pacChanged || pacAgentChanged || automaticProxy.changed || keysChanged,
-      message: declared.warnings.length ? declared.warnings.join('\n') : null,
+type TunnelScope =
+  | { kind: 'setup' }
+  | {
+      kind: 'refresh'
+      entries: readonly ListedSshHost[]
+      machineId: string
+      env: Record<string, string | undefined>
     }
+
+type LegacyResolution = Awaited<ReturnType<typeof resolveTunnels>>
+
+function setupMessages(
+  resolved: LegacyResolution,
+  routes: boolean,
+  declared: DeclaredTunnelSubdomains,
+  automaticProxy: Awaited<ReturnType<typeof reconcileAutomaticProxy>>,
+): string | null {
   const lines = resolved.tunnels.flatMap((tunnel) =>
     tunnel.keyCreated
       ? [
@@ -578,17 +598,190 @@ export async function applySshTunnels(
     lines.push(`Automatic proxy set to ${TUNNEL_PAC_URL} for: ${automaticProxy.set.join(', ')}`)
   for (const service of automaticProxy.left)
     lines.push(`Automatic proxy left unchanged for ${service.name}: ${service.url}`)
-  lines.push(
-    `For a browser with its own proxy setting, use ${TUNNEL_PAC_URL}; Firefox also requires network.proxy.socks_remote_dns=true`,
+  if (routes)
+    lines.push(
+      `For a browser with its own proxy setting, use ${TUNNEL_PAC_URL}; Firefox also requires network.proxy.socks_remote_dns=true`,
+    )
+  return lines.join('\n') || null
+}
+
+async function legacyPlan(
+  tunnels: readonly SshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+  directory: string,
+  deps: SshTunnelApplyDependencies,
+) {
+  const refusal = reusedRenamePortRefusal(tunnels, installed)
+  if (refusal) throw new Error(refusal)
+  const resolved = await resolveTunnels(tunnels, directory, deps)
+  const { remove } = decideTunnelArtifactReconciliation({
+    desired: tunnels,
+    installed,
+    observedNames: await observedTunnelNames(tunnels, deps),
+  })
+  return { resolved, remove }
+}
+
+function supportsTunnelUnits(platform: NodeJS.Platform, count: number): boolean {
+  if (platform === 'linux' || platform === 'darwin') return true
+  if (!count) return false
+  throw new Error(
+    `SSH tunnel supervisor is unavailable on ${platform}; clear the declaration with \`${PLATFORM_SLUG} config delete machine.tunnels\`, or run setup on Linux or macOS`,
   )
+}
+
+export async function applySshTunnels(
+  declarations: readonly TunnelDeclaration[] | undefined,
+  dependencies: Partial<SshTunnelApplyDependencies> = {},
+  scope: TunnelScope = { kind: 'setup' },
+): Promise<SshTunnelApplyResult> {
+  const refresh = scope.kind === 'refresh' ? scope : null
+  const env = refresh?.env ?? process.env
+  const deps = { ...defaultDependencies(env), ...dependencies }
+  const tunnels = declarations ?? parseTunnels(readMachineValue('machine.tunnels', env))
+  const legacy = tunnels.filter(isLegacyTunnel)
+  const named = tunnels.filter((tunnel): tunnel is NamedSshTunnel => !isLegacyTunnel(tunnel))
+  const unchanged = { changed: false, message: null }
+  if (!supportsTunnelUnits(deps.platform, refresh ? named.length : tunnels.length)) return unchanged
+  const directory = tunnelStateDirectory(deps.stateRoot)
+  const installed = await installedSupervisorArtifacts(deps)
+  const installedNamed = installed.filter((unit) => unit.named)
+  // The key goes last, so a key that is still here means an earlier cleanup did not finish.
+  const hasNamedState = named.length > 0 || installedNamed.length > 0 || hasNamedKey(deps.stateRoot)
+  if (refresh && !hasNamedState) return unchanged
+  if (!refresh && (legacy.length || !hasNamedState))
+    validateTunnelMachineNames(legacy, await registeredTunnelNames(deps), deps.ownShortName())
+  const collisions = legacyCollisions(named, installed)
+  if (refresh) refuseLegacyCollision(collisions[0], deps.platform)
+  const targets = await namedTargets(named, installedNamed, deps, refresh, hasNamedState)
+  const routes = tunnelBrowserRoutes(legacy, targets)
+  const declared = deps.declaredSubdomains()
+  const legacyState = refresh
+    ? { resolved: { tunnels: [], changed: false }, remove: [] }
+    : await legacyPlan(
+        legacy,
+        installed.filter((unit) => !unit.named),
+        directory,
+        deps,
+      )
+  const { key, resolved } = prepareNamedUnits(targets, deps)
+  const removeNames = new Set([
+    ...legacyState.remove,
+    ...collisions.map(({ unit }) => unit.name),
+    ...namedRemovals(refresh ? named : tunnels, installedNamed),
+  ])
+  const desired = [...legacyState.resolved.tunnels, ...resolved]
+  const owned = refresh ? installedNamed : installed
+  const unitsChanged =
+    deps.platform === 'linux'
+      ? await reconcileSystemd(desired, deps, owned, removeNames)
+      : await reconcileLaunchd(desired, deps, owned, removeNames)
+  const hasRoutes = routes.length > 0
+  const proxy = await applyTunnelProxy(routes, declared, deps, Boolean(refresh))
+  const removedNamedKey = !named.length && removeSshTunnelKey(deps.stateRoot)
+  const removedLegacyKeys =
+    !refresh && (await cleanLegacyKeys(directory, legacy, installed, removeNames, Boolean(key)))
   return {
     changed:
-      resolved.changed ||
+      Boolean(key?.created) ||
+      legacyState.resolved.changed ||
       unitsChanged ||
-      pacChanged ||
-      pacAgentChanged ||
-      automaticProxy.changed ||
-      keysChanged,
-    message: lines.join('\n'),
+      proxy.changed ||
+      removedNamedKey ||
+      removedLegacyKeys,
+    message: refresh
+      ? null
+      : setupMessages(legacyState.resolved, hasRoutes, declared, proxy.automatic),
   }
+}
+
+function refuseLegacyCollision(
+  collision: ReturnType<typeof legacyCollisions>[number] | undefined,
+  platform: NodeJS.Platform,
+): void {
+  if (!collision) return
+  const unitName = platform === 'linux' ? tunnelSystemdUnitName : tunnelLaunchdLabel
+  throw new Error(
+    `machine.tunnels ${tunnelDeclarationText(collision.declaration)} conflicts with installed legacy unit ${unitName(collision.unit.name)}; run \`${PLATFORM_SLUG} machine setup apply --yes\``,
+  )
+}
+
+async function namedTargets(
+  named: readonly NamedSshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+  deps: SshTunnelApplyDependencies,
+  refresh: Extract<TunnelScope, { kind: 'refresh' }> | null,
+  hasNamedState: boolean,
+): Promise<NamedTunnelTarget[]> {
+  const entries = refresh?.entries ?? (hasNamedState ? await deps.listHosts() : [])
+  const accepted = acceptedEntries(entries)
+  if (!named.length) return []
+  return resolveNamedTunnelTargets(
+    named,
+    accepted,
+    namedIds(named, installed),
+    refresh?.machineId ?? deps.machineId(),
+  )
+}
+
+function prepareNamedUnits(
+  targets: readonly NamedTunnelTarget[],
+  deps: SshTunnelApplyDependencies,
+) {
+  if (!targets.length) return { key: null, resolved: [] }
+  const sshPath = requiredTool('ssh', deps)
+  const key = deps.tunnelKey(deps.stateRoot)
+  const knownHosts = join(deps.home, '.ssh', managedSshFiles.knownHosts)
+  const resolved: ResolvedSshTunnel[] = targets.map((target) => ({
+    ...target,
+    target,
+    name: namedTunnelUnitName(target.declaration),
+    sshPath,
+    keyPath: key.privatePath,
+    knownHosts,
+  }))
+  return { key, resolved }
+}
+
+async function applyTunnelProxy(
+  routes: ReturnType<typeof tunnelBrowserRoutes>,
+  declared: DeclaredTunnelSubdomains,
+  deps: SshTunnelApplyDependencies,
+  refresh: boolean,
+) {
+  const hasRoutes = routes.length > 0
+  const fileChanged = await reconcileFile(
+    proxyPacPath(deps.stateRoot),
+    hasRoutes ? renderTunnelProxyPac(routes, declared.subdomains) : null,
+  )
+  const agentChanged = await reconcilePacAgent(hasRoutes, deps)
+  const automatic = refresh
+    ? { changed: false, set: [], left: [] }
+    : await reconcileAutomaticProxy(hasRoutes, deps)
+  return { changed: fileChanged || agentChanged || automatic.changed, automatic }
+}
+
+async function cleanLegacyKeys(
+  directory: string,
+  legacy: readonly SshTunnel[],
+  installed: readonly InstalledTunnelArtifact[],
+  removeNames: ReadonlySet<string>,
+  keepDirectory: boolean,
+): Promise<boolean> {
+  const retained = new Set([
+    ...legacy.map(({ name }) => name),
+    ...installed
+      .filter((unit) => !unit.named && !removeNames.has(unit.name))
+      .map(({ name }) => name),
+  ])
+  const changed = await removeDroppedKeys(directory, retained)
+  if (!keepDirectory && !retained.size) {
+    try {
+      await rmdir(directory)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
+    }
+  }
+  return changed
 }

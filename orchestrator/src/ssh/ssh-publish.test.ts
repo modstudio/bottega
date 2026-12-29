@@ -102,6 +102,7 @@ function fixture(
       now: () => options.now ?? 200,
       user: () => 'shmuel',
       machineKey: () => 'ssh-ed25519 QUFBQQ==',
+      tunnelKey: () => 'ssh-ed25519 VFRUVA==',
       hostKey: () => 'ssh-ed25519 QkJCQg==',
       providerAddress: () => options.providerAddress ?? null,
       identity: () => ({
@@ -286,4 +287,26 @@ describe('current machine SSH host publication', () => {
     await expect(publishCurrentMachineSshHost(deps)).rejects.toThrow('404')
     expect(writes).toHaveLength(0)
   })
+})
+
+test('publishes the current tunnel key once and clears it with the last named declaration', async () => {
+  const key = 'ssh-ed25519 Q0NDQw=='
+  const withNamedTunnel = (deps: PublishDependencies) => {
+    const machineValue = deps.machineValue
+    deps.machineValue = (setting) =>
+      setting === 'machine.tunnels' ? 'box:1081' : machineValue(setting)
+    deps.tunnelKey = () => key
+  }
+  const first = fixture()
+  withNamedTunnel(first.deps)
+  expect(await publishCurrentMachineSshHost(first.deps)).toMatchObject({ status: 'published' })
+  const published = first.writes[0]!
+  expect(published.tunnelPublicKeys).toEqual([key])
+  const unchanged = fixture({ existing: published, now: 300 })
+  withNamedTunnel(unchanged.deps)
+  expect(await publishCurrentMachineSshHost(unchanged.deps)).toMatchObject({ status: 'unchanged' })
+  expect(unchanged.writes).toEqual([])
+  const removed = fixture({ existing: published, now: 300 })
+  expect(await publishCurrentMachineSshHost(removed.deps)).toMatchObject({ status: 'published' })
+  expect(removed.writes[0]?.tunnelPublicKeys).toEqual([])
 })

@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
+import { tunnelForwardingKey } from '../orchestrator/src/setup/ssh-tunnels-policy.ts'
 import { machineSshKey } from '../orchestrator/src/ssh/ssh-file-layout.ts'
 import { keyFileScript } from '../orchestrator/src/ssh/ssh-key-session.ts'
 import { transactKeyBlock } from '../orchestrator/src/ssh/ssh-key-transaction.ts'
@@ -27,7 +28,7 @@ import {
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
 import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
-import { startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
+import { startBounded, startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { shellQuote } from '../shared/shell-quote.ts'
 
@@ -36,8 +37,169 @@ function run(argv: string[]) {
   assert.equal(result.exitCode, 0, result.stderr)
 }
 
+function loopbackPort(): number {
+  const listener = Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: { data() {} },
+  })
+  const port = listener.port
+  listener.stop(true)
+  return port
+}
+
+async function proveForwardingKey(input: {
+  sshd: string
+  root: string
+  config: string
+  hostKey: string
+  account: string
+}): Promise<void> {
+  const { sshd, root, config, hostKey, account } = input
+  const identity = join(root, 'tunnel')
+  run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', identity])
+  const key = readFileSync(`${identity}.pub`, 'utf8').trim().split(' ').slice(0, 2).join(' ')
+  const authorized = join(root, 'tunnel-authorized')
+  writeFileSync(
+    authorized,
+    `${tunnelForwardingKey(key, ['127.0.0.1', 'box'], 'from="127.0.0.1"')}\n`,
+    {
+      mode: 0o600,
+    },
+  )
+  const known = join(root, 'tunnel-known')
+  writeFileSync(known, `tunnel-smoke ${hostKey}\n`, { mode: 0o600 })
+  const port = loopbackPort()
+  const tunnelConfig = join(root, 'tunnel_config')
+  writeFileSync(
+    tunnelConfig,
+    readFileSync(config, 'utf8')
+      .split('\n')
+      .filter(
+        (line) => !/^(Port|PidFile|AuthorizedKeysFile|ForceCommand|AllowTcpForwarding) /.test(line),
+      )
+      .concat(
+        `Port ${port}`,
+        `PidFile ${join(root, 'tunnel-pid')}`,
+        `AuthorizedKeysFile ${authorized}`,
+        'AllowTcpForwarding yes',
+        '',
+      )
+      .join('\n'),
+  )
+  run([sshd, '-t', '-f', tunnelConfig])
+  const daemonLog = join(root, 'tunnel-sshd.log')
+  const daemon = startParentBound([sshd, '-D', '-E', daemonLog, '-f', tunnelConfig], {
+    name: 'forwarding key loopback sshd proof',
+    inheritStdio: true,
+  })
+  try {
+    await Bun.sleep(300)
+    assert.equal(
+      daemon.exitCode,
+      null,
+      existsSync(daemonLog) ? readFileSync(daemonLog, 'utf8') : '',
+    )
+    await proveTunnelChannels({ identity, port, known, account })
+  } finally {
+    daemon.kill()
+    await daemon.exited
+  }
+}
+
+async function proveTunnelChannels(input: {
+  identity: string
+  port: number
+  known: string
+  account: string
+}): Promise<void> {
+  const { identity, port, known, account } = input
+  const ssh = [
+    'ssh',
+    '-T',
+    '-F',
+    'none',
+    '-i',
+    identity,
+    '-p',
+    String(port),
+    ...[
+      'BatchMode=yes',
+      'IdentitiesOnly=yes',
+      'IdentityAgent=none',
+      'HostKeyAlias=tunnel-smoke',
+      `UserKnownHostsFile="${known}"`,
+      'GlobalKnownHostsFile=/dev/null',
+      'StrictHostKeyChecking=yes',
+      'ExitOnForwardFailure=yes',
+      'ConnectTimeout=2',
+    ].flatMap((option) => ['-o', option]),
+  ]
+  const destination = `${account}@127.0.0.1`
+  const body = 'forwarded over the tunnel'
+  const http = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response(body) })
+  const local = loopbackPort()
+  const socks = loopbackPort()
+  const forward = startParentBound(
+    [
+      ...ssh,
+      '-N',
+      '-L',
+      `127.0.0.1:${local}:127.0.0.1:${http.port}`,
+      '-D',
+      `127.0.0.1:${socks}`,
+      destination,
+    ],
+    { name: 'forwarding key smoke client', inheritStdio: true },
+  )
+  try {
+    const localRequest = await readTunnelHttp(['--noproxy', '*'], local)
+    assert.equal(localRequest, body)
+    const socksRequest = await readTunnelHttp(
+      ['--noproxy', '', '--socks5-hostname', `127.0.0.1:${socks}`],
+      http.port!,
+    )
+    assert.equal(socksRequest, body)
+    for (const command of [[], ['printf shell-should-not-run']]) {
+      const result = startBoundedSync([...ssh, destination, ...command], {
+        budget: 'setup-command',
+      })
+      // macOS has no /bin/false, so its login shell answers 127; 255 would mean SSH itself failed.
+      assert.ok([1, 127].includes(result.exitCode ?? -1), result.stderr)
+      assert.equal(result.stdout, '')
+    }
+    const denied = startBoundedSync([...ssh, '-W', `192.0.2.1:${http.port}`, destination], {
+      budget: 'setup-command',
+    })
+    assert.notEqual(denied.exitCode, 0)
+    assert.match(denied.stderr, /administratively prohibited/)
+  } finally {
+    forward.kill()
+    await forward.exited
+    http.stop(true)
+  }
+}
+
+async function readTunnelHttp(options: string[], port: number): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const request = await fetchTunnelHttp(options, port)
+    if (request !== null) return request
+    await Bun.sleep(50)
+  }
+  throw new Error(`SSH tunnel did not answer on loopback port ${port}`)
+}
+
+async function fetchTunnelHttp(options: string[], port: number): Promise<string | null> {
+  const result = await startBounded(
+    ['curl', '--fail', '--silent', '--max-time', '1', ...options, `http://127.0.0.1:${port}/`],
+    { budget: 'setup-command' },
+  )
+  return result.exitCode === 0 ? result.stdout : null
+}
+
 const sshd = Bun.which('sshd') ?? '/usr/sbin/sshd'
 assert.ok(existsSync(sshd), 'Install OpenSSH sshd before running this smoke test')
+assert.ok(Bun.which('curl'), 'Install curl before running this smoke test')
 const root = mkdtempSync(join(tmpdir(), 'ssh-key-smoke-'))
 const previousHome = process.env.HOME
 const account = userInfo().username
@@ -59,13 +221,7 @@ try {
   const hostKey = readFileSync(`${hostFile}.pub`, 'utf8').trim().split(' ').slice(0, 2).join(' ')
   const bootstrap = join(root, 'bootstrap')
   writeFileSync(bootstrap, `${publicKey}\n`, { mode: 0o600 })
-  const listener = Bun.listen({
-    hostname: '127.0.0.1',
-    port: 0,
-    socket: { data() {} },
-  })
-  const port = listener.port
-  listener.stop(true)
+  const port = loopbackPort()
   assert.ok(port >= 1024)
   const wrapper = join(root, 'command')
   writeFileSync(
@@ -296,6 +452,8 @@ try {
   await transactKeyBlock(remove)
   assert.equal(read(), original)
   console.log('Real loopback SSH key transaction checks passed')
+  await proveForwardingKey({ sshd, root, config, hostKey, account })
+  console.log('Real loopback SSH tunnel forwarding restrictions passed')
 } finally {
   if (previousHome === undefined) delete process.env.HOME
   else process.env.HOME = previousHome

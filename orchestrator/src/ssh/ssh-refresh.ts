@@ -1,7 +1,7 @@
 // concern: local SSH configuration refresh adapter
 /** Coordinates the signed listing, refresh lock and local file transaction. */
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -11,11 +11,13 @@ import { tryKernelLease } from '../project/project-lock.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordSessionPresent } from '../record/record-session.ts'
 import { assertPersistedWriteAllowed } from '../setup/setup-registration-write.ts'
+import { declaredTunnelSubdomains } from '../setup/ssh-tunnel-subdomains.ts'
+import { applySshTunnels } from '../setup/ssh-tunnels.ts'
 import { refreshExternalKeyBlocks } from './ssh-external-refresh.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile, writeSshFiles } from './ssh-files.ts'
 import { listAcceptedSshHosts } from './ssh-list.ts'
-import { renderSshFiles } from './ssh-render.ts'
+import { renderSshFiles, tunnelLoopbackNote } from './ssh-render.ts'
 
 type RefreshOptions = {
   env?: Record<string, string | undefined>
@@ -24,6 +26,9 @@ type RefreshOptions = {
   installRoot?: string
   identity?: () => { id: string; user: string }
   external?: typeof refreshExternalKeyBlocks
+  reconcileTunnels?: typeof applySshTunnels
+  tunnelSubdomains?: () => ReturnType<typeof declaredTunnelSubdomains>
+  hostsText?: () => string
 }
 
 type RefreshResult =
@@ -51,12 +56,18 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
     const known = snapshotSshFile(join(directory, managedSshFiles.knownHosts))
     const config = snapshotSshFile(join(directory, managedSshFiles.config))
     const authorized = snapshotSshFile(join(directory, managedSshFiles.authorizedKeys))
+    const declared = entries.some(
+      (entry) => entry.status === 'accepted' && entry.tunnelPublicKeys.length,
+    )
+      ? (options.tunnelSubdomains ?? declaredTunnelSubdomains)()
+      : undefined
     const plan = renderSshFiles({
       entries,
       machineId: identity.id,
       user: identity.user,
       includePath: hosts.path,
       platformBin: options.platformBin ?? bottegaEntryArgv(PLATFORM_SLUG)[0]!,
+      tunnelSubdomains: declared?.subdomains,
       config,
       authorized,
     })
@@ -72,14 +83,45 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
       machineId: identity.id,
       root,
     })
+    try {
+      await (options.reconcileTunnels ?? applySshTunnels)(
+        undefined,
+        declared ? { declaredSubdomains: () => declared } : {},
+        {
+          kind: 'refresh',
+          entries,
+          machineId: identity.id,
+          env,
+        },
+      )
+    } catch (error) {
+      failures.push(
+        `SSH tunnel reconciliation: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    const notes = [...plan.omitted, ...(declared?.warnings ?? [])]
+    if (plan.tunnelNames.length) addTunnelLoopbackNote(plan.tunnelNames, notes, options.hostsText)
     return {
       status: 'refreshed' as const,
       collisions: plan.collisions,
-      omitted: plan.omitted,
+      omitted: notes,
       failures,
     }
   } finally {
     lease.release()
+  }
+}
+
+function addTunnelLoopbackNote(
+  names: readonly string[],
+  notes: string[],
+  hostsText = () => readFileSync('/etc/hosts', 'utf8'),
+): void {
+  try {
+    const note = tunnelLoopbackNote(names, hostsText())
+    if (note) notes.push(note)
+  } catch (error) {
+    notes.push(`SSH tunnel loopback names could not be checked in /etc/hosts: ${String(error)}`)
   }
 }
 
