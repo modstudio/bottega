@@ -166,3 +166,39 @@ test('renders a dotted subdomain entry as its full host name', () => {
   )
   expect(tunnelRemoteHostsLine(resolved, entries)).toBe('127.0.0.1 gx10 app.shulbase.gx10')
 })
+
+test('accepts mixed declarations and distinct local forwards to the same host', () => {
+  expect(
+    parseTunnels('old=desk:1090,box:1081,box:8010=127.0.0.1:8000,box:8011=127.0.0.1:1'),
+  ).toEqual([
+    { alias: 'old', name: 'desk', socksPort: 1090 },
+    { kind: 'browser', name: 'box', localPort: 1081 },
+    { kind: 'local', name: 'box', localPort: 8010, remotePort: 8000 },
+    { kind: 'local', name: 'box', localPort: 8011, remotePort: 1 },
+  ])
+})
+
+test('refuses invalid or conflicting named declarations with all forms in the remedy', () => {
+  for (const declaration of [
+    'box:1090',
+    'box:1090=127.0.0.1:8000',
+    'box:0',
+    'box:65536',
+    'box:8010=127.0.0.1:0',
+    'box:8010=127.0.0.1:65536',
+    'box:8010=localhost:8000',
+    'user@box:1081',
+    '192.0.2.10:1081',
+    'Box:1081',
+    'old=box:1080,box:1081',
+    'box:1080,box:1081',
+    'old=desk:1081,box:1081',
+    'box:8010=127.0.0.1:8000,desk:8010=127.0.0.1:8000',
+  ]) {
+    const parse = () => parseTunnels(declaration)
+    expect(parse).toThrow('config set machine.tunnels')
+    expect(parse).toThrow('<ssh-alias>=<name>:<socks-port>')
+    expect(parse).toThrow('<host>:<port>')
+    expect(parse).toThrow('<host>:<port>=127.0.0.1:<remote-port>')
+  }
+})

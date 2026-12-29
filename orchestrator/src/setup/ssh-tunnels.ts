@@ -20,6 +20,7 @@ import { type DeclaredTunnelSubdomains, declaredTunnelSubdomains } from './ssh-t
 import {
   decideTunnelArtifactReconciliation,
   type InstalledTunnelArtifact,
+  isLegacyTunnel,
   parseTunnels,
   type RegisteredMachineNames,
   type ResolvedSshTunnel,
@@ -118,7 +119,9 @@ export function gatherSshTunnelPlanFact(
   environment: Record<string, string | undefined> = process.env,
   platform: NodeJS.Platform = process.platform,
 ): SshTunnelPlanFact {
-  const tunnels = parseTunnels(readMachineValue('machine.tunnels', environment))
+  const tunnels = parseTunnels(readMachineValue('machine.tunnels', environment)).filter(
+    isLegacyTunnel,
+  )
   const stateRoot = resolveStateRoot(environment)
   const { systemdDirectory, launchdDirectory } = supervisorDirectories(environment)
   const residue =

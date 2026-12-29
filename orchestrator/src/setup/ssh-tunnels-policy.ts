@@ -11,6 +11,16 @@ export const TUNNEL_PAC_URL = `http://127.0.0.1:${TUNNEL_PAC_PORT}/proxy.pac`
 export const TUNNEL_PAC_NAME = 'proxy.pac'
 
 export type SshTunnel = { alias: string; name: string; socksPort: number }
+export type NamedSshTunnel =
+  | { kind: 'browser'; name: string; localPort: number }
+  | { kind: 'local'; name: string; localPort: number; remotePort: number }
+
+export type TunnelDeclaration = SshTunnel | NamedSshTunnel
+
+export function isLegacyTunnel(tunnel: TunnelDeclaration): tunnel is SshTunnel {
+  return 'alias' in tunnel
+}
+
 export type RegisteredMachineNames =
   | { kind: 'read'; names: string[] }
   | { kind: 'unreadable'; message: string }
@@ -78,31 +88,67 @@ function tunnelRefusal(entry: string, detail: string): Error {
   )
 }
 
+const namedForms = '<host>:<port> or <host>:<port>=127.0.0.1:<remote-port>'
+const legacyForm = '<ssh-alias>=<name>:<socks-port>'
+
+export function namedTunnelRefusal(entry: string, detail: string): Error {
+  return new Error(
+    `machine.tunnels entry ${JSON.stringify(entry)} ${detail}; set the key with \`${PLATFORM_SLUG} config set machine.tunnels\` using ${legacyForm}, ${namedForms}`,
+  )
+}
+
+function validPort(port: number): boolean {
+  return Number.isInteger(port) && port >= 1 && port <= 65_535
+}
+
+function parseTunnel(rawEntry: string): TunnelDeclaration {
+  const entry = rawEntry.trim()
+  const legacy = /^([A-Za-z0-9._-]+)=([a-z][a-z0-9-]{1,19}):(\d+)$/.exec(entry)
+  if (legacy) {
+    const socksPort = Number(legacy[3])
+    if (!validPort(socksPort)) throw tunnelRefusal(rawEntry, 'has a socks port outside 1-65535')
+    return { alias: legacy[1]!, name: legacy[2]!, socksPort }
+  }
+  const named = /^([a-z][a-z0-9-]{1,19}):(\d+)(?:=127\.0\.0\.1:(\d+))?$/.exec(entry)
+  if (!named) throw namedTunnelRefusal(rawEntry, 'does not match an accepted form')
+  const [, name, local, remote] = named
+  const localPort = Number(local)
+  const remotePort = Number(remote)
+  if (!validPort(localPort) || (remote && !validPort(remotePort)))
+    throw namedTunnelRefusal(rawEntry, 'has a port outside 1-65535')
+  if (localPort === TUNNEL_PAC_PORT)
+    throw namedTunnelRefusal(rawEntry, `uses the proxy file server port ${TUNNEL_PAC_PORT}`)
+  return remote
+    ? { kind: 'local', name: name!, localPort, remotePort }
+    : { kind: 'browser', name: name!, localPort }
+}
+
+function localPort(tunnel: TunnelDeclaration): number {
+  return isLegacyTunnel(tunnel) ? tunnel.socksPort : tunnel.localPort
+}
+
+function validateDeclaredTunnels(tunnels: readonly TunnelDeclaration[]): void {
+  const browsers = tunnels.filter((tunnel) => isLegacyTunnel(tunnel) || tunnel.kind === 'browser')
+  const duplicateName = browsers.find(
+    (candidate, index) => browsers.findIndex(({ name }) => name === candidate.name) !== index,
+  )
+  const legacyOnly = tunnels.every(isLegacyTunnel)
+  const refuse = legacyOnly ? tunnelRefusal : namedTunnelRefusal
+  if (duplicateName) throw refuse(duplicateName.name, 'duplicates a declared name')
+  const ports = tunnels.map(localPort)
+  const duplicatePort = ports.find((port, index) => ports.indexOf(port) !== index)
+  if (duplicatePort !== undefined)
+    throw refuse(
+      String(duplicatePort),
+      legacyOnly ? 'duplicates a socks port' : 'duplicates a local port',
+    )
+}
+
 /** Parse the machine-scoped declaration without consulting process or filesystem state. */
-export function parseTunnels(value: string): SshTunnel[] {
+export function parseTunnels(value: string): TunnelDeclaration[] {
   if (!value.trim()) return []
-  const tunnels = value.split(',').map((rawEntry) => {
-    const entry = rawEntry.trim()
-    const match = /^([A-Za-z0-9._-]+)=([a-z][a-z0-9-]{1,19}):(\d+)$/.exec(entry)
-    if (!match)
-      throw tunnelRefusal(
-        rawEntry,
-        'must be <ssh-alias>=<name>:<socks-port>, with name 2-20 lowercase letters, digits or hyphens starting with a letter',
-      )
-    const socksPort = Number(match[3])
-    if (!Number.isInteger(socksPort) || socksPort < 1 || socksPort > 65_535)
-      throw tunnelRefusal(rawEntry, 'has a socks port outside 1-65535')
-    return { alias: match[1]!, name: match[2]!, socksPort }
-  })
-  const duplicateName = tunnels.find(
-    (candidate, index) => tunnels.findIndex(({ name }) => name === candidate.name) !== index,
-  )
-  if (duplicateName) throw tunnelRefusal(duplicateName.name, 'duplicates a declared name')
-  const duplicatePort = tunnels.find(
-    (candidate, index) =>
-      tunnels.findIndex(({ socksPort }) => socksPort === candidate.socksPort) !== index,
-  )
-  if (duplicatePort) throw tunnelRefusal(String(duplicatePort.socksPort), 'duplicates a socks port')
+  const tunnels = value.split(',').map(parseTunnel)
+  validateDeclaredTunnels(tunnels)
   return tunnels
 }
 
