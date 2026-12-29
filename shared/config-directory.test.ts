@@ -44,12 +44,12 @@ test('production sources do not read or write the harness env file', async () =>
       const path = join(root, concern, relative)
       const source = readFileSync(path, 'utf8')
       let inspected = source
-      if (`${concern}/${relative}` === 'orchestrator/src/sandbox/sandbox.ts') {
+      if (`${concern}/${relative}` === 'orchestrator/src/sandbox/worker-deny-read-paths.ts') {
         const allowedDeclaration =
           /const\s+READONLY_LENS_OPERATOR_ENV_FILE\s*=\s*(['"])~\/\.claude\/\.env\1\s*;?/
         expect(
           allowedDeclaration.test(source),
-          'sandbox.ts must retain exactly the allowed readonly-lens env-file declaration',
+          'worker-deny-read-paths.ts must retain exactly the allowed readonly-lens env-file declaration',
         ).toBe(true)
         inspected = source.replace(allowedDeclaration, '')
       }
