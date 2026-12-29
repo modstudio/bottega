@@ -18,7 +18,7 @@ import {
 import { activeCores, HOST_RESERVATION_EVIDENCE_DAYS, reservedCores } from './host-reservation.ts'
 import { RUN_HOST_WAIT_MAX_MS, RUN_HOST_WAIT_POLL_MS } from './run-liveness-policy.ts'
 import { TERMINAL_RUN_STATUS_SQL } from './run-status.ts'
-import { RELEASE_TREE_JOB } from './synthetic-lifecycle-job.ts'
+import { excludeReleaseCheckoutSql } from './synthetic-lifecycle-job.ts'
 
 const RUN_HOST_WAIT_POLL_CAP_MS = 15_000
 const RUN_HOST_WAIT_POLL_JITTER_FRACTION = 0.2
@@ -52,7 +52,7 @@ export const RUN_HOST_CAPACITY_WAITERS_SQL = `SELECT record_id, host_wait_since 
         ORDER BY host_wait_since ASC, record_id ASC`
 
 export const RUNNING_REPOSITORY_FACTS_SQL = `SELECT record_id FROM run
-        WHERE status='running' AND job<>'${RELEASE_TREE_JOB}' AND host_wait_since IS NULL AND record_id<>? AND
+        WHERE status='running' AND ${excludeReleaseCheckoutSql('job')} AND host_wait_since IS NULL AND record_id<>? AND
               (worktree IS NOT NULL OR host_admission IS NOT NULL)`
 
 const RUN_HOST_RESERVATIONS_SQL = `SELECT record_id, agent, agent_start_time, host_admission FROM run

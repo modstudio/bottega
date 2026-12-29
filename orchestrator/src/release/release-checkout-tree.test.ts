@@ -41,7 +41,7 @@ beforeEach(() => {
 
 afterEach(() => removeGitRepository(repo))
 
-async function sweepReleaseFixture() {
+async function sweepReleaseFixture(dryRun = false) {
   const actualSpawnSync = Bun.spawnSync.bind(Bun)
   const docker = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[], options) => {
     if (argv[0] === 'docker' && ['ps', 'volume', 'network', 'images'].includes(argv[1] ?? ''))
@@ -53,7 +53,7 @@ async function sweepReleaseFixture() {
     await sweepRuns(
       {
         project: 'release-fixture',
-        dryRun: false,
+        dryRun,
         force: false,
         presentation: {
           log: (...values) => lines.push(values.join(' ')),
@@ -165,6 +165,13 @@ test('release recovery adopts the creation lock and leaves ordinary close-out to
     path,
     base,
   )
+  const registration = git(repo, 'worktree', 'list', '--porcelain')
+  const preview = await sweepReleaseFixture(true)
+  expect(preview.join('\n')).toContain(`would reclaim ${id}`)
+  expect(existsSync(path)).toBeTrue()
+  expect(existsSync(join(path, '.orch-run'))).toBeFalse()
+  expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(registration)
+
   const lines = await sweepReleaseFixture()
   expect(lines.join('\n')).toContain(`reclaimed ${id}`)
   expect(existsSync(path)).toBeFalse()
@@ -180,9 +187,12 @@ test.each(['wrong-owner', 'missing-lock', 'different-path'])(
     git(repo, 'worktree', 'add', '--detach', ...lock, actualPath, base)
     if (scenario === 'different-path') mkdirSync(path)
     const before = git(repo, 'worktree', 'list', '--porcelain')
-    expect(adoptReleaseCheckout(id, false)).toContain(
-      scenario === 'different-path' ? 'does not register' : 'expected Git lock reason',
-    )
+    expect(adoptReleaseCheckout(id, false)).toEqual({
+      kind: 'held',
+      reason: expect.stringContaining(
+        scenario === 'different-path' ? 'does not register' : 'expected Git lock reason',
+      ),
+    })
     expect(existsSync(join(actualPath, '.orch-run'))).toBeFalse()
     expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(before)
   },
@@ -296,4 +306,54 @@ test.each([
   expect(
     db().query("SELECT 1 FROM resource_claim WHERE run_record_id=? AND state='claimed'").get(id),
   ).toBeNull()
+})
+
+test('provisioning saves database ownership before issuing the create command', async () => {
+  writeFileSync(
+    join(repo, `${PLATFORM_SLUG}.jsonc`),
+    JSON.stringify({
+      worktree: {
+        allocate: {
+          databases: {
+            app: {
+              engine: 'postgres',
+              name: 'release_app',
+              provision: { from: 'base', connection: { key: 'DATABASE_URL' } },
+            },
+          },
+        },
+        create: [],
+      },
+    }),
+  )
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-m', 'declare release database')
+  writeFileSync(join(repo, '.env'), 'DATABASE_URL=postgres://fixture@db.invalid/base\n')
+
+  const actualSpawnSync = Bun.spawnSync.bind(Bun)
+  let snapshotAtCreate: unknown
+  const spawn = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[], options) => {
+    if (argv[0] !== 'psql') return actualSpawnSync(argv, options)
+    if (argv.some((arg) => arg.startsWith('CREATE DATABASE'))) {
+      const row = db()
+        .query<{ recipe_snapshot: string }, [string]>('SELECT recipe_snapshot FROM run WHERE job=?')
+        .get(RELEASE_TREE_JOB)!
+      snapshotAtCreate = JSON.parse(row.recipe_snapshot)
+    }
+    return { exitCode: 0, success: true, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
+  }) as typeof Bun.spawnSync)
+  try {
+    const checkout = await createReleaseCheckout(
+      repo,
+      'release-fixture',
+      git(repo, 'rev-parse', 'HEAD'),
+    )
+    await expect(checkout.finish(null)).resolves.toMatchObject({ outcome: 'released' })
+    expect(snapshotAtCreate).toMatchObject({
+      allocations: { databases: { app: 'release_app' } },
+      databaseOwnership: { app: true },
+    })
+  } finally {
+    spawn.mockRestore()
+  }
 })

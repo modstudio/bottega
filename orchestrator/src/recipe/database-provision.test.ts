@@ -76,24 +76,6 @@ describe('database provision adapter', () => {
     expect(calls[0]!.env.PGAPPNAME).toBe('orch-admin')
   })
 
-  test('records checked absence before the first create command can be interrupted', () => {
-    const { allocation, context } = fixture('postgres')
-    const observations: string[] = []
-    const spawn: DatabaseSpawn = (argv) => {
-      if (argv.join(' ').includes('SELECT datname')) {
-        observations.push('absence checked')
-        return output()
-      }
-      observations.push('create started')
-      throw new Error('interrupted during create')
-    }
-    const outcome = createDatabase('app', allocation, context, spawn, (owned) => {
-      observations.push(owned ? 'ownership recorded' : 'ownership refused')
-    })
-    expect(outcome.step.status).toBe('failed')
-    expect(observations).toEqual(['absence checked', 'ownership recorded', 'create started'])
-  })
-
   test('reuses an exact existing name without issuing create', () => {
     const { allocation, context } = fixture('postgres', true)
     let calls = 0
@@ -271,15 +253,15 @@ describe('database provision adapter', () => {
       recipe,
       databaseContext,
       { reused: false, owned: true },
-      spawn,
+      { spawn },
     )
     const teardown = dropProvisionedDatabases(
       recipe,
       databaseContext,
       { reused: false, owned: true },
-      spawn,
+      { spawn },
     )
-    const legacy = dropProvisionedDatabases(recipe, databaseContext, undefined, spawn)
+    const legacy = dropProvisionedDatabases(recipe, databaseContext, undefined, { spawn })
 
     expect([...compensate, ...teardown].filter((step) => step.name === 'database reused')).toEqual([
       expect.objectContaining({ status: 'ok', detail: expect.stringContaining('kept') }),

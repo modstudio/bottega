@@ -34,7 +34,10 @@ import { closeStaleChainQuestions, reapStale } from '../run/run-liveness.ts'
 import { type SubscriptionCostContext, withReportedCost } from '../run/run-subscription-cost.ts'
 import { subscriptionCostFacts } from '../run/run-subscription-cost-store.ts'
 import { terminalSharedGitConfigForRecordedRun } from '../run/shared-git-config-run.ts'
-import { agentExecutionStatsSql } from '../run/synthetic-lifecycle-job.ts'
+import {
+  agentExecutionStatsSql,
+  excludeReleaseCheckoutSql,
+} from '../run/synthetic-lifecycle-job.ts'
 import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
 import { guide } from './guide.ts'
 
@@ -262,7 +265,7 @@ async function liveRunState(database: ReturnType<typeof db>) {
             run.agent, run.job, run.repo, run.cwd, run.started_at,
             COALESCE(run.label, run.prompt_head) AS prompt_head, run.status
        FROM run JOIN run root ON root.record_id=COALESCE(run.parent_run_record_id,run.record_id)
-       WHERE run.status IN ('running','asking') AND ${agentExecutionStatsSql('run')} ORDER BY run.number DESC`,
+       WHERE run.status IN ('running','asking') AND ${excludeReleaseCheckoutSql('run.job')} ORDER BY run.number DESC`,
     )
     .all() as Array<
     Record<string, unknown> & {

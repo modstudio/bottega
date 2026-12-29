@@ -663,8 +663,7 @@ function landingInFlightForSweep(r: SweepCandidate): boolean {
   return Boolean(project && landingInFlight(db(), project, r.branch))
 }
 
-function lifecycleSweepHoldReason(row: SweepCandidate, dry: boolean): string | null {
-  if (row.job === RELEASE_TREE_JOB) return adoptReleaseCheckout(row.record_id, dry)
+function lifecycleSweepHoldReason(row: SweepCandidate): string | null {
   if (row.job !== LANDING_TREE_JOB) return null
   const decision = landingTreeSweepDecision(row)
   return decision.action === 'release' ? null : decision.reason
@@ -697,7 +696,8 @@ async function sweepRecordedRow(
     pointerUnchanged: current?.worktree === r.worktree,
   })
   if (pointerRuling.action === 'skip') return
-  const lifecycleHold = lifecycleSweepHoldReason(r, dry)
+  const adoption = r.job === RELEASE_TREE_JOB ? adoptReleaseCheckout(r.record_id, dry) : null
+  const lifecycleHold = adoption?.kind === 'held' ? adoption.reason : lifecycleSweepHoldReason(r)
   if (lifecycleHold) {
     keep(`${r.record_id}  held: ${r.worktree}`, lifecycleHold)
     if (projectName) state.addHold(projectName, r.worktree)
@@ -723,7 +723,12 @@ async function sweepRecordedRow(
     )
     return
   }
-  const closed = await closeOutRun(r.record_id, { intent: 'sweep', dryRun: dry, releaseChangeTree })
+  const closed = await closeOutRun(r.record_id, {
+    intent: 'sweep',
+    dryRun: dry,
+    releaseChangeTree,
+    releaseCheckoutAdoptionPreview: adoption?.kind === 'would-adopt' ? adoption.path : undefined,
+  })
   const closeRuling = decideRecordedRunCloseOut({
     dry,
     outcome: closed.outcome,

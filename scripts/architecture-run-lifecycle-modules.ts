@@ -188,6 +188,10 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../database/db.ts',
   ]),
   module('orchestrator/src/run/synthetic-lifecycle-job.ts', []),
+  module('orchestrator/src/run/release-checkout-run-store.ts', [
+    'bun:sqlite',
+    './synthetic-lifecycle-job.ts',
+  ]),
   module('orchestrator/src/run/run-resume-options.ts', [
     '../worktree/worktree-types.ts',
     './resume-tree.ts',

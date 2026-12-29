@@ -4,7 +4,7 @@
 import { type ReleaseAtCommitReport, releaseAtCommit } from '../release/release-at-commit.ts'
 import { createReleaseCheckout } from '../release/release-checkout-tree.ts'
 
-export function releaseAtCommitFromHookTree(input: {
+export function releaseAtCommitFromCheckout(input: {
   project: string
   rung: string
   commit: string

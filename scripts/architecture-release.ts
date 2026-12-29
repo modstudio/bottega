@@ -179,6 +179,7 @@ export const releaseModules = [
       'orchestrator/src/worktree/worktree-types.ts',
       'shared/brand.ts',
       'shared/record-id.ts',
+      'shared/shell-quote.ts',
     ],
   },
   {

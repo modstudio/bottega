@@ -9,7 +9,7 @@ import { capacityWaitSinceForRun, idleLabel, idleMsSince, idleWarnMs } from '../
 import { sampleProcesses } from '../process-resource-sampler.ts'
 import { liveMemberStall, liveRunMembers } from '../run/live-run-member.ts'
 import { isFreshAgentCapacityWait, isFreshRunHostWait } from '../run/run-liveness-policy.ts'
-import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { excludeReleaseCheckoutSql } from '../run/synthetic-lifecycle-job.ts'
 import { idleStallMs } from '../stalled-run.ts'
 import type { MonitorCondition } from './monitor-types.ts'
 
@@ -95,7 +95,7 @@ export function idleRunConditions(
   const running = database
     .query(
       `SELECT record_id, started_at, last_event_at, agent, job, session_id, pid, agent_pid, host_wait_since
-       FROM run WHERE status='running' AND job<>'${RELEASE_TREE_JOB}'`,
+       FROM run WHERE status='running' AND ${excludeReleaseCheckoutSql('job')}`,
     )
     .all() as {
     record_id: string

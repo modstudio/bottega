@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import type { GitRefObservation } from '../git/git-environment.ts'
-import { git, observeGitRef, targetGitEnvironment } from '../git/git-environment.ts'
+import { git, observeGitRef, resolveBase, targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
 import {
   type CheckoutReleaseTarget,
@@ -39,17 +39,17 @@ type EnsureCommitGitRunner = {
   fetch(args: string[], cwd: string, env: NodeJS.ProcessEnv): void
 }
 
-type ReleaseTreeRemovalResult =
+type ReleaseCheckoutRemovalResult =
   | { outcome: 'released' | 'absent' }
   | { outcome: 'kept'; reason: string }
   | { outcome: 'failed'; detail: string }
 
 export type ReleaseCheckout = {
   path: string
-  finish(failure: string | null): Promise<ReleaseTreeRemovalResult>
+  finish(failure: string | null): Promise<ReleaseCheckoutRemovalResult>
 }
 
-export type ReleaseTreeLifecycle = {
+export type ReleaseCheckoutLifecycle = {
   create(projectPath: string, name: string, commit: string): Promise<ReleaseCheckout>
 }
 
@@ -62,7 +62,7 @@ const releaseAtCommitDependencies: ReleaseAtCommitDependencies = {
 }
 
 const ensureCommitGitRunner: EnsureCommitGitRunner = {
-  resolve: (cwd, ref) => git(['rev-parse', '--verify', '--end-of-options', ref], cwd),
+  resolve: resolveBase,
   observe: observeGitRef,
   fetch: (args, cwd, env) => {
     git(args, cwd, env)
@@ -94,7 +94,7 @@ export function ensureCommitWithGit(
   const cwd = project.path
   const env = targetGitEnvironment(cwd)
   const ref = `${commit}^{commit}`
-  if (commitIsPresent(runner.observe(cwd, ref), commit, cwd)) return runner.resolve(cwd, ref)
+  if (commitIsPresent(runner.observe(cwd, ref), commit, cwd)) return runner.resolve(cwd, commit)
 
   const trunk = project.settings.trunk
   if (!trunk) throw new Error('project has no trunk; set trunk, then retry')
@@ -118,7 +118,7 @@ export function ensureCommitWithGit(
       `commit ${commit} is not on origin's ${branches.join(' or ')} after fetching in checkout ${cwd}; run ${remedy}`,
     )
   }
-  return runner.resolve(cwd, ref)
+  return runner.resolve(cwd, commit)
 }
 
 function ensureCommit(
@@ -137,7 +137,7 @@ export function canDeployRungFromReleaseTree(
   return rung.deploy !== undefined && resolvedWorktreeTool(project)?.recipePath !== undefined
 }
 
-function removalResidue(result: ReleaseTreeRemovalResult): string | undefined {
+function removalResidue(result: ReleaseCheckoutRemovalResult): string | undefined {
   if (result.outcome === 'kept') return result.reason
   if (result.outcome === 'failed') return result.detail
   return undefined
@@ -147,7 +147,7 @@ export async function releaseAtCommit(input: {
   project: string
   rung: string
   commit: string
-  lifecycle: ReleaseTreeLifecycle
+  lifecycle: ReleaseCheckoutLifecycle
   dependencies?: ReleaseAtCommitDependencies
 }): Promise<ReleaseAtCommitReport> {
   const dependencies = input.dependencies ?? releaseAtCommitDependencies

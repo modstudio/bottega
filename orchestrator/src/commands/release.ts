@@ -94,7 +94,7 @@ async function runReleaseAtCommit(
   if (!options.rung) throw new Error('--at requires --rung')
   if (options.rollback || options.behindTrunk || options.redeploy)
     throw new Error('--at cannot be combined with --rollback, --behind-trunk, or --redeploy')
-  return (await import('./release-tree.ts')).releaseAtCommitFromHookTree({
+  return (await import('./release-tree.ts')).releaseAtCommitFromCheckout({
     project,
     rung: options.rung,
     commit: options.at,

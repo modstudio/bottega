@@ -582,8 +582,10 @@ export function dropProvisionedDatabases(
   recipe: TrackedRecipe,
   context: ProvisionContext,
   ownership?: DatabaseOwnership,
-  spawn?: DatabaseSpawn,
-  verifyUnownedAbsent = false,
+  {
+    spawn,
+    verifyUnownedAbsent = false,
+  }: { spawn?: DatabaseSpawn; verifyUnownedAbsent?: boolean } = {},
 ): StepResult[] {
   return provisionedDatabases(recipe)
     .reverse()

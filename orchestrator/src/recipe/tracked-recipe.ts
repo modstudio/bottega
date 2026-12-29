@@ -11,7 +11,7 @@ import { git } from '../git/git-environment.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
-import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { isReleaseCheckoutRun } from '../run/release-checkout-run-store.ts'
 import {
   appendProvisioningPhases,
   measureProvisioningPhase,
@@ -987,9 +987,7 @@ function runTrackedTeardown(input: {
           allocations: stored.snapshot.allocations?.databases ?? {},
         },
         stored.snapshot.databaseOwnership,
-        undefined,
-        db().query('SELECT 1 FROM run WHERE record_id=? AND job=?').get(runId, RELEASE_TREE_JOB) !==
-          null,
+        { verifyUnownedAbsent: isReleaseCheckoutRun(db(), runId) },
       ),
     )
     for (const step of stored.snapshot.recipe.verifyDown ?? []) results.push(runStep(step, context))

@@ -57,3 +57,8 @@ export function agentExecutionStatsSql(alias: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('run alias must be a SQL identifier')
   return `${alias}.job NOT IN ('${SYNTHETIC_LIFECYCLE_JOBS.join("','")}')`
 }
+
+/** Keep existing lifecycle visibility while omitting release checkouts from this query. */
+export function excludeReleaseCheckoutSql(jobColumn: 'job' | 'run.job'): string {
+  return `${jobColumn}<>'${RELEASE_TREE_JOB}'`
+}

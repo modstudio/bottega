@@ -5,7 +5,7 @@ import type { Project } from '../project/projects.ts'
 import {
   ensureCommitWithGit,
   type ReleaseAtCommitDependencies,
-  type ReleaseTreeLifecycle,
+  type ReleaseCheckoutLifecycle,
   releaseAtCommit,
 } from './release-at-commit.ts'
 import type { CheckoutReleaseTarget, ReleaseResult } from './release-service.ts'
@@ -56,8 +56,8 @@ function dependencies(
 
 function lifecycle(
   calls: string[],
-  overrides: Partial<ReleaseTreeLifecycle> = {},
-): ReleaseTreeLifecycle {
+  overrides: Partial<ReleaseCheckoutLifecycle> = {},
+): ReleaseCheckoutLifecycle {
   return {
     create: async (_projectPath, treeName, commit) => {
       calls.push(`create:${treeName}:${commit}`)
