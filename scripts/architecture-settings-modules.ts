@@ -166,7 +166,6 @@ export const settingsModules: SettingsModule[] = [
     './config-refusals.ts',
   ]),
   module('orchestrator/src/config/machine-command-space.ts', [
-    '../../../shared/command-space.ts',
     '../../../shared/config-client.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/record-space-membership.ts',
@@ -333,7 +332,12 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/config-directory.ts',
     '../hosted-call-outcome.ts',
   ]),
+  module('orchestrator/src/cli/command-space-help.ts', [
+    '../../../shared/command-space.ts',
+    'commander',
+  ]),
   module('orchestrator/src/commands/config.ts', [
+    '../cli/command-space-help.ts',
     '../../../shared/command-space.ts',
     '../config/machine-command-space.ts',
     'node:readline/promises',
@@ -364,6 +368,7 @@ export const settingsModules: SettingsModule[] = [
     './machine-join-commands.ts',
   ]),
   module('orchestrator/src/commands/config-values.ts', [
+    '../cli/command-space-help.ts',
     '../../../shared/command-space.ts',
     'commander',
     '../../../shared/brand.ts',

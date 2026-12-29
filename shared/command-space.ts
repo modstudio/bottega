@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Command } from 'commander'
 
 export type CommandSpace = 'space' | 'owner' | 'none' | 'project-or-space'
 
@@ -51,15 +50,4 @@ export function withRequestedSpace<T>(requested: string | undefined, run: () => 
 
 export function requestedSpace(): string | undefined {
   return invocationSpace.getStore()
-}
-
-export function addCommandSpaceHelp(command: Command, publicPath: string): void {
-  const declaration = commandSpaces[publicPath]
-  if (declaration && declaration !== 'none') {
-    command.addHelpText(
-      'after',
-      `\n  ${commandSpaceOption.flags}  ${commandSpaceOption.description}`,
-    )
-  }
-  for (const child of command.commands) addCommandSpaceHelp(child, `${publicPath} ${child.name()}`)
 }

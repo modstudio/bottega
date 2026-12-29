@@ -19,7 +19,11 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { recordWriteSpace, requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
+import {
+  checkRequestedRecordSpaceOwner,
+  recordWriteSpace,
+  requireRequestedRecordSpace,
+} from '../../../shared/record-write-space.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
 import { openDataKey } from '../config/data-key-access.ts'
@@ -196,20 +200,13 @@ export async function runtimeAllConfigCheck(requested?: string) {
 function resolveConfigSpace(
   requested: string,
   who: Awaited<ReturnType<ReturnType<typeof configClient>['whoami']>>,
-  project?: ConfigProject,
 ): ConfigProject {
-  const decision = requestedRecordWriteSpace(
-    project ? { kind: 'space', value: project.spaceId } : null,
+  const decision = requireRequestedRecordSpace(
     requested,
-    {
-      declaredSpaces: {},
-      personalSpaceId: who.personalSpaceId,
-      memberships: parseRecordSpaceMemberships(who.memberships),
-    },
+    parseRecordSpaceMemberships(who.memberships),
   )
-  if ('remedy' in decision) throw new Error(decision.remedy)
   return {
-    id: project?.id ?? null,
+    id: null,
     spaceId: decision.spaceId,
     destinationSpaceId: decision.spaceId,
   }
@@ -225,7 +222,12 @@ export async function runtimeConfigProject(input: {
     const project = projectByName(input.project)
     if (!project) throw new Error(`no project ${input.project}`)
     const bound = await boundConfigProject(project, hosted)
-    return input.space ? resolveConfigSpace(input.space, await hosted.whoami(), bound) : bound
+    await checkRequestedRecordSpaceOwner(
+      input.space || undefined,
+      { kind: 'space', value: bound.spaceId },
+      async () => parseRecordSpaceMemberships((await hosted.whoami()).memberships),
+    )
+    return bound
   }
   if (input.account) {
     const who = await hosted.whoami()

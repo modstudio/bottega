@@ -14,7 +14,7 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { requestedRecordWriteSpace } from '../../../shared/record-write-space.ts'
+import { requireRequestedRecordSpace } from '../../../shared/record-write-space.ts'
 import type { Project } from '../project/projects.ts'
 import { SETUP_COMMAND_TIMEOUT_MS } from './setup-mcp.ts'
 
@@ -159,12 +159,7 @@ export async function gatherMembershipCredentialTrustFacts(
     return { kind: 'unreadable', reason: cause(error) }
   }
   if (requested) {
-    const selected = requestedRecordWriteSpace(null, requested, {
-      memberships,
-      declaredSpaces: {},
-      personalSpaceId: null,
-    })
-    if ('remedy' in selected) throw new Error(selected.remedy)
+    const selected = requireRequestedRecordSpace(requested, memberships)
     memberships = memberships.filter(({ spaceId }) => spaceId === selected.spaceId)
   }
   const facts = await Promise.all(

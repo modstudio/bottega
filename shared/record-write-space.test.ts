@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
 import {
+  checkRequestedRecordSpaceOwner,
   type RecordWriteOwner,
   recordWriteSpace,
   requestedRecordWriteSpace,
@@ -81,4 +82,19 @@ test('explicit selection checks membership and only compares the typed value to 
     expect.stringContaining('absent'),
   )
   expect(requestedRecordWriteSpace(null, undefined, facts)).toHaveProperty('refused', 'no-owner')
+})
+
+test('checks a named owner by slug or id and leaves membership alone without a typed space', async () => {
+  const owner = { kind: 'space', value: 'project-space' } as const
+  const loadMemberships = async () => [
+    ...memberships,
+    { spaceId: 'personal-id', slug: 'personal', permission: 'write' },
+  ]
+  await checkRequestedRecordSpaceOwner(undefined, owner, async () => {
+    throw new Error('unexpected membership request')
+  })
+  await checkRequestedRecordSpaceOwner('project-id', owner, loadMemberships)
+  await expect(checkRequestedRecordSpaceOwner('personal', owner, loadMemberships)).rejects.toThrow(
+    'the owner belongs to space project-space; retry with --space project-space',
+  )
 })
