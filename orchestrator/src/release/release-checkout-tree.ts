@@ -73,8 +73,12 @@ function recordCheckout(id: string, project: Project, name: string, tree: Worktr
 
 function terminalize(id: string, failure: string | null): void {
   db()
-    .query(`UPDATE run SET status=?,error=?,exit_code=? WHERE record_id=? AND status='running'`)
-    .run(failure === null ? 'ok' : 'failed', failure, failure === null ? 0 : 1, id)
+    .query(
+      `UPDATE run SET status=?,error=?,exit_code=?,
+              latency_ms=MAX(0,CAST((julianday(?)-julianday(started_at))*86400000 AS INTEGER))
+        WHERE record_id=? AND status='running'`,
+    )
+    .run(failure === null ? 'ok' : 'failed', failure, failure === null ? 0 : 1, nowIso(), id)
 }
 
 /** Complete attribution of a dead release's creation lock before ordinary close-out. */

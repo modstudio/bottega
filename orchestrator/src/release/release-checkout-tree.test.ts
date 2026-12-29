@@ -113,9 +113,15 @@ test.each([null, 'deployment failed'])('a detached release closes with %p', asyn
   expect(git(repo, 'for-each-ref', 'refs/heads')).toBe(refs)
   expect(
     db()
-      .query('SELECT status, error, launch_key, branch FROM run WHERE record_id=?')
+      .query('SELECT status, error, launch_key, branch, latency_ms FROM run WHERE record_id=?')
       .get(run.record_id),
-  ).toEqual({ status: failure ? 'failed' : 'ok', error: failure, launch_key: null, branch: null })
+  ).toEqual({
+    status: failure ? 'failed' : 'ok',
+    error: failure,
+    launch_key: null,
+    branch: null,
+    latency_ms: expect.any(Number),
+  })
   expect(
     db()
       .query("SELECT 1 FROM resource_claim WHERE run_record_id=? AND state='claimed'")
