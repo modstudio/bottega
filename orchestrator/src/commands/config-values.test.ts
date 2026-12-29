@@ -27,6 +27,7 @@ import {
   getConfigEntry,
   setConfigEntry,
 } from '../config/machine-settings.ts'
+import { RotationStoppedError } from '../config/rotation-finish.ts'
 import {
   configDeleteCommand,
   parseConfigMigrationMapping,
@@ -244,17 +245,49 @@ test('config set presents the save before a failed finish and warns without fail
         ...saved,
         finish: async () => {
           expect(state.output.map((line) => JSON.parse(line).path)).toEqual(['fixture/url'])
-          throw new Error('finish unavailable')
+          throw new RotationStoppedError(
+            `rotation stopped: user:local:fixture/other/token#live: row version conflict; run ${PLATFORM_SLUG} config set fixture/url --type url again.`,
+          )
         },
       }
     },
   })
   await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)
   expect(state.warnings).toEqual([
-    `saved fixture/url; re-sealing stopped, run ${PLATFORM_SLUG} config set fixture/url --type url again`,
+    `saved fixture/url; rotation stopped: user:local:fixture/other/token#live: row version conflict; run ${PLATFORM_SLUG} config set fixture/url --type url again. Give the value on stdin again.`,
   ])
   expect(state.refused()).toBeFalse()
 })
+
+test.each(['stdin', 'environment'] as const)(
+  'config set prints finish warnings for a value from %s',
+  async (source) => {
+    const state = fixture()
+    const fromEnv = source === 'environment' ? ['--from-env', 'FIXTURE_INPUT'] : []
+    state.ports.environment = { FIXTURE_INPUT: 'https://example.test' }
+    const store = state.ports.store()
+    state.ports.store = () => ({
+      ...store,
+      async setConfig(input) {
+        return {
+          ...(await store.setConfig(input)),
+          finish: async (retry: string) => [
+            `1 visible secret is still on the old key; run ${retry} again.`,
+            '2 secrets of other members are still on the old key.',
+          ],
+        }
+      },
+    })
+    await invoke(['config', 'set', 'fixture/url', '--type', 'url', ...fromEnv], state)
+    const command = `${PLATFORM_SLUG} config set fixture/url --type url`
+    const option = fromEnv.length ? " --from-env 'FIXTURE_INPUT'" : ''
+    const stdin = fromEnv.length ? '' : ' Give the value on stdin again.'
+    expect(state.warnings).toEqual([
+      `1 visible secret is still on the old key; run ${command}${option} again.${stdin}`,
+      '2 secrets of other members are still on the old key.',
+    ])
+  },
+)
 
 test('config verbs pass parsed inputs and present service results without secret argv', async () => {
   const state = fixture()

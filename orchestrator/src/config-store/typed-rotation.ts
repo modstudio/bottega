@@ -6,13 +6,6 @@ import {
   ConfigValueRecordClientError,
 } from './record-client.ts'
 
-export function typedRowsBehind<Row extends Pick<ConfigValue, 'dekId'>>(
-  rows: readonly Row[],
-  currentId: string,
-) {
-  return rows.filter((row) => row.dekId !== null && row.dekId !== currentId)
-}
-
 export type TypedRotation = ReturnType<typeof typedRotation>
 
 export function typedRotation(record: ConfigValueRecordClient, open: ConfigValueOpener) {
@@ -53,6 +46,7 @@ export function typedRotation(record: ConfigValueRecordClient, open: ConfigValue
               hint: existing.hint,
               dekId: key.id,
               envelope,
+              expectedRowId: existing.id,
               expectedRowVersion: existing.rowVersion,
             },
             destination,

@@ -24,9 +24,12 @@ export async function trustMachine(
   selected: { spaceId: string; slug: string },
   client: ConfigClient,
   env: ConfigEnvironment = process.env,
-): Promise<number> {
+): Promise<{ added: number; warnings: string[] }> {
   if (trustUsesPinnedSpace(readHostedConfigIdentity(env)?.spaceId ?? null, selected.spaceId)) {
     return machineTrust(keyId, publicKey, label, selected, client, env)
   }
-  return machineTrustInSpace(keyId, publicKey, label, selected, client, env)
+  return {
+    added: await machineTrustInSpace(keyId, publicKey, label, selected, client, env),
+    warnings: [],
+  }
 }

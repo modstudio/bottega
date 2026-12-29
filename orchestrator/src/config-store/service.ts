@@ -5,6 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DataKey, ConfigClient as HostedConfigClient } from '../../../shared/config-client.ts'
 import {
   type ConfigType,
+  configValueKeyName,
   configVariable,
   configVariableCollision,
   isReservedConfigVariable,
@@ -166,7 +167,7 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
             valueContext: {
               spaceId: input.spaceId,
               userId: input.address.scope === 'user' ? identity.userId : null,
-              keyName: `${input.address.path}#${input.address.mode}@${input.address.environment}`,
+              keyName: configValueKeyName(input.address),
               environment: input.address.environment,
               dekId: key.id,
               rowVersion: input.rowVersion,

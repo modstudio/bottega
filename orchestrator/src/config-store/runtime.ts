@@ -28,6 +28,7 @@ import { finishRotation, rotationWarnings } from '../config/rotation-finish.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName, projects } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { hostedTypedRotation } from './hosted-typed-rotation.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
@@ -37,7 +38,6 @@ import {
   createConfigStore,
   createHostedConfigStoreCrypto,
 } from './service.ts'
-import { typedRotation } from './typed-rotation.ts'
 
 function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
@@ -60,7 +60,7 @@ function configStoreFor(hosted: ReturnType<typeof configClient>) {
           who: { spaceId, userId },
           trust,
           retry,
-          typed: typedRotation(read.record, crypto.open),
+          typed: hostedTypedRotation(hosted, process.env),
         },
         key,
         dek,

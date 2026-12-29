@@ -20,6 +20,7 @@ export type ConfigValueWrite = ConfigValueAddress &
     envelope?: string | null
     dekId?: string | null
     hint?: string | null
+    expectedRowId?: string
     expectedRowVersion: number | null
   }
 

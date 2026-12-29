@@ -81,6 +81,7 @@ export type RecordConfigRouteDeps = {
       scope: ConfigScope
       dekId: string
       envelope: Uint8Array
+      expectedRowId?: string
       expectedRowVersion: number | null
       projectId?: string | null
       provider?: string | null

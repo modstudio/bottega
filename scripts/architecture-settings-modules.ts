@@ -197,6 +197,8 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/rotation-finish.ts', [
     '../../../shared/config-client.ts',
     '../../../shared/hosted-config-space.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/hosted-secret-opening.ts',
     '../../../shared/hosted-secret-row.ts',
     '../../../shared/secret-envelope.ts',
     '../../../shared/trust-log-keys.ts',
@@ -377,6 +379,7 @@ export const settingsModules: SettingsModule[] = [
     '../config/config-space-destination.ts',
     '../config/hosted-config-call-outcome.ts',
     '../config/machine-settings.ts',
+    '../config/rotation-finish.ts',
     '../config/secret-run.ts',
     '../config-store/migrate-decision.ts',
     '../config-store/presentation.ts',

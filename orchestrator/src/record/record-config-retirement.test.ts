@@ -22,7 +22,12 @@ import { type ConfigTenant, putConfigSecret, retireDataKey } from './record-conf
 import * as typedRecord from './record-config-value.ts'
 import { getConfigValue, listConfigValues, putConfigValue } from './record-config-value.ts'
 
-test('retirement sees both tables across members while the save sees only the caller’s backlog', async () => {
+test.each(['another row', 'the last waiting row'] as const)(
+  'retirement after saving %s sees both tables across members',
+  verifyRetirementAfterSave,
+)
+
+async function verifyRetirementAfterSave(save: 'another row' | 'the last waiting row') {
   const spaceId = newRecordId()
   const userId = newRecordId()
   const otherId = newRecordId()
@@ -41,7 +46,7 @@ test('retirement sees both tables across members while the save sees only the ca
     )
     await database.query(
       `INSERT INTO membership (id,space_id,user_id,role,permission,created_at)
-       VALUES ($1,$2,$3,'member','write',now())`,
+     VALUES ($1,$2,$3,'member','write',now())`,
       [newRecordId(), spaceId, otherId],
     )
     await database.query(
@@ -81,7 +86,10 @@ test('retirement sees both tables across members while the save sees only the ca
       expectedRowVersion: null,
     }
     const older = await putConfigSecret({ ...tenant, ...legacy })
-    expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({ retired: false, waiting: 2 })
+    expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({
+      retired: false,
+      waiting: 2,
+    })
     await putConfigSecret({
       ...tenant,
       ...legacy,
@@ -100,31 +108,60 @@ test('retirement sees both tables across members while the save sees only the ca
       expectedRowVersion: null,
     })
     expect(plain.behind).toBe(0)
-    expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({ retired: false, waiting: 1 })
+    expect(await retireDataKey({ ...tenant, dekId: oldId })).toEqual({
+      retired: false,
+      waiting: 1,
+    })
     const deks = new Map([
       [oldId, oldDek],
       [currentId, currentDek],
     ])
     const revoker = await memberStore(tenant, currentId, deks)
     expect(await revoker.finish()).toEqual([
-      '1 secrets of other members are still on the old key; each moves when its owner next saves a config value.',
+      '1 secret of another member is still on the old key; it moves when its owner next saves a config value.',
     ])
     expect(revoker.opened).toEqual([])
     expect((await getConfigValue({ ...other, ...secret }))?.rowVersion).toBe(1)
 
     const owner = await memberStore(other, currentId, deks)
-    const write = await owner.store.setConfig({
-      path: 'fixture/service/url',
-      type: 'url',
-      value: 'https://example.test',
-      scope: 'personal',
-      project: { id: null, spaceId, destinationSpaceId: spaceId },
-    })
+    const project = { id: null, spaceId, destinationSpaceId: spaceId }
+    const lastWaitingRow = save === 'the last waiting row'
+    const write = await owner.store.setConfig(
+      lastWaitingRow
+        ? {
+            path: secret.path,
+            type: 'token',
+            value: 'replacement-fixture-value',
+            scope: 'personal',
+            project,
+            mode: 'live',
+          }
+        : {
+            path: 'fixture/service/url',
+            type: 'url',
+            value: 'https://example.test',
+            scope: 'personal',
+            project,
+          },
+    )
     expect(write.finish).toBeFunction()
     expect(await write.finish?.('config set')).toEqual([])
     const updated = await getConfigValue({ ...other, ...secret })
-    expect(updated).toMatchObject({ dekId: currentId, rowVersion: 2, hint: secret.hint })
-    expect(owner.opened).toEqual([oldId, currentId])
+    expect(updated).toMatchObject({ dekId: currentId, rowVersion: 2 })
+    if (lastWaitingRow) {
+      expect(owner.opened).toEqual([currentId])
+      const noBacklog = await owner.store.setConfig({
+        path: 'fixture/service/url',
+        type: 'url',
+        value: 'https://example.test',
+        scope: 'personal',
+        project,
+      })
+      expect(noBacklog.finish).toBeUndefined()
+    } else {
+      expect(updated?.hint).toBe(secret.hint)
+      expect(owner.opened).toEqual([oldId, currentId])
+    }
     expect(
       (await recordConfig.listDataKeys(tenant)).find(({ id }) => id === oldId)?.retiredAt,
     ).toBeString()
@@ -151,7 +188,7 @@ test('retirement sees both tables across members while the save sees only the ca
     restore()
     await database.close()
   }
-})
+}
 
 function context(who: ConfigTenant, dekId: string, rowVersion: number) {
   return {
@@ -230,9 +267,17 @@ async function memberStore(
     readCredentialPreferences: async () => [],
     crypto: {
       open,
-      seal: async () => {
-        throw new Error('plain save tried to seal')
-      },
+      seal: async ({ value, rowVersion }) => ({
+        dekId: currentId,
+        hint: 'replacement-fixture-hint',
+        envelope: Buffer.from(
+          sealValue({
+            dek: deks.get(currentId)!,
+            plaintext: new TextEncoder().encode(value),
+            valueContext: context(who, currentId, rowVersion),
+          }),
+        ).toString('base64url'),
+      }),
     },
     finishAfterSave: (_spaceId, retry) => finish(retry),
   })

@@ -7,7 +7,11 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { type ConfigScope, type ConfigTenant, tenant } from './record-config.ts'
-import { lockWritableDataKey } from './record-config-dek-write.ts'
+import {
+  assertSecretWritePreconditions,
+  countVisibleRowsBehind,
+  lockWritableDataKey,
+} from './record-config-dek-write.ts'
 import { ConfigServiceError } from './record-config-error.ts'
 
 export type ConfigValueRecord = {
@@ -41,6 +45,7 @@ export type ConfigValueWrite = {
   envelope?: Uint8Array | null
   dekId?: string | null
   hint?: string | null
+  expectedRowId?: string
   expectedRowVersion: number | null
 }
 
@@ -126,28 +131,31 @@ export async function getConfigValue(
   })
 }
 
-async function writtenValue(tx: SQL, spaceId: string, value: Record<string, unknown>) {
-  const [counts] = await tx`
-    WITH current_key AS (
-      SELECT id FROM secret_dek WHERE space_id=${spaceId}::uuid AND retired_at IS NULL
-      ORDER BY version DESC LIMIT 1
-    )
-    SELECT (
-      (SELECT count(*) FROM config_secret WHERE space_id=${spaceId}::uuid
-        AND dek_id <> (SELECT id FROM current_key))
-      + (SELECT count(*) FROM config_value WHERE space_id=${spaceId}::uuid
-        AND dek_id <> (SELECT id FROM current_key))
-    ) AS behind
-  `
-  return { ...row(value), behind: Number(counts.behind) }
+async function writtenValue(
+  tx: SQL,
+  spaceId: string,
+  value: Record<string, unknown>,
+  previousDekId?: unknown,
+) {
+  const saved = row(value)
+  return { ...saved, behind: await countVisibleRowsBehind(tx, spaceId, previousDekId, saved.dekId) }
 }
 
 export async function putConfigValue(
   input: ConfigTenant & ConfigValueWrite,
 ): Promise<ConfigValueRecord & { behind: number }> {
   return tenant(input, async (tx) => {
-    if (input.dekId) await lockWritableDataKey(tx, input.spaceId, input.dekId)
+    const keyVersion = input.dekId
+      ? await lockWritableDataKey(tx, input.spaceId, input.dekId)
+      : null
     const existing = await selected(tx, input, true)
+    await assertSecretWritePreconditions(
+      tx,
+      input.spaceId,
+      existing,
+      input.expectedRowId,
+      keyVersion,
+    )
     if (!existing && input.expectedRowVersion !== null)
       throw new ConfigServiceError(
         'config value is missing; PUT with expectedRowVersion null to create it',
@@ -179,7 +187,7 @@ export async function putConfigValue(
         row_version=row_version+1,updated_at=now()
       WHERE id=${String(existing.id)}::uuid RETURNING *
     `
-    return writtenValue(tx, input.spaceId, rows[0] as Record<string, unknown>)
+    return writtenValue(tx, input.spaceId, rows[0] as Record<string, unknown>, existing.dek_id)
   })
 }
 

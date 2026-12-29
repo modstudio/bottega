@@ -387,6 +387,7 @@ function configValueClient(request: Request, query: Query) {
         mode?: CredentialMode | null
         dekId: string
         envelope: string
+        expectedRowId?: string
         expectedRowVersion: number | null
         projectId?: string | null
         provider?: CredentialMetadataFields['provider'] | null

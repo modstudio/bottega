@@ -249,10 +249,8 @@ export async function machineTrust(
       retry,
       typed,
     )
-    if (rotated) {
-      for (const line of rotationWarnings({ visible, waiting }, retry)) console.error(line)
-      return 1
-    }
+    const warnings = rotationWarnings({ visible, waiting }, retry)
+    if (rotated) return { added: 1, warnings }
     const wrapped = await wrapDataKey({
       dek,
       wrapContext: { spaceId: selected.spaceId, dekId: current.id, dekVersion: current.version },
@@ -272,11 +270,10 @@ export async function machineTrust(
       ],
       destination,
     )
-    for (const line of rotationWarnings({ visible, waiting }, retry)) console.error(line)
-    return result.added
+    return { added: result.added, warnings }
   } catch (error) {
     if (!isNotFound(error)) throw error
-    return 1
+    return { added: 1, warnings: [] }
   }
 }
 

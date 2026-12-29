@@ -15,6 +15,7 @@ export const configSecretPutBody = z
     environment: z.string().min(1),
     scope: z.enum(CONFIG_SCOPES),
     expectedRowVersion: z.number().int().positive().nullable(),
+    expectedRowId: idSchema.optional(),
     dekId: idSchema,
     envelope: base64urlSchema,
     projectId: idSchema.nullable().optional(),

@@ -106,7 +106,7 @@ export const configStoreModules = [
     '../../../shared/trust-log-keys.ts',
     '../config/data-key-access.ts',
     '../config/rotation-finish.ts',
-    './typed-rotation.ts',
+    './hosted-typed-rotation.ts',
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/config-store-read.ts',

@@ -16,7 +16,11 @@ import {
   sealClaimChallenge,
 } from '../../../shared/secret-envelope.ts'
 import { assertConfigAccessRemovalSafe } from './record-config-access-removal.ts'
-import { lockWritableDataKey } from './record-config-dek-write.ts'
+import {
+  assertSecretWritePreconditions,
+  currentWritableDataKey,
+  lockWritableDataKey,
+} from './record-config-dek-write.ts'
 import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
@@ -406,6 +410,7 @@ export async function putConfigSecret(
     scope: ConfigScope
     dekId: string
     envelope: Uint8Array
+    expectedRowId?: string
     expectedRowVersion: number | null
     projectId?: string | null
     provider?: string | null
@@ -426,7 +431,7 @@ export async function putConfigSecret(
     )
   try {
     return await tenant(input, async (tx) => {
-      await lockWritableDataKey(tx, input.spaceId, input.dekId)
+      const keyVersion = await lockWritableDataKey(tx, input.spaceId, input.dekId)
       if (input.projectId) {
         const projects =
           await tx`SELECT 1 FROM project WHERE id=${input.projectId}::uuid AND space_id=${input.spaceId}::uuid`
@@ -442,6 +447,13 @@ export async function putConfigSecret(
         input.scope,
         true,
         input.projectId,
+      )
+      await assertSecretWritePreconditions(
+        tx,
+        input.spaceId,
+        existing,
+        input.expectedRowId,
+        keyVersion,
       )
       const occupancy = configOccupancy({
         existing,
@@ -531,13 +543,8 @@ export async function currentDataKey(
   return tenant(input, async (tx) => {
     await refuseRevokedRecipient(tx, input)
     await requireConfigAccess(tx, input)
-    const rows = await tx`
-      SELECT * FROM secret_dek
-      WHERE space_id=${input.spaceId}::uuid AND retired_at IS NULL
-      ORDER BY version DESC LIMIT 1
-    `
-    if (!rows[0]) return null
-    const row = rows[0] as Record<string, unknown>
+    const row = await currentWritableDataKey(tx, input.spaceId)
+    if (!row) return null
     const wraps = await tx`
       SELECT recipient_key_id, sender_key_id, enc, ciphertext
       FROM secret_dek_wrap

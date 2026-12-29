@@ -56,6 +56,10 @@ export function assertConfigTypeFitsPath(path: string, type: ConfigType): void {
     )
 }
 
+export function configValueKeyName(address: { path: string; mode: string; environment: string }) {
+  return `${address.path}#${address.mode}@${address.environment}`
+}
+
 export function configVariable(path: string): string {
   return parseConfigPath(path)
     .map((segment) => segment.replaceAll('-', '_').toUpperCase())

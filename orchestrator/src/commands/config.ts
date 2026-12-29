@@ -130,7 +130,8 @@ function registerMachineTrustCommands(machine: Command): void {
       }
       const client = hostedConfigClient()
       const selected = await machineCommandSpace('machine config machine trust', client)
-      const added = await trustMachine(keyId, publicKey, label, selected, client)
+      const { added, warnings } = await trustMachine(keyId, publicKey, label, selected, client)
+      for (const warning of warnings) console.error(warning)
       for (const line of machineTrustLines(added, keyId)) log(line)
     })
   machine

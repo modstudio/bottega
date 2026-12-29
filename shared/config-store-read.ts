@@ -8,6 +8,7 @@ import {
   type ConfigCandidate,
   type ConfigType,
   configResolutionScope,
+  configValueKeyName,
   isSecretConfigType,
   parseConfigPath,
   resolveConfigCandidate,
@@ -369,7 +370,7 @@ export function createHostedConfigValueOpener(
       }),
       trustedKeysForSpace(client, input.spaceId, env),
     ])
-    const keyName = `${input.row.path}#${input.row.mode}@${input.row.environment}`
+    const keyName = configValueKeyName(input.row)
     const plaintext = await openHostedSecret({
       row: {
         key: keyName,

@@ -47,6 +47,7 @@ const writeCommon = address.extend({
   variable: z.string(),
   reachSpaceIds: z.array(z.string().uuid()).nullable().optional(),
   expectedRowVersion: z.number().int().positive().nullable(),
+  expectedRowId: z.string().uuid().optional(),
 })
 const write = z.discriminatedUnion('type', [
   writeCommon.extend({

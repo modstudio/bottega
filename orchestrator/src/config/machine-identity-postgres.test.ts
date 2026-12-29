@@ -401,6 +401,7 @@ function typedTransport(
       return Response.json({ error: 'typed write interrupted' }, { status: 500 })
     if (stop === 'conflict' && writes === 1) {
       const competing = (await incoming.clone().json()) as Record<string, unknown>
+      expect(competing.expectedRowId).toBeString()
       const write = await request(
         new Request(incoming, {
           body: JSON.stringify({ ...competing, hint: 'concurrent-hint' }),
@@ -445,7 +446,7 @@ async function verifyTypedRotation(input: {
         process.env,
         typed,
       ),
-    ).toBe(1)
+    ).toEqual({ added: 1, warnings: [] })
     const current = await client.currentDataKey(retiredId, { destinationSpaceId: first })
     expect(current.version).toBe(2)
     expect(current.wraps).toHaveLength(1)
