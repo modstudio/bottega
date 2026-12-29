@@ -10,7 +10,7 @@ import { rawArgv } from './support.ts'
 function approvalOption() {
   return new Option(
     '--approval <mode>',
-    'choose none or ask for an external login; ask starts with each machine’s next session',
+    `choose none or ask for an external login; ask starts when each machine applies settings at session start or with ${PLATFORM_SLUG} machine settings apply`,
   ).choices(['none', 'ask'])
 }
 

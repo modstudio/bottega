@@ -36,7 +36,7 @@ register or repair an external login after a fresh machine-key login succeeds
 ### Options
 
 - `--address <network=address>`: declare a server address (repeatable)
-- `--approval <mode>`: choose none or ask for an external login; ask starts with each machine’s next session
+- `--approval <mode>`: choose none or ask for an external login; ask starts when each machine applies settings at session start or with bottega machine settings apply
 - `--machines <name,...|all>`: choose the permitted machines
 - `--host-key <SHA256:...>`: confirm the new server ed25519 fingerprint
 - `--via <destination>`: use an existing login as the same remote user with its normal SSH configuration and approval check
@@ -107,7 +107,7 @@ update an external login or its server addresses
 ### Options
 
 - `--address <network=address>`: replace the server address list (repeatable)
-- `--approval <mode>`: choose none or ask for an external login; ask starts with each machine’s next session
+- `--approval <mode>`: choose none or ask for an external login; ask starts when each machine applies settings at session start or with bottega machine settings apply
 - `--machines <name,...|all>`: replace the permitted machines
 - `--default`: make this login the server default
 - `--via <destination>`: use an existing login as the same remote user with its normal SSH configuration and approval check
