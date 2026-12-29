@@ -8,7 +8,7 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { setDoc } from '../doc/docs.ts'
-import { upsertProject } from '../project/projects.ts'
+import { type ProjectSettings, upsertProject } from '../project/projects.ts'
 import { type CanonMirrorPort, canonMirrorPortFor } from './canon-mirror.ts'
 
 export function mirrorRepository(prefix: string): string {
@@ -22,15 +22,20 @@ export function mirrorRepository(prefix: string): string {
   return root
 }
 
-export async function registerManagedMirror(root: string, name: string): Promise<void> {
+export async function registerManagedMirror(
+  root: string,
+  name: string,
+  settings: Partial<ProjectSettings> = {},
+): Promise<void> {
   installRecordApiClient(createMemoryRecordApiClient())
   upsertProject({
     recordId: newRecordId(),
     name,
     path: root,
     canon: true,
-    settings: { managedContext: true, canonMirrorKey: 'DEV-1002', trunk: 'main' },
+    settings: { managedContext: true, canonMirrorKey: 'DEV-1002', trunk: 'main', ...settings },
   })
+  spawnFixtureGitSync(['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: root })
   await setDoc({
     scope: 'canon',
     subject: name,
@@ -58,7 +63,6 @@ export function mirrorFixturePort(
     resetTree: systemCanonMirrorPort.resetTree,
     lastPathCommit: systemCanonMirrorPort.lastPathCommit,
     remoteBranchTip: () => null,
-    remoteTrunkTip: () => head,
     push: () => {},
     pullRequest: () => null,
     admitPullRequest: async () => {},
@@ -66,7 +70,6 @@ export function mirrorFixturePort(
       number: 7,
       url: 'https://example.test/pull/7',
       headSha: 'different-head',
-      checks: 'passed',
     }),
     releaseRun: systemCanonMirrorPort.releaseRun,
     ...overrides,

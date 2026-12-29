@@ -81,16 +81,6 @@ export function registerRecordDocReadRoutes(
       id: id.data,
       audience: selectedAudience.data,
     })
-    if (!found) return context.json({ error: 'doc revision not found' }, 404)
-    const tenant = await ports.docIdScope(context, found.docId)
-    if (!tenant) return ports.noSpace(context)
-    const revision = await deps.readDocRevision({
-      ...tenant,
-      id: id.data,
-      audience: selectedAudience.data,
-    })
-    return revision
-      ? context.json(revision)
-      : context.json({ error: 'doc revision not found' }, 404)
+    return found ? context.json(found) : context.json({ error: 'doc revision not found' }, 404)
   })
 }

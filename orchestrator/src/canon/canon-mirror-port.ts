@@ -4,9 +4,10 @@
 import type { CloseOutResult } from '../close/close-out.ts'
 import type { CloseOutPreparation } from '../close/close-out-preparation.ts'
 import type { Project } from '../project/projects.ts'
+import type { PullRequestCheck } from '../pull-request/merge-decision.ts'
 import type { acquireRunLease } from '../run/run-lease.ts'
+import type { CanonExactCopy } from './canon-exact-copy.ts'
 import type { VersionedReviewFunnelPolicy } from './canon-mirror-authoritative-snapshot.ts'
-import type { ChecksState } from './canon-mirror-merge-decision.ts'
 
 export type CanonMirrorPullRequest = {
   number: number
@@ -14,14 +15,13 @@ export type CanonMirrorPullRequest = {
   headSha: string
   headRef?: string
   baseRef?: string
-  checks: ChecksState
 }
 
 export type CanonMirrorPort = {
   acquireLease(runId: string): ReturnType<typeof acquireRunLease>
   fetch(project: Project): void
   remoteBranchTip(project: Project, branch: string): string | null
-  remoteTrunkTip(project: Project, trunk: string): string | null
+  fetchPullRequestHead(path: string, number: number, commit: string): void
   refTip(project: Project, ref: string): string
   treeDirty(path: string): boolean | 'indeterminate'
   unpushedCommitCount(path: string, refs: string[]): number
@@ -41,6 +41,7 @@ export type CanonMirrorPort = {
     title: string,
     bodyFile: string,
     policy: VersionedReviewFunnelPolicy,
+    exact: { trunk: string; copy: () => CanonExactCopy },
   ): CanonMirrorPullRequest
   refreshPullRequest(
     path: string,
@@ -49,7 +50,9 @@ export type CanonMirrorPort = {
     title: string,
     bodyFile: string,
   ): CanonMirrorPullRequest
-  merge(path: string, number: number, commit: string): void
+  readChecks(path: string, number: number): PullRequestCheck[]
+  enqueue(path: string, number: number, commit: string): void
+  merge(path: string, number: number, commit: string, method: 'squash' | 'merge' | 'rebase'): void
   prepareRelease(): Promise<CloseOutPreparation>
   releaseRun(
     runId: string,

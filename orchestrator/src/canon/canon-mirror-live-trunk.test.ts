@@ -1,42 +1,115 @@
 import { expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
-import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
-import { mirrorRepositoryCanon } from './canon-mirror.ts'
-import {
-  mirrorFixturePort,
-  mirrorRepository,
-  registerManagedMirror,
-} from './canon-mirror-ownership.fixture.ts'
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { newRecordId } from '../../../shared/record-id.ts'
+import { getDoc } from '../../test/fixtures/doc-local-read.ts'
+import { git } from '../../test/fixtures/offline-branch-landing.ts'
+import { db } from '../database/db.ts'
+import { setDoc } from '../doc/docs.ts'
+import { projectAt } from '../project/projects.ts'
+import { checkPushedTip } from '../pull-request/pr-pushed-tip.ts'
+import { applyHydration } from './canon-apply.ts'
+import { collectCanonTreeAtRef } from './canon-files.ts'
+import { planHydration } from './canon-hydrate.ts'
+import { mirrorRepository, registerManagedMirror } from './canon-mirror-ownership.fixture.ts'
+import { storedRepositoryCanonRows } from './canon-stored-rows.ts'
 
-test('the merge freshness decision reads the live remote trunk', async () => {
-  const root = mirrorRepository('cm-live-trunk')
-  let liveReads = 0
+const branch = 'DEV-1002-canon-mirror'
+const remoteRef = `refs/heads/${branch}`
+function recordPublication(repo: string, name: string, commit: string): void {
+  db()
+    .query(`INSERT INTO run (record_id,number,started_at,agent,job,repo,project_record_id,cwd,launch_key,head_commit,prompt_sha,prompt_bytes,prompt_head,status)
+    VALUES (?, (SELECT COALESCE(MAX(number),0)+1 FROM run),?,'(architect)','canon-mirror',?,?,?,'DEV-1002',?,'fixture',0,'','running')`)
+    .run(newRecordId(), new Date().toISOString(), name, projectAt(repo)!.recordId, repo, commit)
+}
+
+test('push checks a real mirror commit and refuses an extra file or a missed byte', async () => {
+  const name = 'canon-push-copy'
+  const repo = mirrorRepository(name)
   try {
-    await registerManagedMirror(root, 'cm-live-trunk')
-    const result = await mirrorRepositoryCanon({
-      project: 'cm-live-trunk',
-      dryRun: false,
-      port: mirrorFixturePort(root, {
-        remoteTrunkTip: () => {
-          liveReads += 1
-          return 'moved-remote-tip'
-        },
-        openPullRequest: (path) => ({
-          number: 10,
-          url: 'https://example.test/pull/10',
-          headSha: spawnFixtureGitSync(['rev-parse', 'HEAD'], { cwd: path })
-            .stdout.toString()
-            .trim(),
-          headRef: 'DEV-1002-canon-mirror',
-          baseRef: 'main',
-          checks: 'passed',
-        }),
-      }),
-      noteFailure: async () => {},
+    await registerManagedMirror(repo, name)
+    const rows = await storedRepositoryCanonRows(name)
+    applyHydration(repo, planHydration({ rows, tree: [] }))
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-m', 'fixture hydration')
+    const tip = git(repo, 'rev-parse', 'HEAD')
+    expect(await checkPushedTip(repo, tip, remoteRef)).toMatchObject({
+      complete: false,
+      refusal: expect.stringContaining('not recorded'),
     })
-    expect(liveReads).toBeGreaterThan(0)
-    expect(result[0]?.text).toContain('left open')
+    recordPublication(repo, name, tip)
+    const start = performance.now()
+    expect(await checkPushedTip(repo, tip, remoteRef)).toMatchObject({
+      known: true,
+      complete: true,
+      refusal: null,
+    })
+    console.info(`Canon mirror exact push check ${(performance.now() - start).toFixed(1)} ms`)
+
+    writeFileSync(join(repo, 'extra.txt'), 'extra')
+    git(repo, 'add', 'extra.txt')
+    git(repo, 'commit', '-m', 'extra file')
+    const extra = git(repo, 'rev-parse', 'HEAD')
+    recordPublication(repo, name, extra)
+    expect(await checkPushedTip(repo, extra, remoteRef)).toMatchObject({
+      complete: false,
+      refusal: expect.stringContaining('unexpected changed path "extra.txt"'),
+    })
+
+    git(repo, 'reset', '--hard', tip)
+    writeFileSync(join(repo, 'AGENTS.md'), 'Managed context!\n')
+    git(repo, 'commit', '-am', 'change a byte')
+    const edited = git(repo, 'rev-parse', 'HEAD')
+    recordPublication(repo, name, edited)
+    expect(await checkPushedTip(repo, edited, remoteRef)).toMatchObject({
+      complete: false,
+      refusal: expect.stringContaining('merge result differs from hydration'),
+    })
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test('push refuses a clean merge that retains a landed edit on other canon lines', async () => {
+  const name = 'canon-push-landing-edit'
+  const repo = mirrorRepository(name)
+  try {
+    await registerManagedMirror(repo, name)
+    const baseline = 'Old start.\n\n\n\nOld ending.\n'
+    const desired = baseline.replace('Old ending.', 'Store ending.')
+    await setDoc({
+      scope: 'canon',
+      subject: name,
+      slug: 'AGENTS.md',
+      title: 'AGENTS.md',
+      body: desired,
+      reason: 'change fixture ending',
+      expectedRevision: getDoc('canon', name, 'AGENTS.md')!.revision!,
+    })
+    writeFileSync(join(repo, 'AGENTS.md'), baseline)
+    symlinkSync('AGENTS.md', join(repo, 'CLAUDE.md'))
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-m', 'baseline canon')
+    const baselineTip = git(repo, 'rev-parse', 'HEAD')
+    const rows = await storedRepositoryCanonRows(name)
+    applyHydration(
+      repo,
+      planHydration({ rows, tree: collectCanonTreeAtRef(repo, baselineTip).tree }),
+    )
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-m', 'fixture hydration')
+    const tip = git(repo, 'rev-parse', 'HEAD')
+    recordPublication(repo, name, tip)
+
+    git(repo, 'checkout', '--detach', baselineTip)
+    writeFileSync(join(repo, 'AGENTS.md'), baseline.replace('Old start.', 'Landed start.'))
+    git(repo, 'commit', '-am', 'landing edit')
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    expect(await checkPushedTip(repo, tip, remoteRef)).toMatchObject({
+      complete: false,
+      refusal: expect.stringContaining('merge result differs from hydration at "AGENTS.md"'),
+    })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
   }
 })

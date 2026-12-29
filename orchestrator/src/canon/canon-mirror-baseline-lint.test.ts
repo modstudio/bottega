@@ -57,7 +57,6 @@ test('a pre-existing canon lint finding does not stop publication', async () => 
 
         refTip: () => head,
         remoteBranchTip: () => null,
-        remoteTrunkTip: () => head,
         push: () => {
           pushed = true
         },
@@ -66,7 +65,6 @@ test('a pre-existing canon lint finding does not stop publication', async () => 
           number: 1,
           url: 'https://example.test/pull/1',
           headSha: 'different-head',
-          checks: 'passed',
         }),
 
         releaseRun: () => ({ outcome: 'released', detail: 'fixture release' }),

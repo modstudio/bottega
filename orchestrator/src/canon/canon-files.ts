@@ -2,7 +2,8 @@
 /** Knows how to collect committed canon files from a git tree. Must not know stores, commands, runs, routing, transports, or worktrees. */
 import { existsSync, readFileSync, readlinkSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
-import { gitAt } from '../../../shared/git.ts'
+import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
+import { gitAt, inspectionGitEnv } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import {
   type CanonFile,
@@ -54,8 +55,13 @@ function trackedEntries(root: string): { mode: string; path: string }[] {
   })
 }
 
-function refEntries(root: string, ref: string): { mode: string; object: string; path: string }[] {
-  return git(root, ['ls-tree', '-r', '-z', ref])
+function refEntries(
+  root: string,
+  ref: string,
+  literalObjects: boolean,
+): { mode: string; object: string; path: string }[] {
+  const args = ['ls-tree', '-r', '-z', ref]
+  return git(root, literalObjects ? ['--no-replace-objects', ...args] : args)
     .split('\0')
     .filter(Boolean)
     .map((entry) => {
@@ -67,6 +73,19 @@ function refEntries(root: string, ref: string): { mode: string; object: string; 
 
 function readRefBlob(root: string, object: string): string {
   return git(root, ['cat-file', 'blob', object])
+}
+
+function readExactRefBlob(root: string, object: string): string {
+  const result = startBoundedSyncBytes(
+    ['git', '--no-replace-objects', 'cat-file', 'blob', object],
+    {
+      budget: 'git-plumbing',
+      cwd: root,
+      env: inspectionGitEnv(),
+    },
+  )
+  if (result.exitCode !== 0) throw new Error('could not read the canon blob')
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(result.stdout)
 }
 
 function readCanonFiles(
@@ -142,13 +161,18 @@ export type CanonTreeAtRef = { ref: string; commit: string; tree: CanonFile[] }
 /** Read managed canon from a committed tree, independent of the checkout's working files. */
 export function collectCanonTreeAtRef(root: string, ref: string): CanonTreeAtRef {
   const commit = git(root, ['rev-parse', '--verify', `${ref}^{commit}`]).trim()
-  const entries = refEntries(root, ref).filter(({ path }) => isHydrationPath(path))
-  return {
-    ref,
-    commit,
-    tree: entries.map(({ mode, object, path }) => {
-      const body = readRefBlob(root, object)
+  return { ref, commit, tree: collectCanonTreeAtTreeish(root, commit, false) }
+}
+
+export function collectCanonTreeAtTreeish(
+  root: string,
+  treeish: string,
+  requireExactBytes = true,
+): CanonFile[] {
+  return refEntries(root, treeish, requireExactBytes)
+    .filter(({ path }) => isHydrationPath(path))
+    .map(({ mode, object, path }) => {
+      const body = requireExactBytes ? readExactRefBlob(root, object) : readRefBlob(root, object)
       return mode === '120000' ? { path, text: '', symlinkTarget: body } : { path, text: body }
-    }),
-  }
+    })
 }

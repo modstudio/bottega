@@ -12,11 +12,11 @@ import { db } from '../database/db.ts'
 import { serializePathSet } from '../review/review-group.ts'
 import { reviewFunnelPolicyAt } from '../review-funnel/review-funnel-policy.ts'
 import {
-  checkPushedTip,
   createPullRequest,
   createPullRequestAdmittedWithPolicy,
   resolvePullRequestChange,
 } from './pr-admission.ts'
+import { checkPushedTip } from './pr-pushed-tip.ts'
 
 test('the mirror opens a pull request from detached HEAD using its already pushed branch', async () => {
   const repo = gitRepository('detached-pr')

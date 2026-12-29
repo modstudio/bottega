@@ -173,6 +173,35 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
 
 export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
   {
+    name: 'canon-mirror-pull-request-boundary',
+    file: `${source}canon-mirror-pull-request.ts`,
+    allowed: [
+      'shared/git.ts',
+      'orchestrator/src/pull-request/merge-queue-forge.ts',
+      'orchestrator/src/pull-request/pr-admission.ts',
+      'orchestrator/src/pull-request/pull-request-checks.ts',
+      `${source}canon-mirror-merge-decision.ts`,
+    ],
+    typeOnlyAllowed: ['orchestrator/src/config/github-token.ts', `${source}canon-mirror-port.ts`],
+    reason: 'Keep mirror forge operations independent of canon planning and run state.',
+  },
+  {
+    name: 'canon-exact-copy-boundary',
+    file: `${source}canon-exact-copy.ts`,
+    allowed: [
+      'shared/git.ts',
+      'shared/git-path-list.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
+      `${source}canon-files.ts`,
+      `${source}canon-hydrate.ts`,
+      `${source}canon-stored-rows.ts`,
+    ],
+    typeOnlyAllowed: ['bun:sqlite', 'orchestrator/src/project/projects.ts'],
+    reason:
+      'Keep the shared exact-copy decision independent of review admission and forge operations.',
+  },
+  {
     name: 'canon-mirror-lint-decision-boundary',
     file: `${source}canon-mirror-lint-decision.ts`,
     allowed: [`${source}canon-lint.ts`],
@@ -182,9 +211,14 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
   {
     name: 'canon-mirror-merge-decision-boundary',
     file: `${source}canon-mirror-merge-decision.ts`,
-    allowed: [],
-    typeOnlyAllowed: [],
-    reason: 'Keep automatic mirror merge policy pure over supplied facts.',
+    allowed: ['shared/brand.ts', 'orchestrator/src/pull-request/merge-decision.ts'],
+    typeOnlyAllowed: [
+      'orchestrator/src/project/projects.ts',
+      `${source}canon-exact-copy.ts`,
+      `${source}canon-mirror-port.ts`,
+    ],
+    reason:
+      'Keep automatic mirror merge policy and required-check proof independent of concrete forge operations.',
   },
   {
     name: 'canon-mirror-authoritative-snapshot-boundary',
@@ -235,13 +269,6 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
 ]
 
 const canonMirrorBoundarySpecs: ImportBoundary[] = [
-  {
-    name: 'canon-mirror-pull-request-boundary',
-    file: `${source}canon-mirror-pull-request.ts`,
-    allowed: [],
-    typeOnlyAllowed: [`${source}canon-mirror-port.ts`],
-    reason: 'Keep GitHub pull-request parsing a pure decision.',
-  },
   ...canonMirrorDecisionBoundarySpecs,
   {
     name: 'canon-apply-boundary',
@@ -263,6 +290,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'shared/record-id.ts',
       'shared/bounded-process.ts',
       `${source}canon-apply.ts`,
+      `${source}canon-exact-copy.ts`,
       'shared/secret-shaped.ts',
       'shared/write-shape.ts',
       `${source}canon-refusals.ts`,
@@ -290,7 +318,6 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/mcp/hub-notes.ts',
       'orchestrator/src/project/project-lock.ts',
       'orchestrator/src/project/projects.ts',
-      'orchestrator/src/pull-request/pr-admission.ts',
       'orchestrator/src/pull-request/task-cursor-admission.ts',
       'orchestrator/src/resources/resource-claims.ts',
       'orchestrator/src/run/run-lease.ts',

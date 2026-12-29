@@ -26,7 +26,6 @@ export const canonModules: CanonModule[] = [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
   ]),
-  module('orchestrator/src/canon/canon-mirror-pull-request.ts', ['./canon-mirror-port.ts']),
   module('orchestrator/src/canon/canon-mirror-checkout.ts', [
     'node:fs',
     '../../../shared/git.ts',
@@ -43,7 +42,8 @@ export const canonModules: CanonModule[] = [
     '../project/projects.ts',
     '../run/run-lease.ts',
     './canon-mirror-authoritative-snapshot.ts',
-    './canon-mirror-merge-decision.ts',
+    '../pull-request/merge-decision.ts',
+    './canon-exact-copy.ts',
   ]),
   module('orchestrator/src/canon/pack-content.ts', [
     '../../../shared/canon-frontmatter.ts',

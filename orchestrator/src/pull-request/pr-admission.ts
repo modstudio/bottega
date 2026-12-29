@@ -3,7 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
+import { budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { refusal, renderRefusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import {
@@ -55,7 +55,6 @@ import {
   type VersionedReviewFunnelPolicy,
 } from '../review-funnel/review-funnel-policy.ts'
 import { reviewFunnelVerdictForChangeWithPolicy } from '../review-funnel/review-funnel-verdict-service.ts'
-import { canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
 import {
   type AdmissionDecision,
   type AdmissionOverride,
@@ -74,7 +73,6 @@ import {
 } from './pr-release-admission.ts'
 import { pullRequestReleaseNotice } from './pr-release-notice.ts'
 import { pullRequestStoreMigrationNotice } from './pr-store-migration-notice.ts'
-import { decidePrePush, destinationBranch } from './pre-push-decision.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
 import { refuseWorkerSessionPass } from './worker-session-guard.ts'
 
@@ -675,16 +673,6 @@ function pullRequestAtBound(
   return { ...pullRequest, mergeability: decideMergeability(facts) }
 }
 
-function pendingIntent(database: Database, project: string, branch: string): boolean {
-  return Boolean(
-    database
-      .query(
-        'SELECT 1 FROM landing_triage_snapshot WHERE project_record_id=(SELECT record_id FROM project WHERE name=?) AND branch=? AND pr_number IS NULL LIMIT 1',
-      )
-      .get(project, branch),
-  )
-}
-
 type CreatePullRequestOptions = {
   body?: string
 }
@@ -779,7 +767,7 @@ function createPullRequestAdmittedChange(
   }
 }
 
-function openPullRequestAtForge(
+export function openPullRequestAtForge(
   args: string[],
   cwd: string,
   trunk: string,
@@ -878,126 +866,5 @@ export async function createPullRequest(
   return {
     ...created,
     output: [created.output, classGuardNotice].filter(Boolean).join('\n'),
-  }
-}
-
-function recordedRunBranches(database: Database, project: Project): string[] {
-  const rows = database
-    .query<
-      {
-        branch: string | null
-        minted_branch: string | null
-        job: string
-        launch_key: string | null
-      },
-      [string]
-    >(
-      `SELECT branch,minted_branch,job,launch_key FROM run
-        WHERE project_record_id=?`,
-    )
-    .all(project.recordId)
-  return [
-    ...new Set(
-      rows
-        .flatMap((row) => [
-          row.branch,
-          row.minted_branch,
-          canonMirrorPublicationBranch(row.job, row.launch_key),
-        ])
-        .filter(Boolean),
-    ),
-  ] as string[]
-}
-
-export type PushedTipCheck = {
-  known: boolean
-  complete: boolean
-  infrastructureError: string | null
-  refusal: string | null
-  pendingIntent: boolean
-  overrideId: string | null
-}
-
-export function emptyPrePushRefusal(
-  change: PullRequestChange,
-  admission: EmptyAdmission,
-): PushedTipCheck {
-  return {
-    known: true,
-    complete: false,
-    infrastructureError: null,
-    refusal: renderRefusalLine(
-      refusal(
-        'pull-request.push-head-empty',
-        `refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`,
-        {
-          kind: 'edit',
-          text: `commit the change to ${change.branch} before pushing it`,
-        },
-      ),
-    ),
-    pendingIntent: false,
-    overrideId: null,
-  }
-}
-
-export async function checkPushedTip(
-  cwd: string,
-  sha: string,
-  remoteRef: string,
-): Promise<PushedTipCheck> {
-  try {
-    const database = db()
-    const project = projectAt(cwd, database)
-    if (!project) throw new Error(`project for ${cwd} is not registered`)
-    const recordedBranches = recordedRunBranches(database, project)
-    const branch = destinationBranch(remoteRef)
-    const classification = decidePrePush({
-      remoteRef,
-      recordedBranches,
-      triageComplete: null,
-    })
-    if (!classification.check || branch === null) {
-      return {
-        known: false,
-        complete: true,
-        infrastructureError: null,
-        refusal: null,
-        pendingIntent: false,
-        overrideId: null,
-      }
-    }
-    const tip = git(cwd, ['rev-parse', '--verify', `${sha}^{commit}`])
-    const change = resolvePullRequestChange(cwd, tip, database, git, branch)
-    const checked = await admissionDecision(change, database, 'pre-push')
-    if (checked.kind === 'empty') return emptyPrePushRefusal(change, checked)
-    const decision = checked
-    const policy = decidePrePush({
-      remoteRef,
-      recordedBranches,
-      triageComplete: decision.complete,
-    })
-    return {
-      known: true,
-      complete: policy.admit,
-      infrastructureError: null,
-      refusal: !policy.admit
-        ? checked.triage.complete
-          ? funnelRefusal(`review funnel requires ${checked.verdict.next.action}`, checked.verdict)
-          : triageRefusal(change, checked.triage)
-        : null,
-      pendingIntent: pendingIntent(database, project.name, branch),
-      overrideId: decision.overrideId,
-    }
-  } catch (cause) {
-    if (cause instanceof BoundExceededError) throw cause
-    return {
-      known: true,
-      complete: true,
-      infrastructureError: String((cause as Error)?.message ?? cause),
-      refusal: null,
-      pendingIntent: false,
-      overrideId: null,
-    }
   }
 }

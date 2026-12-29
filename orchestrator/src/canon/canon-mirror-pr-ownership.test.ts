@@ -22,7 +22,6 @@ test('a foreign open pull request is refused after the pushed tip is recorded', 
         headSha: 'old',
         headRef: 'DEV-1002-canon-mirror',
         baseRef: 'main',
-        checks: 'passed',
       }),
     })
     const result = await mirrorRepositoryCanon({

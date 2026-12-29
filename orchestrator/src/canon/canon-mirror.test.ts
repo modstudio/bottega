@@ -59,33 +59,34 @@ describe('canon mirror commit body', () => {
   })
 })
 
+const mergeFacts = {
+  shipLevel: 'auto',
+  headMatches: true,
+  copy: { exact: true as const },
+  requiredChecks: ['ci'],
+  mergeQueue: false,
+  proof: { admitted: true as const },
+}
+
 describe('canon mirror merge decision', () => {
-  test('merges only an unchanged checked auto publication', () => {
-    expect(
-      decideCanonMirrorMerge({
-        shipLevel: 'auto',
-        headMatches: true,
-        baseUnchanged: true,
-        checks: 'passed',
-      }),
-    ).toEqual({ merge: true })
+  test('merges a proven exact copy with ship autonomy', () => {
+    expect(decideCanonMirrorMerge(mergeFacts)).toEqual({ action: 'merge' })
   })
 
   test.each([
-    ['review', true, true, 'passed', 'ship autonomy is review'],
-    ['auto', false, true, 'passed', 'pull-request head does not match'],
-    ['auto', true, false, 'passed', 'landing branch changed'],
-    ['auto', true, true, 'pending', 'GitHub checks are pending'],
-    ['auto', true, true, 'failed', 'GitHub checks are failed'],
-  ] as const)(
-    'leaves open when a merge predicate fails',
-    (shipLevel, headMatches, baseUnchanged, checks, reason) => {
-      expect(decideCanonMirrorMerge({ shipLevel, headMatches, baseUnchanged, checks })).toEqual({
-        merge: false,
-        reason: expect.stringContaining(reason),
-      })
-    },
-  )
+    [{ shipLevel: 'review' }, 'ship autonomy is review'],
+    [{ headMatches: false }, 'does not match'],
+    [
+      { copy: { exact: false as const, reason: 'unexpected changed path' } },
+      'unexpected changed path',
+    ],
+    [{ requiredChecks: [] }, 'no required checks declared'],
+  ] as const)('holds a publication when a merge predicate fails', (facts, reason) => {
+    expect(decideCanonMirrorMerge({ ...mergeFacts, ...facts })).toEqual({
+      action: 'hold',
+      reason: expect.stringContaining(reason),
+    })
+  })
 })
 
 test('generated canon directory links classify as tier-zero docs', () => {
@@ -100,12 +101,12 @@ test('generated canon directory links classify as tier-zero docs', () => {
 })
 
 test('merge binds gh to the pushed head commit', () => {
-  expect(canonMirrorMergeArgs(42, 'abc123')).toEqual([
+  expect(canonMirrorMergeArgs(42, 'abc123', 'rebase')).toEqual([
     'gh',
     'pr',
     'merge',
     '42',
-    '--squash',
+    '--rebase',
     '--match-head-commit',
     'abc123',
   ])

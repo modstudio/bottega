@@ -50,7 +50,6 @@ test('a push failure releases the checkout, then two passes publish to the same 
           headSha: git(path, 'rev-parse', 'HEAD'),
           headRef: namedBranch,
           baseRef: 'main',
-          checks: 'pending',
         }
         return pr
       },
