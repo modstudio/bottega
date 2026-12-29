@@ -1,5 +1,10 @@
 import { expect, spyOn, test } from 'bun:test'
-import type { ConfigClient, ConfigSecret, DataKey } from '../../../shared/config-client.ts'
+import {
+  type ConfigClient,
+  ConfigClientError,
+  type ConfigSecret,
+  type DataKey,
+} from '../../../shared/config-client.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import * as envelopes from '../../../shared/secret-envelope.ts'
 import { finishRotation, rotationWarnings } from './rotation-finish.ts'
@@ -51,6 +56,7 @@ async function fixture() {
     },
     getDataKey: async (id: string, _recipient: string, _destination: unknown) => keys.get(id)!,
     putSecret: async (_key: string, _input: Parameters<ConfigClient['putSecret']>[1]) => {},
+    currentDataKey: async () => current,
     listDataKeys: async () => [...keys.values()],
     retireDataKey: async (_id: string) => ({ retired: true, waiting: 0 }),
   }
@@ -128,6 +134,22 @@ test.each(['key-2', 'key-3'])(
     }
   },
 )
+
+test('legacy rotation retries once when its data key is retired before the write', async () => {
+  const { mock, run, secret } = await fixture()
+  const live = secret('TOKEN', 'key-1', 1)
+  mock.listSecrets = async () => [live]
+  mock.getSecret = async () => live
+  const write = spyOn(mock, 'putSecret').mockRejectedValueOnce(
+    new ConfigClientError('response', '/v1/config/secrets/TOKEN', 422, {
+      error: 'data key is absent or retired; GET /v1/config/data-keys/current',
+    }),
+  )
+  const refresh = spyOn(mock, 'currentDataKey')
+  expect((await run()).completed).toEqual(['space:default:TOKEN'])
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(write).toHaveBeenCalledTimes(2)
+})
 
 test('a corrupt newly sealed legacy envelope stops rotation before either write or retirement', async () => {
   const { mock, run, secret } = await fixture()

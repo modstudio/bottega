@@ -262,6 +262,7 @@ test('config set presents the save before a failed finish and warns without fail
 test.each([
   { source: 'stdin', flags: [], retryFlags: '' },
   { source: 'environment', flags: [], retryFlags: " --from-env 'FIXTURE_INPUT'" },
+  { source: 'stdin', flags: ['--project', 'fixture'], retryFlags: " --project 'fixture'" },
   {
     source: 'stdin',
     flags: ['--space', 'target', '--mode', 'live', '--shared'],
