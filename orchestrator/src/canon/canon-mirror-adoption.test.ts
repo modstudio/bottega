@@ -111,7 +111,7 @@ test.each([
   const repo = mirrorRepository(project)
   try {
     const path = await interruptedMirror(repo, project, state)
-    if (state === 'marked') {
+    if (state === 'marked' && recovery === 'next mirror') {
       writeFileSync(join(path, 'tracked.txt'), 'Interrupted tracked hydration.\n')
       writeFileSync(join(path, 'uncommitted.txt'), 'Interrupted hydration.\n')
     }
@@ -127,6 +127,42 @@ test.each([
     rmSync(repo, { recursive: true, force: true })
   }
 })
+
+test('sweep keeps a dirty marked checkout intact and the next mirror releases it', async () => {
+  const project = 'cm-dirty-sweep'
+  const repo = mirrorRepository(project)
+  try {
+    const path = await interruptedMirror(repo, project, 'marked')
+    const tracked = join(path, 'tracked.txt')
+    const untracked = join(path, 'uncommitted.txt')
+    writeFileSync(tracked, 'Staged edit.\n')
+    git(path, 'add', 'tracked.txt')
+    writeFileSync(tracked, 'Unsaved edit.\n')
+    writeFileSync(untracked, 'Untracked recovery work.\n')
+    const registration = git(repo, 'worktree', 'list', '--porcelain')
+    const holder = Bun.spawn(['sleep', '60'], { cwd: path })
+    try {
+      const result = await sweep(project)
+      expect(existsSync(path)).toBe(true)
+      expect(readFileSync(tracked, 'utf8')).toBe('Unsaved edit.\n')
+      expect(git(path, 'show', ':tracked.txt')).toBe('Staged edit.')
+      expect(readFileSync(untracked, 'utf8')).toBe('Untracked recovery work.\n')
+      expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(registration)
+      expect(result).toContain('has uncommitted or untracked changes')
+    } finally {
+      holder.kill()
+      await holder.exited
+    }
+
+    expect((await nextMirror(repo, project))[0]).toMatchObject({
+      failed: false,
+      text: expect.stringContaining('PR opened'),
+    })
+    expect(existsSync(path)).toBe(false)
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+}, 15_000)
 
 test('both recovery paths report and keep an unrelated creation lock', async () => {
   const project = 'cm-foreign-lock'

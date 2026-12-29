@@ -5,21 +5,14 @@ import { git } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
 import { adoptSystemCheckout } from '../system-checkout.ts'
-import { cleanRunTree, ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
-import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
-
-function mirrorCheckoutState(path: string) {
-  const { cleanliness, untracked } = inspectCheckout(path)
-  const trackedDirty = cleanliness === 'dirty'
-  const dirty =
-    cleanliness === 'indeterminate'
-      ? cleanliness
-      : trackedDirty || untracked.some((file) => file !== ORCH_RUN_MARKER)
-  return { dirty, trackedDirty }
-}
+import { ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
+import { leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 
 export function mirrorCheckoutDirty(path: string): boolean | 'indeterminate' {
-  return mirrorCheckoutState(path).dirty
+  const { cleanliness, untracked } = inspectCheckout(path)
+  return cleanliness === 'indeterminate'
+    ? cleanliness
+    : cleanliness === 'dirty' || untracked.some((file) => file !== ORCH_RUN_MARKER)
 }
 
 export function prepareSweptMirrorCheckout(
@@ -50,21 +43,17 @@ export function prepareSweptMirrorCheckout(
         kind: 'held',
         reason: 'mirror checkout has no recorded publication key or base commit',
       }
-    const { dirty, trackedDirty } = mirrorCheckoutState(path)
     const unpushedCommitCount = Number(
       git(['rev-list', '--count', 'HEAD', '--not', run.base_commit, '--remotes'], path),
     )
-    const disposition = decideLeftoverDisposition({ dirty, unpushedCommitCount, dryRun: false })
-    if (disposition.action === 'refuse') {
+    if (unpushedCommitCount > 0) {
       return {
         kind: 'held',
-        reason: leftoverDispositionMessage(disposition, { path, branch, unpushedCommitCount })!,
+        reason: leftoverDispositionMessage(
+          { action: 'refuse', reason: 'unpushed-commits' },
+          { path, branch, unpushedCommitCount },
+        )!,
       }
-    }
-    if (disposition.action === 'reclaim' && !dryRun) {
-      if (trackedDirty)
-        git(['restore', '--source', 'HEAD', '--staged', '--worktree', '--', ':/'], path)
-      cleanRunTree(path)
     }
     return adoption
   }
