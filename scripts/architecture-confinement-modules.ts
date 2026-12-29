@@ -31,6 +31,17 @@ export const confinementModules: ConfinementModule[] = [
   module('orchestrator/src/sandbox/record-connection-env.ts', [
     '../../../shared/record-migrate-secret.ts',
   ]),
+  module('orchestrator/src/run/run-transport-preflight.ts', [
+    '../agent/agents.ts',
+    '../agent/worker-launch-env.ts',
+    '../jobs/jobs.ts',
+    '../project/projects.ts',
+    '../sandbox/codex-sandbox.ts',
+    '../sandbox/sandbox.ts',
+    '../transport/transport.ts',
+    './run-acp-policy.ts',
+    './run-startup-failure.ts',
+  ]),
   module('orchestrator/src/sandbox/codex-sandbox.ts', []),
   module('orchestrator/src/sandbox/weaker-network-isolation.ts', ['node:net']),
   module('orchestrator/src/sandbox/area-read-policy.ts', [

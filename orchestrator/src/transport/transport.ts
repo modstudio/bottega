@@ -119,6 +119,7 @@ export type ArgvOpts = {
   sandboxWorkspaceWriteNetworkAccess?: boolean
   /** Exact extra paths made writable inside Codex's workspace-write sandbox. */
   writableRoots?: string[]
+  denyReadPaths?: readonly string[]
   /** Command-scoped git configuration enforced inside the worker's shell. */
   gitConfigEnvironment?: Record<string, string>
   /** Tracked-recipe allocation values (BOTTEGA_INDEX, BOTTEGA_PORTS_*, BOTTEGA_ALLOC_*) set inside the worker's shell. */
@@ -267,6 +268,7 @@ export type TransportStartOpts = {
   projectMcpSelection?: ProjectMcpSelection | null
   trustCwd?: string
   writableRoots?: ArgvOpts['writableRoots']
+  denyReadPaths?: ArgvOpts['denyReadPaths']
   gitConfigEnvironment?: ArgvOpts['gitConfigEnvironment']
   recipeEnvironment?: ArgvOpts['recipeEnvironment']
   tempEnvironment?: Record<string, string>

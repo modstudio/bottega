@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { workerDenyReadPaths } from '../sandbox/sandbox.ts'
 import { BUILTIN_AGENTS } from './agents.ts'
 
 const shellSets = (argv: string[]) =>
@@ -19,17 +21,48 @@ describe('codex worker shell environment', () => {
     expect(resumed.indexOf('project_doc_max_bytes=0')).toBeLessThan(resumed.indexOf('resume'))
   })
 
-  test('an explicit workspace-write network option reaches Codex', () => {
-    const argv = BUILTIN_AGENTS.codex!.argv({
+  test('first turns and resumes carry all filesystem and network permissions', () => {
+    const privatePath = '/fixture/café "token"'
+    const options = {
       prompt: 'p',
       out: '/tmp/out',
-      sandbox: 'workspace-write',
+      sandbox: 'workspace-write' as const,
       sandboxWorkspaceWriteNetworkAccess: true,
       write: true,
-    })
-    expect(argv).toContain('sandbox_workspace_write.network_access=true')
-    expect(argv).toContain('--approve-for-me')
-    expect(argv).not.toContain('-s')
+      denyReadPaths: [...workerDenyReadPaths(null, { HOME: '/fixture/operator' }), privatePath],
+      writableRoots: ['/fixture/scratch', privatePath],
+    }
+    const codex = BUILTIN_AGENTS.codex!
+    for (const argv of [
+      codex.argv(options),
+      codex.resumeArgv!({ ...options, session: 'thread' }),
+    ]) {
+      const profile = `permissions.${PLATFORM_SLUG}`
+      expect(argv).toContain(`default_permissions="${PLATFORM_SLUG}"`)
+      expect(argv).toContain(`${profile}.extends=":workspace"`)
+      expect(argv).toContain(`${profile}.network={enabled=true}`)
+      const filesystem = argv.find((arg) => arg.startsWith(`${profile}.filesystem=`))
+      for (const path of options.denyReadPaths) {
+        expect(filesystem).toContain(`${JSON.stringify(path)}="deny"`)
+      }
+      expect(filesystem).toContain('"/fixture/scratch"="write"')
+      expect(filesystem).not.toContain(`${JSON.stringify(privatePath)}="write"`)
+      expect(argv.some((arg) => arg.startsWith('sandbox_workspace_write.'))).toBe(false)
+      expect(argv).toContain('--approve-for-me')
+      expect(argv).not.toContain('-s')
+    }
+  })
+
+  test('read-only and full-access launches use their respective sandbox settings', () => {
+    const codex = BUILTIN_AGENTS.codex!
+    const options = { prompt: 'p', out: '/tmp/out', denyReadPaths: ['/fixture/private'] }
+    const readOnly = codex.argv({ ...options, sandbox: 'read-only' })
+    expect(readOnly).toContain(`permissions.${PLATFORM_SLUG}.extends=":read-only"`)
+    expect(readOnly).not.toContain('-s')
+    const fullAccess = codex.argv({ ...options, sandbox: 'exec' })
+    expect(fullAccess).toContain('-s')
+    expect(fullAccess).toContain('danger-full-access')
+    expect(fullAccess.some((arg) => arg.startsWith('default_permissions='))).toBe(false)
   })
 
   test('no-repository jobs limit workspace-write to the isolate and scratch', () => {
@@ -53,19 +86,19 @@ describe('codex worker shell environment', () => {
     expect(repositoryReader).toContain('--approve-for-me')
     expect(repositoryReader).not.toContain('-s')
     expect(noRepositoryJob).not.toContain('--approve-for-me')
-    expect(noRepositoryJob).toContain('-s')
-    expect(noRepositoryJob).toContain('workspace-write')
-    expect(noRepositoryJob).toContain('sandbox_workspace_write.writable_roots=["/runs/42/scratch"]')
-    expect(noRepositoryJob).toContain('sandbox_workspace_write.exclude_slash_tmp=true')
-    expect(noRepositoryJob).toContain('sandbox_workspace_write.exclude_tmpdir_env_var=true')
+    expect(noRepositoryJob).not.toContain('-s')
+    const filesystem = (argv: string[]) =>
+      argv.find((arg) => arg.startsWith(`permissions.${PLATFORM_SLUG}.filesystem=`))
+    expect(filesystem(noRepositoryJob)).toContain('"/runs/42/scratch"="write"')
+    expect(filesystem(noRepositoryJob)).toContain('":slash_tmp"="read"')
+    expect(filesystem(noRepositoryJob)).toContain('":tmpdir"="read"')
     expect(shellSets(noRepositoryJob)).toEqual([
       'shell_environment_policy.set.TMPDIR="/runs/42/scratch/tmp"',
       'shell_environment_policy.set.TMP="/runs/42/scratch/tmp"',
       'shell_environment_policy.set.TEMP="/runs/42/scratch/tmp"',
     ])
-    expect(noRepositoryJob).not.toContain('sandbox_workspace_write.network_access=true')
-    expect(repositoryReader).not.toContain('sandbox_workspace_write.exclude_slash_tmp=true')
-    expect(repositoryReader).not.toContain('sandbox_workspace_write.exclude_tmpdir_env_var=true')
+    expect(noRepositoryJob).toContain(`permissions.${PLATFORM_SLUG}.network={enabled=false}`)
+    expect(filesystem(repositoryReader)).not.toContain('":slash_tmp"="read"')
     expect(shellSets(repositoryReader)).not.toContainEqual(
       expect.stringMatching(/^shell_environment_policy\.set\.(?:TMPDIR|TMP|TEMP)=/),
     )

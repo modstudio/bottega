@@ -398,7 +398,8 @@ export type LiveInput = {
   writesJob: boolean
   codexSandbox: {
     sandbox: 'read-only' | 'workspace-write'
-    workspaceWriteNetworkAccess: boolean
+    sandboxWorkspaceWriteNetworkAccess: boolean
+    denyReadPaths?: readonly string[]
   }
   launchKey: string | null
   requestedJob: Job
@@ -721,8 +722,7 @@ export async function runLive(input: LiveInput): Promise<LiveResult> {
       write: writes,
       writingAcp: input.writingAcp,
       ask: endpointAsk(askLoopback),
-      sandbox: codexSandbox.sandbox,
-      sandboxWorkspaceWriteNetworkAccess: codexSandbox.workspaceWriteNetworkAccess,
+      ...codexSandbox,
       mcp: usingMcp,
       mcpServer: mcpServerName ?? undefined,
       ...codexTransportMcpScope(codexMcpScope, input.writableRoots),

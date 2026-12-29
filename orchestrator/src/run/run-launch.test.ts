@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { BUILTIN_AGENTS } from '../agent/agents.ts'
+import { job } from '../jobs/jobs.ts'
+import { selectAgentForTransport } from '../transport/transport.ts'
 import { decideRunLaunch, type RunLaunchFacts, runTransportPin } from './run-launch.ts'
+import { prepareRunTransport, runCodexAcpRefusal } from './run-transport-preflight.ts'
 
 const baseFacts: RunLaunchFacts = {
   source: 'pick',
@@ -53,4 +57,28 @@ describe('run launch ruling', () => {
   ])('$name', ({ facts, expected }) => {
     expect(decideRunLaunch(facts)).toEqual(expected)
   })
+})
+
+test.each([
+  ['explicit --transport acp', 'acp', undefined],
+  ['BOTTEGA_TRANSPORT=acp', undefined, 'acp'],
+])('refuses the implicit Codex reader selected by %s', (_label, flag, environment) => {
+  const transport = runTransportPin(flag, environment).pinnedTransport!
+  const name = selectAgentForTransport(transport)!
+  expect(name).toBe('codex')
+  const facts = { agent: { name }, transport, readsRepo: true, projectPresent: true }
+  const refusal = runCodexAcpRefusal({ ...facts, writesRepo: false })
+  expect(refusal).toContain('cannot be denied private reads outside SRT')
+  expect(refusal).toContain('--transport cli')
+  expect(refusal).toContain('name an agent that ACP runs inside SRT')
+  expect(() =>
+    prepareRunTransport({
+      agent: BUILTIN_AGENTS[name]!,
+      transport,
+      job: job('understand'),
+      project: null,
+      firstTurn: true,
+    }),
+  ).toThrow(refusal!)
+  expect(runCodexAcpRefusal({ ...facts, writesRepo: true })).toBeNull()
 })

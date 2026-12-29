@@ -250,7 +250,7 @@ test('srt denies the env file even when the worker home links it, with or withou
   })
 })
 
-test('codex rows name the native workspace-write sandbox and deny loopback when network_access is off', () => {
+test('codex rows name the native workspace-write sandbox and deny private reads and loopback', () => {
   for (const job of ['reading', 'writing'] as const) {
     for (const mcp of [false, true]) {
       const reported = row(codex, job, mcp)
@@ -262,15 +262,15 @@ test('codex rows name the native workspace-write sandbox and deny loopback when 
       })
       expect(reported.loopback).toEqual({
         access: 'denied',
-        reason: 'codex workspace-write has network_access off',
+        reason: 'codex permission profile has network disabled',
       })
       expect(reported.envFile).toEqual({
-        access: 'open',
-        reason: 'orchestrator passes codex no read denial',
+        access: 'denied',
+        reason: 'codex permission profile includes the operator env file',
       })
       expect(reported.keychain).toEqual({
-        access: 'open',
-        reason: 'orchestrator passes codex no read denial',
+        access: 'denied',
+        reason: 'codex permission profile includes the login keychain',
       })
     }
   }
@@ -340,4 +340,17 @@ test('withheld-class names appear only as a warning line when any would be forwa
   expect(
     warned.some((line) => line.includes('warning') && line.includes('BOTTEGA_RECORD_URL')),
   ).toBe(true)
+})
+
+test('Codex ACP readers are refused and SRT still confines Codex ACP writers', () => {
+  const agent = { ...codex, transport: 'acp' as const }
+  const reading = row(agent, 'reading', true)
+  expect(reading.status).toBe('refused')
+  if (reading.status === 'refused') expect(reading.refusal).toContain('--transport cli')
+  const writing = row(agent, 'writing', true)
+  expect(writing.status).toBe('ok')
+  if (writing.status !== 'ok') return
+  expect(writing.confinement.sandbox).toBe('srt')
+  expect(writing.envFile.access).toBe('denied')
+  expect(writing.keychain.access).toBe('denied')
 })
