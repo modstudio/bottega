@@ -4,10 +4,17 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { dirname, join } from 'node:path'
 import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
 import type { OwnedSettings } from '../../../shared/stored-settings.ts'
+import { tryKernelLease } from '../project/project-lock.ts'
 import { sshApprovalRules } from '../ssh/ssh-approval-rules.ts'
 import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
 import { readMetadata } from '../ssh/ssh-open-policy.ts'
 import { isPlainObject, permissionLists } from './settings.ts'
+
+export function trySettingsApplyLease(env: StateEnvironment) {
+  const directory = resolveStatePaths(env).orchestratorDirectory
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  return tryKernelLease(join(directory, 'settings-apply.lock'), true)
+}
 
 function ledgerPath(env: StateEnvironment) {
   return join(resolveStateRoot(env), 'ssh-approval-rules.json')

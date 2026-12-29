@@ -9,7 +9,6 @@ import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import {
   resolveOrchestratorDatabase,
   resolveRunsDirectory,
-  resolveStatePaths,
 } from '../../../shared/state-directory.ts'
 import {
   applyUserCanonHomePlans,
@@ -27,7 +26,6 @@ import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
-import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
 import { cachedProjectSpaces } from '../project-space-cache.ts'
 import {
@@ -96,6 +94,7 @@ import { parseSettingsFile, renderOwnedSettingsFile } from './settings-render.ts
 import {
   planSettingsSshApprovals,
   readRecordedSshRules,
+  trySettingsApplyLease,
   withoutRecordedSshRules,
 } from './settings-ssh-approvals.ts'
 import {
@@ -678,9 +677,7 @@ export async function applyMachineSettings(
         : []
     assertMachineSettingsWriteAuthority(environment, local, checkoutPaths, overrides)
   }
-  const stateDirectory = resolveStatePaths(deps.environment).orchestratorDirectory
-  mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
-  const lease = tryKernelLease(join(stateDirectory, 'settings-apply.lock'), true)
+  const lease = trySettingsApplyLease(deps.environment)
   if (!lease) {
     return [{ target: SETTINGS_APPLY_LOCK_TARGET, outcome: 'skipped', changed: false }]
   }

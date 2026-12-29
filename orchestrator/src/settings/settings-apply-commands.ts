@@ -61,7 +61,11 @@ import {
   parseSettingsFile,
   renderOwnedSettingsFile,
 } from './settings-render.ts'
-import { planSettingsSshApprovals, readRecordedSshRules } from './settings-ssh-approvals.ts'
+import {
+  planSettingsSshApprovals,
+  readRecordedSshRules,
+  trySettingsApplyLease,
+} from './settings-ssh-approvals.ts'
 import {
   applySettingsWrite,
   planSettingsWrite,
@@ -328,10 +332,31 @@ export async function settingsRenderWriteCommand(
       ),
     )
   }
+  const lockRequired = target.kind === 'user' && flags.has('yes')
+  const lease = lockRequired ? trySettingsApplyLease(process.env) : null
+  if (lockRequired && !lease)
+    throw new Error(
+      `settings apply is running; retry ${PLATFORM_SLUG} machine settings render --write`,
+    )
+  try {
+    renderAndWriteSettings({ target, root, body: row.body, flags, presentation })
+  } finally {
+    lease?.release()
+  }
+}
+
+function renderAndWriteSettings(input: {
+  target: Target
+  root: string
+  body: string
+  flags: Flags
+  presentation: Presentation
+}) {
+  const { target, root, body, flags, presentation } = input
   const path = target.kind === 'user' ? userSettingsPath(root) : projectSettingsPath(root)
   const existing = tryReadSettingsFile(path)
   const parsed = existing ?? parseSettingsFile('{}')
-  const hosted = parseStoredOwnedSettings(row.body)
+  const hosted = parseStoredOwnedSettings(body)
   const merged =
     target.kind === 'user'
       ? mergeMachinePermissionOverlay(hosted, readMachinePermissions()).settings
