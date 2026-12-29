@@ -2,7 +2,8 @@
 /** Owns pending-evidence reporting and its nonzero result. Must not know CLI grammar. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { sessionId } from '../database/db.ts'
+import { db, sessionId } from '../database/db.ts'
+import { type LocalRowSpaceFilter, localRowSpaceFilter } from '../record/local-row-command-space.ts'
 import { unrecordedPairsForSession } from '../score/duel.ts'
 import { refusalScoreGuidanceFromPath } from '../score/refusal-guidance.ts'
 import { pendingForSession } from './evidence-query.ts'
@@ -10,9 +11,18 @@ import { decideUnjudgedRunRemedy, renderUnjudgedRunRemedy } from './unjudged-run
 export function pendingCommand(
   pairHint: (partner: { id: string; agent: string; reason?: string }) => string,
   presentation: { log(value: string): void; setExitCode(code: number): void },
+  scope?: LocalRowSpaceFilter,
 ): void {
-  const rows = pendingForSession(sessionId())
-  const pairs = unrecordedPairsForSession(sessionId())
+  const rows = pendingForSession(
+    sessionId(),
+    db(),
+    localRowSpaceFilter('r.project_record_id', scope),
+  )
+  const pairs = unrecordedPairsForSession(
+    sessionId(),
+    localRowSpaceFilter('newer.project_record_id', scope),
+    localRowSpaceFilter('older.project_record_id', scope),
+  )
   if (!rows.length && !pairs.length) {
     presentation.log('nothing of yours is unscored or awaiting comparison')
     return

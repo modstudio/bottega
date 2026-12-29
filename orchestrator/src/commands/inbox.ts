@@ -63,10 +63,10 @@ export function register(program: Command): void {
           import('../project/project-lock.ts'),
           import('../review/review-read.ts'),
           import('../run/run-diff.ts'),
-          import('../run/run-identifier.ts'),
+          import('../run/run-command-space.ts'),
           import('../worktree/worktree-remove.ts'),
         ])
-      const runId = identifier.resolveRunIdentifier(database.db(), id)
+      const runId = await identifier.checkedRunIdentifier(id, database.db())
       await diff.runDiffCommand(runId, optionFlags(options), {
         error: console.error,
         write,

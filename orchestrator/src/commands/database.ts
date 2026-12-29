@@ -82,10 +82,10 @@ export function registerDatabaseCommands(
       const [commands, database, identifier] = await Promise.all([
         import('../database/database-commands.ts'),
         import('../database/db.ts'),
-        import('../run/run-identifier.ts'),
+        import('../run/run-command-space.ts'),
       ])
       return commands.reconcileCommand(
-        identifier.resolveRunIdentifier(database.db(), id),
+        await identifier.checkedRunIdentifier(id, database.db()),
         presentation,
       )
     })

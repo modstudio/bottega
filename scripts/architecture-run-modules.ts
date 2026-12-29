@@ -1,5 +1,15 @@
 export const runModuleSpecs = [
   {
+    file: 'orchestrator/src/run/run-command-space.ts',
+    allowed: [
+      '../../../shared/command-space.ts',
+      '../database/db.ts',
+      '../record/local-row-command-space.ts',
+      './run-identifier.ts',
+      'bun:sqlite',
+    ],
+  },
+  {
     file: 'orchestrator/src/run/run-preflight.ts',
     allowed: [
       '../dispatch/dispatch-preflight.ts',

@@ -12,6 +12,17 @@ import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projects } from '../project/projects.ts'
 import { commandSpaceIdentity } from './record-command-space.ts'
 
+export type LocalRowSpaceFilter = { projectIds: string[]; includesPersonal: boolean }
+
+export function localRowSpaceFilter(column: string, selected?: LocalRowSpaceFilter) {
+  return selected
+    ? {
+        sql: `(${column} IN (SELECT value FROM json_each(?)) OR (? AND ${column} IS NULL))`,
+        args: [JSON.stringify(selected.projectIds), Number(selected.includesPersonal)],
+      }
+    : { sql: '1', args: [] }
+}
+
 export async function localRowCommandSpace(database?: Database) {
   const requested = requestedSpace()
   if (requested === undefined) return

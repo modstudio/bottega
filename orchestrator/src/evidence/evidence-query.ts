@@ -231,7 +231,11 @@ export function newestTurnOutputPath(database: Database, rootId: string): string
   return row?.output_path ?? null
 }
 
-export function pendingForSession(sid: string | null, database: Database = db()) {
+export function pendingForSession(
+  sid: string | null,
+  database: Database = db(),
+  owner = { sql: '1', args: [] as (string | number)[] },
+) {
   if (!sid) return []
   return database
     .query(
@@ -240,10 +244,10 @@ export function pendingForSession(sid: string | null, database: Database = db())
             ${newestTurnOutputPathSql('r')} AS output_path,
             CASE WHEN s.delivery IS NOT NULL THEN 1 ELSE 0 END AS rescore
        FROM run r LEFT JOIN score s ON s.run_record_id = r.record_id
-      WHERE r.session_id = ? AND ${PENDING_SCORE_WHERE}
+      WHERE r.session_id = ? AND ${PENDING_SCORE_WHERE} AND ${owner.sql}
       ORDER BY r.number`,
     )
-    .all(sid) as {
+    .all(sid, ...owner.args) as {
     record_id: string
     agent: string
     job: string

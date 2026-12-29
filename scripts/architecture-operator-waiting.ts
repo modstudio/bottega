@@ -182,8 +182,10 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../workflow/task-flow-store.ts',
   ]),
   module('orchestrator/src/operator/operator-commands.ts', [
+    '../../../shared/command-space.ts',
     '../../../shared/orch-contract.ts',
     '../cli/args.ts',
+    '../record/record-command-space.ts',
     './operator-waiting.ts',
   ]),
   module('shared/question-vocabulary.ts', []),

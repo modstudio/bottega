@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import {
   type MachineLevel,
   readDelegationSettings,
@@ -713,6 +714,13 @@ function assertInstallLevelAllowsDispatch(jobName: string): void {
   if (decision.kind === 'refuse') throw new Error(decision.message)
 }
 
+async function checkDispatchProjectSpace(project: ReturnType<typeof projectAt>) {
+  if (requestedSpace() === undefined) return
+  const { localRowCommandSpace } = await import('../record/local-row-command-space.ts')
+  const space = await localRowCommandSpace()
+  space?.check(project?.recordId ?? null)
+}
+
 export async function doCommand(
   argv: string[],
   presentation: Presentation,
@@ -720,9 +728,12 @@ export async function doCommand(
 ): Promise<void> {
   const requestedJob = argv[1]
   if (requestedJob && JOBS[requestedJob]) assertInstallLevelAllowsDispatch(requestedJob)
+  const flag = (name: string) => flagValue(argv, name)
+  const repo = requestedSpace() === undefined ? undefined : flag('repo')
+  const namedProject = repo === undefined ? null : projectByName(repo)
+  if (namedProject) await checkDispatchProjectSpace(namedProject)
   await assertKeylessCursorIdleAdmission('run start')
   await ensureLocalHealth()
-  const flag = (name: string) => flagValue(argv, name)
   const has = (name: string) =>
     argv.includes(`--${name}`) || argv.some((arg) => arg.startsWith(`--${name}=`))
   const values = (name: string) => flagValues(argv, name)
@@ -770,6 +781,10 @@ export async function doCommand(
       isWorktreeRelativeRef,
       implicitReviewWarning,
       resolveReviewTarget,
+      checkProjectSpace: async (project) => {
+        if (!namedProject || project?.recordId !== namedProject.recordId)
+          await checkDispatchProjectSpace(project)
+      },
       resolveCallerCheckout: (cwd, repo) => resolveCallerCheckout(presentation.cwd(), cwd, repo),
       resolveDispatchOptions: resolveOptions,
       admitTree: async (input) => {

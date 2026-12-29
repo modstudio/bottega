@@ -295,6 +295,8 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       '../database/db.ts',
       '../evidence/pending-score-sql.ts',
       '../outcome.ts',
+      '../record/local-row-command-space.ts',
+      './run-command-space.ts',
       '../events.ts',
       '../idle-kill.ts',
       '../process-resource-sampler.ts',

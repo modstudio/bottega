@@ -63,7 +63,7 @@ dispatch and inspect runs
 
 ## bottega run abandon
 
-**Synopsis:** `bottega run abandon <id> [--note <value>] [--force]`
+**Synopsis:** `bottega run abandon <id> [--note <value>] [--force] [--space <slug|id>]`
 
 stop a run and abandon its worktree
 
@@ -71,6 +71,7 @@ stop a run and abandon its worktree
 
 - `--note <value>`: record why the run is abandoned
 - `--force`: abandon a branch with unique commits
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -78,7 +79,7 @@ stop a run and abandon its worktree
 
 ## bottega run close-out
 
-**Synopsis:** `bottega run close-out <id> [--non-blocking] [--json]`
+**Synopsis:** `bottega run close-out <id> [--non-blocking] [--json] [--space <slug|id>]`
 
 release a terminal run worktree and its claims
 
@@ -86,6 +87,7 @@ release a terminal run worktree and its claims
 
 - `--non-blocking`: refuse instead of waiting for the cleanup lock
 - `--json`: write the close-out result as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -93,11 +95,13 @@ release a terminal run worktree and its claims
 
 ## bottega run continue
 
-**Synopsis:** `bottega run continue <id> [message...]`
+**Synopsis:** `bottega run continue <id> [message...] [--space <slug|id>]`
 
 continue a finished run as another turn; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run continue ...
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -107,7 +111,7 @@ Options are documented by `--help`.
 
 ## bottega run diff
 
-**Synopsis:** `bottega run diff <id> [--quiet] [--since-base] [--since-read]`
+**Synopsis:** `bottega run diff <id> [--quiet] [--since-base] [--since-read] [--space <slug|id>]`
 
 show the repository changes produced by a run
 
@@ -116,6 +120,7 @@ show the repository changes produced by a run
 - `--quiet`: suppress the diff header
 - `--since-base`: compare the worktree with the run base
 - `--since-read`: show changes since the latest architect read
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -123,13 +128,14 @@ show the repository changes produced by a run
 
 ## bottega run discard
 
-**Synopsis:** `bottega run discard <id> [--force]`
+**Synopsis:** `bottega run discard <id> [--force] [--space <slug|id>]`
 
 remove a run worktree and discard its branch
 
 ### Options
 
 - `--force`: discard a branch with unique commits
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -137,9 +143,13 @@ remove a run worktree and discard its branch
 
 ## bottega run finish
 
-**Synopsis:** `bottega run finish <id>`
+**Synopsis:** `bottega run finish <id> [--space <slug|id>]`
 
 record the reply from a harness-executed run
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -172,7 +182,7 @@ derive missing run task and project links from recorded facts
 
 ## bottega run list
 
-**Synopsis:** `bottega run list [--id <value>] [--job <value>] [--agent <value>] [--limit <value>] [--since <value>] [--changed-after <sequence>] [--live] [--json [version]] [--unscored]`
+**Synopsis:** `bottega run list [--id <value>] [--job <value>] [--agent <value>] [--limit <value>] [--since <value>] [--changed-after <sequence>] [--live] [--json [version]] [--unscored] [--space <slug|id>]`
 
 list recorded run conversations
 
@@ -187,6 +197,7 @@ list recorded run conversations
 - `--live`: list only conversations whose latest turn is live
 - `--json [version]`: write runs as JSON in the selected version
 - `--unscored`: list only runs awaiting a verdict
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -194,7 +205,7 @@ list recorded run conversations
 
 ## bottega run peek
 
-**Synopsis:** `bottega run peek <id> [--events <value>] [--json]`
+**Synopsis:** `bottega run peek <id> [--events <value>] [--json] [--space <slug|id>]`
 
 show a run summary and its recent events
 
@@ -202,6 +213,7 @@ show a run summary and its recent events
 
 - `--events <value>`: include this many recent events
 - `--json`: write the run summary as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -209,9 +221,13 @@ show a run summary and its recent events
 
 ## bottega run reconcile
 
-**Synopsis:** `bottega run reconcile <id>`
+**Synopsis:** `bottega run reconcile <id> [--space <slug|id>]`
 
 reconcile a completed run with its saved artifacts
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -219,13 +235,14 @@ reconcile a completed run with its saved artifacts
 
 ## bottega run relay
 
-**Synopsis:** `bottega run relay <id> --note <why>`
+**Synopsis:** `bottega run relay <id> --note <why> [--space <slug|id>]`
 
 relay a worker question to a person for a ruling
 
 ### Options
 
 - `--note <why>`: record why the question needs a person to rule
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -233,7 +250,7 @@ relay a worker question to a person for a ruling
 
 ## bottega run result
 
-**Synopsis:** `bottega run result <id> [--quiet] [--artifacts]`
+**Synopsis:** `bottega run result <id> [--quiet] [--artifacts] [--space <slug|id>]`
 
 collect a finished run result
 
@@ -241,6 +258,7 @@ collect a finished run result
 
 - `--quiet`: suppress status guidance
 - `--artifacts`: print the run artifact manifest
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -248,7 +266,7 @@ collect a finished run result
 
 ## bottega run retry
 
-**Synopsis:** `bottega run retry <id> [--agent <value>] [--model <value>] [--follow] [--detach] [--quiet] [--cursor <number>]`
+**Synopsis:** `bottega run retry <id> [--agent <value>] [--model <value>] [--follow] [--detach] [--quiet] [--cursor <number>] [--space <slug|id>]`
 
 retry a failed run with its saved prompt; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run retry ...
 
@@ -260,6 +278,7 @@ retry a failed run with its saved prompt; a turn without its open workflow curso
 - `--detach`: return after starting the retry
 - `--quiet`: suppress collection guidance and followed output
 - `--cursor <number>`: select the held workflow cursor for this keyed retry
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -267,7 +286,7 @@ retry a failed run with its saved prompt; a turn without its open workflow curso
 
 ## bottega run search
 
-**Synopsis:** `bottega run search <query> [--limit <value>] [--full] [--json]`
+**Synopsis:** `bottega run search <query> [--limit <value>] [--full] [--json] [--space <slug|id>]`
 
 search saved run prompts, replies, and notes
 
@@ -276,6 +295,7 @@ search saved run prompts, replies, and notes
 - `--limit <value>`: limit the number of matches
 - `--full`: print complete matching content
 - `--json`: write the search results as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -283,13 +303,14 @@ search saved run prompts, replies, and notes
 
 ## bottega run show
 
-**Synopsis:** `bottega run show <run-id> [--receipt]`
+**Synopsis:** `bottega run show <run-id> [--receipt] [--space <slug|id>]`
 
 show the complete record for a run
 
 ### Options
 
 - `--receipt`: include the run receipt
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -311,13 +332,15 @@ report subagent spawn-gate decisions
 
 ## bottega run start
 
-**Synopsis:** `bottega run start <job> [prompt...]`
+**Synopsis:** `bottega run start <job> [prompt...] [--space <slug|id>]`
 
 dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run start ...
 
 With --change, reads the task key from that hosted lifecycle change before reserving a run. An unknown change is cleared by bottega change show <task-key>; an unreachable record names its own remedy. When --key is also given, it must name the same task.
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -341,9 +364,13 @@ print the orchestrator state as JSON
 
 ## bottega run stop
 
-**Synopsis:** `bottega run stop <id>`
+**Synopsis:** `bottega run stop <id> [--space <slug|id>]`
 
 stop a live run and its processes
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -351,11 +378,13 @@ stop a live run and its processes
 
 ## bottega run tell
 
-**Synopsis:** `bottega run tell <id> [message...]`
+**Synopsis:** `bottega run tell <id> [message...] [--space <slug|id>]`
 
 queue a message for a running worker
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -365,11 +394,13 @@ Options are documented by `--help`.
 
 ## bottega run wait
 
-**Synopsis:** `bottega run wait <ids...>`
+**Synopsis:** `bottega run wait <ids...> [--space <slug|id>]`
 
 wait for artifacts or finalizer grace expiry
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -379,7 +410,7 @@ Options are documented by `--help`.
 
 ## bottega run waiting
 
-**Synopsis:** `bottega run waiting [--json] [--claim-notifications]`
+**Synopsis:** `bottega run waiting [--json] [--claim-notifications] [--space <slug|id>]`
 
 list questions waiting for a ruling
 
@@ -387,6 +418,7 @@ list questions waiting for a ruling
 
 - `--json`: write the waiting questions as JSON
 - `--claim-notifications`: claim and include pending ruling notifications
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

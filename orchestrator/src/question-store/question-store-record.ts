@@ -146,6 +146,7 @@ export class RecordQuestionStore implements QuestionStore {
   private readonly input: {
     database: Database
     client: RecordQuestionClient
+    listSpaceId?: string
   }
   private readonly destination: (projectId: string | null) => Promise<RecordWriteDestination>
   private everyDestination?: Promise<RecordWriteDestination[]>
@@ -174,6 +175,8 @@ export class RecordQuestionStore implements QuestionStore {
   }
 
   private allDestinations(): Promise<RecordWriteDestination[]> {
+    if (this.input.listSpaceId)
+      return Promise.resolve([{ destinationSpaceId: this.input.listSpaceId }])
     this.everyDestination ??= (
       this.input.client.whoami
         ? this.input.client.whoami()
@@ -297,7 +300,7 @@ export class RecordQuestionStore implements QuestionStore {
       throw new Error(
         `${questionChangedAfterRefusal.message}; ${questionChangedAfterRefusal.remedy}`,
       )
-    const membershipRead = !projectId && isMembershipQuestionRead(input)
+    const membershipRead = !this.input.listSpaceId && !projectId && isMembershipQuestionRead(input)
     const result = projectId
       ? await this.readAt(input, await this.destination(projectId))
       : membershipRead
