@@ -13,6 +13,7 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-definition-commands.ts', [
+    '../../../shared/command-space.ts',
     '../cli/args.ts',
     '../database/db.ts',
     '../project/projects.ts',
@@ -138,6 +139,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-handoff-command.ts', [
+    '../record/record-command-space.ts',
     'node:path',
     '../cli/args.ts',
     '../database/db.ts',
@@ -543,8 +545,13 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-task-claim.ts',
   ]),
   module('orchestrator/src/workflow/workflow-exec-checkout.ts', ['../../../shared/brand.ts']),
-  module('orchestrator/src/workflow/workflow-catalogue-commands.ts', [
+  module('orchestrator/src/workflow/workflow-command-write-space.ts', [
+    '../database/db.ts',
+    '../record/record-cache-workflow.ts',
     '../record/record-command-space.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-catalogue-commands.ts', [
+    './workflow-command-write-space.ts',
     'node:path',
     '../cli/args.ts',
     '../project/projects.ts',

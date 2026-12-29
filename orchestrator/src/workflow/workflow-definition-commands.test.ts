@@ -13,8 +13,10 @@ import { upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
 import { requiredHostedCommandSpace } from '../record/record-command-space.ts'
+import { encodeRecordCursor } from '../record/record-cursor.ts'
+import type { RecordWorkflowWriteResponse } from '../record/record-workflow-contract.ts'
 import { forkCatalogueCommand } from './workflow-catalogue-commands.ts'
-import { setWorkflowCommand } from './workflow-commands.ts'
+import { retireWorkflowCommand, setWorkflowCommand } from './workflow-commands.ts'
 import {
   catalogueVersionsCommand,
   listWorkflowCommand,
@@ -170,7 +172,7 @@ test('workflow definitions read the typed space from inside a project in another
   }
 })
 
-test('catalogue fork uses the typed space as both source and destination', async () => {
+test('workflow retire and catalogue fork write to an uncached typed space', async () => {
   const client = createMemoryRecordApiClient()
   const active = newRecordId()
   const other = newRecordId()
@@ -187,7 +189,10 @@ test('catalogue fork uses the typed space as both source and destination', async
     updatedAt: at,
   }
   const otherCatalogue = { ...projectCatalogue, id: newRecordId(), spaceId: other }
-  const source = (owner: typeof projectCatalogue, title: string) => ({
+  const source = (
+    owner: typeof projectCatalogue,
+    title: string,
+  ): RecordWorkflowWriteResponse['versions'][number] => ({
     id: newRecordId(),
     spaceId: owner.spaceId,
     ownerId: owner.id,
@@ -203,6 +208,19 @@ test('catalogue fork uses the typed space as both source and destination', async
   })
   const localVersion = source(projectCatalogue, 'Active definition')
   const remoteVersion = source(otherCatalogue, 'Other definition')
+  const workflow = { ...otherCatalogue, id: newRecordId(), slug: 'live-flow' }
+  const workflowVersion = {
+    ...source(workflow, 'Live flow'),
+    definition: JSON.stringify({ title: 'Live flow', description: '', arguments: [], modes: [] }),
+  }
+  const rows = {
+    workflow: [workflow],
+    workflow_version: [workflowVersion],
+    workflow_event: [],
+    step_catalogue: [otherCatalogue],
+    step_catalogue_version: [remoteVersion],
+    step_catalogue_event: [],
+  }
   applyWorkflowCatalogueRow(local, 'step_catalogue', projectCatalogue)
   applyWorkflowCatalogueRow(local, 'step_catalogue_version', localVersion)
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
@@ -216,6 +234,23 @@ test('catalogue fork uses the typed space as both source and destination', async
         { space_id: other, slug: 'other', permission: 'write' },
       ],
     }),
+    async listWorkflowCatalogue(table, _query, destination) {
+      expect(destination?.destinationSpaceId).toBe(other)
+      const items = rows[table]
+      const last = items.at(-1)
+      return {
+        items,
+        nextCursor: null,
+        ...(last ? { endCursor: encodeRecordCursor({ at, id: last.id }) } : {}),
+      }
+    },
+    async retireWorkflow(input, destination) {
+      expect(destination.destinationSpaceId).toBe(other)
+      expect(input).toMatchObject({ kind: 'workflow', expectedProductionVersion: 1 })
+      const retired = { ...workflowVersion, status: 'retired' as const, retiredAt: at }
+      rows.workflow_version = [retired]
+      return { identity: workflow, versions: [retired], events: [] }
+    },
     async draftWorkflow(input, destination) {
       expect(input).toMatchObject({ event: 'fork', from: 1 })
       expect(destination.destinationSpaceId).toBe(other)
@@ -231,13 +266,22 @@ test('catalogue fork uses the typed space as both source and destination', async
   const output: unknown[] = []
   try {
     await withRequestedSpace('other', () =>
+      retireWorkflowCommand(
+        ['workflow', 'retire', 'live-flow', '1', '--reason', 'fixture'],
+        (row) => output.push(row),
+      ),
+    )
+    await withRequestedSpace('other', () =>
       forkCatalogueCommand(
         ['catalogue', 'fork', '--from', '1', '--reason', 'fixture'],
         (row) => output.push(row),
         { cwd: process.cwd() },
       ),
     )
-    expect(output).toMatchObject([{ n: 2, space_id: other }])
+    expect(output).toMatchObject([
+      { n: 1, status: 'retired', space_id: other },
+      { n: 2, space_id: other },
+    ])
     expect(
       local
         .query('SELECT definition FROM step_catalogue_version WHERE space_id=? AND n=2')

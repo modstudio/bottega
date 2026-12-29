@@ -5,6 +5,7 @@ import { flagValue, flagValues } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
 import { projectAt } from '../project/projects.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { workflowArgs } from './workflow-command-arguments.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
@@ -40,7 +41,13 @@ export async function handoffCommand(
     flagValue(argv, 'project') ?? projectAt(resolve(options.cwd ?? process.cwd()))?.name
   if (!project) throw new Error('--project is required')
   const baseContext = options.context ?? cliWorkflowCursorContext()
-  const row = (await selectWorkflowCommandCursor({ project }, cursor, baseContext, database))!
+  const row = (await selectWorkflowCommandCursor(
+    { project },
+    cursor,
+    baseContext,
+    database,
+    checkCommandProjectSpace,
+  ))!
   const args = workflowArgs(argv)
   const context = await resolveWorkflowCursorContext(
     project,

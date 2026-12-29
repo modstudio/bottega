@@ -12,10 +12,7 @@ import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
 import { formatOutcomeLine } from '../outcome-line.ts'
 import { projectAt, projects } from '../project/projects.ts'
-import {
-  checkCommandProjectSpace,
-  requiredHostedCommandSpace,
-} from '../record/record-command-space.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import {
   requireForOverrideCode,
   requireUserForBinding,
@@ -29,6 +26,7 @@ import { queueWorkflowChild, startWorkflowChild } from './workflow-child-service
 import { obligationUuid, positive, workflowArgs } from './workflow-command-arguments.ts'
 import { workflowCommandProject } from './workflow-command-project.ts'
 import * as recordShape from './workflow-command-record-shape.ts'
+import { workflowWriteSpace } from './workflow-command-write-space.ts'
 import type { CommitCountPort } from './workflow-compose-branch.ts'
 import {
   type WorkflowContextMoment,
@@ -138,7 +136,7 @@ export async function promoteWorkflowCommand(
       admitted.author,
       undefined,
       undefined,
-      await requiredHostedCommandSpace('workflow promote'),
+      await workflowWriteSpace('workflow promote'),
     ),
   )
 }
@@ -151,7 +149,7 @@ export async function retireWorkflowCommand(argv: string[], print: WorkflowPrint
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await requiredHostedCommandSpace('workflow retire'),
+      await workflowWriteSpace('workflow retire'),
     ),
   )
 }
@@ -164,7 +162,7 @@ export async function forkWorkflowCommand(argv: string[], print: WorkflowPrint):
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await requiredHostedCommandSpace('workflow fork'),
+      await workflowWriteSpace('workflow fork'),
     ),
   )
 }
@@ -568,7 +566,7 @@ export async function setWorkflowCommand(argv: string[], print: WorkflowPrint): 
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await requiredHostedCommandSpace('workflow set'),
+      await workflowWriteSpace('workflow set'),
     ),
   )
 }
@@ -802,7 +800,7 @@ export async function setCatalogueCommand(argv: string[], print: WorkflowPrint):
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await requiredHostedCommandSpace('workflow catalogue set'),
+      await workflowWriteSpace('workflow catalogue set'),
     ),
   )
 }
@@ -826,7 +824,7 @@ export async function promoteCatalogueCommand(
       admitted.author,
       undefined,
       undefined,
-      await requiredHostedCommandSpace('workflow catalogue promote'),
+      await workflowWriteSpace('workflow catalogue promote'),
     ),
   )
 }
@@ -838,7 +836,7 @@ export async function retireCatalogueCommand(argv: string[], print: WorkflowPrin
       flagValue(argv, 'reason'),
       flagValue(argv, 'author'),
       undefined,
-      await requiredHostedCommandSpace('workflow catalogue retire'),
+      await workflowWriteSpace('workflow catalogue retire'),
     ),
   )
 }

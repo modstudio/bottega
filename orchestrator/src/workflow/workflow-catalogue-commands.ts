@@ -3,9 +3,9 @@
 import { resolve } from 'node:path'
 import { flagValue } from '../cli/args.ts'
 import { projectAt } from '../project/projects.ts'
-import { explicitCommandSpace } from '../record/record-command-space.ts'
 import { forkStepCatalogue } from './step-catalogue.ts'
 import { positive } from './workflow-command-arguments.ts'
+import { workflowWriteSpace } from './workflow-command-write-space.ts'
 import type { WorkflowCommandOptions, WorkflowPrint } from './workflow-commands.ts'
 
 export async function forkCatalogueCommand(
@@ -27,7 +27,7 @@ export async function forkCatalogueCommand(
       project,
       flagValue(argv, 'author'),
       undefined,
-      (await explicitCommandSpace())?.spaceId,
+      await workflowWriteSpace(),
     ),
   )
 }

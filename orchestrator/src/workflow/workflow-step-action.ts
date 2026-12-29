@@ -30,7 +30,13 @@ export async function stepActionTarget(
   database: Database = db(),
 ): Promise<StepActionTarget> {
   const context = cliWorkflowCursorContext()
-  const row = (await selectWorkflowCommandCursor({}, cursor, context, database))!
+  const row = (await selectWorkflowCommandCursor(
+    {},
+    cursor,
+    context,
+    database,
+    checkCommandProjectSpace,
+  ))!
   const step = (await cursorComposition(row, database)).steps[row.ordinal]
   if (!step) {
     throw new Error(`cursor ${cursor} composition has no step at ordinal ${row.ordinal}`)
@@ -90,7 +96,7 @@ export async function dispatchForStep(
   },
 ): Promise<void> {
   const target = await (ports.read ?? stepActionTarget)(input.cursor)
-  await checkCommandProjectSpace(target.project)
+  if (ports.read) await checkCommandProjectSpace(target.project)
   const decision = decideStepDispatch({
     cursor: input.cursor,
     project: target.project,
@@ -124,10 +130,10 @@ export type StepLandMergeOptions = {
 async function authorizeLandAction(
   cursor: number,
   required: StepLandAction,
-  read: StepActionRead = stepActionTarget,
+  read?: StepActionRead,
 ): Promise<void> {
-  const target = await read(cursor)
-  await checkCommandProjectSpace(target.project)
+  const target = await (read ?? stepActionTarget)(cursor)
+  if (read) await checkCommandProjectSpace(target.project)
   if (!target.actions.includes(required)) {
     const declared = target.actions.length ? target.actions.join(', ') : 'none'
     throw new Error(

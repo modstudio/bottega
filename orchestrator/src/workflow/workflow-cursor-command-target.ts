@@ -52,8 +52,8 @@ export async function cursorCommandTarget(
       cursor,
       context,
       database,
+      checkCommandProjectSpace,
     ))!
-    await checkCommandProjectSpace(row.project)
     if (hasStep && (!suppliedStep || (!suppliedWorkflow && suppliedStep === row.workflow_slug)))
       step = row.step_slug
     return { project: row.project, workflow: row.workflow_slug, step, selectedRow: row }
