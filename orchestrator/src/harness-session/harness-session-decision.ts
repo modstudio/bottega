@@ -28,12 +28,19 @@ const TEMPORARY_PUBLICATION =
   /^\.\d+-.+\.json\.[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/i
 const POSIX_SHELLS = new Set(['sh', 'dash', 'bash', 'zsh', 'ksh', 'ash'])
 
+function commandWords(command: string): string[] {
+  return Array.from(
+    command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g),
+    (word) => word[1] ?? word[2] ?? word[3] ?? '',
+  )
+}
+
 function executableBasename(command: string): string {
-  return (command.trim().split(/\s+/, 1)[0] ?? '').split('/').at(-1) ?? ''
+  return (commandWords(command)[0] ?? '').split('/').at(-1) ?? ''
 }
 
 function isPosixShell(command: string): boolean {
-  const tokens = command.trim().split(/\s+/)
+  const tokens = commandWords(command)
   const executable = executableBasename(command)
   if (POSIX_SHELLS.has(executable)) return true
   return executable === 'busybox' && executableBasename(tokens[1] ?? '') === 'sh'
@@ -154,9 +161,7 @@ function harnessExecutable(command: string): string | undefined {
   const name = executableBasename(command).toLowerCase()
   if (knownExecutable(name)) return name
   if (!interpreters.has(name)) return undefined
-  const script = command
-    .trim()
-    .split(/\s+/)
+  const script = commandWords(command)
     .slice(1)
     .find((arg) => !arg.startsWith('-'))
   if (!script) return undefined

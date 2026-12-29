@@ -134,6 +134,7 @@ test('an unknown publication does not hide the live process', () => {
 
 test.each([
   ['/Applications/Claude.app/Contents/MacOS/CLAUDE', 'claude'],
+  ['"/Applications/Claude Code.app/Contents/MacOS/claude" --resume', 'claude'],
   ['node --no-warnings /opt/@anthropic-ai/claude-code/index.js', 'claude'],
   ['node /opt/claude.js', 'claude'],
   ['bun /opt/@openai/codex/index.js', 'refuse'],

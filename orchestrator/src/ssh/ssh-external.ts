@@ -123,25 +123,24 @@ async function addOrSet(ctx: Context, client: RecordApiClient, name: string, use
   const login = nextLogin(request, ctx.hosts, host, user)
   requireAllowedOperator(ctx.hosts, host, login, own.machineId!)
   const logins = updatedLogins(host.logins, login, request.default)
-  const address = requireAddress(host, own)
-  if (!existing) host.hostKey = await confirmSshHostKey(address, request.hostKey, request.log)
-  const target = { address, user, hostKey: host.hostKey }
-  const record = ctx.authority.prepare(existing, { ...host, logins })
   if (
     existing &&
     request.verb === 'set' &&
     request.approval !== undefined &&
     request.machines === undefined &&
     request.address === undefined &&
-    !request.default &&
-    !request.via
+    !request.default
   ) {
-    const outcome = await record()
+    const outcome = await ctx.authority.prepare(existing, { ...host, logins })()
     if (outcome.outcome !== 'written')
       throw new Error(
         `could not verify SSH approval update; retry ${PLATFORM_SLUG} ssh set ${request.destination} --approval ${request.approval}`,
       )
   } else {
+    const address = requireAddress(host, own)
+    if (!existing) host.hostKey = await confirmSshHostKey(address, request.hostKey, request.log)
+    const target = { address, user, hostKey: host.hostKey }
+    const record = ctx.authority.prepare(existing, { ...host, logins })
     await updateExternalKeys(ctx, host, login, target, record)
   }
   request.log(`SSH login ${user}@${name} ${request.verb === 'add' ? 'added' : 'updated'}`)
