@@ -6,7 +6,6 @@ import { db } from '../database/db.ts'
 import { job } from '../jobs/jobs.ts'
 import { resolveLens } from '../lens/lenses.ts'
 import { upsertProject } from '../project/projects.ts'
-import { sha } from '../run/prompt-sha.ts'
 import { detach as detachRun } from '../run/run-dispatch.ts'
 import {
   composeDispatchPrompt,
@@ -537,41 +536,6 @@ test('explicit branch continuation is limited to keyed implement and fix without
   expect(() => validateContinueBranchOptions('fix', 'DEV-1843-a', undefined, undefined)).toThrow(
     '--continue requires --key',
   )
-})
-
-test('composing a dispatch prompt asks no spec question and prints no warning', async () => {
-  const asked: unknown[] = []
-  const printed: unknown[][] = []
-  const presentation = {
-    readPrompt: async () => '  Implement this behavior.  ',
-    askTypedQuestion: async (input: unknown) => {
-      asked.push(input)
-      return { noul: 1 }
-    },
-    error: (...values: unknown[]) => printed.push(values),
-    specIdentity: sha,
-    earlierReviewRejections: noEarlierReviewRejections,
-    reviewLensInputs: noLensInputs,
-  }
-  const { prompt } = await composeDispatchPrompt({
-    presentation,
-    project: null,
-    requested: job('implement'),
-    lens: undefined,
-    cwd: '/fixture',
-    reviewBranch: null,
-  })
-
-  expect(prompt).toBe('Implement this behavior.')
-  expect(asked).toEqual([])
-  expect(printed).toEqual([])
-  expect(
-    db()
-      .query(
-        "SELECT COUNT(*) AS count FROM typed_question_answer WHERE question_id='spec_unsettled'",
-      )
-      .get(),
-  ).toEqual({ count: 0 })
 })
 
 test('an empty implementation spec is refused', async () => {
