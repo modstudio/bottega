@@ -342,14 +342,13 @@ export async function settingsRenderWriteCommand(
       ? planSettingsSshApprovals(base, readRecordedSshRules(process.env), process.env)
       : undefined
   const owned = ssh?.settings ?? base
-  const droppedEnv = flags.values?.('drop-env') ?? []
   const { environment, missingEnvironment } = selectRenderWriteEnvironment({
     target,
     root,
     path,
     fileEnvKeys: parsed.envKeys,
     owned,
-    droppedEnv,
+    droppedEnv: flags.values?.('drop-env') ?? [],
     fileExists: existing !== null,
   })
   const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
@@ -369,8 +368,7 @@ export async function settingsRenderWriteCommand(
     return
   }
   const write = () => applyRenderWritePlan(plan, path, rendered, presentation.log)
-  if (ssh) ssh.apply(write)
-  else write()
+  ;(ssh?.apply ?? ((apply) => apply()))(write)
   if (missingEnvironment.length > 0) {
     presentation.log(
       missingSettingsEnvironmentRefusal(userSettingsEnvPath(root), missingEnvironment),

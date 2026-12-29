@@ -293,27 +293,15 @@ function applyUserSettings(
       row && subagentBlockingOn(merged.settings.options)
         ? merged.settings.options?.subagentHooks
         : undefined
-    let environment: Record<string, string> | undefined
-    let missingEnvironment: string[] = []
-    let secretsPath = ''
-    if (row) {
-      secretsPath = userSettingsEnvPath(home)
-      const secrets = readSettingsEnv(secretsPath)
-      const names = new Set(ownedEnvironmentNames(owned))
-      const removed = parsed.envKeys.filter((name) => !names.has(name))
-      const unprotected = removed.filter((name) => !secrets.has(name))
-      if (unprotected.length) {
-        throw unprotectedEnvironmentRefusal(path, unprotected, false)
-      }
-      const selection = selectedSettingsEnvironment(secrets, owned.envKeys ?? [])
-      missingEnvironment = selection.missing
-      environment = environmentForSettingsApply(
-        owned,
-        selection.selected,
-        selection.missing,
-        existing !== null,
-      )
-    }
+    const { environment, missingEnvironment, secretsPath } = row
+      ? machineApplyEnvironment({
+          home,
+          path,
+          owned,
+          envKeys: parsed.envKeys,
+          exists: existing !== null,
+        })
+      : { environment: undefined, missingEnvironment: [], secretsPath: '' }
     const rendered = renderOwnedSettingsFile(parsed.text, owned, environment)
     const write = () =>
       applyRenderedUserSettings({
@@ -343,6 +331,27 @@ function applyUserSettings(
     ]
   } catch (error) {
     return [refusal(target, error)]
+  }
+}
+
+function machineApplyEnvironment(input: {
+  home: string
+  path: string
+  owned: Parameters<typeof ownedEnvironmentNames>[0]
+  envKeys: string[]
+  exists: boolean
+}) {
+  const { home, path, owned, envKeys, exists } = input
+  const secretsPath = userSettingsEnvPath(home)
+  const secrets = readSettingsEnv(secretsPath)
+  const names = new Set(ownedEnvironmentNames(owned))
+  const unprotected = envKeys.filter((name) => !names.has(name) && !secrets.has(name))
+  if (unprotected.length) throw unprotectedEnvironmentRefusal(path, unprotected, false)
+  const { selected, missing } = selectedSettingsEnvironment(secrets, owned.envKeys ?? [])
+  return {
+    environment: environmentForSettingsApply(owned, selected, missing, exists),
+    missingEnvironment: missing,
+    secretsPath,
   }
 }
 

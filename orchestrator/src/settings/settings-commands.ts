@@ -373,24 +373,7 @@ export async function settingsRenderCheckCommand(
   const path = settingsFilePath(target, process.env, cwd)
   const parsed = flags.has('json') ? tryReadSettingsFile(path) : readSettingsFile(path)
   const existing = await settingsRow(target, owner)
-  const recorded = target.kind === 'user' ? readRecordedSshRules(process.env) : undefined
-  const fallback =
-    parsed && recorded ? withoutRecordedSshRules(parsed.owned, recorded.rules) : undefined
-  const base = effectiveStoredSettings(target, existing?.body, fallback)
-  const ssh = recorded ? planSettingsSshApprovals(base, recorded, process.env) : undefined
-  const storeOwned = ssh?.settings ?? base
-  if (
-    target.kind === 'project' &&
-    ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
-  ) {
-    throw new RefusalError(
-      codedRefusal(
-        'settings.render-project-env-user-only',
-        'refusing settings render: env is user-only',
-        { kind: 'edit', text: 'remove project env and envKeys from the project settings row' },
-      ),
-    )
-  }
+  const { storeOwned, warnings } = settingsCheckPlan(target, existing?.body, parsed)
   const secretsPath = userSettingsEnvPath(claudeHomeFromEnvironment(process.env))
   const { environment, missingEnvironment } = checkSettingsEnvironment(
     target,
@@ -419,7 +402,7 @@ export async function settingsRenderCheckCommand(
         revision: existing?.revision ?? null,
         settings: summarizeSettings(storeOwned),
         missingEnvironment,
-        ...(ssh?.details.length ? { sshApprovalWarnings: ssh.details } : {}),
+        ...(warnings.length ? { sshApprovalWarnings: warnings } : {}),
         drifted,
         drift: redactedDrift(drift, fileOwned, storeOwned),
         findings: findings.map((finding) => ({
@@ -433,7 +416,7 @@ export async function settingsRenderCheckCommand(
     if (drifted || !existing || missingEnvironment.length > 0) presentation.exitCode(1)
     return
   }
-  for (const detail of ssh?.details ?? []) presentation.log(detail)
+  for (const detail of warnings) presentation.log(detail)
   logDrift(fileOwned, storeOwned, drift, presentation.log)
   printFindings(findings, presentation.log)
   if (missingEnvironment.length > 0) {
@@ -443,6 +426,32 @@ export async function settingsRenderCheckCommand(
     presentation.log(`no settings row for ${targetLabel(target)}`)
   }
   if (drifted || !existing || missingEnvironment.length > 0) presentation.exitCode(1)
+}
+
+function settingsCheckPlan(
+  target: SettingsTargetKind,
+  body: string | undefined,
+  parsed: ReturnType<typeof tryReadSettingsFile>,
+) {
+  const recorded = target.kind === 'user' ? readRecordedSshRules(process.env) : undefined
+  const fallback =
+    parsed && recorded ? withoutRecordedSshRules(parsed.owned, recorded.rules) : undefined
+  const base = effectiveStoredSettings(target, body, fallback)
+  const ssh = recorded ? planSettingsSshApprovals(base, recorded, process.env) : undefined
+  const storeOwned = ssh?.settings ?? base
+  if (
+    target.kind === 'project' &&
+    ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
+  ) {
+    throw new RefusalError(
+      codedRefusal(
+        'settings.render-project-env-user-only',
+        'refusing settings render: env is user-only',
+        { kind: 'edit', text: 'remove project env and envKeys from the project settings row' },
+      ),
+    )
+  }
+  return { storeOwned, warnings: ssh?.details ?? [] }
 }
 
 function checkSettingsEnvironment(

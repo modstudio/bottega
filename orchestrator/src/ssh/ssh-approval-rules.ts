@@ -18,23 +18,28 @@ export function sshApprovalRules(hosts: readonly OpenHost[], destination?: strin
       const explicit = `${login.user}@${name}`
       if (login.approval !== 'ask' || (destination !== undefined && destination !== explicit))
         continue
-      for (const path of ['', '*/']) {
-        const platform = `${path}${PLATFORM_SLUG} ssh`
-        for (const item of [
-          ...rules(`${path}ssh`, `-l ${login.user} ${name}`),
-          ...rules(`${path}ssh`, `-l ${login.user} * ${name}`),
-          ...rules(`${platform} set`, explicit),
-          ...rules(`${platform} remove`, name),
-          ...rules(`${platform} remove`, explicit),
-          ...[explicit, ...(index === 0 ? [name] : [])].flatMap((target) => [
-            ...rules(`${path}ssh`, target),
-            ...rules(`${platform} open`, target),
-            ...['scp', 'sftp', 'rsync'].flatMap((tool) => rules(`${path}${tool}`, target, true)),
-          ]),
-        ])
-          result.add(item)
-      }
+      for (const rule of loginRules(name, login.user, index === 0)) result.add(rule)
     }
   }
   return [...result]
+}
+
+function loginRules(name: string, user: string, isDefault: boolean): string[] {
+  const explicit = `${user}@${name}`
+  const targets = isDefault ? [explicit, name] : [explicit]
+  return ['', '*/'].flatMap((path) => {
+    const platform = `${path}${PLATFORM_SLUG} ssh`
+    return [
+      ...rules(`${path}ssh`, `-l ${user} ${name}`),
+      ...rules(`${path}ssh`, `-l ${user} * ${name}`),
+      ...rules(`${platform} set`, explicit),
+      ...rules(`${platform} remove`, name),
+      ...rules(`${platform} remove`, explicit),
+      ...targets.flatMap((target) => [
+        ...rules(`${path}ssh`, target),
+        ...rules(`${platform} open`, target),
+        ...['scp', 'sftp', 'rsync'].flatMap((tool) => rules(`${path}${tool}`, target, true)),
+      ]),
+    ]
+  })
 }
