@@ -689,7 +689,7 @@ function removeByLifecycle(input: {
     : removed
 }
 
-/** Remove a tree through the lifecycle declared by its registered project. */
+/** Refuses a tree a change has locked, before anything it provisioned is undone. */
 export function changeLockedTreeRefusal(w: Worktree): { removed: false; detail: string } | null {
   if (!existsSync(w.path)) return null
   const found = observedChangeWorktree(worktreeListPorcelainZ(w.repoRoot), w.path)
@@ -702,6 +702,7 @@ export function changeLockedTreeRefusal(w: Worktree): { removed: false; detail: 
     : null
 }
 
+/** Remove a tree through the lifecycle declared by its registered project. */
 export function removeFor(
   w: Worktree,
   repoRoot: string,
