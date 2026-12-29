@@ -364,7 +364,12 @@ export const ROUTES = (
     route('machine gate-facts', 'orch', 'gate-facts', 'write branch-stable gate facts'),
     route('machine reconcile', 'hub', 'reconcile'),
     route('machine sleep', 'orch', 'sleep', 'report whether this machine is idle enough to sleep'),
-    route('machine wake', 'orch', 'wake', 'bring a sleeping machine back and wait for SSH'),
+    route(
+      'machine wake',
+      'orch',
+      'wake',
+      'wake by machine UUID, current short name or former short name and wait for SSH',
+    ),
     ...[
       'health',
       'blockers',

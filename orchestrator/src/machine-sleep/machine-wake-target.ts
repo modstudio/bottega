@@ -2,8 +2,8 @@
 /** Resolves typed names while keeping record failures distinct from an unknown name. */
 
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
-import type { MachineNameResolution } from '../record/machine-name-resolution.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
+import type { MachineNameResolution } from '../record/machine-name-resolution.ts'
 
 export type WakeTarget = {
   requested: string
@@ -41,7 +41,11 @@ export async function resolveWakeTarget(
         claimedNames: [requested, ...result.claimedNames],
       }
     case 'unknown':
-      return { requested, shortName: requested, lookupFailure: `machine name ${requested} is unknown` }
+      return {
+        requested,
+        shortName: requested,
+        lookupFailure: `machine name ${requested} is unknown`,
+      }
     case 'ambiguous':
     case 'retired':
       throw new Error(result.reason)

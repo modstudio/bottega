@@ -116,6 +116,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'readTaskFlowText',
     'readQuestions',
     'readMembershipQuestions',
+    'resolveMachineName',
     'searchDocs',
     'searchPublicDocs',
     'storage',

@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { planSshWakeText } from '../setup/ssh-wake.ts'
 import type { ListedSshHost } from './ssh-list.ts'
-import { sshOpenArgv } from './ssh-open-policy.ts'
+import { planSshOpen } from './ssh-open-policy.ts'
 import { renderSshFiles } from './ssh-render.ts'
 
 const local = '10000000-0000-4000-8000-000000000001'
@@ -54,6 +55,7 @@ function fixture(home: string, entries: ListedSshHost[] = [own, remote]) {
     machineId: local,
     user: login.user,
     includePath: join(home, 'hosts'),
+    platformBin: join(home, 'fake cli'),
     config: {
       path: join(home, 'config'),
       text: 'Host Example-Peer\n  HostName 192.0.2.50\nHost other-peer\n  HostName 192.0.2.60\n',
@@ -122,18 +124,18 @@ test('rename keeps the host key alias and offline open uses the allowed default 
   const after = renderSshFiles(fixture('/example', [own, { ...remote, logins, name: 'renamed' }]))
   expect(before.known).toBe(after.known)
   expect(after.hosts).toContain('Host renamed\n')
-  expect(() => sshOpenArgv(input.includePath, after.hosts, 'example-peer', [])).toThrow('renamed')
-  expect(() => sshOpenArgv(input.includePath, after.hosts, 'denied@renamed', [])).toThrow(
+  expect(() => planSshOpen(input.includePath, after.hosts, 'example-peer', [])).toThrow('renamed')
+  expect(() => planSshOpen(input.includePath, after.hosts, 'denied@renamed', [])).toThrow(
     'not allowed',
   )
-  expect(() => sshOpenArgv(input.includePath, after.hosts, 'local-box', [])).toThrow('local shell')
+  expect(() => planSshOpen(input.includePath, after.hosts, 'local-box', [])).toThrow('local shell')
   expect(
-    sshOpenArgv(input.includePath, after.hosts, 'alternate@renamed', ['echo test']).at(-1),
+    planSshOpen(input.includePath, after.hosts, 'alternate@renamed', ['echo test']).argv.at(-1),
   ).toBe('echo test')
-  const command = sshOpenArgv(input.includePath, after.hosts, 'operator@renamed', [
+  const command = planSshOpen(input.includePath, after.hosts, 'operator@renamed', [
     'bun',
     "it's one arg",
-  ]).at(-1)
+  ]).argv.at(-1)
   expect(command).toContain('"${SHELL:-/bin/sh}" -lc')
   expect(command).toContain('export PATH="$HOME/.local/bin:$PATH"')
 })
@@ -147,4 +149,76 @@ test('uses a public address when no network is shared and reports an unreachable
   expect(plan.hosts).toContain('HostName 192.0.2.20')
   expect(plan.hosts).not.toContain('Host unreachable')
   expect(plan.omitted).toEqual(['unreachable: no shared network or public address'])
+})
+
+test('stock SSH runs wake once with or without a manual host and keeps resolving when wake fails', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-wake-render-'))
+  try {
+    const manuallyDefined = { ...remote, name: 'other-peer', wakeProvider: 'hetzner' }
+    const input = fixture(home, [
+      own,
+      { ...remote, wakeProvider: 'hetzner' },
+      manuallyDefined,
+      { ...remote, name: 'plain-peer' },
+      { ...remote, name: 'external-peer', machineId: null, wakeProvider: 'hetzner' },
+    ])
+    const calls = join(home, 'calls')
+    writeFileSync(input.platformBin, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\nexit 1\n`, {
+      mode: 0o700,
+    })
+    const plan = renderSshFiles(input)
+    writeFileSync(input.includePath, plan.hosts)
+    writeFileSync(input.config.path, plan.config)
+    const evaluate = (path: string, name: string, hostname: string, expectedCall?: string) => {
+      if (existsSync(calls)) rmSync(calls)
+      const result = Bun.spawnSync(['ssh', '-G', '-F', path, name], {
+        env: { ...process.env, HOME: home },
+      })
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout.toString()).toContain(`hostname ${hostname}\n`)
+      expect(existsSync(calls) ? readFileSync(calls, 'utf8') : '').toBe(expectedCall ?? '')
+    }
+
+    const expectedCall = `machine wake ${peer} --quiet\n`
+    evaluate(input.config.path, 'example-peer', '100.64.0.2', expectedCall)
+    evaluate(input.config.path, 'other-peer', '192.0.2.60', expectedCall)
+    evaluate(input.includePath, 'other-peer', '100.64.0.2')
+    evaluate(input.config.path, 'plain-peer', '100.64.0.2')
+    evaluate(input.config.path, 'external-peer', '100.64.0.2')
+    expect(plan.config).toContain(input.config.text)
+    expect(planSshOpen(input.includePath, plan.hosts, 'other-peer', []).wakeMachineId).toBe(peer)
+    expect(
+      planSshOpen(input.includePath, plan.hosts, 'plain-peer', []).wakeMachineId,
+    ).toBeUndefined()
+    expect(
+      planSshOpen(input.includePath, plan.hosts, 'external-peer', []).wakeMachineId,
+    ).toBeUndefined()
+
+    const legacyBin = join(home, 'legacy-cli')
+    writeFileSync(legacyBin, readFileSync(input.platformBin), { mode: 0o700 })
+    input.config.text = planSshWakeText(
+      input.config.text,
+      [
+        { alias: 'other-peer', machineName: 'old-box' },
+        { alias: 'example-peer', machineName: 'old-box' },
+      ],
+      legacyBin,
+    )
+    const legacyPlan = renderSshFiles(input)
+    writeFileSync(input.config.path, legacyPlan.config)
+    writeFileSync(input.includePath, legacyPlan.hosts)
+    evaluate(input.config.path, 'other-peer', '192.0.2.60', 'machine wake old-box --quiet\n')
+    evaluate(input.config.path, 'example-peer', '100.64.0.2', 'machine wake old-box --quiet\n')
+    evaluate(input.includePath, 'example-peer', '100.64.0.2')
+    expect(legacyPlan.config).toContain(input.config.text)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('refuses a wake executable path that OpenSSH would expand', () => {
+  const input = fixture('/example', [own, { ...remote, wakeProvider: 'hetzner' }])
+  expect(() => renderSshFiles({ ...input, platformBin: '/example/cli%h' })).toThrow(
+    'unsupported characters',
+  )
 })

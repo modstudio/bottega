@@ -4,12 +4,13 @@
 import type { SQL } from 'bun'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { recordSpaceAccessDecision } from '../../../shared/record-space-request.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { decideMachineNameClaim, displayNameRefusal, shortNameRefusal } from './machine-name.ts'
 import {
+  decideMachineNameResolution,
+  type HostedNameMatch,
   MACHINE_NAME_CLAIM_LIMIT,
   type MachineNameResolution,
 } from './machine-name-resolution.ts'
-import { decideMachineNameClaim, displayNameRefusal, shortNameRefusal } from './machine-name.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { recordPool } from './record-pool.ts'
 import type { RecordPrincipal } from './record-sync-contract.ts'
@@ -235,8 +236,6 @@ export async function retireHostedMachine(input: {
   })
 }
 
-type ResolvedMachineRow = { id: string; short_name: string | null; retired_at: unknown }
-
 async function readMachineClaims(
   tx: SQL,
   userId: string,
@@ -267,38 +266,25 @@ export async function resolveHostedMachineName(
   const userId = input.identity.user.id
   const spaceIds = [...new Set(writableSpaces(input.identity))]
   return postgres.begin(async (tx) => {
-    let match: ResolvedMachineRow | undefined
+    const matches = new Map<string, HostedNameMatch>()
     for (const spaceId of spaceIds) {
       await bindPrincipal(tx, { userId, spaceId })
-      const rows: ResolvedMachineRow[] = await tx`
+      const rows: HostedNameMatch[] = await tx`
         SELECT m.id,m.short_name,m.retired_at FROM machine m
         JOIN machine_name_claim c ON c.machine_id=m.id
         WHERE m.user_id=${userId}::uuid AND c.space_id=${spaceId}::uuid
           AND c.short_name=${input.shortName}
         LIMIT 1
       `
-      const candidate = rows[0]
-      if (!candidate) continue
-      if (match && match.id !== candidate.id)
-        return {
-          status: 'ambiguous',
-          reason: `machine name ${input.shortName} has multiple owners; retry ${PLATFORM_SLUG} machine wake with a machine UUID`,
-        }
-      match = candidate
+      const match = rows[0]
+      if (match) matches.set(match.id, match)
+      if (matches.size > 1) break
     }
-    if (!match) return { status: 'unknown' }
-    if (match.retired_at != null)
-      return {
-        status: 'retired',
-        reason: `machine ${input.shortName} is retired; choose a joined machine with ${PLATFORM_SLUG} ssh list`,
-      }
-    if (!match.short_name)
-      throw new Error(`machine ${match.id} has no hosted short name; run ${PLATFORM_SLUG} machine update on it`)
+    const result = decideMachineNameResolution(input.shortName, [...matches.values()])
+    if (result.status !== 'found') return result
     return {
-      status: 'found',
-      machineId: match.id,
-      shortName: match.short_name,
-      claimedNames: await readMachineClaims(tx, userId, spaceIds, match.id),
+      ...result,
+      claimedNames: await readMachineClaims(tx, userId, spaceIds, result.machineId),
     }
   })
 }

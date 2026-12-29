@@ -31,15 +31,19 @@ export async function findWakeResources<T extends { labels: Labels }>(
   )
   const selector = namesSelector(names)
   if (!selector) return []
-  const results = (await list(selector)).filter((item) => machineLabelMatches(item, target.machineId))
+  const results = (await list(selector)).filter((item) =>
+    machineLabelMatches(item, target.machineId),
+  )
   return results.sort(
-    (a, b) => names.indexOf(a.labels[MACHINE_LABEL_KEY]!) - names.indexOf(b.labels[MACHINE_LABEL_KEY]!),
+    (a, b) =>
+      names.indexOf(a.labels[MACHINE_LABEL_KEY]!) - names.indexOf(b.labels[MACHINE_LABEL_KEY]!),
   )
 }
 
 export function recreatedServerIdentity(target: WakeTarget, snapshot: HetznerImage) {
   const labeledId = snapshot.labels[MACHINE_ID_LABEL_KEY]
-  const machineId = target.machineId ?? (labeledId && hasRecordIdShape(labeledId) ? labeledId : undefined)
+  const machineId =
+    target.machineId ?? (labeledId && hasRecordIdShape(labeledId) ? labeledId : undefined)
   const shortName = target.shortName ?? snapshot.labels[MACHINE_LABEL_KEY]
   return {
     name: shortName || `${PLATFORM_SLUG}-${machineId?.slice(0, 8)}`,

@@ -1,11 +1,9 @@
 // concern: record-api-machine
 /** Owns hosted machine name and retirement routes. */
 import type { Hono } from 'hono'
+import { timeout } from 'hono/timeout'
 import { z } from 'zod'
-import {
-  type MachineNameResolution,
-  machineShortNameSchema,
-} from './machine-name-resolution.ts'
+import { type MachineNameResolution, machineShortNameSchema } from './machine-name-resolution.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
@@ -55,7 +53,7 @@ export function registerRecordMachineRoutes(
       }),
     )
   })
-  app.get('/v1/machine/name/resolve', async (context) => {
+  app.get('/v1/machine/name/resolve', timeout(5_000), async (context) => {
     if (!deps.resolveMachineName)
       return context.json({ error: 'machine name resolution is not available' }, 501)
     const name = machineShortNameSchema.safeParse(context.req.query('shortName'))

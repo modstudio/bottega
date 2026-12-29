@@ -209,11 +209,6 @@ function clientMethods(
     async getServer(serverId) {
       return (await request(`/servers/${serverId}`, z.object({ server: serverSchema }))).server
     },
-    async getServersByLabel(labelSelector) {
-      const query = new URLSearchParams({ label_selector: labelSelector })
-      return (await request(`/servers?${query}`, z.object({ servers: z.array(serverSchema) })))
-        .servers
-    },
     async powerOnServer(serverId) {
       return (
         await request(`/servers/${serverId}/actions/poweron`, z.object({ action: actionSchema }), {
@@ -237,11 +232,7 @@ function clientMethods(
     async getImage(imageId) {
       return (await request(`/images/${imageId}`, z.object({ image: imageSchema }))).image
     },
-    async listImagesByLabel(labelSelector) {
-      const query = new URLSearchParams({ label_selector: labelSelector, type: 'snapshot' })
-      return (await request(`/images?${query}`, z.object({ images: z.array(imageSchema) }))).images
-    },
-    ...wakeClientMethods(request),
+    ...inventoryClientMethods(request),
     ...labelClientMethods(request),
     deleteImage(imageId) {
       return request(`/images/${imageId}`, undefined, { method: 'DELETE' })
@@ -304,15 +295,74 @@ function clientMethods(
   }
 }
 
-function wakeClientMethods(
+const listMetadataSchema = z
+  .object({ pagination: z.object({ next_page: z.number().int().positive().nullable() }) })
+  .optional()
+
+type ListMetadata = z.infer<typeof listMetadataSchema>
+
+async function readLabelPages<T>(
+  query: URLSearchParams,
+  readPage: (query: URLSearchParams) => Promise<{ items: T[]; meta?: ListMetadata }>,
+): Promise<T[]> {
+  const resources: T[] = []
+  let page = 1
+  while (true) {
+    const { items, meta } = await readPage(query)
+    resources.push(...items)
+    const nextPage = meta?.pagination.next_page
+    if (!nextPage) return resources
+    if (nextPage <= page)
+      throw new Error(
+        `Hetzner label pagination repeated page ${page}; retry after checking the API response`,
+      )
+    page = nextPage
+    query.set('page', String(page))
+  }
+}
+
+function inventoryClientMethods(
   request: HetznerRequest,
-): Pick<HetznerClient, 'listPrimaryIpsByLabel' | 'listSshKeyIds'> {
+): Pick<
+  HetznerClient,
+  'getServersByLabel' | 'listImagesByLabel' | 'listPrimaryIpsByLabel' | 'listSshKeyIds'
+> {
   return {
-    async listPrimaryIpsByLabel(labelSelector) {
-      const query = new URLSearchParams({ label_selector: labelSelector })
-      return (
-        await request(`/primary_ips?${query}`, z.object({ primary_ips: z.array(primaryIpSchema) }))
-      ).primary_ips
+    getServersByLabel(labelSelector) {
+      return readLabelPages(
+        new URLSearchParams({ label_selector: labelSelector }),
+        async (query) => {
+          const { servers, meta } = await request(
+            `/servers?${query}`,
+            z.object({ servers: z.array(serverSchema), meta: listMetadataSchema }),
+          )
+          return { items: servers, meta }
+        },
+      )
+    },
+    listImagesByLabel(labelSelector) {
+      return readLabelPages(
+        new URLSearchParams({ label_selector: labelSelector, type: 'snapshot' }),
+        async (query) => {
+          const { images, meta } = await request(
+            `/images?${query}`,
+            z.object({ images: z.array(imageSchema), meta: listMetadataSchema }),
+          )
+          return { items: images, meta }
+        },
+      )
+    },
+    listPrimaryIpsByLabel(labelSelector) {
+      return readLabelPages(
+        new URLSearchParams({ label_selector: labelSelector }),
+        async (query) => {
+          const { primary_ips, meta } = await request(
+            `/primary_ips?${query}`,
+            z.object({ primary_ips: z.array(primaryIpSchema), meta: listMetadataSchema }),
+          )
+          return { items: primary_ips, meta }
+        },
+      )
     },
     async listSshKeyIds() {
       return (
@@ -331,9 +381,8 @@ function labelClientMethods(
     updateServerLabels: (id, labels) => updateLabels(`/servers/${id}`, labels),
     updateImageLabels: (id, labels) => updateLabels(`/images/${id}`, labels),
     async getPrimaryIp(id) {
-      return (
-        await request(`/primary_ips/${id}`, z.object({ primary_ip: primaryIpSchema }))
-      ).primary_ip
+      return (await request(`/primary_ips/${id}`, z.object({ primary_ip: primaryIpSchema })))
+        .primary_ip
     },
   }
 }

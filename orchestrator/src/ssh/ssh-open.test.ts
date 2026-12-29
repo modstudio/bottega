@@ -42,3 +42,34 @@ test('offline open passes literal argv to stock SSH and returns its status', asy
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('open wakes the metadata UUID before SSH and returns SSH status when wake fails', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-open-wake-'))
+  try {
+    const directory = join(home, '.ssh')
+    const calls = join(home, 'calls')
+    const bin = join(home, 'fixture-cli')
+    const id = '10000000-0000-4000-8000-000000000021'
+    mkdirSync(directory)
+    writeFileSync(
+      join(directory, `${PLATFORM_SLUG}_hosts`),
+      [
+        hostsHeader,
+        metadataLine('local-box', [
+          { name: 'example-peer', wakeMachineId: id, logins: [{ user: 'demo', kind: 'external' }] },
+        ]),
+        'Host example-peer',
+      ].join('\n'),
+    )
+    writeFileSync(bin, '#!/bin/sh\nprintf "wake %s\\n" "$*" >> "$CALLS"\nexit 1\n', { mode: 0o700 })
+    writeFileSync(join(home, 'ssh'), '#!/bin/sh\nprintf "ssh\\n" >> "$CALLS"\nexit 17\n', {
+      mode: 0o700,
+    })
+    expect(await openSsh('example-peer', [], { HOME: home, PATH: home, CALLS: calls }, bin)).toBe(
+      17,
+    )
+    expect(readFileSync(calls, 'utf8')).toBe(`wake machine wake ${id} --quiet\nssh\n`)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

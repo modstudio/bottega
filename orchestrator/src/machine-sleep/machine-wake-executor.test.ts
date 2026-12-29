@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { recordApiRequest } from '../record/record-api-client.ts'
+import { recordMachineClient } from '../record/record-api-client-machine.ts'
 import type { HetznerClient, HetznerImage, HetznerServer } from './hetzner-client.ts'
+import {
+  MACHINE_ID_LABEL_KEY,
+  MACHINE_LABEL_KEY,
+  PURPOSE_LABEL_KEY,
+} from './machine-resource-labels.ts'
 import { executeMachineWake } from './machine-wake-executor.ts'
+import { machineWake } from './machine-wake-run.ts'
+
+const legacyTarget = { requested: 'linux-1', shortName: 'linux-1' }
 
 const runningServer = (id: number): HetznerServer => ({
   id,
@@ -35,6 +46,9 @@ function fakeClient(overrides: Partial<HetznerClient> = {}): HetznerClient {
     throw new Error('unexpected provider call')
   }
   return {
+    updateServerLabels: unused,
+    updateImageLabels: unused,
+    getPrimaryIp: unused,
     getServer: unused,
     getServersByLabel: unused,
     powerOnServer: unused,
@@ -50,12 +64,12 @@ function fakeClient(overrides: Partial<HetznerClient> = {}): HetznerClient {
     deleteServer: unused,
     readOwnServerId: unused,
     ...overrides,
-  } as HetznerClient
+  }
 }
 
 test('an already-running machine returns after exactly one provider read', async () => {
   let reads = 0
-  const result = await executeMachineWake('linux-1', {
+  const result = await executeMachineWake(legacyTarget, {
     client: fakeClient({
       getServersByLabel: async () => {
         reads += 1
@@ -73,7 +87,7 @@ test('an already-running machine returns after exactly one provider read', async
 test('an off machine is powered on and waited through SSH without recreation', async () => {
   const poweredOn: number[] = []
   const off = { ...runningServer(7), status: 'off' }
-  const result = await executeMachineWake('linux-1', {
+  const result = await executeMachineWake(legacyTarget, {
     client: fakeClient({
       getServersByLabel: async () => [off],
       powerOnServer: async (id) => {
@@ -108,7 +122,7 @@ test('recreates on both kept IPs with every SSH key and retries only the new ser
     getServer: async (id) => runningServer(id),
     deleteServer: async (id) => void deletedServers.push(id),
   })
-  const result = await executeMachineWake('linux-1', {
+  const result = await executeMachineWake(legacyTarget, {
     client,
     wait: async () => {},
     probePort: async () => ++probes === 2,
@@ -152,7 +166,7 @@ test('recreates on both kept IPs with every SSH key and retries only the new ser
 test('starting and initializing machines settle without a power-on request', async () => {
   for (const status of ['starting', 'initializing']) {
     let powerOns = 0
-    const result = await executeMachineWake('linux-1', {
+    const result = await executeMachineWake(legacyTarget, {
       client: fakeClient({
         getServersByLabel: async () => [{ ...runningServer(7), status }],
         powerOnServer: async () => {
@@ -174,7 +188,7 @@ test('starting and initializing machines settle without a power-on request', asy
 test('refuses an unsettled server status without powering it on', async () => {
   let powerOns = 0
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: fakeClient({
         getServersByLabel: async () => [{ ...runningServer(7), status: 'rebuilding' }],
         powerOnServer: async () => {
@@ -208,7 +222,7 @@ test('deletes a recreated server on a running timeout but not on a provider erro
     })
 
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: recreateClient(
         async (id) => ({ ...runningServer(id), status: 'starting' }),
         deletedOnTimeout,
@@ -223,7 +237,7 @@ test('deletes a recreated server on a running timeout but not on a provider erro
   const deletedOnProviderError: number[] = []
   const providerError = new Error('Hetzner response could not be parsed')
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: recreateClient(async () => {
         throw providerError
       }, deletedOnProviderError),
@@ -237,7 +251,7 @@ test('deletes a recreated server on a running timeout but not on a provider erro
 
 test('timeout and snapshot-label refusals name their own remedies', async () => {
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: fakeClient({
         getServersByLabel: async () => [{ ...runningServer(7), status: 'off' }],
         powerOnServer: async () => ({ id: 9, status: 'running' }),
@@ -250,7 +264,7 @@ test('timeout and snapshot-label refusals name their own remedies', async () => 
   ).rejects.toThrow('did not become running within 180 seconds; retry machine wake linux-1')
 
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: fakeClient({
         getServersByLabel: async () => [],
         listImagesByLabel: async () => [{ ...snapshots[0]!, labels: { location: 'ash' } }],
@@ -270,7 +284,7 @@ test('refuses a missing kept IP and names both snapshots after the retry fails',
     listSshKeyIds: async () => [],
   }
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: fakeClient({ ...base, listPrimaryIpsByLabel: async () => [primaryIps[0]!] }),
       wait: async () => {},
       probePort: async () => false,
@@ -279,7 +293,7 @@ test('refuses a missing kept IP and names both snapshots after the retry fails',
 
   const deleted: number[] = []
   await expect(
-    executeMachineWake('linux-1', {
+    executeMachineWake(legacyTarget, {
       client: fakeClient({
         ...base,
         listPrimaryIpsByLabel: async () => primaryIps,
@@ -296,4 +310,230 @@ test('refuses a missing kept IP and names both snapshots after the retry fails',
     }),
   ).rejects.toThrow('snapshots 20 and 10')
   expect(deleted).toEqual([200, 100])
+})
+
+const wakeId = '10000000-0000-4000-8000-000000000009'
+const unrelatedId = '10000000-0000-4000-8000-000000000008'
+const oldName = 'fixture-old'
+const newName = 'fixture-new'
+const labelById = `${MACHINE_ID_LABEL_KEY}=${wakeId}`
+
+function wakeInventory(input: {
+  serverStatus: 'running' | 'off' | 'deleted'
+  label: Record<string, string>
+  ipLabel?: Record<string, string>
+  shortName: string
+  legacySelector?: string
+}) {
+  const queries: string[] = []
+  const writes: Parameters<HetznerClient['createServer']>[0][] = []
+  const poweredOn: number[] = []
+  const selectedByLabel = (selector: string, labels: Record<string, string>) => {
+    const identity = selector.split(`,${PURPOSE_LABEL_KEY}=sleep`)[0]!
+    if (identity === labelById) return labels[MACHINE_ID_LABEL_KEY] === wakeId
+    expect(identity).toBe(input.legacySelector ?? `${MACHINE_LABEL_KEY}=${oldName}`)
+    return labels[MACHINE_LABEL_KEY] === oldName
+  }
+  const client = fakeClient({
+    getServersByLabel: async (selector) => {
+      queries.push(`server:${selector}`)
+      if (input.serverStatus === 'deleted' || !selectedByLabel(selector, input.label)) return []
+      const match = { ...runningServer(7), status: input.serverStatus, labels: input.label }
+      return selector === labelById
+        ? [match]
+        : [
+            { ...match, id: 999, labels: { ...match.labels, [MACHINE_ID_LABEL_KEY]: unrelatedId } },
+            match,
+          ]
+    },
+    listImagesByLabel: async (selector) => {
+      queries.push(`image:${selector}`)
+      expect(selector.endsWith(`,${PURPOSE_LABEL_KEY}=sleep`)).toBe(true)
+      if (!selectedByLabel(selector, input.label)) return []
+      return [{ ...snapshots[0]!, labels: { ...snapshots[0]!.labels, ...input.label } }]
+    },
+    listPrimaryIpsByLabel: async (selector) => {
+      queries.push(`ip:${selector}`)
+      const labels = input.ipLabel ?? input.label
+      return selectedByLabel(selector, labels) ? primaryIps.map((ip) => ({ ...ip, labels })) : []
+    },
+    powerOnServer: async (id) => {
+      poweredOn.push(id)
+      return { id: 9, status: 'success' }
+    },
+    getServer: async (id) => runningServer(id),
+    listSshKeyIds: async () => [],
+    createServer: async (data) => {
+      writes.push(data)
+      return { server: runningServer(77), action: { id: 9, status: 'success' } }
+    },
+  })
+  const requestedNames: string[] = []
+  const dependencies: NonNullable<Parameters<typeof machineWake>[1]> = {
+    client,
+    wait: async () => {},
+    probePort: async (host) => host === '192.0.2.3',
+    pollAttempts: 1,
+    resolveName: async (name) => {
+      requestedNames.push(name)
+      return {
+        status: 'found',
+        machineId: wakeId,
+        shortName: input.shortName,
+        claimedNames: [oldName, input.shortName],
+      }
+    },
+  }
+  return { dependencies, queries, writes, poweredOn, requestedNames }
+}
+
+for (const status of ['running', 'off', 'deleted'] as const) {
+  test(`wakes a ${status} machine by UUID and both short names across a rename`, async () => {
+    for (const shortName of [oldName, newName]) {
+      const names = shortName === oldName ? [oldName] : [oldName, newName]
+      for (const typed of [wakeId, ...names]) {
+        const legacySelector =
+          shortName === oldName
+            ? `${MACHINE_LABEL_KEY}=${oldName}`
+            : `${MACHINE_LABEL_KEY} in (${newName},${oldName})`
+        const f = wakeInventory({
+          serverStatus: status,
+          label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
+          shortName,
+          legacySelector,
+        })
+        const result = await machineWake(typed, f.dependencies)
+        expect(result).toMatchObject({
+          branch: { running: 'already-running', off: 'powered-on', deleted: 'recreated' }[status],
+          serverId: status === 'deleted' ? 77 : 7,
+        })
+        expect(f.requestedNames).toEqual(typed === wakeId ? [] : [typed])
+        expect(f.poweredOn).toEqual(status === 'off' ? [7] : [])
+        expect(f.queries).toEqual([
+          `server:${labelById}`,
+          ...(status === 'deleted'
+            ? [
+                ...(typed === wakeId ? [] : [`server:${legacySelector}`]),
+                `image:${labelById},${PURPOSE_LABEL_KEY}=sleep`,
+              ]
+            : []),
+          ...(status === 'running' ? [] : [`ip:${labelById}`]),
+        ])
+        if (status === 'deleted') {
+          const name = typed === wakeId ? oldName : shortName
+          expect(f.writes[0]).toMatchObject({
+            name,
+            labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: name },
+          })
+        }
+      }
+    }
+  })
+}
+
+test('both names find a legacy inventory after rename and reject another UUID under the old label', async () => {
+  const legacySelector = `${MACHINE_LABEL_KEY} in (${newName},${oldName})`
+  for (const typed of [newName, oldName]) {
+    for (const status of ['running', 'off', 'deleted'] as const) {
+      const f = wakeInventory({
+        serverStatus: status,
+        label: { [MACHINE_LABEL_KEY]: oldName },
+        shortName: newName,
+        legacySelector,
+      })
+      expect((await machineWake(typed, f.dependencies)).serverId).toBe(
+        status === 'deleted' ? 77 : 7,
+      )
+      expect(f.queries.slice(0, 2)).toEqual([`server:${labelById}`, `server:${legacySelector}`])
+      if (status === 'deleted') {
+        expect(f.writes[0]).toMatchObject({
+          labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: newName },
+        })
+      }
+    }
+  }
+})
+
+test('a UUID uses the snapshot name for legacy IPs and recreates a nameless snapshot with its ID', async () => {
+  const legacy = wakeInventory({
+    serverStatus: 'deleted',
+    label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
+    ipLabel: { [MACHINE_LABEL_KEY]: oldName },
+    shortName: newName,
+  })
+  await machineWake(wakeId, legacy.dependencies)
+  expect(legacy.queries.slice(-2)).toEqual([
+    `ip:${labelById}`,
+    `ip:${MACHINE_LABEL_KEY}=${oldName}`,
+  ])
+
+  const nameless = wakeInventory({
+    serverStatus: 'deleted',
+    label: { [MACHINE_ID_LABEL_KEY]: wakeId },
+    shortName: newName,
+  })
+  await machineWake(wakeId, nameless.dependencies)
+  expect(nameless.writes[0]).toMatchObject({
+    name: `${PLATFORM_SLUG}-${wakeId.slice(0, 8)}`,
+    labels: { [MACHINE_ID_LABEL_KEY]: wakeId },
+  })
+  expect(nameless.writes[0]?.labels?.[MACHINE_LABEL_KEY]).toBeUndefined()
+})
+
+test('name fallback distinguishes an older record from an unknown name and leaves UUID wake offline', async () => {
+  const client = fakeClient({
+    getServersByLabel: async () => [],
+    listImagesByLabel: async () => [],
+  })
+  const dependencies = { client, wait: async () => {}, probePort: async () => true }
+  const oldRecord = recordMachineClient((path, options) =>
+    recordApiRequest(
+      path,
+      options,
+      { token: () => 'fixture-token', tokenAsync: async () => 'fixture-token' },
+      (async () =>
+        Response.json({ error: 'not found' }, { status: 404 })) as unknown as typeof fetch,
+      () => {},
+      'https://record.example.test',
+    ),
+  )
+  await expect(
+    machineWake(oldName, { ...dependencies, resolveName: oldRecord.resolveMachineName! }),
+  ).rejects.toThrow('the record could not be read: not found')
+  await expect(
+    machineWake(oldName, {
+      ...dependencies,
+      resolveName: async () => ({ status: 'unknown' }),
+    }),
+  ).rejects.toThrow(`machine name ${oldName} is unknown`)
+  await expect(
+    machineWake(wakeId, {
+      ...dependencies,
+      resolveName: async () => {
+        throw new Error('record must not be read')
+      },
+    }),
+  ).rejects.toThrow(`retry with the short name or run ${PLATFORM_SLUG} machine update`)
+})
+
+test('unknown names can recreate by legacy label, while ambiguity and retirement refuse before provider lookup', async () => {
+  const f = wakeInventory({
+    serverStatus: 'deleted',
+    label: { [MACHINE_LABEL_KEY]: oldName },
+    shortName: newName,
+  })
+  for (const status of ['ambiguous', 'retired'] as const) {
+    await expect(
+      machineWake(oldName, {
+        ...f.dependencies,
+        resolveName: async () => ({ status, reason: `fixture is ${status}` }),
+      }),
+    ).rejects.toThrow(`fixture is ${status}`)
+    expect(f.queries).toEqual([])
+  }
+  await machineWake(oldName, {
+    ...f.dependencies,
+    resolveName: async () => ({ status: 'unknown' }),
+  })
+  expect(f.writes[0]?.labels).toEqual({ [MACHINE_LABEL_KEY]: oldName })
 })

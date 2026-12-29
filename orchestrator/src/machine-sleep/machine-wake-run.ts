@@ -34,11 +34,15 @@ export async function machineWake(
     resolveName: Parameters<typeof resolveWakeTarget>[1]
   },
 ): Promise<MachineWakeExecutionResult> {
-  const target = await resolveWakeTarget(machineName, dependencies?.resolveName ?? (async (name) => {
-    const resolveName = recordApiClient().resolveMachineName
-    if (!resolveName) throw new Error('the record does not support machine name resolution')
-    return resolveName(name)
-  }))
+  const target = await resolveWakeTarget(
+    machineName,
+    dependencies?.resolveName ??
+      (async (name) => {
+        const resolveName = recordApiClient().resolveMachineName
+        if (!resolveName) throw new Error('the record does not support machine name resolution')
+        return resolveName(name)
+      }),
+  )
   return executeMachineWake(
     target,
     dependencies ?? {

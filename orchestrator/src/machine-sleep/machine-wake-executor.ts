@@ -1,13 +1,13 @@
 // concern: machine wake sequence executor
 /** Applies the pure wake decision through injected provider, wait, and TCP-probe ports. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   HetznerClient,
   HetznerImage,
   HetznerPrimaryIp,
   HetznerServer,
 } from './hetzner-client.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { sleepSnapshotSelector } from './machine-resource-labels.ts'
 import { decideMachineWake } from './machine-wake-decision.ts'
 import { findWakeResources, recreatedServerIdentity } from './machine-wake-resources.ts'
@@ -208,12 +208,7 @@ export async function executeMachineWake(
     }
   }
   if (decision.kind === 'power-on' || decision.kind === 'wait') {
-    await wakeExistingServer(
-      target,
-      decision.server,
-      decision.kind === 'power-on',
-      dependencies,
-    )
+    await wakeExistingServer(target, decision.server, decision.kind === 'power-on', dependencies)
     return {
       branch: 'powered-on',
       serverId: decision.server.id,
@@ -221,7 +216,7 @@ export async function executeMachineWake(
     }
   }
 
-  const sshKeyIds = await dependencies.client.listSshKeyIds()
+  let sshKeyIds: number[] | undefined
   const attempted: number[] = []
   for (const snapshot of decision.snapshots.slice(0, 2)) {
     attempted.push(snapshot.id)
@@ -233,6 +228,7 @@ export async function executeMachineWake(
         snapshot.labels,
       ),
     )
+    sshKeyIds ??= await dependencies.client.listSshKeyIds()
     const created = await recreateFromSnapshot(target, snapshot, ips, sshKeyIds, dependencies)
     if (created.ready) {
       return {

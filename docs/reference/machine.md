@@ -1205,7 +1205,7 @@ update the installed release, or update a checkout after draining runs
 
 **Synopsis:** `bottega machine wake <machine> [--quiet]`
 
-bring a sleeping machine back and wait for SSH
+wake by machine UUID, current short name or former short name and wait for SSH
 
 ### Options
 

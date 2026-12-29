@@ -34,6 +34,7 @@ export const sshModules: SshModule[] = [
   ]),
   module('orchestrator/src/ssh/ssh-open-policy.ts', [
     'zod',
+    '../../../shared/record-id.ts',
     '../../../shared/brand.ts',
     '../../../shared/shell-quote.ts',
     '../../../shared/ssh-host-entry.ts',
@@ -43,6 +44,8 @@ export const sshModules: SshModule[] = [
     'node:os',
     'node:path',
     '../../../shared/bounded-process.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/self-spawn.ts',
     '../../../shared/brand.ts',
     './ssh-file-layout.ts',
     './ssh-open-policy.ts',

@@ -5,9 +5,9 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SessionBriefStepResult } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
 import { machineLabels, PURPOSE_LABEL_KEY } from './machine-resource-labels.ts'
-import { listMachineSleepSnapshots } from './machine-sleep-snapshots.ts'
 import { requireValidSnapshotRetention } from './machine-sleep-config.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
+import { listMachineSleepSnapshots } from './machine-sleep-snapshots.ts'
 
 export type QuiescedResources = { userUnits: string[]; composeStacks: string[] }
 

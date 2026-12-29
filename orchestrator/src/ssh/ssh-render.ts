@@ -13,7 +13,7 @@ import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { SSH_WAKE_END, SSH_WAKE_START } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import type { ListedSshHost } from './ssh-list.ts'
-import { hostsHeader, metadataLine, type OpenHost } from './ssh-open-policy.ts'
+import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
 const closing = `# <<< ${PLATFORM_SLUG} ssh`
@@ -102,11 +102,11 @@ function requireSshPath(path: string, use: string): void {
     throw new Error(`SSH ${use} path contains unsupported characters`)
 }
 
-function wakeMatch(peer: SerializedSshHostEntry, platformBin: string): string | null {
-  if (!peer.machineId || !peer.wakeProvider) return null
+function wakeMatch(host: OpenHost, platformBin: string): string | null {
+  if (!host.wakeMachineId) return null
   requireSshPath(platformBin, 'wake binary')
   const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
-  return `Match originalhost ${peer.name} exec "${bin} machine wake ${peer.machineId} --quiet"`
+  return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
 function legacyWakeHosts(config: string): Set<string> {
@@ -126,10 +126,9 @@ function renderPeers(
   peers: readonly SerializedSshHostEntry[],
   machineId: string,
   networks: ReadonlySet<string>,
-  platformBin: string,
 ) {
   const hosts: OpenHost[] = []
-  const stanzas: { name: string; host: string; wake: string | null }[] = []
+  const stanzas: string[] = []
   const keys: string[] = []
   const omitted: string[] = []
   for (const peer of peers) {
@@ -144,10 +143,14 @@ function renderPeers(
       omitted.push(`${peer.name}: no shared network or public address`)
       continue
     }
-    const host = { name: peer.name, logins }
+    const host = {
+      name: peer.name,
+      logins,
+      wakeMachineId: peer.wakeProvider ? (peer.machineId ?? undefined) : undefined,
+    }
     const alias = `${PLATFORM_SLUG}-${peer.id}`
     hosts.push(host)
-    stanzas.push({ name: peer.name, host: stanza(host, address, alias), wake: wakeMatch(peer, platformBin) })
+    stanzas.push(stanza(host, address, alias))
     keys.push(`${alias} ${peer.hostKey}`)
   }
   return { hosts, stanzas, keys, omitted }
@@ -181,7 +184,7 @@ export function renderSshFiles(input: {
     throw new Error(`this machine has no ${PLATFORM_SLUG} SSH login for user ${input.user}`)
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
   const networks = new Set(own.addresses.map(({ network }) => network))
-  const rendered = renderPeers(peers, input.machineId, networks, input.platformBin)
+  const rendered = renderPeers(peers, input.machineId, networks)
   const incoming = peers
     .filter(({ machineId }) => machineId && allowed(ownLogin, machineId))
     .map((host) => authorizedKey(host, networks))
@@ -189,14 +192,17 @@ export function renderSshFiles(input: {
   const manual = literalHostNames(unmanagedConfig)
   const legacy = legacyWakeHosts(unmanagedConfig)
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))
-  const configBody = renderConfigBody(input.includePath, rendered.stanzas, manual, legacy)
+  const configBody = renderConfigBody(
+    input.includePath,
+    rendered.hosts,
+    collisions,
+    legacy,
+    input.platformBin,
+  )
   return {
-    hosts: [
-      hostsHeader,
-      metadataLine(own.name, rendered.hosts),
-      ...rendered.stanzas.flatMap(({ host, wake }) => wake ? [wake, host] : [host]),
-      '',
-    ].join('\n'),
+    hosts: [hostsHeader, metadataLine(own.name, rendered.hosts), ...rendered.stanzas, ''].join(
+      '\n',
+    ),
     known: rendered.keys.length ? `${rendered.keys.join('\n')}\n` : '',
     config: planSshBlock(input.config.text, input.config.path, configBody, 'top'),
     authorized: planSshBlock(
@@ -212,20 +218,15 @@ export function renderSshFiles(input: {
 
 function renderConfigBody(
   path: string,
-  stanzas: ReturnType<typeof renderPeers>['stanzas'],
-  manual: ReadonlySet<string>,
+  hosts: readonly OpenHost[],
+  collisions: readonly string[],
   legacy: ReadonlySet<string>,
+  platformBin: string,
 ): string {
-  const excluded: string[] = []
-  const local: string[] = []
-  for (const { name, host, wake } of stanzas) {
-    if (manual.has(name)) {
-      excluded.push(name)
-      if (wake && !legacy.has(name)) local.push(wake, 'Match all')
-    } else if (wake && legacy.has(name)) {
-      excluded.push(name)
-      local.push(host, 'Match all')
-    }
-  }
-  return Buffer.from([...local, includeBlock(path, excluded)].join('\n')).toString('latin1')
+  const hooks = hosts.flatMap((host) => {
+    if (legacy.has(host.name)) return []
+    const hook = wakeMatch(host, platformBin)
+    return hook ? [hook, 'Match all'] : []
+  })
+  return Buffer.from([...hooks, includeBlock(path, collisions)].join('\n')).toString('latin1')
 }

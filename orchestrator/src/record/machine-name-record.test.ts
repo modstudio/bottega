@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import type { SQL } from 'bun'
 import { fakePostgres } from '../../test/fixtures/record-sync-postgres.ts'
-import { upsertHostedMachine } from './machine-name-record.ts'
+import { resolveHostedMachineName, upsertHostedMachine } from './machine-name-record.ts'
 
 const USER_ID = '01990000-0000-7000-8000-000000000001'
 const MACHINE_ID = '01990000-0000-7000-8000-000000000002'
@@ -37,4 +38,90 @@ test('an empty sync destination set updates the user-owned machine without makin
   expect(remote.statements.filter((statement) => statement.includes('machine_name_claim'))).toEqual(
     [],
   )
+})
+
+const readOnlySpace = '01990000-0000-7000-8000-000000000006'
+const otherMachine = '01990000-0000-7000-8000-000000000007'
+const lookupIdentity = {
+  user: { id: USER_ID, email: 'operator@example.test' },
+  activeSpaceId: SPACE_A,
+  personalSpaceId: PERSONAL_SPACE_ID,
+  memberships: [SPACE_A, SPACE_B, readOnlySpace].map((spaceId) => ({
+    space_id: spaceId,
+    name: 'Fixture',
+    slug: 'fixture',
+    role: 'member',
+    permission: spaceId === readOnlySpace ? 'read' : 'write',
+  })),
+}
+
+type MachineRow = { id: string; short_name: string; retired_at: string | null }
+function lookupSql(matches: Record<string, MachineRow>, aliases: Record<string, string[]> = {}) {
+  let boundSpace: unknown
+  const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const query = strings.join('?')
+    if (query.includes("set_config('app.user_id'")) {
+      expect(values[0]).toBe(USER_ID)
+      return []
+    }
+    if (query.includes("set_config('app.space_id'")) {
+      boundSpace = values[0]
+      return []
+    }
+    if (query.includes('JOIN machine_name_claim')) {
+      expect(query).toContain('WHERE m.user_id=?::uuid AND c.space_id=?::uuid')
+      expect(values).toEqual([USER_ID, boundSpace, 'former-box'])
+      const machine = matches[String(boundSpace)]
+      return machine ? [machine] : []
+    }
+    expect(query).toContain('FROM machine_name_claim')
+    expect(values).toEqual([boundSpace, MACHINE_ID, 100])
+    return (aliases[String(boundSpace)] ?? []).map((shortName) => ({ short_name: shortName }))
+  }) as unknown as SQL
+  sql.begin = ((run: (tx: SQL) => Promise<unknown>) => run(sql)) as typeof sql.begin
+  return sql
+}
+
+test('a scoped lookup deduplicates the same machine and claimed names across joined writable spaces', async () => {
+  const machine = { id: MACHINE_ID, short_name: 'current-box', retired_at: null }
+  const sql = lookupSql(
+    {
+      [SPACE_A]: machine,
+      [SPACE_B]: machine,
+      [readOnlySpace]: { ...machine, id: otherMachine },
+    },
+    {
+      [SPACE_A]: ['current-box', 'former-box'],
+      [SPACE_B]: ['former-box', 'older-box'],
+    },
+  )
+  expect(
+    await resolveHostedMachineName(
+      {
+        url: 'postgres://record.example.test/record',
+        identity: lookupIdentity,
+        shortName: 'former-box',
+      },
+      sql,
+    ),
+  ).toEqual({
+    status: 'found',
+    machineId: MACHINE_ID,
+    shortName: 'current-box',
+    claimedNames: ['current-box', 'former-box', 'older-box'],
+  })
+})
+
+test('multiple machine IDs, retired claims and absence are separate outcomes', async () => {
+  const machine = { id: MACHINE_ID, short_name: 'current-box', retired_at: null }
+  const input = {
+    url: 'postgres://record.example.test/record',
+    identity: lookupIdentity,
+    shortName: 'former-box',
+  }
+  const ambiguous = lookupSql({ [SPACE_A]: machine, [SPACE_B]: { ...machine, id: otherMachine } })
+  expect(await resolveHostedMachineName(input, ambiguous)).toMatchObject({ status: 'ambiguous' })
+  const retired = lookupSql({ [SPACE_A]: { ...machine, retired_at: '2026-12-01' } })
+  expect(await resolveHostedMachineName(input, retired)).toMatchObject({ status: 'retired' })
+  expect(await resolveHostedMachineName(input, lookupSql({}))).toEqual({ status: 'unknown' })
 })

@@ -3,12 +3,17 @@
 
 import { z } from 'zod'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
 
 const token = z.string().regex(SSH_HOST_TOKEN_PATTERN)
 const login = z.strictObject({ user: token, kind: z.enum([PLATFORM_SLUG, 'external']) })
-const host = z.strictObject({ name: token, logins: z.array(login).min(1) })
+const host = z.strictObject({
+  name: token,
+  logins: z.array(login).min(1),
+  wakeMachineId: z.string().refine(hasRecordIdShape).optional(),
+})
 const metadata = z.strictObject({ self: token, hosts: z.array(host) })
 export type OpenHost = z.infer<typeof host>
 
@@ -52,7 +57,11 @@ function remoteCommand(args: readonly string[], kind: z.infer<typeof login>['kin
   return [`"\${SHELL:-/bin/sh}" -lc ${shellQuote(`export PATH="$HOME/.local/bin:$PATH"; ${text}`)}`]
 }
 
-export function sshOpenArgv(
+export function sshWakeArgv(platformBin: string, machineId: string): string[] {
+  return [platformBin, 'machine', 'wake', machineId, '--quiet']
+}
+
+export function planSshOpen(
   path: string,
   contents: string,
   destination: string,
@@ -82,5 +91,8 @@ export function sshOpenArgv(
     throw new Error(
       `SSH user ${user} is not allowed on ${name}; choose ${target.logins.map(({ user }) => user).join(', ')}`,
     )
-  return ['ssh', '-F', path, '--', destination, ...remoteCommand(command, selected.kind)]
+  return {
+    argv: ['ssh', '-F', path, '--', destination, ...remoteCommand(command, selected.kind)],
+    wakeMachineId: target.wakeMachineId,
+  }
 }

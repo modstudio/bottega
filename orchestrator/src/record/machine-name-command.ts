@@ -52,7 +52,9 @@ export async function renameMachine(input: {
   const { publication, refresh } = await bestEffortPublishAndRefreshSsh(
     `${PLATFORM_SLUG} machine update`,
   )
-  const { bestEffortRefreshMachineLabels } = await import('../machine-sleep/machine-label-refresh.ts')
+  const { bestEffortRefreshMachineLabels } = await import(
+    '../machine-sleep/machine-label-refresh.ts'
+  )
   const labels = await bestEffortRefreshMachineLabels(`${PLATFORM_SLUG} machine update`)
   return [`${renameConfirmation(names)}; ${publication.message}`, refresh, labels]
     .filter(Boolean)

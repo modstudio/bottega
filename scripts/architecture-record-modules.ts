@@ -372,9 +372,17 @@ export const recordModules = [
     '../../../shared/record-project-identity.ts',
   ]),
   module('orchestrator/src/record/record-api-machine.ts', [
-    'hono', 'zod', './record-auth.ts', './machine-name-resolution.ts',
+    'hono',
+    'hono/timeout',
+    'zod',
+    './record-auth.ts',
+    './machine-name-resolution.ts',
   ]),
-  module('orchestrator/src/record/machine-name-resolution.ts', ['zod', './machine-name.ts']),
+  module('orchestrator/src/record/machine-name-resolution.ts', [
+    'zod',
+    '../../../shared/brand.ts',
+    './machine-name.ts',
+  ]),
   module('orchestrator/src/record/machine-name.ts', [
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
@@ -382,7 +390,6 @@ export const recordModules = [
   ]),
   module('orchestrator/src/record/machine-name-record.ts', [
     'bun',
-    '../../../shared/brand.ts',
     './machine-name-resolution.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-space-request.ts',
