@@ -52,6 +52,18 @@ export function registerSshCommands(
       const { openSsh } = await import('../ssh/ssh-open.ts')
       presentation.setExitCode(await openSsh(destination, command))
     })
+  ssh
+    .command('approval-check <login>', { hidden: true })
+    .description(
+      'check an SSH approval for known agent processes; unrecognized tools look like terminal callers',
+    )
+    .allowExcessArguments(false)
+    .action(async (login: string) => {
+      const { sshApprovalRefusal } = await import('../ssh/ssh-approval-check.ts')
+      const reason = sshApprovalRefusal(login)
+      if (reason) console.error(reason)
+      presentation.setExitCode(reason ? 1 : 0)
+    })
   registerExternalSshCommands(ssh, presentation.log)
 }
 

@@ -94,7 +94,7 @@ export function temporaryPublicationDisposition(
 
 /** Whether the first command token names the Claude harness executable. */
 export function isClaudeHarness(process: Pick<HarnessProcessFact, 'command'>): boolean {
-  return executableBasename(process.command) === 'claude'
+  return executableBasename(process.command).toLowerCase() === 'claude'
 }
 
 /** Find live Claude harness processes whose pid has no publication proven live by the reaper. */
@@ -113,4 +113,90 @@ export function unpublishedHarnessProcesses(
             publication.identity.startTime === process.startTime,
         ),
     )
+}
+
+export const KNOWN_HARNESS_EXECUTABLES = [
+  'claude',
+  'codex',
+  'codex-*',
+  'grok',
+  'goose',
+  'goosed',
+  'opencode',
+  'gemini',
+  'cursor-agent',
+] as const
+
+const interpreters = new Set(['node', 'bun', 'deno', 'python', 'python3'])
+const packages = new Map([
+  ['@anthropic-ai/claude-code', 'claude'],
+  ['@openai/codex', 'codex'],
+  ['@google/gemini-cli', 'gemini'],
+  ['opencode-ai', 'opencode'],
+])
+const detachedMarkers = [
+  'CLAUDECODE',
+  'CODEX_THREAD_ID',
+  'CODEX_CI',
+  'GROK_AGENT',
+  'GROK_SESSION_ID',
+  'AGENT_SESSION_ID',
+  'OPENCODE_PID',
+]
+
+function knownExecutable(name: string) {
+  return KNOWN_HARNESS_EXECUTABLES.some((pattern) =>
+    pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern,
+  )
+}
+
+function harnessExecutable(command: string): string | undefined {
+  const name = executableBasename(command).toLowerCase()
+  if (knownExecutable(name)) return name
+  if (!interpreters.has(name)) return undefined
+  const script = command
+    .trim()
+    .split(/\s+/)
+    .slice(1)
+    .find((arg) => !arg.startsWith('-'))
+  if (!script) return undefined
+  const basename = executableBasename(script)
+    .toLowerCase()
+    .replace(/\.[^.]+$/, '')
+  if (knownExecutable(basename)) return basename
+  const path = `/${script.toLowerCase()}/`
+  for (const [pkg, harness] of packages) {
+    if (path.includes(`/${pkg}/`)) return harness
+  }
+}
+
+export type HarnessAncestry =
+  | { kind: 'terminal' }
+  | { kind: 'claude' }
+  | { kind: 'refuse'; reason: string }
+
+export function classifyHarnessAncestry(
+  pid: number,
+  processes: readonly ProcessTreeSample[] | null,
+  env: Record<string, string | undefined>,
+): HarnessAncestry {
+  if (!processes) return { kind: 'refuse', reason: 'process table unavailable' }
+  const byPid = new Map(processes.map((process) => [process.pid, process]))
+  const visited = new Set<number>()
+  let current = pid
+  while (true) {
+    const process = byPid.get(current)
+    if (!process?.command.trim() || visited.has(current))
+      return { kind: 'refuse', reason: `cannot follow process ancestry at pid ${current}` }
+    visited.add(current)
+    if (isClaudeHarness(process)) return { kind: 'claude' }
+    const harness = harnessExecutable(process.command)
+    if (harness === 'claude') return { kind: 'claude' }
+    if (harness) return { kind: 'refuse', reason: `${harness} cannot ask for SSH approval` }
+    if (current === 1) break
+    current = process.ppid
+  }
+  const marker = detachedMarkers.find((name) => env[name] !== undefined)
+  if (marker) return { kind: 'refuse', reason: `agent marker ${marker} has no harness ancestor` }
+  return { kind: 'terminal' }
 }

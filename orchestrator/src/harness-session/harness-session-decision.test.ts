@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { ProcessTreeSample } from '../resources/session-process-anchoring.ts'
 import {
+  classifyHarnessAncestry,
   HARNESS_SESSION_TEMP_GRACE_MS,
   harnessPidPastShells,
   isClaudeHarness,
@@ -129,4 +130,37 @@ test('an unknown publication does not hide the live process', () => {
   expect(
     unpublishedHarnessProcesses([process], [publication(10, 'current-start', 'unknown')]),
   ).toEqual([process])
+})
+
+test.each([
+  ['/Applications/Claude.app/Contents/MacOS/CLAUDE', 'claude'],
+  ['node --no-warnings /opt/@anthropic-ai/claude-code/index.js', 'claude'],
+  ['node /opt/claude.js', 'claude'],
+  ['bun /opt/@openai/codex/index.js', 'refuse'],
+  ['/opt/codex-aarch64-apple-darwin', 'refuse'],
+  ['grok', 'refuse'],
+  ['goose', 'refuse'],
+  ['goosed', 'refuse'],
+  ['deno /opt/opencode-ai/cli.ts', 'refuse'],
+  ['python3 /opt/cursor-agent.py', 'refuse'],
+  ['python /opt/@google/gemini-cli/cli.py', 'refuse'],
+  ['vim /tmp/codex', 'terminal'],
+] as const)('classifies ancestor %s as %s', (command, kind) => {
+  expect(
+    classifyHarnessAncestry(2, [processFact(2, 1, command), processFact(1, 0, 'init')], {}).kind,
+  ).toBe(kind)
+})
+
+test('nearest harness controls, and detached or incomplete ancestry refuses', () => {
+  const tree = [processFact(3, 2, 'codex'), processFact(2, 1, 'claude'), processFact(1, 0, 'init')]
+  expect(classifyHarnessAncestry(3, tree, {})).toEqual({
+    kind: 'refuse',
+    reason: 'codex cannot ask for SSH approval',
+  })
+  expect(classifyHarnessAncestry(1, tree, { CODEX_CI: '1' })).toEqual({
+    kind: 'refuse',
+    reason: 'agent marker CODEX_CI has no harness ancestor',
+  })
+  expect(classifyHarnessAncestry(3, null, {}).kind).toBe('refuse')
+  expect(classifyHarnessAncestry(3, [processFact(3, 2, 'sh')], {}).kind).toBe('refuse')
 })

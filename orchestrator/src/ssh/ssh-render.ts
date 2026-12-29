@@ -158,10 +158,22 @@ function wakeMatch(host: OpenHost, platformBin: string): string | null {
   return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
+function approvalMatches(host: OpenHost, platformBin: string): string[] {
+  const ask = host.logins.filter((login) => login.approval === 'ask')
+  if (!ask.length) return []
+  requireSshPath(platformBin, 'approval binary')
+  const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
+  return ask.flatMap(({ user }) => [
+    `Match originalhost ${host.name} user ${user} !exec "${bin} ssh approval-check ${user}@${host.name}"`,
+    `  ProxyCommand /bin/sh -c 'echo "SSH connection blocked by the approval check" >&2; exit 1'`,
+  ])
+}
+
 function renderPeers(
   peers: readonly SerializedSshHostEntry[],
   machineId: string,
   networks: ReadonlySet<string>,
+  platformBin: string,
 ) {
   const hosts: OpenHost[] = []
   const stanzas: string[] = []
@@ -190,7 +202,7 @@ function renderPeers(
     }
     const alias = `${PLATFORM_SLUG}-${peer.id}`
     hosts.push(host)
-    stanzas.push(stanza(host, address, alias))
+    stanzas.push(stanza(host, address, alias), ...approvalMatches(host, platformBin))
     keys.push(`${alias} ${peer.hostKey}`)
   }
   return { hosts, stanzas, keys, omitted }
@@ -217,7 +229,7 @@ export function renderSshFiles(input: {
     throw new Error(`this machine has no ${PLATFORM_SLUG} SSH login for user ${input.user}`)
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
   const networks = new Set(own.addresses.map(({ network }) => network))
-  const rendered = renderPeers(peers, input.machineId, networks)
+  const rendered = renderPeers(peers, input.machineId, networks, input.platformBin)
   const incoming = allowedMachineHosts(entries, ownLogin, input.machineId)
   const tunnelNames = incoming.some(({ tunnelPublicKeys }) => tunnelPublicKeys.length)
     ? [own.name, ...(input.tunnelSubdomains ?? []).map((label) => `${label}.${own.name}`)]

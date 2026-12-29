@@ -509,6 +509,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-env.ts',
     './settings-files.ts',
     './settings-render.ts',
+    './settings-ssh-approvals.ts',
     './settings-permission-overlay.ts',
     './settings-machine-hooks.ts',
     './settings-machine-declared-mcp.ts',

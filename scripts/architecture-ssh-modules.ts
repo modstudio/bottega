@@ -40,6 +40,7 @@ export const sshModules: SshModule[] = [
   module('orchestrator/src/commands/ssh.ts', [
     '../../../shared/brand.ts',
     '../../../shared/cli-repeat-guard.ts',
+    '../ssh/ssh-approval-check.ts',
     '../ssh/ssh-external.ts',
     '../ssh/ssh-list.ts',
     '../ssh/ssh-open.ts',
@@ -236,7 +237,9 @@ export const sshModules: SshModule[] = [
     'zod',
   ]),
   module('orchestrator/src/ssh/ssh-external.ts', [
+    'node:path',
     '../../../shared/brand.ts',
+    '../../../shared/caller-classification.ts',
     '../../../shared/ssh-host-entry.ts',
     '../../../shared/state-directory.ts',
     '../../../shared/trust-log-head.ts',
@@ -246,6 +249,8 @@ export const sshModules: SshModule[] = [
     './ssh-external-policy.ts',
     './ssh-external-record.ts',
     './ssh-external-state.ts',
+    './ssh-file-layout.ts',
+    './ssh-files.ts',
     './ssh-key-transaction.ts',
     './ssh-key-transport.ts',
     './ssh-list.ts',
