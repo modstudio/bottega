@@ -80,3 +80,13 @@ export function localDocRecordId(database: Database, address: LocalDocAddress): 
   if (choice.kind === 'refused') throw new Error(choice.message)
   return choice.kind === 'row' ? choice.recordId : null
 }
+
+/** A hosted CLI write may mirror only the row the local commit would address. */
+export function canMirrorHostedDoc(
+  database: Database,
+  address: LocalDocAddress,
+  recordId: string,
+): boolean {
+  const choice = resolveLocalDoc(database, address)
+  return choice.kind === 'row' && choice.recordId === recordId
+}

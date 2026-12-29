@@ -4,7 +4,7 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import type { ReferencePublishResult } from '../doc/reference-publish.ts'
-import { checkCommandProjectSpace } from '../record/record-command-space.ts'
+import { checkCommandProjectSpace, explicitCommandSpace } from '../record/record-command-space.ts'
 import { log } from './support.ts'
 
 type ReferenceCommandDependencies = {
@@ -28,8 +28,13 @@ export function register(
         throw new Error(
           `${PLATFORM_SLUG} doc reference publish: could not resolve the checkout top level for ${cwd}; run ${PLATFORM_SLUG} doc reference publish from inside the checkout`,
         )
-      const publish =
-        dependencies.publish ?? (await import('../doc/reference-publish.ts')).publishReferenceDocs
-      for (const result of await publish(root)) log(`${result.slug}: ${result.disposition}`)
+      const results = dependencies.publish
+        ? await dependencies.publish(root)
+        : await (await import('../doc/reference-publish.ts')).publishReferenceDocs(
+            root,
+            undefined,
+            await explicitCommandSpace(),
+          )
+      for (const result of results) log(`${result.slug}: ${result.disposition}`)
     })
 }

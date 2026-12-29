@@ -113,10 +113,10 @@ export async function subjectCommand(
   throw new Error(`unknown subject command "${verb}"; use ${PLATFORM_SLUG} doc subject --help`)
 }
 
-async function subjectCommandSpace(project: string) {
-  const selected = await explicitCommandSpace()
-  if (!selected) return
-  const row = projectByName(project)
-  if (!row) throw new Error(`unknown project '${project}'`)
-  return explicitCommandSpace(row, selected.spaceId)
+function subjectCommandSpace(project: string) {
+  return explicitCommandSpace(() => {
+    const row = projectByName(project)
+    if (!row) throw new Error(`unknown project '${project}'`)
+    return row
+  })
 }

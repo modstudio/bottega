@@ -352,7 +352,7 @@ async function hostedSingleDoc(
     audience: filters.audience as DocAudience | undefined,
     acrossReadableSpaces,
     ...(includeDeleted ? { includeDeleted } : {}),
-    limit: acrossReadableSpaces ? 2 : 1,
+    limit: acrossReadableSpaces || (selectedSpace && filters.subject === undefined) ? 2 : 1,
   })
   if (page.unreadable?.length)
     throw new Error(page.unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '))
@@ -427,7 +427,18 @@ export function readDocs(
 export function readDocsForWrite(
   filters: DocListFilters = {},
   database?: Database,
+  selected?: DocWriteSpace,
 ): Promise<DocWriteTarget[]> {
+  if (selected)
+    return readDocs(filters, database, selected).then((docs) =>
+      docs.map((doc) => ({
+        doc,
+        explicitSpace: selected,
+        spaceId: selected.spaceId,
+        spaceSlug: selected.slug,
+        currentRevision: doc.revision,
+      })),
+    )
   const { frontmatterOnly: _frontmatterOnly, ...localFilters } = filters
   const actions = {
     local: () =>

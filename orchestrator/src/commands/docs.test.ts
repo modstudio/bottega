@@ -107,17 +107,6 @@ test('registered doc search accepts the documented -k short option', async () =>
   expect(result.firstLine).not.toContain("unknown option '-k'")
 })
 
-test('doc write verbs leave the space selector to the command entry', () => {
-  const program = new Command()
-  register(program)
-  const docs = program.commands.find((command) => command.name() === 'doc')
-  const verbs = ['set', 'status', 'consume', 'rm']
-  const leaves = docs?.commands.filter((command) => verbs.includes(command.name())) ?? []
-  expect(leaves).toHaveLength(verbs.length)
-  for (const command of leaves)
-    expect(command.options.map(({ long }) => long)).not.toContain('--space')
-})
-
 test('the real project program parses purge confirmation', async () => {
   const result = await runRegisteredCommand(['project', 'purge', 'demo', '--confirm', 'demo'])
   expect(result.firstLine).not.toContain("unknown option '--confirm'")

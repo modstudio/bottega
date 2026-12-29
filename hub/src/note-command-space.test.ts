@@ -269,3 +269,63 @@ test('typed class-label bounds hosted lookups and resolves a repeated label once
     for (const spy of [...memberships, list, get]) spy.mockRestore()
   }
 })
+
+test('typed note new checks a named project before resolving same-as', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const get = spyOn(notes, 'hostedGetNote').mockRejectedValue(
+    new Error('unexpected same-as lookup'),
+  )
+  try {
+    await expect(
+      invoke(['new', 'A fixture note.', '--project', 'gamma', '--same-as', noteId], other),
+    ).rejects.toThrow(`retry with --space ${home}`)
+    expect(get).not.toHaveBeenCalled()
+  } finally {
+    for (const spy of [...memberships, get]) spy.mockRestore()
+  }
+})
+
+test('typed note keep refuses a UUID owned by another space before acknowledgement', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const get = spyOn(notes, 'hostedGetNote').mockResolvedValue({ ...hostedNote, project: 'gamma' })
+  const acknowledge = spyOn(noteService, 'acknowledgeNote').mockRejectedValue(
+    new Error('unexpected acknowledgement'),
+  )
+  try {
+    await expect(invoke(['keep', noteId], other)).rejects.toThrow(`retry with --space ${home}`)
+    expect(acknowledge).not.toHaveBeenCalled()
+  } finally {
+    for (const spy of [...memberships, get, acknowledge]) spy.mockRestore()
+  }
+})
+
+test('typed note new checks the project inferred from the working directory', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const project = spyOn(attribute, 'projectOf').mockReturnValue('gamma')
+  const write = spyOn(notes, 'hostedCreateNote').mockRejectedValue(
+    new Error('unexpected note write'),
+  )
+  try {
+    await expect(invoke(['new', 'A fixture note.', '--new'], other)).rejects.toThrow(
+      `retry with --space ${home}`,
+    )
+    expect(write).not.toHaveBeenCalled()
+  } finally {
+    for (const spy of [...memberships, project, write]) spy.mockRestore()
+  }
+})
+
+test('typed note stale does not reap rows from an unselected project', async () => {
+  const memberships = stubNoteSpaceMemberships()
+  const list = spyOn(notes, 'hostedListNotes').mockResolvedValue({
+    notes: [{ ...hostedNote, project: 'gamma', project_name: 'gamma', stale_at: stamp }],
+    acknowledgements: [],
+  })
+  const reap = spyOn(notes, 'hostedReapNotes').mockRejectedValue(new Error('unexpected reap'))
+  try {
+    await invoke(['stale'], other)
+    expect(reap).not.toHaveBeenCalled()
+  } finally {
+    for (const spy of [...memberships, list, reap]) spy.mockRestore()
+  }
+})

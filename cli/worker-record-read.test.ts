@@ -115,3 +115,11 @@ describe('outside the codex sandbox', () => {
     expect(errorSpy).not.toHaveBeenCalled()
   })
 })
+
+test.each([{ argv: ['task', 'show', '--help'] }, { argv: ['task', 'doc', 'show', '--help'] }])(
+  'confined typed help uses normal dispatch for $argv',
+  async ({ argv }) => {
+    expect(await dispatchWorkerRecordRead([...argv], 'fixture')).toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+  },
+)

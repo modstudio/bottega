@@ -122,10 +122,13 @@ async function selectedCorpus(root: string, space: string, loadRows: typeof load
   for (const row of refreshRows) {
     const address = docAddress(row)
     const selected = byAddress.get(address)
-    if (selected && row.body !== selected.body) ambiguous.add(address)
+    if (selected && (row.title !== selected.title || row.body !== selected.body))
+      ambiguous.add(address)
   }
   for (const address of ambiguous) {
-    console.error(`skipped ${address}: readable spaces contain different bodies for this document`)
+    console.error(
+      `skipped ${address}: readable spaces contain different titles or bodies for this document`,
+    )
     byAddress.delete(address)
   }
   const currentChunks = new Map(

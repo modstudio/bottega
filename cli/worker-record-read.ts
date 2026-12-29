@@ -61,6 +61,12 @@ export async function dispatchWorkerRecordRead(
   requested?: string,
 ): Promise<number | null> {
   const route = workerReadRoute(argv)
+  if (
+    requested &&
+    (route === 'task' || route === 'document') &&
+    argv.some((argument) => argument === '--help' || argument === '-h')
+  )
+    return null
   const callerKind = classifyCaller(process.env).kind
   const worker = callerKind === 'worker'
   const askUrl = Boolean(process.env.BOTTEGA_ASK_URL?.trim())

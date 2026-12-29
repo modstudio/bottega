@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commandSpaces, withRequestedSpace } from '../../shared/command-space.ts'
@@ -41,15 +41,14 @@ async function invoke(argv: string[], space?: string) {
   await withRequestedSpace(space, () => program.parseAsync(argv, { from: 'user' }))
 }
 
-test('task owner commands refuse before writing or filter their lists to the requested space', async () => {
+function stubTaskSpaceMemberships(onRead = () => {}) {
   const registry = spyOn(register, 'everyRegisteredProject').mockImplementation(register.projects)
   const token = spyOn(session, 'readRecordSessionTokenAsync').mockResolvedValue('fixture')
-  let reads = 0
   const createRecordClient = record.createRecordClient
   const client = spyOn(record, 'createRecordClient').mockImplementation((options) => ({
     ...createRecordClient(options),
     whoami: async () => {
-      reads++
+      onRead()
       return {
         user: { id: 'test' },
         activeSpaceId: homeId,
@@ -61,6 +60,12 @@ test('task owner commands refuse before writing or filter their lists to the req
       }
     },
   }))
+  return [registry, token, client]
+}
+
+test('task owner commands refuse before writing or filter their lists to the requested space', async () => {
+  let reads = 0
+  const membershipSpies = stubTaskSpaceMemberships(() => reads++)
   const log = spyOn(console, 'log').mockImplementation(() => {})
   const project = spyOn(attribution, 'projectOf').mockReturnValue('gamma')
   const taskList = spyOn(taskClient, 'hostedListTasks').mockImplementation(async (options) => {
@@ -201,7 +206,42 @@ test('task owner commands refuse before writing or filter their lists to the req
     )
     expect(reads).toBe(withSpace)
   } finally {
-    for (const spy of [registry, token, client, log, project, taskList, documents, noWrite])
+    for (const spy of [...membershipSpies, log, project, taskList, documents, noWrite])
       spy.mockRestore()
+  }
+})
+
+test.each([
+  { verb: 'new', flags: ['--project', 'gamma', '--title', 'Fixture task'] },
+  { verb: 'set', flags: ['GAM-1'] },
+])('typed task $verb checks the parent against the hosted record', async ({ verb, flags }) => {
+  const memberships = stubTaskSpaceMemberships()
+  const get = spyOn(taskClient, 'hostedGetTask').mockImplementation(async (key) => {
+    if (key === 'GAM-2') throw new Error('fixture hosted parent refusal')
+    return {
+      task: {
+        key,
+        id: cached,
+        project: 'gamma',
+        source: 'local',
+        status_category: 'open',
+      } as HostedTask,
+      comments: [],
+      documents: [],
+    }
+  })
+  try {
+    const body = join(directory, 'task.md')
+    writeFileSync(
+      body,
+      '## Objective\n\nExercise the parent check.\n\n## Acceptance criteria\n\n- [ ] Verify the parent.\n',
+    )
+    const bodyFlags = verb === 'new' ? ['--body-file', body] : []
+    await expect(
+      invoke(['task', verb, ...flags, ...bodyFlags, '--parent', 'GAM-2'], home),
+    ).rejects.toThrow('fixture hosted parent refusal')
+    expect(get.mock.calls.some(([key]) => key === 'GAM-2')).toBe(true)
+  } finally {
+    for (const spy of [...memberships, get]) spy.mockRestore()
   }
 })

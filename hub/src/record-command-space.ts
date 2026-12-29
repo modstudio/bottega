@@ -3,11 +3,11 @@
 import { requestedSpace } from '../../shared/command-space.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../shared/record-remedies.ts'
 import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
+import { parseRecordSpaceMemberships } from '../../shared/record-space-membership.ts'
 import {
-  parseRecordSpaceMemberships,
-  recordSpaceMembership,
-} from '../../shared/record-space-membership.ts'
-import { requireRequestedRecordSpace } from '../../shared/record-write-space.ts'
+  commandProjectsInSpace,
+  requireRequestedRecordSpace,
+} from '../../shared/record-write-space.ts'
 import { declaredProjectSpace } from './hosted-write-mode.ts'
 import { everyRegisteredProject } from './projects.ts'
 import { createRecordClient, requiredRecordApiUrl } from './record-client.ts'
@@ -57,14 +57,13 @@ export async function hubCommandSpace(
       )
     },
     projects() {
-      return new Set(
-        registered()
-          .filter(
-            ({ settings }) =>
-              recordSpaceMembership(declaredProjectSpace(settings.space) ?? '', memberships)
-                ?.spaceId === selected.spaceId,
-          )
-          .map(({ name }) => name),
+      return commandProjectsInSpace(
+        registered().map(({ name, settings }) => ({
+          name,
+          space: declaredProjectSpace(settings.space),
+        })),
+        memberships,
+        selected.spaceId,
       )
     },
     includesPersonal: selected.spaceId === identity.personalSpaceId,

@@ -20,6 +20,8 @@ import { decodeStoredDocAudiences } from './doc-audiences-codec.ts'
 import { localDocRecordId } from './doc-local-resolver.ts'
 import type { DocRevisionOp } from './doc-write-allowed.ts'
 
+export { canMirrorHostedDoc } from './doc-local-resolver.ts'
+
 export type Doc = {
   record_id: string
   scope: DocScope

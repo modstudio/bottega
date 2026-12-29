@@ -220,6 +220,7 @@ async function classesNoteCommand(options: NoteOptions): Promise<void> {
 async function newNoteCommand(text: string, options: NoteOptions): Promise<void> {
   const same = options.sameAs
   const selection = await noteCreationOptions(options.project)
+  if (options.project) selection?.checkProject(options.project)
   let result = await createNote(
     {
       text,

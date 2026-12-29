@@ -66,6 +66,7 @@ import {
 } from './doc-hosted-write-operation.ts'
 import { isDocInjectedForRun } from './doc-injection.ts'
 import { storedDocLintRefusal } from './doc-lint-adapter.ts'
+import { canMirrorHostedDoc } from './doc-local-resolver.ts'
 import {
   authoritativePackBudgetProjection,
   type PackBudgetProjection,
@@ -510,6 +511,17 @@ function effectiveDocDelivery(
   )
 }
 
+function hostedDocIsUnmirrored(
+  target: DocWriteTarget,
+  address: { scope: string; subject: string | null; owner: string | null; slug: string },
+  recordId: string,
+  requiresPrior = false,
+) {
+  if (target.explicitSpace) return !canMirrorHostedDoc(db(), address, recordId)
+  const { scope, subject, owner, slug } = address
+  return !getDoc(scope, subject, slug, owner) && (!requiresPrior || target.doc !== null)
+}
+
 async function writeDocWithOp(
   input: DocWriteInput,
   requestedOp?: 'import',
@@ -568,11 +580,11 @@ async function writeDocWithOp(
       }
       const hosted = await client.upsertDoc(hostedInput)
       assertHostedDocCompatible(hostedInput, hosted)
-      const mirrored = getDoc(input.scope, input.subject, input.slug, owner)
-      if (prior && !mirrored) {
+      if (hostedDocIsUnmirrored(target, { ...input, owner }, hosted.id, true)) {
         return hostedUnmirroredDoc({
           prior,
-          write: input,
+          write: { ...input, scope: input.scope as DocScope },
+          owner,
           recordId: hosted.id,
           revisionId: hosted.revisionId,
           updatedAt: nowIso(),
@@ -765,7 +777,9 @@ export async function consumeDoc(
         expectedRevision: hostedExpected,
       })
       if (hosted.alreadyConsumed) return { ...doc, already_consumed: true }
-      if (!getDoc(scope, doc.subject, slug)) {
+      if (
+        hostedDocIsUnmirrored(target, { scope, subject: doc.subject, owner: null, slug }, hosted.id)
+      ) {
         return hostedUnmirroredDoc({
           prior: doc,
           body: patched.body,
@@ -900,6 +914,36 @@ async function restoredParentSlug(
   })
 }
 
+async function restoreAndMirrorHostedDoc(
+  address: Parameters<typeof restoreHostedDocument>[1],
+  state: Parameters<typeof restoreHostedDocument>[2],
+  target: DocWriteTarget,
+  input: Omit<Parameters<typeof commitDocRestore>[0], 'recordId' | 'revisionId' | 'revisionPolicy'>,
+) {
+  const { scope, subject, slug, owner } = address
+  const { current, revision, tree } = state
+  const client = await hostedExistingDocClient(scope, subject, slug, target)
+  const hosted = await restoreHostedDocument(client, address, state)
+  if (
+    target.explicitSpace &&
+    !canMirrorHostedDoc(db(), { scope, subject, slug, owner }, hosted.id)
+  ) {
+    return hostedUnmirroredDoc({
+      prior: current,
+      write: revision,
+      owner,
+      ...identifiers,
+      updatedAt: nowIso(),
+      delivery: revision.delivery,
+      kind: revision.kind,
+      tree,
+      lifecycle: { status: revision.status, replacementSlug: revision.replacement_slug },
+      article: localRevisionArticleFields(revision),
+    })
+  }
+  return commitDocRestore({ ...input, ...identifiers, revisionPolicy: 'record-accepted' })
+}
+
 export async function restoreDoc(
   scope: string,
   subject: string | null,
@@ -918,7 +962,9 @@ export async function restoreDoc(
   if (!revision || !isAddressRevision(revision, scope, subject, owner, slug)) {
     throw new Error(`no revision ${revisionId} for ${scope}/${subject ?? '_'}/${slug}`)
   }
-  const target = await readDocForWrite(scope, subject, slug, owner, selected)
+  const target = selected
+    ? await readSelectedDocTarget(scope, subject, slug, owner, selected, true)
+    : await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
   const expectedCurrent = target.currentRevision ?? current?.revision ?? null
   assertLocalReferenceRestore(current, revision)
@@ -993,33 +1039,22 @@ export async function restoreDoc(
         identity,
         ...context,
       }),
-    hosted: async () => {
-      const client = await hostedExistingDocClient(scope, subject, slug, target)
-      const hosted = await restoreHostedDocument(
-        client,
+    hosted: () =>
+      restoreAndMirrorHostedDoc(
         { scope, subject, slug, owner, projectName },
+        { current, revision, tree, identity, expectedRevision: context.expectedRevision },
+        target,
         {
-          current,
-          revision,
-          tree,
+          scope,
+          subject,
+          owner,
+          slug,
+          projectId,
+          ...restoredRevisionWriteFields(revision),
+          ...tree,
           identity,
-          expectedRevision: context.expectedRevision,
+          ...context,
         },
-      )
-      return commitDocRestore({
-        scope,
-        subject,
-        owner,
-        slug,
-        projectId,
-        ...restoredRevisionWriteFields(revision),
-        ...tree,
-        identity,
-        ...context,
-        recordId: hosted.id,
-        revisionId: hosted.revisionId,
-        revisionPolicy: 'record-accepted',
-      })
-    },
+      ),
   }).then((restored) => addCanonWriteWarnings(restored, canonWarnings))
 }

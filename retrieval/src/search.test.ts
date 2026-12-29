@@ -372,6 +372,7 @@ test('typed-space search filters before the cut and names a conflicting address'
   const first = row('selected-first', 'This is selected.')
   const second = row('selected-second', 'This is also selected.')
   const duplicate = row('duplicated', 'Selected version.')
+  const duplicateTitle = row('duplicate-title', 'Identical body.')
   const notices = spyOn(console, 'error').mockImplementation(() => {})
   try {
     const result = await search('question', 2, {
@@ -380,8 +381,16 @@ test('typed-space search filters before the cut and names a conflicting address'
       space: 'selected',
       loadRows: async (_root, space) =>
         space
-          ? [first, second, duplicate]
-          : [other, first, second, duplicate, row('duplicated', 'Different body.')],
+          ? [first, second, duplicate, duplicateTitle]
+          : [
+              other,
+              first,
+              second,
+              duplicate,
+              row('duplicated', 'Different body.'),
+              duplicateTitle,
+              { ...duplicateTitle, title: 'Other title' },
+            ],
       clients: {
         embed: async (_url, input) =>
           input.map(() => [1, ...Array.from<number>({ length: 1_023 }).fill(0)]),
@@ -394,6 +403,11 @@ test('typed-space search filters before the cut and names a conflicting address'
       'selected-second',
     ])
     expect(notices).toHaveBeenCalledWith(expect.stringContaining('global/_/duplicated'))
+    expect(notices).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'global/_/duplicate-title: readable spaces contain different titles or bodies',
+      ),
+    )
   } finally {
     notices.mockRestore()
     rmSync(directory, { recursive: true })

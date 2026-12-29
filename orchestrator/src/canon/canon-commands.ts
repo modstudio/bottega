@@ -240,7 +240,7 @@ async function canonImportCommand(
 ): Promise<void> {
   if (flags.has('user')) {
     refuseUnsupportedFlags(flags, ['user', 'dry-run'])
-    await userCanonImportCommand(flags, presentation)
+    await userCanonImportCommand(flags, presentation, await selectedCanonSpace())
     return
   }
   refuseUnsupportedFlags(flags, ['project', 'cwd', 'reason', 'dry-run'])
@@ -274,6 +274,7 @@ async function canonImportCommand(
     address: { kind: 'project', subject: project.name, projectId: project.recordId },
     rows,
     reason,
+    selectedSpace: await selectedCanonSpace(),
   })
   const result = {
     ...imported,

@@ -123,3 +123,16 @@ export async function checkRequestedRecordSpaceOwner(
   if (requested === undefined) return
   requireRequestedRecordSpace(requested, await loadMemberships(), owner, declaredSpaces)
 }
+
+/** Find registered projects whose declared space resolves to the selected membership. */
+export function commandProjectsInSpace(
+  projects: readonly { name: string; space: string | null | undefined }[],
+  memberships: readonly RecordSpaceMembership[],
+  spaceId: string,
+): Set<string> {
+  return new Set(
+    projects
+      .filter(({ space }) => recordSpaceMembership(space ?? '', memberships)?.spaceId === spaceId)
+      .map(({ name }) => name),
+  )
+}
