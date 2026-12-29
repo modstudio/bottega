@@ -30,6 +30,7 @@ import {
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
+import { readPushedTip, resumeOriginFacts } from '../run/resume-origin.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
@@ -161,7 +162,12 @@ function recordLandingTreeFailure(recordId: string, startedAt: string, error: un
   })
 }
 
-function resolveLandingTarget(runId: string, root: LandingTreeRunRow, latest: LandingTreeRunRow) {
+async function resolveLandingTarget(
+  runId: string,
+  root: LandingTreeRunRow,
+  latest: LandingTreeRunRow,
+  retryCommand: string,
+) {
   const project = projectAt(latest.cwd ?? root.launch_cwd ?? '')
   if (!project) {
     throw new Error(
@@ -180,12 +186,13 @@ function resolveLandingTarget(runId: string, root: LandingTreeRunRow, latest: La
   const missingBranch = landingTreeOpeningRefusal({ branch })
   if (missingBranch) throw new Error(`run ${runId}: ${missingBranch}`)
   if (!branch) throw new Error(`run ${runId}: conversation branch resolution failed`)
-  const liveTip = gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
-  const plan = resumeTreePlan({
-    rootId: root.record_id,
-    branch,
-    recordedTreeMatches: false,
-    hasCreate: false,
+  const liveTip =
+    branch === latest.branch
+      ? latestBranchTip
+      : gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
+  const tool = resolvedWorktreeTool(project)
+  const templateBase = landingTemplateBase(project, tool)
+  const tips = {
     branchTip: liveTip,
     retainedTip: gitContext(
       project.path,
@@ -194,7 +201,23 @@ function resolveLandingTarget(runId: string, root: LandingTreeRunRow, latest: La
       `refs/orch/retained/${root.record_id}^{commit}`,
     ),
     recordedTip: root.branch_kept_tip,
+  }
+  const pushed = checkedOutWorktree(project.path, branch)
+    ? { source: 'absent' as const, tip: null }
+    : await readPushedTip(project.path, branch)
+  const plan = resumeTreePlan({
+    rootId: root.record_id,
+    branch,
+    recordedTreeMatches: false,
+    commandTemplate: false,
+    retryCommand,
+    ...tips,
+    ...resumeOriginFacts(project.path, tips, pushed),
   })
+  if (plan.action === 'refuse') {
+    if (plan.notice) console.error(plan.notice)
+    if (plan.reason) throw new Error(plan.reason)
+  }
   if (
     plan.action === 'refuse' ||
     plan.action === 'attach-recorded' ||
@@ -204,7 +227,7 @@ function resolveLandingTarget(runId: string, root: LandingTreeRunRow, latest: La
       `run ${runId} branch ${branch} has no recoverable tip; restore refs/heads/${branch} or refs/orch/retained/${root.record_id}, then retry`,
     )
   }
-  return { project, branch, plan }
+  return { project, branch, plan, tool, templateBase }
 }
 
 async function finishLandingTreeOpen(
@@ -308,8 +331,8 @@ async function finishCreatedLandingTree(input: {
 
 type ChangeOwnedLandingInput = {
   effectiveSeed: string | undefined
-  project: ReturnType<typeof resolveLandingTarget>['project']
-  plan: ReturnType<typeof resolveLandingTarget>['plan']
+  project: Awaited<ReturnType<typeof resolveLandingTarget>>['project']
+  plan: Awaited<ReturnType<typeof resolveLandingTarget>>['plan']
   tool: ReturnType<typeof resolvedWorktreeTool>
   runRecordId: string
   record: (created: Worktree) => void
@@ -396,7 +419,9 @@ async function createChangeOwnedLandingTree(
     ownerMachine,
   })
   const state = { worktree: null as Worktree | null }
-  prepareResumeBranchIfNeeded(input.project.path, input.plan)
+  withWorktreeCreateLock(input.project.path, () =>
+    prepareResumeBranchIfNeeded(input.project.path, input.plan),
+  )
   let treeCreated = false
   try {
     const result = await claimChangeTreeAttempt({
@@ -460,12 +485,13 @@ async function createChangeOwnedLandingTree(
 function startLandingTreeRun(input: {
   runId: string
   root: LandingTreeRunRow
-  project: ReturnType<typeof resolveLandingTarget>['project']
+  project: Awaited<ReturnType<typeof resolveLandingTarget>>['project']
   branch: string
-  plan: ReturnType<typeof resolveLandingTarget>['plan']
+  plan: Awaited<ReturnType<typeof resolveLandingTarget>>['plan']
   templateBase: string | undefined
   effectiveSeed: string | undefined
 }) {
+  if (input.plan.notice) console.error(input.plan.notice)
   const database = writableDb()
   const startedAt = nowIso()
   const prompt = `landing tree for run ${input.runId}`
@@ -590,7 +616,7 @@ function createLegacyLandingTree(
 }
 
 function landingTemplateBase(
-  project: ReturnType<typeof resolveLandingTarget>['project'],
+  project: Awaited<ReturnType<typeof resolveLandingTarget>>['project'],
   tool: ReturnType<typeof resolvedWorktreeTool>,
 ): string | undefined {
   if (resolveWorktreeLifecycle(tool).form !== 'command-templates') return undefined
@@ -636,24 +662,33 @@ async function settleLandingOpenFailure(
   else await releaseFailedLandingTreeAfterError(runId, treeCreated, error)
 }
 
+function resolveLandingSeed(
+  input: Parameters<typeof landingTreeSeedRequest>[0] & {
+    project: Awaited<ReturnType<typeof resolveLandingTarget>>['project']
+  },
+) {
+  const decision = projectSeedPreflight(landingTreeSeedRequest(input))
+  if (decision.refusal) throw new Error(`project ${input.project.name}: ${decision.refusal}`)
+  validateProjectSeed(input.project, decision.seed)
+  return decision.seed
+}
+
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
   const retryCommand = `${PLATFORM_SLUG} tree open ${runId}${seed ? ` --seed ${seed}` : ''}`
   const { root, latest } = landingTreeSourceRun(runId),
-    { project, branch, plan } = resolveLandingTarget(runId, root, latest)
-  const tool = resolvedWorktreeTool(project)
-  const seedDecision = projectSeedPreflight(
-    landingTreeSeedRequest({
-      requested: seed,
-      recordedLaunchSeed: root.launch_seed,
-      project,
-      tool,
-      baseRef: plan.tip,
-    }),
-  )
-  if (seedDecision.refusal) throw new Error(`project ${project.name}: ${seedDecision.refusal}`)
-  const effectiveSeed = seedDecision.seed
-  validateProjectSeed(project, effectiveSeed)
-  const templateBase = landingTemplateBase(project, tool)
+    { project, branch, plan, tool, templateBase } = await resolveLandingTarget(
+      runId,
+      root,
+      latest,
+      retryCommand,
+    )
+  const effectiveSeed = resolveLandingSeed({
+    requested: seed,
+    recordedLaunchSeed: root.launch_seed,
+    project,
+    tool,
+    baseRef: plan.tip,
+  })
   if (!project.settings.worktree?.create_through_change) {
     assertBranchHasNoAliveOwner({
       branch,

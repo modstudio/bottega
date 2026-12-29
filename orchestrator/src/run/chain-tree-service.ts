@@ -9,6 +9,7 @@ import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
+import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
@@ -18,6 +19,7 @@ import {
   decideChainTreeAttach,
 } from './chain-tree-attach.ts'
 import { liveRunOnTree, renderChainTreeAttachRefusal } from './held-branch-remedy.ts'
+import { readPushedTip, resumeOriginFacts } from './resume-origin.ts'
 import {
   type CursorTreeCandidate,
   continuationBranchAvailability,
@@ -365,7 +367,7 @@ export function prepareContinuationTreeAttachment(input: {
 }
 
 /** Resolve the continuation branch, attach a chain tree when possible, and otherwise plan recovery. */
-export function continuationChainTree(input: {
+export async function continuationChainTree(input: {
   rootId: string
   rootBranch: string | null
   rootBranchTip: string | null
@@ -377,14 +379,14 @@ export function continuationChainTree(input: {
   writesRepo: boolean
   cursorWorktree?: string | null
   cursorTreeAttribution?: CursorTreeAttributionPort
-}): {
+}): Promise<{
   project: Project | null
   recordedTreeMatches: boolean
   plan: ResumeTreePlan | null
   branchSource: ReturnType<typeof continuationBranchPlan>['source']
   attachedTree: PreparedChainTree | null
   candidatePaths: string[]
-} {
+}> {
   const latestBranchTip =
     input.latest.branch && input.project
       ? gitContext(
@@ -418,28 +420,22 @@ export function continuationChainTree(input: {
         })
       : null
   const attachedTree = attachment?.tree ?? null
-  const worktreeTool = input.project ? resolvedWorktreeTool(input.project) : null
   const plan =
     attachment?.plan ??
     (branch && input.project
-      ? resumeTreePlan({
+      ? await planContinuationRecovery({
           rootId: input.rootId,
           branch,
-          recordedTreeMatches: Boolean(attachedTree),
-          hasCreate: Boolean(
-            worktreeTool?.create || worktreeTool?.recipe || worktreeTool?.recipePath,
-          ),
+          project: input.project,
           branchTip,
-          retainedTip: gitContext(
-            input.project.path,
-            'rev-parse',
-            '--verify',
-            `refs/orch/retained/${input.rootId}^{commit}`,
-          ),
           recordedTip: input.rootBranchTip,
+          attached: Boolean(attachedTree),
+          writes: input.writesRepo,
         })
       : null)
   if (plan?.action === 'refuse') {
+    if (plan.notice) console.error(plan.notice)
+    if (plan.reason) throw new Error(plan.reason)
     throw new Error(
       `run ${input.rootId} cannot recreate its continuation tree for branch ${branch}: ` +
         'no retained tip exists',
@@ -463,4 +459,40 @@ export function continuationChainTree(input: {
     attachedTree,
     candidatePaths: chainTreePaths(input.rootId),
   }
+}
+
+async function planContinuationRecovery(input: {
+  rootId: string
+  branch: string
+  project: Project
+  branchTip: string | null
+  recordedTip: string | null
+  attached: boolean
+  writes: boolean
+}) {
+  const { rootId, branch, project, branchTip, recordedTip } = input
+  const tool = resolvedWorktreeTool(project)
+  const tips = {
+    branchTip,
+    recordedTip,
+    retainedTip: gitContext(
+      project.path,
+      'rev-parse',
+      '--verify',
+      `refs/orch/retained/${rootId}^{commit}`,
+    ),
+  }
+  const pushed =
+    input.writes && !input.attached
+      ? await readPushedTip(project.path, branch)
+      : { source: 'absent' as const, tip: null }
+  return resumeTreePlan({
+    rootId,
+    branch,
+    recordedTreeMatches: input.attached,
+    commandTemplate: resolveWorktreeLifecycle(tool).form === 'command-templates',
+    retryCommand: `${PLATFORM_SLUG} run continue ${rootId}`,
+    ...tips,
+    ...resumeOriginFacts(project.path, tips, pushed),
+  })
 }

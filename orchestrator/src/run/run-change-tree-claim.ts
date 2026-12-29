@@ -18,6 +18,7 @@ import { otherRunSetupUnfinished } from '../lifecycle/change-tree-create.ts'
 import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -84,9 +85,9 @@ export function changeTreeOptions(
 ): { explicitBase?: string; existingBranch: boolean } {
   const explicitBase = firstDefined([
     resume.baseRef,
+    resume.existingBranchTip,
     review?.commit,
     options.base,
-    resume.existingBranchTip,
     taskBranch?.tip,
   ])
   return {
@@ -240,6 +241,7 @@ type ClaimRunChangeTreeInput = {
   runId: string
   conversationRootId: string
   runProjectId: string | null
+  prepareBranchChangesRef?: boolean
   prepareBranch(): void
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
@@ -342,7 +344,9 @@ async function claimSelectedRunTree(
     landingBranch: input.project.settings.trunk ?? 'main',
   })
   const state = { worktree: null as Worktree | null }
-  input.prepareBranch()
+  if (input.existingBranch || input.prepareBranchChangesRef)
+    withWorktreeCreateLock(input.repoRoot, input.prepareBranch)
+  else input.prepareBranch()
   let tree: Awaited<ReturnType<typeof createChangeTreeForRun>>
   try {
     tree = await claimChangeTreeAttempt({

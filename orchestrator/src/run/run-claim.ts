@@ -779,6 +779,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
               runId: claim.id,
               conversationRootId: resumePlan?.rootId ?? claim.id,
               runProjectId: runProjectRecordId,
+              prepareBranchChangesRef: Boolean(resumePlan?.advance),
               prepareBranch: () => prepareResumeBranchIfNeeded(repoRoot, resumePlan),
               record: recordWorktree,
               recordRecipeResource,

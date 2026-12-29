@@ -646,7 +646,7 @@ export async function retryRun(
     )
   }
   const latestTurn = await latestRetryTurn(id, row.root_record_id, recordedRulings.length > 0)
-  const { latestCheckout, checkout, instructions, workspace } = freshRetryContext({
+  const { latestCheckout, checkout, instructions, workspace } = await freshRetryContext({
     id,
     row,
     neverStarted,

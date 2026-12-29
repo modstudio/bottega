@@ -1,5 +1,6 @@
-import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
@@ -686,5 +687,98 @@ test('tree open keeps a terminal run tree a live turn on the same chain still us
   } finally {
     removeGitRepository(treePath)
     removeGitRepository(repository)
+  }
+})
+
+test.each([
+  'ahead',
+  'pushed newer',
+  'recorded newer',
+  'template refusal',
+  'offline',
+  'never pushed',
+] as const)('tree open recovers a missing local branch with origin %s', async (scenario) => {
+  const repository = gitRepository('resume-origin')
+  const origin = mkdtempSync(join(tmpdir(), 'resume-remote-'))
+  const branch = 'DEV-3073-reopen'
+  const projectName = `resume-origin-${newRecordId()}`
+  const projectId = addProject(projectName, repository)
+  const run = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'ok',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  const stderr = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const common = git(repository, 'rev-parse', 'HEAD')
+    const diverged =
+      scenario === 'pushed newer' ||
+      scenario === 'recorded newer' ||
+      scenario === 'template refusal'
+    if (diverged) {
+      const date = scenario === 'pushed newer' ? '2001-01-01T00:00:00Z' : '2003-01-01T00:00:00Z'
+      git(
+        repository,
+        '-c',
+        `alias.fixture=!GIT_COMMITTER_DATE=${date} git commit --allow-empty -qm recorded`,
+        'fixture',
+      )
+    }
+    const recorded = git(repository, 'rev-parse', 'HEAD')
+    if (diverged) git(repository, 'reset', '--hard', common)
+    git(
+      repository,
+      '-c',
+      'alias.fixture=!GIT_COMMITTER_DATE=2002-01-01T00:00:00Z git commit --allow-empty -qm pushed',
+      'fixture',
+    )
+    const pushed = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'clone', '--bare', '--shared', repository, origin)
+    git(repository, 'remote', 'add', 'origin', origin)
+    if (scenario !== 'never pushed') git(origin, 'branch', branch, pushed)
+    if (scenario !== 'ahead' && scenario !== 'template refusal')
+      git(repository, 'update-ref', `refs/remotes/origin/${branch}`, pushed)
+    if (scenario === 'offline') removeGitRepository(origin)
+
+    db()
+      .query(
+        'UPDATE run SET cwd=?,launch_cwd=?,branch=?,branch_kept=?,branch_kept_tip=? WHERE record_id=?',
+      )
+      .run(repository, repository, branch, branch, recorded, run)
+
+    if (scenario === 'template refusal') {
+      db()
+        .query('UPDATE project SET settings=? WHERE record_id=?')
+        .run(JSON.stringify({ trunk: 'main', worktree: { create: 'true' } }), projectId)
+      const refs = git(repository, 'show-ref')
+      await expect(openLandingTree(run)).rejects.toThrow('{branch}')
+      expect(git(repository, 'show-ref')).toBe(refs)
+      return
+    }
+    if (scenario === 'recorded newer') {
+      await expect(openLandingTree(run)).rejects.toThrow(
+        `git branch ${branch} ${recorded} or git branch ${branch} ${pushed}`,
+      )
+      return
+    }
+    const opened = await openLandingTree(run)
+    const expected = scenario === 'never pushed' ? recorded : pushed
+    expect(opened.tip).toBe(expected)
+    expect(git(opened.path, 'rev-parse', 'HEAD')).toBe(expected)
+    expect(db().query('SELECT base_commit FROM run WHERE worktree=?').get(opened.path)).toEqual({
+      base_commit: expected,
+    })
+    if (scenario === 'pushed newer') expect(stderr.mock.calls.flat().join('\n')).toContain(recorded)
+    if (scenario === 'offline') {
+      expect(stderr).toHaveBeenCalledTimes(1)
+      expect(stderr.mock.calls.flat().join('\n')).toContain('last fetched')
+    }
+    if (scenario === 'never pushed') expect(stderr).not.toHaveBeenCalled()
+  } finally {
+    stderr.mockRestore()
+    removeGitRepository(repository)
+    removeGitRepository(origin)
   }
 })

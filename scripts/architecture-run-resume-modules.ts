@@ -11,7 +11,16 @@ export const runResumeModuleSpecs = [
   },
   {
     file: 'orchestrator/src/run/resume-tree.ts',
-    allowed: [],
+    allowed: ['../../../shared/shell-quote.ts'],
+  },
+  {
+    file: 'orchestrator/src/run/resume-origin.ts',
+    allowed: [
+      '../../../shared/bounded-process.ts',
+      '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
+      './resume-tree.ts',
+    ],
   },
   {
     file: 'orchestrator/src/run/chain-tree-attach.ts',
@@ -38,10 +47,12 @@ export const runResumeModuleSpecs = [
       '../lineage/lineage-git.ts',
       '../project/project-lock.ts',
       '../project/projects.ts',
+      '../worktree/worktree-lifecycle.ts',
       '../worktree/worktree-types.ts',
       './chain-database-guard.ts',
       './chain-tree-attach.ts',
       './held-branch-remedy.ts',
+      './resume-origin.ts',
       './resume-tree.ts',
     ],
   },
