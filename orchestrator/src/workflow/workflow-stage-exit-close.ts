@@ -113,11 +113,7 @@ export async function closeBoundStage(
     ...(citedRulingId === undefined ? [] : [`ruling:${citedRulingId}`]),
     ...(input.selfRuling ? ['ruling:planned-self-ruling'] : []),
   ]
-  const requiresRuling =
-    input.currentStep.step === 'signoff' ||
-    input.currentStep.operatorRuling === true ||
-    (input.outcome !== undefined && input.currentStep.rulingOutcomes?.includes(input.outcome)) ||
-    input.requireRuling
+  const requiresRuling = selfRuling.floors.some((floor) => floor.kind === 'ruling')
   const leavesStage = input.nextStep?.lifecycle !== stage
   const fact =
     leavesStage && stage !== 'plan'

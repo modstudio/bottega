@@ -536,7 +536,7 @@ test('an intra-stage bound close requires an artifact and does not count only --
 })
 
 for (const [kind, extra] of [
-  ['signoff', { step: 'signoff' }],
+  ['signoff', { step: 'signoff', floor: ['ruling'] }],
   ['operator ruling', { operatorRuling: true, floor: ['ruling'] }],
 ] as Array<[string, Partial<CatalogueStep>]>) {
   test(`an intra-stage ${kind} step requires an answered ruling even with an artifact`, async () => {
