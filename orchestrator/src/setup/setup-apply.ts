@@ -489,7 +489,9 @@ async function applySetupSshPublish(environment: SetupEnvironmentService): Promi
     sessionPresent,
     publish,
   })
-  const message = refresh ? `${outcome.message}\n${refresh}` : outcome.message
+  const { bestEffortRefreshMachineLabels } = await import('../machine-sleep/machine-label-refresh.ts')
+  const labels = await bestEffortRefreshMachineLabels(retryCommand)
+  const message = [outcome.message, refresh, labels].filter(Boolean).join('\n')
   if (outcome.status === 'published' || outcome.status === 'unchanged') {
     return {
       status: outcome.status === 'published' ? 'applied' : 'unchanged',

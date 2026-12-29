@@ -66,6 +66,9 @@ type CreateServerInput = {
 }
 
 export type HetznerClient = {
+  updateServerLabels(serverId: number, labels: Record<string, string>): Promise<void>
+  updateImageLabels(imageId: number, labels: Record<string, string>): Promise<void>
+  getPrimaryIp(primaryIpId: number): Promise<HetznerPrimaryIp>
   getServer(serverId: number): Promise<HetznerServer>
   getServersByLabel(labelSelector: string): Promise<HetznerServer[]>
   powerOnServer(serverId: number): Promise<HetznerAction>
@@ -81,7 +84,7 @@ export type HetznerClient = {
   deleteImage(imageId: number): Promise<void>
   updatePrimaryIp(
     primaryIpId: number,
-    input: { autoDelete: boolean; labels: Record<string, string> },
+    input: { autoDelete?: boolean; labels: Record<string, string> },
   ): Promise<void>
   createServer(input: CreateServerInput): Promise<{ server: HetznerServer; action: HetznerAction }>
   deleteServer(serverId: number): Promise<void>
@@ -239,6 +242,7 @@ function clientMethods(
       return (await request(`/images?${query}`, z.object({ images: z.array(imageSchema) }))).images
     },
     ...wakeClientMethods(request),
+    ...labelClientMethods(request),
     deleteImage(imageId) {
       return request(`/images/${imageId}`, undefined, { method: 'DELETE' })
     },
@@ -314,6 +318,22 @@ function wakeClientMethods(
       return (
         await request('/ssh_keys', z.object({ ssh_keys: z.array(sshKeySchema) }))
       ).ssh_keys.map(({ id }) => id)
+    },
+  }
+}
+
+function labelClientMethods(
+  request: HetznerRequest,
+): Pick<HetznerClient, 'updateServerLabels' | 'updateImageLabels' | 'getPrimaryIp'> {
+  const updateLabels = (resource: string, labels: Record<string, string>) =>
+    request(resource, undefined, { method: 'PUT', body: JSON.stringify({ labels }) })
+  return {
+    updateServerLabels: (id, labels) => updateLabels(`/servers/${id}`, labels),
+    updateImageLabels: (id, labels) => updateLabels(`/images/${id}`, labels),
+    async getPrimaryIp(id) {
+      return (
+        await request(`/primary_ips/${id}`, z.object({ primary_ip: primaryIpSchema }))
+      ).primary_ip
     },
   }
 }

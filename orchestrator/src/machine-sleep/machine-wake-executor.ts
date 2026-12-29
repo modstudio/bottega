@@ -7,8 +7,11 @@ import type {
   HetznerPrimaryIp,
   HetznerServer,
 } from './hetzner-client.ts'
-import { MACHINE_LABEL_KEY, PURPOSE_LABEL_KEY } from './machine-sleep-executor.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { sleepSnapshotSelector } from './machine-resource-labels.ts'
 import { decideMachineWake } from './machine-wake-decision.ts'
+import { findWakeResources, recreatedServerIdentity } from './machine-wake-resources.ts'
+import type { WakeTarget } from './machine-wake-target.ts'
 
 const POLL_INTERVAL_MS = 5_000
 const POLL_ATTEMPTS = 36
@@ -103,26 +106,25 @@ function requiredSnapshotLabel(snapshot: HetznerImage, label: 'server-type' | 'l
 }
 
 async function recreateFromSnapshot(
-  machineName: string,
+  target: WakeTarget,
   snapshot: HetznerImage,
   ips: ReturnType<typeof requiredPrimaryIps>,
   sshKeyIds: number[],
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<{ serverId: number; ready: boolean }> {
   const created = await dependencies.client.createServer({
-    name: machineName,
+    ...recreatedServerIdentity(target, snapshot),
     serverType: requiredSnapshotLabel(snapshot, 'server-type'),
     location: requiredSnapshotLabel(snapshot, 'location'),
     imageId: snapshot.id,
     ipv4Id: ips.ipv4.id,
     ipv6Id: ips.ipv6.id,
     sshKeyIds,
-    labels: { [MACHINE_LABEL_KEY]: machineName },
     userData: CLOUD_INIT_KEEP_HOST_KEYS,
   })
   try {
-    await waitForRunning(machineName, created.server.id, dependencies)
-    await waitForSsh(machineName, created.server.id, ips.ipv4.ip, dependencies)
+    await waitForRunning(target.requested, created.server.id, dependencies)
+    await waitForSsh(target.requested, created.server.id, ips.ipv4.ip, dependencies)
     return { serverId: created.server.id, ready: true }
   } catch (error) {
     if (!(error instanceof MachineWakeTimeout)) throw error
@@ -131,21 +133,23 @@ async function recreateFromSnapshot(
   }
 }
 
-async function decideWakeFromProvider(machineName: string, client: HetznerClient) {
-  const servers = await client.getServersByLabel(`${MACHINE_LABEL_KEY}=${machineName}`)
+async function decideWakeFromProvider(target: WakeTarget, client: HetznerClient) {
+  const machineName = target.requested
+  const servers = await findWakeResources(target, (selector) => client.getServersByLabel(selector))
   if (servers.length !== 0) return decideMachineWake({ machineName, servers })
-  const snapshots = await client.listImagesByLabel(
-    `${MACHINE_LABEL_KEY}=${machineName},${PURPOSE_LABEL_KEY}=sleep`,
+  const snapshots = await findWakeResources(target, (selector) =>
+    client.listImagesByLabel(sleepSnapshotSelector(selector)),
   )
   return decideMachineWake({ machineName, servers, snapshots })
 }
 
 async function wakeExistingServer(
-  machineName: string,
+  target: WakeTarget,
   server: HetznerServer,
   powerOn: boolean,
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<void> {
+  const machineName = target.requested
   if (powerOn) await dependencies.client.powerOnServer(server.id)
   await waitForRunning(machineName, server.id, dependencies)
   const ipv4 = server.public_net.ipv4
@@ -154,7 +158,11 @@ async function wakeExistingServer(
       `server ${server.id} is missing its IPv4 primary IP`,
       conflictingResourcesRemedy(machineName),
     )
-  const ips = await dependencies.client.listPrimaryIpsByLabel(`${MACHINE_LABEL_KEY}=${machineName}`)
+  const ips = await findWakeResources(
+    target,
+    (selector) => dependencies.client.listPrimaryIpsByLabel(selector),
+    server.labels,
+  )
   const address = ips.find(({ id }) => id === ipv4.id)?.ip
   if (!address)
     refusal(
@@ -164,22 +172,34 @@ async function wakeExistingServer(
   await waitForSsh(machineName, server.id, address, dependencies)
 }
 
-export async function executeMachineWake(
-  machineName: string,
-  dependencies: MachineWakeExecutorDependencies,
-): Promise<MachineWakeExecutionResult> {
-  const startedAt = (dependencies.now ?? Date.now)()
-  const decision = await decideWakeFromProvider(machineName, dependencies.client)
-  if (decision.kind === 'refuse') {
-    if (decision.cause === 'duplicate-servers')
-      refusal(decision.reason, conflictingResourcesRemedy(machineName))
-    if (decision.cause === 'unsettled-status')
-      refusal(decision.reason, `retry machine wake ${machineName} once the server settles`)
+function refuseWake(
+  decision: Extract<ReturnType<typeof decideMachineWake>, { kind: 'refuse' }>,
+  target: WakeTarget,
+): never {
+  const { requested, lookupFailure } = target
+  if (decision.cause === 'duplicate-servers')
+    refusal(decision.reason, conflictingResourcesRemedy(requested))
+  if (decision.cause === 'unsettled-status')
+    refusal(decision.reason, `retry machine wake ${requested} once the server settles`)
+  if (target.machineId && !target.shortName)
     refusal(
       decision.reason,
-      `check the machine name or create a sleep snapshot, then retry machine wake ${machineName}`,
+      `retry with the short name or run ${PLATFORM_SLUG} machine update on that machine once it is awake`,
     )
-  }
+  refusal(
+    lookupFailure ? `${decision.reason}; ${lookupFailure}` : decision.reason,
+    `check the machine name or create a sleep snapshot, then retry machine wake ${requested}`,
+  )
+}
+
+export async function executeMachineWake(
+  target: WakeTarget,
+  dependencies: MachineWakeExecutorDependencies,
+): Promise<MachineWakeExecutionResult> {
+  const machineName = target.requested
+  const startedAt = (dependencies.now ?? Date.now)()
+  const decision = await decideWakeFromProvider(target, dependencies.client)
+  if (decision.kind === 'refuse') refuseWake(decision, target)
   if (decision.kind === 'running') {
     return {
       branch: 'already-running',
@@ -189,7 +209,7 @@ export async function executeMachineWake(
   }
   if (decision.kind === 'power-on' || decision.kind === 'wait') {
     await wakeExistingServer(
-      machineName,
+      target,
       decision.server,
       decision.kind === 'power-on',
       dependencies,
@@ -201,15 +221,19 @@ export async function executeMachineWake(
     }
   }
 
-  const ips = requiredPrimaryIps(
-    machineName,
-    await dependencies.client.listPrimaryIpsByLabel(`${MACHINE_LABEL_KEY}=${machineName}`),
-  )
   const sshKeyIds = await dependencies.client.listSshKeyIds()
   const attempted: number[] = []
   for (const snapshot of decision.snapshots.slice(0, 2)) {
     attempted.push(snapshot.id)
-    const created = await recreateFromSnapshot(machineName, snapshot, ips, sshKeyIds, dependencies)
+    const ips = requiredPrimaryIps(
+      machineName,
+      await findWakeResources(
+        target,
+        (selector) => dependencies.client.listPrimaryIpsByLabel(selector),
+        snapshot.labels,
+      ),
+    )
+    const created = await recreateFromSnapshot(target, snapshot, ips, sshKeyIds, dependencies)
     if (created.ready) {
       return {
         branch: 'recreated',

@@ -15,6 +15,7 @@ import { probeRecord, recordMigrationCount } from '../postgres/postgres-migrate.
 import {
   listHostedMachineNames,
   renameHostedMachine,
+  resolveHostedMachineName,
   retireHostedMachine,
 } from './machine-name-record.ts'
 import { recordApi } from './record-api.ts'
@@ -689,6 +690,7 @@ function recordApiAccessDependencies(
     syncRecord: syncHostedRecord,
     listMachineNames: listHostedMachineNames,
     renameMachine: renameHostedMachine,
+    resolveMachineName: resolveHostedMachineName,
     retireMachine: retireHostedMachine,
     listSshHosts: listHostedSshHosts,
     writeSshHost: writeHostedSshHost,

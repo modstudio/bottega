@@ -2,8 +2,8 @@
 /** Wires the provider and quiesce adapters only after the idle decision says sleep. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
-import { machineNames } from '../record/machine-identity.ts'
+import { readMachineValue, storedMachineNames } from '../../../shared/machine-config.ts'
+import { machineId, machineNames } from '../record/machine-identity.ts'
 import { briefOpenSessions } from '../session/session-brief-step.ts'
 import { createHetznerClient } from './hetzner-client.ts'
 import { machineSleepEvaluation } from './machine-sleep-command.ts'
@@ -17,6 +17,8 @@ async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
   return executeMachineSleep(
     {
       machineName: machineNames().shortName,
+      machineId: machineId(),
+      formerNames: storedMachineNames()?.formerShortNames ?? [],
       keepSnapshots: Number(readMachineValue('machine.sleep.keep_snapshots')),
     },
     {

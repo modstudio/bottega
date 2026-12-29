@@ -156,6 +156,9 @@ async function publishSshHostAfterUpdate(
   })
   presentation.log(publication.message)
   if (refresh) presentation.log(refresh)
+  const { bestEffortRefreshMachineLabels } = await import('../machine-sleep/machine-label-refresh.ts')
+  const labels = await bestEffortRefreshMachineLabels(retryCommand)
+  if (labels) presentation.log(labels)
 }
 
 /** Run the shared ordered post-update list inside the installed version. */

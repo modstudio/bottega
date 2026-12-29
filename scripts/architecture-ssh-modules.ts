@@ -24,8 +24,10 @@ export const sshModules: SshModule[] = [
   module('orchestrator/src/ssh/ssh-render.ts', [
     'node:net',
     '../../../shared/brand.ts',
+    '../../../shared/shell-quote.ts',
     '../../../shared/ssh-host-entry.ts',
     '../recipe/env-file.ts',
+    '../setup/ssh-wake.ts',
     './ssh-file-layout.ts',
     './ssh-list.ts',
     './ssh-open-policy.ts',
@@ -51,6 +53,7 @@ export const sshModules: SshModule[] = [
     'node:os',
     'node:path',
     '../../../shared/brand.ts',
+    '../../../shared/self-spawn.ts',
     '../../../shared/state-directory.ts',
     '../project/project-lock.ts',
     '../record/machine-identity.ts',
