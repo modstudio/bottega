@@ -297,7 +297,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/run/synthetic-lifecycle-job.ts',
       'orchestrator/src/workflow/autonomy-scopes.ts',
       'orchestrator/src/workflow/workflow-tree-store.ts',
-      'orchestrator/src/system-checkout/system-checkout.ts',
+      'orchestrator/src/system-checkout.ts',
       'orchestrator/src/worktree/worktree-attribution.ts',
     ],
     typeOnlyAllowed: ['bun:sqlite'],

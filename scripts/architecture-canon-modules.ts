@@ -33,7 +33,7 @@ export const canonModules: CanonModule[] = [
     '../git/git-environment.ts',
     '../project/project-lock.ts',
     '../run/synthetic-lifecycle-job.ts',
-    '../system-checkout/system-checkout.ts',
+    '../system-checkout.ts',
     '../worktree/worktree-attribution.ts',
     './canon-mirror-leftover.ts',
   ]),

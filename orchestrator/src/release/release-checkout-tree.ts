@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
+import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { type Project, projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
@@ -15,11 +16,7 @@ import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
-import {
-  adoptSystemCheckout,
-  createSystemCheckout,
-  removeSystemCheckout,
-} from '../system-checkout/system-checkout.ts'
+import { adoptSystemCheckout, createSystemCheckout } from '../system-checkout.ts'
 import { verifyFreshWorktree } from '../worktree/worktree-create.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ReleaseCheckout } from './release-at-commit.ts'
@@ -88,7 +85,7 @@ async function removeCheckout(
 ): ReturnType<ReleaseCheckout['finish']> {
   const adoption = adoptReleaseCheckout(id, false)
   if (adoption.kind === 'held') return { outcome: 'kept', reason: adoption.reason }
-  const result = await removeSystemCheckout(id, {
+  const result = await closeOutRun(id, {
     intent: setupFailed ? 'failed-provision' : 'operator-removal',
     releaseChangeTree: releaseChangeTreeByPath,
   })

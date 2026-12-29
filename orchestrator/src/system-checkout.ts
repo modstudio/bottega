@@ -1,17 +1,16 @@
 // concern: detached system checkout lifecycle
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { closeOutRun, closeOutRunPrepared } from '../close/close-out.ts'
-import type { CloseOutPreparation } from '../close/close-out-preparation.ts'
-import { db } from '../database/db.ts'
-import { git, gitToplevel, repoRootOf } from '../git/git-environment.ts'
-import { withWorktreeCreateLock } from '../project/project-lock.ts'
-import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { readWorktreeMarker } from '../worktree/worktree-attribution.ts'
-import { attributeWorktree } from '../worktree/worktree-create.ts'
-import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
-import type { Worktree } from '../worktree/worktree-types.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { db } from './database/db.ts'
+import { git, gitToplevel, repoRootOf } from './git/git-environment.ts'
+import { withWorktreeCreateLock } from './project/project-lock.ts'
+import { buildTrackedWorktreeAddArgv } from './recipe/tracked-worktree-add.ts'
+import { TERMINAL_RUN_STATUS_SET } from './run/run-status.ts'
+import { readWorktreeMarker } from './worktree/worktree-attribution.ts'
+import { attributeWorktree } from './worktree/worktree-create.ts'
+import { observedChangeWorktree } from './worktree/worktree-inventory.ts'
+import type { Worktree } from './worktree/worktree-types.ts'
 
 const lockReason = (job: string, id: string) => `${PLATFORM_SLUG} ${job} ${id}`
 
@@ -24,17 +23,15 @@ export function createSystemCheckout(
   withWorktreeCreateLock(tree.repoRoot, () => {
     mkdirSync(dirname(tree.path), { recursive: true })
     git(
-      [
-        'worktree',
-        'add',
-        '--lock',
-        '--reason',
-        lockReason(job, id),
-        ...(relativePaths ? ['--relative-paths'] : []),
-        '--detach',
-        tree.path,
-        tree.base,
-      ],
+      buildTrackedWorktreeAddArgv({
+        branch: '',
+        path: tree.path,
+        base: tree.base,
+        detached: true,
+        existingBranch: false,
+        relativePaths,
+        lockReason: lockReason(job, id),
+      }),
       tree.repoRoot,
     )
     attributeWorktree(tree, id, undefined, false)
@@ -83,6 +80,10 @@ export function adoptSystemCheckout(
         path,
       )
       if (!registration) return adoptionHeld(`Git does not register ${path} in ${cwd}`)
+      if (gitToplevel(path) !== realpathSync(path) || repoRootOf(path) !== realpathSync(cwd))
+        return adoptionHeld(
+          `worktree ${path} does not resolve to its registered repository and checkout root`,
+        )
       const marked =
         marker.state === 'present' && marker.runRecordId === id && marker.repoRoot === cwd
       if (marked && !registration.locked) return { kind: 'ready' }
@@ -91,10 +92,6 @@ export function adoptSystemCheckout(
       if (registration.lockReason !== lockReason(lockLabel, id))
         return adoptionHeld(
           `expected Git lock reason ${lockReason(lockLabel, id)}, found ${registration.lockReason ?? 'none'}`,
-        )
-      if (gitToplevel(path) !== realpathSync(path) || repoRootOf(path) !== realpathSync(cwd))
-        return adoptionHeld(
-          `worktree ${path} does not resolve to its registered repository and checkout root`,
         )
       const commit = git(['rev-parse', '--verify', 'HEAD'], path)
       if (registration.branch !== null || !row.base_commit || commit !== row.base_commit)
@@ -125,23 +122,4 @@ export function adoptSystemCheckout(
   } catch (cause) {
     return adoptionHeld(cause instanceof Error ? cause.message : String(cause))
   }
-}
-
-type RemovalOptions = Parameters<typeof closeOutRun>[1]
-
-export function removeSystemCheckout(
-  id: string,
-  options: RemovalOptions,
-  preparation: CloseOutPreparation,
-): ReturnType<typeof closeOutRunPrepared>
-export function removeSystemCheckout(
-  id: string,
-  options: RemovalOptions,
-): ReturnType<typeof closeOutRun>
-export function removeSystemCheckout(
-  id: string,
-  options: RemovalOptions,
-  preparation?: CloseOutPreparation,
-): ReturnType<typeof closeOutRunPrepared> | ReturnType<typeof closeOutRun> {
-  return preparation ? closeOutRunPrepared(id, options, preparation) : closeOutRun(id, options)
 }

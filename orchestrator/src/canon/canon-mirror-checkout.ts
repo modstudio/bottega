@@ -4,7 +4,7 @@ import { inspectCheckout } from '../../../shared/git.ts'
 import { git } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
-import { adoptSystemCheckout } from '../system-checkout/system-checkout.ts'
+import { adoptSystemCheckout } from '../system-checkout.ts'
 import { cleanRunTree, ORCH_RUN_MARKER } from '../worktree/worktree-attribution.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 

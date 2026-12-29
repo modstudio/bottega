@@ -10,7 +10,11 @@ import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts
 import { newRecordId } from '../../../shared/record-id.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { conformingNoteText } from '../../../shared/write-shape.ts'
-import { type CloseOutResult, persistCloseOutDetail } from '../close/close-out.ts'
+import {
+  type CloseOutResult,
+  closeOutRunPrepared,
+  persistCloseOutDetail,
+} from '../close/close-out.ts'
 import {
   type CloseOutPreparation,
   prepareCloseOut,
@@ -34,11 +38,7 @@ import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { CANON_MIRROR_JOB, canonMirrorPublicationBranch } from '../run/synthetic-lifecycle-job.ts'
-import {
-  adoptSystemCheckout,
-  createSystemCheckout,
-  removeSystemCheckout,
-} from '../system-checkout/system-checkout.ts'
+import { adoptSystemCheckout, createSystemCheckout } from '../system-checkout.ts'
 import { resolveProjectAutonomy } from '../workflow/autonomy-scopes.ts'
 import { productionWorkflowTree } from '../workflow/workflow-tree-store.ts'
 import {
@@ -253,7 +253,7 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
     prepareRelease: prepareCloseOut,
     releaseRun: (runId, preparation) => {
       const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
-      const result = removeSystemCheckout(runId, canonCloseOutOptions, preparation)
+      const result = closeOutRunPrepared(runId, canonCloseOutOptions, preparation)
       return {
         ...result,
         cursorCleanup: completePreparedTreeNaming(
@@ -350,23 +350,22 @@ function releaseLifecycle(
 type Publication = { tip: string; base: string }
 function remoteOwnershipRefusal(
   branch: string,
-  remoteTip: string | null,
-  previous: Publication | null,
-): string | null {
-  if (remoteTip === null || remoteTip === previous?.tip) return null
-  return previous
-    ? `refusing remote branch ${branch}: expected recorded tip ${previous.tip}, found ${remoteTip ?? 'absent'}`
+  remoteTip: string,
+  newest: Publication | null,
+): string {
+  return newest
+    ? `refusing remote branch ${branch}: expected recorded tip ${newest.tip}, found ${remoteTip}`
     : `refusing unowned remote branch ${branch} at ${remoteTip}; no prior canon-mirror publication recorded it`
 }
-function previousPublication(project: Project, key: string, runId: string): Publication | null {
+function recordedPublication(project: Project, key: string, runId: string, tip: string | null) {
   return db()
-    .query<Publication, [string, string, string, string]>(
+    .query<Publication, [string, string, string, string, string | null]>(
       `SELECT head_commit tip,base_commit base FROM run
      WHERE record_id<>? AND job=? AND launch_key=? AND head_commit IS NOT NULL
-       AND project_record_id=?
+       AND project_record_id=? AND head_commit=COALESCE(?,head_commit)
      ORDER BY number DESC LIMIT 1`,
     )
-    .get(runId, CANON_MIRROR_JOB, key, project.recordId) as Publication | null
+    .get(runId, CANON_MIRROR_JOB, key, project.recordId, tip)
 }
 function releaseOwnedLeftover(
   project: Project,
@@ -452,15 +451,16 @@ function mirrorOwnership(
   runId: string,
   port: CanonMirrorPort,
   execution: MirrorExecution,
-): { previous: Publication | null; remoteTip: string | null } {
-  const previous = previousPublication(project, key, runId)
+): Publication | null {
   const remoteTip = port.remoteBranchTip(project, branch)
-  execution.knownCommits = [remoteTip, previous?.tip, previous?.base].filter(
+  if (remoteTip === null) return null
+  const previous = recordedPublication(project, key, runId, remoteTip)
+  const recorded = previous ?? recordedPublication(project, key, runId, null)
+  execution.knownCommits = [remoteTip, recorded?.tip, recorded?.base].filter(
     (tip): tip is string => typeof tip === 'string',
   )
-  const refusal = remoteOwnershipRefusal(branch, remoteTip, previous)
-  if (refusal) throw new Error(refusal)
-  return { previous, remoteTip }
+  if (!previous) throw new Error(remoteOwnershipRefusal(branch, remoteTip, recorded))
+  return previous
 }
 
 function emptyMirrorExecution(): MirrorExecution {
@@ -488,10 +488,6 @@ async function finishMirrorCursorCleanups(
     for (const notice of closed.clearedCursorClaims ?? []) outcome.text += `; ${notice}`
   }
   return outcome
-}
-
-function recordPushedTip(runId: string, commit: string): void {
-  db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
 }
 
 function refuseEmptyStoreHydration(projectRowCount: number, deleteCount: number): void {
@@ -581,7 +577,7 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
     rows,
     lastPathCommit: (file) => port.lastPathCommit(project.path, base, file),
   })
-  const { previous, remoteTip } = mirrorOwnership(project, key, branch, runId, port, execution)
+  const previous = mirrorOwnership(project, key, branch, runId, port, execution)
   recordTree(runId, project, path, base)
   execution.base = base
   port.createTree({ project, path, base, runId })
@@ -602,9 +598,9 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
     canonMirrorCommitBody(revisionRows(input.revisions, changed)),
   )
   execution.commit = commit
-  port.push(path, branch, remoteTip === null ? null : previous!.tip)
+  db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
+  port.push(path, branch, previous?.tip ?? null)
   execution.pushed = true
-  recordPushedTip(runId, commit)
   return finishPullRequestPublication(input, commit, base, previous, lintWarnings)
 }
 
@@ -723,7 +719,7 @@ function prepareMirrorRemoval(input: MirrorPublicationInput, outcome: MirrorResu
       throw new Error(
         'detached checkout kept because its HEAD or cleanliness could not be confirmed',
       )
-    outcome.text += '; commit was not pushed and the next run rebuilds it from the store'
+    outcome.text += '; push was not confirmed and the next run rebuilds it from the store'
   } else {
     if (head !== execution.base)
       throw new Error('detached checkout kept because HEAD differs from its recorded base')

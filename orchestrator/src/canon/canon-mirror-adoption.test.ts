@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { git } from '../../test/fixtures/offline-branch-landing.ts'
@@ -141,6 +141,29 @@ test('both recovery paths report and keep an unrelated creation lock', async () 
     rmSync(repo, { recursive: true, force: true })
   }
 })
+
+test.each(['next mirror', 'sweep'] as const)(
+  '%s keeps a marked checkout with a missing Git link and leaves the enclosing checkout untouched',
+  async (recovery) => {
+    const project = 'cm-missing-git-link'
+    const repo = mirrorRepository(project)
+    try {
+      const path = await interruptedMirror(repo, project, 'marked')
+      rmSync(join(path, '.git'))
+      const tracked = join(repo, 'tracked.txt')
+      const edit = 'Unsaved project edit.\n'
+      writeFileSync(tracked, edit)
+
+      const outcome =
+        recovery === 'sweep' ? await sweep(project) : (await nextMirror(repo, project))[0]?.text
+      expect(existsSync(path)).toBe(true)
+      expect(readFileSync(tracked, 'utf8')).toBe(edit)
+      expect(outcome).toContain('does not resolve to its registered repository and checkout root')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  },
+)
 
 test('sweep keeps an unpushed detached tip until a remote-tracking ref reaches it', async () => {
   const project = 'cm-unpushed'
