@@ -86,6 +86,7 @@ export const configStoreModules = [
     './service.ts',
   ]),
   module('orchestrator/src/config-store/typed-rotation.ts', [
+    '../../../shared/config-store.ts',
     '../../../shared/config-store-read.ts',
     './record-client.ts',
   ]),

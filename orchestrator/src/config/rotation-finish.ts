@@ -5,7 +5,10 @@ import {
   type ConfigSecret,
   type DataKey,
 } from '../../../shared/config-client.ts'
-import { configValueKeyName } from '../../../shared/config-store.ts'
+import {
+  configValueEnvelopeContext,
+  isDataKeyAbsentOrRetired,
+} from '../../../shared/config-store.ts'
 import type { HostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import {
   missingHostedDataKeyWrapError,
@@ -98,8 +101,7 @@ async function retryLegacy(
   } catch (error) {
     if (
       !(error instanceof ConfigClientError) ||
-      (error.status !== 409 &&
-        !(error.status === 422 && error.error?.includes('data key is absent or retired')))
+      (error.status !== 409 && !isDataKeyAbsentOrRetired(error))
     )
       throw error
   }
@@ -149,14 +151,12 @@ export async function finishRotation(input: FinishInput, initial: DataKey, initi
                 sealValue({
                   dek,
                   plaintext: new TextEncoder().encode(value),
-                  valueContext: {
+                  valueContext: configValueEnvelopeContext(existing, {
                     spaceId: who.spaceId,
-                    userId: existing.scope === 'user' ? who.userId : null,
-                    keyName: configValueKeyName(existing),
-                    environment: existing.environment,
+                    userId: who.userId,
                     dekId: key.id,
                     rowVersion: existing.rowVersion + 1,
-                  },
+                  }),
                 }),
               ),
           }

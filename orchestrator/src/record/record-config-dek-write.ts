@@ -1,6 +1,10 @@
 // concern: record-config-data-key-write
-/** Owns data-key queries and secret write checks inside tenant-bound config transactions. */
+/**
+ * A write that references a data key calls lockWritableDataKey first in its transaction
+ * because record_retire_data_key counts references under the conflicting lock.
+ */
 import type { SQL } from 'bun'
+import { DATA_KEY_ABSENT_OR_RETIRED } from '../../../shared/config-store.ts'
 import { ConfigServiceError } from './record-config-error.ts'
 
 export async function lockWritableDataKey(tx: SQL, spaceId: string, dekId: string) {
@@ -11,7 +15,7 @@ export async function lockWritableDataKey(tx: SQL, spaceId: string, dekId: strin
   `
   if (!rows[0])
     throw new ConfigServiceError(
-      'data key is absent or retired; GET /v1/config/data-keys/current or POST /v1/config/data-keys',
+      `${DATA_KEY_ABSENT_OR_RETIRED}; GET /v1/config/data-keys/current or POST /v1/config/data-keys`,
       422,
     )
   return Number(rows[0].version)

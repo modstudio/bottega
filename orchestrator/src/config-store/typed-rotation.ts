@@ -1,4 +1,5 @@
 // concern: config-store-typed-rotation
+import { isDataKeyAbsentOrRetired } from '../../../shared/config-store.ts'
 import type { ConfigValueOpener } from '../../../shared/config-store-read.ts'
 import {
   type ConfigValue,
@@ -56,8 +57,7 @@ export function typedRotation(record: ConfigValueRecordClient, open: ConfigValue
           if (
             attempt !== 0 ||
             !(error instanceof ConfigValueRecordClientError) ||
-            (error.status !== 409 &&
-              !(error.status === 422 && error.message.includes('data key is absent or retired')))
+            (error.status !== 409 && !isDataKeyAbsentOrRetired(error))
           )
             throw error
         }

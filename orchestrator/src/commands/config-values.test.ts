@@ -259,9 +259,22 @@ test('config set presents the save before a failed finish and warns without fail
   expect(state.refused()).toBeFalse()
 })
 
-test.each(['stdin', 'environment'] as const)(
-  'config set prints finish warnings for a value from %s',
-  async (source) => {
+test.each([
+  { source: 'stdin', flags: [], retryFlags: '' },
+  { source: 'environment', flags: [], retryFlags: " --from-env 'FIXTURE_INPUT'" },
+  {
+    source: 'stdin',
+    flags: ['--space', 'target', '--mode', 'live', '--shared'],
+    retryFlags: " --space 'target' --mode 'live' --shared",
+  },
+  {
+    source: 'environment',
+    flags: ['--reach', 'target,another', '--mode', 'test', '--account'],
+    retryFlags: " --reach 'target,another' --mode 'test' --from-env 'FIXTURE_INPUT' --account",
+  },
+])(
+  'config set prints finish warnings for a value from $source with flags $flags',
+  async ({ source, flags, retryFlags }) => {
     const state = fixture()
     const fromEnv = source === 'environment' ? ['--from-env', 'FIXTURE_INPUT'] : []
     state.ports.environment = { FIXTURE_INPUT: 'https://example.test' }
@@ -278,12 +291,11 @@ test.each(['stdin', 'environment'] as const)(
         }
       },
     })
-    await invoke(['config', 'set', 'fixture/url', '--type', 'url', ...fromEnv], state)
-    const command = `${PLATFORM_SLUG} config set fixture/url --type url`
-    const option = fromEnv.length ? " --from-env 'FIXTURE_INPUT'" : ''
+    await invoke(['config', 'set', 'fixture/url', '--type', 'url', ...flags, ...fromEnv], state)
+    const command = `${PLATFORM_SLUG} config set fixture/url --type url${retryFlags}`
     const stdin = fromEnv.length ? '' : ' Give the value on stdin again.'
     expect(state.warnings).toEqual([
-      `1 visible secret is still on the old key; run ${command}${option} again.${stdin}`,
+      `1 visible secret is still on the old key; run ${command} again.${stdin}`,
       '2 secrets of other members are still on the old key.',
     ])
   },
