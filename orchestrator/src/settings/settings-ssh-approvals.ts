@@ -1,24 +1,13 @@
 // concern: preserve generated SSH permission rule ownership across settings applies
-import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import {
-  resolveStatePaths,
-  resolveStateRoot,
-  type StateEnvironment,
-} from '../../../shared/state-directory.ts'
+import { lstatSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { resolveStateRoot, type StateEnvironment } from '../../../shared/state-directory.ts'
 import type { OwnedSettings } from '../../../shared/stored-settings.ts'
-import { tryKernelLease } from '../project/project-lock.ts'
+import { writeCacheFile } from '../config/atomic-cache-file.ts'
 import { sshApprovalRules } from '../ssh/ssh-approval-rules.ts'
-import { managedSshFiles } from '../ssh/ssh-file-layout.ts'
+import { readSshApprovalHosts } from '../ssh/ssh-hosts-file.ts'
 import { readMetadata } from '../ssh/ssh-open-policy.ts'
 import { isPlainObject, permissionLists } from './settings.ts'
-
-export function trySettingsApplyLease(env: StateEnvironment) {
-  const directory = resolveStatePaths(env).orchestratorDirectory
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
-  return tryKernelLease(join(directory, 'settings-apply.lock'), true)
-}
 
 function ledgerPath(env: StateEnvironment) {
   return join(resolveStateRoot(env), 'ssh-approval-rules.json')
@@ -44,29 +33,6 @@ export function readRecordedSshRules(env: StateEnvironment) {
   }
 }
 
-export function readSshApprovalHosts(env: StateEnvironment) {
-  if (!env.HOME) throw new Error('HOME required to read SSH approval hosts')
-  const path = join(env.HOME, '.ssh', managedSshFiles.hosts)
-  try {
-    return readMetadata(readFileSync(path, 'utf8')).hosts
-  } catch (error) {
-    if (missing(error)) return []
-    throw error
-  }
-}
-
-function writeLedger(env: StateEnvironment, rules: readonly string[]) {
-  const path = ledgerPath(env)
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const temp = `${path}.${randomUUID()}.tmp`
-  try {
-    writeFileSync(temp, `${JSON.stringify(rules)}\n`, { mode: 0o600, flag: 'wx' })
-    renameSync(temp, path)
-  } finally {
-    rmSync(temp, { force: true })
-  }
-}
-
 function withAsk(settings: OwnedSettings, ask: readonly string[]): OwnedSettings {
   const permissions = isPlainObject(settings.permissions) ? { ...settings.permissions } : {}
   if (ask.length) permissions.ask = ask
@@ -89,7 +55,8 @@ export function planSettingsSshApprovals(
   let rules: string[]
   const details = [recorded.detail]
   try {
-    rules = sshApprovalRules(readSshApprovalHosts(env))
+    const file = readSshApprovalHosts(env)
+    rules = file ? sshApprovalRules(readMetadata(file.text)) : []
   } catch (error) {
     rules = recorded.rules
     details.push(`SSH approval host metadata unavailable: ${String(error)}`)
@@ -103,9 +70,9 @@ export function planSettingsSshApprovals(
     details: details.filter((value): value is string => value !== undefined),
     apply<T>(write: () => T): T {
       if (!changed) return write()
-      writeLedger(env, [...new Set([...recorded.rules, ...generated])])
+      writeCacheFile(ledgerPath(env), [...new Set([...recorded.rules, ...generated])])
       const result = write()
-      writeLedger(env, generated)
+      writeCacheFile(ledgerPath(env), generated)
       return result
     },
   }

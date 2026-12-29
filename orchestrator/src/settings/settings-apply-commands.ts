@@ -24,6 +24,7 @@ import {
   SETTINGS_SLUG,
   serializeOwnedSettings,
 } from './settings.ts'
+import { trySettingsApplyLease } from './settings-apply-lock.ts'
 import { assertNoUnknownStoredSettingsEdit } from './settings-edit-refusal.ts'
 import {
   mergeSettingsEnv,
@@ -61,11 +62,7 @@ import {
   parseSettingsFile,
   renderOwnedSettingsFile,
 } from './settings-render.ts'
-import {
-  planSettingsSshApprovals,
-  readRecordedSshRules,
-  trySettingsApplyLease,
-} from './settings-ssh-approvals.ts'
+import { planSettingsSshApprovals, readRecordedSshRules } from './settings-ssh-approvals.ts'
 import {
   applySettingsWrite,
   planSettingsWrite,

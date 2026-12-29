@@ -10,9 +10,9 @@ import {
   readSettingsFile,
   userSettingsPath,
 } from '../settings/settings-files.ts'
-import { readSshApprovalHosts } from '../settings/settings-ssh-approvals.ts'
 import { sshApprovalRules } from './ssh-approval-rules.ts'
-import { parseSshDestination } from './ssh-open-policy.ts'
+import { readSshApprovalHosts } from './ssh-hosts-file.ts'
+import { parseSshDestination, readMetadata } from './ssh-open-policy.ts'
 
 export function sshApprovalRefusal(
   login: string,
@@ -26,12 +26,13 @@ export function sshApprovalRefusal(
     const caller = classifyHarnessAncestry(process.ppid, table.error ? null : table.facts, env)
     if (caller.kind === 'terminal') return undefined
     if (caller.kind === 'refuse') return `SSH approval refused for ${login}: ${caller.reason}`
-    const expected = sshApprovalRules(readSshApprovalHosts(env), login)
+    const file = readSshApprovalHosts(env)
+    const expected = file ? sshApprovalRules(readMetadata(file.text), login) : []
     const path = userSettingsPath(claudeHomeFromEnvironment(env))
     const actual = new Set(permissionLists(readSettingsFile(path).owned.permissions).ask)
     if (expected.length && expected.every((rule) => actual.has(rule))) return undefined
   } catch {
     // Incomplete evidence uses the same remedy as missing rules.
   }
-  return `SSH approval could not be established for ${login}. Run ${PLATFORM_SLUG} machine settings apply and start a new session.`
+  return `SSH approval could not be established for ${login}. Run ${PLATFORM_SLUG} machine settings apply and retry.`
 }

@@ -1,6 +1,6 @@
 // concern: map cached SSH logins to Claude permission rules
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { OpenHost } from './ssh-open-policy.ts'
+import { parseSshDestination, type SshHostMetadata } from './ssh-open-policy.ts'
 
 function rules(command: string, target: string, copy = false): string[] {
   const endings = copy ? [target, `${target}:**`] : [target]
@@ -11,17 +11,39 @@ function rules(command: string, target: string, copy = false): string[] {
   )
 }
 
-export function sshApprovalRules(hosts: readonly OpenHost[], destination?: string): string[] {
-  const result = new Set<string>()
-  for (const { name, logins } of hosts) {
-    for (const [index, login] of logins.entries()) {
-      const explicit = `${login.user}@${name}`
-      if (login.approval !== 'ask' || (destination !== undefined && destination !== explicit))
-        continue
-      for (const rule of loginRules(name, login.user, index === 0)) result.add(rule)
-    }
-  }
-  return [...result]
+export function sshApprovalRules(
+  { hosts, managementAskLogins }: Pick<SshHostMetadata, 'hosts' | 'managementAskLogins'>,
+  destination?: string,
+): string[] {
+  const usableAsk = hosts.flatMap(({ name, logins }) =>
+    logins.flatMap(({ user, approval }, index) =>
+      approval === 'ask' ? [{ name, user, isDefault: index === 0 }] : [],
+    ),
+  )
+  const defaults = new Set(
+    usableAsk.filter(({ isDefault }) => isDefault).map(({ name, user }) => `${user}@${name}`),
+  )
+  const connections = usableAsk
+    .filter(({ name, user }) => !destination || destination === `${user}@${name}`)
+    .flatMap(({ name, user, isDefault }) => loginRules(name, user, isDefault))
+  const management = (managementAskLogins ?? usableAsk.map(({ name, user }) => `${user}@${name}`))
+    .filter((login) => !destination || destination === login)
+    .flatMap((login) => managementRules(login, defaults.has(login)))
+  return [...new Set([...connections, ...management])]
+}
+
+function managementRules(login: string, isDefault: boolean): string[] {
+  const destination = parseSshDestination(login, { requireUser: true })!
+  const targets = isDefault ? [login, destination.name] : [login]
+  return ['', '*/'].flatMap((path) => {
+    const platform = `${path}${PLATFORM_SLUG} ssh`
+    return [
+      ...targets.flatMap((target) =>
+        ['add', 'set', 'remove'].flatMap((verb) => rules(`${platform} ${verb}`, target)),
+      ),
+      ...rules(`${platform} remove`, destination.name),
+    ]
+  })
 }
 
 function loginRules(name: string, user: string, isDefault: boolean): string[] {
@@ -32,9 +54,6 @@ function loginRules(name: string, user: string, isDefault: boolean): string[] {
     return [
       ...rules(`${path}ssh`, `-l ${user} ${name}`),
       ...rules(`${path}ssh`, `-l ${user} * ${name}`),
-      ...rules(`${platform} set`, explicit),
-      ...rules(`${platform} remove`, name),
-      ...rules(`${platform} remove`, explicit),
       ...targets.flatMap((target) => [
         ...rules(`${path}ssh`, target),
         ...rules(`${platform} open`, target),

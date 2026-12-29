@@ -57,7 +57,7 @@ test('managed SSH approval distinguishes workers, terminal, supported settings, 
     )
     writeFileSync(
       join(home, '.claude', 'settings.json'),
-      JSON.stringify({ permissions: { ask: sshApprovalRules(hosts) } }),
+      JSON.stringify({ permissions: { ask: sshApprovalRules({ hosts }) } }),
     )
     expect(sshApprovalRefusal(destination, { HOME: home }, table('claude'))).toBeUndefined()
     expect(

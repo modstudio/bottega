@@ -14,7 +14,13 @@ import { tunnelForwardingKey } from '../setup/ssh-tunnels-policy.ts'
 import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import { type ListedSshHost, refreshableSshEntries } from './ssh-list.ts'
-import { hostsHeader, metadataLine, type OpenHost, sshWakeArgv } from './ssh-open-policy.ts'
+import {
+  hostsHeader,
+  metadataLine,
+  type OpenHost,
+  sshApprovalArgv,
+  sshWakeArgv,
+} from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
 const closing = `# <<< ${PLATFORM_SLUG} ssh`
@@ -151,20 +157,23 @@ function requireSshPath(path: string, use: string): void {
     throw new Error(`SSH ${use} path contains unsupported characters`)
 }
 
+function quotedSshBinary(path: string, use: string): string {
+  requireSshPath(path, use)
+  return /^[a-zA-Z0-9_./-]+$/.test(path) ? path : shellQuote(path)
+}
+
 function wakeMatch(host: OpenHost, platformBin: string): string | null {
   if (!host.wakeMachineId) return null
-  requireSshPath(platformBin, 'wake binary')
-  const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
+  const bin = quotedSshBinary(platformBin, 'wake binary')
   return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
 export function approvalMatches(host: OpenHost, platformBin: string): string[] {
   const ask = host.logins.filter((login) => login.approval === 'ask')
   if (!ask.length) return []
-  requireSshPath(platformBin, 'approval binary')
-  const bin = /^[a-zA-Z0-9_./-]+$/.test(platformBin) ? platformBin : shellQuote(platformBin)
+  const bin = quotedSshBinary(platformBin, 'approval binary')
   return ask.flatMap(({ user }) => [
-    `Match originalhost ${host.name} user ${user} !exec "${bin} ssh approval-check ${user}@${host.name} || exit $?"`,
+    `Match originalhost ${host.name} user ${user} !exec "${sshApprovalArgv(bin, `${user}@${host.name}`).join(' ')} || exit $?"`,
     `  ProxyCommand /bin/sh -c 'echo "SSH connection blocked by the approval check" >&2; exit 1'`,
   ])
 }
@@ -228,6 +237,11 @@ export function renderSshFiles(input: {
   if (!ownLogin)
     throw new Error(`this machine has no ${PLATFORM_SLUG} SSH login for user ${input.user}`)
   const peers = entries.filter(({ machineId }) => machineId !== input.machineId)
+  const managementAskLogins = peers.flatMap(({ name, logins }) =>
+    logins
+      .filter(({ kind, approval }) => kind === 'external' && approval === 'ask')
+      .map(({ user }) => `${user}@${name}`),
+  )
   const networks = new Set(own.addresses.map(({ network }) => network))
   const rendered = renderPeers(peers, input.machineId, networks, input.platformBin)
   const incoming = allowedMachineHosts(entries, ownLogin, input.machineId)
@@ -246,9 +260,16 @@ export function renderSshFiles(input: {
     input.platformBin,
   )
   return {
-    hosts: [hostsHeader, metadataLine(own.name, rendered.hosts), ...rendered.stanzas, ''].join(
-      '\n',
-    ),
+    hosts: [
+      hostsHeader,
+      metadataLine(
+        own.name,
+        rendered.hosts,
+        managementAskLogins.length ? managementAskLogins : undefined,
+      ),
+      ...rendered.stanzas,
+      '',
+    ].join('\n'),
     known: rendered.keys.length ? `${rendered.keys.join('\n')}\n` : '',
     config: planSshBlock(input.config.text, input.config.path, configBody, 'top'),
     authorized: planSshBlock(

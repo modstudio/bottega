@@ -18,7 +18,15 @@ const host = z.strictObject({
   logins: z.array(login).min(1),
   wakeMachineId: z.string().refine(hasRecordIdShape).optional(),
 })
-const metadata = z.strictObject({ self: token, hosts: z.array(host) })
+const managedAsk = z
+  .string()
+  .refine((value) => Boolean(parseSshDestination(value, { requireUser: true })))
+const metadata = z.strictObject({
+  self: token,
+  hosts: z.array(host),
+  managementAskLogins: z.array(managedAsk).optional(),
+})
+export type SshHostMetadata = z.infer<typeof metadata>
 export type OpenHost = z.infer<typeof host>
 
 export function parseSshDestination(value: string, { requireUser }: { requireUser: boolean }) {
@@ -32,8 +40,8 @@ export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritt
 const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `
 export const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
 
-export function metadataLine(self: string, hosts: OpenHost[]) {
-  return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts }))
+export function metadataLine(self: string, hosts: OpenHost[], managementAskLogins?: string[]) {
+  return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts, managementAskLogins }))
 }
 
 export function readMetadata(text: string): z.infer<typeof metadata> {
@@ -70,6 +78,10 @@ function remoteCommand(args: readonly string[], kind: z.infer<typeof login>['kin
 
 export function sshWakeArgv(platformBin: string, machineId: string): string[] {
   return [platformBin, 'machine', 'wake', machineId, '--quiet']
+}
+
+export function sshApprovalArgv(platformBin: string, login: string): string[] {
+  return [platformBin, 'ssh', 'approval-check', login]
 }
 
 export function planSshOpen(

@@ -53,6 +53,7 @@ import {
   type SubagentHooksChoice,
   subagentBlockingOn,
 } from './settings.ts'
+import { trySettingsApplyLease } from './settings-apply-lock.ts'
 import {
   readSettingsEnv,
   selectedSettingsEnvironment,
@@ -94,7 +95,6 @@ import { parseSettingsFile, renderOwnedSettingsFile } from './settings-render.ts
 import {
   planSettingsSshApprovals,
   readRecordedSshRules,
-  trySettingsApplyLease,
   withoutRecordedSshRules,
 } from './settings-ssh-approvals.ts'
 import {
