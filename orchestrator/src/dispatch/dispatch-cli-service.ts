@@ -65,7 +65,6 @@ import { pick, type RoutedSelection } from '../route/route.ts'
 import { pickCommand } from '../route/routing-commands.ts'
 import { AgentCapacityError } from '../route/routing-refusal.ts'
 import { heldLandingTreeRefusal } from '../run/held-branch-remedy.ts'
-import { sha } from '../run/prompt-sha.ts'
 import { run } from '../run/run.ts'
 import { assertAcpPolicyAllowed } from '../run/run-acp-policy.ts'
 import { waitForAgentSelection } from '../run/run-agent-capacity.ts'
@@ -89,7 +88,6 @@ import {
   selectAgentForTransport,
   type TransportName,
 } from '../transport/transport.ts'
-import { askTypedQuestion } from '../typed-question/typed-question-service.ts'
 import { renewTaskClaim } from '../workflow/workflow-task-claim.ts'
 import {
   callerDrift,
@@ -759,8 +757,6 @@ export async function doCommand(
       },
       error: presentation.error,
       readPrompt: prompt,
-      askTypedQuestion,
-      specIdentity: sha,
       validateSchema: readStrictCodexSchema,
       warnCallerDrift: (cwd, base) => warnCallerDrift(cwd, base, presentation.error),
       warnTaskBranchBypass: (cwd, key, base) =>

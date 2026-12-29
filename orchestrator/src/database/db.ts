@@ -9,10 +9,9 @@ import {
   linkSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
 } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
@@ -42,6 +41,7 @@ import {
   linkedWorktreeDatabaseInitializationMessage,
   linkedWorktreeMigrationAllowed,
   missingDatabaseMessage,
+  sameStore,
 } from './database-location.ts'
 import { carryMachineIdentity } from './machine-identity-store.ts'
 import {
@@ -94,7 +94,12 @@ import {
 
 export const dbSourcePath = fileURLToPath(import.meta.url)
 
-export { DATABASE_RESOLUTION, DB_PATH, runningOrchestratorRoot } from './database-location.ts'
+export {
+  DATABASE_RESOLUTION,
+  DB_PATH,
+  runningOrchestratorRoot,
+  sameStore,
+} from './database-location.ts'
 export { callerIdentity, sessionId }
 
 let handle: Database | null = null
@@ -143,24 +148,6 @@ function requireOpenHooksForWritableMode(): void {
 function runOpenHooks(moment: 'afterWritableOpen' | 'afterInitialize', database: Database): void {
   for (const hook of registeredOpenHooks()[moment] ?? []) hook(database)
 }
-/**
- * Two paths name one file when their real paths agree. The file may not exist
- * yet, so the directory is what gets resolved and the name is appended: a
- * parent-directory alias or /tmp against /private/tmp then agrees before the
- * file is created, which is what "whatever names the path" requires.
- */
-function sameStore(a: string, b: string): boolean {
-  const real = (path: string) => {
-    const dir = dirname(path)
-    try {
-      return join(realpathSync(dir), basename(path))
-    } catch {
-      return resolve(path)
-    }
-  }
-  return real(a) === real(b)
-}
-
 let resolvedStoreActorFacts: Omit<StoreActorFacts, 'brokerChannel'> | undefined
 
 /** Gather caller facts on first use; the write-authority decision remains pure. */
@@ -736,22 +723,27 @@ function awaitMigrationWindowForMigrationWinner(database: Database): void {
   if (migrationWindow.waited) recordMigrationWindowWait(migrationWindow.waited, true)
 }
 
-function finishDefaultDatabaseOpen(
-  d: Database,
-  openMode: StoreOpenMode,
-  writable: boolean,
-): Database {
+/** Whether this is a linked-worktree binary pointed at the registered store without insistence. */
+function registeredStoreProtected(d: Database): boolean {
   const registered = d.query('SELECT path FROM project WHERE name = ?').get(PLATFORM_SLUG) as {
     path: string
   } | null
   const resolution = DATABASE_RESOLUTION()
   resolution.registeredPath = registered ? resolution.mainStorePath : null
-  registeredStoreWriteProtected = Boolean(
+  return Boolean(
     resolution.linkedWorktreeBinary &&
       resolution.registeredPath &&
       sameStore(resolution.registeredPath, DB_PATH) &&
       process.env[ORCHESTRATOR_DATABASE_WRITE_ENV] !== '1',
   )
+}
+
+function finishDefaultDatabaseOpen(
+  d: Database,
+  openMode: StoreOpenMode,
+  writable: boolean,
+): Database {
+  registeredStoreWriteProtected = registeredStoreProtected(d)
   if (!storeWritesRefused() && !registeredStoreWriteProtected && databaseWritable(d)) {
     d.exec(`
       PRAGMA journal_mode = WAL;
@@ -835,6 +827,26 @@ function writeOneShotContention(write: (database: Database) => void): void {
     const opened = openedUserVersion
     if (opened !== null && readUserVersion(database) !== opened) return
     if (!contentionTableExists(database)) return
+    writeTransaction(() => write(database), database)
+  } finally {
+    database.close()
+  }
+}
+
+/**
+ * Commit one write on its own connection that runs no open hooks: the single exception a read-only
+ * command makes, leaving the rest of the store as it found it.
+ */
+export function writeOnOneShotConnection(write: (database: Database) => void): void {
+  refuseStoreAfterCheckoutMove()
+  if (storeWritesRefused()) throw new Error(storeWriteRefusal(storeActorFacts().workerCaller))
+  const database = openOwnedWritableDatabase(DB_PATH, { create: false })
+  try {
+    database.exec('PRAGMA busy_timeout = 15000; PRAGMA foreign_keys = ON')
+    keepJournalSidecars(database)
+    if (registeredStoreProtected(database)) throw new Error(LINKED_WORKTREE_WRITE_REFUSAL)
+    const refused = migrationRefusal(database)
+    if (refused) throw new Error(refused)
     writeTransaction(() => write(database), database)
   } finally {
     database.close()

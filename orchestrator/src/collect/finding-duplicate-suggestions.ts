@@ -9,7 +9,11 @@ import {
   FINDING_DUPLICATE_QUESTION,
   FINDING_PAIR_SUBJECT_KIND,
 } from '../typed-question/finding-duplicate-question.ts'
-import { askTypedQuestion } from '../typed-question/typed-question-service.ts'
+import {
+  type AskTypedQuestionDependencies,
+  askTypedQuestion,
+  rethrowReadOnlyWriteRefusal,
+} from '../typed-question/typed-question-service.ts'
 
 const FINDING_DUPLICATE_ASK_CONCURRENCY = 8
 const FINDING_DUPLICATE_PAIR_CAP = 200
@@ -137,7 +141,10 @@ export function unansweredFindingDuplicatePairs(
 type SuggestionResult = { lines: string[]; skipped: number }
 
 /** Each pair's probability, or null for a pair whose ask gave no noul answer. */
-async function askUnrecorded(pairs: FindingDuplicatePair[]): Promise<(number | null)[]> {
+async function askUnrecorded(
+  pairs: FindingDuplicatePair[],
+  dependencies: AskTypedQuestionDependencies | undefined,
+): Promise<(number | null)[]> {
   const values = new Array<number | null>(pairs.length).fill(null)
   let next = 0
   await Promise.all(
@@ -146,12 +153,15 @@ async function askUnrecorded(pairs: FindingDuplicatePair[]): Promise<(number | n
         const index = next++
         if (index >= pairs.length) return
         const pair = pairs[index]!
-        const answer = await askTypedQuestion({
-          question: FINDING_DUPLICATE_QUESTION,
-          subjectKind: FINDING_PAIR_SUBJECT_KIND,
-          subjectRef: pair.subjectRef,
-          state: pair.state,
-        })
+        const answer = await askTypedQuestion(
+          {
+            question: FINDING_DUPLICATE_QUESTION,
+            subjectKind: FINDING_PAIR_SUBJECT_KIND,
+            subjectRef: pair.subjectRef,
+            state: pair.state,
+          },
+          dependencies,
+        )
         if (answer && 'noul' in answer) values[index] = answer.noul
       }
     }),
@@ -211,6 +221,7 @@ export function recordedAnswers(
 export async function findingDuplicateSuggestions(
   database: Database,
   runRecordId: string,
+  dependencies?: AskTypedQuestionDependencies,
 ): Promise<SuggestionResult> {
   try {
     const rows = findingRows(database, runRecordId)
@@ -224,7 +235,7 @@ export async function findingDuplicateSuggestions(
     )
     const pairs = selected.slice(0, FINDING_DUPLICATE_PAIR_CAP)
     const unrecorded = unansweredFindingDuplicatePairs(pairs)
-    const asked = await askUnrecorded(unrecorded)
+    const asked = await askUnrecorded(unrecorded, dependencies)
     const askedBySubject = new Map(
       unrecorded.map((pair, index) => [`${pair.subjectRef}\0${pair.stateSha}`, asked[index]!]),
     )
@@ -238,7 +249,8 @@ export async function findingDuplicateSuggestions(
       lines: suggestionLines(pairs, scored),
       skipped: Math.max(0, selected.length - pairs.length),
     }
-  } catch {
+  } catch (error) {
+    rethrowReadOnlyWriteRefusal(error)
     return { lines: [], skipped: 0 }
   }
 }

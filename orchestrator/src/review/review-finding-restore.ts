@@ -1,11 +1,15 @@
 // concern: review-finding-restore
 /** Adapts review-finding restore policy to the local SQLite store. */
 import { Database } from 'bun:sqlite'
-import { realpathSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { refusal } from '../../../shared/refusal.ts'
-import { DATABASE_RESOLUTION, DB_PATH, writableDb, writeTransaction } from '../database/db.ts'
+import {
+  DATABASE_RESOLUTION,
+  DB_PATH,
+  sameStore,
+  writableDb,
+  writeTransaction,
+} from '../database/db.ts'
 import { isReleasedOutboxPayload } from '../record/outbox-prune-payload.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
@@ -49,18 +53,6 @@ type FindingRestoreReport = {
 type RestoreFindingFlags = {
   has(name: string): boolean
   flag(name: string): string | undefined
-}
-
-function canonicalStorePath(path: string): string {
-  try {
-    return join(realpathSync(dirname(path)), basename(path))
-  } catch {
-    return resolve(path)
-  }
-}
-
-function sameStore(left: string, right: string): boolean {
-  return canonicalStorePath(left) === canonicalStorePath(right)
 }
 
 function restoreFacts(database: Database): RestoreFindingFacts {

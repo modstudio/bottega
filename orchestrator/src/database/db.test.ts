@@ -17,6 +17,7 @@ import {
   storeInFlightMigrationCompatibility,
   withReadOnlyDatabaseAccess,
   writableDb,
+  writeOnOneShotConnection,
   writeTransaction,
 } from './db.ts'
 import { migrationJournal } from './migrations.ts'
@@ -352,5 +353,26 @@ test('a store whose plain read-only open fails sends a restricted persistent han
     )
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a one-shot write from a read-only command commits without running any open hook', () => {
+  writableDb()
+  closeDatabaseForFixture()
+  let entered = 0
+  const restore = registerOpenHooks({ afterWritableOpen: [() => entered++] })
+  try {
+    let changes = 0
+    withReadOnlyDatabaseAccess(() =>
+      writeOnOneShotConnection((store) => {
+        store.exec('CREATE TABLE one_shot_probe (n INTEGER)')
+        changes = store.query('INSERT INTO one_shot_probe VALUES (1)').run().changes
+      }),
+    )
+    expect(changes).toBe(1)
+    expect(entered).toBe(0)
+  } finally {
+    restore()
+    closeDatabaseForFixture()
   }
 })

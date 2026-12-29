@@ -34,7 +34,7 @@ export const SPEC_UNSETTLED_QUESTION_V2 = {
 
 type SpecQuestion = typeof SPEC_UNSETTLED_QUESTION | typeof SPEC_UNSETTLED_QUESTION_V2
 
-/** The state a spec question is asked with, live and in a backtest: its declared builder, else the spec. */
+/** The state a spec question is asked with in a backtest: its declared builder, else the spec. */
 export function specQuestionState(
   question: SpecQuestion,
   spec: string,
@@ -65,9 +65,3 @@ export function specSubjectKinds(job: string): string[] {
     ? [specSubjectKind(job), LEGACY_SPEC_SUBJECT_KIND]
     : [specSubjectKind(job)]
 }
-
-/**
- * The spec question versions dispatch asks. A version joins only after its backtest beats the
- * versions already here; `SPEC_UNSETTLED_QUESTION` is the one that warns.
- */
-export const DISPATCH_SPEC_QUESTIONS: readonly SpecQuestion[] = [SPEC_UNSETTLED_QUESTION]
