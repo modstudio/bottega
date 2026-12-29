@@ -49,6 +49,11 @@ import {
   type SwappedUpdateState,
 } from './machine-update-recovery.ts'
 import type { MigrationJournalEntryWithHash } from './migration-compatibility.ts'
+import { type MigrationDropResult, migrationDropReportSchema } from './migration-drop-decision.ts'
+import {
+  MIGRATION_DROP_BLOCKED_EXIT,
+  MIGRATION_DROP_UNDECIDED_EXIT,
+} from './migration-drop-dry-run.ts'
 import {
   type CandidateStoreDecision,
   candidateIdentityRefusal,
@@ -70,6 +75,7 @@ const releaseDownloadFetch = boundedFetch('release-download')
 type PreparedReleaseUpdate = {
   decision: Extract<CandidateStoreDecision, { state: 'positioned' }>
   pendingMigration: string | null
+  probeDrops(): MigrationDropResult[]
   apply(): void
   cleanup(): void
 }
@@ -181,6 +187,41 @@ function candidateJournal(
   } finally {
     rmSync(state, { recursive: true, force: true })
   }
+}
+
+export function stagedMigrationDropReport(result: {
+  exitCode: number
+  stdout: string
+}): MigrationDropResult[] | null {
+  try {
+    const report = migrationDropReportSchema.parse(JSON.parse(result.stdout))
+    const status = report.drops.some((drop) => drop.state === 'blocked')
+      ? MIGRATION_DROP_BLOCKED_EXIT
+      : report.drops.some((drop) => drop.state === 'undecided')
+        ? MIGRATION_DROP_UNDECIDED_EXIT
+        : 0
+    return result.exitCode === status ? report.drops : null
+  } catch {
+    return null
+  }
+}
+
+function probeStagedMigrationDrops(
+  staged: string,
+  presentation: Presentation,
+): MigrationDropResult[] {
+  try {
+    const result = startBoundedSync([staged, 'machine', 'migrate', '--dry-run', '--json'], {
+      budget: 'machine-update',
+      env: databaseOverrideFreeEnvironment(),
+    })
+    const drops = stagedMigrationDropReport(result)
+    if (drops) return drops
+  } catch {
+    // Older candidates and failed probes leave the transaction check as the authority.
+  }
+  presentation.log('staged migration drop counts are undecided')
+  return []
 }
 
 function appliedMigrations(): { when: number; hash: string }[] {
@@ -397,6 +438,10 @@ export async function prepareReleaseUpdate(input: {
       update: {
         decision,
         pendingMigration: journal[decision.position]?.tag ?? null,
+        probeDrops: () =>
+          decision.position < journal.length
+            ? probeStagedMigrationDrops(staged, input.presentation)
+            : [],
         apply() {
           applyStagedRelease({
             staged,

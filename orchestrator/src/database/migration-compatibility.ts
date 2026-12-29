@@ -1,6 +1,10 @@
 // concern: database migration compatibility
 /** Decides whether a process may keep its open store handle after the journal advances. */
 
+import { type MigrationDrop, migrationDropsSchema } from './migration-drop-decision.ts'
+
+export const LAST_LEGACY_DROP_INDEX = 259
+
 export type InFlightMigrationCompatibility = 'additive' | 'incompatible'
 
 export type MigrationJournalEntry = {
@@ -8,6 +12,7 @@ export type MigrationJournalEntry = {
   when: number
   tag: string
   compatibility?: string
+  drops?: MigrationDrop[]
 }
 
 export type MigrationJournalEntryWithHash = MigrationJournalEntry & { hash: string }
@@ -41,6 +46,17 @@ export function decideInFlightMigration(input: {
 export function validatedMigrationJournalEntries(entries: unknown[]): MigrationJournalEntry[] {
   for (const [position, value] of entries.entries()) {
     const entry = value as Partial<MigrationJournalEntry>
+    if (entry.drops !== undefined) {
+      const drops = migrationDropsSchema.safeParse(entry.drops)
+      if (
+        !drops.success ||
+        new Set(drops.data.map((drop) => drop.target.toLowerCase())).size !== drops.data.length
+      ) {
+        throw new Error(
+          `invalid migration drops for ${entry.tag ?? `entry ${position}`}: declare each target once with a live count and remedy or a table rebuild`,
+        )
+      }
+    }
     if (entry.idx !== position) {
       throw new Error(
         `invalid migration journal index for ${entry.tag ?? `entry ${position}`}: expected ${position}, got ${String(entry.idx)}`,

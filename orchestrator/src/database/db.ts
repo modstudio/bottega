@@ -57,9 +57,8 @@ import {
 } from './migration-window-decision.ts'
 import { activeMigrationWindow } from './migration-window-state.ts'
 import {
-  applyMigrations,
-  applyMigrationsBefore,
-  type BeforeMigrationApply,
+  applyConfiguredMigrations,
+  type MigrationRangeOptions,
   migrationRefusal,
   readUserVersion,
   staleWriteRefusal,
@@ -1006,9 +1005,7 @@ export function seedCurrentProjectSchema(
 }
 
 /** Main-checkout binary only: apply pending, ordered Drizzle migrations. */
-export function migrateDatabase(
-  input: { beforeMigration?: string; beforeApply?: BeforeMigrationApply } = {},
-): {
+export function migrateDatabase(input: MigrationRangeOptions = {}): {
   path: string
   versions: string[]
   created: boolean
@@ -1029,9 +1026,7 @@ export function migrateDatabase(
   registeredOpenHooks()
   if (create) {
     const created = createDatabasePrivately(DB_PATH, (database) => {
-      const versions = input.beforeMigration
-        ? applyMigrationsBefore(database, input.beforeMigration)
-        : applyMigrations(database, undefined, input.beforeApply)
+      const versions = applyConfiguredMigrations(database, input)
       // Seeding and hygiene assume the current schema, so a partial migration skips them.
       writeTransaction(() => {
         markNewStoreForSeeding(database)
@@ -1059,9 +1054,7 @@ export function migrateDatabase(
   try {
     d.exec('PRAGMA busy_timeout = 15000; PRAGMA foreign_keys = ON;')
     keepJournalSidecars(d)
-    const versions = input.beforeMigration
-      ? applyMigrationsBefore(d, input.beforeMigration)
-      : applyMigrations(d, undefined, input.beforeApply)
+    const versions = applyConfiguredMigrations(d, input)
     if (!input.beforeMigration) {
       writeTransaction(() => seedCurrentProjectSchema(d, hasNewStoreSeedMarker(d)), d)
       runOpenHooks('afterInitialize', d)

@@ -354,6 +354,7 @@ async function composite(
   entries: BinaryEntries,
 ): Promise<number> {
   const parts = route.composite ?? []
+  const seenOptions = new Set<string>()
   const partArguments = parts.map(() => [] as string[])
   let positionals = 0
   for (let index = 0; index < rest.length; index += 1) {
@@ -364,6 +365,7 @@ async function composite(
       continue
     }
     const option = argument.includes('=') ? argument.slice(0, argument.indexOf('=')) : argument
+    seenOptions.add(option)
     const ownerIndexes = parts.flatMap((part, partIndex) =>
       part.options?.[option] === undefined ? [] : [partIndex],
     )
@@ -389,6 +391,7 @@ async function composite(
   }
   let result = 0
   for (const [index, part] of parts.entries()) {
+    if (part.skipWithOption && seenOptions.has(part.skipWithOption)) continue
     console.error(`== ${part.label} ==`)
     const code = await entries[part.owner](
       [...part.argv, ...(part.fixedArguments ?? []), ...partArguments[index]!],

@@ -27,6 +27,7 @@ export const databaseBoundarySpecs: ImportBoundary[] = [
       `${source}metric-receipt-cache-uuid-migration-preflight.ts`,
       `${source}migration-backfill-compatibility.ts`,
       `${source}migration-compatibility.ts`,
+      `${source}migration-drop-check.ts`,
       `${source}monitor-release-claim-uuid-migration-preflight.ts`,
       `${source}task-flow-migration-preflight.ts`,
       `${source}workflow-uuid-migration-preflight.ts`,

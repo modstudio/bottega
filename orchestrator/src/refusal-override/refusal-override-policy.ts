@@ -37,6 +37,7 @@ const NON_HOOK_PASSABLE_CODES = [
   'doc.form-missing',
   'doc.oversized-inject',
   'database.runs-in-flight',
+  'migration.live-rows',
   'project.incomplete-declaration',
   'release.rung-unproved',
   'release.migration-set-unreadable',
@@ -70,6 +71,7 @@ const ASK_BY_DEFAULT: readonly PassableRefusalCode[] = [
   'session.adopt-owner-unproven',
   'agent.capacity-loss',
   'database.runs-in-flight',
+  'migration.live-rows',
   'release.migration-set-unreadable',
 ]
 

@@ -81,6 +81,7 @@ export function isStoreFreeInvocation(
     argv[0] === 'mcp-relay' ||
     (argv[0] === 'mcp' && argv[1] === 'relay') ||
     argv[0] === 'journal' ||
+    (argv[0] === 'migrate' && argv.includes('--dry-run')) ||
     argv[0] === 'store-path' ||
     (argv[0] === 'load' && argv[1] === 'sample') ||
     (argv[0] === 'config' && (argv[1] === 'get' || argv[1] === 'list')) ||

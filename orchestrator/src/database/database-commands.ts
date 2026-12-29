@@ -33,9 +33,16 @@ import {
   setMigrationDrain,
 } from './migration-drain.ts'
 import { decideMigrationDrain } from './migration-drain-decision.ts'
+import { MIGRATION_LIVE_ROWS } from './migration-drop-check.ts'
+import { migrationDropDryRun } from './migration-drop-dry-run.ts'
 import { claimMigrationWindow, clearMigrationWindow } from './migration-window.ts'
 import { migrationWindow } from './migration-window-state.ts'
-import { migrationApplied, migrationJournal, storeJournalPosition } from './migrations.ts'
+import {
+  migrationApplied,
+  migrationJournal,
+  migrationState,
+  storeJournalPosition,
+} from './migrations.ts'
 import {
   applyRunFilesystemIdentityMigration,
   discoverRunFilesystemIdentityMigration,
@@ -59,6 +66,7 @@ type MigrateCommandActions = {
     files?: RunFilesystemMigrationReport
   }
   contracted(): Promise<boolean>
+  needsLegacyDropPreparation?(): boolean
   fill(): Promise<unknown>
   backfill(): { updated: number; missing: number }
   migrationDecision?(): ReturnType<typeof decideMigrationDrain>
@@ -73,6 +81,9 @@ const RUN_FILESYSTEM_IDENTITY_CUTOVER = '0121_run_filesystem_identity_cutover'
 type MigrateCommandOptions = {
   authorityRefusal?: () => string | null
   lockWaitMs?: number
+  dryRun?: boolean
+  journal?: string
+  json?: boolean
 }
 
 export const MIGRATION_DRAIN_REFUSAL_EXIT_CODE = 75
@@ -224,6 +235,18 @@ function defaultMigrateCommandActions(options: MigrateCommandOptions = {}): Migr
         ? withDatabaseForMigrationStep(async (database) => migrationInFlightRuns(database))
         : Promise.resolve([]),
     migrate: migrateDatabase,
+    needsLegacyDropPreparation: () => {
+      if (!existsSync(DB_PATH)) return true
+      const database = openReadOnlyDatabase()
+      try {
+        return (
+          !migrationApplied(database, RUN_FILESYSTEM_IDENTITY_CUTOVER) ||
+          !migrationState(database).pending.some((entry) => entry.drops?.length)
+        )
+      } finally {
+        database.close()
+      }
+    },
     contracted: () =>
       existsSync(DB_PATH)
         ? withDatabaseForMigrationStep(async (database) =>
@@ -288,6 +311,7 @@ function defaultMigrateCommandActions(options: MigrateCommandOptions = {}): Migr
     migrateCutover: () => {
       let files: RunFilesystemMigrationReport | undefined
       const migrated = migrateDatabase({
+        passDrop: (database, subject) => passRefusal(MIGRATION_LIVE_ROWS, subject, database),
         beforeApply: {
           migration: RUN_FILESYSTEM_IDENTITY_CUTOVER,
           action(database) {
@@ -373,6 +397,13 @@ export async function migrateCommand(
   actions?: MigrateCommandActions,
   options: MigrateCommandOptions = {},
 ): Promise<void> {
+  if (options.dryRun) {
+    const exitCode = migrationDropDryRun(presentation, options)
+    if (exitCode) process.exitCode = exitCode
+    return
+  }
+  if (options.journal !== undefined || options.json)
+    throw new Error('--journal and --json require --dry-run')
   return withMachineUpdateLockUnlessHeld(
     () => migrateCommandUnderLock(presentation, actions, options),
     process.env,
@@ -390,9 +421,10 @@ async function finishMigration(
     ? { path: '', versions: [] }
     : actions.migrate({ beforeMigration: PROJECT_IDENTITY_CONTRACT_MIGRATION })
   if (!alreadyContracted) await actions.fill()
-  const beforeCutover = actions.migrate({
-    beforeMigration: RUN_FILESYSTEM_IDENTITY_CUTOVER,
-  })
+  const beforeCutover =
+    actions.needsLegacyDropPreparation?.() === false
+      ? { versions: [] }
+      : actions.migrate({ beforeMigration: RUN_FILESYSTEM_IDENTITY_CUTOVER })
   const after: {
     path: string
     versions: string[]

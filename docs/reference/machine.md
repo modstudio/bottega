@@ -511,12 +511,15 @@ append one machine host-load sample
 
 ## bottega machine migrate
 
-**Synopsis:** `bottega machine migrate [--backfill-spec-sha]`
+**Synopsis:** `bottega machine migrate [--dry-run] [--journal <path>] [--json] [--backfill-spec-sha]`
 
 migrate the orchestrator and hub stores
 
 ### Options
 
+- `--dry-run`: report pending drop counts for the orchestrator store without applying migrations
+- `--journal <path>`: read a different checkout journal with --dry-run
+- `--json`: emit the dry-run report as JSON
 - `--backfill-spec-sha`: backfill missing run specification hashes
 
 ### Related

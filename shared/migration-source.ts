@@ -36,3 +36,15 @@ export function splitMigrationSource(source: string): MigrationSourceParts {
   )
   return { ddl, backfill: backfillBlocks.map(({ sql }) => sql).join('\n'), backfillBlocks }
 }
+
+/**
+ * Strip SQL comments outside string literals. A regex strip corrupts a quoted
+ * '--' or '/*', and the stripped text is what reaches exec, so the walk has to
+ * know where strings are. Single-quoted literals with '' escapes are the only
+ * string form these journals use.
+ */
+export function stripSqlComments(source: string): string {
+  return source.replace(/'(?:[^']|'')*(?:'|$)|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (token) =>
+    token.startsWith("'") ? token : '',
+  )
+}
