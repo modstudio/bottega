@@ -50,7 +50,7 @@ test('the record is written after fresh proof while the key-file change is still
     async record() {
       expect(proven).toBe(true)
       expect(retaining()).toBe(false)
-      return 'written'
+      return { outcome: 'written' }
     },
   })
   expect(remote()).toBe(desired)
@@ -65,10 +65,10 @@ test.each(['absent', 'unknown'] as const)(
         open,
         body: 'ssh-ed25519 AAAA',
         verify: async () => {},
-        record: async () => result,
+        record: async () => ({ outcome: result, writeError: 'signed time conflict' }),
         retry: 'ssh add',
       }),
-    ).rejects.toThrow('restored')
+    ).rejects.toThrow(/(?=.*restored)(?=.*signed time conflict).*retry ssh add$/)
     expect(remote()).toBe(original)
   },
 )
@@ -101,10 +101,14 @@ test.each([
         async verify(contents) {
           expect(contents).toBe(original)
         },
-        record: async () => result,
-        retry: 'ssh remove --forget',
+        record: async () => ({ outcome: result, writeError: 'signed time conflict' }),
+        retry: 'ssh remove operator@fixture',
       }),
-    ).rejects.toThrow(removed ? 'could not be verified' : 'restored')
+    ).rejects.toThrow(
+      removed
+        ? /could not be verified.*signed time conflict.*retry ssh remove operator@fixture --forget$/
+        : /restored.*signed time conflict.*retry ssh remove operator@fixture$/,
+    )
     expect(remote()).toBe(removed ? original : installed)
   },
 )
@@ -137,11 +141,15 @@ test.each([
           expect(retaining()).toBe(true)
           recordCalled = true
           await session.close()
-          return outcome
+          return { outcome }
         },
-        retry: 'ssh remove --forget',
+        retry: 'ssh remove operator@fixture',
       }),
-    ).rejects.toThrow(message)
+    ).rejects.toThrow(
+      phase === 'before'
+        ? message
+        : new RegExp(`${message}.*retry ssh remove operator@fixture --forget$`),
+    )
     expect(recordCalled).toBe(phase === 'after')
     expect(remote()).toBe(phase === 'after' ? original : installed)
   },
@@ -168,7 +176,7 @@ test('unconfirmed remote bytes prevent both authentication proof and record muta
       },
       async record() {
         observed = true
-        return 'written'
+        return { outcome: 'written' }
       },
       retry: 'ssh add',
     }),

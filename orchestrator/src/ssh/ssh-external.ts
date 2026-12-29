@@ -8,14 +8,18 @@ import type {
 import { machineId } from '../record/machine-identity.ts'
 import { shortNameRefusal } from '../record/machine-name.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
-import { parseDeclaredSshAddresses } from './network-provider-policy.ts'
 import {
-  allowedMachines,
   externalDestination,
   externalKeyBody,
+  loginsAfterRemoval,
+  nextLogin,
+  removalLogins,
+  replacementAddresses,
   requireAddress,
   requireAllowedOperator,
   selectsUnmanagedKey,
+  updatedLogins,
+  validateMutation,
 } from './ssh-external-policy.ts'
 import { entryFields, externalRecord } from './ssh-external-record.ts'
 import { noteExternalKeyBlock } from './ssh-external-refresh.ts'
@@ -36,7 +40,19 @@ type Request = {
   forget?: boolean
   log(line: string): void
 }
+const dependencies = {
+  recordApiClient,
+  machineId,
+  listAcceptedSshHosts,
+  externalRecord,
+  noteExternalKeyBlock,
+  openKeySession,
+  probeKeyLogin,
+  verifyWriteLogin,
+}
+
 type Context = {
+  deps: typeof dependencies
   request: Request
   hosts: SerializedSshHostEntry[]
   own: SerializedSshHostEntry | undefined
@@ -67,7 +83,7 @@ async function newServer(
   }
   if (!ctx.request.address?.length || !ctx.request.machines)
     throw new Error('a new server needs --address and --machines')
-  const addresses = parseDeclaredSshAddresses(ctx.request.address.join(','))
+  const addresses = replacementAddresses([], ctx.request.address)
   return {
     id: Bun.randomUUIDv7(),
     spaceId: ctx.authority.spaceId,
@@ -84,133 +100,59 @@ async function newServer(
   }
 }
 
-function nextLogin(ctx: Context, host: UnsignedSshHostEntry, user: string): SshLogin {
-  const previous = host.logins.find((login) => login.user === user)
-  const { verb, machines } = ctx.request
-  if (previous && previous.kind !== 'external')
-    throw new Error(`${user} is the managed machine login`)
-  if (!previous && verb === 'set')
-    throw new Error(`no external login ${user}; use ${PLATFORM_SLUG} ssh add`)
-  const selection = allowedMachines(machines, ctx.hosts)
-  if (!previous && !host.machineId && selection === undefined)
-    throw new Error('a new server login needs --machines')
-
-  if (
-    previous &&
-    verb === 'add' &&
-    selection !== undefined &&
-    JSON.stringify(selection === 'all' ? selection : [...selection].sort()) !==
-      JSON.stringify(
-        previous.allowedMachineIds === 'all' ? 'all' : [...previous.allowedMachineIds].sort(),
-      )
-  )
-    throw new Error(
-      `the login already exists; use ${PLATFORM_SLUG} ssh set to change --machines, or omit --machines to repair`,
-    )
-  return {
-    user,
-    kind: 'external',
-    approval: 'none',
-    allowedMachineIds: selection ?? previous?.allowedMachineIds ?? 'all',
-    default: Boolean(ctx.request.default || previous?.default || !host.logins.length),
-  }
-}
-
-function validateMutation(ctx: Context, name: string) {
-  const { request, existing } = ctx
-  if (request.verb === 'set' && !existing)
-    throw new Error(`unknown SSH host ${name}; use ${PLATFORM_SLUG} ssh add`)
-  if (existing && request.hostKey !== undefined)
-    throw new Error('--host-key is for a new server; the existing accepted host key must be used')
-  if (existing && request.address && (existing.machineId || request.verb === 'add'))
-    throw new Error(
-      existing.machineId
-        ? 'machine addresses come from machine.ssh.addresses'
-        : `use ${PLATFORM_SLUG} ssh set to replace server addresses`,
-    )
-  if (existing?.machineId && request.default)
-    throw new Error('the managed machine login is always the default')
-  if (
-    request.verb === 'set' &&
-    !request.address &&
-    request.machines === undefined &&
-    !request.default
-  )
-    throw new Error('set requires --address, --machines, or --default')
-}
-
 async function addOrSet(ctx: Context, client: RecordApiClient, name: string, user: string) {
   const { request, existing } = ctx
-  validateMutation(ctx, name)
+  validateMutation(request, name, existing)
   const own = operatorHost(ctx)
   const host = existing ? entryFields(existing) : await newServer(ctx, client, name)
-  if (existing && request.address)
-    host.addresses = parseDeclaredSshAddresses(request.address.join(','))
-  const login = nextLogin(ctx, host, user)
+  if (existing) host.addresses = replacementAddresses(host.addresses, request.address)
+  const login = nextLogin(request, ctx.hosts, host, user)
   requireAllowedOperator(ctx.hosts, host, login, own.machineId!)
-  const logins = host.logins.map((current) =>
-    current.user === user ? login : request.default ? { ...current, default: false } : current,
-  )
-  if (!logins.includes(login)) logins.push(login)
+  const logins = updatedLogins(host.logins, login, request.default)
   const address = requireAddress(host, own)
   if (!existing) host.hostKey = await confirmSshHostKey(address, request.hostKey, request.log)
   const target = { address, user, hostKey: host.hostKey }
   const record = ctx.authority.prepare(existing, { ...host, logins })
   const body = externalKeyBody(ctx.hosts, host, login)
   await transactKeyBlock({
-    open: () => openKeySession(target, request.via),
+    open: () => ctx.deps.openKeySession(target, request.via),
     body,
     async verify() {
-      if ((await probeKeyLogin(target)) !== 'accepted')
+      if ((await ctx.deps.probeKeyLogin(target)) !== 'accepted')
         throw new Error('fresh login with the machine key was refused')
     },
     record,
     retry: `${PLATFORM_SLUG} ssh ${request.verb} ${request.destination}`,
   })
-  rememberBlock(request, host.id, user, body)
+  rememberBlock(ctx, host.id, user, body)
   request.log(`SSH login ${user}@${name} ${request.verb === 'add' ? 'added' : 'updated'}`)
 }
 
-function rememberBlock(request: Request, id: string, user: string, body: string | null) {
+function rememberBlock(ctx: Context, id: string, user: string, body: string | null) {
   try {
-    noteExternalKeyBlock(id, user, body)
+    ctx.deps.noteExternalKeyBlock(id, user, body)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    request.log(
+    ctx.request.log(
       `Could not remember the applied SSH block locally: ${reason.replace(/[\r\n]+/g, ' ')}`,
     )
   }
 }
 
-function removalLogins(host: SerializedSshHostEntry, user: string | undefined, via?: string) {
-  if (!user && host.machineId) throw new Error(`name an external login as user@${host.name}`)
-  const logins = host.logins.filter((login) => !user || login.user === user)
-  if (!logins.length || logins.some((login) => login.kind !== 'external'))
-    throw new Error('only an existing external SSH login can be removed')
-  if (via && logins.length > 1)
-    throw new Error(`use ${PLATFORM_SLUG} ssh remove <user>@${host.name} with --via`)
-  return logins
-}
-
 async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: SshLogin) {
   const { request } = ctx
-  const logins = host.logins.filter(({ user }) => user !== login.user)
-  const defaultUser = login.default ? logins[0]?.user : undefined
-  const next = logins.length
-    ? {
-        ...entryFields(host),
-        logins: logins.map((value) =>
-          value.user === defaultUser ? { ...value, default: true } : value,
-        ),
-      }
-    : null
+  const { logins, defaultUser } = loginsAfterRemoval(host.logins, login)
+  const next = logins.length ? { ...entryFields(host), logins } : null
   const record = ctx.authority.prepare(host, next)
   const destination = `${login.user}@${host.name}`
   if (request.forget) {
-    if ((await record()) !== 'written')
+    const { outcome, writeError } = await record()
+    if (outcome !== 'written') {
+      const reason = writeError ? ` (record write failed: ${writeError})` : ''
       throw new Error(
-        `cannot verify record removal; retry ${PLATFORM_SLUG} ssh remove ${destination} --forget`,
+        `cannot verify record removal${reason}; retry ${PLATFORM_SLUG} ssh remove ${destination} --forget`,
       )
+    }
     const machines = ctx.hosts
       .filter(
         (entry) =>
@@ -226,7 +168,7 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
     await transactKeyBlock({
       async open() {
         try {
-          return await openKeySession(target, request.via)
+          return await ctx.deps.openKeySession(target, request.via)
         } catch (error) {
           throw withForgetRemedy(error)
         }
@@ -236,16 +178,16 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
         if (planSshBlock(actual, 'authorized_keys', null, 'bottom') !== actual)
           throw new Error('managed SSH block still present')
         if (
-          (await probeKeyLogin(target)) === 'accepted' &&
+          (await ctx.deps.probeKeyLogin(target)) === 'accepted' &&
           !selectsUnmanagedKey(actual, own.sshPublicKey!)
         )
           throw new Error('machine key still works without a matching unmanaged line')
       },
       record,
-      retry: `${PLATFORM_SLUG} ssh remove ${destination} --forget`,
+      retry: `${PLATFORM_SLUG} ssh remove ${destination}`,
     })
   }
-  rememberBlock(request, host.id, login.user, null)
+  rememberBlock(ctx, host.id, login.user, null)
   request.log(
     next
       ? `Removed SSH login ${destination}`
@@ -267,7 +209,7 @@ async function remove(ctx: Context, name: string, user?: string) {
     try {
       const address = requireAddress(existing, operatorHost(ctx))
       for (const login of logins)
-        await verifyWriteLogin(
+        await ctx.deps.verifyWriteLogin(
           { address, user: login.user, hostKey: existing.hostKey },
           request.via,
         )
@@ -279,7 +221,7 @@ async function remove(ctx: Context, name: string, user?: string) {
   for (const [index, login] of logins.entries()) {
     await removeLogin(ctx, host, host.logins.find((item) => item.user === login.user)!)
     if (index === logins.length - 1) break
-    const refreshed = (await listAcceptedSshHosts()).find((entry) => entry.id === host.id)
+    const refreshed = (await ctx.deps.listAcceptedSshHosts()).find((entry) => entry.id === host.id)
     if (
       refreshed?.status !== 'accepted' ||
       !refreshed.logins.some((item) => item.user === logins[index + 1]!.user)
@@ -290,12 +232,12 @@ async function remove(ctx: Context, name: string, user?: string) {
   }
 }
 
-export async function editExternalSsh(request: Request): Promise<void> {
+export async function editExternalSsh(request: Request, deps = dependencies): Promise<void> {
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
-  const client = recordApiClient()
+  const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
-    listAcceptedSshHosts(client),
-    externalRecord(client),
+    deps.listAcceptedSshHosts(client),
+    deps.externalRecord(client),
   ])
   const hosts = listed.map((host) => {
     if (host.status === 'refused') throw new Error(`SSH host ${host.name} refused: ${host.reason}`)
@@ -303,9 +245,9 @@ export async function editExternalSsh(request: Request): Promise<void> {
     return entry
   })
   const existing = hosts.find((host) => host.name === name)
-  const operatorId = request.forget ? null : machineId()
+  const operatorId = request.forget ? null : deps.machineId()
   const own = hosts.find((host) => operatorId && host.machineId === operatorId)
-  const ctx = { request, hosts, own, authority, existing }
+  const ctx = { deps, request, hosts, own, authority, existing }
   if (request.verb === 'remove') return remove(ctx, name, user)
   return addOrSet(ctx, client, name, user!)
 }

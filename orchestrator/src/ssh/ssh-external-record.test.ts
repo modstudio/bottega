@@ -31,7 +31,7 @@ const accepted = { ...signed, status: 'accepted' as const }
 const concurrent = { ...accepted, signedAt: 2, signature: 'concurrent-entry', logins: [] }
 const cases: Array<{
   stored: ListedSshHost[] | null
-  expected: Awaited<ReturnType<typeof settleExternalRecord>>
+  expected: Awaited<ReturnType<typeof settleExternalRecord>>['outcome']
   label: string
 }> = [
   { label: 'our entry', stored: [accepted], expected: 'written' },
@@ -48,13 +48,17 @@ test.each(cases)(
         id,
         signed,
         async write() {
-          throw new Error('response lost')
+          throw new Error('signed time conflict\r\nentry is newer')
         },
         async read() {
           if (stored === null) throw new Error('unavailable')
           return stored
         },
       }),
-    ).toBe(expected)
+    ).toEqual(
+      expected === 'written'
+        ? { outcome: expected }
+        : { outcome: expected, writeError: 'signed time conflict entry is newer' },
+    )
   },
 )

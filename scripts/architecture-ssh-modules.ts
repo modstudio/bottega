@@ -156,7 +156,9 @@ export const sshModules: SshModule[] = [
     './record-sync-principal.ts',
   ]),
   module('orchestrator/src/ssh/ssh-external-policy.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/ssh-host-entry.ts',
+    './network-provider-policy.ts',
     './ssh-render.ts',
   ]),
   module('orchestrator/src/ssh/ssh-external-record.ts', [
@@ -167,6 +169,7 @@ export const sshModules: SshModule[] = [
     '../config/hosted-config-call-outcome.ts',
     '../record/record-api-client.ts',
     './ssh-entry.ts',
+    './ssh-key-transaction.ts',
     './ssh-list.ts',
     './ssh-publishing-authority.ts',
   ]),
@@ -189,7 +192,6 @@ export const sshModules: SshModule[] = [
     '../record/machine-identity.ts',
     '../record/machine-name.ts',
     '../record/record-api-client.ts',
-    './network-provider-policy.ts',
     './ssh-external-policy.ts',
     './ssh-external-record.ts',
     './ssh-external-refresh.ts',

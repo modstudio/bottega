@@ -10,7 +10,16 @@ file="$dir/authorized_keys"
 [ ! -L "$dir" ] || exit 1
 mkdir -p "$dir"
 work="$dir/.authorized_keys.lock"
-mkdir "$work" || { echo 'authorized_keys is locked' >&2; exit 1; }
+if ! mkdir "$work"; then
+  if [ -d "$work" ]; then
+    if [ -f "$work/original" ]; then
+      printf 'authorized_keys is locked at %s. The original file inside holds the previous bytes. Check that no SSH key write is running before removing the lock.\n' "$work" >&2
+    else
+      printf 'authorized_keys is locked at %s. This is a fresh lock without an original file. Check that no SSH key write is running before removing the lock.\n' "$work" >&2
+    fi
+  fi
+  exit 1
+fi
 rollback=no
 keep=no
 watch=

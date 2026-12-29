@@ -10,6 +10,7 @@ import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { signSshHostEntry } from './ssh-entry.ts'
+import type { RecordResult } from './ssh-key-transaction.ts'
 import { type ListedSshHost, listAcceptedSshHosts } from './ssh-list.ts'
 import { publishingAuthority } from './ssh-publishing-authority.ts'
 
@@ -60,18 +61,35 @@ export async function settleExternalRecord(input: {
   signed: SerializedSshHostEntry | null
   write(): Promise<unknown>
   read(): Promise<ListedSshHost[]>
-}): Promise<'written' | 'absent' | 'unknown'> {
+}): Promise<RecordResult> {
+  let writeError: string | undefined
   try {
     await input.write()
-  } catch {
+  } catch (error) {
     // The server may have applied the request before the connection failed.
+    writeError = (error instanceof Error ? error.message : String(error))
+      .replace(/[\r\n]+/g, ' ')
+      .trim()
   }
+  const outcome = await readOutcome(input)
+  return outcome === 'written' ? { outcome } : { outcome, writeError }
+}
+
+async function readOutcome({
+  id,
+  signed,
+  read,
+}: {
+  id: string
+  signed: SerializedSshHostEntry | null
+  read(): Promise<ListedSshHost[]>
+}): Promise<RecordResult['outcome']> {
   try {
-    const found = (await input.read()).find((entry) => entry.id === input.id)
-    if (!input.signed) return found ? 'absent' : 'written'
+    const found = (await read()).find((entry) => entry.id === id)
+    if (!signed) return found ? 'absent' : 'written'
     if (!found) return 'absent'
     if (found.status === 'refused') return 'unknown'
-    return found.signature === input.signed.signature ? 'written' : 'absent'
+    return found.signature === signed.signature ? 'written' : 'absent'
   } catch {
     return 'unknown'
   }

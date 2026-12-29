@@ -1,6 +1,12 @@
 // concern: external SSH login and key-list decisions
-import type { SerializedSshHostEntry, SshLogin } from '../../../shared/ssh-host-entry.ts'
-import { SSH_HOST_TOKEN_PATTERN } from '../../../shared/ssh-host-entry.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  type SerializedSshHostEntry,
+  SSH_HOST_TOKEN_PATTERN,
+  type SshLogin,
+  type UnsignedSshHostEntry,
+} from '../../../shared/ssh-host-entry.ts'
+import { parseDeclaredSshAddresses } from './network-provider-policy.ts'
 import { addressFor, allowed, authorizedKey } from './ssh-render.ts'
 
 export function externalDestination(value: string, requireUser: boolean) {
@@ -89,4 +95,113 @@ export function selectsUnmanagedKey(contents: string, publicKey: string): boolea
     const fields = trimmed.match(/(?:[^\s"\\]|\\.|"(?:[^"\\]|\\.)*")+/g) ?? []
     return [0, 1].some((start) => fields.slice(start, start + 2).join(' ') === expected)
   })
+}
+
+type Mutation = {
+  verb: 'add' | 'set' | 'remove'
+  machines?: string
+  address?: string[]
+  default?: boolean
+  hostKey?: string
+}
+
+export function nextLogin(
+  request: Mutation,
+  hosts: readonly SerializedSshHostEntry[],
+  host: Pick<UnsignedSshHostEntry, 'logins' | 'machineId'>,
+  user: string,
+): SshLogin {
+  const previous = host.logins.find((login) => login.user === user)
+  const { verb, machines } = request
+  if (previous && previous.kind !== 'external')
+    throw new Error(`${user} is the managed machine login`)
+  if (!previous && verb === 'set')
+    throw new Error(`no external login ${user}; use ${PLATFORM_SLUG} ssh add`)
+  const selection = allowedMachines(machines, hosts)
+  if (!previous && !host.machineId && selection === undefined)
+    throw new Error('a new server login needs --machines')
+
+  if (
+    previous &&
+    verb === 'add' &&
+    selection !== undefined &&
+    JSON.stringify(selection === 'all' ? selection : [...selection].sort()) !==
+      JSON.stringify(
+        previous.allowedMachineIds === 'all' ? 'all' : [...previous.allowedMachineIds].sort(),
+      )
+  )
+    throw new Error(
+      `the login already exists; use ${PLATFORM_SLUG} ssh set to change --machines, or omit --machines to repair`,
+    )
+  return {
+    user,
+    kind: 'external',
+    approval: 'none',
+    allowedMachineIds: selection ?? previous?.allowedMachineIds ?? 'all',
+    default: Boolean(request.default || previous?.default || !host.logins.length),
+  }
+}
+
+export function validateMutation(
+  request: Mutation,
+  name: string,
+  existing: Pick<SerializedSshHostEntry, 'machineId'> | undefined,
+) {
+  if (request.verb === 'set' && !existing)
+    throw new Error(`unknown SSH host ${name}; use ${PLATFORM_SLUG} ssh add`)
+  if (existing && request.hostKey !== undefined)
+    throw new Error('--host-key is for a new server; the existing accepted host key must be used')
+  if (existing && request.address && (existing.machineId || request.verb === 'add'))
+    throw new Error(
+      existing.machineId
+        ? 'machine addresses come from machine.ssh.addresses'
+        : `use ${PLATFORM_SLUG} ssh set to replace server addresses`,
+    )
+  if (existing?.machineId && request.default)
+    throw new Error('the managed machine login is always the default')
+  if (
+    request.verb === 'set' &&
+    !request.address &&
+    request.machines === undefined &&
+    !request.default
+  )
+    throw new Error('set requires --address, --machines, or --default')
+}
+
+export function removalLogins(
+  host: Pick<SerializedSshHostEntry, 'name' | 'machineId' | 'logins'>,
+  user: string | undefined,
+  via?: string,
+) {
+  if (!user && host.machineId) throw new Error(`name an external login as user@${host.name}`)
+  const logins = host.logins.filter((login) => !user || login.user === user)
+  if (!logins.length || logins.some((login) => login.kind !== 'external'))
+    throw new Error('only an existing external SSH login can be removed')
+  if (via && logins.length > 1)
+    throw new Error(`use ${PLATFORM_SLUG} ssh remove <user>@${host.name} with --via`)
+  return logins
+}
+
+export function replacementAddresses(
+  current: UnsignedSshHostEntry['addresses'],
+  replacement: string[] | undefined,
+) {
+  return replacement ? parseDeclaredSshAddresses(replacement.join(',')) : current
+}
+
+export function updatedLogins(logins: readonly SshLogin[], login: SshLogin, makeDefault?: boolean) {
+  const next = logins.map((current) =>
+    current.user === login.user ? login : makeDefault ? { ...current, default: false } : current,
+  )
+  if (!next.includes(login)) next.push(login)
+  return next
+}
+
+export function loginsAfterRemoval(current: readonly SshLogin[], login: SshLogin) {
+  const remaining = current.filter(({ user }) => user !== login.user)
+  const defaultUser = login.default ? remaining[0]?.user : undefined
+  const logins = remaining.map((value) =>
+    value.user === defaultUser ? { ...value, default: true } : value,
+  )
+  return { logins, defaultUser }
 }

@@ -16,15 +16,18 @@ import {
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { machineSshKey } from '../orchestrator/src/ssh/ssh-file-layout.ts'
+import { keyFileScript } from '../orchestrator/src/ssh/ssh-key-session.ts'
 import { transactKeyBlock } from '../orchestrator/src/ssh/ssh-key-transaction.ts'
 import {
   type KeyTarget,
   openKeySession,
+  pinnedSshArgs,
   probeKeyLogin,
 } from '../orchestrator/src/ssh/ssh-key-transport.ts'
 import { planSshBlock } from '../orchestrator/src/ssh/ssh-render.ts'
 import { confirmSshHostKey } from '../orchestrator/src/ssh/ssh-server-host-key.ts'
 import { startBoundedSync, startParentBound } from '../shared/bounded-process.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { shellQuote } from '../shared/shell-quote.ts'
 
 function run(argv: string[]) {
@@ -153,13 +156,35 @@ try {
     }),
   )
   assert.equal(read(), original)
-  await assert.rejects(transactKeyBlock({ ...input, record: async () => 'absent' }), /restored/)
+  await assert.rejects(
+    transactKeyBlock({ ...input, record: async () => ({ outcome: 'absent' }) }),
+    /restored/,
+  )
   assert.equal(read(), original)
 
   const abandoned = await open()
   await abandoned.apply(planSshBlock(original, file, publicKey, 'bottom'))
   await abandoned.close()
   assert.equal(read(), original)
+
+  const lock = join(homeSsh, '.authorized_keys.lock')
+  mkdirSync(lock)
+  const originalFile = join(lock, 'original')
+  const checkLock = async (detail: string) => {
+    await assert.rejects(open(), (error: Error) => {
+      assert.ok(error.message.includes(lock))
+      assert.ok(error.message.includes(detail))
+      assert.match(error.message, /Check that no SSH key write is running before removing the lock/)
+      return true
+    })
+    assert.ok(existsSync(lock))
+    assert.equal(read(), original)
+  }
+  await checkLock('fresh lock without an original file')
+  writeFileSync(originalFile, original)
+  await checkLock('original file inside holds the previous bytes')
+  assert.equal(readFileSync(originalFile, 'latin1'), original)
+  rmSync(lock, { recursive: true })
 
   const expiring = await openKeySession(target, undefined, 1)
   await expiring.apply(planSshBlock(original, file, publicKey, 'bottom'))
@@ -176,10 +201,27 @@ try {
 
   rmSync(file)
   symlinkSync(bootstrap, file)
+  // Authenticate as the fixture account but ask the actual transaction script for another user.
+  const knownHosts = join(root, 'known_hosts')
+  writeFileSync(knownHosts, `managed-key-write ${hostKey}\n`, { mode: 0o600 })
+  const wrongUser = startBoundedSync(
+    [
+      ...pinnedSshArgs({ target, knownHosts, identity }),
+      `sh -c ${shellQuote(keyFileScript)} sh ${shellQuote(`${account}-wrong`)} 5 ${PLATFORM_SLUG}`,
+    ],
+    { budget: 'setup-command' },
+  )
+  assert.equal(wrongUser.exitCode, 1, wrongUser.stderr)
+  assert.match(wrongUser.stderr, /SSH login does not match requested user/)
+  assert.equal(wrongUser.stdout, '')
+  assert.ok(!existsSync(lock))
   await assert.rejects(open(), /unsafe/)
   assert.equal(readFileSync(bootstrap, 'utf8'), `${publicKey}\n`)
   rmSync(file)
-  await assert.rejects(transactKeyBlock({ ...input, record: async () => 'absent' }), /restored/)
+  await assert.rejects(
+    transactKeyBlock({ ...input, record: async () => ({ outcome: 'absent' }) }),
+    /restored/,
+  )
   assert.ok(!existsSync(file))
   await transactKeyBlock(input)
   assert.equal(statSync(file).mode & 0o777, 0o600)
@@ -210,7 +252,10 @@ try {
   await remove.verify()
 
   writeFileSync(file, installed)
-  await assert.rejects(transactKeyBlock({ ...remove, record: async () => 'absent' }), /restored/)
+  await assert.rejects(
+    transactKeyBlock({ ...remove, record: async () => ({ outcome: 'absent' }) }),
+    /restored/,
+  )
   assert.equal(read(), installed)
   await verify()
 
