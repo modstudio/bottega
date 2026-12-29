@@ -19,7 +19,6 @@ import { db, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { expireUnjudgedRun, unjudgedRuns } from '../evidence/unjudged-expiry.ts'
 import { shouldSweepHookTree } from '../hook-tree/hook-tree.ts'
 import { pruneHostedCallOutcomes } from '../hosted-call-outcome.ts'
-import { observeLandingTreeRelease } from '../landing-tree/release-observation.ts'
 import { pruneMonitorRows } from '../monitor/monitor-retention.ts'
 import {
   isProjectRepository,
@@ -34,7 +33,6 @@ import {
   orphansWithOwnershipEvidence,
   reclaimOrphanProcess,
 } from '../reclaim/orphan-process-reclaim.ts'
-import { adoptReleaseCheckout } from '../release/release-checkout-tree.ts'
 import type { DockerResource } from '../resources/docker-resources.ts'
 import { sweepIdleMainStacks } from '../resources/main-stack.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
@@ -51,14 +49,13 @@ import {
 } from '../run/run-lease.ts'
 import { backfillRunRecordsForSweep } from '../run/run-outbox.ts'
 import { TERMINAL_RUN_STATUS_SET, TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { LANDING_TREE_JOB, RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import type { GrokTrustObservation } from '../sandbox/grok-trust.ts'
 import type { ProjectTaskListReader } from '../workflow/project-task-list.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { inspectTreeOwnership } from '../worktree/worktree-attribution.ts'
 import { branchTip } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { landingInFlight, reconcileAbsentClaims } from './claim-reconciliation.ts'
+import { reconcileAbsentClaims } from './claim-reconciliation.ts'
 import {
   type CleanupPresentation,
   evidenceOwningBranchOwners,
@@ -82,6 +79,7 @@ import {
 import { reclaimSweptDockerResources, reportDockerInventoryFinish } from './cleanup-sweep-docker.ts'
 import { sweepHarnessSessionPublications } from './cleanup-sweep-harness-session.ts'
 import { sweepHubTasks } from './cleanup-sweep-hub-tasks.ts'
+import { prepareSweptLifecycle } from './cleanup-sweep-lifecycle.ts'
 import { holdNamedFilesystemOrphans } from './cleanup-sweep-named-tree.ts'
 import { observeNamedRunForSweep } from './cleanup-sweep-orphan-candidate.ts'
 import { rememberedWorktrees } from './cleanup-sweep-orphan-claims.ts'
@@ -641,34 +639,6 @@ function applyRecordedPostInventory(
   }
 }
 
-function landingTreeSweepDecision(r: SweepCandidate) {
-  if (!r.worktree) return { action: 'keep' as const, reason: 'landing tree path is absent' }
-  return observeLandingTreeRelease({
-    job: r.job,
-    repo: r.repo,
-    worktree: r.worktree,
-    branch: r.branch,
-    sessionId: r.session_id,
-    launchKey: r.launch_key,
-    status: r.status,
-    treeExists: existsSync(r.worktree),
-    landingInFlight: landingInFlightForSweep(r),
-    explicitTreeRemovalRequested: false,
-  })
-}
-
-function landingInFlightForSweep(r: SweepCandidate): boolean {
-  if (!r.worktree || !r.branch) return false
-  const project = r.repo ?? projectAt(r.worktree)?.name
-  return Boolean(project && landingInFlight(db(), project, r.branch))
-}
-
-function lifecycleSweepHoldReason(row: SweepCandidate): string | null {
-  if (row.job !== LANDING_TREE_JOB) return null
-  const decision = landingTreeSweepDecision(row)
-  return decision.action === 'release' ? null : decision.reason
-}
-
 async function sweepRecordedRow(
   r: SweepCandidate,
   dry: boolean,
@@ -696,10 +666,10 @@ async function sweepRecordedRow(
     pointerUnchanged: current?.worktree === r.worktree,
   })
   if (pointerRuling.action === 'skip') return
-  const adoption = r.job === RELEASE_TREE_JOB ? adoptReleaseCheckout(r.record_id, dry) : null
-  const lifecycleHold = adoption?.kind === 'held' ? adoption.reason : lifecycleSweepHoldReason(r)
+  const { adoption, lifecycleHold, reportHoldReason } = prepareSweptLifecycle(r, projectName, dry)
   if (lifecycleHold) {
-    keep(`${r.record_id}  held: ${r.worktree}`, lifecycleHold)
+    const detail = reportHoldReason ? ` (${lifecycleHold})` : ''
+    keep(`${r.record_id}  held: ${r.worktree}${detail}`, lifecycleHold)
     if (projectName) state.addHold(projectName, r.worktree)
     return
   }

@@ -54,7 +54,7 @@ test('a pre-existing canon lint finding does not stop publication', async () => 
       port: {
         ...canonMirrorPortFor({}),
         fetch: () => {},
-        localBranch: () => false,
+
         refTip: () => head,
         remoteBranchTip: () => null,
         remoteTrunkTip: () => head,
@@ -68,7 +68,7 @@ test('a pre-existing canon lint finding does not stop publication', async () => 
           headSha: 'different-head',
           checks: 'passed',
         }),
-        releaseBranch: () => {},
+
         releaseRun: () => ({ outcome: 'released', detail: 'fixture release' }),
       },
       noteFailure: async () => {},

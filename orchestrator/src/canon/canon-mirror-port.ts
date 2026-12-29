@@ -20,7 +20,6 @@ export type CanonMirrorPullRequest = {
 export type CanonMirrorPort = {
   acquireLease(runId: string): ReturnType<typeof acquireRunLease>
   fetch(project: Project): void
-  localBranch(project: Project, branch: string): boolean
   remoteBranchTip(project: Project, branch: string): string | null
   remoteTrunkTip(project: Project, trunk: string): string | null
   refTip(project: Project, ref: string): string
@@ -28,14 +27,8 @@ export type CanonMirrorPort = {
   unpushedCommitCount(path: string, refs: string[]): number
   resetTree(path: string, base: string): void
   lastPathCommit(path: string, base: string, file: string): { sha: string; at: string } | null
-  createTree(input: {
-    project: Project
-    path: string
-    branch: string
-    base: string
-    runId: string
-    record(base: string): void
-  }): string
+  createTree(input: { project: Project; path: string; base: string; runId: string }): void
+  treeHead(path: string): string
   changedPaths(path: string): string[]
   stage(path: string): void
   commit(path: string, subject: string, body: string): string
@@ -44,18 +37,19 @@ export type CanonMirrorPort = {
   admitPullRequest(project: Project, branch: string): Promise<void>
   openPullRequest(
     path: string,
+    branch: string,
     title: string,
     bodyFile: string,
     policy: VersionedReviewFunnelPolicy,
   ): CanonMirrorPullRequest
   refreshPullRequest(
     path: string,
+    branch: string,
     number: number,
     title: string,
     bodyFile: string,
   ): CanonMirrorPullRequest
   merge(path: string, number: number, commit: string): void
-  releaseBranch(project: Project, branch: string, expected: string): void
   prepareRelease(): Promise<CloseOutPreparation>
   releaseRun(
     runId: string,

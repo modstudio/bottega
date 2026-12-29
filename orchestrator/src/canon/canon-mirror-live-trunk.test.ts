@@ -31,7 +31,6 @@ test('the merge freshness decision reads the live remote trunk', async () => {
           baseRef: 'main',
           checks: 'passed',
         }),
-        releaseBranch: () => {},
       }),
       noteFailure: async () => {},
     })

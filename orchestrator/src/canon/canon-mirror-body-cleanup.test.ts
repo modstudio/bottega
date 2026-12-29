@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { mirrorRepositoryCanon } from './canon-mirror.ts'
 import {
   mirrorFixturePort,
@@ -7,19 +8,15 @@ import {
   registerManagedMirror,
 } from './canon-mirror-ownership.fixture.ts'
 
-test('the local branch and private body file are released after a proven push failure', async () => {
+test('the detached checkout and private body file are released after a PR failure', async () => {
   const root = mirrorRepository('cm-body-cleanup')
   let bodyFile = ''
-  let branchReleased = false
   try {
     await registerManagedMirror(root, 'cm-body-cleanup')
     const port = mirrorFixturePort(root, {
-      openPullRequest: (_path, _title, file) => {
+      openPullRequest: (_path, _branch, _title, file) => {
         bodyFile = file
         throw new Error('fixture admission failure')
-      },
-      releaseBranch: () => {
-        branchReleased = true
       },
     })
     const result = await mirrorRepositoryCanon({
@@ -29,7 +26,7 @@ test('the local branch and private body file are released after a proven push fa
       noteFailure: async () => {},
     })
     expect(result[0]?.text).toContain('fixture admission failure')
-    expect(branchReleased).toBe(true)
+    expect(existsSync(join(root, '.claude', 'worktrees', 'canon-mirror'))).toBe(false)
     expect(existsSync(bodyFile)).toBe(false)
   } finally {
     rmSync(root, { recursive: true, force: true })

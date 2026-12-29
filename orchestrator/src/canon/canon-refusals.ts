@@ -139,34 +139,15 @@ export function canonMirrorWorktreeUnownedRefusal(): RefusalError {
   )
 }
 
-/** The refusal for an owned canon mirror worktree whose run recorded no branch or base commit. */
+/** The refusal for an owned canon mirror worktree whose run recorded no publication key or base commit. */
 export function canonMirrorWorktreeNoBranchRefusal(): RefusalError {
   return new RefusalError(
     refusal(
       'canon.mirror-worktree-no-branch-or-base',
-      'refusing owned canon mirror worktree with no recorded branch or base',
+      'refusing owned canon mirror worktree with no recorded publication key or base',
       {
         kind: 'edit',
         text: 'inspect .claude/worktrees/canon-mirror, remove it yourself once it holds nothing you need, then run the canon mirror again',
-      },
-    ),
-  )
-}
-
-/** The refusal for a local canon mirror branch at a tip the previous publication does not explain. */
-export function canonMirrorBranchUnownedRefusal(
-  branch: string,
-  tip: string,
-  expectedTip: string,
-  expectedBase: string,
-): RefusalError {
-  return new RefusalError(
-    refusal(
-      'canon.mirror-branch-unowned',
-      `refusing unowned local branch ${branch} at ${tip}; expected prior canon-mirror tip ${expectedTip} or base ${expectedBase}; it was left intact`,
-      {
-        kind: 'edit',
-        text: `delete or rename the local branch ${branch} yourself once its commits are safe, then run the canon mirror again`,
       },
     ),
   )

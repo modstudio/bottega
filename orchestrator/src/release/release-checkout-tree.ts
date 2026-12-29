@@ -1,33 +1,29 @@
 // concern: detached release checkout lifecycle
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
-import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
-import { git, gitToplevel, repoRootOf } from '../git/git-environment.ts'
-import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { type Project, projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { provisionTrackedRecipeInExistingTree } from '../recipe/tracked-recipe.ts'
-import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
-import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { RELEASE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
-import { readWorktreeMarker } from '../worktree/worktree-attribution.ts'
-import { attributeWorktree, verifyFreshWorktree } from '../worktree/worktree-create.ts'
-import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
+import {
+  adoptSystemCheckout,
+  createSystemCheckout,
+  removeSystemCheckout,
+} from '../system-checkout/system-checkout.ts'
+import { verifyFreshWorktree } from '../worktree/worktree-create.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ReleaseCheckout } from './release-at-commit.ts'
 
-const lockReason = (id: string) => `${PLATFORM_SLUG} release ${id}`
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 function recordCheckout(id: string, project: Project, name: string, tree: Worktree) {
@@ -82,81 +78,8 @@ function terminalize(id: string, failure: string | null): void {
     .run(failure === null ? 'ok' : 'failed', failure, failure === null ? 0 : 1, nowIso(), id)
 }
 
-type ReleaseCheckoutAdoption =
-  | { kind: 'ready' }
-  | { kind: 'held'; reason: string }
-  | { kind: 'would-adopt'; path: string }
-
-const adoptionHeld = (reason: string): ReleaseCheckoutAdoption => ({ kind: 'held', reason })
-
-/** Complete attribution of a dead release's creation lock before ordinary close-out. */
-export function adoptReleaseCheckout(id: string, dryRun: boolean): ReleaseCheckoutAdoption {
-  const row = db()
-    .query<
-      {
-        job: string
-        status: string
-        cwd: string
-        worktree: string | null
-        base_commit: string | null
-      },
-      [string]
-    >('SELECT job,status,cwd,worktree,base_commit FROM run WHERE record_id=?')
-    .get(id)
-  if (!row || row.job !== RELEASE_TREE_JOB || !TERMINAL_RUN_STATUS_SET.has(row.status))
-    return adoptionHeld('the release row is not terminal')
-  const path = row.worktree
-  if (!path || !existsSync(path)) return { kind: 'ready' }
-  try {
-    const adopt = (): ReleaseCheckoutAdoption => {
-      const marker = readWorktreeMarker(path)
-      const registration = observedChangeWorktree(
-        git(['worktree', 'list', '--porcelain', '-z'], row.cwd),
-        path,
-      )
-      if (!registration) return adoptionHeld(`Git does not register ${path} in ${row.cwd}`)
-      const marked =
-        marker.state === 'present' && marker.runRecordId === id && marker.repoRoot === row.cwd
-      if (marked && !registration.locked) return { kind: 'ready' }
-      if (marker.state !== 'absent' && !marked)
-        return adoptionHeld(`worktree marker at ${path} does not name this release`)
-      if (registration.lockReason !== lockReason(id))
-        return adoptionHeld(
-          `expected Git lock reason ${lockReason(id)}, found ${registration.lockReason ?? 'none'}`,
-        )
-      if (gitToplevel(path) !== realpathSync(path) || repoRootOf(path) !== realpathSync(row.cwd))
-        return adoptionHeld(
-          `worktree ${path} does not resolve to its registered repository and checkout root`,
-        )
-      const commit = git(['rev-parse', '--verify', 'HEAD'], path)
-      if (registration.branch !== null || !row.base_commit || commit !== row.base_commit)
-        return adoptionHeld(
-          `worktree ${path} is not detached at the recorded commit ${row.base_commit}`,
-        )
-      if (dryRun) return { kind: 'would-adopt', path }
-      if (!marked) {
-        git(['restore', '--source', commit, '--staged', '--worktree', '--', ':/'], path)
-        attributeWorktree(
-          {
-            path,
-            branch: '',
-            base: commit,
-            repoRoot: row.cwd,
-            source: 'recipe',
-            mintedBranch: null,
-          },
-          id,
-          undefined,
-          false,
-        )
-      }
-      git(['worktree', 'unlock', path], row.cwd)
-      return { kind: 'ready' }
-    }
-    return dryRun ? adopt() : withWorktreeCreateLock(row.cwd, adopt)
-  } catch (cause) {
-    return adoptionHeld(errorText(cause))
-  }
+export function adoptReleaseCheckout(id: string, dryRun: boolean) {
+  return adoptSystemCheckout(id, RELEASE_TREE_JOB, dryRun, 'release')
 }
 
 async function removeCheckout(
@@ -165,7 +88,7 @@ async function removeCheckout(
 ): ReturnType<ReleaseCheckout['finish']> {
   const adoption = adoptReleaseCheckout(id, false)
   if (adoption.kind === 'held') return { outcome: 'kept', reason: adoption.reason }
-  const result = await closeOutRun(id, {
+  const result = await removeSystemCheckout(id, {
     intent: setupFailed ? 'failed-provision' : 'operator-removal',
     releaseChangeTree: releaseChangeTreeByPath,
   })
@@ -211,21 +134,7 @@ export async function createReleaseCheckout(
   }
   const lease = recordCheckout(id, project, label, tree)
   try {
-    withWorktreeCreateLock(project.path, () => {
-      mkdirSync(dirname(tree.path), { recursive: true })
-      git(
-        buildTrackedWorktreeAddArgv({
-          ...tree,
-          detached: true,
-          existingBranch: false,
-          lockReason: lockReason(id),
-          relativePaths: recipe.relativePaths === true,
-        }),
-        project.path,
-      )
-      attributeWorktree(tree, id, undefined, false)
-      git(['worktree', 'unlock', tree.path], project.path)
-    })
+    createSystemCheckout(tree, id, 'release', recipe.relativePaths)
     provisionTrackedRecipeInExistingTree({
       ...tree,
       tool,

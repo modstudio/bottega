@@ -27,6 +27,10 @@ export function canonMirrorBranchName(key: string): string {
   return `${key}-canon-mirror`
 }
 
+export function canonMirrorPublicationBranch(job: string, key: string | null): string | null {
+  return job === CANON_MIRROR_JOB && key ? canonMirrorBranchName(key) : null
+}
+
 export function isSyntheticLifecycleJob(job: string | null): boolean {
   return job !== null && (SYNTHETIC_LIFECYCLE_JOBS as readonly string[]).includes(job)
 }

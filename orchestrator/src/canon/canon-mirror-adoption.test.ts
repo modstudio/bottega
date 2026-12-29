@@ -1,0 +1,156 @@
+import { expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { git } from '../../test/fixtures/offline-branch-landing.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { sweepRuns } from '../cleanup/cleanup-sweep.ts'
+import { db } from '../database/db.ts'
+import { attributeWorktree } from '../worktree/worktree-create.ts'
+import { mirrorRepositoryCanon } from './canon-mirror.ts'
+import {
+  mirrorFixturePort,
+  mirrorRepository,
+  registerManagedMirror,
+} from './canon-mirror-ownership.fixture.ts'
+
+const branch = 'DEV-1002-canon-mirror'
+
+async function interruptedMirror(
+  repo: string,
+  project: string,
+  state: 'locked' | 'marked' | 'foreign' | 'legacy',
+) {
+  await registerManagedMirror(repo, project)
+  writeFileSync(join(repo, 'tracked.txt'), 'Landing commit.\n')
+  git(repo, 'add', 'tracked.txt')
+  git(repo, 'commit', '-m', 'Track the landing file')
+  git(repo, 'remote', 'add', 'origin', repo)
+  const id = addRun({ agent: '(architect)', job: 'canon-mirror', status: 'stale' })
+  const path = join(repo, '.claude', 'worktrees', 'canon-mirror')
+  const base = git(repo, 'rev-parse', 'HEAD')
+  const legacy = state === 'legacy' ? branch : null
+  db()
+    .query(`UPDATE run SET cwd=?, worktree=?, repo=?, launch_key='DEV-1002', branch=?,
+    base_commit=?, worktree_source='git', evidence_excluded='canon mirror test',
+    project_record_id=(SELECT record_id FROM project WHERE name=?) WHERE record_id=?`)
+    .run(repo, path, project, legacy, base, project, id)
+  mkdirSync(dirname(path), { recursive: true })
+  if (legacy) git(repo, 'worktree', 'add', '-b', branch, path, base)
+  else
+    git(
+      repo,
+      'worktree',
+      'add',
+      '--detach',
+      '--lock',
+      '--reason',
+      `${PLATFORM_SLUG} canon-mirror ${state === 'foreign' ? 'another-run' : id}`,
+      path,
+      base,
+    )
+  if (state === 'marked' || legacy) {
+    attributeWorktree({ path, branch: legacy ?? '', base, repoRoot: repo, source: 'git' }, id)
+    if (!legacy) git(repo, 'worktree', 'unlock', path)
+  }
+  return path
+}
+
+function nextMirror(repo: string, project: string) {
+  return mirrorRepositoryCanon({
+    project,
+    dryRun: false,
+    port: mirrorFixturePort(repo),
+    noteFailure: async () => {},
+  })
+}
+
+async function sweep(project: string): Promise<string> {
+  const actualSpawn = Bun.spawnSync.bind(Bun)
+  const docker = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[], options) => {
+    if (argv[0] === 'docker' && ['ps', 'volume', 'network', 'images'].includes(argv[1] ?? ''))
+      return { exitCode: 0, success: true, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
+    return actualSpawn(argv, options)
+  }) as typeof Bun.spawnSync)
+  const lines: string[] = []
+  try {
+    await sweepRuns(
+      {
+        project,
+        dryRun: false,
+        force: false,
+        verbose: true,
+        presentation: {
+          log: (...values) => lines.push(values.join(' ')),
+          error: (...values) => lines.push(values.join(' ')),
+          setExitCode: () => {},
+          keptBranchLine: () => '',
+        },
+      },
+      {
+        observeGrokTrustHeadings: () => ({ succeeded: true, headings: [] }),
+        grokTrustPathFromHeading: () => null,
+        hubTaskReader: async () => [],
+      },
+    )
+    return lines.join('\n')
+  } finally {
+    docker.mockRestore()
+  }
+}
+
+test.each([
+  ['locked', 'next mirror'],
+  ['locked', 'sweep'],
+  ['marked', 'next mirror'],
+  ['marked', 'sweep'],
+  ['legacy', 'next mirror'],
+  ['legacy', 'sweep'],
+] as const)('a %s leftover is released by %s', async (state, recovery) => {
+  const project = 'cm-adopt'
+  const repo = mirrorRepository(project)
+  try {
+    const path = await interruptedMirror(repo, project, state)
+    if (state === 'marked') writeFileSync(join(path, 'uncommitted.txt'), 'Interrupted hydration.\n')
+    if (recovery === 'sweep') expect(await sweep(project)).toMatch(/reclaimed [0-9a-f]{8}-/g)
+    else
+      expect((await nextMirror(repo, project))[0]).toMatchObject({
+        failed: false,
+        text: expect.stringContaining('PR opened'),
+      })
+    expect(existsSync(path)).toBe(false)
+    if (state === 'legacy') expect(git(repo, 'branch', '--list', branch)).toContain(branch)
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test('both recovery paths report and keep an unrelated creation lock', async () => {
+  const project = 'cm-foreign-lock'
+  const repo = mirrorRepository(project)
+  try {
+    const path = await interruptedMirror(repo, project, 'foreign')
+    expect((await nextMirror(repo, project))[0]?.text).toContain('expected Git lock reason')
+    expect(await sweep(project)).toContain('expected Git lock reason')
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toContain('another-run')
+    expect(existsSync(path)).toBe(true)
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test('sweep keeps an unpushed detached tip until a remote-tracking ref reaches it', async () => {
+  const project = 'cm-unpushed'
+  const repo = mirrorRepository(project)
+  try {
+    const path = await interruptedMirror(repo, project, 'marked')
+    git(path, 'commit', '--allow-empty', '-m', 'Interrupted canon')
+    expect(await sweep(project)).toContain('it has 1 unpushed commit')
+    expect(existsSync(path)).toBe(true)
+    git(repo, 'update-ref', `refs/remotes/origin/${branch}`, git(path, 'rev-parse', 'HEAD'))
+    expect(await sweep(project)).toMatch(/reclaimed [0-9a-f]{8}-/g)
+    expect(existsSync(path)).toBe(false)
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
