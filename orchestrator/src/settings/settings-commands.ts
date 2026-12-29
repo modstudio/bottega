@@ -376,7 +376,7 @@ export async function settingsRenderCheckCommand(
   const path = settingsFilePath(target, process.env, cwd)
   const parsed = flags.has('json') ? tryReadSettingsFile(path) : readSettingsFile(path)
   const existing = await settingsRow(target, owner)
-  const { storeOwned, warnings } = settingsCheckPlan(target, existing?.body, parsed)
+  const { storeOwned, warnings, warningFields } = settingsCheckPlan(target, existing?.body, parsed)
   const secretsPath = userSettingsEnvPath(claudeHomeFromEnvironment(process.env))
   const { environment, missingEnvironment } = checkSettingsEnvironment(
     target,
@@ -405,7 +405,7 @@ export async function settingsRenderCheckCommand(
         revision: existing?.revision ?? null,
         settings: summarizeSettings(storeOwned),
         missingEnvironment,
-        ...(warnings.length ? { sshApprovalWarnings: warnings } : {}),
+        ...warningFields,
         drifted,
         drift: redactedDrift(drift, fileOwned, storeOwned),
         findings: findings.map((finding) => ({
@@ -454,7 +454,12 @@ function settingsCheckPlan(
       ),
     )
   }
-  return { storeOwned, warnings: ssh?.details ?? [] }
+  const warnings = ssh?.details ?? []
+  return {
+    storeOwned,
+    warnings,
+    warningFields: warnings.length ? { sshApprovalWarnings: warnings } : {},
+  }
 }
 
 function checkSettingsEnvironment(
