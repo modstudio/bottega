@@ -234,6 +234,9 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     await expect(cli(['relay', relayRun, '--note', 'Operator review'])).rejects.toThrow(
       'retry with --space home',
     )
+    await expect(cli(['answer', relayRun, 'Unnamed ruling'])).rejects.toThrow(
+      'retry with --space home',
+    )
     await expect(cli(['answer', closed.record_id, 'Late ruling'])).rejects.toThrow(
       'retry with --space home',
     )
