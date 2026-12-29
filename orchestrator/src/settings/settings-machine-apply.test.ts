@@ -284,7 +284,7 @@ describe('settings apply', () => {
     expect((await applyMachineSettings({ check: true }, deps()))[0]).toEqual({
       target: `settings ${join(root, '.claude', 'settings.json')}`,
       outcome: 'applied',
-      detail: expect.stringContaining('SSH approval rule state unavailable'),
+      detail: 'would apply; product hooks only; no user settings row',
       changed: true,
     })
   })
@@ -411,7 +411,7 @@ describe('settings apply', () => {
 
     expect((await applyMachineSettings({ check: true }, deps()))[0]).toMatchObject({
       outcome: 'applied',
-      detail: expect.stringContaining('SSH approval rule state unavailable'),
+      detail: 'would apply; product hooks only; no user settings row',
       changed: true,
     })
     expect(existsSync(claudeHome)).toBe(false)
@@ -421,7 +421,7 @@ describe('settings apply', () => {
 
     expect(results[0]).toMatchObject({
       outcome: 'applied',
-      detail: expect.stringContaining('SSH approval rule state unavailable'),
+      detail: 'created new file; product hooks only; no user settings row',
       changed: true,
     })
     expect(existsSync(claudeHome)).toBe(true)
@@ -440,7 +440,7 @@ describe('settings apply', () => {
 
     expect(results[0]).toMatchObject({
       outcome: 'applied',
-      detail: expect.stringContaining('created new file; SSH approval rule state unavailable'),
+      detail: 'created new file',
       changed: true,
     })
     expect(existsSync(settingsPath)).toBe(true)

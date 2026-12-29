@@ -48,6 +48,7 @@ test('recognizes only a claude basename in the first command token', () => {
   expect(isClaudeHarness({ command: 'claude --resume' })).toBe(true)
   expect(isClaudeHarness({ command: '/opt/bin/claude-code --resume' })).toBe(false)
   expect(isClaudeHarness({ command: 'bun /opt/bin/claude' })).toBe(false)
+  expect(isClaudeHarness({ command: '/Applications/Claude.app/Contents/MacOS/Claude' })).toBe(false)
 })
 
 test('resolves the nearest non-shell process above POSIX shell wrappers', () => {

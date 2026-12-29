@@ -29,6 +29,7 @@ test('interrupted settings writes keep generated asks attributable and preserve 
         '',
       ].join('\n'),
     )
+    expect(readRecordedSshRules(env)).toEqual({ rules: [], detail: undefined })
     const handWritten = 'Bash(ssh ops@box)'
     const base = { permissions: { allow: ['Bash(ssh *)'], ask: [handWritten] }, hooks: {} }
     const plan = planSettingsSshApprovals(base, readRecordedSshRules(env), env)

@@ -101,7 +101,7 @@ export function temporaryPublicationDisposition(
 
 /** Whether the first command token names the Claude harness executable. */
 export function isClaudeHarness(process: Pick<HarnessProcessFact, 'command'>): boolean {
-  return executableBasename(process.command).toLowerCase() === 'claude'
+  return executableBasename(process.command) === 'claude'
 }
 
 /** Find live Claude harness processes whose pid has no publication proven live by the reaper. */
@@ -193,7 +193,7 @@ export function classifyHarnessAncestry(
     if (!process?.command.trim() || visited.has(current))
       return { kind: 'refuse', reason: `cannot follow process ancestry at pid ${current}` }
     visited.add(current)
-    nearest ??= isClaudeHarness(process) ? 'claude' : harnessExecutable(process.command)
+    nearest ??= harnessExecutable(process.command)
     if (current === 1) break
     current = process.ppid
   }

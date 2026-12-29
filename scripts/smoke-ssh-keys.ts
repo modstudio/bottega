@@ -108,13 +108,16 @@ function proveApprovalMatch(input: {
   const allowed = ssh(['box', 'printf ssh-approval-allowed'])
   assert.equal(allowed.exitCode, 0, allowed.stderr)
   assert.equal(allowed.stdout, 'ssh-approval-allowed')
-  const before = readFileSync(daemonLog, 'utf8')
+  // The daemon logs an earlier disconnect late, so only accepted keys prove a contact.
+  const accepted = () => readFileSync(daemonLog, 'utf8').match(/Accepted publickey/g)?.length ?? 0
+  const before = accepted()
+  assert.ok(before > 0)
   writeFileSync(check, '#!/bin/sh\necho "SSH test approval refused" >&2\nexit 1\n')
   const denied = ssh(['box', 'printf ssh-approval-refused'])
   assert.notEqual(denied.exitCode, 0)
   assert.equal(denied.stdout, '')
   assert.equal(denied.stderr.match(/SSH test approval refused/g)?.length, 1)
-  assert.equal(readFileSync(daemonLog, 'utf8'), before)
+  assert.equal(accepted(), before)
 }
 
 async function proveForwardingKey(input: {

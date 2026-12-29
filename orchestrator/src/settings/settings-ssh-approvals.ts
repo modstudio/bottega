@@ -39,6 +39,7 @@ export function readRecordedSshRules(env: StateEnvironment) {
       throw new Error('expected a list of rules')
     return { rules: rules as string[], detail: undefined }
   } catch (error) {
+    if (missing(error)) return { rules: [], detail: undefined }
     return { rules: [], detail: `SSH approval rule state unavailable at ${path}: ${String(error)}` }
   }
 }
