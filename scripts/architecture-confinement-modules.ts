@@ -42,7 +42,7 @@ export const confinementModules: ConfinementModule[] = [
     './run-acp-policy.ts',
     './run-startup-failure.ts',
   ]),
-  module('orchestrator/src/sandbox/codex-sandbox.ts', []),
+  module('orchestrator/src/sandbox/codex-sandbox.ts', ['./sandbox.ts']),
   module('orchestrator/src/sandbox/weaker-network-isolation.ts', ['node:net']),
   module('orchestrator/src/sandbox/area-read-policy.ts', [
     'node:path',

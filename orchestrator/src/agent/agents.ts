@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { codexAskServerCommand, codexScopeArgs } from '../sandbox/codex-mcp-scope.ts'
 import { codexLaunchUsesApproveForMe, codexPermissionArgs } from '../sandbox/codex-sandbox.ts'
-import { grokAskCommandFromConfig, workerDenyReadPaths } from '../sandbox/sandbox.ts'
+import { grokAskCommandFromConfig } from '../sandbox/sandbox.ts'
 import type { ArgvOpts } from '../transport/transport.ts'
 import type { AgentBilling } from '../transport/vendor-usage.ts'
 import type { Caps } from './capabilities.ts'
@@ -293,13 +293,13 @@ function codexSandboxArgs(o: Omit<ArgvOpts, 'prompt'>): string[] {
       ...(o.writableRoots?.length
         ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(o.writableRoots)}`]
         : []),
-      ...(o.sandboxWorkspaceWriteNetworkAccess
-        ? ['-c', 'sandbox_workspace_write.network_access=true']
-        : []),
+      ...(o.networkEnabled ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
       ...(o.mcp ? ['--approve-for-me'] : ['-s', CODEX_EXEC_SANDBOX]),
     ]
   }
 
+  if (o.denyReadPaths === undefined)
+    throw new Error('Codex permission profile requires denyReadPaths')
   const sandbox = o.write || o.sandbox === 'workspace-write' ? 'workspace-write' : 'read-only'
   // An explicit -s replaces the named profile. Approval can be enabled alongside
   // the command-line profile and is needed for MCP calls on first turns and resumes.
@@ -308,8 +308,8 @@ function codexSandboxArgs(o: Omit<ArgvOpts, 'prompt'>): string[] {
       profileName: PLATFORM_SLUG,
       sandbox,
       writableRoots: sandbox === 'workspace-write' ? (o.writableRoots ?? []) : [],
-      denyRead: o.denyReadPaths ?? workerDenyReadPaths(null),
-      networkEnabled: o.sandboxWorkspaceWriteNetworkAccess === true,
+      denyRead: o.denyReadPaths,
+      networkEnabled: o.networkEnabled === true,
       excludeTempWrites: !o.write && sandbox === 'workspace-write',
     }),
     ...(codexLaunchUsesApproveForMe({ mcp: o.mcp, sandbox, repository: o.write })

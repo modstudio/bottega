@@ -3,12 +3,12 @@ import { type Agent, minimumCliVersionRefusal } from '../agent/agents.ts'
 import { workerHarnessName } from '../agent/worker-launch-env.ts'
 import type { Job } from '../jobs/jobs.ts'
 import type { Project } from '../project/projects.ts'
-import { codexAcpConfinementRefusal, decideCodexSandbox } from '../sandbox/codex-sandbox.ts'
 import {
-  isWritingAcpRun,
-  selectReadonlySandboxKind,
-  workerDenyReadPaths,
-} from '../sandbox/sandbox.ts'
+  type CodexLaunchPermissions,
+  codexAcpConfinementRefusal,
+  decideCodexSandbox,
+} from '../sandbox/codex-sandbox.ts'
+import { workerDenyReadPaths } from '../sandbox/sandbox.ts'
 import { assertAcpReady, type TransportName } from '../transport/transport.ts'
 import { assertAcpPolicyAllowed } from './run-acp-policy.ts'
 import { enforceRunStartupRefusal, recordRunStartupFailure } from './run-startup-failure.ts'
@@ -21,16 +21,11 @@ export function runCodexAcpRefusal(input: {
   projectPresent: boolean
   override?: string
 }): string | null {
-  const harness = workerHarnessName(input.agent)
-  if (harness !== 'codex' || input.transport !== 'acp') return null
-  // Writing ACP requires SRT and refuses missing roots or a host override.
-  if (isWritingAcpRun(input.transport, input.writesRepo)) return null
-  const kind = selectReadonlySandboxKind({
+  return codexAcpConfinementRefusal({
     ...input,
     agent: input.agent.name,
-    worktreePresent: true,
+    harness: workerHarnessName(input.agent),
   })
-  return codexAcpConfinementRefusal(harness, input.transport, kind.sandbox)
 }
 
 export function prepareRunTransport(input: {
@@ -41,7 +36,7 @@ export function prepareRunTransport(input: {
   reserveId?: string
   agentExplicit?: boolean
   firstTurn: boolean
-}) {
+}): CodexLaunchPermissions {
   const { agent, transport, job, project, reserveId } = input
   if (transport === 'acp') {
     enforceRunStartupRefusal(
@@ -63,8 +58,7 @@ export function prepareRunTransport(input: {
       throw error
     }
   }
-  const { sandbox, workspaceWriteNetworkAccess } = decideCodexSandbox()
-  const native = { sandbox, sandboxWorkspaceWriteNetworkAccess: workspaceWriteNetworkAccess }
+  const native = decideCodexSandbox()
   if (workerHarnessName(agent) !== 'codex' || transport !== 'cli') return native
   enforceRunStartupRefusal(reserveId, minimumCliVersionRefusal(agent))
   return { ...native, denyReadPaths: workerDenyReadPaths(project) }

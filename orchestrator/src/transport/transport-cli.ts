@@ -300,7 +300,7 @@ async function cliLaunch(opts: TransportStartOpts) {
     model: opts.model,
     write: opts.write,
     sandbox: opts.sandbox,
-    sandboxWorkspaceWriteNetworkAccess: opts.sandboxWorkspaceWriteNetworkAccess,
+    networkEnabled: opts.networkEnabled,
     writableRoots: opts.writableRoots,
     denyReadPaths: opts.denyReadPaths,
     gitConfigEnvironment: opts.gitConfigEnvironment,

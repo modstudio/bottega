@@ -9,7 +9,7 @@ describe('Codex sandbox decision', () => {
   test('workspace-write never opens network access for Docker', () => {
     expect(decideCodexSandbox()).toEqual({
       sandbox: 'workspace-write',
-      workspaceWriteNetworkAccess: false,
+      networkEnabled: false,
     })
   })
 })

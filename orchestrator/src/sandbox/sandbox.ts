@@ -196,7 +196,7 @@ export function readonlyLensDeniesLoginKeychain(
   )
 }
 
-/** Resolved deny lists a confinement report needs; the report itself reads no home. */
+/** Collect deny paths for the report, resolving link targets on the host without reading file contents. */
 export function readonlyLensReportInputs(
   environment: ConfigEnvironment,
   project: Project | null = null,

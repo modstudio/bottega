@@ -1,14 +1,20 @@
 // concern: codex-sandbox
+import { isWritingAcpRun, selectReadonlySandboxKind } from './sandbox.ts'
+
 export type CodexSandboxRuling = {
   sandbox: 'read-only' | 'workspace-write'
-  workspaceWriteNetworkAccess: boolean
+  networkEnabled: boolean
+}
+
+export type CodexLaunchPermissions = CodexSandboxRuling & {
+  denyReadPaths?: readonly string[]
 }
 
 /** Decide Codex's native sandbox separately from the srt/host outer seam. */
 export function decideCodexSandbox(): CodexSandboxRuling {
   return {
     sandbox: 'workspace-write',
-    workspaceWriteNetworkAccess: false,
+    networkEnabled: false,
   }
 }
 
@@ -69,11 +75,20 @@ export function codexPermissionArgs(input: {
   ]
 }
 
-export function codexAcpConfinementRefusal(
-  harness: string,
-  transport: string,
-  sandbox: 'host' | 'srt',
-): string | null {
-  if (harness !== 'codex' || transport !== 'acp' || sandbox === 'srt') return null
+/** Refuse Codex ACP when the worker would run without SRT read denials. */
+export function codexAcpConfinementRefusal(input: {
+  agent: string
+  harness: string
+  transport: 'cli' | 'acp'
+  readsRepo: boolean
+  writesRepo: boolean
+  projectPresent: boolean
+  override?: string
+}): string | null {
+  if (input.harness !== 'codex' || input.transport !== 'acp') return null
+  // Writing ACP requires SRT and refuses missing roots or a host override.
+  if (isWritingAcpRun(input.transport, input.writesRepo)) return null
+  const kind = selectReadonlySandboxKind({ ...input, worktreePresent: true })
+  if (kind.sandbox === 'srt') return null
   return 'Codex over ACP cannot be denied private reads outside SRT. Drop the ACP pin to use --transport cli, or name an agent that ACP runs inside SRT.'
 }

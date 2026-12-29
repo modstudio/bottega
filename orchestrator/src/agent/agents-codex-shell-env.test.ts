@@ -8,12 +8,14 @@ const shellSets = (argv: string[]) =>
     argv[index - 1] === '-c' && arg.startsWith('shell_environment_policy.set.') ? [arg] : [],
   )
 
+const launch = { prompt: 'p', out: '/tmp/out', denyReadPaths: ['/fixture/private'] }
+
 describe('codex worker shell environment', () => {
   test('first turns and resumes disable native project docs', () => {
-    const first = BUILTIN_AGENTS.codex!.argv({ prompt: 'p', out: '/tmp/out' })
+    const first = BUILTIN_AGENTS.codex!.argv(launch)
     const resumed = BUILTIN_AGENTS.codex!.resumeArgv!({
+      ...launch,
       prompt: 'ruling',
-      out: '/tmp/out',
       session: 'thread',
     })
     expect(first).toContain('project_doc_max_bytes=0')
@@ -23,13 +25,13 @@ describe('codex worker shell environment', () => {
 
   test('first turns and resumes carry all filesystem and network permissions', () => {
     const privatePath = '/fixture/café "token"'
+    const mandatoryPaths = workerDenyReadPaths(null, { HOME: '/fixture/operator' })
     const options = {
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       sandbox: 'workspace-write' as const,
-      sandboxWorkspaceWriteNetworkAccess: true,
+      networkEnabled: true,
       write: true,
-      denyReadPaths: [...workerDenyReadPaths(null, { HOME: '/fixture/operator' }), privatePath],
+      denyReadPaths: [...mandatoryPaths, privatePath],
       writableRoots: ['/fixture/scratch', privatePath],
     }
     const codex = BUILTIN_AGENTS.codex!
@@ -42,25 +44,34 @@ describe('codex worker shell environment', () => {
       expect(argv).toContain(`${profile}.extends=":workspace"`)
       expect(argv).toContain(`${profile}.network={enabled=true}`)
       const filesystem = argv.find((arg) => arg.startsWith(`${profile}.filesystem=`))
-      for (const path of options.denyReadPaths) {
+      for (const path of mandatoryPaths) {
         expect(filesystem).toContain(`${JSON.stringify(path)}="deny"`)
       }
       expect(filesystem).toContain('"/fixture/scratch"="write"')
-      expect(filesystem).not.toContain(`${JSON.stringify(privatePath)}="write"`)
+      expect(filesystem).toContain('"/fixture/café \\"token\\""="deny"')
+      expect(filesystem).not.toContain('"/fixture/café \\"token\\""="write"')
       expect(argv.some((arg) => arg.startsWith('sandbox_workspace_write.'))).toBe(false)
       expect(argv).toContain('--approve-for-me')
       expect(argv).not.toContain('-s')
     }
   })
 
+  test('first turns and resumes require denyReadPaths for a Codex permission profile', () => {
+    const codex = BUILTIN_AGENTS.codex!
+    const { prompt, out } = launch
+    expect(() => codex.argv({ prompt, out })).toThrow('requires denyReadPaths')
+    expect(() => codex.resumeArgv!({ prompt, out, session: 'thread' })).toThrow(
+      'requires denyReadPaths',
+    )
+  })
+
   test('read-only and full-access launches use their respective sandbox settings', () => {
     const codex = BUILTIN_AGENTS.codex!
-    const options = { prompt: 'p', out: '/tmp/out', denyReadPaths: ['/fixture/private'] }
-    const readOnly = codex.argv({ ...options, sandbox: 'read-only', writableRoots: ['/granted'] })
+    const readOnly = codex.argv({ ...launch, sandbox: 'read-only', writableRoots: ['/granted'] })
     expect(readOnly.join(' ')).not.toContain('/granted')
     expect(readOnly).toContain(`permissions.${PLATFORM_SLUG}.extends=":read-only"`)
     expect(readOnly).not.toContain('-s')
-    const fullAccess = codex.argv({ ...options, sandbox: 'exec' })
+    const fullAccess = codex.argv({ prompt: launch.prompt, out: launch.out, sandbox: 'exec' })
     expect(fullAccess).toContain('-s')
     expect(fullAccess).toContain('danger-full-access')
     expect(fullAccess.some((arg) => arg.startsWith('default_permissions='))).toBe(false)
@@ -68,14 +79,12 @@ describe('codex worker shell environment', () => {
 
   test('no-repository jobs limit workspace-write to the isolate and scratch', () => {
     const repositoryReader = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       sandbox: 'workspace-write',
       write: true,
     })
     const noRepositoryJob = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       sandbox: 'workspace-write',
       writableRoots: ['/runs/42/scratch'],
       recipeEnvironment: {
@@ -107,8 +116,7 @@ describe('codex worker shell environment', () => {
 
   test('MCP writers continue to use approval without an explicit sandbox', () => {
     const argv = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       mcp: true,
       sandbox: 'workspace-write',
       write: true,
@@ -119,8 +127,7 @@ describe('codex worker shell environment', () => {
 
   test('recipe allocation values are set in the tool shell, not only the process environment', () => {
     const argv = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       recipeEnvironment: { BOTTEGA_INDEX: '1', BOTTEGA_PORTS_HUB: '21003' },
     })
     expect(shellSets(argv)).toEqual([
@@ -131,8 +138,7 @@ describe('codex worker shell environment', () => {
 
   test('the registered main checkout is pinned in the tool shell', () => {
     const argv = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       recipeEnvironment: { BOTTEGA_MAIN_CHECKOUT: '/projects/app' },
     })
     expect(shellSets(argv)).toEqual([
@@ -141,14 +147,13 @@ describe('codex worker shell environment', () => {
   })
 
   test('a run with no recipe allocations sets nothing', () => {
-    const argv = BUILTIN_AGENTS.codex!.argv({ prompt: 'p', out: '/tmp/out' })
+    const argv = BUILTIN_AGENTS.codex!.argv(launch)
     expect(shellSets(argv)).toEqual([])
   })
 
   test('a read-only repository run does not override Git object storage', () => {
     const argv = BUILTIN_AGENTS.codex!.argv({
-      prompt: 'p',
-      out: '/tmp/out',
+      ...launch,
       sandbox: 'workspace-write',
       write: true,
       writableRoots: ['/repo/.git/objects'],

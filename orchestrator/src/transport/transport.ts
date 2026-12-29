@@ -116,7 +116,7 @@ export type ArgvOpts = {
    */
   sandbox?: SandboxLevel
   /** Open outbound network in Codex's workspace-write sandbox. */
-  sandboxWorkspaceWriteNetworkAccess?: boolean
+  networkEnabled?: boolean
   /** Exact extra paths made writable inside Codex's workspace-write sandbox. */
   writableRoots?: string[]
   denyReadPaths?: readonly string[]
@@ -259,7 +259,7 @@ export type TransportStartOpts = {
   writingAcp?: boolean
   ask?: import('../events.ts').ConfiguredAsk
   sandbox?: SandboxLevel
-  sandboxWorkspaceWriteNetworkAccess?: boolean
+  networkEnabled?: boolean
   mcp?: boolean
   mcpServer?: string
   projectServers?: ArgvOpts['projectServers']

@@ -240,6 +240,7 @@ test('resume keeps the complete scope before resume', () => {
     prompt: 'ruling',
     out: '/tmp/out',
     session: 'thread',
+    denyReadPaths: ['/fixture/private'],
     mcp: true,
     mcpServer: 'starship',
     home: '/operator',

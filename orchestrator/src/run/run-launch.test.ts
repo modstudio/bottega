@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { BUILTIN_AGENTS } from '../agent/agents.ts'
 import { job } from '../jobs/jobs.ts'
+import type { Project } from '../project/projects.ts'
+import { workerDenyReadPaths } from '../sandbox/sandbox.ts'
 import { selectAgentForTransport } from '../transport/transport.ts'
 import { decideRunLaunch, type RunLaunchFacts, runTransportPin } from './run-launch.ts'
 import { prepareRunTransport, runCodexAcpRefusal } from './run-transport-preflight.ts'
@@ -82,3 +84,30 @@ test.each([
   ).toThrow(refusal!)
   expect(runCodexAcpRefusal({ ...facts, writesRepo: true })).toBeNull()
 })
+
+test.each([
+  { turn: 'first', firstTurn: true },
+  { turn: 'resumed', firstTurn: false },
+])(
+  'Codex CLI preflight includes mandatory and project denials on the $turn turn',
+  ({ firstTurn }) => {
+    const project: Project = {
+      recordId: '01990000-0000-7000-8000-000000001214',
+      name: 'fixture',
+      path: '/projects/fixture',
+      stack: null,
+      canon: true,
+      retiredAt: null,
+      settings: { secretPaths: ['.env.local'] },
+    }
+    const permissions = prepareRunTransport({
+      agent: { ...BUILTIN_AGENTS.codex!, bin: '/fixture/bin/codex' },
+      transport: 'cli',
+      job: job('understand'),
+      project,
+      firstTurn,
+    })
+    expect(permissions.denyReadPaths).toContain('/projects/fixture/.env.local')
+    expect(permissions.denyReadPaths).toEqual(expect.arrayContaining(workerDenyReadPaths(null)))
+  },
+)

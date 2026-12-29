@@ -647,6 +647,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
       './run-call-usage.ts',
       './run-context-profile.ts',
       '../sandbox/codex-mcp-scope.ts',
+      '../sandbox/codex-sandbox.ts',
       '../sandbox/project-mcp-scope.ts',
       '../mcp/mcp-relay.ts',
       '../confinement/confinement.ts',

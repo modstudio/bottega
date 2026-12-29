@@ -44,6 +44,7 @@ import { processStartTime } from '../project/project-lock.ts'
 import { orchestratorProseGate } from '../prose-service.ts'
 import type { ResolvedReviewTarget } from '../review/review-target.ts'
 import { type CodexMcpScope, codexTransportMcpScope } from '../sandbox/codex-mcp-scope.ts'
+import type { CodexLaunchPermissions } from '../sandbox/codex-sandbox.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { SandboxSelection } from '../sandbox/sandbox.ts'
 import { askExposureEvent } from '../transport/codex-ask-exposure.ts'
@@ -396,11 +397,7 @@ export type LiveInput = {
   launchEnvironment: Record<string, string>
   scratchDir: string
   writesJob: boolean
-  codexSandbox: {
-    sandbox: 'read-only' | 'workspace-write'
-    sandboxWorkspaceWriteNetworkAccess: boolean
-    denyReadPaths?: readonly string[]
-  }
+  codexSandbox: CodexLaunchPermissions
   launchKey: string | null
   requestedJob: Job
   boundMs: number

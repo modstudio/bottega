@@ -1,8 +1,8 @@
 // concern: confinement-report
 /**
- * Pure measurement of what a worker shape can reach. Calls the same sandbox,
- * child-env, worker-home, and resolver decisions dispatch uses. Must not probe
- * homes, sockets, or secret values.
+ * Reports what a worker shape can reach using dispatch's sandbox and environment decisions.
+ * The caller resolves denied link targets on the host. This module uses those paths
+ * to render access without probing sockets or reading secret values.
  */
 
 import {
@@ -197,7 +197,7 @@ function keychainAccess(
 
 function codexLoopbackAccess(): ConfinementAccess {
   const ruling = decideCodexSandbox()
-  if (ruling.workspaceWriteNetworkAccess) {
+  if (ruling.networkEnabled) {
     return { access: 'open', reason: 'codex permission profile network' }
   }
   return { access: 'denied', reason: 'codex permission profile has network disabled' }
@@ -252,18 +252,18 @@ function reportRow(
     return { agent: agent.name, job, mcp, status: 'refused', refusal }
   }
   const writesRepo = job === 'writing'
-  const writingAcp = isWritingAcpRun(agent.transport ?? 'cli', writesRepo)
-  const kind = selectReadonlySandboxKind({
+  const transport = agent.transport ?? 'cli'
+  const facts = {
     agent: agent.name,
     readsRepo: true,
     writesRepo,
-    worktreePresent: true,
     projectPresent: true,
     override: input.sandboxOverride,
-    writingAcp,
-  })
-  const denied = codexAcpConfinementRefusal(agent.harness, agent.transport ?? 'cli', kind.sandbox)
+  }
+  const denied = codexAcpConfinementRefusal({ ...facts, harness: agent.harness, transport })
   if (denied) return { agent: agent.name, job, mcp, status: 'refused', refusal: denied }
+  const writingAcp = isWritingAcpRun(transport, writesRepo)
+  const kind = selectReadonlySandboxKind({ ...facts, worktreePresent: true, writingAcp })
   const confinement = okConfinement(agent, writesRepo, writingAcp, kind)
   return {
     agent: agent.name,

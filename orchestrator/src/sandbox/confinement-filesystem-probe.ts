@@ -100,7 +100,12 @@ export type ConfinementFilesystemProbeRow = {
 type AfterLaunchFixture = { target: string; ready: string; release: string }
 
 const NOT_COVERED: ConfinementFilesystemProbeRow[] = [
-  { family: 'Codex', status: 'not covered', paths: {}, reason: 'Codex has no SRT read profile' },
+  {
+    family: 'Codex',
+    status: 'not covered',
+    paths: {},
+    reason: 'The Codex permission profile denies private reads outside the scope of this probe',
+  },
   {
     family: 'read-only MCP',
     status: 'not covered',
