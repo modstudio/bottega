@@ -781,6 +781,19 @@ test.each([false, true])(
             detail: expect.stringContaining(`issue ${issue} is held by pid ${process.pid}`),
           })
           expect(existsSync(path)).toBeTrue()
+
+          const common = git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+          const leasePath = join(common, 'orch-issue-leases', `${issue}.lock`)
+          writeFileSync(leasePath, 'unreadable')
+          expect(
+            await closeOutRun(id, { intent: 'requested', releaseChangeTree: closeOutRelease }),
+          ).toMatchObject({
+            outcome: 'held',
+            detail: expect.stringContaining('issue lease could not be read'),
+          })
+          expect(existsSync(path)).toBeTrue()
+          writeFileSync(leasePath, JSON.stringify({ pid: process.pid }))
+
           expect(await releaseRunFailoverAttempts(id)).toMatchObject([{ outcome: 'absent' }])
         } else {
           tree().desired = 'released'

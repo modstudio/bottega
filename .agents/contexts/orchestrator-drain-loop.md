@@ -34,7 +34,7 @@ Run the local gate on the reviewed branch, push it, and open a GitHub pull reque
 
 ## End
 
-The loop ends when the board is empty or every task left is held by a named person's ruling recorded on that task, or owned by another session's announced sequence. Follow the orch-status skill `CLOSE OUT` section: discard each landed run's worktree, remove its branch, close every landed task still open, and offer a resume brief. A session with unscored runs, unclosed landed tasks, or held worktrees has paused; it has not ended. The Stop hook closes out every terminal tree owned by the session: clean trees and their provisioned resources are released while branches survive; trees still held by live use or unique work are named with the command that clears the hold.
+The loop ends when the board is empty or every task left is held by a named person's ruling recorded on that task, or owned by another session's announced sequence. Follow the orch-status skill `CLOSE OUT` section: discard each landed run's worktree, remove its branch, close every landed task still open, and offer a resume brief. A session with unscored runs, unclosed landed tasks, or held worktrees has paused; it has not ended. The Stop hook closes out every terminal tree owned by the session. It releases eligible trees and their provisioned resources while branches survive. It reports the command that clears each hold due to live use, unique work, or the landing and hook tree rules.
 
 # You file it, you fix it
 
