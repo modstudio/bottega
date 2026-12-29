@@ -20,12 +20,14 @@ import {
   serializeSshHostEntry,
   unsignedSshHostEntrySchema,
 } from '../../../shared/ssh-host-entry.ts'
+import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import type { TrustState } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { isLegacyTunnel, parseTunnels } from '../setup/ssh-tunnels-policy.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
 import {
@@ -38,6 +40,7 @@ import {
 import { readEverySshHost } from './ssh-list.ts'
 import { readOrCreateSshMachineKey, readOwnSshHostKey } from './ssh-machine-key.ts'
 import { publishingAuthority } from './ssh-publishing-authority.ts'
+import { readOrCreateSshTunnelKey } from './ssh-tunnel-key.ts'
 
 export type SshPublishResult = {
   status: 'published' | 'unchanged'
@@ -56,13 +59,18 @@ export type PublishDependencies = {
   now(): number
   user(): string
   machineKey(): string
+  tunnelKey?(stateRoot: string): string
   hostKey(): string
   providerAddress(provider: NetworkProvider): string | null
   identity(): { id: string; shortName: string; formerShortNames: string[] }
   signingKey(): MachineSigningKeyPair | null
   trustState(spaceId: string): Promise<TrustState | null>
   machineValue(
-    key: 'machine.network.provider' | 'machine.ssh.addresses' | 'machine.sleep.provider',
+    key:
+      | 'machine.network.provider'
+      | 'machine.ssh.addresses'
+      | 'machine.sleep.provider'
+      | 'machine.tunnels',
   ): string
 }
 
@@ -177,7 +185,13 @@ export async function publishCurrentMachineSshHost(
     logins: [currentLogin, ...preserved],
     sshPublicKey: deps.machineKey(),
     hostKey: deps.hostKey(),
-    tunnelPublicKeys: existing?.tunnelPublicKeys ?? [],
+    tunnelPublicKeys: parseTunnels(deps.machineValue('machine.tunnels')).every(isLegacyTunnel)
+      ? []
+      : [
+          (deps.tunnelKey ?? ((root) => readOrCreateSshTunnelKey(root).publicKey))(
+            resolveStateRoot(deps.env),
+          ),
+        ],
     wakeProvider: deps.machineValue('machine.sleep.provider') || null,
     signer,
     signedAt: now,

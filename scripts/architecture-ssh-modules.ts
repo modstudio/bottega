@@ -121,7 +121,17 @@ export const sshModules: SshModule[] = [
     '../refusal-error.ts',
     './ssh-file-layout.ts',
   ]),
+  module('orchestrator/src/ssh/ssh-tunnel-key.ts', [
+    'node:fs',
+    'node:path',
+    '../../../shared/bounded-process.ts',
+    '../project/project-lock.ts',
+    './ssh-machine-key.ts',
+  ]),
   module('orchestrator/src/ssh/ssh-publish.ts', [
+    '../../../shared/state-directory.ts',
+    '../setup/ssh-tunnels-policy.ts',
+    './ssh-tunnel-key.ts',
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/machine-signing-key.ts',
