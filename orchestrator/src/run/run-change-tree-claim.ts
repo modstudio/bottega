@@ -1,16 +1,22 @@
 // concern: change-bound run tree claim
 /** Creates one writing run tree through its hosted lifecycle change. */
 
+import { existsSync } from 'node:fs'
 import { observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
-import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
+import {
+  claimChangeTreeAttempt,
+  clearChangeTreeAttemptClaim,
+} from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
-import { createChangeTree } from '../lifecycle/change-tree-create.ts'
-import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
+import { otherRunSetupUnfinished } from '../lifecycle/change-tree-create.ts'
+import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
+import { ProvisionClaimTaken } from '../lifecycle/change-tree-write-fence.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -32,7 +38,7 @@ import type {
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
-import { restoreResumeIfNeeded } from './run-resume-claim.ts'
+import { ClaimedTreeCleanup, restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 
 export const changeTreeClaimProject = (
@@ -109,27 +115,34 @@ function shouldAssertClaimedRunTreeAncestry(input: {
   )
 }
 
-export function finishClaimedRunTree(input: {
+type FinishTreeInput = {
   created: Worktree
+  treeCreated: boolean
   resumePlan: RunResumeOptions['treePlan']
   runId: string
   callerCwd: string
   options: { carry?: boolean; cwd?: string; base?: string; resume?: RunResumeOptions }
   resolvedTaskBranch: unknown
   reviewTarget: unknown
-}): { worktree: Worktree; carried: CarriedWorkingState } {
-  const restored = restoreResumeIfNeeded(input.created, input.resumePlan, input.runId)
+}
+
+function evaluateClaimedRunTree(input: FinishTreeInput): {
+  worktree: Worktree
+  carried: CarriedWorkingState
+} {
+  const restored = restoreResumeIfNeeded(input.created, input.resumePlan, input.treeCreated)
   const current = db().query('SELECT status FROM run WHERE record_id=?').get(input.runId) as {
     status: string
   }
   if (current.status === 'stopped') {
-    const cleanup = removeFor(restored, restored.repoRoot, false, false, input.runId)
-    settleCreateTimeBranchCleanup(restored, input.runId)
-    if (cleanup.removed)
-      db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(input.runId)
-    throw new Error(
-      `run ${input.runId} was stopped during worktree creation; cleanup: ` +
-        `${cleanup.removed ? 'removed' : cleanup.detail}`,
+    if (!input.treeCreated)
+      throw new Error(
+        `run ${input.runId} was stopped during worktree creation; kept adopted tree ${restored.path}`,
+      )
+    throw new ClaimedTreeCleanup(
+      restored,
+      `run ${input.runId} was stopped during worktree creation`,
+      'stopped',
     )
   }
   try {
@@ -142,11 +155,63 @@ export function finishClaimedRunTree(input: {
           : { base: restored.base, tracked: [], untracked: [] },
     }
   } catch (error) {
-    const cleanup = removeFor(restored, restored.repoRoot, false, false, input.runId)
-    settleCreateTimeBranchCleanup(restored, input.runId)
-    throw new Error(
-      `${String((error as Error)?.message ?? error)}\n` +
-        `incomplete worktree cleanup: ${cleanup.removed ? 'removed' : cleanup.detail}`,
+    if (!input.treeCreated)
+      throw new Error(
+        `${String((error as Error)?.message ?? error)}; kept adopted tree ${restored.path}`,
+        { cause: error },
+      )
+    throw new ClaimedTreeCleanup(
+      restored,
+      String((error as Error)?.message ?? error),
+      'ancestry',
+      error,
+    )
+  }
+}
+
+function clearStoppedTreePointer(runId: string, failure: ClaimedTreeCleanup, removed: boolean) {
+  if (failure.ordinal === 'stopped' && removed)
+    db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(runId)
+}
+
+export function finishClaimedRunTree(input: FinishTreeInput) {
+  try {
+    return evaluateClaimedRunTree(input)
+  } catch (error) {
+    if (!(error instanceof ClaimedTreeCleanup)) throw error
+    const tree = error.worktree
+    const cleanup = removeFor(tree, tree.repoRoot, false, error.ordinal === 'resume', input.runId)
+    if (error.ordinal !== 'resume') settleCreateTimeBranchCleanup(tree, input.runId)
+    clearStoppedTreePointer(input.runId, error, cleanup.removed)
+    throw error.settled(cleanup.removed, cleanup.detail)
+  }
+}
+
+export async function finishClaimedChangeRunTree(input: FinishTreeInput, excludedRoot: string) {
+  try {
+    return evaluateClaimedRunTree(input)
+  } catch (error) {
+    if (!(error instanceof ClaimedTreeCleanup)) throw error
+    const path = error.worktree.path
+    const cleanup = await releaseChangeTreeByPath({
+      path,
+      holderId: input.runId,
+      excludedRoot,
+      intent: 'failed-provision',
+      landingProven: false,
+    }).catch((cause: unknown) => {
+      throw Object.assign(error.settled(false, String(cause)), { preserveTree: true })
+    })
+    const report =
+      cleanup.result?.reports.find((row) => row.kind === 'released') ?? cleanup.result?.reports[0]
+    const removed = cleanup.matched && report?.kind === 'released' && !existsSync(path)
+    clearStoppedTreePointer(input.runId, error, removed)
+    const detail = [report?.reason, report?.remedy].filter(Boolean).join('; ')
+    throw Object.assign(
+      error.settled(removed, detail || `change release did not remove ${path}`, true),
+      {
+        preserveTree: true,
+      },
     )
   }
 }
@@ -181,9 +246,7 @@ type ClaimRunChangeTreeInput = {
   claimRecipePort: ClaimRecipePort
 }
 
-export async function claimRunChangeTree(
-  input: ClaimRunChangeTreeInput,
-): Promise<{ changeId: string; worktree: Worktree }> {
+export async function claimRunChangeTree(input: ClaimRunChangeTreeInput) {
   const hosted = recordApiClient()
   const destination = {
     destinationSpaceId: await requireProjectRecordDestination(
@@ -196,6 +259,35 @@ export async function claimRunChangeTree(
   const ownerSession = requireChangeTreeSession()
   const ownerMachine = machineId()
   requireExistingChangeBranch(input.existingBranch, input.branchOwnerCandidate)
+  const excluded = new Set<string>()
+  for (let retry = 0; ; retry += 1) {
+    try {
+      return await claimSelectedRunTree(input, {
+        service,
+        destination,
+        ownerSession,
+        ownerMachine,
+        excluded,
+      })
+    } catch (error) {
+      if (error instanceof ProvisionClaimTaken && !input.existingBranch && retry < 4) continue
+      if (error instanceof Error && !('treeCreated' in error))
+        Object.assign(error, { treeCreated: false })
+      throw error
+    }
+  }
+}
+
+type RunChangeClaimContext = {
+  service: ReturnType<typeof lifecycleService>
+  destination: { destinationSpaceId: string }
+  ownerSession: string
+  ownerMachine: string
+  excluded: Set<string>
+}
+
+async function selectRunChange(input: ClaimRunChangeTreeInput, context: RunChangeClaimContext) {
+  const { service, destination, ownerSession, ownerMachine, excluded } = context
   const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
   let boundBranch: string | null = null
   const change = await service.openOrReuse(
@@ -206,11 +298,22 @@ export async function claimRunChangeTree(
       session: ownerSession,
       machine: ownerMachine,
       ttlSeconds: 900,
+      renewOwnedLease: !input.existingBranch,
     },
     destination,
-    (changes, recordedBranches) => {
+    async (changes, recordedBranches) => {
+      const candidates = input.existingBranch
+        ? changes
+        : await freshCandidates({
+            changes,
+            service,
+            destination,
+            projectTree,
+            excluded,
+            runId: input.runId,
+          })
       const binding = selectChangeBinding(
-        changes,
+        candidates,
         projectTree,
         recordedBranches,
         input.existingBranch
@@ -223,6 +326,15 @@ export async function claimRunChangeTree(
     },
   )
   const identity = boundTreeIdentity(change, projectTree, boundBranch)
+  return { change, identity }
+}
+
+async function claimSelectedRunTree(
+  input: ClaimRunChangeTreeInput,
+  context: RunChangeClaimContext,
+) {
+  const { service, destination, ownerSession, ownerMachine, excluded } = context
+  const { change, identity } = await selectRunChange(input, context)
   const decision = changeTreeBaseDecision({
     explicitBase: input.explicitBase,
     callerIsRegisteredMain:
@@ -231,20 +343,20 @@ export async function claimRunChangeTree(
   })
   const state = { worktree: null as Worktree | null }
   input.prepareBranch()
-  await claimChangeTreeAttempt({
-    service,
-    changeId: change.id,
-    holderId: input.runId,
-    machine: ownerMachine,
-    destination,
-    createTree: () =>
-      createChangeTree({
-        change,
-        identity,
-        session: ownerSession,
-        machine: ownerMachine,
-        existingBranch: input.existingBranch,
-        ports: changeTreeCreatePorts({
+  let tree: Awaited<ReturnType<typeof createChangeTreeForRun>>
+  try {
+    tree = await claimChangeTreeAttempt({
+      service,
+      changeId: change.id,
+      holderId: input.runId,
+      fresh: !input.existingBranch,
+      machine: ownerMachine,
+      destination,
+      createTree: (claim) =>
+        createChangeTreeForRun({
+          claim,
+          existingBranch: input.existingBranch,
+          ownerMachine,
           seed: input.seed,
           startMainStack: () => ensureProjectMainStack(input.project, 'worktree-create'),
           projectName: input.project.name,
@@ -268,8 +380,46 @@ export async function claimRunChangeTree(
           recordRecipeResource: input.recordRecipeResource,
           claimRecipePort: input.claimRecipePort,
         }),
-      }),
-  })
+    })
+  } catch (error) {
+    if (error instanceof ProvisionClaimTaken) excluded.add(change.id)
+    throw error
+  }
   if (!state.worktree) throw new Error('change-owned worktree was not provisioned')
-  return { changeId: change.id, worktree: state.worktree }
+  const clearClaim = clearChangeTreeAttemptClaim({
+    service,
+    destination,
+    machine: ownerMachine,
+    holderId: input.runId,
+    resourceId: tree.id,
+  })
+  return {
+    changeId: change.id,
+    worktree: state.worktree,
+    treeCreated: tree.treeCreated,
+    clearClaim,
+  }
+}
+
+async function freshCandidates(input: {
+  changes: readonly import('../../../shared/lifecycle-contract.ts').LifecycleChangeRecord[]
+  service: ReturnType<typeof lifecycleService>
+  destination: { destinationSpaceId: string }
+  projectTree: Parameters<typeof boundTreeIdentity>[1]
+  excluded: ReadonlySet<string>
+  runId: string
+}) {
+  const candidates = await Promise.all(
+    input.changes.map(async (change) => {
+      if (
+        change.outcome !== null ||
+        input.excluded.has(change.id) ||
+        existsSync(boundTreeIdentity(change, input.projectTree, null).path)
+      )
+        return null
+      const attempts = await input.service.attempts({ changeId: change.id }, input.destination)
+      return otherRunSetupUnfinished(attempts, input.runId) ? null : change
+    }),
+  )
+  return candidates.filter((candidate) => candidate !== null)
 }

@@ -28,11 +28,8 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import { type ChangeTreeChild, writeChangeTreeChild } from './change-tree-child-write.ts'
-import {
-  type ChildUndoResult,
-  type HostedChild,
-  teardownHostedChangeTreeChildren,
-} from './change-tree-teardown.ts'
+import type { ChildUndoResult, HostedChild } from './change-tree-teardown.ts'
+import { undoChangeTree } from './change-tree-undo.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { portPassesBindProbe } from './port-block-probe.ts'
 
@@ -55,6 +52,7 @@ export type ChangeTreeProvisionInput = {
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
   claimRecipePort: ClaimRecipePort
+  compensate?: boolean
   recipe?: TrackedRecipe
   probe?: PortBlockProbe
   provision?: typeof provisionTrackedRecipeInExistingTree
@@ -185,6 +183,7 @@ export async function provisionTrackedChangeTree(
         tool: input.tool,
         repoRoot: input.worktree.repoRoot,
         runId: input.runId,
+        baseRef: input.worktree.base,
         branch: input.worktree.branch,
         existingBranch: input.worktree.branch,
         mintedBranch: input.worktree.mintedBranch,
@@ -195,7 +194,7 @@ export async function provisionTrackedChangeTree(
         seed: input.seed,
         key: input.key,
         composeProjectName: changeTreeComposeName(input.tree.id),
-        attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record),
+        attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record, false),
         verify: () => {},
         remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
         removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
@@ -208,18 +207,24 @@ export async function provisionTrackedChangeTree(
     await observeChildren(input, recorded.children, 'present')
     return worktree
   } catch (error) {
-    const cleanup = await teardownHostedChangeTreeChildren({
-      children: recorded.children,
-      projectRoot: input.worktree.repoRoot,
-      treeId: input.tree.id,
-      observe: (child) => observeChildren(input, [child], 'absent'),
-      composeUndo: input.composeUndo,
-      databaseUndo: input.databaseUndo,
-    })
-    if (!cleanup.ok)
-      throw new Error(
-        `${String((error as Error)?.message ?? error)}; child compensation failed for ${cleanup.child.kind} ${cleanup.child.name ?? '(unnamed)'} at ${cleanup.step}: ${cleanup.detail}`,
-      )
+    if (input.compensate === false) throw error
+    try {
+      await undoChangeTree({
+        children: recorded.children,
+        worktree: input.worktree,
+        changeId: input.changeId,
+        projectRoot: input.worktree.repoRoot,
+        treeId: input.tree.id,
+        runRecipe: true,
+        observe: (child) => observeChildren(input, [child], 'absent'),
+        composeUndo: input.composeUndo,
+        databaseUndo: input.databaseUndo,
+      })
+    } catch (cleanup) {
+      throw new Error(`${String((error as Error)?.message ?? error)}; ${String(cleanup)}`, {
+        cause: error,
+      })
+    }
     throw new Error(
       `${String((error as Error)?.message ?? error)}; change-tree children were released; retry the change-tree provision through ${PLATFORM_SLUG} change reconcile`,
     )

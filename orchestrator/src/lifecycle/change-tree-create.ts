@@ -10,8 +10,17 @@ import type {
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { writePresentResourceIntent } from './change-tree-resource-intent.ts'
+import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
 import { nextAttemptNumber } from './lifecycle-next.ts'
+import {
+  guardedRemovalRemedy,
+  guardedTreeReleaseCommand,
+  holderReason,
+  holderRemedy,
+  type RunTreeHolderFact,
+} from './run-tree-holder.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
@@ -30,16 +39,33 @@ export type ChangeTreeCreatePorts = {
   recordObservation(
     input: Omit<LifecycleResourceObservationWrite, 'id'> & { id: string },
   ): Promise<LifecycleResourceRecord>
+  pathExists(path: string): boolean
+  readChildren(treeId: string): Promise<readonly LifecycleResourceRecord[]>
+  releaseHolders(path: string): Promise<readonly RunTreeHolderFact[]>
+  acceptsTreeRemove(path: string): boolean
+  terminalOwner(path: string): { recordId: string; job: string } | null
   resolveBase(): Promise<{ base: string; refreshFailure?: string }>
   inspect(path: string): Promise<ObservedWorktree | null>
   withCreateLock(run: () => void): void
   add(input: { identity: ChangeTreeIdentity; base: string; existingBranch: boolean }): void
+  observeBranch(branch: string): { tip: string | null; checkedOut: boolean }
+  deleteBranch(branch: string, expected: string): void
   relock(identity: ChangeTreeIdentity): void
-  provision(resource: LifecycleResourceRecord): Promise<void>
+  attach(): void
+  attemptAlive(runId: string): boolean
+  undo(
+    resource: LifecycleResourceRecord,
+    previousSetup: LifecycleAttemptRecord | null,
+  ): Promise<void>
+  removeCreated(identity: ChangeTreeIdentity, base: string, existingBranch: boolean): void
+  provision(resource: LifecycleResourceRecord, setup: 'setup'): Promise<void>
   sleep(ms: number): Promise<void>
 }
 
-export const isGitLockFailure = (error: unknown) => /\.lock(?:['":]|\s|$)/.test(String(error))
+export const isGitLockFailure = (error: unknown) =>
+  /could not lock config file [^\n]+: File exists|\.lock(?:['":]|\s|$)/.test(String(error))
+
+class UnsettledAdd extends Error {}
 
 async function addWithRetry(
   identity: ChangeTreeIdentity,
@@ -50,13 +76,77 @@ async function addWithRetry(
   const delays = [100, 200, 400, 800, 1_600]
   for (let retry = 0; ; retry += 1) {
     try {
-      ports.withCreateLock(() => ports.add({ identity, base, existingBranch }))
+      ports.withCreateLock(() => addSafely(identity, base, existingBranch, ports))
       return
     } catch (error) {
-      if (!isGitLockFailure(error) || retry >= delays.length) throw error
+      if (error instanceof UnsettledAdd || !isGitLockFailure(error) || retry >= delays.length)
+        throw error
       await ports.sleep(delays[retry]!)
     }
   }
+}
+
+function addSafely(
+  identity: ChangeTreeIdentity,
+  base: string,
+  existingBranch: boolean,
+  ports: ChangeTreeCreatePorts,
+): void {
+  const branch = identity.branch
+  const absent = !existingBranch && ports.observeBranch(branch).tip === null
+  try {
+    ports.add({ identity, base, existingBranch })
+  } catch (error) {
+    if (!absent) throw error
+    const { tip, checkedOut } = ports.observeBranch(branch)
+    if (tip === null) throw error
+    if (tip !== base || checkedOut)
+      throw new UnsettledAdd(`git add failed: ${String(error)}; kept branch ${branch} at ${tip}`, {
+        cause: error,
+      })
+    ports.deleteBranch(branch, base)
+    throw error
+  }
+}
+
+type SetupDecision =
+  | { kind: 'setup'; previous: LifecycleAttemptRecord | null }
+  | { kind: 'reuse' }
+  | { kind: 'hold'; reason: string }
+
+function attemptMode(attempt: LifecycleAttemptRecord): unknown {
+  return (attempt.outputs as { treeMode?: unknown } | null)?.treeMode
+}
+
+function setupDecision(
+  adopted: boolean,
+  attempts: readonly LifecycleAttemptRecord[],
+  liveRunIds: ReadonlySet<string>,
+): SetupDecision {
+  const setups = attempts
+    .filter((row) => row.stage === 'provision' && attemptMode(row) !== 'reuse')
+    .sort((left, right) => right.attempt - left.attempt)
+  const active = attempts.find(
+    (row) =>
+      row.stage === 'provision' &&
+      row.status === 'running' &&
+      row.idempotencyKey &&
+      liveRunIds.has(row.idempotencyKey),
+  )
+  if (active)
+    return {
+      kind: 'hold',
+      reason: `provision attempt ${active.attempt} is running for ${active.idempotencyKey}`,
+    }
+  if (!adopted) return { kind: 'setup', previous: null }
+  const latest = setups[0]
+  if (!latest) return { kind: 'hold', reason: 'no setup attempt is recorded' }
+  if (latest.status === 'done') return { kind: 'reuse' }
+  if (latest.status === 'running' && !latest.idempotencyKey)
+    return { kind: 'hold', reason: 'the running attempt has no recorded run identity' }
+  if (attemptMode(latest) !== 'setup' && setups.some((row) => row.status === 'done'))
+    return { kind: 'hold', reason: 'an unmarked attempt followed a completed setup' }
+  return { kind: 'setup', previous: latest }
 }
 
 type ChangeTreeCreateInput = {
@@ -65,6 +155,8 @@ type ChangeTreeCreateInput = {
   session: string
   machine: string
   existingBranch: boolean
+  runId?: string
+  claim?(tree: LifecycleResourceRecord): Promise<void>
   ports: ChangeTreeCreatePorts
 }
 
@@ -86,14 +178,107 @@ export async function createChangeTree(input: ChangeTreeCreateInput) {
   }
 }
 
+export function otherRunSetupUnfinished(
+  attempts: readonly LifecycleAttemptRecord[],
+  runId: string | undefined,
+): boolean {
+  return attempts.some(
+    (row) =>
+      row.stage === 'provision' &&
+      row.status === 'running' &&
+      (row.idempotencyKey === null || row.idempotencyKey !== runId),
+  )
+}
+
+function freshProvisionOccupied(
+  treePresent: boolean,
+  attempts: readonly LifecycleAttemptRecord[],
+  runId: string | undefined,
+): boolean {
+  return treePresent || otherRunSetupUnfinished(attempts, runId)
+}
+
+export async function ambiguousSetupRemedy(
+  ports: Pick<ChangeTreeCreatePorts, 'releaseHolders' | 'terminalOwner' | 'acceptsTreeRemove'>,
+  path: string,
+): Promise<string> {
+  const holders = await ports.releaseHolders(path)
+  const live = holders.find((holder) => holder.kind === 'live-run' || holder.kind === 'unreadable')
+  if (live) return `${holderReason(live)}; ${holderRemedy(live)}`
+  const command = guardedTreeReleaseCommand(
+    path,
+    ports.terminalOwner(path),
+    ports.acceptsTreeRemove(path),
+  )
+  if (command) return `run ${command}, then rerun`
+  const holder = holders[0] ?? { kind: 'unreadable', what: `a terminal owner for ${path}` }
+  return `${holderReason(holder)}; ${holderRemedy(holder)}`
+}
+
+async function claimProvision(input: ChangeTreeCreateInput) {
+  const { ports, identity, change } = input
+  const attempts = await ports.readAttempts()
+  const decision = adoptDecision(identity, await ports.inspect(identity.path))
+  if (
+    !input.existingBranch &&
+    freshProvisionOccupied(
+      decision.kind !== 'create' || ports.pathExists(identity.path),
+      attempts,
+      input.runId,
+    )
+  )
+    throw new ProvisionClaimTaken(`change tree ${identity.path} is already claimed`)
+  const attempt = nextAttemptNumber(attempts, 'provision')
+  const liveRunIds = new Set(
+    attempts.flatMap((row) =>
+      row.status === 'running' && row.idempotencyKey && ports.attemptAlive(row.idempotencyKey)
+        ? [row.idempotencyKey]
+        : [],
+    ),
+  )
+  const setup = setupDecision(decision.kind === 'adopt', attempts, liveRunIds)
+  if (decision.kind === 'unknown' || setup.kind === 'hold') {
+    const reason =
+      decision.kind === 'unknown' ? decision.reason : setup.kind === 'hold' ? setup.reason : ''
+    throw Object.assign(
+      new Error(
+        `change tree ${identity.path} kept: ${reason}; ${await ambiguousSetupRemedy(ports, identity.path)}; ${PLATFORM_SLUG} change show ${change.taskKey} shows the change`,
+      ),
+      { treeCreated: false },
+    )
+  }
+  const outputs = { treeMode: setup.kind }
+  await ports.writeAttempt({
+    stage: 'provision',
+    attempt,
+    status: 'running',
+    idempotencyKey: input.runId,
+    outputs,
+  })
+  return { decision, setup, attempt, outputs }
+}
+
 async function createAndProvisionTree(
   input: ChangeTreeCreateInput,
 ): Promise<LifecycleResourceRecord & { treeCreated: boolean }> {
-  const { change, identity, session, machine, ports } = input
+  const { change, session, machine } = input
   const writeIdentity = { session, epoch: change.epoch, machine }
-  const attempt = nextAttemptNumber(await ports.readAttempts(), 'provision')
-  await ports.writeAttempt({ stage: 'provision', attempt, status: 'running' })
-  const resource = await writePresentResourceIntent(
+  const claim = await claimProvision(input)
+  return provisionClaimedTree(input, claim, writeIdentity)
+}
+
+async function recordPresentIntent(
+  input: ChangeTreeCreateInput,
+  writeIdentity: {
+    session: string
+    epoch: number
+    machine: string
+  },
+  adopted: boolean,
+  setup: 'setup' | 'reuse',
+) {
+  const { ports, identity } = input
+  return writePresentResourceIntent(
     () =>
       ports.recordIntent({
         ...writeIdentity,
@@ -103,58 +288,197 @@ async function createAndProvisionTree(
         desired: 'present',
         observed: 'unknown',
       }),
-    (existing) =>
-      ports.recordObservation({
+    async (existing) => {
+      if (
+        adopted &&
+        !(
+          existing.observed === 'present' &&
+          setup === 'reuse' &&
+          allChildrenPresent(await ports.readChildren(existing.id))
+        )
+      ) {
+        const holders = await ports.releaseHolders(identity.path)
+        throw new Error(releaseRefusal(input, holders, ports.acceptsTreeRemove(identity.path)))
+      }
+      return ports.recordObservation({
         id: existing.id,
         ...writeIdentity,
         desired: 'present',
         observed: existing.observed,
-      }),
+      })
+    },
   )
+}
+
+function allChildrenPresent(children: readonly LifecycleResourceRecord[]): boolean {
+  return children.every((child) => child.observed === 'present')
+}
+
+function releaseRefusal(
+  { identity, change }: ChangeTreeCreateInput,
+  holders: readonly RunTreeHolderFact[],
+  acceptsTreeRemove: boolean,
+): string {
+  const reasons = holders.map((fact) => `${holderReason(fact)}; ${holderRemedy(fact)}`)
+  const actions = [...reasons, `finish it with ${PLATFORM_SLUG} change reconcile ${change.id}`]
+  const cursorOnly =
+    holders.length > 0 && holders.every((fact) => fact.kind === 'cursor-names-tree')
+  return `change tree ${identity.path} kept: a release already started; ${actions.join('; ')}${guardedRemovalRemedy(cursorOnly && acceptsTreeRemove, identity.path)}`
+}
+
+async function provisionClaimedTree(
+  input: ChangeTreeCreateInput,
+  { decision, setup, attempt, outputs }: Awaited<ReturnType<typeof claimProvision>>,
+  writeIdentity: { session: string; epoch: number; machine: string },
+) {
+  const { identity, ports } = input
+  let resource: LifecycleResourceRecord | undefined
   let treeCreated = false
+  let addedBase: string | null = null
+  let provisionStarted = false
+  let earlierUndoRunning = false
   try {
-    const resolved = await ports.resolveBase()
-    const observed = await ports.inspect(identity.path)
-    const decision = adoptDecision(identity, observed)
-    if (decision.kind === 'unknown')
-      throw new Error(
-        `change tree identity is unknown: ${decision.reason}; ${provisionRemedy(change.taskKey)}`,
-      )
-    if (decision.kind === 'create') {
+    resource = await recordPresentIntent(
+      input,
+      writeIdentity,
+      decision.kind === 'adopt',
+      setup.kind,
+    )
+    const resolved = decision.kind === 'create' ? await ports.resolveBase() : undefined
+    if (resolved) {
       treeCreated = true
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
-    } else if (decision.relock) ports.withCreateLock(() => ports.relock(identity))
-    await ports.provision(resource)
-    const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
-    if (confirmed.kind !== 'adopt')
-      throw new Error(
-        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
-      )
-    const present = await ports.recordObservation({
-      id: resource.id,
-      ...writeIdentity,
-      observed: 'present',
-    })
+      addedBase = resolved.base
+    } else if (decision.kind === 'adopt' && decision.relock) {
+      ports.withCreateLock(() => ports.relock(identity))
+    }
+    if (setup.kind === 'reuse') ports.attach()
+    else {
+      if (setup.previous) {
+        earlierUndoRunning = true
+        await ports.undo(resource, setup.previous)
+        earlierUndoRunning = false
+      }
+      provisionStarted = true
+      await ports.provision(resource, setup.kind)
+    }
+    const present = await confirmTree(input, writeIdentity, resource)
+    await input.claim?.(present)
     await ports.writeAttempt({
       stage: 'provision',
       attempt,
       status: 'done',
-      outputs: resolved.refreshFailure
-        ? { baseRefreshFailure: resolved.refreshFailure }
-        : undefined,
+      outputs: {
+        ...outputs,
+        ...(resolved?.refreshFailure ? { baseRefreshFailure: resolved.refreshFailure } : {}),
+      },
     })
     return { ...present, treeCreated }
   } catch (error) {
-    const message = String((error as Error)?.message ?? error)
-    await ports.writeAttempt({
-      stage: 'provision',
+    const { message, unfinished } = await compensateSetup(
+      input,
+      writeIdentity,
+      provisionStarted ? resource : undefined,
+      addedBase,
+      error,
+    )
+    throw await settleProvisionFailure(input, {
       attempt,
-      status: 'failed',
-      error: message,
-      remedy: provisionRemedy(change.taskKey),
+      error,
+      message,
+      treeCreated,
+      preserveTree: unfinished || earlierUndoRunning,
     })
-    const failure = error instanceof Error ? error : new Error(message)
-    Object.assign(failure, { treeCreated })
-    throw failure
+  }
+}
+
+async function settleProvisionFailure(
+  { change, ports }: ChangeTreeCreateInput,
+  state: {
+    attempt: number
+    error: unknown
+    message: string
+    treeCreated: boolean
+    preserveTree: boolean
+  },
+): Promise<Error> {
+  const { attempt, error, treeCreated, preserveTree } = state
+  let { message } = state
+  if (!preserveTree) {
+    try {
+      await ports.writeAttempt({
+        stage: 'provision',
+        attempt,
+        status: 'failed',
+        error: message,
+        remedy: provisionRemedy(change.taskKey),
+      })
+    } catch (recordError) {
+      message += `; could not mark the provision attempt failed: ${String(recordError)}`
+    }
+  }
+  const failure =
+    error instanceof Error && error.message === message
+      ? error
+      : new Error(message, { cause: error })
+  return Object.assign(failure, { treeCreated, preserveTree })
+}
+
+async function confirmTree(
+  input: ChangeTreeCreateInput,
+  writeIdentity: { session: string; epoch: number; machine: string },
+  resource: LifecycleResourceRecord,
+) {
+  const { identity, ports, change } = input
+  const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
+  if (confirmed.kind !== 'adopt')
+    throw new Error(
+      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
+    )
+  return ports.recordObservation({
+    id: resource.id,
+    ...writeIdentity,
+    observed: 'present',
+  })
+}
+
+async function compensateSetup(
+  input: ChangeTreeCreateInput,
+  writeIdentity: { session: string; epoch: number; machine: string },
+  resource: LifecycleResourceRecord | undefined,
+  base: string | null,
+  error: unknown,
+) {
+  const message = String((error as Error)?.message ?? error)
+  if (error instanceof RecordApiRequestError && error.status === 409)
+    return { message, unfinished: true }
+  if (!resource) return { message, unfinished: false }
+  const { ports, identity } = input
+  try {
+    await ports.undo(resource, null)
+    if (!base) return { message, unfinished: false }
+    await ports.recordObservation({
+      ...writeIdentity,
+      id: resource.id,
+      observed: 'unknown',
+      desired: 'released',
+    })
+    ports.withCreateLock(() => ports.removeCreated(identity, base, input.existingBranch))
+  } catch (cleanup) {
+    return { message: `${message}; cleanup failed: ${String(cleanup)}`, unfinished: true }
+  }
+  try {
+    await ports.recordObservation({
+      ...writeIdentity,
+      id: resource.id,
+      observed: 'absent',
+      desired: 'released',
+    })
+    return { message, unfinished: false }
+  } catch (observation) {
+    return {
+      message: `${message}; ${String((observation as Error)?.message ?? observation)}`,
+      unfinished: false,
+    }
   }
 }

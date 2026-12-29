@@ -46,7 +46,7 @@ import {
   hookBranchName,
   type TrackedRecipe,
 } from './recipe-schema.ts'
-import { readSnapshot } from './recipe-snapshot.ts'
+import { readSnapshot, readTreeRecipeSnapshot } from './recipe-snapshot.ts'
 import {
   hostExecutableOnPath,
   runStep as kernelRunStep,
@@ -295,13 +295,13 @@ function composeVariableIdentity(
 }
 
 export function trackedRecipeEnvironment(runId: string): Record<string, string> {
-  const stored = readSnapshot(runId)
+  const stored = readTreeRecipeSnapshot(runId)
   return recipeAllocationEnvironment(stored.snapshot?.allocations, stored.rootRunId)
 }
 
 /** Exact loopback destinations allocated to one writing tree. */
 export function trackedRecipeLoopbackAddresses(runId: string): string[] {
-  const stored = readSnapshot(runId)
+  const stored = readTreeRecipeSnapshot(runId)
   return Object.values(stored.snapshot?.allocations?.ports ?? {}).map((port) => `127.0.0.1:${port}`)
 }
 
@@ -319,7 +319,7 @@ export function recipeServiceFacts(snapshot: RecipeSnapshot | null): TrackedReci
 }
 
 export function trackedRecipeServiceFacts(runId: string): TrackedRecipeServiceFact[] {
-  return recipeServiceFacts(readSnapshot(runId).snapshot)
+  return recipeServiceFacts(readTreeRecipeSnapshot(runId).snapshot)
 }
 
 export function executeTrackedCreateSteps(
@@ -431,6 +431,7 @@ function prepareTrackedCreate(
   input: TrackedCreateInput,
   allocator: TrackedAllocator,
   runStep: StepRunner,
+  beforePre?: (base: string, snapshot: RecipeSnapshot) => void,
 ): {
   base: string
   recipe: TrackedRecipe
@@ -476,6 +477,12 @@ function prepareTrackedCreate(
     )
   }
   const vars = trackedRecipeVars(staticVars, allocations, owner.rootRunId, compose)
+  const snapshot = {
+    ...loaded.snapshot,
+    recipe: recordedRecipe(loaded.snapshot.recipe),
+    allocations,
+  }
+  if (beforePre) beforePre(loaded.base, snapshot)
   executeTrackedPreSteps(
     loaded.recipe,
     { treeRoot: input.repoRoot, vars: { ...vars, tree_exists: 'false' } },
@@ -486,11 +493,7 @@ function prepareTrackedCreate(
   return {
     base: loaded.base,
     recipe: loaded.recipe,
-    snapshot: {
-      ...loaded.snapshot,
-      recipe: recordedRecipe(loaded.snapshot.recipe),
-      allocations,
-    },
+    snapshot,
     vars,
     allocationAttempt,
     projectName: owner.projectName ?? input.projectName ?? '(unregistered)',
@@ -834,12 +837,10 @@ export function provisionTrackedRecipeInExistingTree(
 ): Worktree {
   if (!existsSync(input.path))
     throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
-  const prepared = prepareTrackedCreate(input, allocator, runStep)
-  prepared.snapshot.composeProjectName = input.composeProjectName
   const worktree: Worktree = {
     path: input.path,
     branch: input.branch,
-    base: prepared.base,
+    base: '',
     repoRoot: input.repoRoot,
     source: 'recipe',
     mintedBranch:
@@ -849,8 +850,12 @@ export function provisionTrackedRecipeInExistingTree(
           : input.branch
         : input.mintedBranch,
   }
-  input.attribute(worktree)
-  writeSnapshot(input.runId, prepared.snapshot)
+  const prepared = prepareTrackedCreate(input, allocator, runStep, (base, snapshot) => {
+    worktree.base = base
+    snapshot.composeProjectName = input.composeProjectName
+    writeSnapshot(input.runId, snapshot)
+    input.attribute(worktree)
+  })
   try {
     const provisioned = runTrackedProvisioning({
       createInput: input,
@@ -897,6 +902,23 @@ function settleTrackedTeardown(runId: string): void {
   })
 }
 
+function runRecipeTeardownSteps(
+  recipe: TrackedRecipe,
+  context: StepContext,
+  input: { runStep: StepRunner; runUndo: StepRunner; changeTree?: boolean; worktree: Worktree },
+): StepResult[] {
+  const { runStep, runUndo } = input
+  const results = serveUndoPlan(recipe).map((step) => runUndo(step, context))
+  for (const { step, phase } of destroyPlan(recipe))
+    results.push(phase === 'run' ? runStep(step, context) : runUndo(step, context))
+  if (input.changeTree) {
+    const preContext = { ...context, treeRoot: input.worktree.repoRoot }
+    for (const step of [...(recipe.pre ?? [])].reverse())
+      if (step.undo) results.push(runUndo(step, preContext))
+  }
+  return results
+}
+
 function runTrackedTeardown(input: {
   runId: string
   worktree: Worktree
@@ -908,10 +930,11 @@ function runTrackedTeardown(input: {
     projectName?: string | null
   }
   treeExists: boolean
+  changeTree?: boolean
   runStep: StepRunner
   runUndo: StepRunner
 }): { results: StepResult[]; stopFailure: string | null; stopNote: string | null } {
-  const { runId, worktree, stored, treeExists, runStep, runUndo } = input
+  const { runId, worktree, stored, treeExists, runStep } = input
   let mainStack: ReturnType<typeof startTrackedTeardownMainStack> | null = null
   let temporaryCwd: string | null = null
   const results: StepResult[] = []
@@ -938,9 +961,7 @@ function runTrackedTeardown(input: {
     })
     temporaryCwd = treeExists ? null : mkdtempSync(join(tmpdir(), 'orch-teardown-'))
     const context = { treeRoot: temporaryCwd ?? worktree.path, vars }
-    results.push(...serveUndoPlan(stored.snapshot.recipe).map((step) => runUndo(step, context)))
-    for (const { step, phase } of destroyPlan(stored.snapshot.recipe))
-      results.push(phase === 'run' ? runStep(step, context) : runUndo(step, context))
+    results.push(...runRecipeTeardownSteps(stored.snapshot.recipe, context, input))
     if (stored.snapshot.recipe.compose) {
       const preparedComposeContext = composeContext({
         runId,
@@ -996,6 +1017,7 @@ export function teardownTrackedRecipe(
       projectName?: string | null
     }
     treeExists?: boolean
+    changeTree?: boolean
     liveDatabaseClaims?: number
   },
   runStep: StepRunner = kernelRunStep,
@@ -1024,6 +1046,7 @@ export function teardownTrackedRecipe(
     worktree: input.worktree,
     stored: { ...stored, snapshot: stored.snapshot },
     treeExists,
+    changeTree: input.changeTree,
     runStep,
     runUndo,
   })

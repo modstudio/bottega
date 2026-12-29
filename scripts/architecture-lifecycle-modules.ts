@@ -66,7 +66,11 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/run-tree-holder.ts',
-    allowed: ['shared/brand.ts'],
+    allowed: [
+      'shared/brand.ts',
+      'shared/shell-quote.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/run-tree-namers.ts',
@@ -179,6 +183,9 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'orchestrator/src/run/run-lease.ts',
       'orchestrator/src/lifecycle/may-release.ts',
+      'shared/process-identity.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/run/run-alive.ts',
     ],
   },
   {
@@ -187,6 +194,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
+      'orchestrator/src/lifecycle/change-tree-write-fence.ts',
     ],
   },
   {
@@ -238,6 +246,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
       'node:path',
       'shared/bounded-process.ts',
       'shared/brand.ts',
@@ -319,16 +328,23 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-tree-create.ts',
     allowed: [
+      'orchestrator/src/record/record-api-client-response.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',
       'orchestrator/src/lifecycle/change-tree-resource-intent.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
+      'orchestrator/src/lifecycle/change-tree-write-fence.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
     ],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-ports.ts',
     allowed: [
+      'orchestrator/src/branch/branch-ref-guard.ts',
+      'orchestrator/src/lifecycle/change-tree-undo-ports.ts',
+      'orchestrator/src/lifecycle/change-tree-write-fence.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
@@ -346,11 +362,52 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/worktree/worktree-inventory.ts',
       'orchestrator/src/worktree/worktree-types.ts',
       'orchestrator/src/lifecycle/change-tree-provision.ts',
+      'orchestrator/src/close/tree-keep.ts',
+      'orchestrator/src/git/checkout-identity.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+      'orchestrator/src/run/synthetic-lifecycle-job.ts',
+      'orchestrator/src/workflow/workflow-cursor-worktrees.ts',
+      'orchestrator/src/lifecycle/run-tree-namers.ts',
+      'orchestrator/src/lifecycle/run-tree-holder.ts',
+      'orchestrator/src/lifecycle/tree-liveness.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-undo.ts',
+    allowed: [
+      'shared/brand.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-undo-ports.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/recipe/recipe-snapshot.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-write-fence.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-api-client-response.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
     ],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-provision.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-tree-undo.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
@@ -459,6 +516,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/lifecycle/lifecycle-service.ts',
     allowed: [
       'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-api-client-response.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',

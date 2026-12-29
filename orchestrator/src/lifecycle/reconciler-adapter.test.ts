@@ -16,9 +16,13 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { releaseChangeTreeByPath as closeOutRelease } from '../close/change-tree-release.ts'
+import { closeOutRun } from '../close/close-out.ts'
 import { db } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
 import * as processInventory from '../resources/process-inventory.ts'
+import * as worktreeRemove from '../worktree/worktree-remove.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import {
@@ -218,6 +222,7 @@ const tree: LifecycleResourceRecord = {
 async function withRequestedRelease(
   run: (fixture: {
     path: string
+    projectId: string
     tree: () => LifecycleResourceRecord
     interruptTeardown: (interrupt: boolean) => void
   }) => Promise<void>,
@@ -290,6 +295,7 @@ async function withRequestedRelease(
     })
     await run({
       path,
+      projectId,
       tree: () => treeRecord,
       interruptTeardown: (interrupt) => {
         interrupted = interrupt
@@ -388,35 +394,42 @@ test.each([
       },
     })
     expect(existsSync(fixture.path)).toBeTrue()
-    expect(fixture.tree().observed).toBe('present')
+    expect(fixture.tree().observed).toBe(emptyReads === 1 ? 'present' : 'unknown')
   })
 })
 
 test('an interrupted teardown leaves the release selected by the next pass', async () => {
   await withRequestedRelease(async (fixture) => {
-    fixture.interruptTeardown(true)
-    const released = await releaseChangeTreeByPath({
-      path: fixture.path,
-      authority: 'hold',
-      readTreeHolders: noTreeHolders,
-    })
-    expect(released).toMatchObject({
-      matched: true,
-      result: {
-        reports: [
-          expect.objectContaining({ kind: 'stop', reason: 'child observation interrupted' }),
-        ],
-      },
-    })
-    expect(fixture.tree().desired).toBe('released')
-    expect(existsSync(fixture.path)).toBeTrue()
-    fixture.interruptTeardown(false)
-    const retry = await reconcileMachineChangeTrees({
-      selector: change.taskKey,
-      readTreeHolders: noTreeHolders,
-    })
-    expect(retry.outcomes).toEqual({ released: 1 })
-    expect(existsSync(fixture.path)).toBeFalse()
+    const undo = spyOn(worktreeRemove, 'teardownChangeTreeChildren').mockReturnValue({ ok: true })
+    try {
+      fixture.interruptTeardown(true)
+      const released = await releaseChangeTreeByPath({
+        path: fixture.path,
+        authority: 'hold',
+        readTreeHolders: noTreeHolders,
+      })
+      expect(released).toMatchObject({
+        matched: true,
+        result: {
+          reports: [
+            expect.objectContaining({ kind: 'stop', reason: 'child observation interrupted' }),
+          ],
+        },
+      })
+      expect(undo).toHaveBeenCalledTimes(1)
+      expect(fixture.tree().desired).toBe('released')
+      expect(fixture.tree().observed).toBe('unknown')
+      expect(existsSync(fixture.path)).toBeTrue()
+      fixture.interruptTeardown(false)
+      const retry = await reconcileMachineChangeTrees({
+        selector: change.taskKey,
+        readTreeHolders: noTreeHolders,
+      })
+      expect(retry.outcomes).toEqual({ released: 1 })
+      expect(existsSync(fixture.path)).toBeFalse()
+    } finally {
+      undo.mockRestore()
+    }
   })
 })
 
@@ -615,7 +628,7 @@ test('forced reclaim removes the tree but keeps its unlanded branch and archive 
     })
     expect(secondMessage).toBe(message)
     expect(keepMessages).toHaveLength(1)
-    expect(observations).toBe(2)
+    expect(observations).toBe(4)
     expect(
       db()
         .query<{ count: number }, [string, string]>(
@@ -670,4 +683,68 @@ test('a cursor opened after the first release decision stops teardown', async ()
     rmSync(path, { recursive: true, force: true })
     rmSync(repository, { recursive: true, force: true })
   }
+})
+
+test('a requested release with a hosted port child still runs recipe teardown before removal', async () => {
+  await withRequestedRelease(async ({ path }) => {
+    const tornDown: boolean[] = []
+    const undo = spyOn(worktreeRemove, 'teardownChangeTreeChildren').mockImplementation(
+      ({ worktree }) => {
+        tornDown.push(existsSync(worktree.path))
+        return { ok: true }
+      },
+    )
+    try {
+      const release = await releaseChangeTreeByPath({
+        path,
+        authority: 'hold',
+        readTreeHolders: noTreeHolders,
+      })
+      expect(release.matched).toBeTrue()
+      expect(tornDown).toEqual([true])
+      expect(existsSync(path)).toBeFalse()
+    } finally {
+      undo.mockRestore()
+    }
+  })
+})
+
+test.each([false, true])(
+  'requested close-out protects an ambiguous tree with unique work (%s)',
+  async (dirty) => {
+    await withRequestedRelease(async ({ path, tree, projectId }) => {
+      const id = addRun({
+        agent: 'codex',
+        job: 'implement',
+        status: 'ok',
+        projectRecordId: projectId,
+      })
+      try {
+        db().query('UPDATE run SET worktree=? WHERE record_id=?').run(path, id)
+        if (dirty) writeFileSync(join(path, 'untracked.txt'), 'agent work')
+        const result = await closeOutRun(id, {
+          intent: 'requested',
+          releaseChangeTree: closeOutRelease,
+        })
+        expect(existsSync(path)).toBe(dirty)
+        if (dirty) expect(result.detail).toContain('unique work')
+        else expect(tree().observed).toBe('absent')
+      } finally {
+        db().query('DELETE FROM run WHERE record_id=?').run(id)
+      }
+    })
+  },
+)
+
+test('reconcile settles stale present observation after the folder has gone', async () => {
+  await withRequestedRelease(async ({ path, tree }) => {
+    tree().desired = 'released'
+    rmSync(path, { recursive: true, force: true })
+    const result = await reconcileMachineChangeTrees({
+      selector: tree().changeId,
+      readTreeHolders: noTreeHolders,
+    })
+    expect(result.outcomes.released).toBe(1)
+    expect(tree().observed).toBe('absent')
+  })
 })

@@ -3,7 +3,7 @@ import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract
 import { writeChangeTreeChild } from './change-tree-child-write.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
-test('re-creating a released child immediately reasserts desired present', async () => {
+test('re-creating a released child clears its absent observation before provisioning', async () => {
   const events: string[] = []
   const released: LifecycleResourceRecord = {
     id: 'child',
@@ -15,7 +15,7 @@ test('re-creating a released child immediately reasserts desired present', async
     path: null,
     branch: null,
     desired: 'released',
-    observed: 'present',
+    observed: 'absent',
     observedAt: null,
     epoch: 1,
     undo: { project: 'compose' },
@@ -43,6 +43,6 @@ test('re-creating a released child immediately reasserts desired present', async
     },
     { kind: 'compose', name: 'compose', undo: released.undo },
   )
-  expect(events).toEqual(['intent', 'observation:present:present'])
+  expect(events).toEqual(['intent', 'observation:present:unknown'])
   expect(child.desired).toBe('present')
 })

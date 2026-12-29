@@ -1,13 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import {
   type ChangeTreeCreatePorts,
   createChangeTree,
   isGitLockFailure,
 } from './change-tree-create.ts'
+import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 const change: LifecycleChangeRecord = {
@@ -50,7 +54,8 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
   let lockHeld = false
   const ports: ChangeTreeCreatePorts = {
     startProvisioningMeasurement: () => () => {},
-    readAttempts: async () => [],
+    readAttempts: async () =>
+      initial === 'present' ? [{ ...attempt('running'), idempotencyKey: 'dead-run' }] : [],
     writeAttempt: async (input) => void events.push(`attempt:${input.attempt}:${input.status}`),
     recordIntent: async () => {
       events.push('intent')
@@ -81,6 +86,17 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
       events.push('git')
       observed = true
     },
+    observeBranch: () => ({ tip: null, checkedOut: false }),
+    deleteBranch: () => {},
+    attach: () => {},
+    pathExists: () => false,
+    readChildren: async () => [],
+    releaseHolders: async () => [],
+    acceptsTreeRemove: () => false,
+    terminalOwner: () => null,
+    attemptAlive: () => false,
+    undo: async () => {},
+    removeCreated: () => {},
     relock: () => events.push('relock'),
     provision: async () => void events.push(`provision:${lockHeld}`),
     sleep: async () => {},
@@ -103,7 +119,7 @@ describe('createChangeTree', () => {
       }
       ports.readAttempts = async () => {
         events.push('attempts:read')
-        return []
+        return initial === 'present' ? [attempt('done')] : []
       }
 
       await createChangeTree({
@@ -214,10 +230,10 @@ describe('createChangeTree', () => {
   })
 
   test('re-creation immediately reasserts present intent on a released tree', async () => {
-    const { events, ports } = fixture('present')
+    const { events, ports } = fixture()
     ports.recordIntent = async () => {
       events.push('intent:released')
-      return { ...resource, desired: 'released', observed: 'present' }
+      return { ...resource, desired: 'released', observed: 'absent' }
     }
     ports.recordObservation = async (input) => {
       events.push(`observe:${input.desired}:${input.observed}`)
@@ -231,11 +247,10 @@ describe('createChangeTree', () => {
       existingBranch: true,
       ports,
     })
-    expect(events.slice(0, 4)).toEqual([
+    expect(events.slice(0, 3)).toEqual([
       'attempt:1:running',
       'intent:released',
-      'observe:present:present',
-      'base',
+      'observe:present:absent',
     ])
   })
 
@@ -336,4 +351,386 @@ describe('createChangeTree', () => {
       }
     },
   )
+})
+
+test('a config lock failure after branch creation can retry the add', async () => {
+  const { ports: basePorts } = fixture()
+  const add = basePorts.add
+  let tip: string | null = null
+  let fail = true
+  const ports = {
+    ...basePorts,
+    observeBranch: () => ({ tip, checkedOut: false }),
+    deleteBranch: (_branch: string, expected: string) => {
+      if (tip !== expected) throw new Error('ref moved')
+      tip = null
+    },
+    add: (input: Parameters<typeof add>[0]) => {
+      if (tip) throw new Error('a branch named X already exists')
+      tip = input.base
+      if (fail) {
+        fail = false
+        throw new Error('could not lock config file .git/config: File exists')
+      }
+      add(input)
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).resolves.toMatchObject({ observed: 'present', treeCreated: true })
+})
+
+function attempt(status: LifecycleAttemptRecord['status']): LifecycleAttemptRecord {
+  return {
+    id: crypto.randomUUID(),
+    changeId: change.id,
+    stage: 'provision',
+    step: null,
+    attempt: 1,
+    status,
+    epoch: change.epoch,
+    outputs: {},
+    error: null,
+    remedy: null,
+    idempotencyKey: null,
+    waitName: null,
+    waitPayload: null,
+    startedAt: null,
+    endedAt: null,
+    createdAt: change.createdAt,
+    updatedAt: change.updatedAt,
+  }
+}
+
+test('adopting a completed tree attributes it without provisioning', async () => {
+  const { events, ports: basePorts } = fixture('present')
+  const ports = {
+    ...basePorts,
+    readAttempts: async () => [attempt('done')],
+    attach: () => {
+      events.push('attach')
+    },
+    provision: async () => {
+      throw new Error('already has databases')
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    }),
+  ).resolves.toMatchObject({ observed: 'present', treeCreated: false })
+  expect(events).toContain('attach')
+})
+
+test('failed provisioning undoes children before removing a tree minted by this attempt', async () => {
+  const { events, ports: basePorts } = fixture()
+  const ports = {
+    ...basePorts,
+    provision: async () => {
+      throw new Error('database setup failed')
+    },
+    undo: async () => {
+      events.push('undo database')
+    },
+    removeCreated: () => {
+      events.push('remove tree and base branch')
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).rejects.toThrow('database setup failed')
+  expect(events.filter((event) => event.startsWith('undo') || event.startsWith('remove'))).toEqual([
+    'undo database',
+    'remove tree and base branch',
+  ])
+})
+
+test('a failed add keeps a branch that moved away from the selected base', async () => {
+  const { ports: basePorts } = fixture()
+  const branch: { tip: string | null } = { tip: null }
+  const ports = {
+    ...basePorts,
+    observeBranch: () => ({ tip: branch.tip, checkedOut: false }),
+    deleteBranch: () => {
+      branch.tip = null
+    },
+    add: () => {
+      branch.tip = 'unique-commit'
+      throw new Error('could not lock config file .git/config: File exists')
+    },
+  }
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    }),
+  ).rejects.toThrow(`kept branch ${identity.branch} at unique-commit`)
+  expect(branch.tip).toBe('unique-commit')
+})
+
+test.each(['none', 'present', 'absent', 'unknown'] as const)(
+  'an adopted tree with a requested release and %s children',
+  async (children) => {
+    const { events, ports } = fixture('present')
+    ports.readAttempts = async () => [attempt('done')]
+    ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
+    ports.recordObservation = async (input) => {
+      events.push(`observe:${input.desired ?? 'unchanged'}`)
+      return { ...resource, desired: input.desired ?? 'present', observed: 'present' }
+    }
+    ports.attach = () => {
+      events.push('attach')
+    }
+    ports.readChildren = async () =>
+      children === 'none' ? [] : [{ ...resource, observed: children }]
+    const result = createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    })
+    if (children === 'absent' || children === 'unknown') {
+      await expect(result).rejects.toThrow(`${PLATFORM_SLUG} change reconcile ${change.id}`)
+      expect(events).toEqual(['attempt:2:running', 'attempt:2:failed'])
+    } else {
+      await expect(result).resolves.toMatchObject({ desired: 'present', treeCreated: false })
+      expect(events).toEqual([
+        'attempt:2:running',
+        'observe:present',
+        'attach',
+        'observe:unchanged',
+        'attempt:2:done',
+      ])
+    }
+  },
+)
+
+test.each(['cursor', 'live run', 'landing tree'] as const)(
+  'a partially released tree reports the remedy for a %s',
+  async (holder) => {
+    const { ports } = fixture('present')
+    ports.readAttempts = async () => [attempt('done')]
+    ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'present' })
+    ports.readChildren = async () => [{ ...resource, observed: 'absent' }]
+    ports.releaseHolders = async () =>
+      holder === 'live run'
+        ? [{ kind: 'live-run', runId: 'run-owner' }]
+        : [
+            {
+              kind: 'cursor-names-tree',
+              cursorId: '42',
+              workflow: 'ship-task',
+              reference: ' --cursor 42 --project fixture',
+            },
+          ]
+    ports.acceptsTreeRemove = () => holder === 'landing tree'
+    const message = await createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    }).then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(message).toContain(`${PLATFORM_SLUG} change reconcile ${change.id}`)
+    if (holder === 'live run') {
+      expect(message).toContain('run run-owner is live on this tree')
+      expect(message).toContain(`${PLATFORM_SLUG} run wait run-owner`)
+    } else {
+      expect(message).toContain('ship-task workflow cursor 42 names this tree')
+      expect(message).toContain(`${PLATFORM_SLUG} workflow next --cursor 42 --project fixture`)
+    }
+    expect(message.includes(`tree remove ${identity.path}`)).toBe(holder === 'landing tree')
+  },
+)
+
+test('fresh dispatch loses the claim when an unregistered folder appears', async () => {
+  const { events, ports } = fixture()
+  ports.pathExists = () => true
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: false,
+      session: 'session',
+      machine: 'machine',
+    }),
+  ).rejects.toBeInstanceOf(ProvisionClaimTaken)
+  expect(events).toEqual([])
+})
+
+test('adoption refuses a started release even when all children still read present', async () => {
+  const { ports, events } = fixture('present')
+  ports.readAttempts = async () => [attempt('done')]
+  ports.recordIntent = async () => ({ ...resource, desired: 'released', observed: 'unknown' })
+  ports.readChildren = async () => [{ ...resource, observed: 'present' }]
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    }),
+  ).rejects.toThrow('a release already started')
+  expect(events).toEqual(['attempt:2:running', 'attempt:2:failed'])
+})
+
+test.each([false, true])(
+  'a record error after setup runs undo (undo fails=%s)',
+  async (undoFails) => {
+    const { ports, events } = fixture()
+    ports.recordObservation = async ({ observed }) => {
+      if (observed === 'present')
+        throw new RecordApiRequestError('observation failed', 'server', 500)
+      return resource
+    }
+    ports.undo = async () => {
+      events.push('undo')
+      if (undoFails) throw new Error('undo interrupted')
+    }
+    ports.removeCreated = () => void events.push('remove')
+    await expect(
+      createChangeTree({
+        change,
+        identity,
+        ports,
+        existingBranch: false,
+        session: 'session',
+        machine: 'machine',
+      }),
+    ).rejects.toThrow('observation failed')
+    expect(events).toContain('undo')
+    expect(events.includes('remove')).toBe(!undoFails)
+    expect(events.includes('attempt:1:failed')).toBe(!undoFails)
+  },
+)
+
+test('a refused tree claim compensates the running setup and never marks it done', async () => {
+  const { ports, events } = fixture()
+  const claim = async () => {
+    events.push('claim')
+    expect(events.at(-2)).toBe('observe')
+    throw new Error('tree claim refused')
+  }
+  ports.undo = async () => void events.push('undo')
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: false,
+      session: 'session',
+      machine: 'machine',
+      claim,
+    }),
+  ).rejects.toThrow('tree claim refused')
+  expect(events.slice(events.indexOf('claim'))).toEqual([
+    'claim',
+    'undo',
+    'observe',
+    'lock:start',
+    'lock:end',
+    'contention',
+    'observe',
+    'attempt:1:failed',
+  ])
+})
+
+test('an ambiguous adopted tree identifies the terminal owner close-out command', async () => {
+  const { ports } = fixture('present')
+  ports.readAttempts = async () => []
+  ports.terminalOwner = () => ({ recordId: 'setup-run', job: 'implement' })
+  await expect(
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: true,
+      session: 'session',
+      machine: 'machine',
+    }),
+  ).rejects.toThrow(`${PLATFORM_SLUG} run close-out setup-run`)
+})
+
+test('a failed final absence write settles the attempt and retries setup from scratch', async () => {
+  const { ports, events } = fixture()
+  let removed = false
+  let recorded = resource
+  let attempts: LifecycleAttemptRecord[] = []
+  const inspect = ports.inspect
+  const add = ports.add
+  ports.add = (input) => {
+    add(input)
+    removed = false
+  }
+  ports.inspect = (path) => (removed ? Promise.resolve(null) : inspect(path))
+  ports.recordIntent = async () => recorded
+  ports.recordObservation = async (input) => {
+    if (input.observed === 'absent') throw new Error('final absence write failed')
+    if (input.desired === 'released')
+      recorded = { ...recorded, desired: 'released', observed: 'present' }
+    else recorded = { ...recorded, desired: 'present', observed: input.observed }
+    return recorded
+  }
+  ports.readAttempts = async () => attempts
+  ports.writeAttempt = async (entry) => {
+    attempts = [
+      { ...attempt(entry.status), attempt: entry.attempt, outputs: entry.outputs ?? null },
+    ]
+  }
+  ports.undo = async () => void events.push('undo')
+  ports.removeCreated = () => {
+    removed = true
+  }
+  const create = () =>
+    createChangeTree({
+      change,
+      identity,
+      ports,
+      existingBranch: false,
+      session: 'session',
+      machine: 'machine',
+    })
+  const provision = ports.provision
+  ports.provision = async () => {
+    throw new Error('setup failed')
+  }
+  await expect(create()).rejects.toThrow('setup failed; final absence write failed')
+  expect(removed).toBeTrue()
+  expect(attempts[0]?.status).toBe('failed')
+  expect(recorded.desired).toBe('released')
+  ports.provision = provision
+  await expect(create()).resolves.toMatchObject({ treeCreated: true, desired: 'present' })
+  expect(events.filter((event) => event === 'undo')).toEqual(['undo'])
 })

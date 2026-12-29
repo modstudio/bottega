@@ -2,6 +2,8 @@
 /** The typed facts that can hold a run tree, how each is judged, and each holder's own vocabulary. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
+import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 
 export type RunTreeHolderFact =
   | {
@@ -96,4 +98,20 @@ export function holderRemedy(fact: RunTreeHolderFact): string {
       return unreachable
     }
   }
+}
+
+export function guardedTreeReleaseCommand(
+  path: string,
+  owner: { recordId: string; job: string } | null,
+  acceptsTreeRemove: boolean,
+): string | null {
+  if (owner && !isSyntheticLifecycleJob(owner.job))
+    return `${PLATFORM_SLUG} run close-out ${owner.recordId}`
+  const argument = /^[\w./-]+$/.test(path) ? path : shellQuote(path)
+  return acceptsTreeRemove ? `${PLATFORM_SLUG} tree remove ${argument}` : null
+}
+
+export function guardedRemovalRemedy(accepted: boolean, path: string): string {
+  const command = guardedTreeReleaseCommand(path, null, accepted)
+  return command ? `; request a guarded release with ${command}` : ''
 }

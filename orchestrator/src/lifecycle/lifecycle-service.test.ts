@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { lifecycleService } from './lifecycle-service.ts'
 
 const change = (attempt: number): LifecycleChangeRecord => ({
@@ -267,4 +268,94 @@ describe('lifecycleService.openOrReuse', () => {
     expect(result.attempt).toBe(2)
     expect(leased).toEqual([opened.id])
   })
+})
+
+test('a fresh caller renews a lease already held by the same session without fencing a provisioner', async () => {
+  const held = {
+    ...change(1),
+    ownerSession: 'session',
+    ownerMachine: 'machine',
+    epoch: 4,
+    leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+  }
+  const fixture = client([held])
+  fixture.takeLifecycleLease = async () => ({ epoch: 5, leaseUntil: held.leaseUntil })
+  fixture.renewLifecycleLease = async () => ({ leaseUntil: held.leaseUntil })
+  const options = {
+    projectId: held.projectId,
+    taskKey: held.taskKey,
+    mode: held.mode,
+    session: 'session',
+    machine: 'machine',
+    ttlSeconds: 900,
+    renewOwnedLease: true,
+  }
+  const result = await lifecycleService(fixture).openOrReuse(options, destination, () => held)
+  expect(result.epoch).toBe(4)
+})
+
+test('an owned lease renewal recovers once at the current epoch', async () => {
+  const held = {
+    ...change(1),
+    ownerSession: 'session',
+    ownerMachine: 'machine',
+    epoch: 4,
+    leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+  }
+  const fixture = client([held])
+  fixture.takeLifecycleLease = async () => ({ epoch: 5, leaseUntil: held.leaseUntil })
+  const epochs: number[] = []
+  fixture.getLifecycleChange = async () => ({ ...held, epoch: 5 })
+  fixture.renewLifecycleLease = async (_id, input) => {
+    epochs.push(input.epoch)
+    if (input.epoch === 4) throw new RecordApiRequestError('lease fenced', 'refused', 409)
+    return { leaseUntil: held.leaseUntil }
+  }
+  const options = {
+    projectId: held.projectId,
+    taskKey: held.taskKey,
+    mode: held.mode,
+    session: 'session',
+    machine: 'machine',
+    ttlSeconds: 900,
+    renewOwnedLease: true,
+  }
+  const result = await lifecycleService(fixture).openOrReuse(options, destination, () => held)
+  expect(result.epoch).toBe(5)
+  expect(epochs).toEqual([4, 5])
+})
+
+test('fresh concurrent opens recover the next change after a masked unique violation', async () => {
+  const fixture = client([])
+  const rows: LifecycleChangeRecord[] = []
+  const together = Promise.withResolvers<void>()
+  let calls = 0
+  fixture.listLifecycleChanges = async () => ({ items: [...rows], nextCursor: null })
+  fixture.openLifecycleChange = async () => {
+    calls += 1
+    if (calls <= 2) {
+      if (calls === 2) together.resolve()
+      await together.promise
+      if (rows.length)
+        throw new RecordApiRequestError('record API 500: Internal Server Error', 'server', 500)
+    }
+    const opened = change(rows.length + 1)
+    rows.push(opened)
+    return opened
+  }
+  const service = lifecycleService(fixture)
+  const options = {
+    projectId: change(1).projectId,
+    taskKey: change(1).taskKey,
+    mode: 'default',
+    session: 'session',
+    machine: 'machine',
+    ttlSeconds: 900,
+    renewOwnedLease: true,
+  }
+  const results = await Promise.all([
+    service.openOrReuse(options, destination, () => null),
+    service.openOrReuse(options, destination, () => null),
+  ])
+  expect(results.map((row) => row.attempt).sort()).toEqual([1, 2])
 })

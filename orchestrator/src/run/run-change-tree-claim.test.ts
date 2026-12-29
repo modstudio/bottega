@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -18,10 +19,19 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import * as changeTreeRelease from '../close/change-tree-release.ts'
 import { db } from '../database/db.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { projectAt } from '../project/projects.ts'
-import { changeTreeOptions, claimRunChangeTree } from './run-change-tree-claim.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
+import * as worktreeRemove from '../worktree/worktree-remove.ts'
+import {
+  changeTreeOptions,
+  claimRunChangeTree,
+  finishClaimedChangeRunTree,
+  finishClaimedRunTree,
+} from './run-change-tree-claim.ts'
 
 afterEach(() => installRecordApiClient(null))
 
@@ -37,7 +47,25 @@ test('change tree claim keeps the existing base and branch precedence', () => {
   expect(changeTreeOptions({}, null, {}, null)).toEqual({ existingBranch: false })
 })
 
-test('a fresh run after an override change opens the next change instead of recreating its kept branch', async () => {
+const freshDispatchScenarios = [
+  'kept override',
+  'parallel attempt writes',
+  'staggered during setup',
+  'staggered after setup',
+  'five abandoned setups',
+] as const
+
+test.each(freshDispatchScenarios)(
+  'fresh dispatch allocates a separate change for %s',
+  verifyFreshDispatch,
+)
+
+async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[number]) {
+  const simultaneous = scenario === 'parallel attempt writes'
+  const staggered = scenario.startsWith('staggered')
+  const duringSetup = scenario === 'staggered during setup'
+  const parallel = simultaneous || staggered
+  const abandoned = scenario === 'five abandoned setups'
   const repository = gitRepository('fresh-change-attempt')
   const projectName = `fresh-change-attempt-${crypto.randomUUID()}`
   const projectId = addProject(projectName, repository)
@@ -110,7 +138,28 @@ test('a fresh run after an override change opens the next change instead of recr
       createdAt: first.createdAt,
       updatedAt: first.updatedAt,
     } satisfies LifecycleResourceRecord
-    const resources = new Map<string, LifecycleResourceRecord>([[priorTree.id, priorTree]])
+    const resources = new Map<string, LifecycleResourceRecord>(
+      parallel ? [] : [[priorTree.id, priorTree]],
+    )
+    const started = Promise.withResolvers<void>()
+    const secondSelected = Promise.withResolvers<void>()
+    const releaseSecondLease = Promise.withResolvers<void>()
+    const secondFinished = Promise.withResolvers<void>()
+    let leaseCalls = 0
+    let arrivals = 0
+    const attempts = new Map<string, LifecycleAttemptRecord>()
+    const leaseUntil = new Date(Date.now() + 60_000).toISOString()
+    const abandonedChanges = Array.from({ length: 5 }, () => ({ ...first, id: newRecordId() }))
+    if (abandoned)
+      for (const change of abandonedChanges)
+        attempts.set(change.id, {
+          id: newRecordId(),
+          changeId: change.id,
+          stage: 'provision',
+          attempt: 1,
+          status: 'running',
+          idempotencyKey: newRecordId(),
+        } as LifecycleAttemptRecord)
     const client = createMemoryRecordApiClient()
     installRecordApiClient({
       ...client,
@@ -120,19 +169,64 @@ test('a fresh run after an override change opens the next change instead of recr
         personalSpaceId: 'space-a',
         memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
       }),
-      listLifecycleChanges: async () => ({ items: [first], nextCursor: null }),
-      openLifecycleChange: async () => second,
-      takeLifecycleLease: async () => ({
-        epoch: second.epoch,
-        leaseUntil: '2026-12-19T01:00:00.000Z',
+      listLifecycleChanges: async () => ({
+        items: abandoned ? abandonedChanges : [first],
+        nextCursor: null,
       }),
-      listLifecycleAttempts: async () => ({ items: [], nextCursor: null }),
+      openLifecycleChange: async () => second,
+      takeLifecycleLease: async (changeId) => {
+        if (staggered && changeId === first.id) {
+          leaseCalls += 1
+          if (leaseCalls === 1) await secondSelected.promise
+          else {
+            secondSelected.resolve()
+            await releaseSecondLease.promise
+          }
+        }
+        return { epoch: second.epoch, leaseUntil }
+      },
+      getLifecycleChange: async () => ({
+        ...first,
+        ownerSession: 'fresh-change-attempt-session',
+        ownerMachine: machineId(),
+        leaseUntil,
+      }),
+      listLifecycleAttempts: async ({ changeId }) => ({
+        items: [...attempts.values()].filter((row) => row.changeId === changeId),
+        nextCursor: null,
+      }),
       listLifecycleResources: async (input) => ({
         items: [...resources.values()].filter((resource) => resource.changeId === input.changeId),
         nextCursor: null,
       }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
-      writeLifecycleAttempt: async () => ({}) as never,
+      writeLifecycleAttempt: async (changeId, input) => {
+        if (simultaneous && changeId === first.id && input.status === 'running') {
+          arrivals += 1
+          if (arrivals === 2) started.resolve()
+          await started.promise
+          if (attempts.has(changeId))
+            throw new RecordApiRequestError(
+              'lifecycle write lost its lease or requested a disallowed transition',
+              'refused',
+              409,
+              'lifecycle_write_fenced',
+            )
+        }
+        const row = {
+          ...input,
+          changeId,
+          id: crypto.randomUUID(),
+          createdAt: first.createdAt,
+          updatedAt: first.updatedAt,
+        } as LifecycleAttemptRecord
+        attempts.set(changeId, row)
+        if (duringSetup && changeId === first.id && input.idempotencyKey === runId) {
+          releaseSecondLease.resolve()
+          await secondFinished.promise
+        }
+        return row
+      },
       writeLifecycleResourceIntent: async (changeId, input) => {
         const resource = {
           id: newRecordId(),
@@ -178,7 +272,7 @@ test('a fresh run after an override change opens the next change instead of recr
     })
     const project = projectAt(repository)!
 
-    const claimed = await claimRunChangeTree({
+    const input = {
       seed: '--bundle=minimal',
       project,
       launchKey: 'DEV-2928',
@@ -194,7 +288,40 @@ test('a fresh run after an override change opens the next change instead of recr
       record: () => {},
       recordRecipeResource: () => {},
       claimRecipePort: () => 41_000,
+    }
+    db().query('UPDATE run SET pid=? WHERE record_id=?').run(process.pid, runId)
+    const firstLaunch = claimRunChangeTree(input).finally(() => {
+      if (staggered) releaseSecondLease.resolve()
     })
+    const results = parallel
+      ? await Promise.allSettled([
+          firstLaunch,
+          claimRunChangeTree({
+            ...input,
+            runId: addRun({
+              agent: 'codex',
+              job: 'implement',
+              status: 'running',
+              repo: projectName,
+              projectRecordId: projectId,
+            }),
+          }).finally(() => secondFinished.resolve()),
+        ]).then((outcomes) =>
+          outcomes.map((outcome) => {
+            if (outcome.status === 'rejected') throw outcome.reason
+            return outcome.value
+          }),
+        )
+      : [await firstLaunch]
+    expect(results.map((result) => result.changeId).sort()).toEqual(
+      (parallel ? [first.id, second.id] : [second.id]).sort(),
+    )
+    if (simultaneous) expect(arrivals).toBe(2)
+    if (staggered) {
+      expect(leaseCalls).toBe(2)
+      expect(attempts.get(first.id)?.attempt).toBe(1)
+    }
+    const claimed = results.find((result) => result.changeId === second.id)!
 
     expect(
       db()
@@ -221,10 +348,11 @@ test('a fresh run after an override change opens the next change instead of recr
   } finally {
     if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    removeGitRepository(firstIdentity.path)
     removeGitRepository(secondIdentity.path)
     removeGitRepository(repository)
   }
-})
+}
 
 function lifecycleChange(projectId: string, attempt: number): LifecycleChangeRecord {
   return {
@@ -243,3 +371,107 @@ function lifecycleChange(projectId: string, attempt: number): LifecycleChangeRec
     updatedAt: '2026-12-19T00:00:00.000Z',
   }
 }
+
+test.each(['mismatch', 'stopped', 'ancestry'] as const)(
+  'a failed adopted tree (%s) preserves dirty files',
+  (scenario) => {
+    const repo = gitRepository('adopted-start-failure')
+    const path = `${repo}-adopted`
+    const remove = spyOn(worktreeRemove, 'removeFor').mockImplementation(() => ({
+      removed: false,
+      detail: 'fixture',
+    }))
+    try {
+      const base = git(repo, 'rev-parse', 'HEAD')
+      git(repo, 'worktree', 'add', '-b', 'adopted', path)
+      writeFileSync(join(path, 'state.txt'), 'adopted change\n')
+      git(path, 'add', 'state.txt')
+      git(path, 'commit', '-m', 'adopted change')
+      const tip = git(path, 'rev-parse', 'HEAD')
+      writeFileSync(join(path, 'state.txt'), 'uncommitted\n')
+      const runId = addRun({
+        agent: 'codex',
+        job: 'implement',
+        status: scenario === 'stopped' ? 'stopped' : 'running',
+      })
+      const input = {
+        created: { path, repoRoot: repo, base: tip, branch: 'adopted' },
+        treeCreated: false,
+        resumePlan:
+          scenario === 'mismatch'
+            ? {
+                action: 'recreate-then-restore' as const,
+                branch: 'adopted',
+                existingBranch: 'adopted',
+                tip: base,
+                tipSource: 'retained ref' as const,
+                rootId: runId,
+              }
+            : undefined,
+        runId,
+        callerCwd: repo,
+        options: { carry: scenario === 'ancestry' },
+        resolvedTaskBranch: null,
+        reviewTarget: null,
+      }
+      expect(() => finishClaimedRunTree(input)).toThrow(
+        scenario === 'mismatch'
+          ? 'postcondition failed'
+          : scenario === 'stopped'
+            ? 'was stopped'
+            : 'behind or diverged',
+      )
+      expect(remove).not.toHaveBeenCalled()
+      expect(git(path, 'rev-parse', 'HEAD')).toBe(tip)
+      expect(readFileSync(join(path, 'state.txt'), 'utf8')).toBe('uncommitted\n')
+    } finally {
+      remove.mockRestore()
+      removeGitRepository(path)
+      removeGitRepository(repo)
+    }
+  },
+)
+
+test('a stop after setup uses the guarded release for a newly created change tree', async () => {
+  const repoRoot = gitRepository('stopped-locked-change-tree')
+  const path = `${repoRoot}-tree`
+  const release = spyOn(changeTreeRelease, 'releaseChangeTreeByPath').mockResolvedValue({
+    matched: true,
+    result: { reports: [{ kind: 'released' }] },
+  })
+  const remove = spyOn(worktreeRemove, 'removeFor').mockReturnValue({
+    removed: false,
+    detail: 'locked',
+  })
+  try {
+    const base = git(repoRoot, 'rev-parse', 'HEAD')
+    const changeId = newRecordId()
+    git(repoRoot, 'worktree', 'add', '-b', 'fixture', path)
+    git(repoRoot, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${changeId} e1`, path)
+    const runId = addRun({ agent: 'codex', job: 'implement', status: 'stopped' })
+    await expect(
+      Promise.resolve().then(() =>
+        finishClaimedChangeRunTree(
+          {
+            created: { path, repoRoot, base, branch: 'fixture' },
+            treeCreated: true,
+            resumePlan: undefined,
+            runId,
+            callerCwd: repoRoot,
+            options: {},
+            resolvedTaskBranch: null,
+            reviewTarget: null,
+          },
+          runId,
+        ),
+      ),
+    ).rejects.toThrow('was stopped')
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ path, holderId: runId }))
+    expect(remove).not.toHaveBeenCalled()
+  } finally {
+    release.mockRestore()
+    remove.mockRestore()
+    removeGitRepository(path)
+    removeGitRepository(repoRoot)
+  }
+})

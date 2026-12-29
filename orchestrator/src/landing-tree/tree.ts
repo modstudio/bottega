@@ -7,13 +7,15 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
 import { closeOutRun } from '../close/close-out.ts'
-import { ownedTreeKeepText } from '../close/tree-keep.ts'
+import { ownedTreeKeepText, terminalRunAt } from '../close/tree-keep.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { boundTreeIdentity, selectChangeBinding } from '../lifecycle/change-binding.ts'
-import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
-import { createChangeTree } from '../lifecycle/change-tree-create.ts'
-import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
+import {
+  claimChangeTreeAttempt,
+  clearChangeTreeAttemptClaim,
+} from '../lifecycle/change-tree-attempt-claim.ts'
+import { createChangeTreeForRun } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -27,12 +29,10 @@ import {
   recordCreatedWorktreeClaims,
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
-import { worktreePathSpellings } from '../resources/resource-ownership.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
-import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { terminalLifecycleWrite } from '../run/run-terminal-lifecycle-store.ts'
 import { isSyntheticLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import { bindCursorArguments } from '../workflow/workflow-cursor-binding.ts'
@@ -95,19 +95,6 @@ export function landingTreeSourceRun(runId: string): {
 }
 
 export type OpenedLandingTree = { path: string; branch: string; tip: string; warning?: string }
-
-function terminalRunAt(path: string): { recordId: string; job: string } | null {
-  const spellings = worktreePathSpellings(db(), path)
-  if (spellings.length === 0) return null
-  const rows = db()
-    .query(
-      `SELECT owner.record_id recordId,owner.job,owner.status status FROM run owner
-       JOIN run root ON root.record_id=COALESCE(owner.parent_run_record_id,owner.record_id)
-       WHERE owner.worktree IN (${spellings.map(() => '?').join(',')}) ORDER BY owner.number DESC`,
-    )
-    .all(...spellings) as { recordId: string; job: string; status: string }[]
-  return rows.find(({ status }) => TERMINAL_RUN_STATUS_SET.has(status)) ?? null
-}
 
 async function terminalOwnerKeepText(
   path: string,
@@ -281,6 +268,7 @@ async function finishCreatedLandingTree(input: {
   database: Database
   startedAt: string
   changeId?: string | null
+  treeCreated: boolean
 }): Promise<OpenedLandingTree> {
   const actualBranch = branchOf(input.created.path)
   const actualTip = gitContext(input.created.path, 'rev-parse', '--verify', 'HEAD^{commit}')
@@ -299,7 +287,8 @@ async function finishCreatedLandingTree(input: {
     recorded.branch !== input.branch ||
     recorded.base_commit !== input.tip ||
     recorded.minted_branch !== null ||
-    inspectTreeOwnership(input.created.path, input.projectPath, [input.runRecordId]) !== 'owned'
+    (input.treeCreated &&
+      inspectTreeOwnership(input.created.path, input.projectPath, [input.runRecordId]) !== 'owned')
   ) {
     throw new Error(
       `landing tree postcondition failed: expected ${input.branch} at ${input.tip} with run ${input.runRecordId} ownership`,
@@ -328,34 +317,24 @@ type ChangeOwnedLandingInput = {
   claimRecipeServePort: () => number
 }
 
-async function createChangeOwnedLandingTree(
-  input: {
-    root: LandingTreeRunRow
-    branch: string
-    retryCommand: string
-  } & ChangeOwnedLandingInput,
-): Promise<{ created: Worktree; changeId: string; treeCreated: boolean }> {
-  if (!input.root.launch_key)
-    throw new Error('change-owned landing tree creation requires the source task key')
-  const ownerSession = sessionId()
-  if (!ownerSession)
-    throw new Error('change-owned landing tree creation requires an active session identity')
-  const ownerMachine = machineId()
-  const hosted = recordApiClient()
-  const destination = {
-    destinationSpaceId: await requireProjectRecordDestination(
-      input.project.name,
-      input.project.settings,
-      hosted,
-    ),
-  }
-  const service = lifecycleService(hosted)
-  const projectTree = { path: input.project.path, branchTemplate: input.tool?.branch }
+async function selectLandingChange(input: {
+  projectPath: string
+  branchTemplate?: string
+  projectId: string
+  taskKey: string
+  branch: string
+  service: ReturnType<typeof lifecycleService>
+  ownerSession: string
+  ownerMachine: string
+  destination: { destinationSpaceId: string }
+}) {
+  const { service, destination, ownerSession, ownerMachine } = input
+  const projectTree = { path: input.projectPath, branchTemplate: input.branchTemplate }
   let boundBranch: string | null = null
   const change = await service.openOrReuse(
     {
-      projectId: input.project.recordId,
-      taskKey: input.root.launch_key,
+      projectId: input.projectId,
+      taskKey: input.taskKey,
       mode: 'default',
       session: ownerSession,
       machine: ownerMachine,
@@ -375,6 +354,47 @@ async function createChangeOwnedLandingTree(
     },
   )
   const identity = boundTreeIdentity(change, projectTree, boundBranch)
+  return { change, identity }
+}
+
+async function createChangeOwnedLandingTree(
+  input: {
+    root: LandingTreeRunRow
+    branch: string
+    retryCommand: string
+  } & ChangeOwnedLandingInput,
+): Promise<{
+  created: Worktree
+  changeId: string
+  treeCreated: boolean
+  clearClaim: () => Promise<void>
+}> {
+  if (!input.root.launch_key)
+    throw new Error('change-owned landing tree creation requires the source task key')
+  const ownerSession = sessionId()
+  if (!ownerSession)
+    throw new Error('change-owned landing tree creation requires an active session identity')
+  const ownerMachine = machineId()
+  const hosted = recordApiClient()
+  const destination = {
+    destinationSpaceId: await requireProjectRecordDestination(
+      input.project.name,
+      input.project.settings,
+      hosted,
+    ),
+  }
+  const service = lifecycleService(hosted)
+  const { change, identity } = await selectLandingChange({
+    projectPath: input.project.path,
+    branchTemplate: input.tool?.branch,
+    projectId: input.project.recordId,
+    taskKey: input.root.launch_key,
+    branch: input.branch,
+    service,
+    destination,
+    ownerSession,
+    ownerMachine,
+  })
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   let treeCreated = false
@@ -383,36 +403,34 @@ async function createChangeOwnedLandingTree(
       service,
       changeId: change.id,
       holderId: input.runRecordId,
+      fresh: false,
       machine: ownerMachine,
       destination,
-      createTree: async () => {
-        const tree = await createChangeTree({
-          change,
-          identity,
-          session: ownerSession,
-          machine: ownerMachine,
+      createTree: async (claim) => {
+        const tree = await createChangeTreeForRun({
+          claim,
           existingBranch: true,
-          ports: changeTreeCreatePorts({
-            seed: input.effectiveSeed,
-            startMainStack: () => {
-              ensureProjectMainStack(input.project, 'worktree-create')
-            },
-            projectName: input.project.name,
-            repoRoot: input.project.path,
-            runId: input.runRecordId,
-            tool: input.tool,
-            change,
-            ownerSession,
-            destination,
-            service,
-            identity,
-            state,
-            resolveBase: async () => ({ base: input.plan.tip }),
-            fallbackBase: () => input.plan.tip,
-            record: input.record,
-            recordRecipeResource: input.recordRecipeResource,
-            claimRecipePort: input.claimRecipeServePort,
-          }),
+          ownerMachine,
+
+          seed: input.effectiveSeed,
+          startMainStack: () => {
+            ensureProjectMainStack(input.project, 'worktree-create')
+          },
+          projectName: input.project.name,
+          repoRoot: input.project.path,
+          runId: input.runRecordId,
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: async () => ({ base: input.plan.tip }),
+          fallbackBase: () => input.plan.tip,
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipeServePort,
         })
         treeCreated = tree.treeCreated
         return tree
@@ -420,7 +438,18 @@ async function createChangeOwnedLandingTree(
     })
     treeCreated = result.treeCreated
     if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
-    return { created: state.worktree, changeId: change.id, treeCreated }
+    return {
+      created: state.worktree,
+      changeId: change.id,
+      treeCreated,
+      clearClaim: clearChangeTreeAttemptClaim({
+        service,
+        resourceId: result.id,
+        holderId: input.runRecordId,
+        machine: ownerMachine,
+        destination,
+      }),
+    }
   } catch (error) {
     const failure = error instanceof Error ? error : new Error(String(error))
     if (!('treeCreated' in failure)) Object.assign(failure, { treeCreated })
@@ -586,12 +615,25 @@ export async function releaseFailedLandingTreeAfterError(
   release: typeof releaseFailedLandingTree = releaseFailedLandingTree,
 ) {
   try {
+    if (error instanceof Error && 'preserveTree' in error && error.preserveTree === true) return
     await release(runId, failedChangeTreeWasCreated(error, treeCreated))
   } catch (cleanupError) {
     throw new Error(
       `${String((error as Error)?.message ?? error)}; ${String((cleanupError as Error)?.message ?? cleanupError)}`,
     )
   }
+}
+
+async function settleLandingOpenFailure(
+  runId: string,
+  startedAt: string,
+  error: unknown,
+  treeCreated: boolean,
+  adoptedClaim: (() => Promise<void>) | undefined,
+) {
+  recordLandingTreeFailure(runId, startedAt, error)
+  if (adoptedClaim) await adoptedClaim()
+  else await releaseFailedLandingTreeAfterError(runId, treeCreated, error)
 }
 
 export async function openLandingTree(runId: string, seed?: string): Promise<OpenedLandingTree> {
@@ -633,6 +675,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       effectiveSeed,
     })
   let treeCreated = !project.settings.worktree?.create_through_change
+  let adoptedClaim: (() => Promise<void>) | undefined
   try {
     const result = project.settings.worktree?.create_through_change
       ? await createChangeOwnedLandingTree({
@@ -665,8 +708,10 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
           }),
           changeId: null,
         }
-    if ('treeCreated' in result && typeof result.treeCreated === 'boolean')
+    if ('treeCreated' in result) {
       treeCreated = result.treeCreated
+      if (!treeCreated) adoptedClaim = result.clearClaim
+    }
     return await finishCreatedLandingTree({
       created: result.created,
       branch,
@@ -678,10 +723,10 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
       database,
       startedAt,
       changeId: result.changeId,
+      treeCreated,
     })
   } catch (error) {
-    recordLandingTreeFailure(inserted.record_id, startedAt, error)
-    await releaseFailedLandingTreeAfterError(inserted.record_id, treeCreated, error)
+    await settleLandingOpenFailure(inserted.record_id, startedAt, error, treeCreated, adoptedClaim)
     throw error
   }
 }

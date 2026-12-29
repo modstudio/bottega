@@ -7,6 +7,9 @@ import { classifyMintedBranch } from '../branch/branches.ts'
 import { db, liveRuns, nowIso } from '../database/db.ts'
 import { hookTreeHoldDecision } from '../hook-tree/hook-tree.ts'
 import { landingTreeHoldDecision } from '../landing-tree/landing-tree.ts'
+import { holdersForNamers } from '../lifecycle/run-tree-namers.ts'
+import { worktreePathSpellings } from '../resources/resource-ownership.ts'
+import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import type { OpenCursorWorktree } from '../workflow/workflow-cursor-worktrees.ts'
@@ -58,6 +61,27 @@ export function treeKeepNamers(
     namers.push({ kind: 'live-run', recordId: run.recordId })
   }
   return namers
+}
+
+export function terminalRunAt(path: string): { recordId: string; job: string } | null {
+  const spellings = worktreePathSpellings(db(), path)
+  if (spellings.length === 0) return null
+  const rows = db()
+    .query(
+      `SELECT owner.record_id recordId,owner.job,owner.status status FROM run owner
+       JOIN run root ON root.record_id=COALESCE(owner.parent_run_record_id,owner.record_id)
+       WHERE owner.worktree IN (${spellings.map(() => '?').join(',')}) ORDER BY owner.number DESC`,
+    )
+    .all(...spellings) as { recordId: string; job: string; status: string }[]
+  return rows.find(({ status }) => TERMINAL_RUN_STATUS_SET.has(status)) ?? null
+}
+
+export function treeHolders(
+  path: string,
+  excludedRoot: string | null,
+  cursors: OpenCursorWorktree[],
+) {
+  return holdersForNamers(treeKeepNamers(path, excludedRoot, cursors), null)
 }
 
 /**

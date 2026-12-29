@@ -1,8 +1,15 @@
 // concern: lifecycle change tree creation ports
 /** Binds change tree creation to the hosted record, narrow git lock, and provisioning. */
 
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
-import { tryWriteContention } from '../database/db.ts'
+import { existsSync } from 'node:fs'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import { observeBranchRef } from '../branch/branch-ref-guard.ts'
+import { terminalRunAt, treeHolders } from '../close/tree-keep.ts'
+import { db, tryWriteContention } from '../database/db.ts'
+import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -10,6 +17,9 @@ import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import { trackedWorktreeAddOptions } from '../recipe/tracked-worktree-add.ts'
+import { runsClaimingWorktreePath } from '../resources/resource-claims.ts'
+import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import { finishProvisioningMeasurement } from '../worktree/provisioning-measurement.ts'
 import {
   addChangeWorktreeUnlocked,
@@ -19,12 +29,21 @@ import {
   type RecordWorktree,
   relockChangeWorktreeUnlocked,
 } from '../worktree/worktree-create.ts'
-import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
+import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import type { ChangeTreeCreatePorts } from './change-tree-create.ts'
+import {
+  ambiguousSetupRemedy,
+  type ChangeTreeCreatePorts,
+  createChangeTree,
+} from './change-tree-create.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
+import { removeFailedChangeTree, undoSetup } from './change-tree-undo-ports.ts'
+import { provisionWriteFence } from './change-tree-write-fence.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
+import type { RunTreeHolderFact } from './run-tree-holder.ts'
 import type { ChangeTreeIdentity } from './tree-identity.ts'
+import { provisionAttemptAlive } from './tree-liveness.ts'
 
 export type ChangeTreeWorktreeState = { worktree: Worktree | null }
 
@@ -58,7 +77,7 @@ function adoptedWorktree(identity: ChangeTreeIdentity, base: string, repoRoot: s
   }
 }
 
-export function changeTreeCreatePorts(input: {
+type CreatePortsInput = {
   seed: string | undefined
   startMainStack: () => void
   projectName: string
@@ -76,8 +95,114 @@ export function changeTreeCreatePorts(input: {
   record: RecordWorktree
   recordRecipeResource: RecordRecipeResource
   claimRecipePort: ClaimRecipePort
-}): ChangeTreeCreatePorts {
-  const { change, service, destination } = input
+}
+
+function addTrackedWorktree(
+  input: CreatePortsInput,
+  { identity, base, existingBranch }: Parameters<ChangeTreeCreatePorts['add']>[0],
+): Worktree {
+  const relativePaths = input.tool?.recipePath
+    ? trackedWorktreeAddOptions(
+        loadRecipeAtBase({
+          recipePath: input.tool.recipePath,
+          recipeInferred: input.tool.recipeInferred,
+          repoRoot: input.repoRoot,
+          baseRef: existingBranch ? identity.branch : base,
+          projectName: input.projectName,
+        }).recipe,
+      ).relativePaths
+    : undefined
+  return addChangeWorktreeUnlocked({
+    repoRoot: input.repoRoot,
+    identity,
+    base,
+    existingBranch,
+    relativePaths,
+  })
+}
+
+export function createChangeTreeForRun(
+  input: CreatePortsInput & {
+    existingBranch: boolean
+    ownerMachine: string
+    claim(tree: LifecycleResourceRecord): Promise<void>
+  },
+) {
+  return createChangeTree({
+    change: input.change,
+    identity: input.identity,
+    session: input.ownerSession,
+    machine: input.ownerMachine,
+    existingBranch: input.existingBranch,
+    runId: input.runId,
+    ports: changeTreeCreatePorts(input),
+    claim: input.claim,
+  })
+}
+
+function withMeasuredCreateLock(input: CreatePortsInput, run: () => void) {
+  withWorktreeCreateLock(input.repoRoot, () => {
+    const started = performance.now()
+    try {
+      run()
+    } finally {
+      tryWriteContention({
+        sessionId: input.ownerSession,
+        resourceKind: 'lock',
+        resourceKey: 'create',
+        eventKind: 'wait',
+        durationMs: performance.now() - started,
+        cause: 'change-tree-git-add',
+        runId: input.runId,
+      })
+    }
+  })
+}
+
+async function releaseHolders(path: string): Promise<readonly RunTreeHolderFact[]> {
+  try {
+    return treeHolders(path, null, await openCursorWorktrees())
+  } catch (error) {
+    return [{ kind: 'unreadable', what: `worktree holders (${String(error)})` }]
+  }
+}
+
+function acceptsTreeRemove(path: string): boolean {
+  const database = db()
+  const canonical = realpathOrSpelled(path)
+  const recorded = database
+    .query<{ job: string; worktree: string }, []>(
+      'SELECT job,worktree FROM run WHERE worktree IS NOT NULL',
+    )
+    .all()
+    .filter((row) => realpathOrSpelled(row.worktree) === canonical)
+  const owners = recorded.length ? recorded : runsClaimingWorktreePath(database, canonical)
+  return owners.some(({ job }) => job === HOOK_TREE_JOB || job === LANDING_TREE_JOB)
+}
+
+const releaseFacts = { releaseHolders, acceptsTreeRemove, terminalOwner: terminalRunAt }
+
+function setupUndoPort(
+  input: CreatePortsInput,
+  service: LifecycleService,
+  found: () => Worktree,
+): ChangeTreeCreatePorts['undo'] {
+  return (resource, previous) =>
+    undoSetup({
+      ...input,
+      service,
+      resource,
+      previous,
+      worktree: found(),
+      setupRemedy: (path) => ambiguousSetupRemedy(releaseFacts, path),
+    })
+}
+
+export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreatePorts {
+  const { change, destination, repoRoot } = input
+  const service = provisionWriteFence({ ...input, session: input.ownerSession })
+  const found = () =>
+    input.state.worktree ?? adoptedWorktree(input.identity, input.fallbackBase(), repoRoot)
   return {
     startProvisioningMeasurement: () => startProvisioningMeasurement(input.runId, input.state),
     readAttempts: () => service.attempts({ changeId: change.id }, destination),
@@ -92,50 +217,45 @@ export function changeTreeCreatePorts(input: {
     recordObservation: ({ id, ...observation }) =>
       service.writeResourceObservation(id, observation, destination),
     resolveBase: input.resolveBase,
+    pathExists: existsSync,
+    readChildren: async (treeId) =>
+      (await service.resources({ changeId: change.id }, destination)).filter(
+        (resource) => resource.parentId === treeId,
+      ),
+    ...releaseFacts,
     inspect: async (path) => observedChangeWorktree(worktreeListPorcelainZ(input.repoRoot), path),
-    withCreateLock: (run) =>
-      withWorktreeCreateLock(input.repoRoot, () => {
-        const started = performance.now()
-        try {
-          run()
-        } finally {
-          tryWriteContention({
-            sessionId: input.ownerSession,
-            resourceKind: 'lock',
-            resourceKey: 'create',
-            eventKind: 'wait',
-            durationMs: performance.now() - started,
-            cause: 'change-tree-git-add',
-            runId: input.runId,
-          })
-        }
-      }),
+    withCreateLock: (run) => withMeasuredCreateLock(input, run),
     add: ({ identity, base, existingBranch }) => {
-      const relativePaths = input.tool?.recipePath
-        ? trackedWorktreeAddOptions(
-            loadRecipeAtBase({
-              recipePath: input.tool.recipePath,
-              recipeInferred: input.tool.recipeInferred,
-              repoRoot: input.repoRoot,
-              baseRef: existingBranch ? identity.branch : base,
-              projectName: input.projectName,
-            }).recipe,
-          ).relativePaths
-        : undefined
-      input.state.worktree = addChangeWorktreeUnlocked({
-        repoRoot: input.repoRoot,
+      input.state.worktree = addTrackedWorktree(input, { identity, base, existingBranch })
+    },
+    observeBranch: (branch) => ({
+      tip: observeBranchRef(repoRoot, branch).exactTip,
+      checkedOut: observedChangeWorktrees(worktreeListPorcelainZ(repoRoot)).some(
+        (tree) => tree.branch === branch,
+      ),
+    }),
+    deleteBranch: (branch, expected) => {
+      removeBranch(repoRoot, branch, expected)
+    },
+    attach: () => {
+      const worktree = found()
+      input.record(worktree)
+      input.state.worktree = worktree
+    },
+    attemptAlive: provisionAttemptAlive,
+    undo: setupUndoPort(input, service, found),
+    removeCreated: (identity, base, existingBranch) =>
+      removeFailedChangeTree({
         identity,
+        repoRoot,
         base,
         existingBranch,
-        relativePaths,
-      })
-    },
+        observed: observedChangeWorktree(worktreeListPorcelainZ(repoRoot), identity.path),
+      }),
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
     provision: async (treeResource) => {
       input.startMainStack()
-      const worktree =
-        input.state.worktree ??
-        adoptedWorktree(input.identity, input.fallbackBase(), input.repoRoot)
+      const worktree = found()
       if (!input.tool?.recipePath) {
         input.state.worktree = provisionChangeWorktree({
           worktree,
@@ -150,6 +270,7 @@ export function changeTreeCreatePorts(input: {
       }
       input.state.worktree = await provisionTrackedChangeTree({
         seed: input.seed,
+        compensate: false,
         key: input.change.taskKey,
         worktree,
         tree: treeResource,

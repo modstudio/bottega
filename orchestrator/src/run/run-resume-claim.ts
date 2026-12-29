@@ -3,7 +3,6 @@
 
 import { assertBranchRefMayBeCreated, observeBranchRef } from '../branch/branch-ref-guard.ts'
 import { git, gitContext } from '../git/git-environment.ts'
-import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ResumeTreePlan } from './resume-tree.ts'
 
@@ -25,13 +24,36 @@ export function prepareResumeBranchIfNeeded(
   }
 }
 
+export class ClaimedTreeCleanup extends Error {
+  readonly worktree: Worktree
+  readonly ordinal: 'resume' | 'stopped' | 'ancestry'
+
+  constructor(
+    worktree: Worktree,
+    message: string,
+    ordinal: ClaimedTreeCleanup['ordinal'],
+    cause?: unknown,
+  ) {
+    super(message, { cause })
+    this.worktree = worktree
+    this.ordinal = ordinal
+  }
+
+  settled(removed: boolean, detail: string, release = false): Error {
+    const output = this.ordinal === 'ancestry' ? '\nincomplete worktree cleanup: ' : '; cleanup: '
+    const outcome =
+      this.ordinal === 'resume' && !release ? 'removed tree and kept every branch' : 'removed'
+    return new Error(`${this.message}${output}${removed ? outcome : detail}`, { cause: this.cause })
+  }
+}
+
 export function restoreResumeIfNeeded(
   created: Worktree,
   plan: RecreateResumeTreePlan | undefined,
-  runId: string,
+  treeCreated: boolean,
 ): Worktree {
   if (!plan) return created
-  if (plan.action === 'recreate-then-restore') {
+  if (treeCreated && plan.action === 'recreate-then-restore') {
     try {
       git(['reset', '--hard', plan.tip], created.path)
     } catch {
@@ -40,10 +62,14 @@ export function restoreResumeIfNeeded(
   }
   const actual = gitContext(created.path, 'rev-parse', '--verify', 'HEAD^{commit}')
   if (actual !== plan.tip) {
-    const cleanup = removeFor(created, created.repoRoot, false, true, runId)
-    throw new Error(
-      `resumed tree postcondition failed: expected ${plan.tip}, got ${actual ?? '(unresolved)'}; ` +
-        `cleanup: ${cleanup.removed ? 'removed tree and kept every branch' : cleanup.detail}`,
+    if (!treeCreated)
+      throw new Error(
+        `resumed tree postcondition failed: expected ${plan.tip}, got ${actual ?? '(unresolved)'}; kept adopted tree ${created.path}`,
+      )
+    throw new ClaimedTreeCleanup(
+      created,
+      `resumed tree postcondition failed: expected ${plan.tip}, got ${actual ?? '(unresolved)'}`,
+      'resume',
     )
   }
   return { ...created, base: plan.tip }

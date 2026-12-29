@@ -16,7 +16,7 @@ const module = (
 })
 const dependencies = (paths: string): string[] => paths.split(' ')
 const runChangeTreeClaimDependencies = dependencies(
-  '../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
+  'node:fs ../../../shared/lifecycle-contract.ts ../lifecycle/change-tree-write-fence.ts ../close/change-tree-release.ts ../branch/branch-ref-guard.ts ../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-binding.ts ../lifecycle/change-tree-attempt-claim.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../resources/main-stack.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
 )
 const runPromptRecordDependencies = dependencies(
   'node:fs node:path ../database/db.ts ./prompt-sha.ts',
@@ -403,7 +403,14 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../refusal-error.ts',
     './branch-conversation-owner.ts',
   ]),
+  module(
+    'orchestrator/src/run/run-claim-startup-failure.ts',
+    dependencies(
+      '../database/db.ts ../resources/resource-ownership.ts ./run-prelaunch-refusal.ts ./run-process.ts ./run-startup-failure.ts',
+    ),
+  ),
   module('orchestrator/src/run/run-claim.ts', [
+    './run-claim-startup-failure.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../agent/agents.ts',
@@ -423,7 +430,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../project/projects.ts',
     '../dispatch/prompt-retarget.ts',
     '../resources/resource-claims.ts',
-    '../resources/resource-ownership.ts',
     '../review/review-role.ts',
     '../review/review-target.ts',
     '../sandbox/confined-launch-cwd.ts',
@@ -434,7 +440,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-claim-transaction.ts',
     './branch-owner-guard.ts',
     './prompt-sha.ts',
-    './run-process.ts',
     './resume-tree.ts',
     './held-branch-remedy.ts',
     '../branch/task-branch.ts',
@@ -457,11 +462,8 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './reader-tree-sharing-claim.ts',
     './run-resume-kind.ts',
     './run-resume-options.ts',
-    './run-resume-prompt.ts',
     './run-resume-claim.ts',
     './run-retry-claim.ts',
-    './run-startup-failure.ts',
-    './run-prelaunch-refusal.ts',
     './run-prompt-record.ts',
     './run-temp.ts',
     './run-resource-step-recording.ts',

@@ -8,6 +8,7 @@ import type {
   RecordedChangeBranches,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import {
   latestAttemptByStage,
   latestFailedForwardAttempts,
@@ -140,6 +141,129 @@ async function listChangesWithForwardFailures(
   return { items, nextCursor: page.nextCursor }
 }
 
+type OpenChangeInput = {
+  projectId: string
+  taskKey: string
+  mode: string
+  session: string
+  machine: string
+  ttlSeconds: number
+  renewOwnedLease?: boolean
+}
+
+type ChangeDestination = Parameters<RecordLifecycleClient['listLifecycleChanges']>[1]
+
+function taskChanges(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+) {
+  return readAll((after) =>
+    client.listLifecycleChanges(
+      { projectId: input.projectId, taskKey: input.taskKey, after },
+      destination,
+    ),
+  )
+}
+
+function nextChangeNumber(changes: readonly LifecycleChangeRecord[]) {
+  return changes.reduce((latest, change) => Math.max(latest, change.attempt), 0) + 1
+}
+
+async function openUnboundChange(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+  observed: readonly LifecycleChangeRecord[],
+): Promise<LifecycleChangeRecord> {
+  let expected = nextChangeNumber(observed)
+  for (let retry = 0; ; retry += 1) {
+    try {
+      return await client.openLifecycleChange(
+        { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
+        destination,
+      )
+    } catch (error) {
+      if (
+        !input.renewOwnedLease ||
+        retry >= 4 ||
+        !(error instanceof RecordApiRequestError) ||
+        error.status !== 500
+      )
+        throw error
+      // The route masks insert conflicts as 500. Retry only after finding the new row.
+      const current = await taskChanges(client, input, destination)
+      if (!current.some((change) => change.attempt === expected)) throw error
+      expected = nextChangeNumber(current)
+    }
+  }
+}
+
+async function renewOwnedLease(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  change: LifecycleChangeRecord,
+  destination: ChangeDestination,
+) {
+  const renew = async (epoch: number) => ({
+    epoch,
+    ...(await client.renewLifecycleLease(
+      change.id,
+      { session: input.session, epoch, ttlSeconds: input.ttlSeconds },
+      destination,
+    )),
+  })
+  try {
+    return await renew(change.epoch)
+  } catch (error) {
+    if (!(error instanceof RecordApiRequestError) || error.status !== 409) throw error
+    const current = await client.getLifecycleChange(change.id, destination)
+    if (current?.ownerSession !== input.session || current.ownerMachine !== input.machine)
+      throw error
+    return renew(current.epoch)
+  }
+}
+
+async function openOrReuseChange(
+  client: RecordLifecycleClient,
+  input: OpenChangeInput,
+  destination: ChangeDestination,
+  reuse: (
+    changes: readonly LifecycleChangeRecord[],
+    recordedBranches: RecordedChangeBranches,
+  ) => LifecycleChangeRecord | null | Promise<LifecycleChangeRecord | null>,
+): Promise<LifecycleChangeRecord> {
+  const changes = await taskChanges(client, input, destination)
+  const recordedBranches = await recordedTreeBranches(client, changes, destination)
+  const change =
+    (await reuse(changes, recordedBranches)) ??
+    (await openUnboundChange(client, input, destination, changes))
+  const liveOwned =
+    input.renewOwnedLease &&
+    change.ownerSession === input.session &&
+    change.ownerMachine === input.machine &&
+    change.leaseUntil &&
+    Date.parse(change.leaseUntil) >= Date.now()
+  const lease = liveOwned
+    ? await renewOwnedLease(client, input, change, destination)
+    : await client.takeLifecycleLease(
+        change.id,
+        {
+          session: input.session,
+          machine: input.machine,
+          ttlSeconds: input.ttlSeconds,
+        },
+        destination,
+      )
+  return {
+    ...change,
+    ownerSession: input.session,
+    ownerMachine: input.machine,
+    epoch: lease.epoch,
+    leaseUntil: lease.leaseUntil,
+  }
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     ...lifecycleMethods(client),
@@ -157,51 +281,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
       input: { projectId: string; taskKey: string },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
     ) => openChangeForTask(client, input, destination),
-    async openOrReuse(
-      input: {
-        projectId: string
-        taskKey: string
-        mode: string
-        session: string
-        machine: string
-        ttlSeconds: number
-      },
-      destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
-      reuse: (
-        changes: readonly LifecycleChangeRecord[],
-        recordedBranches: RecordedChangeBranches,
-      ) => LifecycleChangeRecord | null,
-    ): Promise<LifecycleChangeRecord> {
-      const changes = await readAll((after) =>
-        client.listLifecycleChanges(
-          { projectId: input.projectId, taskKey: input.taskKey, after },
-          destination,
-        ),
-      )
-      const recordedBranches = await recordedTreeBranches(client, changes, destination)
-      const change =
-        reuse(changes, recordedBranches) ??
-        (await client.openLifecycleChange(
-          { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
-          destination,
-        ))
-      const lease = await client.takeLifecycleLease(
-        change.id,
-        {
-          session: input.session,
-          machine: input.machine,
-          ttlSeconds: input.ttlSeconds,
-        },
-        destination,
-      )
-      return {
-        ...change,
-        ownerSession: input.session,
-        ownerMachine: input.machine,
-        epoch: lease.epoch,
-        leaseUntil: lease.leaseUntil,
-      }
-    },
+    openOrReuse: openOrReuseChange.bind(null, client),
     async show(
       input: { projectId: string; taskKey: string; attempt: number | null },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],

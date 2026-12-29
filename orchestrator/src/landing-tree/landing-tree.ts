@@ -3,8 +3,9 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
+import { guardedTreeReleaseCommand } from '../lifecycle/run-tree-holder.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
-import { isSyntheticLifecycleJob, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import type { WorktreeCreate } from '../worktree/worktree-template.ts'
 import { createHasPlaceholder } from '../worktree/worktree-template.ts'
 
@@ -74,11 +75,9 @@ export function landingTreeExistingCheckoutRefusal(input: {
   retryCommand: string
 }): string {
   if (input.terminalRun === null) {
-    return `branch ${input.branch} already has a live tree at ${input.path}; use that path or release it with ${PLATFORM_SLUG} tree remove ${input.path}`
+    return `branch ${input.branch} already has a live tree at ${input.path}; use that path or release it with ${guardedTreeReleaseCommand(input.path, null, true)}`
   }
-  const releaseCommand = isSyntheticLifecycleJob(input.terminalRun.job)
-    ? `${PLATFORM_SLUG} tree remove ${input.path}`
-    : `${PLATFORM_SLUG} run close-out ${input.terminalRun.recordId}`
+  const releaseCommand = guardedTreeReleaseCommand(input.path, input.terminalRun, true)
   return (
     `branch ${input.branch} already has a tree at ${input.path}, owned by terminal run ${input.terminalRun.recordId}; ` +
     `do not work in that tree, because close-out may release it at any time; run ${releaseCommand}, then ${input.retryCommand}`

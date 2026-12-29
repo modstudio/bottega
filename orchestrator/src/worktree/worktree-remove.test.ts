@@ -49,7 +49,14 @@ test(`legacy removal leaves a ${PLATFORM_NAME}-locked change tree and names recl
   const repository = gitRepository('locked-change-removal')
   const worktreePath = `${repository}-tree`
   const changeId = '01990000-0000-7000-8000-000000002928'
+  const undone = `${repository}-undone`
   try {
+    upsertProject({
+      recordId: newRecordId(),
+      name: `locked-change-removal-${newRecordId()}`,
+      path: repository,
+      settings: { worktree: { recipe: { stop: `touch '${undone}'` } } },
+    })
     fixtureGit(repository, 'worktree', 'add', '--detach', worktreePath, 'HEAD')
     fixtureGit(
       repository,
@@ -59,15 +66,21 @@ test(`legacy removal leaves a ${PLATFORM_NAME}-locked change tree and names recl
       `${PLATFORM_SLUG} ${changeId} e2`,
       worktreePath,
     )
-    const result = removeWorktree(
-      { path: worktreePath, repoRoot: repository, branch: '', base: 'HEAD' },
-      true,
-      null,
-    )
-    expect(result).toEqual({
+    const worktree = {
+      path: worktreePath,
+      repoRoot: repository,
+      branch: '',
+      base: 'HEAD',
+      source: 'recipe' as const,
+    }
+    const refusal = {
       removed: false,
       detail: `${worktreePath} belongs to change ${changeId}; run ${PLATFORM_SLUG} tree reclaim ${changeId}`,
-    })
+    }
+    expect(removeWorktree(worktree, true, null)).toEqual(refusal)
+    const runId = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+    expect(removeFor(worktree, repository, false, true, runId)).toEqual(refusal)
+    expect(existsSync(undone)).toBeFalse()
     expect(existsSync(worktreePath)).toBeTrue()
   } finally {
     fixtureGit(repository, 'worktree', 'unlock', worktreePath)
