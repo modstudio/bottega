@@ -6,7 +6,7 @@ const MACHINE_NAME_KEYS = new Set([
   'machine.former_short_names',
 ])
 const SSH_HOST_ENTRY_KEYS = new Set(['machine.ssh.addresses'])
-const REFERENCING_KEYS = new Set(['machine.wake.ssh_hosts', 'model_host.ssh_alias'])
+const REFERENCING_KEYS = new Set(['model_host.ssh_alias'])
 
 export function undeclaredMachineNameKeys(keys: readonly string[]): string[] {
   return keys.filter((key) => {

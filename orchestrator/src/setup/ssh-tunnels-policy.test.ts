@@ -4,7 +4,6 @@ import { launchdServicePath, systemdServicePath } from '../../../shared/service-
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
   automaticProxyActions,
-  decideTunnelArtifactReconciliation,
   parseTunnels,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
@@ -15,76 +14,45 @@ import {
   TUNNEL_PAC_LAUNCHD_LABEL,
   TUNNEL_PAC_SYSTEMD_UNIT,
   TUNNEL_PAC_URL,
-  tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
-  tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
 } from './ssh-tunnels-policy.ts'
 
-test('tunnel artifact decision retains only an alias predecessor until its replacement is observed', () => {
-  expect(
-    decideTunnelArtifactReconciliation({
-      desired: [{ alias: 'target', name: 'b', socksPort: 1082 }],
-      installed: [
-        { alias: 'target', name: 'a', socksPort: 1081 },
-        { alias: 'dropped', name: 'unrelated', socksPort: 1083 },
-      ],
-      observedNames: [],
-    }),
-  ).toEqual({ remove: ['unrelated'] })
-  expect(
-    decideTunnelArtifactReconciliation({
-      desired: [{ alias: 'target', name: 'b', socksPort: 1082 }],
-      installed: [
-        { alias: 'target', name: 'a', socksPort: 1081 },
-        { alias: 'target', name: 'b', socksPort: 1082 },
-      ],
-      observedNames: ['b'],
-    }),
-  ).toEqual({ remove: ['a'] })
-})
-
 const resolved: ResolvedSshTunnel = {
-  alias: 'gx10-stopal',
-  name: 'gx10',
-  socksPort: 1081,
+  name: 'box',
+  target: {
+    declaration: { kind: 'browser', name: 'box', localPort: 1081 },
+    entryId: '10000000-0000-4000-8000-000000000002',
+    currentName: 'box',
+    user: 'dev',
+    hostname: '192.0.2.20',
+    sshPort: 2222,
+  },
+  knownHosts: '/home/dev/.ssh/known_hosts',
   sshPath: '/usr/bin/ssh',
-  keyPath: '/state/ssh-tunnels/gx10',
-  user: 'dev',
-  hostname: '10.0.0.2',
-  sshPort: 2222,
+  keyPath: '/state/ssh-tunnels/id_ed25519',
 }
 
 test('parses empty and declared tunnel lists', () => {
   expect(parseTunnels('')).toEqual([])
-  expect(parseTunnels(' gx10-stopal=gx10:1081,hetzner-dev=hetzner:1082 ')).toEqual([
-    { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 },
-    { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 },
+  expect(parseTunnels(' box:1081,laptop:1082 ')).toEqual([
+    { kind: 'browser', name: 'box', localPort: 1081 },
+    { kind: 'browser', name: 'laptop', localPort: 1082 },
   ])
 })
 
-test('refuses malformed, duplicate and out-of-range declarations with the config remedy', () => {
-  for (const value of [
-    'broken',
-    'alias=Bad:1080',
-    'alias=gx10:0',
-    'alias=gx10:65536',
-    'a=gx10:1080,b=gx10:1081',
-    'a=gx10:1080,b=hetzner:1080',
-  ]) {
-    expect(() => parseTunnels(value)).toThrow('machine.tunnels')
-    expect(() => parseTunnels(value)).toThrow(`${PLATFORM_SLUG} config set machine.tunnels`)
-  }
-})
-
 test('derives unit identities and renders both supervisor definitions', () => {
-  expect(tunnelSystemdUnitName('gx10')).toBe(`${PLATFORM_SLUG}-tunnel-gx10.service`)
-  expect(tunnelLaunchdLabel('gx10')).toBe('com.user.tunnel.gx10')
-  expect(renderTunnelSystemdUnit(resolved)).toBe(
-    `# machine.tunnels alias=gx10-stopal\n[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to gx10\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart="/usr/bin/ssh" "-N" "-D" "127.0.0.1:1081" "-F" "none" "-i" "/state/ssh-tunnels/gx10" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none" "-o" "ExitOnForwardFailure=yes" "-o" "ServerAliveInterval=30" "-o" "BatchMode=yes" "-p" "2222" "dev@10.0.0.2"\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`,
+  expect(tunnelSystemdUnitName('box')).toBe(`${PLATFORM_SLUG}-tunnel-box.service`)
+  expect(tunnelLaunchdLabel('box')).toBe('com.user.tunnel.box')
+  const systemd = renderTunnelSystemdUnit(resolved)
+  expect(systemd).toContain(
+    `# machine.tunnels entry=${resolved.target.entryId} declaration=box:1081`,
   )
+  expect(systemd).toContain('"-D" "127.0.0.1:1081"')
+  expect(systemd).toContain('"dev@192.0.2.20"')
+  expect(systemd).toContain('RestartSec=30')
   const plist = renderTunnelLaunchdPlist(resolved)
-  expect(plist).toContain('<string>com.user.tunnel.gx10</string>')
+  expect(plist).toContain('<string>com.user.tunnel.box</string>')
   expect(plist).toContain('<string>127.0.0.1:1081</string>')
   expect(plist).toContain('<integer>30</integer>')
 })
@@ -136,49 +104,32 @@ test('PAC identity is excluded from bounded tunnel ownership and proxy changes p
   ).toEqual([{ kind: 'clear', name: 'Ethernet' }])
 })
 
-test('renders remote setup lines and an exact-name PAC for two hosts', () => {
-  expect(tunnelAuthorizedKeysLine(resolved, 'ssh-ed25519 AAAA test\n')).toBe(
-    'restrict,port-forwarding,command="/bin/false",permitopen="gx10:*" ssh-ed25519 AAAA test',
-  )
-  expect(tunnelRemoteHostsLine(resolved)).toBe('127.0.0.1 gx10')
+test('renders an exact-name PAC for two hosts', () => {
   expect(
-    renderTunnelProxyPac([resolved, { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }]),
+    renderTunnelProxyPac([
+      { name: 'box', socksPort: 1081 },
+      { name: 'laptop', socksPort: 1082 },
+    ]),
   ).toBe(
-    'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "hetzner")) return "SOCKS5 127.0.0.1:1082";\n  return "DIRECT";\n}\n',
+    'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "box")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "laptop")) return "SOCKS5 127.0.0.1:1082";\n  return "DIRECT";\n}\n',
   )
 })
 
-test('sorts declared subdomains into remote lines and routes every tunnel wildcard in the PAC', () => {
-  const labels = ['app', 'admin']
-  expect(tunnelAuthorizedKeysLine(resolved, 'ssh-ed25519 AAAA test\n', labels)).toBe(
-    'restrict,port-forwarding,command="/bin/false",permitopen="gx10:*",permitopen="admin.gx10:*",permitopen="app.gx10:*" ssh-ed25519 AAAA test',
-  )
-  expect(tunnelRemoteHostsLine(resolved, labels)).toBe('127.0.0.1 gx10 admin.gx10 app.gx10')
-  expect(renderTunnelProxyPac([resolved], labels)).toBe(
-    'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "*.gx10")) return "SOCKS5 127.0.0.1:1081";\n  return "DIRECT";\n}\n',
+test('routes declared subdomain wildcards in the PAC', () => {
+  expect(renderTunnelProxyPac([{ name: 'box', socksPort: 1081 }], ['app', 'admin'])).toBe(
+    'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "box")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "*.box")) return "SOCKS5 127.0.0.1:1081";\n  return "DIRECT";\n}\n',
   )
 })
 
-test('renders a dotted subdomain entry as its full host name', () => {
-  const entries = ['app.shulbase']
-  expect(tunnelAuthorizedKeysLine(resolved, 'ssh-ed25519 AAAA test\n', entries)).toBe(
-    'restrict,port-forwarding,command="/bin/false",permitopen="gx10:*",permitopen="app.shulbase.gx10:*" ssh-ed25519 AAAA test',
-  )
-  expect(tunnelRemoteHostsLine(resolved, entries)).toBe('127.0.0.1 gx10 app.shulbase.gx10')
-})
-
-test('accepts mixed declarations and distinct local forwards to the same host', () => {
-  expect(
-    parseTunnels('old=desk:1090,box:1081,box:8010=127.0.0.1:8000,box:8011=127.0.0.1:1'),
-  ).toEqual([
-    { alias: 'old', name: 'desk', socksPort: 1090 },
+test('accepts both declarations and distinct local forwards to the same host', () => {
+  expect(parseTunnels('box:1081,box:8010=127.0.0.1:8000,box:8011=127.0.0.1:1')).toEqual([
     { kind: 'browser', name: 'box', localPort: 1081 },
     { kind: 'local', name: 'box', localPort: 8010, remotePort: 8000 },
     { kind: 'local', name: 'box', localPort: 8011, remotePort: 1 },
   ])
 })
 
-test('refuses invalid or conflicting named declarations with all forms in the remedy', () => {
+test('refuses invalid or conflicting declarations with all forms in the remedy', () => {
   for (const declaration of [
     'box:1090',
     'box:1090=127.0.0.1:8000',
@@ -190,15 +141,20 @@ test('refuses invalid or conflicting named declarations with all forms in the re
     'user@box:1081',
     '192.0.2.10:1081',
     'Box:1081',
-    'old=box:1080,box:1081',
     'box:1080,box:1081',
-    'old=desk:1081,box:1081',
-    'box:8010=127.0.0.1:8000,desk:8010=127.0.0.1:8000',
+    'box:8010=127.0.0.1:8000,laptop:8010=127.0.0.1:8000',
   ]) {
     const parse = () => parseTunnels(declaration)
     expect(parse).toThrow('config set machine.tunnels')
-    expect(parse).toThrow('<ssh-alias>=<name>:<socks-port>')
     expect(parse).toThrow('<host>:<port>')
     expect(parse).toThrow('<host>:<port>=127.0.0.1:<remote-port>')
   }
+})
+
+test('refuses the old tunnel form with only the accepted forms in the remedy', () => {
+  const parse = () => parseTunnels('old=box:1081')
+  expect(parse).toThrow(
+    `machine.tunnels entry "old=box:1081" does not match an accepted form; set the key with \`${PLATFORM_SLUG} config set machine.tunnels\` using <host>:<port> or <host>:<port>=127.0.0.1:<remote-port>`,
+  )
+  expect(parse).not.toThrow('<ssh-alias>=<name>:<socks-port>')
 })

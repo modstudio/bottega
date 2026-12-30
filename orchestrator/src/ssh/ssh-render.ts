@@ -11,7 +11,6 @@ import {
 } from '../../../shared/ssh-host-entry.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
 import { tunnelForwardingKey } from '../setup/ssh-tunnels-policy.ts'
-import { sshWakeBlockAliases } from '../setup/ssh-wake.ts'
 import { machineSshKey, managedSshFiles } from './ssh-file-layout.ts'
 import { type ListedSshHost, refreshableSshEntries } from './ssh-list.ts'
 import {
@@ -250,13 +249,11 @@ export function renderSshFiles(input: {
     : []
   const unmanagedConfig = planSshBlock(input.config.text, input.config.path, null, 'top')
   const manual = literalHostNames(unmanagedConfig)
-  const legacy = sshWakeBlockAliases(unmanagedConfig)
   const collisions = rendered.hosts.map(({ name }) => name).filter((name) => manual.has(name))
   const configBody = renderConfigBody(
     input.includePath,
     rendered.hosts,
     collisions,
-    legacy,
     input.platformBin,
   )
   return {
@@ -288,11 +285,9 @@ function renderConfigBody(
   path: string,
   hosts: readonly OpenHost[],
   collisions: readonly string[],
-  legacy: ReadonlySet<string>,
   platformBin: string,
 ): string {
   const hooks = hosts.flatMap((host) => {
-    if (legacy.has(host.name)) return []
     const hook = wakeMatch(host, platformBin)
     return hook ? [hook, 'Match all'] : []
   })

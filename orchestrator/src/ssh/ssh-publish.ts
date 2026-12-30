@@ -27,7 +27,7 @@ import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { machineId, machineNames } from '../record/machine-identity.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { isLegacyTunnel, parseTunnels } from '../setup/ssh-tunnels-policy.ts'
+import { parseTunnels } from '../setup/ssh-tunnels-policy.ts'
 import { readNetworkProviderAddress } from './network-provider-adapter.ts'
 import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
 import {
@@ -186,9 +186,9 @@ export async function publishCurrentMachineSshHost(
     logins: [currentLogin, ...preserved],
     sshPublicKey: deps.machineKey(),
     hostKey: deps.hostKey(),
-    tunnelPublicKeys: parseTunnels(deps.machineValue('machine.tunnels')).every(isLegacyTunnel)
-      ? []
-      : [deps.tunnelKey()],
+    tunnelPublicKeys: parseTunnels(deps.machineValue('machine.tunnels')).length
+      ? [deps.tunnelKey()]
+      : [],
     wakeProvider: deps.machineValue('machine.sleep.provider') || null,
     signer,
     signedAt: now,

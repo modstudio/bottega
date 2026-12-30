@@ -61,7 +61,7 @@ test('a retired key warns as retired and the next write removes it', () => {
     mkdirSync(config)
     writeFileSync(
       file,
-      '[refusal]\nbypass-default = true\n[machine]\nbrowser_host = "old-host"\n[hub]\nport = 8000\n',
+      '[refusal]\nbypass-default = true\n[machine]\nbrowser_host = "old-host"\n[machine.wake]\nssh_hosts = "old=box"\n[hub]\nport = 8000\n',
     )
     expect(
       resolveMachineValue(
@@ -69,7 +69,7 @@ test('a retired key warns as retired and the next write removes it', () => {
         env,
         {
           refusal: { 'bypass-default': true },
-          machine: { browser_host: 'old-host' },
+          machine: { browser_host: 'old-host', wake: { ssh_hosts: 'old=box' } },
           hub: { port: 8000 },
         },
         'hub.port',
@@ -81,9 +81,12 @@ test('a retired key warns as retired and the next write removes it', () => {
     expect(warnings.join('')).toContain('ignoring retired key refusal.bypass-default')
     expect(warnings.join('')).toContain('ignoring retired key machine.browser_host')
 
+    expect(warnings.join('')).toContain('ignoring retired key machine.wake.ssh_hosts')
+
     setMachineValue('hub.port', '9000', env)
     expect(readFileSync(file, 'utf8')).not.toContain('bypass-default')
     expect(readFileSync(file, 'utf8')).not.toContain('browser_host')
+    expect(readFileSync(file, 'utf8')).not.toContain('ssh_hosts')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { planSshWakeText } from '../setup/ssh-wake.ts'
 import { sshApprovalRules } from './ssh-approval-rules.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 import { planSshOpen, readMetadata } from './ssh-open-policy.ts'
@@ -194,24 +193,6 @@ test('stock SSH runs wake once with or without a manual host and keeps resolving
     expect(
       planSshOpen(input.includePath, plan.hosts, 'external-peer', []).wakeMachineId,
     ).toBeUndefined()
-
-    const legacyBin = join(home, 'legacy-cli')
-    writeFileSync(legacyBin, readFileSync(input.platformBin), { mode: 0o700 })
-    input.config.text = planSshWakeText(
-      input.config.text,
-      [
-        { alias: 'other-peer', machineName: 'old-box' },
-        { alias: 'example-peer', machineName: 'old-box' },
-      ],
-      legacyBin,
-    )
-    const legacyPlan = renderSshFiles(input)
-    writeFileSync(input.config.path, legacyPlan.config)
-    writeFileSync(input.includePath, legacyPlan.hosts)
-    evaluate(input.config.path, 'other-peer', '192.0.2.60', 'machine wake old-box --quiet\n')
-    evaluate(input.config.path, 'example-peer', '100.64.0.2', 'machine wake old-box --quiet\n')
-    evaluate(input.includePath, 'example-peer', '100.64.0.2')
-    expect(legacyPlan.config).toContain(input.config.text)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

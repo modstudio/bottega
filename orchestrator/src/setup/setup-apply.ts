@@ -40,7 +40,6 @@ import {
 } from './setup-refusals.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
 import { applySshTunnels } from './ssh-tunnels.ts'
-import { applySshWake } from './ssh-wake.ts'
 
 type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>
@@ -375,7 +374,6 @@ function applySignInOrCloneAction(
   | ReturnType<typeof applyCloneProject>
   | ReturnType<typeof applyClaudeSignin>
   | ReturnType<typeof applyBrowserTools>
-  | ReturnType<typeof applySshWake>
   | null {
   if (action.kind === 'install-claude-signin')
     return applyClaudeSignin(
@@ -386,8 +384,6 @@ function applySignInOrCloneAction(
       action.tokenResolved,
     )
   if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
-  if (action.kind === 'install-ssh-wake') return applySshWake(action.hosts)
-  if (action.kind === 'remove-ssh-wake') return applySshWake([])
   if (action.kind === 'install-browser-tools')
     return applyBrowserTools(action.claudeBin, action.sandboxRestricted, runner)
   if (action.kind === 'remove-browser-tools') return removeBrowserTools(action.claudeBin, runner)
@@ -459,9 +455,7 @@ async function applyDirectSetupAction(
     return applySetupInstallVerify(environment.recordSessionPresent())
   if (action.kind === 'publish-ssh-host') return applySetupSshPublish(environment)
   if (action.kind === 'reconcile-ssh-tunnels') {
-    const result = await applySshTunnels(action.tunnels, {
-      registeredMachineNames: async () => action.names,
-    })
+    const result = await applySshTunnels(action.tunnels)
     return { status: result.changed ? 'applied' : 'unchanged', message: result.message }
   }
   if (

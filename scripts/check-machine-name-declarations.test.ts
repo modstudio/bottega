@@ -5,7 +5,7 @@ test('only the machine identity keys may declare machine names', () => {
   expect(undeclaredMachineNameKeys(['machine.short_name', 'machine.browser_host'])).toEqual([
     'machine.browser_host',
   ])
-  expect(undeclaredMachineNameKeys(['machine.wake.ssh_hosts', 'model_host.ssh_alias'])).toEqual([])
+  expect(undeclaredMachineNameKeys(['model_host.ssh_alias'])).toEqual([])
   expect(
     undeclaredMachineNameKeys([
       'machine.ssh.addresses',
