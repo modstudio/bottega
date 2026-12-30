@@ -133,16 +133,20 @@ test('workflow definitions read the typed space from inside a project in another
     step_catalogue_event: [],
   }
   let failure = false
+  let membershipReads = 0
   installRecordApiClient({
     ...client,
-    whoami: async () => ({
-      ...(await client.whoami()),
-      activeSpaceId: active,
-      memberships: [
-        { space_id: active, slug: 'active', permission: 'write' },
-        { space_id: other, slug: 'other', permission: 'write' },
-      ],
-    }),
+    whoami: async () => {
+      membershipReads++
+      return {
+        ...(await client.whoami()),
+        activeSpaceId: active,
+        memberships: [
+          { space_id: active, slug: 'active', permission: 'write' },
+          { space_id: other, slug: 'other', permission: 'write' },
+        ],
+      }
+    },
     async listWorkflowCatalogue(table, _query, destination) {
       expect(destination?.destinationSpaceId).toBe(other)
       if (failure) throw new Error('record unreachable')
@@ -171,6 +175,7 @@ test('workflow definitions read the typed space from inside a project in another
       [{ n: 1, status: 'production', reason: 'fixture' }],
     ])
     const renderOutput: string[] = []
+    const beforeRender = membershipReads
     await withRequestedSpace('other', () =>
       renderCheckCommand(true, {
         log: (line) => renderOutput.push(String(line)),
@@ -178,6 +183,7 @@ test('workflow definitions read the typed space from inside a project in another
         setExitCode: () => {},
       }),
     )
+    expect(membershipReads - beforeRender).toBe(1)
     expect(JSON.parse(renderOutput[0]!).checkedSpaces).toEqual([
       { project: 'workflow-read-selected', spaces: [other] },
     ])

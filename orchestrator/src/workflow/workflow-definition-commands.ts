@@ -5,7 +5,7 @@ import { requestedSpace } from '../../../shared/command-space.ts'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { type Project, projectAt, projects } from '../project/projects.ts'
-import { commandSpaceProjects, explicitCommandSpace } from '../record/record-command-space.ts'
+import { commandSpaceSelection, explicitCommandSpace } from '../record/record-command-space.ts'
 import { readLiveCatalogue } from '../record/record-live-catalogue.ts'
 import { resolvedStepCatalogueVersions, showResolvedStepCatalogue } from './step-catalogue.ts'
 import { positive } from './workflow-command-arguments.ts'
@@ -96,12 +96,11 @@ export async function renderCheckCommand(
   json: boolean,
   presentation: WorkflowPresentation,
 ): Promise<void> {
-  const space = await explicitCommandSpace()
+  const selection = await commandSpaceSelection()
   const local = db()
-  const selected = await commandSpaceProjects()
-  const registered = projects().filter(({ name }) => !selected || selected.has(name))
-  const result = space
-    ? await readLiveCatalogue('workflow', space, (database, spaceId) =>
+  const registered = projects().filter(({ name }) => !selection || selection.projectNames.has(name))
+  const result = selection
+    ? await readLiveCatalogue('workflow', selection.space, (database, spaceId) =>
         checkResolvedWorkflowRendering(local, registered, { database, spaceId }),
       )
     : await checkResolvedWorkflowRendering(local, registered)
