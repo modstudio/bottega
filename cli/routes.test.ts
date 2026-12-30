@@ -98,6 +98,19 @@ test('wrapper help prints public orchestrator, hub, and translated usage paths',
       expect(agentHelp, `agent help ${option.long}`).toContain(option.long)
   }
   expect(agentHelp).toContain(`Valid verbs: ${AGENT_COMMAND_VERBS.join(', ')}`)
+  expect(agentHelp).toContain('Share and unshare require --space <slug|id>.')
+  for (const argv of [
+    ['agent', 'list', '--help'],
+    ['agent', 'context', 'show', '--help'],
+    ['project', 'list', '--help'],
+    ['credential', 'list', '--help'],
+    ['change', 'show', '--help'],
+    ['pr', 'merge', '--help'],
+  ]) {
+    lines.length = 0
+    expect(await dispatchBinary(argv, entries, () => '')).toBe(0)
+    expect(lines.join(''), argv.join(' ')).toContain('--space <slug|id>')
+  }
 })
 
 test('every route resolves to an existing owner command', () => {

@@ -5,7 +5,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
+import { githubRepository } from '../../../shared/github-repository.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import type { writableDb } from '../database/db.ts'
 import type { createPullRequest } from '../pull-request/pr-admission.ts'
 import type { PullRequestCiCounts } from '../pull-request/pr-ci-record.ts'
@@ -15,6 +18,7 @@ import {
   POST_LANDING_FLAG,
   type PullRequestPostLandingPayload,
 } from '../pull-request/pr-post-landing-payload.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 import { addRemovedPrCommands } from './removed-pr-commands.ts'
 import { log } from './support.ts'
@@ -109,6 +113,12 @@ export type PullRequestCreateOptions = { cwd?: string } & Record<string, unknown
 const defaultCreatePullRequest: typeof createPullRequest = async (...args) =>
   (await import('../pull-request/pr-admission.ts')).createPullRequest(...args)
 
+async function checkPullRequestCheckoutSpace(cwd: string) {
+  if (requestedSpace() === undefined) return
+  const { projectAt } = await import('../project/projects.ts')
+  await checkCommandProjectSpace(projectAt(cwd))
+}
+
 export async function createPullRequestCommand(
   githubArgs: string[],
   options: PullRequestCreateOptions,
@@ -122,6 +132,7 @@ export async function createPullRequestCommand(
   refuseRemovedFlags(options, 'pr create')
   validateGithubArguments(githubArgs)
   const cwd = resolveReviewCommandCwd(options.cwd)
+  await checkPullRequestCheckoutSpace(cwd)
   const title = githubValue(githubArgs, '--title', '-t')
   const inlineBody = githubValue(githubArgs, '--body', '-b')
   const bodyFile = githubValue(githubArgs, '--body-file', '-F')
@@ -181,6 +192,7 @@ async function runPullRequestPostLandingCommand(
     recoveryDepth = payload.depth
     if (payload.target !== target)
       throw new Error('post-landing payload target does not match the command target')
+    await checkCommandProjectSpace(payload.project)
     const outcome = await ports.runPostLanding(payload, database)
     ports.log(outcome.output)
     exitCode = outcome.exitCode
@@ -192,6 +204,32 @@ async function runPullRequestPostLandingCommand(
     exitCode = POST_LANDING_REPORTED_EXIT_CODE
   }
   return exitCode
+}
+
+async function checkPullRequestMergeSpace(
+  target: string,
+  project: import('../project/projects.ts').Project | null,
+) {
+  if (requestedSpace() === undefined) return
+  if (!target.includes('://')) return checkCommandProjectSpace(project)
+  const match = /^(https?:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+\/?(?:[?#].*)?$/i.exec(target)
+  const repository = githubRepository(match?.[1] ?? null)
+  const { currentProjectRepository, projects } = await import('../project/projects.ts')
+  if (repository && project && currentProjectRepository(project) === repository)
+    return checkCommandProjectSpace(project)
+  const owners = repository
+    ? projects().filter((candidate) => candidate.settings.repository?.toLowerCase() === repository)
+    : []
+  if (owners.length === 1) {
+    const owner = owners[0]!
+    await checkCommandProjectSpace(owner)
+    throw new Error(
+      `pull request belongs to project ${owner.name}; ensure its GitHub origin is ${repository}, then retry with --cwd ${shellQuote(owner.path)}`,
+    )
+  }
+  throw new Error(
+    'could not establish the pull request URL owner; retry with the PR number from its registered checkout',
+  )
 }
 
 export async function mergePullRequestCommand(
@@ -217,6 +255,7 @@ export async function mergePullRequestCommand(
     import('../project/projects.ts'),
   ])
   const project = projectAt(cwd, database.writableDb())
+  await checkPullRequestMergeSpace(target, project)
   const githubEnvironment = project ? await githubTokenEnvironmentForRepository(cwd, project) : {}
   const postLanding = postLandingModule.cliPostLandingAdapter((input) =>
     release.releaseRequiredRungsBeforeMainMove({
@@ -283,6 +322,7 @@ function registerPullRequestCi(pr: Command): void {
             : `cannot resolve a project for ${process.cwd()}; pass --project <name>`,
         )
       }
+      await checkCommandProjectSpace(project)
       const { githubTokenEnvironmentForRepository } = await import('../config/github-token.ts')
       const result = recordPullRequestCi({
         project,
@@ -312,6 +352,7 @@ function registerPullRequestAdmission(pr: Command): void {
     .requiredOption('--remote-ref <ref>', 'name the destination ref')
     .allowExcessArguments(false)
     .action(async (options) => {
+      await checkPullRequestCheckoutSpace(process.cwd())
       const result = await (await import('../pull-request/pr-pushed-tip.ts')).checkPushedTip(
         process.cwd(),
         options.sha.trim(),

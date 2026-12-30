@@ -27,7 +27,7 @@ pull requests
 
 ## bottega pr check
 
-**Synopsis:** `bottega pr check --local-ref <ref> --sha <sha> --remote-ref <ref>`
+**Synopsis:** `bottega pr check --local-ref <ref> --sha <sha> --remote-ref <ref> [--space <slug|id>]`
 
 read-only pre-push triage check
 
@@ -36,6 +36,7 @@ read-only pre-push triage check
 - `--local-ref <ref>`: name the local ref being pushed
 - `--sha <sha>`: name the commit being pushed
 - `--remote-ref <ref>`: name the destination ref
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -43,13 +44,14 @@ read-only pre-push triage check
 
 ## bottega pr ci-record
 
-**Synopsis:** `bottega pr ci-record <number> [--project <name>]`
+**Synopsis:** `bottega pr ci-record <number> [--project <name>] [--space <slug|id>]`
 
 record GitHub Actions attempts for an already-merged pull request
 
 ### Options
 
 - `--project <name>`: record against this registered project
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -57,11 +59,13 @@ record GitHub Actions attempts for an already-merged pull request
 
 ## bottega pr create
 
-**Synopsis:** `bottega pr create [githubArgs...]`
+**Synopsis:** `bottega pr create [githubArgs...] [--space <slug|id>]`
 
 create a pull request after review-triage admission
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -81,7 +85,7 @@ display help for command
 
 ## bottega pr merge
 
-**Synopsis:** `bottega pr merge <number-or-url> [--cwd <tree>] [--release-required] [--depth <rung>]`
+**Synopsis:** `bottega pr merge <number-or-url> [--cwd <tree>] [--release-required] [--depth <rung>] [--space <slug|id>]`
 
 merge a pull request only when its head commit is proven
 
@@ -90,6 +94,7 @@ merge a pull request only when its head commit is proven
 - `--cwd <tree>`: verify and merge from this worktree
 - `--release-required`: release every rung required by the merged paths
 - `--depth <rung>`: bound the production release reach through this rung
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

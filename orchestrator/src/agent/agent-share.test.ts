@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { registerRecordRequestSpace } from '../record/record-api-request-space.ts'
 import type { RecordIdentity } from '../record/record-auth.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import { agentCommand, agentsCommand } from './agent-commands.ts'
 import { type AgentRow, addAgent, removeAgent } from './agent-registry.ts'
 import {
   listSharedAgents,
@@ -286,4 +292,71 @@ describe('on a local-only install', () => {
       `no hosted record is configured for this install; run \`${PLATFORM_SLUG} record use <address>\` before running \`${PLATFORM_SLUG} agent list\``,
     )
   })
+
+  test('a typed agent command on a local install names how to configure the record', async () => {
+    const presentation = { log: () => {}, setExitCode: () => {} }
+    await expect(
+      withRequestedSpace('shared-agents', () =>
+        agentCommand(['agent', 'share', 'codex'], presentation),
+      ),
+    ).rejects.toThrow(`run \`${PLATFORM_SLUG} record use <address>\``)
+  })
 })
+
+test.each(['share', 'share-all', 'unshare', 'list'] as const)(
+  'agent %s addresses the typed non-active space',
+  async (verb) =>
+    withHostedRecord(async () => {
+      const fixture = createMemoryRecordApiClient()
+      const identity = await fixture.whoami()
+      const home = '01990000-0000-7000-8000-000000000249'
+      const destinations: (string | undefined)[] = []
+      installRecordApiClient({
+        ...fixture,
+        async whoami() {
+          return {
+            ...identity,
+            activeSpaceId: home,
+            memberships: [
+              { space_id: home, slug: 'home', permission: 'write' },
+              { space_id: hostedSpaceId, slug: 'shared-agents', permission: 'write' },
+            ],
+          }
+        },
+        async upsertSpaceAgent(declaration, target) {
+          destinations.push(target?.destinationSpaceId)
+          return {
+            ...declaration,
+            contextTokens: null,
+            enabled: true,
+            disabledReason: null,
+            secondOnly: false,
+          }
+        },
+        async deleteSpaceAgent(_name, target) {
+          destinations.push(target?.destinationSpaceId)
+          return { removed: true }
+        },
+        async listSpaceAgents(target) {
+          destinations.push(target?.destinationSpaceId)
+          return []
+        },
+      })
+      const output: string[] = []
+      const presentation = { log: (line: string) => output.push(line), setExitCode: () => {} }
+      try {
+        await withRequestedSpace('shared-agents', () =>
+          verb === 'list'
+            ? agentsCommand(true, presentation, 'shared-agents')
+            : agentCommand(
+                verb === 'share-all' ? ['agent', 'share', '--all'] : ['agent', verb, 'codex'],
+                presentation,
+              ),
+        )
+        expect(destinations.length).toBeGreaterThan(0)
+        expect(new Set(destinations)).toEqual(new Set([hostedSpaceId]))
+      } finally {
+        installRecordApiClient(null)
+      }
+    }),
+)

@@ -750,6 +750,21 @@ test.each([
   expect(requestedSpace()).toBeUndefined()
 })
 
+test('the entry forwards retired credential commands with the typed space stripped', async () => {
+  const dispatch = entries([])
+  const received: string[] = []
+  dispatch.orch = async (argv) => {
+    received.push(...argv)
+    expect(argv).toEqual(['credential', 'list'])
+    expect(requestedSpace()).toBe('non-active')
+    return 1
+  }
+  expect(
+    await dispatchBinary(['credential', 'list', '--space=non-active'], dispatch, () => ''),
+  ).toBe(1)
+  expect(received).toEqual(['credential', 'list'])
+})
+
 test('task document alias receives the entry space and strips the option', async () => {
   const dispatch = entries([])
   dispatch.hub = async (argv) => {
@@ -806,6 +821,7 @@ test.each([
   [['machine', 'config', 'machine', 'show', '--space=a'], 'uses no space'],
   [['workflow', 'cursor', 'identity-map', '--space=a'], 'uses no space'],
   [['task', 'push', '--space=a'], 'uses no space'],
+  [['tree', 'refresh', '--space=a'], 'tree refresh uses no space'],
   [['run', 'identity-map', '--space=a'], 'run identity-map uses no space'],
   [['run', 'link-tasks', '--space=a'], 'run link-tasks uses no space'],
   [['run', 'spawns', '--space=a'], 'run spawns uses no space'],

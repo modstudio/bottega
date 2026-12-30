@@ -36,8 +36,12 @@ export type WorkflowCursorListRow = ListedCursorRow & {
 }
 
 /** The one workflow-owned read defining open keyless context holders for a session. */
-export async function openKeylessCursorsForSession(session: string, d: Database = db()) {
-  return (await openQuestionStages(d, session)).filter((cursor) => !cursor.workflow_key)
+export async function openKeylessCursorsForSession(
+  session: string,
+  d: Database = db(),
+  spaceId?: string,
+) {
+  return (await openQuestionStages(d, session, spaceId)).filter((cursor) => !cursor.workflow_key)
 }
 
 export async function workflowCursorHandoffLinks(

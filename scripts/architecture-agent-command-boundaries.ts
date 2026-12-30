@@ -4,6 +4,9 @@ export const agentCommandBoundarySpecs = [
     file: 'orchestrator/src/agent/agent-commands.ts',
     allowed: [
       '../../../shared/brand.ts',
+      '../../../shared/command-space.ts',
+      '../record/record-command-space.ts',
+      '../record/record-write-authority.ts',
       './agent-probe.ts',
       './agent-registry.ts',
       '../cli/args.ts',

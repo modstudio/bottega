@@ -54,6 +54,14 @@ const cpu = (user: number, idle: number) => ({
 })
 
 describe('host load sampler', () => {
+  test('a clock that moves back starts a new reading', () => {
+    const measure = (now: number, user: number, idle: number) =>
+      measureHostLoad(env, process.pid, 'win32', now, { readCpus: () => [cpu(user, idle)] }).cpuBusy
+    measure(Date.now() + 60_000, 0, 0)
+    measure(1_000, 0, 0)
+    expect(measure(2_000, 50, 50)).toBe(0.5)
+  })
+
   test('two readings append one complete line that round-trips', async () => {
     const readings = [
       [cpu(0, 0), cpu(0, 0)],

@@ -116,13 +116,14 @@ show the compact working context for an architect session
 
 ## bottega agent context clear
 
-**Synopsis:** `bottega agent context clear --task <key>`
+**Synopsis:** `bottega agent context clear --task <key> [--space <slug|id>]`
 
 remove every context item except rulings from one task holder
 
 ### Options
 
 - `--task <key>`: select task holder
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -130,7 +131,7 @@ remove every context item except rulings from one task holder
 
 ## bottega agent context drop
 
-**Synopsis:** `bottega agent context drop [--task <key>] [--session <id>] [--cursor <record-id>] --id <id> [--expected-revision <revision>]`
+**Synopsis:** `bottega agent context drop [--task <key>] [--session <id>] [--cursor <record-id>] --id <id> [--expected-revision <revision>] [--space <slug|id>]`
 
 remove one context item; a ruling needs an override of context.ruling-drop
 
@@ -141,6 +142,7 @@ remove one context item; a ruling needs an override of context.ruling-drop
 - `--cursor <record-id>`: select cursor holder
 - `--id <id>`: stable item id
 - `--expected-revision <revision>`: compare-and-set revision
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -218,7 +220,7 @@ review stored context items when the measured interval is due
 
 ## bottega agent context set
 
-**Synopsis:** `bottega agent context set <body> [--task <key>] [--session <id>] [--cursor <record-id>] --kind <kind> --source <source> --id <id> [--expected-revision <revision>]`
+**Synopsis:** `bottega agent context set <body> [--task <key>] [--session <id>] [--cursor <record-id>] --kind <kind> --source <source> --id <id> [--expected-revision <revision>] [--space <slug|id>]`
 
 create or revise one context item
 
@@ -231,6 +233,7 @@ create or revise one context item
 - `--source <source>`: item source
 - `--id <id>`: stable item id
 - `--expected-revision <revision>`: compare-and-set revision
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -238,7 +241,7 @@ create or revise one context item
 
 ## bottega agent context show
 
-**Synopsis:** `bottega agent context show [--task <key>] [--session <id>] [--cursor <record-id>] [--json]`
+**Synopsis:** `bottega agent context show [--task <key>] [--session <id>] [--cursor <record-id>] [--json] [--space <slug|id>]`
 
 show stored context items
 
@@ -248,6 +251,7 @@ show stored context items
 - `--session <id>`: select session holder
 - `--cursor <record-id>`: select cursor holder
 - `--json`: write JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -311,14 +315,14 @@ list jobs and their capability requirements
 
 ## bottega agent list
 
-**Synopsis:** `bottega agent list [--json] [--space <slug>]`
+**Synopsis:** `bottega agent list [--json] [--space <slug|id>]`
 
 list local agents or one space's shared declarations
 
 ### Options
 
 - `--json`: write agent capabilities as JSON
-- `--space <slug>`: list shared declarations in this record space
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -417,11 +421,13 @@ Options are documented by `--help`.
 
 ## bottega agent share
 
-**Synopsis:** `bottega agent share [args...]`
+**Synopsis:** `bottega agent share [args...] --space <slug|id>`
 
 share one local agent declaration with a record space, or use --all to share every vendor-operated enabled and disabled row; self-operated rows are skipped because their endpoints belong to this machine
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -496,11 +502,13 @@ ask a declared typed question about unanswered historical subjects
 
 ## bottega agent unshare
 
-**Synopsis:** `bottega agent unshare [args...]`
+**Synopsis:** `bottega agent unshare [args...] --space <slug|id>`
 
 inspect and change agent registrations
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 

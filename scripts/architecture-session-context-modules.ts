@@ -61,6 +61,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../context-health/context-health-adapter.ts',
     '../context-health/context-health-render.ts',
     '../doc/context-brief.ts',
+    '../doc/context-command-space.ts',
     '../doc/context-service.ts',
     '../session/brief-injection.ts',
     '../session/context-review.ts',

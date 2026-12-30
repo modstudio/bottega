@@ -96,20 +96,16 @@ export async function hostedProjectListOutput(
   return formatHostedProjectLines(rows)
 }
 
-type ListFlags = { has: (name: string) => boolean; flag: (name: string) => string | undefined }
+type ListFlags = { has: (name: string) => boolean }
 
-/** The hosted listing's lines when `--hosted` is given; undefined for the local listing, which refuses a `--space` it would ignore. */
-export async function hostedListFromFlags(flags: ListFlags): Promise<string[] | undefined> {
-  const space = flags.flag('space')
+export async function hostedListFromFlags(
+  flags: ListFlags,
+  space: string | undefined,
+): Promise<string[] | undefined> {
   if (flags.has('hosted'))
     return hostedProjectListOutput({
       space,
       json: flags.has('json'),
       retired: flags.has('retired'),
     })
-  if (space !== undefined)
-    throw new Error(
-      `--space applies only to the hosted listing; run \`${LIST_COMMAND} --space ${space}\``,
-    )
-  return undefined
 }

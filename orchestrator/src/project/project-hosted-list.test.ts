@@ -92,17 +92,6 @@ describe('project list --hosted', () => {
     expect(shown.find((line) => line.includes('gone'))).toContain('retired')
   })
 
-  test('--space without --hosted refuses and names the hosted form', async () => {
-    const attempt = projectCommand(
-      'list',
-      ['project', 'list'],
-      { has: (name: string) => name === 'space', flag: () => 'alpha' },
-      { log: () => {}, cwd: () => '/' },
-      { requireSpaceMembership: async () => {} },
-    )
-    await expect(attempt).rejects.toThrow(`project list --hosted --space alpha`)
-  })
-
   test('local project list without --hosted never reads the record', async () => {
     const lines: string[] = []
     let touched = false

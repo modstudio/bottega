@@ -348,7 +348,7 @@ function measureCapacityRates(
     cpuTimes,
     swapUsed: null,
   }
-  if (!previousCpuSample) previousCpuSample = currentCpu
+  if (!previousCpuSample || now < previousCpuSample.at) previousCpuSample = currentCpu
   else if (now - previousCpuSample.at >= CAPACITY_SAMPLE_MIN_WINDOW_MS) {
     latestCpuBusy = {
       at: now,
@@ -359,7 +359,7 @@ function measureCapacityRates(
 
   if (platform === 'darwin' && swap) {
     const currentSwap: CapacitySample = { at: now, cpuTimes: [], swapUsed: swap.used }
-    if (!previousSwapSample) previousSwapSample = currentSwap
+    if (!previousSwapSample || now < previousSwapSample.at) previousSwapSample = currentSwap
     else if (now - previousSwapSample.at >= CAPACITY_SAMPLE_MIN_WINDOW_MS) {
       latestSwapGrowth = {
         at: now,

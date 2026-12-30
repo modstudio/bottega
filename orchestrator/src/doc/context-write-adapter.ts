@@ -279,15 +279,22 @@ export async function contextCursorOwner(holder: string, database: Database = db
 }
 
 /** Resolve one task and the direct children needed to classify its context profile. */
+/** The registered project whose key prefix owns a task's context. */
+export function contextTaskProject(value: string, database: Database = db()) {
+  const key = value.trim().toUpperCase()
+  const project = projectForTaskKey(key, projects(undefined, database))
+  if (!project)
+    throw new ContextTaskPrefixError(key, taskKeyPrefix(key) ?? key.split('-', 1)[0] ?? key)
+  return project
+}
+
 export async function resolveContextTaskWithChildren(
   value: string,
   database: Database = db(),
   ports: ContextFactsPorts = defaultContextFactsPorts(),
 ): Promise<{ task: ContextTask; children: ContextTask[] }> {
   const key = value.trim().toUpperCase()
-  const prefix = taskKeyPrefix(key) ?? key.split('-', 1)[0] ?? key
-  const project = projectForTaskKey(key, projects(undefined, database))
-  if (!project) throw new ContextTaskPrefixError(key, prefix)
+  const project = contextTaskProject(key, database)
   const task = await resolveOrPullHubTaskReference(project.name, key, ports.lookup, ports.task)
   let children: ContextTask[]
   try {

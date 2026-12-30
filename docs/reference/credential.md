@@ -31,18 +31,18 @@ manage typed provider credentials
 
 ## bottega credential delete
 
-**Synopsis:** `bottega credential delete [provider/type] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega credential delete [provider/type] [--project <name>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--space <slug|id>]`
 
 retired; use bottega config delete <path>
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--shared`: use the shared payer instead of personal
 - `--mode <mode>`: live or test or default
 - `--env <environment>`: local
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -60,17 +60,17 @@ display help for command
 
 ## bottega credential list
 
-**Synopsis:** `bottega credential list [--project <name>] [--space <slug>] [--account] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega credential list [--project <name>] [--account] [--mode <mode>] [--env <environment>] [--space <slug|id>]`
 
 retired; use bottega config list
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--mode <mode>`: live or test or default
 - `--env <environment>`: local
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -78,18 +78,18 @@ retired; use bottega config list
 
 ## bottega credential prefer
 
-**Synopsis:** `bottega credential prefer [provider/type] [--project <name>] [--space <slug>] [--mode <mode>] [--env <environment>] [--use <slot>] [--clear]`
+**Synopsis:** `bottega credential prefer [provider/type] [--project <name>] [--mode <mode>] [--env <environment>] [--use <slot>] [--clear] [--space <slug|id>]`
 
 retired; use bottega config set <path>
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--mode <mode>`: live or test or default
 - `--env <environment>`: local
 - `--use <slot>`: personal@project or shared@project or personal@space or shared@space or personal@account
 - `--clear`: clear the preference
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -97,18 +97,18 @@ retired; use bottega config set <path>
 
 ## bottega credential reach
 
-**Synopsis:** `bottega credential reach [provider/type] [--project <name>] [--space <slug>] [--account] [--mode <mode>] [--env <environment>] [--spaces <spaces>]`
+**Synopsis:** `bottega credential reach [provider/type] [--project <name>] [--account] [--mode <mode>] [--env <environment>] [--spaces <spaces>] [--space <slug|id>]`
 
 retired; use bottega config set <path> --account --reach <spaces>
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--mode <mode>`: live or test or default
 - `--env <environment>`: local
 - `--spaces <spaces>`: all or comma-separated space slugs
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -116,11 +116,13 @@ retired; use bottega config set <path> --account --reach <spaces>
 
 ## bottega credential resolve
 
-**Synopsis:** `bottega credential resolve [provider/type] [argv...]`
+**Synopsis:** `bottega credential resolve [provider/type] [argv...] [--space <slug|id>]`
 
 retired; use bottega config get <path> or bottega config run --path <path> -- <command>
 
 ### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 Options are documented by `--help`.
 
@@ -130,19 +132,19 @@ Options are documented by `--help`.
 
 ## bottega credential set
 
-**Synopsis:** `bottega credential set [provider/type] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>]`
+**Synopsis:** `bottega credential set [provider/type] [--project <name>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--space <slug|id>]`
 
 retired; use bottega config set <path>
 
 ### Options
 
 - `--project <name>`: bind to a registered project
-- `--space <slug>`: bind to a record space
 - `--account`: bind to the caller account
 - `--shared`: use the shared payer instead of personal
 - `--mode <mode>`: live or test or default
 - `--env <environment>`: local
 - `--reach <spaces>`: all or comma-separated space slugs
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

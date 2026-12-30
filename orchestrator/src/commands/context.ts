@@ -6,6 +6,7 @@ import {
   HOOK_EMISSION_KINDS,
   SESSION_START_SOURCES,
 } from '../../../shared/record/schema-session.ts'
+import { checkContextCommandSpace } from '../doc/context-command-space.ts'
 import { log } from './support.ts'
 
 const required = (value: string, name: string) => {
@@ -23,6 +24,7 @@ function registerClear(context: Command): void {
     .description('remove every context item except rulings from one task holder')
     .requiredOption('--task <key>', 'select task holder')
     .action(async (options) => {
+      await checkContextCommandSpace({ task: options.task })
       const { clearTaskContext } = await import('../doc/context-service.ts')
       const result = await clearTaskContext({ task: options.task })
       log(
@@ -144,6 +146,23 @@ const requireHolder = (options: { task?: string; session?: string; cursor?: stri
     throw new Error('select exactly one of --task, --session or --cursor')
 }
 
+function registerShow(context: Command): void {
+  holderOptions(context.command('show').description('show stored context items'))
+    .option('--json', 'write JSON')
+    .action(async (options) => {
+      requireHolder(options)
+      const { getContext } = await import('../doc/context-service.ts')
+      const space = await checkContextCommandSpace(options)
+      const result = await getContext(options, space)
+      if (options.json) return log(JSON.stringify(result))
+      for (const item of result.items) log(`${item.id}  ${item.kind}  ${item.revision}`)
+      for (const cursor of result.cursorHolders) {
+        log(`Cursor ${cursor.cursor} ${cursor.workflow} ${cursor.mode} (${cursor.project})`)
+        for (const item of cursor.items) log(`  ${item.id}  ${item.kind}  ${item.revision}`)
+      }
+    })
+}
+
 export function register(program: Command): void {
   const context = program
     .command('context')
@@ -167,19 +186,7 @@ export function register(program: Command): void {
         { log },
       )
     })
-  holderOptions(context.command('show').description('show stored context items'))
-    .option('--json', 'write JSON')
-    .action(async (options) => {
-      requireHolder(options)
-      const { getContext } = await import('../doc/context-service.ts')
-      const result = await getContext(options)
-      if (options.json) return log(JSON.stringify(result))
-      for (const item of result.items) log(`${item.id}  ${item.kind}  ${item.revision}`)
-      for (const cursor of result.cursorHolders) {
-        log(`Cursor ${cursor.cursor} ${cursor.workflow} ${cursor.mode} (${cursor.project})`)
-        for (const item of cursor.items) log(`  ${item.id}  ${item.kind}  ${item.revision}`)
-      }
-    })
+  registerShow(context)
   registerBrief(context)
   context
     .command('review')
@@ -208,6 +215,7 @@ export function register(program: Command): void {
       requireHolder(options)
       if (!CONTEXT_ITEM_KINDS.includes(options.kind))
         throw new Error(`--kind must be one of ${CONTEXT_ITEM_KINDS.join(', ')}`)
+      await checkContextCommandSpace(options)
       const result = await (await import('../doc/context-service.ts')).setContextItem({
         ...options,
         expectedRevision: options.expectedRevision,
@@ -225,6 +233,7 @@ export function register(program: Command): void {
     .option('--expected-revision <revision>', 'compare-and-set revision')
     .action(async (options) => {
       requireHolder(options)
+      await checkContextCommandSpace(options)
       const result = await (await import('../doc/context-service.ts')).dropContextItem({
         ...options,
         expectedRevision: options.expectedRevision,

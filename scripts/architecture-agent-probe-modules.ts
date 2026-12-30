@@ -29,7 +29,6 @@ export const agentProbeModules = [
     '../../../shared/brand.ts',
     '../../../shared/shell-quote.ts',
     '../record/record-api-client.ts',
-    '../record/record-write-destination.ts',
     '../record/record-write-authority.ts',
     '../record/record-space-agents.ts',
     './agent-registry.ts',
