@@ -56,8 +56,9 @@ test('typed CLI and MCP article writes resolve both attachments with one hosted 
     updatedAt: String(row.updatedAt),
   }))
   const [main, related] = subjects
+  const retired = { ...main!, id: newRecordId(), name: 'Old topic', retiredAt: row.updatedAt }
   const read = mock<RecordApiClient['listProjectSubjects']>(async () => ({
-    items: subjects,
+    items: [...subjects, retired],
     nextCursor: null,
   }))
   const write = mock<RecordApiClient['upsertDoc']>(async () => ({
@@ -136,6 +137,29 @@ test('typed CLI and MCP article writes resolve both attachments with one hosted 
       )
     }
     expect(write).toHaveBeenCalledTimes(3)
+    await withDocsMcpClient(async (client) => {
+      const attach = (attachments: Record<string, unknown>) =>
+        client.callTool({
+          name: 'set_doc',
+          arguments: {
+            scope: 'project',
+            subject: PLATFORM_SLUG,
+            slug: row.slug,
+            space: 'Team docs',
+            title: 'Article',
+            body: 'Article body.',
+            reason: 'Set one hosted attachment.',
+            ...attachments,
+          },
+        })
+      const relatedOnly = await attach({ related_subjects: [related!.name] })
+      expect(relatedOnly.isError, JSON.stringify(relatedOnly.content)).not.toBe(true)
+      expect(write.mock.calls[3]![0]).toMatchObject({ relatedSubjectIds: [related!.id] })
+      const refused = await attach({ article_subject: retired.id })
+      expect(refused.isError).toBe(true)
+      expect(JSON.stringify(refused.content)).toContain('is retired')
+      expect(write).toHaveBeenCalledTimes(4)
+    })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
