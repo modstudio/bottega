@@ -60,7 +60,12 @@ import {
   type AdmissionOverride,
   decideAdmission,
 } from './admission-decision.ts'
-import { decideCreateOutcome, type PullRequestCreateResult } from './create-outcome-decision.ts'
+import {
+  decideBranchPullRequest,
+  decideCreateOutcome,
+  type PullRequestCreateResult,
+  type PullRequestState,
+} from './create-outcome-decision.ts'
 import {
   decideMergeability,
   type MergeabilityDecision,
@@ -595,6 +600,8 @@ type BranchPullRequest = {
   number: number
   url: string
   mergeStateStatus: string
+  state: PullRequestState
+  headRefOid: string
   mergeability: MergeabilityDecision
 }
 
@@ -607,44 +614,43 @@ function readPullRequestForBranch(
   branch: string,
   githubEnvironment: GitHubTokenEnvironment,
 ): BranchPullRequestRead | null {
-  const process = startBoundedSync(
-    ['gh', 'pr', 'view', branch, '--json', 'number,url,mergeStateStatus'],
-    { budget: 'gh', cwd, env: { ...targetGitEnvironment(cwd), ...githubEnvironment } },
-  )
-  if (process.exitCode !== 0) return null
   try {
+    const process = startBoundedSync(
+      ['gh', 'pr', 'view', branch, '--json', 'number,url,mergeStateStatus,state,headRefOid'],
+      { budget: 'gh', cwd, env: { ...targetGitEnvironment(cwd), ...githubEnvironment } },
+    )
+    if (process.exitCode !== 0) return null
     const value = JSON.parse(process.stdout) as Record<string, unknown>
     return Number.isSafeInteger(value.number) &&
       typeof value.url === 'string' &&
-      typeof value.mergeStateStatus === 'string'
+      typeof value.mergeStateStatus === 'string' &&
+      (value.state === 'OPEN' || value.state === 'MERGED' || value.state === 'CLOSED') &&
+      typeof value.headRefOid === 'string' &&
+      value.headRefOid.length > 0
       ? {
           number: Number(value.number),
           url: value.url,
           mergeStateStatus: value.mergeStateStatus,
+          state: value.state,
+          headRefOid: value.headRefOid,
         }
       : null
-  } catch {
+  } catch (error) {
+    if (error instanceof BoundExceededError) throw error
     return null
   }
 }
 
-function pullRequestForBranch(
+function pollOpenPullRequest(
   cwd: string,
   branch: string,
   landingBranch: string,
   githubEnvironment: GitHubTokenEnvironment,
-): BranchPullRequest | null {
+  initial: BranchPullRequestRead,
+): BranchPullRequest {
   const deadline = Date.now() + CALL_BUDGETS.gh.deadlineMs
-  let lastRead: BranchPullRequestRead | null = null
+  let read = initial
   while (true) {
-    let read: BranchPullRequestRead | null
-    try {
-      read = readPullRequestForBranch(cwd, branch, githubEnvironment)
-    } catch (error) {
-      return failedPullRequestRead(lastRead, landingBranch, error)
-    }
-    if (!read) return lastRead ? pullRequestAtBound(lastRead, landingBranch) : null
-    lastRead = read
     const now = Date.now()
     const facts: MergeabilityFacts = {
       ...read,
@@ -656,17 +662,14 @@ function pullRequestForBranch(
       return { ...read, mergeability: decision }
     }
     Bun.sleepSync(Math.min(PULL_REQUEST_MERGEABILITY_POLL_MS, deadline - now))
+    try {
+      const next = readPullRequestForBranch(cwd, branch, githubEnvironment)
+      if (next?.state !== 'OPEN') return pullRequestAtBound(read, landingBranch)
+      read = next
+    } catch {
+      return pullRequestAtBound(read, landingBranch)
+    }
   }
-}
-
-function failedPullRequestRead(
-  lastRead: BranchPullRequestRead | null,
-  landingBranch: string,
-  error: unknown,
-): BranchPullRequest | null {
-  if (lastRead) return pullRequestAtBound(lastRead, landingBranch)
-  if (error instanceof BoundExceededError) throw error
-  return null
 }
 
 function pullRequestAtBound(
@@ -705,11 +708,14 @@ function createPullRequestAdmittedChange(
   cwd: string,
   change: PullRequestChange,
   policy: VersionedReviewFunnelPolicy,
-  githubEnvironment: GitHubTokenEnvironment = {},
+  githubEnvironment: GitHubTokenEnvironment,
+  open: BranchPullRequestRead | null,
   pushedHead?: string,
 ): { output: string; overrideId: string | null } {
   const trunk = change.project.settings.trunk!.trim()
-  const existing = pullRequestForBranch(cwd, change.branch, trunk, githubEnvironment)
+  const existing = open
+    ? pollOpenPullRequest(cwd, change.branch, trunk, githubEnvironment, open)
+    : null
   if (existing) finalizeTriageIntent(change.project.name, change.branch, existing.number)
   const database = writableDb()
   const checked = writeTransaction(() => {
@@ -748,7 +754,10 @@ function createPullRequestAdmittedChange(
   let created: BranchPullRequest | null = null
   if (createResult?.failure === null) {
     try {
-      created = pullRequestForBranch(cwd, change.branch, trunk, githubEnvironment)
+      const found = readPullRequestForBranch(cwd, change.branch, githubEnvironment)
+      if (found?.state === 'OPEN') {
+        created = pollOpenPullRequest(cwd, change.branch, trunk, githubEnvironment, found)
+      }
     } catch {
       created = null
     }
@@ -836,14 +845,34 @@ export function createPullRequestAdmittedWithPolicy(
   githubEnvironment: GitHubTokenEnvironment,
   branch: string,
 ): { output: string; overrideId: string | null } {
+  const change = resolvePullRequestChange(cwd, 'HEAD', db(), git, branch)
+  const existing = readCreatePullRequest(cwd, change, githubEnvironment)
+  if (existing.kind === 'settled') return { output: existing.output, overrideId: null }
   return createPullRequestAdmittedChange(
     args,
     cwd,
-    resolvePullRequestChange(cwd, 'HEAD', db(), git, branch),
+    change,
     policy,
     githubEnvironment,
+    existing.kind === 'open' ? existing.pullRequest : null,
     branch,
   )
+}
+
+function readCreatePullRequest(
+  cwd: string,
+  change: PullRequestChange,
+  githubEnvironment: GitHubTokenEnvironment,
+) {
+  const existing = decideBranchPullRequest(
+    readPullRequestForBranch(cwd, change.branch, githubEnvironment),
+    change.tip,
+    PLATFORM_SLUG,
+  )
+  if (existing.kind === 'settled' && existing.refusal) {
+    throw new Error(renderRefusal(existing.refusal))
+  }
+  return existing
 }
 
 export async function createPullRequest(
@@ -853,6 +882,9 @@ export async function createPullRequest(
 ): Promise<{ output: string; overrideId: string | null }> {
   const change = resolvePullRequestChange(cwd)
   const database = db()
+  const githubEnvironment = await githubTokenEnvironmentForRepository(cwd, change.project)
+  const existing = readCreatePullRequest(cwd, change, githubEnvironment)
+  if (existing.kind === 'settled') return { output: existing.output, overrideId: null }
   const classGuardNotice = await assertPullRequestTaskCursorAdmission({
     command: 'pr create',
     project: change.project,
@@ -863,13 +895,13 @@ export async function createPullRequest(
     checkoutRoots: registeredCheckoutRoots(database),
     tip: change.tip,
   })
-  const githubEnvironment = await githubTokenEnvironmentForRepository(cwd, change.project)
   const created = createPullRequestAdmittedChange(
     args,
     cwd,
     change,
     await activeReviewFunnelPolicy(),
     githubEnvironment,
+    existing.kind === 'open' ? existing.pullRequest : null,
   )
   return {
     ...created,
