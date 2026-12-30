@@ -10,6 +10,8 @@ import {
 } from '../../shared/task-shape.ts'
 import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { refusalPass } from './refusal-pass-port.ts'
+import { roleHolder } from './task-document-role.ts'
+import type { TaskDocumentSummary } from './task-document-types.ts'
 
 /** The command that rewrites the refused write, spelled for the verb the caller was using. */
 export type TaskShapeCommand = (violation: TaskShapeViolation) => string
@@ -20,7 +22,7 @@ export const newTaskShapeCommand =
     `${PLATFORM_SLUG} task new --project ${project} --title "<one line, at most ${TASK_TITLE_MAX} characters>" --body-file <path to markdown with '## Objective' and '## Acceptance criteria'>`
 
 /** A hosted install also refuses a text replacement that names no revision. */
-const EXPECT_HINT = '[--expect <revision, on a hosted install>]'
+export const EXPECT_HINT = '[--expect <revision, on a hosted install>]'
 
 export const setTaskShapeCommand =
   (key: string): TaskShapeCommand =>
@@ -45,10 +47,10 @@ export function assertTaskShape(
 export function assertDescriptionRequirementsPlace(
   key: string,
   body: string | undefined,
-  documents: readonly { label: string; role: string | null }[],
+  documents: TaskDocumentSummary[],
 ): void {
   if (body === undefined) return
-  const document = documents.find((candidate) => candidate.role === 'requirements')
+  const document = roleHolder(documents, 'requirements')
   if (!document) return
   const rule = requirementsPlaceRule(body, true)
   if (!rule) return

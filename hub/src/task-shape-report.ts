@@ -76,7 +76,7 @@ function count(counts: TaskShapeCounts, found: BreakingTask, unread: boolean): v
 export function measureTaskShape(
   tasks: readonly MeasuredTask[],
   closedListed: number,
-  documents: readonly Pick<TaskDocumentRecord, 'task_record_id' | 'role'>[] = [],
+  documents: readonly Pick<TaskDocumentRecord, 'task_record_id' | 'role'>[],
 ): TaskShapeReport {
   const documented = new Set(
     documents.filter(({ role }) => role === 'requirements').map((row) => row.task_record_id),

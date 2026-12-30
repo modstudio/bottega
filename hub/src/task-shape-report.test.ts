@@ -30,6 +30,7 @@ test('the measure heads with unfinished tasks and lists the longest closed descr
       row('A-5', { status_category: 'done', body }),
     ],
     1,
+    [],
   )
   expect(report.unfinished).toEqual({
     tasks: 2,

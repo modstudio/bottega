@@ -828,6 +828,8 @@ export const hubModuleSpecs = [
       '../../shared/task-shape.ts',
       '../../shared/task-writing-guide.ts',
       './refusal-pass-port.ts',
+      './task-document-role.ts',
+      './task-document-types.ts',
     ],
   },
   {

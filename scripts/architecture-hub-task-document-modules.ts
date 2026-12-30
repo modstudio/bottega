@@ -150,6 +150,7 @@ export const hubTaskDocumentModuleSpecs = [
       '../../shared/task-writing-guide.ts',
       '../../shared/task-document-shape.ts',
       './refusal-pass-port.ts',
+      './task-shape-check.ts',
     ],
   },
 ]
