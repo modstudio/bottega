@@ -80,6 +80,11 @@ export const projectModules: ProjectModule[] = [
     './project-fill-space-decision.ts',
     './projects.ts',
   ]),
+  module('orchestrator/src/project/project-command-space.ts', [
+    '../../../shared/command-space.ts',
+    '../record/record-command-space.ts',
+    './project-read.ts',
+  ]),
   module('orchestrator/src/project/project-hosted-list.ts', [
     '../../../shared/command-space.ts',
     '../../../shared/brand.ts',

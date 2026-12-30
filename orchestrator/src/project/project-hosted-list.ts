@@ -1,8 +1,8 @@
 // concern: project-hosted-list
 /** Lists the hosted projects of one space or of every membership. Must not know the CLI or the local register. */
 
-import { requestedSpace } from '../../../shared/command-space.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
   parseRecordSpaceMemberships,

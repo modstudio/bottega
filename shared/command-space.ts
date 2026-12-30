@@ -4,6 +4,10 @@ export type CommandSpace = 'space' | 'owner' | 'none' | 'project-or-space'
 
 export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'agent add': 'none',
+  'agent context clear': 'owner',
+  'agent context drop': 'owner',
+  'agent context set': 'owner',
+  'agent context show': 'owner',
   'agent context brief': 'none',
   'agent context health': 'none',
   'agent context record-emission': 'none',
@@ -109,6 +113,10 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'override grant': 'none',
   'override help': 'none',
   'override report': 'none',
+  'pr check': 'owner',
+  'pr ci-record': 'owner',
+  'pr create': 'owner',
+  'pr merge': 'owner',
   'pr help': 'none',
   'project add': 'space',
   'project list': 'owner',
@@ -501,6 +509,8 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
 }
 
 export const commandsRequiringSpace = new Set([
+  'agent share',
+  'agent unshare',
   'record space access grant',
   'record space access withdraw',
   'record space hide',

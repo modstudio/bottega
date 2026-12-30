@@ -618,6 +618,18 @@ export const lifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/change-command-space.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/command-space.ts',
+      'shared/record-id.ts',
+      'shared/record-write-space.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-command-space.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
       'commander',

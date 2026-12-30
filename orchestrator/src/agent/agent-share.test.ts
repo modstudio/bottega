@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { withRequestedSpace } from '../../../shared/command-space.ts'
+import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
-import { agentCommand, agentsCommand } from './agent-commands.ts'
-import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { registerRecordRequestSpace } from '../record/record-api-request-space.ts'
 import type { RecordIdentity } from '../record/record-auth.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import { agentCommand, agentsCommand } from './agent-commands.ts'
 import { type AgentRow, addAgent, removeAgent } from './agent-registry.ts'
 import {
   listSharedAgents,
@@ -291,6 +291,15 @@ describe('on a local-only install', () => {
     await expect(listSharedAgents('shared-agents', client)).rejects.toThrow(
       `no hosted record is configured for this install; run \`${PLATFORM_SLUG} record use <address>\` before running \`${PLATFORM_SLUG} agent list\``,
     )
+  })
+
+  test('a typed agent command on a local install names how to configure the record', async () => {
+    const presentation = { log: () => {}, setExitCode: () => {} }
+    await expect(
+      withRequestedSpace('shared-agents', () =>
+        agentCommand(['agent', 'share', 'codex'], presentation),
+      ),
+    ).rejects.toThrow(`run \`${PLATFORM_SLUG} record use <address>\``)
   })
 })
 

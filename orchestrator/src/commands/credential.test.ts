@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { parseSpaceFlags } from '../../../cli/space-flags.ts'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { registerCredentialCommands } from './credential.ts'
 
 async function runCredential(argv: string[]): Promise<void> {
@@ -85,10 +85,8 @@ test('retired credential verbs reach their remedy without former required argume
   }
 })
 
-test('the entry preserves the retired credential remedy with a typed space', async () => {
-  const result = parseSpaceFlags(['credential', 'list', '--space', 'non-active'])
-  if ('refusal' in result) throw new Error(result.refusal)
-  await expect(runCredential(result.argv.slice(1))).rejects.toThrow(
+test('credential list preserves its retirement remedy with a typed space', async () => {
+  await expect(withRequestedSpace('non-active', () => runCredential(['list']))).rejects.toThrow(
     `${PLATFORM_SLUG} credential list is retired; use ${PLATFORM_SLUG} config list`,
   )
 })

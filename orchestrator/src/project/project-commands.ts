@@ -4,9 +4,8 @@
  * not know runs, routing, transports, reviews, the CLI, or worktrees by value.
  */
 import { existsSync } from 'node:fs'
-import { requestedSpace } from '../../../shared/command-space.ts'
-import { checkCommandProjectSpace, commandSpaceProjects } from '../record/record-command-space.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal } from '../../../shared/refusal.ts'
@@ -20,6 +19,7 @@ import {
   pullRecordCataloguesForSpace,
   RecordCataloguePullError,
 } from '../record/record-cache-catalogues.ts'
+import { commandSpaceProjects } from '../record/record-command-space.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -29,6 +29,7 @@ import {
   inferredProjectLandingBranchRegisterRefusal,
 } from './project-add-decision.ts'
 import { projectAddDecision } from './project-add-record.ts'
+import { checkProjectCommandOwner } from './project-command-space.ts'
 import { type ProjectSpaceFillRow, planProjectSpaceFill } from './project-fill-space.ts'
 import { spaceFillNeedsRuling } from './project-fill-space-decision.ts'
 import { hostedListFromFlags } from './project-hosted-list.ts'
@@ -1007,15 +1008,6 @@ async function dispatchPrimaryProjectCommand(
   return true
 }
 
-const namedOwnerVerbs = new Set([
-  'relink',
-  'remove',
-  'retire',
-  'purge',
-  'select-profile',
-  'migrate-create',
-])
-
 export async function projectCommand(
   sub: string,
   argv: string[],
@@ -1024,10 +1016,7 @@ export async function projectCommand(
   dependencies: ProjectCommandDependencies,
 ): Promise<void> {
   const { has } = flags
-  if (requestedSpace() !== undefined && namedOwnerVerbs.has(sub)) {
-    const project = argv[2] ? projectRowByName(argv[2]) : null
-    await checkCommandProjectSpace(project)
-  }
+  await checkProjectCommandOwner(sub, argv[2])
 
   if (await dispatchPrimaryProjectCommand(sub, argv, flags, presentation, dependencies)) return
 

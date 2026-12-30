@@ -41,7 +41,7 @@ the project register
 
 ## bottega project add
 
-**Synopsis:** `bottega project add [path] [--name <value>] [--stack <value>] [--space <value>] [--settings <value>] [--no-canon] [--json]`
+**Synopsis:** `bottega project add [path] [--name <value>] [--stack <value>] [--settings <value>] [--no-canon] [--json] [--space <slug|id>]`
 
 register a project
 
@@ -49,10 +49,10 @@ register a project
 
 - `--name <value>`: set the project or profile name
 - `--stack <value>`: set the project stack
-- `--space <value>`: select a record space by id or slug
 - `--settings <value>`: set project settings from JSON
 - `--no-canon`: disable canon for the project
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -89,16 +89,16 @@ classify or fill missing project space declarations
 
 ## bottega project list
 
-**Synopsis:** `bottega project list [--retired] [--hosted] [--space <slug>] [--json]`
+**Synopsis:** `bottega project list [--retired] [--hosted] [--json] [--space <slug|id>]`
 
-list registered projects; --hosted lists the record's projects for --space or every membership
+list the local register or the hosted record; --space filters either list
 
 ### Options
 
 - `--retired`: include retired projects
 - `--hosted`: list the hosted record instead of the local register
-- `--space <slug>`: select a record space by id or slug
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -106,13 +106,14 @@ list registered projects; --hosted lists the record's projects for --space or ev
 
 ## bottega project migrate-create
 
-**Synopsis:** `bottega project migrate-create [name] [--apply]`
+**Synopsis:** `bottega project migrate-create [name] [--apply] [--space <slug|id>]`
 
 migrate a legacy create command
 
 ### Options
 
 - `--apply`: apply the proposed migration
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -120,13 +121,14 @@ migrate a legacy create command
 
 ## bottega project purge
 
-**Synopsis:** `bottega project purge <name> [--confirm <name>]`
+**Synopsis:** `bottega project purge <name> [--confirm <name>] [--space <slug|id>]`
 
 purge a project from the hosted record and this machine stores
 
 ### Options
 
 - `--confirm <name>`: repeat the project or space name to confirm deletion
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -134,13 +136,14 @@ purge a project from the hosted record and this machine stores
 
 ## bottega project push
 
-**Synopsis:** `bottega project push [--json]`
+**Synopsis:** `bottega project push [--json] [--space <slug|id>]`
 
-push projects to the hosted record
+push projects to the hosted record; --space limits the push to that space
 
 ### Options
 
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -148,9 +151,13 @@ push projects to the hosted record
 
 ## bottega project relink
 
-**Synopsis:** `bottega project relink [name]`
+**Synopsis:** `bottega project relink [name] [--space <slug|id>]`
 
 adopt the hosted identity of a registered project
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -158,9 +165,13 @@ adopt the hosted identity of a registered project
 
 ## bottega project remove
 
-**Synopsis:** `bottega project remove [name]`
+**Synopsis:** `bottega project remove [name] [--space <slug|id>]`
 
 remove a project from this machine's register; the shared project stays in the space (retire it with project retire)
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -168,13 +179,14 @@ remove a project from this machine's register; the shared project stays in the s
 
 ## bottega project retire
 
-**Synopsis:** `bottega project retire [name] [--undo]`
+**Synopsis:** `bottega project retire [name] [--undo] [--space <slug|id>]`
 
 retire or un-retire a project
 
 ### Options
 
 - `--undo`: reverse project retirement
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -182,7 +194,7 @@ retire or un-retire a project
 
 ## bottega project select-profile
 
-**Synopsis:** `bottega project select-profile [project] [--axis <value>] [--name <value>] [--lens <value>] [--version <value>] [--reason <value>] [--json]`
+**Synopsis:** `bottega project select-profile [project] [--axis <value>] [--name <value>] [--lens <value>] [--version <value>] [--reason <value>] [--json] [--space <slug|id>]`
 
 select a project routing profile
 
@@ -194,6 +206,7 @@ select a project routing profile
 - `--version <value>`: select a profile version
 - `--reason <value>`: record the reason for the change
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -201,7 +214,7 @@ select a project routing profile
 
 ## bottega project set
 
-**Synopsis:** `bottega project set [name] [--name <value>] [--stack <value>] [--space <value>] [--settings <value>] [--path <value>] [--canon] [--no-canon] [--json]`
+**Synopsis:** `bottega project set [name] [--name <value>] [--stack <value>] [--settings <value>] [--path <value>] [--canon] [--no-canon] [--json] [--space <slug|id>]`
 
 update a registered project
 
@@ -209,12 +222,12 @@ update a registered project
 
 - `--name <value>`: set the project or profile name
 - `--stack <value>`: set the project stack
-- `--space <value>`: select a record space by id or slug
 - `--settings <value>`: apply a JSON Merge Patch: objects merge; arrays and values replace; null removes a key; omitted keys are kept
 - `--path <value>`: set the project checkout path
 - `--canon`: enable canon for the project
 - `--no-canon`: disable canon for the project
 - `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

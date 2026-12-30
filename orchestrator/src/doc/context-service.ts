@@ -148,11 +148,11 @@ async function taskCursorWarning(task: ContextTaskIdentity): Promise<string | nu
   }
 }
 
-export async function getContext(selection: ContextHolderSelection) {
+export async function getContext(selection: ContextHolderSelection, spaceId?: string) {
   const { holder, task, children } = await resolveContextHolder(selection)
   const profile = task ? taskProfile(task.key, children) : 'session'
   const cursors = selection.session
-    ? await openKeylessCursorsForSession(selection.session, db())
+    ? await openKeylessCursorsForSession(selection.session, db(), spaceId)
     : []
   const addresses = [
     task ? { holder, owner: { kind: 'task' as const, projectName: task.project } } : holder,

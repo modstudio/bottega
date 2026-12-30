@@ -3,9 +3,10 @@
 
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { requestedSpace } from '../../../shared/command-space.ts'
-import { explicitCommandSpace } from '../record/record-command-space.ts'
 import { flagValue } from '../cli/args.ts'
 import { db } from '../database/db.ts'
+import { explicitCommandSpace } from '../record/record-command-space.ts'
+import { requireHostedRecord } from '../record/record-write-authority.ts'
 import { probeAgent, recordSuccessfulRegistrationProbe } from './agent-probe.ts'
 import {
   AGENTS,
@@ -54,7 +55,7 @@ const AGENT_COMMAND_HANDLERS: Record<AgentCommandVerb, AgentCommandHandler> = {
     const space = requiredSpace('share')
     if (argv.includes('--all')) {
       if (name) throw new Error('--all cannot be used with an agent name')
-      const results = await shareAllAgents((await explicitCommandSpace(null, space))!.spaceId)
+      const results = await shareAllAgents(await selectedAgentSpace(space, 'share'))
       for (const result of results) {
         presentation.log(
           result.skipped
@@ -69,14 +70,19 @@ const AGENT_COMMAND_HANDLERS: Record<AgentCommandVerb, AgentCommandHandler> = {
     }
     if (!name) throw new Error(`an agent name is required unless --all is used`)
     presentation.log(
-      JSON.stringify(await shareAgent(name, (await explicitCommandSpace(null, space))!.spaceId)),
+      JSON.stringify(await shareAgent(name, await selectedAgentSpace(space, 'share'))),
     )
   },
   unshare: async (name, _argv, presentation) => {
     const space = requiredSpace('unshare')
-    await unshareAgent(name, (await explicitCommandSpace(null, space))!.spaceId, undefined, space)
+    await unshareAgent(name, await selectedAgentSpace(space, 'unshare'), undefined, space)
     presentation.log(`unshared ${name} from ${space}`)
   },
+}
+
+async function selectedAgentSpace(space: string, verb: 'share' | 'unshare' | 'list') {
+  requireHostedRecord(`${PLATFORM_SLUG} agent ${verb}`)
+  return (await explicitCommandSpace(null, space))!.spaceId
 }
 
 function requiredSpace(verb: 'share' | 'unshare'): string {
@@ -317,7 +323,7 @@ async function spaceAgentsCommand(
   json: boolean,
   presentation: Presentation,
 ): Promise<void> {
-  const declarations = await listSharedAgents((await explicitCommandSpace(null, space))!.spaceId)
+  const declarations = await listSharedAgents(await selectedAgentSpace(space, 'list'))
   for (const line of spaceAgentPresentation(space, declarations, json)) presentation.log(line)
 }
 

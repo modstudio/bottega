@@ -6,6 +6,7 @@ export const agentCommandBoundarySpecs = [
       '../../../shared/brand.ts',
       '../../../shared/command-space.ts',
       '../record/record-command-space.ts',
+      '../record/record-write-authority.ts',
       './agent-probe.ts',
       './agent-registry.ts',
       '../cli/args.ts',

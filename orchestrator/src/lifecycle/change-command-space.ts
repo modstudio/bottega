@@ -14,7 +14,7 @@ export async function checkedChangeProject(owner: () => Project | null) {
   const project = owner()
   if (!project)
     throw new Error(`cannot resolve the owning project; inspect ${PLATFORM_SLUG} project list`)
-  const selected = await explicitCommandSpace(null, space)
+  const selected = await explicitCommandSpace(project, space)
   return { name: project.name, id: project.recordId, destinationSpaceId: selected!.spaceId }
 }
 

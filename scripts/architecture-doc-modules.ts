@@ -195,6 +195,14 @@ export const docModules: DocModule[] = [
     './doc-resume-write.ts',
     './doc-subjects.ts',
   ]),
+  module('orchestrator/src/doc/context-command-space.ts', [
+    '../../../shared/brand.ts',
+    '../project/projects.ts',
+    '../record/local-row-command-space.ts',
+    './context-service.ts',
+    './context-write-adapter.ts',
+    './doc-subjects.ts',
+  ]),
   module('orchestrator/src/doc/context-service.ts', [
     '../../../shared/refusal.ts',
     '../refusal-override/refusal-override-pass.ts',

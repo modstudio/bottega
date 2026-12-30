@@ -1,10 +1,1 @@
-[
-  "agent context clear",
-  "agent context drop",
-  "agent context set",
-  "agent context show",
-  "pr check",
-  "pr ci-record",
-  "pr create",
-  "pr merge"
-]
+[]

@@ -2,9 +2,9 @@
 /** Registers extracted logic-verb adapters. Must not own application decisions. */
 
 import { type Command, Option, type OptionValues } from 'commander'
-import { requestedSpace } from '../../../shared/command-space.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { formatReference } from '../../../shared/reference.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import type { agentCommand, agentsCommand } from '../agent/agent-commands.ts'

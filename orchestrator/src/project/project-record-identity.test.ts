@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { OrchProjectSchema } from '../../../shared/orch-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
@@ -24,18 +25,20 @@ async function runProject(
 ): Promise<string> {
   const present = new Set(Object.keys(flags))
   const output: string[] = []
-  await projectCommand(
-    args[1] ?? 'list',
-    args,
-    {
-      has: (name) => present.has(name),
-      flag: (name) => {
-        const value = flags[name]
-        return typeof value === 'string' ? value : undefined
+  await withRequestedSpace(typeof flags.space === 'string' ? flags.space : undefined, () =>
+    projectCommand(
+      args[1] ?? 'list',
+      args,
+      {
+        has: (name) => present.has(name),
+        flag: (name) => {
+          const value = flags[name]
+          return typeof value === 'string' ? value : undefined
+        },
       },
-    },
-    { log: (...parts: unknown[]) => output.push(parts.join(' ')), cwd: () => process.cwd() },
-    { requireSpaceMembership: async () => {} },
+      { log: (...parts: unknown[]) => output.push(parts.join(' ')), cwd: () => process.cwd() },
+      { requireSpaceMembership: async () => {} },
+    ),
   )
   return output.join('\n')
 }

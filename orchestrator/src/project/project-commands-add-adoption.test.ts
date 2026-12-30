@@ -100,6 +100,10 @@ test('project add refuses a name hosted in another space and leaves the register
   expect(writes).toEqual([])
   expect(projects().map((project) => project.name)).toEqual(before)
   expect(projectByName('elsewhere-project')).toBeNull()
+
+  await runProject(['project', 'add', path], { name: 'elsewhere-project', space: 'beta' })
+  expect(projectByName('elsewhere-project')?.settings.space).toBe('beta')
+  expect(writes).toEqual([])
 })
 
 test('the GitHub credential of an unregistered project resolves from its declared space', async () => {

@@ -487,19 +487,13 @@ function registerPort(program: Command): void {
 const projectSpecs: readonly Spec[] = [
   [
     'list',
-    "list registered projects; --hosted lists projects from the record",
+    'list the local register or the hosted record; --space filters either list',
     [o('--retired'), o('--hosted'), ...json],
   ],
   [
     'add [path]',
     'register a project',
-    [
-      o('--name <value>'),
-      o('--stack <value>'),
-      o('--settings <value>'),
-      o('--no-canon'),
-      ...json,
-    ],
+    [o('--name <value>'), o('--stack <value>'), o('--settings <value>'), o('--no-canon'), ...json],
   ],
   [
     'set [name]',
@@ -542,7 +536,7 @@ const projectSpecs: readonly Spec[] = [
     'purge a project from the hosted record and this machine stores',
     [o('--confirm <name>')],
   ],
-  ['push', 'push projects to the hosted record', json],
+  ['push', 'push projects to the hosted record; --space limits the push to that space', json],
   ['fill-record-ids', 'fill missing hosted project identities', json],
   ['relink [name]', 'adopt the hosted identity of a registered project', []],
 ]

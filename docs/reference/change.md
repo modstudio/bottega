@@ -29,13 +29,14 @@ hosted lifecycle changes
 
 ## bottega change close
 
-**Synopsis:** `bottega change close [task-key] [--dry-run]`
+**Synopsis:** `bottega change close [task-key] [--dry-run] [--space <slug|id>]`
 
 close finished changes, including landed work, once their resources are gone
 
 ### Options
 
 - `--dry-run`: report each decision without taking a lease or writing
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -53,7 +54,7 @@ display help for command
 
 ## bottega change list
 
-**Synopsis:** `bottega change list [--project <name>] [--failed-after-land] [--after <change-id>] [--json]`
+**Synopsis:** `bottega change list [--project <name>] [--failed-after-land] [--after <change-id>] [--json] [--space <slug|id>]`
 
 list one bounded page of hosted lifecycle changes
 
@@ -63,6 +64,7 @@ list one bounded page of hosted lifecycle changes
 - `--failed-after-land`: list only changes whose latest forward-stage attempt failed
 - `--after <change-id>`: start after this change id
 - `--json`: write the page as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -70,9 +72,13 @@ list one bounded page of hosted lifecycle changes
 
 ## bottega change reconcile
 
-**Synopsis:** `bottega change reconcile [task-key-or-change-id]`
+**Synopsis:** `bottega change reconcile [task-key-or-change-id] [--space <slug|id>]`
 
 reconcile this machine's change trees
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -80,9 +86,13 @@ reconcile this machine's change trees
 
 ## bottega change resume
 
-**Synopsis:** `bottega change resume <task-key>`
+**Synopsis:** `bottega change resume <task-key> [--space <slug|id>]`
 
 take a change lease and rebind its open workflow cursor
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -90,7 +100,7 @@ take a change lease and rebind its open workflow cursor
 
 ## bottega change show
 
-**Synopsis:** `bottega change show <task-key> [--attempt <number>] [--json]`
+**Synopsis:** `bottega change show <task-key> [--attempt <number>] [--json] [--space <slug|id>]`
 
 show one hosted lifecycle change and the latest attempt for every stage
 
@@ -98,6 +108,7 @@ show one hosted lifecycle change and the latest attempt for every stage
 
 - `--attempt <number>`: show this task change attempt instead of the latest
 - `--json`: write the change as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

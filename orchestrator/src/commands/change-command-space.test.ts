@@ -87,13 +87,17 @@ test('change commands compare project ownership before acting and read a non-act
       await expect(run('team', verb)).rejects.toThrow('name a change or leave --space out')
     }
     await run('team', 'show', teamKey)
+    await expect(run('team', 'resume', teamKey)).rejects.toThrow(
+      `no open change is recorded for ${teamKey}`,
+    )
     await run('team', 'list', '--project', 'change-team')
     expect(reads).toEqual([
       [teamProject, team],
       [teamProject, team],
+      [teamProject, team],
     ])
   } finally {
-    drainStdout()
+    await drainStdout()
     installRecordApiClient(null)
   }
 })
