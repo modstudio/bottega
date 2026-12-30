@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { isClosedStageState, isOpenStageState } from '../record/record-task-flow-contract.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
 import {
@@ -168,7 +169,13 @@ export async function attachWorkflowFloorArtifact(
   cursorContext: WorkflowCursorContext,
   d: Database,
 ): Promise<string> {
-  return await attachWorkflowTextByHandle(row.id, 'handoff floor evidence', cursorContext, d)
+  return await attachWorkflowTextByHandle(
+    row.id,
+    'handoff floor evidence',
+    cursorContext,
+    d,
+    checkCommandProjectSpace,
+  )
 }
 
 export function installEvidence(
