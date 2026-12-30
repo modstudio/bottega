@@ -22,92 +22,22 @@ import {
   type LifecycleResourceRecord,
   type LifecycleStageFailureCount,
   type LifecycleTenant,
+  lifecycleAttemptHasRequiredTask,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   FORWARD_LIFECYCLE_STAGES,
   LIFECYCLE_STAGES,
   type LifecycleStage,
-  type LifecycleStageStatus,
 } from '../../../shared/lifecycle-stages.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
+import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 
 export const LIFECYCLE_LEASE_MAX_SECONDS = 900
-
-const nullableIso = (value: unknown) => (value == null ? null : recordIso(value))
-const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord => ({
-  id: String(value.id),
-  projectId: String(value.project_id),
-  taskKey: value.task_key == null ? null : String(value.task_key),
-  number: value.number == null ? null : Number(value.number),
-  kind: (value.kind ?? null) as LifecycleChangeRecord['kind'],
-  currentAt: nullableIso(value.current_at),
-  attempt: Number(value.attempt),
-  mode: String(value.mode),
-  currentStage:
-    value.current_stage == null ? null : (String(value.current_stage) as LifecycleStage),
-  outcome:
-    value.outcome == null ? null : (String(value.outcome) as LifecycleChangeRecord['outcome']),
-  ownerSession: value.owner_session == null ? null : String(value.owner_session),
-  ownerMachine: value.owner_machine == null ? null : String(value.owner_machine),
-  leaseUntil: nullableIso(value.lease_until),
-  epoch: Number(value.epoch),
-  createdAt: recordIso(value.created_at),
-  updatedAt: recordIso(value.updated_at),
-})
-
-const attemptRow = (value: Record<string, unknown>): LifecycleAttemptRecord => ({
-  id: String(value.id),
-  changeId: String(value.change_id),
-  stage: String(value.stage) as LifecycleStage,
-  step: value.step == null ? null : String(value.step),
-  attempt: Number(value.attempt),
-  status: String(value.status) as LifecycleStageStatus,
-  epoch: Number(value.epoch),
-  outputs: value.outputs,
-  error: value.error == null ? null : String(value.error),
-  remedy: value.remedy == null ? null : String(value.remedy),
-  idempotencyKey: value.idempotency_key == null ? null : String(value.idempotency_key),
-  waitName: value.wait_name == null ? null : String(value.wait_name),
-  waitPayload: value.wait_payload ?? null,
-  startedAt: nullableIso(value.started_at),
-  endedAt: nullableIso(value.ended_at),
-  createdAt: recordIso(value.created_at),
-  updatedAt: recordIso(value.updated_at),
-})
-
-const resourceRow = (value: Record<string, unknown>): LifecycleResourceRecord => ({
-  id: String(value.id),
-  changeId: String(value.change_id),
-  parentId: value.parent_id == null ? null : String(value.parent_id),
-  name: value.name == null ? null : String(value.name),
-  machine: String(value.machine),
-  kind: String(value.kind) as LifecycleResourceRecord['kind'],
-  path: value.path == null ? null : String(value.path),
-  branch: value.branch == null ? null : String(value.branch),
-  desired: String(value.desired) as LifecycleResourceRecord['desired'],
-  observed: String(value.observed) as LifecycleResourceRecord['observed'],
-  observedAt: nullableIso(value.observed_at),
-  epoch: Number(value.epoch),
-  undo: value.undo ?? null,
-  createdAt: recordIso(value.created_at),
-  updatedAt: recordIso(value.updated_at),
-})
-
-const claimRow = (value: Record<string, unknown>): LifecycleClaimRecord => ({
-  id: String(value.id),
-  resourceId: String(value.resource_id),
-  holderKind: String(value.holder_kind) as LifecycleClaimRecord['holderKind'],
-  holderId: String(value.holder_id),
-  machine: String(value.machine),
-  liveUntil: nullableIso(value.live_until),
-  createdAt: recordIso(value.created_at),
-  clearedAt: nullableIso(value.cleared_at),
-})
 
 export type LifecycleResourceWriteResult =
   | { kind: 'ok'; resource: LifecycleResourceRecord }
@@ -585,7 +515,7 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise
       SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.changeId}::uuid
     `
   if (!live) return false
-  if (changes[0].task_key === null && input.stage !== 'explore')
+  if (!lifecycleAttemptHasRequiredTask(changes[0].task_key, input.stage))
     throw new LifecycleAttemptTaskRequiredError()
   return true
 }

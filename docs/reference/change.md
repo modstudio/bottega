@@ -56,7 +56,7 @@ display help for command
 
 **Synopsis:** `bottega change list [--project <name>] [--failed-after-land] [--after <change-id>] [--json] [--space <slug|id>]`
 
-list one bounded page of hosted lifecycle changes
+list one bounded page of lifecycle changes
 
 ### Options
 
@@ -102,7 +102,7 @@ take a change lease and rebind its open workflow cursor
 
 **Synopsis:** `bottega change show <task-key-or-change-id> [--attempt <number>] [--json] [--space <slug|id>]`
 
-show one hosted lifecycle change and the latest attempt for every stage
+show one lifecycle change and the latest attempt for every stage
 
 ### Options
 

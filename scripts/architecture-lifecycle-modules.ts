@@ -655,6 +655,8 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
+      'orchestrator/src/record/lifecycle-client-selection.ts',
+      'orchestrator/src/record/record-command-space.ts',
       'commander',
       'orchestrator/src/lifecycle/change-command-space.ts',
       'shared/brand.ts',

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
@@ -8,12 +8,14 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { db } from '../database/db.ts'
 import {
   checkChangeSelection,
   checkedChangeTaskProject,
 } from '../lifecycle/change-command-space.ts'
 import { projectAt, upsertProject } from '../project/projects.ts'
-import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { registerChangeCommands } from './change.ts'
 import { drainStdout } from './support.ts'
 
@@ -97,6 +99,8 @@ test('change commands compare project ownership before acting and read a non-act
     'change resume': ['resume', 'CHHOME-1'],
     'change list': ['list', '--project', 'change-home'],
   }
+  const prior = process.env.BOTTEGA_RECORD_API_URL
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   try {
     const declared = Object.keys(commandSpaces).filter(
       (path) => path.startsWith('change ') && commandSpaces[path] === 'owner',
@@ -132,5 +136,50 @@ test('change commands compare project ownership before acting and read a non-act
   } finally {
     await drainStdout()
     installRecordApiClient(null)
+    if (prior === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = prior
+  }
+})
+
+test('change list and show read the local store and refuse an explicit space', async () => {
+  const projectId = newRecordId()
+  const name = 'local-change-fixture'
+  upsertProject({ recordId: projectId, name, path: '/fixture/local-change' })
+  const change = await localLifecycleClient(db(true)).openLifecycleChange(
+    { projectId, taskKey: 'LOCAL-1', mode: 'default' },
+    { destinationSpaceId: '' },
+  )
+  const run = (...args: string[]) => {
+    const program = new Command().exitOverride()
+    registerChangeCommands(program)
+    return program.parseAsync(['change', ...args], { from: 'user' })
+  }
+  const output: string[] = []
+  const stdout = spyOn(process.stdout, 'write').mockImplementation(((
+    value: unknown,
+    done: () => void,
+  ) => {
+    output.push(String(value))
+    done?.()
+    return true
+  }) as typeof process.stdout.write)
+  try {
+    await run('list', '--project', name, '--json')
+    await drainStdout()
+    expect(output.splice(0).join('')).toContain(change.id)
+    await run('show', change.id, '--json')
+    await drainStdout()
+    expect(output.join('')).toContain('LOCAL-1')
+    const priorClient = recordApiClient()
+    installRecordApiClient(null)
+    try {
+      await expect(withRequestedSpace('home', () => run('show', change.id))).rejects.toThrow(
+        'retry without --space',
+      )
+    } finally {
+      installRecordApiClient(priorClient)
+    }
+  } finally {
+    stdout.mockRestore()
   }
 })

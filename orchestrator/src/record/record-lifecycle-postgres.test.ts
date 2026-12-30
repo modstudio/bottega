@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SQL } from 'bun'
+import { Hono } from 'hono'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
@@ -9,12 +10,10 @@ import {
   clearLifecycleClaim,
   closeLifecycleChange,
   getLifecycleChange,
-  LifecycleAttemptTaskRequiredError,
   listLifecycleChanges,
   listLifecycleClaims,
   listLifecycleResources,
   listLifecycleStageFailures,
-  makeLifecycleFlowCurrent,
   openLifecycleChange,
   openLifecycleFlow,
   releaseLifecycleLease,
@@ -25,6 +24,12 @@ import {
   writeLifecycleResourceIntent,
   writeLifecycleResourceObservation,
 } from '../record/record-lifecycle.ts'
+import { lifecycleClientContract } from './lifecycle-client-contract.fixture.ts'
+import { recordApiError } from './record-api-client-error.ts'
+import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
+import type { RecordClientRequest } from './record-api-client-paths.ts'
+import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
+import * as lifecycle from './record-lifecycle.ts'
 import { recordPool } from './record-pool.ts'
 
 const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
@@ -306,45 +311,6 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       waitPayload: null,
       endedAt: null,
     })
-  })
-
-  test('a full change page carries a cursor that reaches the next page', async () => {
-    const opened = []
-    for (let index = 0; index < 3; index += 1)
-      opened.push(
-        await openTestChange({
-          ...tenant,
-          projectId: PROJECT_A,
-          taskKey: 'DEV-PAGED',
-          mode: 'default',
-        }),
-      )
-    const read = (after: string | null) =>
-      listLifecycleChanges({
-        ...tenant,
-        projectId: PROJECT_A,
-        taskKey: 'DEV-PAGED',
-        after,
-        limit: 2,
-      })
-    const first = pageRecordItems(
-      await read(null),
-      2,
-      (item) => item.id,
-      false,
-      (value) => value,
-    )
-    expect(first.items.map((item) => item.attempt)).toEqual([1, 2])
-    expect(first.nextCursor).toBe(opened[1]!.id)
-    const second = pageRecordItems(
-      await read(first.nextCursor),
-      2,
-      (item) => item.id,
-      false,
-      (value) => value,
-    )
-    expect(second.items.map((item) => item.attempt)).toEqual([3])
-    expect(second.nextCursor).toBeNull()
   })
 
   test('failed-after-land uses the latest forward attempt and stage counts honor since', async () => {
@@ -852,44 +818,33 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(await openTestChange(legacyOnly)).toMatchObject({ number: null, attempt: 2 })
   })
 
-  test('unkeyed attempt refusal, forward-only stage, and current-flow writes share live lease fencing', async () => {
-    const flow = await openLifecycleFlow({
-      ...tenant,
-      projectId: PROJECT_A,
-      session: 'stage-owner',
-      machine: MACHINE,
-    })
-    const fence = { ...tenant, id: flow.id, session: 'stage-owner', epoch: flow.epoch }
-    const write = { ...fence, changeId: flow.id, attempt: 1, status: 'done' } as const
-    expect(await writeLifecycleAttempt({ ...write, stage: 'explore' })).toMatchObject({
-      stage: 'explore',
-    })
-    await expect(writeLifecycleAttempt({ ...write, stage: 'open' })).rejects.toBeInstanceOf(
-      LifecycleAttemptTaskRequiredError,
-    )
-    expect(await makeLifecycleFlowCurrent(fence)).toMatchObject({
-      kind: 'ok',
-      change: { id: flow.id },
-    })
-    expect(
-      await assignLifecycleFlow({ ...fence, taskKey: 'DEV-FLOW-STAGES', kind: 'fix' }),
-    ).toMatchObject({ kind: 'ok' })
-    expect(await writeLifecycleAttempt({ ...write, stage: 'implement' })).toMatchObject({
-      stage: 'implement',
-    })
-    expect(await writeLifecycleAttempt({ ...write, stage: 'plan' })).toMatchObject({
-      stage: 'plan',
-    })
-    expect(await getLifecycleChange(fence)).toMatchObject({ currentStage: 'implement' })
-    succeeds(
-      'postgres',
-      'postgres',
-      `UPDATE lifecycle_change SET lease_until = now() - interval '1 second' WHERE id = '${flow.id}'`,
-    )
-    expect(await writeLifecycleAttempt({ ...write, stage: 'review' })).toBeNull()
-    expect(await makeLifecycleFlowCurrent(fence)).toEqual({ kind: 'fenced' })
-    expect(await getLifecycleChange(fence)).toMatchObject({ currentStage: 'implement' })
+  const app = new Hono()
+  registerRecordLifecycleRoutes(app as never, lifecycle, {
+    scope: () => tenant,
+    noSpace: () => new Response(null, { status: 403 }),
+    writeError: (_context, error) => {
+      throw error
+    },
   })
+  const request: RecordClientRequest = async (path, options) => {
+    const response = await app.request(path, { method: options?.method, body: options?.body })
+    const body = await response.json()
+    if (options?.acceptedError?.status === response.status)
+      return options.acceptedError.schema(body)
+    if (!response.ok) throw recordApiError(body, response.status)
+    return body as never
+  }
+  lifecycleClientContract(
+    () => recordLifecycleClient(request),
+    () => PROJECT_A,
+    (id) => {
+      succeeds(
+        'postgres',
+        'postgres',
+        `UPDATE lifecycle_change SET lease_until=now()-interval '1 second' WHERE id='${id}'`,
+      )
+    },
+  )
 
   test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {
     const insert = (rows: string) => `

@@ -1,6 +1,7 @@
 import * as boardReaderIdentity from './identity-board-reader-manifest.ts'
 import { INFRASTRUCTURE_IDENTITIES } from './identity-infrastructure-manifest.ts'
 import type { DisplayLabel, KeyManifests, KeyStore, ManifestColumn } from './identity-inventory.ts'
+import { LIFECYCLE_IDENTITY } from './identity-lifecycle-manifest.ts'
 import { PATCH_IDENTIFIERS } from './identity-patch-manifest.ts'
 import { QUESTION_UUID_COLUMNS } from './identity-question-manifest.ts'
 import { RECORD_CACHE_IDENTITIES } from './identity-record-cache-manifest.ts'
@@ -21,6 +22,7 @@ import { UNDECLARED_REFERENCES } from './identity-undeclared-reference-manifest.
 const manifest = (store: KeyStore, reason: string, columns: readonly string[]): ManifestColumn[] =>
   columns.map((column) => ({ store, column, reason }))
 const INTEGER_VALUES: readonly ManifestColumn[] = [
+  ...LIFECYCLE_IDENTITY.values,
   ...manifest('hosted', 'API-key rate-limit duration, allowance, or usage count', [
     'apikey.refill_interval',
     'apikey.refill_amount',
@@ -512,6 +514,7 @@ const DISPLAY_LABELS: readonly DisplayLabel[] = [
 ]
 
 const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
+  ...LIFECYCLE_IDENTITY.externalIdentifiers,
   ...manifest('hosted', 'task-tracker key', taskIdentity.HOSTED_TASK_EXTERNAL_IDENTIFIERS),
   ...manifest('hosted', 'Better Auth API-key plugin configuration name', ['apikey.config_id']),
   ...manifest('hosted', 'identifier issued by the subsystem selected by holder_kind', [
@@ -669,10 +672,6 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
   ]),
   ...manifest('orchestrator', 'identifier issued by the Codex authentication provider', [
     'run.quota_account_id',
-  ]),
-  ...manifest('orchestrator', 'identifier issued by the project task tracker', [
-    'branch_disposal.task_key',
-    'review_funnel_decision.task_key',
   ]),
   ...manifest('orchestrator', 'review-funnel replay identity value, not a local row reference', [
     'review_funnel_decision.head_commit',

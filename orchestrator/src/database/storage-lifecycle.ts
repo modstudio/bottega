@@ -1,6 +1,7 @@
 // concern: orchestrator storage lifecycle
 /** Declares the lifecycle of every orchestrator SQLite table. */
 
+import { getTableName } from 'drizzle-orm'
 import {
   LIFECYCLE_KEEP,
   payload,
@@ -9,12 +10,27 @@ import {
   type TableLifecycle,
 } from '../../../shared/storage-lifecycle.ts'
 import { MIGRATIONS_TABLE } from './applied-migration-compatibilities.ts'
+import {
+  lifecycleChange,
+  lifecycleClaim,
+  lifecycleResource,
+  lifecycleStageAttempt,
+} from './lifecycle-schema.ts'
 import { SCHEMA_LOCK_TABLE } from './migrations.ts'
 
 const entries = sharedEntries.bind(null, 'orchestrator')
 const boundedMachine = sharedBoundedMachine.bind(null, 'orchestrator')
 
 export const orchestratorTableLifecycles: readonly TableLifecycle[] = [
+  ...[lifecycleChange, lifecycleStageAttempt, lifecycleResource, lifecycleClaim].map(
+    (schema): TableLifecycle => ({
+      store: 'orchestrator',
+      table: getTableName(schema),
+      class: 'record',
+      keep: 'Local-only lifecycle rows are kept until their project is purged.',
+      remover: 'orchestrator/src/project/project-purge-local.ts#purgeLocalOrchestratorProject',
+    }),
+  ),
   ...entries(
     [
       'board_claim',

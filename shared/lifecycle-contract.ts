@@ -199,3 +199,7 @@ export function attemptTransitionAllowed(
 ): boolean {
   return ATTEMPT_TRANSITIONS[from].includes(to)
 }
+
+export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
+  return taskKey !== null || stage === 'explore'
+}

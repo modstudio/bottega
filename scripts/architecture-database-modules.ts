@@ -296,6 +296,8 @@ export const databaseModules: ArchitectureModule[] = [
   module('orchestrator/src/database/storage-lifecycle.ts', [
     '../../../shared/storage-lifecycle.ts',
     './applied-migration-compatibilities.ts',
+    'drizzle-orm',
+    './lifecycle-schema.ts',
     './migrations.ts',
   ]),
   module('orchestrator/src/database/storage-measurement.ts', [

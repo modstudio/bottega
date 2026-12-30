@@ -17,9 +17,11 @@ import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { selectLifecycleClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
+import { explicitCommandSpace } from '../record/record-command-space.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from '../record/record-lifecycle.ts'
 import { rebindChangeWorkflowCursor } from '../workflow/workflow-change-resume.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
@@ -28,6 +30,7 @@ import { log } from './support.ts'
 type ChangeShowPorts = {
   project(name: string): ReturnType<typeof runtimeConfigProject>
   service: ReturnType<typeof lifecycleService>
+  localClient?: ReturnType<typeof selectLifecycleClient>['client']
   present(value: string): void
 }
 
@@ -156,11 +159,7 @@ async function showChange(
   if (requested !== null && (!Number.isInteger(requested) || requested < 1))
     throw new Error('--attempt must be a positive integer')
   if (hasRecordIdShape(selector)) {
-    const { change, destination } = await resolveChangeById(selector)
-    if (requested !== null && change.attempt !== requested)
-      throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
-    const result = await ports.service.showRecordedChange(change, destination)
-    presentChange(result, options, ports)
+    await showChangeById(selector, requested, options, ports)
     return
   }
   const selected = await checkedChangeTaskProject(selector)
@@ -188,6 +187,25 @@ async function showChange(
     )
     return
   }
+  presentChange(result, options, ports)
+}
+
+async function showChangeById(
+  selector: string,
+  requested: number | null,
+  options: { json?: boolean },
+  ports: ChangeShowPorts,
+): Promise<void> {
+  const localDestination = { destinationSpaceId: '' }
+  const { change, destination } = ports.localClient
+    ? {
+        change: await ports.localClient.getLifecycleChange(selector, localDestination),
+        destination: localDestination,
+      }
+    : await resolveChangeById(selector)
+  if (requested !== null && change.attempt !== requested)
+    throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
+  const result = await ports.service.showRecordedChange(change, destination)
   presentChange(result, options, ports)
 }
 
@@ -269,8 +287,22 @@ async function resumeChangeCommand(taskKey: string): Promise<string> {
   }
 }
 
+async function changeInspectionPorts(): Promise<ChangeShowPorts> {
+  const { local, client } = selectLifecycleClient()
+  if (local) await explicitCommandSpace()
+  return {
+    project: async (name) =>
+      local
+        ? { id: projectByName(name)?.recordId ?? null, spaceId: '', destinationSpaceId: '' }
+        : runtimeConfigProject({ project: name }),
+    service: lifecycleService(client),
+    localClient: local ? client : undefined,
+    present: log,
+  }
+}
+
 export function registerChangeCommands(program: Command): void {
-  const change = program.command('change').description('inspect hosted lifecycle changes')
+  const change = program.command('change').description('inspect lifecycle changes')
   change
     .command('close [task-key]')
     .description('close finished changes, including landed work, once their resources are gone')
@@ -295,7 +327,7 @@ export function registerChangeCommands(program: Command): void {
     })
   change
     .command('list')
-    .description('list one bounded page of hosted lifecycle changes')
+    .description('list one bounded page of lifecycle changes')
     .option('--project <name>', "list this registered project's changes")
     .option('--failed-after-land', 'list only changes whose latest forward-stage attempt failed')
     .option('--after <change-id>', 'start after this change id')
@@ -303,15 +335,13 @@ export function registerChangeCommands(program: Command): void {
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nUse this to find lifecycle changes, especially post-landing work that needs a remedy. It reads one bounded page; when more rows exist it prints the exact command for the next page. It refuses when the current directory is not inside a registered project; pass \`--project <name>\` or run \`${PLATFORM_SLUG} project add <path>\`. It refuses an unknown project; run \`${PLATFORM_SLUG} project list\`. It refuses a project without a hosted record identity; run \`${PLATFORM_SLUG} project push\`. It refuses an unreachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change list --failed-after-land`,
+      `\nUse this to find lifecycle changes, especially post-landing work that needs a remedy. It uses the local store on a local-only install and the hosted record on a hosted install. It reads one bounded page; when more rows exist it prints the exact command for the next page. It refuses when the current directory is not inside a registered project; pass \`--project <name>\` or run \`${PLATFORM_SLUG} project add <path>\`. It refuses an unknown project; run \`${PLATFORM_SLUG} project list\`. On a hosted install it refuses a project without a hosted record identity; run \`${PLATFORM_SLUG} project push\`. It refuses an unreachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change list --failed-after-land`,
     )
-    .action((options) =>
+    .action(async (options) =>
       listChanges(options, {
+        ...(await changeInspectionPorts()),
         currentProject: () => projectAt(process.cwd())?.name ?? null,
         registeredProject: (name) => Boolean(projectByName(name)),
-        project: (name) => runtimeConfigProject({ project: name }),
-        service: lifecycleService(recordApiClient()),
-        present: log,
       }),
     )
   change
@@ -341,20 +371,14 @@ export function registerChangeCommands(program: Command): void {
     })
   change
     .command('show <task-key-or-change-id>')
-    .description('show one hosted lifecycle change and the latest attempt for every stage')
+    .description('show one lifecycle change and the latest attempt for every stage')
     .option('--attempt <number>', 'show this task change attempt instead of the latest')
     .option('--json', 'write the change as JSON')
     .addHelpText(
       'after',
-      `\nUse this after a lifecycle conflict or from another machine. It refuses only when the hosted record cannot be reached; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change show DEV-2906`,
+      `\nUse this after a lifecycle conflict or from another machine. It uses the local store on a local-only install. If the configured hosted record cannot be reached, run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change show DEV-2906`,
     )
-    .action((taskKey, options) =>
-      showChange(taskKey, options, {
-        project: (name) => runtimeConfigProject({ project: name }),
-        service: lifecycleService(recordApiClient()),
-        present: log,
-      }),
-    )
+    .action(async (taskKey, options) => showChange(taskKey, options, await changeInspectionPorts()))
 }
 
 /** Register `tree reclaim`, the owner-checked forced release of one change tree. */

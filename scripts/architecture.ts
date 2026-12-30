@@ -157,6 +157,7 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',
     '../database/db.ts',
+    '../database/lifecycle-number.ts',
     '../record/record-task-flow-contract.ts',
     '../record/record-task-flow-write-contract.ts',
     '../record/record-task-flow-write-decision.ts',

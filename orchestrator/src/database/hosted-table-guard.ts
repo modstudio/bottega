@@ -8,6 +8,10 @@ import type { Database } from 'bun:sqlite'
  */
 export const HOSTED_TABLES_WITHOUT_LOCAL_ACCESS = [
   'context_item',
+  'lifecycle_change',
+  'lifecycle_stage_attempt',
+  'lifecycle_resource',
+  'lifecycle_claim',
   'question',
   'question_mutation_audit',
   'task_flow',
@@ -19,7 +23,7 @@ export const HOSTED_TABLES_WITHOUT_LOCAL_ACCESS = [
 
 /** Production SQLite adapter modules whose handles are selected away on hosted installs. */
 export const LOCAL_SQLITE_ADAPTER_PATH =
-  '^orchestrator/src/(?:doc/context-item-store-sqlite|question-store/question-store-sqlite|workflow/task-flow-store-sqlite)[^/]*\\.ts$'
+  '^orchestrator/src/(?:doc/context-item-store-sqlite|question-store/question-store-sqlite|workflow/task-flow-store-sqlite|database/lifecycle-number|record/record-lifecycle-local)[^/]*\\.ts$'
 
 const guardedMethods = new Set(['query', 'prepare', 'run', 'exec'])
 // A listed name ends where no identifier character follows, so a name closed by a parenthesis

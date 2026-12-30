@@ -84,7 +84,14 @@ function presence(
 
 test('hosted row release table set matches the guarded hosted table set', () => {
   expect(new Set(HOSTED_TABLES_WITHOUT_LOCAL_ACCESS)).toEqual(
-    new Set([...HOSTED_ROW_TABLES, 'context_item']),
+    new Set([
+      ...HOSTED_ROW_TABLES,
+      'context_item',
+      'lifecycle_change',
+      'lifecycle_stage_attempt',
+      'lifecycle_resource',
+      'lifecycle_claim',
+    ]),
   )
 })
 
