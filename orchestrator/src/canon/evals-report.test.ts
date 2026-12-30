@@ -18,7 +18,6 @@ import { questionsForRun } from '../question-store/question-store-read.ts'
 import { claimRun } from '../run/run-claim.ts'
 import { runProjectAttribution } from '../run/run-project-attribution.ts'
 import { recordTerminalQuestions } from '../run/run-terminal-questions.ts'
-import { createEvaluationWorktree } from '../worktree/evaluation-worktree.ts'
 import { EMPTY_CANON_SHA } from './canon-eval-pack.ts'
 import {
   CANON_EVALS,
@@ -32,19 +31,6 @@ import {
 } from './evals.ts'
 
 describe('metric canon headline and calendar halves', () => {})
-
-test('evaluation checkout creation refuses reader admission and names the change path', () => {
-  expect(() =>
-    createEvaluationWorktree({
-      admission: { kind: 'reader' },
-      repoRoot: '/unused',
-      cwd: '/unused',
-      runId: newRecordId(),
-      carry: false,
-      record: () => {},
-    }),
-  ).toThrow('run start implement --key <KEY> to create a worktree through a change')
-})
 
 describe('behavioral canon evals', () => {
   const askingReply = {

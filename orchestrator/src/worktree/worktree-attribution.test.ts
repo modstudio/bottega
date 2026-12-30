@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { runWorktreePath } from '../project/worktree-directory.ts'
 import {
   classifyWorktreeDirty,
   extractWorktree,
@@ -10,7 +11,7 @@ import {
   type TreeOwnershipInput,
   treeOwnership,
 } from './worktree-attribution.ts'
-import { readOnlyWorktreePath, sharedReviewWorktreePath } from './worktree-readonly.ts'
+import { sharedReviewWorktreePath } from './worktree-readonly.ts'
 
 function gitAt(path: string, args: string[]): void {
   const result = Bun.spawnSync(['git', '-C', path, ...args], { stdout: 'pipe', stderr: 'pipe' })
@@ -53,7 +54,7 @@ describe('isUnmarkedBorrowedReaderClone', () => {
   const runId = '01990000-0000-7000-8000-000000001960'
   const commit = '0123456789abcdef0123456789abcdef01234567'
   const reader = {
-    path: readOnlyWorktreePath('/projects/alpha', runId),
+    path: runWorktreePath('/projects/alpha', runId),
     repoRoot: '/projects/alpha',
     borrowedSource: '/projects/alpha',
   }

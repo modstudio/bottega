@@ -1,11 +1,11 @@
 // concern: checkout creation for writing canon evaluations
 
 import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { dirname } from 'node:path'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { git } from '../git/git-environment.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
+import { runWorktreePath } from '../project/worktree-directory.ts'
 import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
 import { recordProvisioning } from './provisioning-measurement.ts'
@@ -14,9 +14,9 @@ import { resolveBase } from './worktree-caller.ts'
 import { attributeWorktree, type RecordWorktree, verifyFreshWorktree } from './worktree-create.ts'
 import type { Worktree } from './worktree-types.ts'
 
-/** Create the linked checkout in an evaluation scratch repository under its create lock. */
+/** Create the linked checkout in an evaluation scratch repository; the caller holds its create lock. */
 export function createEvaluationWorktree(input: {
-  admission: { kind: string }
+  admission: { kind: 'evaluation' }
   repoRoot: string
   cwd: string
   runId: string
@@ -24,12 +24,6 @@ export function createEvaluationWorktree(input: {
   carry: boolean
   record: RecordWorktree
 }): Worktree {
-  if (input.admission.kind !== 'evaluation') {
-    throw new Error(
-      `cannot create an evaluation checkout without evaluation admission; use ${PLATFORM_SLUG} run start implement --key <KEY> to create a worktree through a change`,
-    )
-  }
-
   const started = performance.now()
   const hostLoad = sampleHostLoad()
   const { repoRoot, runId } = input
@@ -39,15 +33,13 @@ export function createEvaluationWorktree(input: {
     const base = input.baseRef
       ? resolveBase(repoRoot, input.baseRef)
       : resolveNewTreeBase({ cwd: input.cwd, ref: null, carry: input.carry })
-    const directory = join(repoRoot, '.claude', 'worktrees')
     const branch = `orch/${runId}`
-    const path = join(directory, `orch-${runId}`)
-    mkdirSync(directory, { recursive: true })
+    const path = runWorktreePath(repoRoot, runId)
+    mkdirSync(dirname(path), { recursive: true })
     if (existsSync(path)) {
       throw new Error(`worktree ${path} already exists; run ${runId} would overwrite it`)
     }
     assertBranchRefMayBeCreated(repoRoot, branch)
-    // branch-ref-guard: assertBranchRefMayBeCreated
     git(
       buildTrackedWorktreeAddArgv({ branch, path, base, detached: false, existingBranch: false }),
       repoRoot,

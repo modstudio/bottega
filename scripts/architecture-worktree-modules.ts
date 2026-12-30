@@ -91,10 +91,10 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/worktree/evaluation-worktree.ts', [
     'node:fs',
     'node:path',
-    '../../../shared/brand.ts',
     '../branch/branch-ref-guard.ts',
     '../git/git-environment.ts',
     '../host-load-sample.ts',
+    '../project/worktree-directory.ts',
     '../recipe/recipe-snapshot.ts',
     '../recipe/tracked-worktree-add.ts',
     './provisioning-measurement.ts',
@@ -126,6 +126,7 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/worktree/worktree-readonly.ts', [
     '../branch/branch-ref-guard.ts',
     '../project/projects.ts',
+    '../project/worktree-directory.ts',
     './worktree-provision.ts',
     './worktree-template.ts',
     '../git/git-environment.ts',

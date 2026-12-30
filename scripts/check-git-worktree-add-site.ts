@@ -1,7 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import { enclosingFunctionName } from './source-analysis.ts'
+import { isProductionTypeScriptFile, productionTypeScriptFiles } from './typescript-source-files.ts'
 
 const started = performance.now()
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -20,32 +22,18 @@ type GitWorktreeAddSiteScan = {
   exemptSites: number
 }
 
-function productionTypeScript(path: string): boolean {
-  return path.endsWith('.ts') && !path.endsWith('.test.ts')
-}
-
 function sourceFiles(): string[] {
-  const files: string[] = []
-  const collect = (directory: string) => {
-    if (!existsSync(directory)) return
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const absolute = join(directory, entry.name)
-      if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules') collect(absolute)
-      } else if (entry.isFile()) files.push(relative(root, absolute))
-    }
-  }
-  for (const directory of sourceRoots) collect(join(root, directory))
-  return files.filter(productionTypeScript).sort()
+  return sourceRoots
+    .map((directory) => join(root, directory))
+    .filter((directory) => existsSync(directory))
+    .flatMap(productionTypeScriptFiles)
+    .map((absolute) => relative(root, absolute))
+    .sort()
 }
 
 function allowedSite(node: ts.Node, path: string): boolean {
   const allowedFunction = allowedSites.get(path)
-  if (!allowedFunction) return false
-  for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
-    if (ts.isFunctionDeclaration(current)) return current.name?.text === allowedFunction
-  }
-  return false
+  return allowedFunction !== undefined && enclosingFunctionName(node) === allowedFunction
 }
 
 function isGitWorktreeAddArray(node: ts.ArrayLiteralExpression): boolean {
@@ -70,7 +58,7 @@ export function scanGitWorktreeAddSites(
   for (const [path, source] of Object.entries(files).sort(([left], [right]) =>
     left.localeCompare(right),
   )) {
-    if (!productionTypeScript(path)) continue
+    if (!isProductionTypeScriptFile(path)) continue
     filesScanned++
     if (!source.includes('worktree') || !source.includes('add')) continue
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
