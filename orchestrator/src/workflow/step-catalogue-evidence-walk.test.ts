@@ -287,7 +287,8 @@ artifactRow('work-queue', text('DEV-1 fixed request validation. Its fix workflow
 row({ step: 'summarize-queue', outcome: 'decided', evidence: { ruling: ruling() } })
 row({ step: 'summarize-queue', outcome: 'nothing-to-decide', evidence: {} })
 artifactRow('judge-signals', text('errors/open-a: accurate. The report reproduces on release.'))
-row({ step: 'rule-signals', evidence: { ruling: ruling() } })
+row({ step: 'rule-signals', outcome: 'decided', evidence: { ruling: ruling() } })
+row({ step: 'rule-signals', outcome: 'nothing-to-decide', evidence: {} })
 
 /** Every step and declared outcome of the walked workflows, as table keys. */
 function catalogueKeys(): string[] {
@@ -364,10 +365,13 @@ describe('the repairs each refuse the evidence they do not accept', () => {
   })
 
   test('rule-signals refuses to close without a ruling from the operator', () => {
-    expect(decideClose({ step: 'rule-signals', evidence: {} }).action).toBe('refuse')
+    expect(decideClose({ step: 'rule-signals', outcome: 'decided', evidence: {} }).action).toBe(
+      'refuse',
+    )
     expect(
       decideClose({
         step: 'rule-signals',
+        outcome: 'decided',
         evidence: { ruling: { ...ruling(), answeredByOperator: false } },
       }).action,
     ).toBe('refuse')
