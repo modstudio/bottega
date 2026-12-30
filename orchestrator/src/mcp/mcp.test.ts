@@ -27,6 +27,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import type { RecordDocRevision } from '../record/record-doc-mapping.ts'
 import {
   type HostedTaskFlow,
@@ -810,9 +811,15 @@ describe('orch MCP', () => {
       db()
         .query('UPDATE workflow_cursor SET revision=?,session_id=? WHERE number=?')
         .run(hostedSecond.revision, hostedSecondSession ?? null, second.id)
-      const attached = await attachWorkflowTextByHandle(second.id, 'survives the MCP close', {
-        session: hostedSecondSession ?? secondSession,
-      })
+      const attached = await attachWorkflowTextByHandle(
+        second.id,
+        'survives the MCP close',
+        {
+          session: hostedSecondSession ?? secondSession,
+        },
+        undefined,
+        checkCommandProjectSpace,
+      )
       db()
         .query('UPDATE workflow_cursor SET task_record_id=? WHERE number=?')
         .run('task-DEV-1082-MCP-B', second.id)

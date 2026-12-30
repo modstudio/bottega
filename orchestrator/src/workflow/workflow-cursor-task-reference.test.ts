@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import {
   productionStepCatalogue,
@@ -91,6 +92,7 @@ describe('workflow cursor task reference', () => {
       'Keep this text on advance.',
       unresolved,
       d,
+      checkCommandProjectSpace,
     )
     passEveryFloor()
 
@@ -141,6 +143,7 @@ describe('workflow cursor task reference', () => {
       'Keep this text.',
       unresolved,
       d,
+      checkCommandProjectSpace,
     )
 
     const output = await abandonCursor(

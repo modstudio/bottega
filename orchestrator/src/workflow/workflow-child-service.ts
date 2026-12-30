@@ -178,6 +178,7 @@ export async function queueWorkflowChild(
 
 export async function startWorkflowChild(
   input: { project: string; cursor: number; task?: string; callerSession: string },
+  checkOwner: (project: string) => Promise<void>,
   database: Database = db(),
   ports: WorkflowChildServicePorts = {},
 ) {
@@ -186,6 +187,7 @@ export async function startWorkflowChild(
     input.cursor,
     { session: input.callerSession },
     database,
+    checkOwner,
   ))!
   if (epic.workflow_slug !== 'plan-task' || epic.step_slug !== 'start')
     throw new Error(`cursor ${input.cursor} is not an epic plan-task cursor at start`)

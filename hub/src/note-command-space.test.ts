@@ -8,10 +8,13 @@ import * as session from '../../shared/record-session.ts'
 import { declareFixtureProjectSpace } from '../test/fixture-project-space.ts'
 import { fixtureRecordId, resetFixtureStore } from '../test/run-fixtures.ts'
 import * as attribute from './attribute.ts'
+import { db, writeTransaction } from './db.ts'
+import * as sender from './hosted-change-sender.ts'
 import * as noteService from './note.ts'
 import { registerNoteCommands } from './note-cli.ts'
 import * as notes from './note-client.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
+import { applyHostedStaleness } from './note-staleness-store.ts'
 import * as register from './projects.ts'
 import * as record from './record-client.ts'
 
@@ -207,7 +210,7 @@ test('answering new at the duplicate prompt keeps the typed destination and proj
   const create = spyOn(noteService, 'createNote').mockImplementation(async (input, options) => {
     expect(options?.hosted).toEqual({
       recordSpace: otherId,
-      explicitRecordSpace: otherId,
+      namedSpace: true,
     })
     expect(() => options!.checkProject!('gamma')).toThrow(`retry with --space ${home}`)
     options!.checkProject!(input.project!)
@@ -327,5 +330,86 @@ test('typed note stale does not reap rows from an unselected project', async () 
     expect(reap).not.toHaveBeenCalled()
   } finally {
     for (const spy of [...memberships, list, reap]) spy.mockRestore()
+  }
+})
+
+function seedMirror(id: string, number: number) {
+  writeTransaction((conn) =>
+    conn
+      .query(`INSERT INTO note
+        (record_id,number,project,text,anchors,sightings,created_at,last_seen_at)
+        VALUES (?,?,'workshop','A mirrored note.','[]',1,?,?)`)
+      .run(id, number, stamp, stamp),
+  )
+}
+
+test('named space sends a note acknowledgement without updating its local mirror', async () => {
+  seedMirror(noteId, 1)
+  const get = spyOn(notes, 'hostedGetNote').mockResolvedValue(hostedNote)
+  const send = spyOn(sender, 'sendHostedChanges').mockResolvedValue(undefined)
+  try {
+    await noteService.acknowledgeNote(noteId, 'fixture', {
+      hosted: { namedSpace: true, recordSpace: otherId },
+    })
+    expect(get).toHaveBeenCalledWith(noteId, expect.objectContaining({ recordSpace: otherId }))
+    expect(send).toHaveBeenCalledWith(
+      'note workshop#1',
+      expect.any(Array),
+      expect.objectContaining({ recordSpace: otherId }),
+    )
+    expect(
+      db().query('SELECT * FROM note_acknowledgement WHERE note_record_id=?').get(noteId),
+    ).toBeNull()
+  } finally {
+    send.mockRestore()
+    get.mockRestore()
+  }
+})
+
+test('named space reaps in the selected space and mirrors only returned note ids', async () => {
+  const untouched = fixtureRecordId(308514)
+  seedMirror(noteId, 1)
+  seedMirror(untouched, 2)
+  const reap = spyOn(notes, 'hostedReapNotes').mockResolvedValue({
+    marked: 1,
+    annotated: 0,
+    restored: 0,
+    deleted: 0,
+    staleIds: [noteId],
+    annotatedIds: [],
+    restoredIds: [],
+    deletedIds: [],
+  })
+  try {
+    await applyHostedStaleness(
+      [noteId, untouched].map((recordId, index) => ({
+        recordId,
+        label: `workshop#${index + 1}`,
+        project: 'workshop',
+        action: 'mark',
+        reason: 'Fixture reason.',
+      })),
+      [],
+      stamp,
+      stamp,
+      register.projects(),
+      { namedSpace: true, recordSpace: otherId },
+    )
+    expect(reap).toHaveBeenCalledTimes(1)
+    expect(reap).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stale: [noteId, untouched].map((recordId) => ({
+          recordId,
+          at: stamp,
+          reason: 'Fixture reason.',
+        })),
+      }),
+      expect.objectContaining({ recordSpace: otherId }),
+    )
+    const mirrored = db().query('SELECT stale_at FROM note WHERE record_id=?')
+    expect(mirrored.get(noteId)).toEqual({ stale_at: stamp })
+    expect(mirrored.get(untouched)).toEqual({ stale_at: null })
+  } finally {
+    reap.mockRestore()
   }
 })

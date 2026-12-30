@@ -63,6 +63,7 @@ test('a hosted same write sends a decoded numeric revision', async () => {
   const options = {
     baseUrl: 'https://hub.example.test',
     token: 'test',
+    namedSpace: true as const,
     recordSpace: 'space-a',
     fetch: async (input: string, init?: RequestInit) => {
       const path = new URL(input).pathname

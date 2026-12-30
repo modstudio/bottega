@@ -121,7 +121,6 @@ test('a project-filtered hosted list surfaces destination refusal without active
       {
         baseUrl: 'https://hub.example.test',
         token: 'test',
-        recordSpace: 'space-active',
         fetch: async (input) => {
           if (new URL(input).pathname === '/v1/tasks/identity')
             return Response.json({

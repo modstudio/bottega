@@ -87,7 +87,6 @@ const unavailableHosted = {
 const recordHosted = {
   baseUrl: 'https://record.example.test',
   token: 'test',
-  recordSpace: spaceId,
   fetch: async (input: string, init?: RequestInit) => {
     const url = new URL(input)
     if (url.pathname === '/v1/tasks/identity')
@@ -719,6 +718,7 @@ test('a retried sighting with the same change id does not double-count', async (
   const send = () =>
     sendHostedChanges('note workshop#332', [[change]], {
       ...recordHosted,
+      recordSpace: spaceId,
       conflictRemedy: `${PLATFORM_SLUG} note list --project workshop`,
     })
   await send()

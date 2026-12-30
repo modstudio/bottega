@@ -14,6 +14,7 @@ import { projectByName, upsertProject } from '../project/projects.ts'
 import { rememberActiveRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import type { HostedTaskFlowStageById } from '../record/record-task-flow-contract.ts'
 import { TASK_FLOW_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
@@ -329,6 +330,7 @@ test('hosted task-flow intents never touch the five local task-flow tables', asy
     'Hosted attachment.',
     context,
     database,
+    checkCommandProjectSpace,
   )
   expect(
     await linkWorkflowTaskLabel(

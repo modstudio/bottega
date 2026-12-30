@@ -145,15 +145,17 @@ function documentReadFailure(cause: unknown): unknown {
   return retryable ? new Error(`${cause.message}. ${HOSTED_UNREACHABLE_REMEDY}`, { cause }) : cause
 }
 
+function hostedReadSpaces(project?: string, hosted?: HostedTaskWriteOptions, recordSpace?: string) {
+  return recordSpace ? [{ ...hosted, recordSpace }] : [...hostedProjectSpaces(project, hosted)]
+}
+
 /** Every live document of the spaces the task reads cover. Refuses rather than answer from none. */
 export async function listHostedTaskDocumentRecords(
   project?: string,
   hosted?: HostedTaskWriteOptions,
   recordSpace?: string,
 ): Promise<TaskDocumentRecord[]> {
-  const spaces = recordSpace
-    ? [{ ...hosted, recordSpace }]
-    : [...hostedProjectSpaces(project, hosted)]
+  const spaces = hostedReadSpaces(project, hosted, recordSpace)
   if (!spaces.length) throw new Error(noRecordSpaceRefusal())
   const found = new Map<string, TaskDocumentRecord>()
   for (const options of spaces) {
@@ -182,9 +184,10 @@ export async function showHostedTask(
   key: string,
   scope: TaskScope,
   hosted?: HostedTaskWriteOptions,
+  recordSpace?: string,
 ) {
   const found = []
-  const requests = [...hostedProjectSpaces(scope.project, hosted)].map((options) =>
+  const requests = hostedReadSpaces(scope.project, hosted, recordSpace).map((options) =>
     hostedGetTask(scope.recordId ?? key.toUpperCase(), options),
   )
   const results = await Promise.allSettled(requests)

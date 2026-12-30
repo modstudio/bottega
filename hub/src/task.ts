@@ -162,9 +162,15 @@ const status = localTaskStatusCategory
 
 const registeredProject = registeredTaskProject
 
-function assertParent(key: string | null | undefined, project: string) {
-  if (!key) return null
-  return resolveTask(db(), key, project)
+async function checkTaskParent(
+  key: string | null | undefined,
+  project: string,
+  options: { namedSpaceId?: string; hosted?: HostedOptions },
+) {
+  if (!key) return
+  if (options.namedSpaceId)
+    await showHostedTask(key, { project }, options.hosted, options.namedSpaceId)
+  else resolveTask(db(), key, project)
 }
 
 /** Check, allocate, insert, and record an override under one serialized write transaction. */
@@ -457,7 +463,7 @@ export async function createTask(
     afterDuplicateSearch?: () => void
     hosted?: HostedOptions
     skipDuplicateCheck?: boolean
-    verifyHostedParent?: (key: string, project: string) => Promise<void>
+    namedSpaceId?: string
   } = {},
 ): Promise<TaskRow> {
   if (!input.title.trim()) throw new Error('task title is required')
@@ -483,8 +489,7 @@ export async function createTask(
   }
   const category = status(input.status)
   const parent = input.parent?.toUpperCase()
-  if (parent && options.verifyHostedParent) await options.verifyHostedParent(parent, input.project)
-  else assertParent(parent, input.project)
+  await checkTaskParent(parent, input.project, options)
   void prefix
   const candidates = duplicateCandidates(
     await listTasks({ project: input.project }),
@@ -744,7 +749,7 @@ export async function setTask(
     force?: boolean
     expectedRevision?: number
     hosted?: HostedOptions
-    verifyHostedParent?: (key: string, project: string) => Promise<void>
+    namedSpaceId?: string
   } & DoneTransitionOptions = {},
 ): Promise<TaskRow> {
   const upper = key.toUpperCase()
@@ -756,9 +761,7 @@ export async function setTask(
   const category = changes.status === undefined ? current.status_category : status(changes.status)
   const parent =
     changes.parent === undefined ? current.parent_key : (changes.parent?.toUpperCase() ?? null)
-  if (parent && options.verifyHostedParent)
-    await options.verifyHostedParent(parent, current.project)
-  else assertParent(parent, current.project)
+  await checkTaskParent(parent, current.project, options)
   if (category === 'done' && current.status_category !== 'done') {
     await prepareDoneTransition(current, attribution, options)
   }

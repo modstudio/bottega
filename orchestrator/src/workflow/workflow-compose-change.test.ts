@@ -8,6 +8,7 @@ import { rememberActiveRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { planTaskComposeChange, planTaskComposeOpensChange } from './workflow-compose-change.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import { insertWorkflowCursor } from './workflow-cursor-compose.ts'
@@ -214,13 +215,22 @@ test('a composed feature cursor stores its lifecycle change binding', async () =
     async () => [],
   )
   expect(workflowCursorBoundChange(row.args)).toBe(selected.id)
+  const identity = {
+    project: 'fixture',
+    workflow: 'plan-task',
+    mode: 'feature',
+    key: selected.taskKey,
+  }
+  const denyOwner = async (project: string) => {
+    expect(project).toBe('fixture')
+    throw new Error('cursor owner refused')
+  }
+  await expect(
+    selectWorkflowCommandCursor(identity, undefined, context, d, denyOwner),
+  ).rejects.toThrow('cursor owner refused')
+  expect(renews).toEqual([])
   expect(
-    await selectWorkflowCommandCursor(
-      { project: 'fixture', workflow: 'plan-task', mode: 'feature', key: selected.taskKey },
-      undefined,
-      context,
-      d,
-    ),
+    await selectWorkflowCommandCursor(identity, undefined, context, d, checkCommandProjectSpace),
   ).toMatchObject({ id: row.id })
   expect(renews).toEqual([{ session: 'session', epoch: 0, ttlSeconds: 900 }])
 })

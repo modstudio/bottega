@@ -44,7 +44,7 @@ import {
   hostedDocWriteFields,
   localRevisionArticleFields,
   localRevisionArticleReferences,
-  resolveLocalDocArticleFields,
+  resolveDocArticleFields,
 } from './doc-article-fields.ts'
 import {
   type DocWriteSpace,
@@ -532,7 +532,8 @@ async function writeDocWithOp(
   const kind = input.kind ?? prior?.kind ?? 'working'
   const delivery = effectiveDocDelivery(input, owner, prior, kind)
   const projectName = docWriteProjectName(input.scope, input.subject)
-  const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
+  const spaceId = target.explicitSpace?.spaceId
+  const articleFields = await resolveDocArticleFields(input, prior, kind, projectName, spaceId)
   const tree = await docTreeWriteFields(input, prior, target.explicitSpace)
   assertDocBodyCommands(input, { kind, form: articleFields.form, audiences: tree.audiences })
   const lifecycle = localDocumentLifecycle(input, prior)

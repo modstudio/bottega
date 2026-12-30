@@ -132,13 +132,6 @@ export const architectureViolationBaseline: readonly ArchitectureViolationBaseli
   },
   {
     rule: 'no-active-space-resolver-import',
-    from: 'hub/src/note-staleness-store.ts',
-    to: 'hub/src/task-project-space.ts',
-    reason:
-      'owner-routed write; note maintenance rows carry a project and use its declared membership destination',
-  },
-  {
-    rule: 'no-active-space-resolver-import',
     from: 'hub/src/note-push.ts',
     to: 'hub/src/task-project-space.ts',
     reason:

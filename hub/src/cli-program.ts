@@ -3,6 +3,7 @@
 import { type Command, CommanderError } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { refuseRepeatedOptions } from '../../shared/cli-repeat-guard.ts'
+import { TASK_DOCUMENT_ALIAS } from '../../shared/command-space.ts'
 import {
   applyPublicCommandPath,
   type CliCallerDispatch,
@@ -80,7 +81,11 @@ function exitCodeFor(error: unknown): number {
 function literalHelp(argv: string[]): string[] {
   if (argv[0] === 'help') return ['--help']
   if (argv[1] === 'help') return [argv[0]!, '--help']
-  if (argv[0] === 'task' && ['doc', 'document'].includes(argv[1] ?? '') && argv[2] === 'help')
+  if (
+    argv[0] === 'task' &&
+    ['doc', TASK_DOCUMENT_ALIAS].includes(argv[1] ?? '') &&
+    argv[2] === 'help'
+  )
     return [argv[0], argv[1]!, '--help']
   return argv
 }

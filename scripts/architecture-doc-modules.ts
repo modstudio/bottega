@@ -377,7 +377,7 @@ export const docModules: DocModule[] = [
     '../../../shared/docs.ts',
     '../canon/canon-files.ts',
     '../canon/canon-hydrate.ts',
-    '../subject/subjects.ts',
+    '../subject/subject-command-space.ts',
     './doc-context-write.ts',
     './doc-read-store.ts',
     './doc-write-allowed.ts',

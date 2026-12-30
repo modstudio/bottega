@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
+export const TASK_DOCUMENT_ALIAS = 'document'
+
 export type CommandSpace = 'space' | 'owner' | 'none' | 'project-or-space'
 
 export const commandSpaces: Readonly<Record<string, CommandSpace>> = {

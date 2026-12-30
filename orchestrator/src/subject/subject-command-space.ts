@@ -1,34 +1,30 @@
-// concern: space-aware subject selection for the CLI and docs MCP
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+// concern: space-aware subject selection for commands, tools and article writes
 import { projectByName } from '../project/projects.ts'
 import { explicitCommandSpace } from '../record/record-command-space.ts'
 import { listHostedCommandSubjects } from './subject-client.ts'
+import { resolveHostedSubject } from './subject-match.ts'
 import { listSubjects, resolveSubject } from './subjects.ts'
 
-export async function subjectCommandSelection(project: string) {
-  const selected = await subjectCommandSpace(project)
+/** Reads a named space's catalogue from the record, and the project's own from the local store. */
+export function subjectsInSpace(project: string, spaceId: string | undefined) {
   const read = (retired: boolean) =>
-    selected
-      ? listHostedCommandSubjects(project, selected.spaceId, retired)
+    spaceId
+      ? listHostedCommandSubjects(project, spaceId, retired)
       : listSubjects(project, { retired })
+  let catalogue: ReturnType<typeof listHostedCommandSubjects> | undefined
   const resolve = async (value: string) => {
-    if (!selected) return resolveSubject(project, value)
-    const rows = await read(true)
-    const byId = rows.find((row) => row.id === value)
-    const named = rows.filter((row) => !row.retiredAt && row.name === value)
-    if (byId) return byId
-    if (named.length === 1) return named[0]!
-    throw new Error(
-      `cannot resolve subject ${JSON.stringify(value)} in project ${project}; run ${PLATFORM_SLUG} doc subject list ${project}`,
-    )
+    if (!spaceId) return resolveSubject(project, value)
+    catalogue ??= listHostedCommandSubjects(project, spaceId, true)
+    return resolveHostedSubject(project, value, await catalogue)
   }
   return { read, resolve }
 }
 
-function subjectCommandSpace(project: string) {
-  return explicitCommandSpace(() => {
+export async function subjectCommandSelection(project: string) {
+  const selected = await explicitCommandSpace(() => {
     const row = projectByName(project)
     if (!row) throw new Error(`unknown project '${project}'`)
     return row
   })
+  return subjectsInSpace(project, selected?.spaceId)
 }

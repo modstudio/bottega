@@ -7,6 +7,7 @@ import type { WorkerTaskRead } from '../orchestrator/src/ask/worker-record-broke
 import type { ShownWorkflowText } from '../orchestrator/src/workflow/workflow-text-commands.ts'
 import { WORKER_MCP_SERVER_NAME } from '../shared/brand.ts'
 import { type CallerClassification, classifyCaller } from '../shared/caller-classification.ts'
+import { TASK_DOCUMENT_ALIAS } from '../shared/command-space.ts'
 import { WORKER_READ_TOOLS } from '../shared/worker-read-tools.ts'
 
 function option(argv: readonly string[], name: string): string | undefined {
@@ -32,7 +33,11 @@ function positionalReference(argv: readonly string[], start: number): string | u
 
 function workerReadRoute(argv: readonly string[]): 'task' | 'document' | 'workflow' | null {
   if (argv[0] === 'task' && argv[1] === 'show') return 'task'
-  if (argv[0] === 'task' && (argv[1] === 'doc' || argv[1] === 'document') && argv[2] === 'show')
+  if (
+    argv[0] === 'task' &&
+    (argv[1] === 'doc' || argv[1] === TASK_DOCUMENT_ALIAS) &&
+    argv[2] === 'show'
+  )
     return 'document'
   if (argv[0] === 'workflow' && argv[1] === 'text' && argv[2] === 'show') return 'workflow'
   return null

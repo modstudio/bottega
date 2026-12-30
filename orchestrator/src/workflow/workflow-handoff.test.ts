@@ -4,6 +4,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { decideKeyedRunCursorAdmission } from '../dispatch/keyed-run-cursor-admission.ts'
 import { selectBriefInFlight } from '../doc/context-brief.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
@@ -280,6 +281,7 @@ test('handoff closes the old stage, opens and links the successor, moves context
     'carried build context',
     context,
     d,
+    checkCommandProjectSpace,
   )
   d.query(`INSERT INTO context_item
     (record_id,holder_kind,holder_id,slug,kind,body,source,created_at,updated_at)

@@ -80,12 +80,12 @@ export async function checkCommandNamedSpace(owner: string, requested = requeste
   await checkRequestedRecordSpaceOwner(requested, { kind: 'space', value: owner }, memberships)
 }
 
-export async function commandSpaceProjects(): Promise<Set<string> | undefined> {
+export async function commandSpaceSelection() {
   const requested = requestedSpace()
   if (requested === undefined) return
   const memberSpaces = await memberships()
   const selected = requireRequestedRecordSpace(requested, memberSpaces)
-  return commandProjectsInSpace(
+  const projectNames = commandProjectsInSpace(
     [...projects(), ...projects({ retired: true })].map(({ name, settings }) => ({
       name,
       space: declaredRecordSpace(settings),
@@ -93,4 +93,9 @@ export async function commandSpaceProjects(): Promise<Set<string> | undefined> {
     memberSpaces,
     selected.spaceId,
   )
+  return { space: selected, projectNames }
+}
+
+export async function commandSpaceProjects(): Promise<Set<string> | undefined> {
+  return (await commandSpaceSelection())?.projectNames
 }

@@ -6,6 +6,7 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -390,7 +391,13 @@ describe('workflow text lifecycle', () => {
   test('attach then close meets the floor, injects text, and stores only a marker in the trail', async () => {
     const d = database()
     const cursor = await open(d)
-    const reference = await attachWorkflowTextByHandle(cursor, 'research body', context, d)
+    const reference = await attachWorkflowTextByHandle(
+      cursor,
+      'research body',
+      context,
+      d,
+      checkCommandProjectSpace,
+    )
     expect(
       d.query<{ record_id: string }, []>('SELECT record_id FROM workflow_step_text').get()
         ?.record_id,
@@ -422,7 +429,13 @@ describe('workflow text lifecycle', () => {
   test('closing a workflow-text step deletes every attachment while the cursor stays live', async () => {
     const d = database()
     const cursor = await open(d)
-    const source = await attachWorkflowTextByHandle(cursor, 'source', context, d)
+    const source = await attachWorkflowTextByHandle(
+      cursor,
+      'source',
+      context,
+      d,
+      checkCommandProjectSpace,
+    )
     await nextWorkflowStep(
       'text-fixture',
       'fixture',
@@ -435,7 +448,13 @@ describe('workflow text lifecycle', () => {
       {},
       cursor,
     )
-    const consumer = await attachWorkflowTextByHandle(cursor, 'consumer copy', context, d)
+    const consumer = await attachWorkflowTextByHandle(
+      cursor,
+      'consumer copy',
+      context,
+      d,
+      checkCommandProjectSpace,
+    )
     await nextWorkflowStep(
       'text-fixture',
       'fixture',
@@ -460,7 +479,13 @@ describe('workflow text lifecycle', () => {
     const finished = database()
     const finishedCursor = await open(finished)
     for (const note of ['source', 'consumer', 'final']) {
-      const reference = await attachWorkflowTextByHandle(finishedCursor, note, context, finished)
+      const reference = await attachWorkflowTextByHandle(
+        finishedCursor,
+        note,
+        context,
+        finished,
+        checkCommandProjectSpace,
+      )
       await nextWorkflowStep(
         'text-fixture',
         'fixture',
@@ -483,6 +508,7 @@ describe('workflow text lifecycle', () => {
       'discard me',
       context,
       abandoned,
+      checkCommandProjectSpace,
     )
     await abandon(abandoned, abandonedCursor, 'no longer needed')
     expect(rowCount(abandoned, abandonedCursor)).toBe(0)
@@ -515,6 +541,7 @@ describe('workflow text lifecycle', () => {
         'x'.repeat(WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES + 1),
         context,
         d,
+        checkCommandProjectSpace,
       ),
     ).rejects.toThrow('WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES')
     await attachWorkflowTextByHandle(
@@ -522,16 +549,18 @@ describe('workflow text lifecycle', () => {
       'x'.repeat(WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES),
       context,
       d,
+      checkCommandProjectSpace,
     )
     await attachWorkflowTextByHandle(
       cursor,
       'y'.repeat(WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES),
       context,
       d,
+      checkCommandProjectSpace,
     )
-    await expect(attachWorkflowTextByHandle(cursor, 'z', context, d)).rejects.toThrow(
-      'WORKFLOW_TEXT_CURSOR_MAX_BYTES',
-    )
+    await expect(
+      attachWorkflowTextByHandle(cursor, 'z', context, d, checkCommandProjectSpace),
+    ).rejects.toThrow('WORKFLOW_TEXT_CURSOR_MAX_BYTES')
   })
 })
 
@@ -548,8 +577,8 @@ describe('task-linked workflow text', () => {
     const cursor = await open(d)
     linkCursor(d, cursor)
     const references = [
-      await attachWorkflowTextByHandle(cursor, 'first', context, d),
-      await attachWorkflowTextByHandle(cursor, 'second', context, d),
+      await attachWorkflowTextByHandle(cursor, 'first', context, d, checkCommandProjectSpace),
+      await attachWorkflowTextByHandle(cursor, 'second', context, d, checkCommandProjectSpace),
     ]
     await closeCursor(
       { action: 'abandon', surface: 'cli', cursor, args: {}, context, reason: 'done' },
@@ -568,7 +597,13 @@ describe('task-linked workflow text', () => {
     const d = database()
     const cursor = await open(d)
     linkCursor(d, cursor)
-    const reference = await attachWorkflowTextByHandle(cursor, 'copied before', context, d)
+    const reference = await attachWorkflowTextByHandle(
+      cursor,
+      'copied before',
+      context,
+      d,
+      checkCommandProjectSpace,
+    )
     d.query(
       `INSERT INTO workflow_text_copy
          (record_id,workflow_text_record_id,cursor_record_id,task_document_reference,copied_at)

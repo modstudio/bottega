@@ -30,7 +30,7 @@ export async function noteCommandSpace() {
   if (!resolveHostedUrl()) throw new Error(MISSING_HOSTED_URL_REMEDY)
   return {
     ...selection,
-    hosted: { recordSpace: selection.spaceId, explicitRecordSpace: selection.spaceId },
+    hosted: { recordSpace: selection.spaceId, namedSpace: true as const },
   }
 }
 

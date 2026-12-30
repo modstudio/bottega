@@ -3,9 +3,8 @@ import { writeTransaction } from './db.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
 import { confirmCount } from './hosted-tasks.ts'
 import { hostedReapNotes, type NoteClientOptions } from './note-client.ts'
+import { noteSpaceSelection } from './note-project-space.ts'
 import type { RegisteredProject } from './projects.ts'
-import { hostedTaskIdentity } from './task-client.ts'
-import { partitionProjectRows } from './task-project-space.ts'
 
 // This module applies note-staleness decisions to local and hosted stores. It
 // must not decide whether an anchor vanished or whether a note was triaged.
@@ -107,11 +106,7 @@ export async function applyHostedStaleness(
       project_name: row.project,
     })),
   ]
-  const partitioned = hosted?.explicitRecordSpace
-    ? { destinations: new Map([[hosted.explicitRecordSpace, maintenance]]), refusals: new Map() }
-    : await partitionProjectRows(maintenance, registered, await hostedTaskIdentity(hosted), () =>
-        Promise.reject(new Error('invariant: a note always names its project')),
-      )
+  const partitioned = await noteSpaceSelection(hosted).reapDestinations(maintenance, registered)
   const failures = [...partitioned.refusals].map(
     ([project, refusal]) => `${project}: ${refusal.reason}`,
   )
