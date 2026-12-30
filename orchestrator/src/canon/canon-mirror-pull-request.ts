@@ -67,6 +67,7 @@ export function canonMirrorForgePort(
       command(path, [
         'git',
         'push',
+        '--no-verify',
         `--force-with-lease=${branch}:${expected ?? ''}`,
         'origin',
         `HEAD:refs/heads/${branch}`,

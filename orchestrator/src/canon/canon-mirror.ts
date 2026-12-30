@@ -166,7 +166,9 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       portCommand(path, ['git', 'add', '--all'])
     },
     commit: (path, subject, body) => {
-      portCommand(path, ['git', 'commit', '-m', subject, '-m', body])
+      // The checkout lacks the project setup hooks need. Canon is scanned for secrets at write
+      // time, and the pull request's required checks judge the copy.
+      portCommand(path, ['git', 'commit', '--no-verify', '-m', subject, '-m', body])
       return portCommand(path, ['git', 'rev-parse', 'HEAD'])
     },
     ...canonMirrorForgePort(portCommand, githubEnvironment),

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDoc } from '../../test/fixtures/doc-local-read.ts'
 import { git } from '../../test/fixtures/offline-branch-landing.ts'
@@ -15,6 +15,58 @@ import type { CanonMirrorPullRequest } from './canon-mirror-port.ts'
 
 const branch = 'DEV-1002-canon-mirror'
 const pathIn = (repo: string) => join(repo, '.claude', 'worktrees', 'canon-mirror')
+
+test('the mirror publishes without running project commit or push hooks', async () => {
+  const project = 'cm-detached-hooks'
+  const repo = mirrorRepository(project)
+  const origin = mkdtempSync('/tmp/cm-origin-')
+  const forge = canonMirrorPortFor({})
+  const hooksPath = join(repo, 'hooks')
+  const hooks = ['pre-commit', 'commit-msg', 'pre-push']
+  try {
+    git(origin, 'init', '--bare')
+    git(repo, 'remote', 'add', 'origin', origin)
+    mkdirSync(hooksPath)
+    for (const hook of hooks) {
+      writeFileSync(join(hooksPath, hook), '#!/bin/sh\ntouch "$0.marker"\nexit 1\n', {
+        mode: 0o755,
+      })
+    }
+    git(repo, 'config', 'core.hooksPath', hooksPath)
+    await registerManagedMirror(repo, project)
+
+    let publishedCommit: string | undefined
+    const port = mirrorFixturePort(repo, {
+      commit: forge.commit,
+      remoteBranchTip: forge.remoteBranchTip,
+      push: forge.push,
+      openPullRequest: (path, namedBranch) => {
+        publishedCommit = git(path, 'rev-parse', 'HEAD')
+        return {
+          number: 7,
+          url: 'https://example.test/pull/7',
+          headSha: publishedCommit,
+          headRef: namedBranch,
+          baseRef: 'main',
+        }
+      },
+    })
+    const [result] = await mirrorRepositoryCanon({
+      project,
+      dryRun: false,
+      port,
+      noteFailure: async () => {},
+    })
+    expect(result?.failed, result?.text).toBe(false)
+    expect(publishedCommit).toBe(git(origin, 'rev-parse', '--verify', `refs/heads/${branch}`))
+    for (const hook of hooks) {
+      expect(existsSync(join(hooksPath, `${hook}.marker`))).toBe(false)
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+    rmSync(origin, { recursive: true, force: true })
+  }
+}, 10_000)
 
 test('a push failure releases the checkout, then two passes publish to the same branch and pull request', async () => {
   const project = 'cm-detached-publication'
