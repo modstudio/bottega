@@ -8,7 +8,6 @@ import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import {
   type MachineLevel,
   readDelegationSettings,
-  readMachineFileValue,
   readMachineValue,
 } from '../../../shared/machine-config.ts'
 import { doctorAgentStatus } from '../agent/agent-auth.ts'
@@ -686,7 +685,14 @@ async function reportMachineInstallation(
   machineLevel: MachineLevel,
 ): Promise<void> {
   await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
-  const warning = machineSleepFailureWarning(readMachineFileValue('machine.sleep.provider'))
+  reportMachineSleepFailure(presentation)
+}
+
+export function reportMachineSleepFailure(
+  presentation: Pick<DoctorReporter, 'log'>,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const warning = machineSleepFailureWarning(env)
   if (warning) presentation.log(warning)
 }
 

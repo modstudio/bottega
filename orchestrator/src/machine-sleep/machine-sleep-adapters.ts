@@ -41,6 +41,19 @@ function hasLiveRun(database: Database, nowMs: number): string[] {
   return [...runningLiveRunIds(database, nowMs)]
 }
 
+export function hasMachineSleepRunSince(boundaryMs: number, database: Database = db()): boolean {
+  // The local run row is stamped at insertion, before the agent starts.
+  try {
+    return (
+      database
+        .query('SELECT 1 FROM run WHERE started_at >= ? LIMIT 1')
+        .get(new Date(boundaryMs).toISOString()) !== null
+    )
+  } catch (error) {
+    throw new Error(`runs since the sleep boundary could not be read: ${errorDetail(error)}`)
+  }
+}
+
 function hasCapacityWait(database: Database): string[] {
   const runs = database
     .query("SELECT record_id FROM run WHERE status IN ('running','asking')")

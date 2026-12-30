@@ -14,7 +14,7 @@ test('probes the local client with an isolated config and falls back on refusal 
     expect(sshSupportsCommandMatch(env)).toBe(false)
     writeFileSync(
       ssh,
-      '#!/bin/sh\n[ "$1 $2" = "-G -F" ] && [ "$(/bin/cat "$3")" = \'Match !command "*mutagen-agent*"\' ]\n',
+      '#!/bin/sh\n[ "$1 $2" = "-G -F" ] && [ "$(/bin/cat "$3")" = \'Match !command ".mutagen/agents/*/mutagen-agent*"\' ]\n',
     )
     expect(sshSupportsCommandMatch(env)).toBe(true)
   } finally {

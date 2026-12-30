@@ -19,6 +19,7 @@ import {
   type OpenHost,
   sshApprovalArgv,
   sshWakeArgv,
+  sshWakeCommandCondition,
 } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
@@ -164,7 +165,7 @@ function quotedSshBinary(path: string, use: string): string {
 function wakeMatch(host: OpenHost, platformBin: string, commandMatch: boolean): string | null {
   if (!host.wakeMachineId) return null
   const bin = quotedSshBinary(platformBin, 'wake binary')
-  const command = commandMatch ? ' !command "*mutagen-agent*"' : ''
+  const command = commandMatch ? ` ${sshWakeCommandCondition}` : ''
   return `Match originalhost ${host.name}${command} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 

@@ -22,7 +22,9 @@ export type MachineSleepExecutorDependencies = {
   restore: (resources: QuiescedResources) => Promise<void>
   wait: (milliseconds: number) => Promise<void>
   now: () => number
+  wallNow: () => number
   recheck: () => Promise<MachineSleepVerdict>
+  hasRunSince: (boundaryMs: number) => boolean
 }
 
 export type MachineSleepExecutionInput = {
@@ -61,14 +63,17 @@ async function cleanupSnapshot(
   client: HetznerClient,
   snapshotId: number | null,
   confirmed: boolean,
-): Promise<string> {
-  if (snapshotId === null) return ''
+): Promise<{ message: string; failed: boolean }> {
+  if (snapshotId === null) return { message: '', failed: false }
   const label = confirmed ? 'unused' : 'unconfirmed'
   try {
     await client.deleteImage(snapshotId)
-    return `; ${label} snapshot ${snapshotId} deletion succeeded`
+    return { message: `; ${label} snapshot ${snapshotId} deletion succeeded`, failed: false }
   } catch (cleanupError) {
-    return `; ${label} snapshot ${snapshotId} deletion failed: ${String(cleanupError)}`
+    return {
+      message: `; ${label} snapshot ${snapshotId} deletion failed: ${String(cleanupError)}`,
+      failed: true,
+    }
   }
 }
 
@@ -101,9 +106,25 @@ async function keepServer(
       await dependencies.restore(stopped)
     } catch (restoreError) {
       restore = `; restore failed: ${String(restoreError)}`
+      failure = true
     }
   }
-  return { status: 'kept', failure, error: `${error}${cleanup}${restore}` }
+  return {
+    status: 'kept',
+    failure: failure || cleanup.failed,
+    error: `${error}${cleanup.message}${restore}`,
+  }
+}
+
+async function recheckSleep(
+  dependencies: MachineSleepExecutorDependencies,
+  boundaryMs: number,
+): Promise<MachineSleepVerdict> {
+  const verdict = await dependencies.recheck()
+  if (dependencies.hasRunSince(boundaryMs) && verdict.verdict === 'sleep') {
+    return { verdict: 'keep', fact: 'live runs', reason: 'a run began during sleep preparation' }
+  }
+  return verdict
 }
 
 export async function executeMachineSleep(
@@ -116,6 +137,7 @@ export async function executeMachineSleep(
   let disposableSnapshotId: number | null = null
   let snapshotConfirmed = false
   try {
+    const boundaryMs = dependencies.wallNow()
     stopped = await dependencies.quiesce()
     const serverId = await dependencies.client.readOwnServerId()
     const server = await dependencies.client.getServer(serverId)
@@ -144,7 +166,7 @@ export async function executeMachineSleep(
     disposableSnapshotId = created.image.id
     const confirmed = await confirmSnapshot(dependencies, created.action.id, created.image.id)
     snapshotConfirmed = true
-    const verdict = await dependencies.recheck()
+    const verdict = await recheckSleep(dependencies, boundaryMs)
     if (verdict.verdict !== 'sleep') {
       return keepServer(
         dependencies,

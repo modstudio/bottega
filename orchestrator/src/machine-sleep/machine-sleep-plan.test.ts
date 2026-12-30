@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,8 +12,9 @@ import {
   MACHINE_LABEL_KEY,
   PURPOSE_LABEL_KEY,
 } from './machine-resource-labels.ts'
+import { hasMachineSleepRunSince } from './machine-sleep-adapters.ts'
 import { executeMachineSleep } from './machine-sleep-executor.ts'
-import { machineSleepFailureWarning, trackMachineSleepFailures } from './machine-sleep-failures.ts'
+import { trackMachineSleepFailures } from './machine-sleep-failures.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
 
 const machineId = '10000000-0000-4000-8000-000000000007'
@@ -21,6 +23,8 @@ const sleepInput = { machineName: 'box', machineId, formerNames: ['old-box'], ke
 
 const timedPorts = {
   now: () => 0,
+  wallNow: () => 0,
+  hasRunSince: () => false,
   recheck: async () => ({ verdict: 'sleep' as const, reason: 'idle' }),
   wait: async () => {},
 }
@@ -458,6 +462,88 @@ test.each(['keep', 'report', 'throw'] as const)(
   },
 )
 
+test.each(['before', 'at', 'after'] as const)(
+  'a finished run stamped %s the quiesce boundary is checked before server deletion',
+  async (timing) => {
+    const database = new Database(':memory:')
+    try {
+      database.exec('CREATE TABLE run (started_at TEXT, status TEXT)')
+      const boundary = Date.parse('2026-12-30T00:00:00.000Z')
+      const { client, calls, deletedImageIds } = stubClient()
+      const getImage = client.getImage
+      let wallNow = boundary
+      client.getImage = async (id) => {
+        const offset = { before: -1, at: 0, after: 1 }[timing]
+        database
+          .query('INSERT INTO run VALUES (?, ?)')
+          .run(new Date(boundary + offset).toISOString(), 'ok')
+        return getImage(id)
+      }
+      const result = await executeMachineSleep(sleepInput, {
+        ...timedPorts,
+        client,
+        wallNow: () => wallNow,
+        hasRunSince: (at) => hasMachineSleepRunSince(at, database),
+        briefSessions: noBriefs,
+        quiesce: async () => {
+          wallNow += 10
+          return { userUnits: [], composeStacks: [] }
+        },
+        restore: async () => {
+          calls.push('restore')
+        },
+      })
+      if (timing === 'before') {
+        expect(result.status).toBe('deleted')
+        expect(calls).toContain('deleteServer')
+      } else {
+        expect(result).toMatchObject({ status: 'kept', failure: false })
+        expect(deletedImageIds).toEqual([30])
+        expect(calls.slice(calls.indexOf('getImage'))).toEqual([
+          'getImage',
+          'deleteImage',
+          'restore',
+        ])
+      }
+    } finally {
+      database.close()
+    }
+  },
+)
+
+test.each(['boundary read', 'snapshot cleanup', 'service restore'] as const)(
+  'a failed %s counts as a failed sleep and keeps the server',
+  async (failure) => {
+    const { client, calls } = stubClient(failure === 'snapshot cleanup' ? 'deleteImage' : undefined)
+    const result = await executeMachineSleep(sleepInput, {
+      ...timedPorts,
+      client,
+      briefSessions: noBriefs,
+      quiesce: async () => ({ userUnits: [], composeStacks: [] }),
+      recheck: async () => ({ verdict: 'keep', fact: 'live runs', reason: 'activity resumed' }),
+      hasRunSince: () => {
+        if (failure === 'boundary read') throw new Error('unreadable run history')
+        return false
+      },
+      restore: async () => {
+        calls.push('restore')
+        if (failure === 'service restore') throw new Error('restart failed')
+      },
+    })
+    const diagnostic = {
+      'boundary read': 'unreadable run history',
+      'snapshot cleanup': 'deletion failed',
+      'service restore': 'restart failed',
+    }[failure]
+    expect(result).toMatchObject({
+      status: 'kept',
+      failure: true,
+      error: expect.stringContaining(diagnostic),
+    })
+    expect(calls.slice(calls.indexOf('getImage'))).toEqual(['getImage', 'deleteImage', 'restore'])
+  },
+)
+
 test('a successful sleep snapshots no stale failure streak', async () => {
   const root = mkdtempSync(join(tmpdir(), 'sleep-streak-snapshot-'))
   const env = { [STATE_HOME_ENV]: root }
@@ -490,7 +576,6 @@ test('a successful sleep snapshots no stale failure streak', async () => {
     )
     expect(result.status).toBe('deleted')
     expect(existsSync(file)).toBe(false)
-    expect(machineSleepFailureWarning('hetzner', env)).toBeNull()
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

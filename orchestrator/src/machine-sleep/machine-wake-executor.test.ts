@@ -82,6 +82,7 @@ function primaryIpRetryFixture(options: {
   const images: number[] = []
   const waits: number[] = []
   const joined: number[] = []
+  const probes: string[] = []
   let now = 0
   let reads = 0
   const wake = () =>
@@ -109,11 +110,45 @@ function primaryIpRetryFixture(options: {
         waits.push(ms)
         now += ms
       },
-      probePort: async () => true,
+      probePort: async (address) => {
+        probes.push(address)
+        return true
+      },
       now: () => now,
     })
-  return { wake, images, waits, joined }
+  return { wake, images, waits, joined, probes }
 }
+
+test('a deleting server on the first lookup is waited out before recreation', async () => {
+  const f = primaryIpRetryFixture({
+    create() {},
+    findServers: (read) => (read < 3 ? [{ ...runningServer(7), status: 'deleting' }] : []),
+  })
+  expect(await f.wake()).toMatchObject({ branch: 'recreated', snapshotId: 20 })
+  expect(f.waits).toEqual([5_000, 5_000])
+  expect(f.images).toEqual([20])
+})
+
+test.each(['deleting server', 'assigned IP'] as const)(
+  'a running server found after waiting for a %s is joined through SSH',
+  async (entry) => {
+    const f = primaryIpRetryFixture({
+      create() {
+        if (entry === 'assigned IP') throw ipAssigned
+        throw new Error('unexpected recreation while a server is deleting')
+      },
+      findServers(read) {
+        if (read === 1 && entry === 'assigned IP') return []
+        if (read < 3) return [{ ...runningServer(7), status: 'deleting' }]
+        return [runningServer(78)]
+      },
+    })
+    expect(await f.wake()).toMatchObject({ branch: 'already-running', serverId: 78 })
+    expect(f.waits).toEqual([5_000, 5_000])
+    expect(f.probes).toEqual(['192.0.2.3'])
+    expect(f.images).toEqual(entry === 'assigned IP' ? [20] : [])
+  },
+)
 
 test('waits one poll interval after an assigned-IP refusal and creates the server', async () => {
   const f = primaryIpRetryFixture({

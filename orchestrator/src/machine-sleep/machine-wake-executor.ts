@@ -10,7 +10,12 @@ import {
   type HetznerServer,
 } from './hetzner-client.ts'
 import { listMachineSleepSnapshots } from './machine-sleep-snapshots.ts'
-import { decideMachineWake, type MachineWakeDecision } from './machine-wake-decision.ts'
+import {
+  decideWakeFromServers,
+  decideWakeFromSnapshots,
+  type ServerWakeDecision,
+  type SnapshotWakeDecision,
+} from './machine-wake-decision.ts'
 import { findWakeResources, recreatedServerIdentity } from './machine-wake-resources.ts'
 import { type WakeTarget, wakeTargetNames } from './machine-wake-target.ts'
 
@@ -138,10 +143,17 @@ async function tryCreateServer(
 }
 
 type PrimaryIpRetry = { deadline?: number }
-type ExistingWakeDecision = Exclude<MachineWakeDecision, { kind: 'recreate' }>
+type ExistingWakeDecision = Exclude<
+  ServerWakeDecision | SnapshotWakeDecision,
+  { kind: 'deleting' | 'recreate' }
+>
 
-function wakeServers(target: WakeTarget, client: HetznerClient) {
-  return findWakeResources(target, (selector) => client.getServersByLabel(selector))
+async function decideFromWakeServers(
+  target: WakeTarget,
+  client: HetznerClient,
+): Promise<ServerWakeDecision | null> {
+  const servers = await findWakeResources(target, (selector) => client.getServersByLabel(selector))
+  return decideWakeFromServers({ machineName: target.requested, servers })
 }
 
 function refusePrimaryIpWait(target: WakeTarget): never {
@@ -151,27 +163,37 @@ function refusePrimaryIpWait(target: WakeTarget): never {
   )
 }
 
+async function waitForWakeDecision(
+  target: WakeTarget,
+  dependencies: MachineWakeExecutorDependencies,
+  retry: PrimaryIpRetry,
+): Promise<ExistingWakeDecision | null> {
+  const { client, wait, now = () => performance.now() } = dependencies
+  retry.deadline ??= now() + PRIMARY_IP_WAIT_SECONDS * 1_000
+  for (;;) {
+    const remaining = retry.deadline - now()
+    if (remaining <= 0) refusePrimaryIpWait(target)
+    await wait(Math.min(POLL_INTERVAL_MS, remaining))
+    if (now() >= retry.deadline) refusePrimaryIpWait(target)
+    const decision = await decideFromWakeServers(target, client)
+    if (now() >= retry.deadline) refusePrimaryIpWait(target)
+    if (decision?.kind !== 'deleting') return decision
+  }
+}
+
 async function createOrJoin(
   target: WakeTarget,
   input: Parameters<HetznerClient['createServer']>[0],
   dependencies: MachineWakeExecutorDependencies,
   retry: PrimaryIpRetry,
 ): Promise<{ created: HetznerServer } | { existing: ExistingWakeDecision }> {
-  const { client, wait, now = () => performance.now() } = dependencies
+  const { client } = dependencies
   for (;;) {
     const created = await tryCreateServer(client, input)
     if (created) return { created }
 
-    retry.deadline ??= now() + PRIMARY_IP_WAIT_SECONDS * 1_000
-    const remaining = retry.deadline - now()
-    if (remaining <= 0) refusePrimaryIpWait(target)
-    await wait(Math.min(POLL_INTERVAL_MS, remaining))
-    if (now() >= retry.deadline) refusePrimaryIpWait(target)
-    const servers = await wakeServers(target, client)
-    if (now() >= retry.deadline) refusePrimaryIpWait(target)
-    if (servers.length === 0) continue
-    const decision = decideMachineWake({ machineName: target.requested, servers })
-    if (decision.kind !== 'recreate') return { existing: decision }
+    const decision = await waitForWakeDecision(target, dependencies, retry)
+    if (decision) return { existing: decision }
   }
 }
 
@@ -192,27 +214,30 @@ async function waitForRecreatedServer(
   }
 }
 
-async function decideWakeFromProvider(target: WakeTarget, client: HetznerClient) {
-  const machineName = target.requested
-  const servers = await wakeServers(target, client)
-  if (servers.length !== 0) return decideMachineWake({ machineName, servers })
+async function decideWakeFromProvider(
+  target: WakeTarget,
+  dependencies: MachineWakeExecutorDependencies,
+  retry: PrimaryIpRetry,
+) {
+  const { client } = dependencies
+  const found = await decideFromWakeServers(target, client)
+  const decision =
+    found?.kind === 'deleting' ? await waitForWakeDecision(target, dependencies, retry) : found
+  if (decision) return decision
   const snapshots = await listMachineSleepSnapshots(
     client,
     target.machineId,
     wakeTargetNames(target),
   )
-  return decideMachineWake({ machineName, servers, snapshots })
+  return decideWakeFromSnapshots({ machineName: target.requested, snapshots })
 }
 
-async function wakeExistingServer(
+async function waitForExistingSsh(
   target: WakeTarget,
   server: HetznerServer,
-  powerOn: boolean,
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<void> {
   const machineName = target.requested
-  if (powerOn) await dependencies.client.powerOnServer(server.id)
-  await waitForRunning(machineName, server.id, dependencies)
   const ipv4 = server.public_net.ipv4
   if (!ipv4)
     refusal(
@@ -234,7 +259,7 @@ async function wakeExistingServer(
 }
 
 function refuseWake(
-  decision: Extract<ReturnType<typeof decideMachineWake>, { kind: 'refuse' }>,
+  decision: Extract<ExistingWakeDecision, { kind: 'refuse' }>,
   target: WakeTarget,
 ): never {
   const { requested, lookupFailure } = target
@@ -258,16 +283,20 @@ async function executeExistingWake(
   decision: ExistingWakeDecision,
   dependencies: MachineWakeExecutorDependencies,
   startedAt: number,
+  waited: boolean,
 ): Promise<MachineWakeExecutionResult> {
   if (decision.kind === 'refuse') refuseWake(decision, target)
   if (decision.kind === 'running') {
+    if (waited) await waitForExistingSsh(target, decision.server, dependencies)
     return {
       branch: 'already-running',
       serverId: decision.server.id,
       elapsedMs: (dependencies.now ?? Date.now)() - startedAt,
     }
   }
-  await wakeExistingServer(target, decision.server, decision.kind === 'power-on', dependencies)
+  if (decision.kind === 'power-on') await dependencies.client.powerOnServer(decision.server.id)
+  await waitForRunning(target.requested, decision.server.id, dependencies)
+  await waitForExistingSsh(target, decision.server, dependencies)
   return {
     branch: 'powered-on',
     serverId: decision.server.id,
@@ -280,9 +309,9 @@ async function wakeFromSnapshots(
   snapshots: HetznerImage[],
   dependencies: MachineWakeExecutorDependencies,
   startedAt: number,
+  retry: PrimaryIpRetry,
 ): Promise<MachineWakeExecutionResult> {
   const machineName = target.requested
-  const retry: PrimaryIpRetry = {}
   let sshKeyIds: number[] | undefined
   const attempted: number[] = []
   for (const snapshot of snapshots.slice(0, 2)) {
@@ -302,7 +331,7 @@ async function wakeFromSnapshots(
       retry,
     )
     if ('existing' in creation)
-      return executeExistingWake(target, creation.existing, dependencies, startedAt)
+      return executeExistingWake(target, creation.existing, dependencies, startedAt, true)
     attempted.push(snapshot.id)
     if (await waitForRecreatedServer(target, creation.created.id, ips.ipv4.ip, dependencies)) {
       return {
@@ -329,8 +358,15 @@ export async function executeMachineWake(
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<MachineWakeExecutionResult> {
   const startedAt = (dependencies.now ?? Date.now)()
-  const decision = await decideWakeFromProvider(target, dependencies.client)
+  const retry: PrimaryIpRetry = {}
+  const decision = await decideWakeFromProvider(target, dependencies, retry)
   if (decision.kind !== 'recreate')
-    return executeExistingWake(target, decision, dependencies, startedAt)
-  return wakeFromSnapshots(target, decision.snapshots, dependencies, startedAt)
+    return executeExistingWake(
+      target,
+      decision,
+      dependencies,
+      startedAt,
+      retry.deadline !== undefined,
+    )
+  return wakeFromSnapshots(target, decision.snapshots, dependencies, startedAt, retry)
 }

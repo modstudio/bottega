@@ -111,6 +111,7 @@ export const sshModules: SshModule[] = [
     'node:os',
     'node:path',
     '../../../shared/bounded-process.ts',
+    './ssh-open-policy.ts',
   ]),
   module('orchestrator/src/ssh/ssh-refresh.ts', [
     '../../../shared/brand.ts',

@@ -3,7 +3,13 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { readMachineFileValue } from '../../../shared/machine-config.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
+import {
+  type MachineSleepFailureStreak,
+  type MachineSleepStreakEvent,
+  nextMachineSleepStreak,
+} from './machine-sleep-decision.ts'
 import type { MachineSleepExecutionResult } from './machine-sleep-executor.ts'
 
 const streakSchema = z.object({
@@ -16,7 +22,7 @@ function failurePath(env: NodeJS.ProcessEnv): string {
   return join(concernStateDirectory('orchestrator', env), 'machine-sleep-failures.json')
 }
 
-function readStreak(path: string): z.infer<typeof streakSchema> | null {
+function readStreak(path: string): MachineSleepFailureStreak | null {
   try {
     return streakSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
   } catch (error) {
@@ -25,7 +31,7 @@ function readStreak(path: string): z.infer<typeof streakSchema> | null {
   }
 }
 
-function writeStreak(path: string, streak: z.infer<typeof streakSchema>): void {
+function writeStreak(path: string, streak: MachineSleepFailureStreak): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const temporary = `${path}.${crypto.randomUUID()}.tmp`
   try {
@@ -34,6 +40,31 @@ function writeStreak(path: string, streak: z.infer<typeof streakSchema>): void {
   } finally {
     rmSync(temporary, { force: true })
   }
+}
+
+function applyStreakEvent(
+  path: string,
+  previous: MachineSleepFailureStreak | null,
+  event: MachineSleepStreakEvent,
+): void {
+  const next = nextMachineSleepStreak(previous, event)
+  if (next) bestEffortStreakIO('write', () => writeStreak(path, next))
+  else if (event.kind === 'deleted')
+    bestEffortStreakIO('remove', () => rmSync(path, { force: true }))
+}
+
+function failureEvent(error: string, now: () => number): MachineSleepStreakEvent {
+  return { kind: 'failure', error, at: new Date(now()).toISOString() }
+}
+
+export function recordMachineSleepFailure(
+  error: string,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const path = bestEffortStreakIO('locate', () => failurePath(env))
+  if (!path) return
+  const previous = bestEffortStreakIO('read', () => readStreak(path)) ?? null
+  applyStreakEvent(path, previous, failureEvent(error, Date.now))
 }
 
 function bestEffortStreakIO<T>(action: string, operation: () => T): T | undefined {
@@ -49,36 +80,38 @@ export async function trackMachineSleepFailures(
   env: NodeJS.ProcessEnv = process.env,
   now: () => number = Date.now,
 ): Promise<MachineSleepExecutionResult> {
-  const path = failurePath(env)
-  const previous = bestEffortStreakIO('read', () => readStreak(path))
+  const path = bestEffortStreakIO('locate', () => failurePath(env))
+  if (!path) return execute()
+  const previous = bestEffortStreakIO('read', () => readStreak(path)) ?? null
   // The new snapshot must boot without an old streak.
   bestEffortStreakIO('remove', () => rmSync(path, { force: true }))
-  const recordFailure = (error: string) =>
-    bestEffortStreakIO('write', () =>
-      writeStreak(path, {
-        count: (previous?.count ?? 0) + 1,
-        error,
-        at: new Date(now()).toISOString(),
-      }),
-    )
   let result: MachineSleepExecutionResult
   try {
     result = await execute()
   } catch (error) {
-    recordFailure(error instanceof Error ? error.message : String(error))
+    applyStreakEvent(
+      path,
+      previous,
+      failureEvent(error instanceof Error ? error.message : String(error), now),
+    )
     throw error
   }
-  if (result.status === 'kept' && result.failure) recordFailure(result.error)
-  else if (result.status !== 'deleted' && previous)
-    bestEffortStreakIO('restore', () => writeStreak(path, previous))
+  const event: MachineSleepStreakEvent =
+    result.status === 'kept' && result.failure
+      ? failureEvent(result.error, now)
+      : { kind: result.status === 'deleted' ? 'deleted' : 'keep' }
+  applyStreakEvent(path, previous, event)
   return result
 }
 
-export function machineSleepFailureWarning(
-  provider: string | number | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-): string | null {
-  if (typeof provider !== 'string' || !provider.trim()) return null
+export function machineSleepFailureWarning(env: NodeJS.ProcessEnv = process.env): string | null {
+  try {
+    const provider = readMachineFileValue('machine.sleep.provider', env)
+    if (typeof provider !== 'string' || !provider.trim()) return null
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]
+    return `machine sleep warning — could not read the sleep provider: ${message}`
+  }
   try {
     const streak = readStreak(failurePath(env))
     if (!streak || streak.count < 3) return null

@@ -326,7 +326,7 @@ test('wake hook renders the command filter only for capable SSH clients', () => 
   const capable = renderSshFiles({ ...input, commandMatch: true })
   expect(legacy.config).toContain('Match originalhost example-peer exec ')
   expect(capable.config).toContain(
-    'Match originalhost example-peer !command "*mutagen-agent*" exec ',
+    'Match originalhost example-peer !command ".mutagen/agents/*/mutagen-agent*" exec ',
   )
   expect(capable.hosts).toBe(legacy.hosts)
 })
@@ -355,6 +355,7 @@ touch '${calls}'
         [['.mutagen/agents/v1/mutagen-agent synchronizer'], false],
         [[], true],
         [['date'], true],
+        [['pgrep -af mutagen-agent'], true],
       ] as const) {
         rmSync(calls, { force: true })
         const result = Bun.spawnSync(

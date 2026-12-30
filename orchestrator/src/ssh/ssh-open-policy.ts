@@ -39,6 +39,7 @@ export function parseSshDestination(value: string, { requireUser }: { requireUse
 export const hostsHeader = `# Managed by ${PLATFORM_NAME}. Changes are overwritten.`
 const metadataPrefix = `# ${PLATFORM_SLUG}:ssh-hosts:v1 `
 export const refreshRemedy = `run ${PLATFORM_SLUG} machine update`
+export const sshWakeCommandCondition = '!command ".mutagen/agents/*/mutagen-agent*"'
 
 export function metadataLine(self: string, hosts: OpenHost[], managementAskLogins?: string[]) {
   return metadataPrefix + JSON.stringify(metadata.parse({ self, hosts, managementAskLogins }))

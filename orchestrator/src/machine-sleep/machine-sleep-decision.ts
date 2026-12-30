@@ -21,6 +21,22 @@ export type MachineSleepVerdict =
   | { verdict: 'keep'; fact: MachineSleepFactName | 'idle window'; reason: string }
   | { verdict: 'report'; fact: MachineSleepFactName | 'last-busy stamp'; reason: string }
 
+export type MachineSleepFailureStreak = { count: number; error: string; at: string }
+
+export type MachineSleepStreakEvent =
+  | { kind: 'failure'; error: string; at: string }
+  | { kind: 'keep' }
+  | { kind: 'deleted' }
+
+export function nextMachineSleepStreak(
+  previous: MachineSleepFailureStreak | null,
+  event: MachineSleepStreakEvent,
+): MachineSleepFailureStreak | null {
+  if (event.kind === 'deleted') return null
+  if (event.kind === 'keep') return previous
+  return { count: (previous?.count ?? 0) + 1, error: event.error, at: event.at }
+}
+
 export function decideMachineSleep(input: {
   facts: readonly MachineSleepFact[]
   lastBusyAtMs: number | 'unreadable'
