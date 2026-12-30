@@ -45,11 +45,13 @@ function subscriptionScope(
   return 'space'
 }
 
-async function reportList(json: boolean): Promise<void> {
+async function reportSpace() {
   const selection = await hubCommandSpace()
-  const { subscriptions } = await hostedListReportSubscriptions(
-    selection ? { recordSpace: selection.spaceId } : undefined,
-  )
+  return { selection, hosted: selection && { recordSpace: selection.spaceId } }
+}
+
+async function reportList(json: boolean): Promise<void> {
+  const { subscriptions } = await hostedListReportSubscriptions((await reportSpace()).hosted)
   if (json) console.log(JSON.stringify(subscriptions))
   else if (!subscriptions.length) console.log('no report subscriptions')
   else
@@ -82,19 +84,20 @@ function subscribeScope(options: ReportOptions) {
 }
 
 async function reportSubscribe(options: ReportOptions): Promise<void> {
-  const selection = await hubCommandSpace()
-  if (options.project !== undefined) selection?.checkProject(options.project)
+  const scope = subscribeScope(options)
+  const { selection, hosted } = await reportSpace()
+  if (scope.kind === 'project') selection?.checkProject(scope.project)
   const hour = Number(options.hour)
   const row = await hostedCreateReportSubscription(
     {
-      scope: subscribeScope(options),
+      scope,
       cadence: options.cadence ?? '',
       hour: Number.isFinite(hour) ? hour : Number.NaN,
       weekday: options.day,
       zone: options.zone ?? '',
       recipientUserIds: options.recipient ? [options.recipient] : undefined,
     },
-    selection ? { recordSpace: selection.spaceId } : undefined,
+    hosted,
   )
   console.log(row.id)
 }
@@ -143,11 +146,7 @@ export function registerReportCommands(program: Command): void {
     .description('remove a report subscription')
     .action(async (id) => {
       open()
-      const selection = await hubCommandSpace()
-      const row = await hostedUnsubscribeReportSubscription(
-        id,
-        selection ? { recordSpace: selection.spaceId } : undefined,
-      )
+      const row = await hostedUnsubscribeReportSubscription(id, (await reportSpace()).hosted)
       console.log(`unsubscribed ${row.id}`)
     })
   report

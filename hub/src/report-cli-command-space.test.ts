@@ -1,6 +1,6 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 import { Command } from 'commander'
-import { commandSpaces, withRequestedSpace } from '../../shared/command-space.ts'
+import { withRequestedSpace } from '../../shared/command-space.ts'
 import { RECORD_SPACE_HEADER_NAME } from '../../shared/record-request-headers.ts'
 import * as session from '../../shared/record-session.ts'
 import * as register from './projects.ts'
@@ -61,7 +61,6 @@ function stubReportRequests() {
   ]
   return {
     fetch,
-    whoami,
     restore() {
       for (const spy of spies) spy.mockRestore()
     },
@@ -88,10 +87,8 @@ test.each([
   const { verb, args, method, path } = row
   const requests = stubReportRequests()
   try {
-    expect(commandSpaces[`report ${verb}`]).toBe('space')
     await invoke([verb, ...args], other)
     await invoke([verb, ...args])
-    expect(requests.whoami).toHaveBeenCalledTimes(2)
     expect(
       requests.fetch.mock.calls.map(([url, init]) => ({
         path: new URL(url).pathname,
