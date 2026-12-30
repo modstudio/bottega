@@ -1,15 +1,9 @@
-import { requestedSpace } from '../../../shared/command-space.ts'
-import { localRowCommandSpace } from '../record/local-row-command-space.ts'
-import {
-  checkQuestionCommandSpace,
-  checkQuestionSpaceOwner,
-} from '../run/question-command-space.ts'
-import { checkedRunIdentifier } from '../run/run-command-space.ts'
 // concern: operator-waiting
 /** Registers MCP adapters for rulings recorded by a person. */
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { FILING_DOC_SCOPES } from '../../../shared/docs.ts'
 import {
   AnswerWaitingResultSchema,
@@ -29,15 +23,21 @@ import { setDoc } from '../doc/docs.ts'
 import { resolve } from '../identity/identity.ts'
 import { identityContext } from '../identity/identity-context.ts'
 import { operatorWaiting, relayQuestion } from '../operator/operator-waiting.ts'
+import { localRowCommandSpace } from '../record/local-row-command-space.ts'
 import {
   forOverrideCodeSchema,
   requireUserForBinding,
 } from '../refusal-override/override-binding.ts'
+import {
+  checkQuestionCommandSpace,
+  checkQuestionSpaceOwner,
+} from '../run/question-command-space.ts'
 import { resolveQuestionIdentifier } from '../run/question-identifier.ts'
 import { rulingAttributionDecision } from '../run/question-vocabulary.ts'
 import { fileRuling, type RulingFileStores } from '../run/ruling-file.ts'
 import { overturnRuling } from '../run/ruling-overturn.ts'
 import { answerRun } from '../run/run-answer.ts'
+import { checkedRunIdentifier } from '../run/run-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { queryInbox } from '../run/run-inbox.ts'
 import { answerRunHelpers, repairCommandAskingTurns } from '../run/run-message-commands.ts'
@@ -167,7 +167,6 @@ function registerAnswerQuestionsTool(
         resolved.some((ruling) => ruling.fromOperator),
       )
       const run = await resolve(run_record_id, identityContext(db()), 'run')
-      if (requestedSpace() !== undefined) await checkedRunIdentifier(run.recordId)
       await checkQuestionCommandSpace(
         resolved.map(({ questionId }) => questionId),
         run.recordId,

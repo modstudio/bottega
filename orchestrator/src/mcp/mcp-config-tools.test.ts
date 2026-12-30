@@ -197,3 +197,55 @@ test('typed config paths get, list and set in the named space', async () => {
     },
   )
 })
+
+test('config tools check a named project against the space and set refuses both', async () => {
+  const selections: unknown[] = []
+  const writes: string[] = []
+  await withClient(
+    async (client) => {
+      const both = { project: 'fixture', space: 'other' }
+      for (const [name, args] of [
+        ['list_config', {}],
+        ['get_config', { path: 'autonomy.preset' }],
+        ['get_config', { path: 'fixture/url' }],
+      ] as const) {
+        selections.length = 0
+        const result = await client.callTool({ name, arguments: { ...args, ...both } })
+        expect(result.isError, name).not.toBe(true)
+        expect(selections.length, name).toBeGreaterThan(0)
+        for (const selection of selections) expect(selection, name).toEqual(both)
+      }
+      for (const args of [
+        { path: 'autonomy.preset', value: 'autonomous' },
+        { path: 'fixture/url', value: 'https://example.test', type: 'url' },
+      ]) {
+        const result = await client.callTool({
+          name: 'set_config',
+          arguments: { ...args, ...both },
+        })
+        expect(result.isError, args.path).toBe(true)
+        expect(JSON.stringify(result.content)).toContain('mutually exclusive')
+      }
+      expect(writes).toEqual([])
+    },
+    {
+      project: async (selection) => {
+        selections.push(selection)
+        return { id: null, spaceId: 'other', destinationSpaceId: 'other' }
+      },
+      setSetting: async (key, value) => {
+        writes.push(key)
+        return { home: 'machine' as const, row: { key, value, scope: 'machine' } }
+      },
+      store: () =>
+        ({
+          listConfig: async () => [plain],
+          getConfigMetadata: async () => plain,
+          setConfig: async () => {
+            writes.push('value')
+            return plain
+          },
+        }) as never,
+    },
+  )
+})
