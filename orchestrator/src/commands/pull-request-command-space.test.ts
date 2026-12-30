@@ -7,7 +7,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
-import { projectAt, upsertProject } from '../project/projects.ts'
+import { currentProjectRepository, projectAt, upsertProject } from '../project/projects.ts'
 import { POST_LANDING_REPORTED_EXIT_CODE } from '../pull-request/pr-landed-exit-codes.ts'
 import postLandingFixture from '../pull-request/pr-post-landing-payload.fixture.json'
 import { createPullRequestCommand, mergePullRequestCommand, register } from './pull-request.ts'
@@ -78,6 +78,12 @@ test('pr checks the registered checkout, explicit project, and post-landing proj
     await expect(run('home', 'merge', url, '--cwd', cwd)).rejects.toThrow(
       'pull request belongs to project pr-home',
     )
+
+    const own = currentProjectRepository(projectAt(cwd)!)
+    expect(own).not.toBeNull()
+    await expect(
+      run('home', 'merge', `https://github.com/${own}/pull/999999999`, '--cwd', cwd),
+    ).rejects.toThrow('retry with --space team')
 
     let created = false
     await withRequestedSpace('team', () =>
