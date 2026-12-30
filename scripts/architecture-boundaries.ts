@@ -84,7 +84,7 @@ export const sqliteAdapterAllowedImporters = [
     reason: 'task-flow-store.ts is the task-flow adapter selector',
   },
   {
-    path: '^orchestrator/src/record/lifecycle-client-selection\\.ts$',
+    path: '^orchestrator/src/record/(?:lifecycle-client-selection|lifecycle-project-references)\\.ts$',
     reason: 'the lifecycle selector constructs the SQLite client only with local authority',
   },
   {

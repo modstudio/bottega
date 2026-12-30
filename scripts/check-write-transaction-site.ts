@@ -9,6 +9,7 @@ const files: string[] = []
 const migrationStepHandleModules = new Set([
   'orchestrator/src/database/database-commands.ts',
   'orchestrator/src/database/hosted-row-release.ts',
+  'orchestrator/src/database/lifecycle-rekey-preflight.ts',
   'orchestrator/src/database/machine-update.ts',
   'orchestrator/src/database/migration-drop-update.ts',
   'orchestrator/src/database/release-update.ts',

@@ -325,7 +325,6 @@ export const undeclaredModulesBaseline: readonly string[] = [
   'orchestrator/src/postgres/postgres-import.ts',
   'orchestrator/src/project/project-commands.ts',
   'orchestrator/src/project/project-focused-tests.ts',
-  'orchestrator/src/project/project-reference-counts.ts',
   'orchestrator/src/project/project-settings.ts',
   'orchestrator/src/project/projects.ts',
   'orchestrator/src/pull-request/github-actions.ts',

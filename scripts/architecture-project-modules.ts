@@ -184,6 +184,11 @@ export const projectModules: ProjectModule[] = [
     './project-settings.ts',
     './projects.ts',
   ]),
+  module('orchestrator/src/project/project-reference-counts.ts', [
+    'bun:sqlite',
+    '../workflow/task-flow-store.ts',
+    '../record/lifecycle-project-references.ts',
+  ]),
   module('orchestrator/src/project/project-relink.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -191,6 +196,7 @@ export const projectModules: ProjectModule[] = [
     '../../../shared/record-project-identity.ts',
     '../../../shared/state-directory.ts',
     '../database/db.ts',
+    '../record/lifecycle-project-references.ts',
     '../record/outbox-enqueue.ts',
     '../record/outbox-quarantine.ts',
     '../record/outbox-sanitize.ts',

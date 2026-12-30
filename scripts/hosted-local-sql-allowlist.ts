@@ -403,6 +403,12 @@ const REPORT_ONLY_ALLOWED_FILES: readonly {
 
 export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[] = [
   {
+    pattern: /^orchestrator\/src\/database\/lifecycle-rekey-preflight\.ts$/,
+    reason: 'migration',
+    detail:
+      'Counts retained local flows on the maintenance handle only before changing a hosted project identity.',
+  },
+  {
     pattern: new RegExp(LOCAL_SQLITE_ADAPTER_PATH),
     reason: 'local-only',
     detail:

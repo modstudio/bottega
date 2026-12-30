@@ -129,4 +129,21 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/database/lifecycle-project-schema.ts',
     allowed: ['drizzle-orm/sqlite-core'],
   },
+  {
+    file: 'orchestrator/src/record/lifecycle-project-references.ts',
+    allowed: [
+      'bun:sqlite',
+      'orchestrator/src/database/lifecycle-rekey-preflight.ts',
+      'orchestrator/src/record/record-write-authority.ts',
+      'orchestrator/src/record/record-lifecycle-local-project.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-local-project.ts',
+    allowed: ['bun:sqlite'],
+  },
+  {
+    file: 'orchestrator/src/database/lifecycle-rekey-preflight.ts',
+    allowed: ['bun:sqlite', 'orchestrator/src/database/db.ts'],
+  },
 ]
