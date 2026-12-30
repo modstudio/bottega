@@ -1,7 +1,12 @@
 // concern: hosted record sequences
 /** Allocates one project-scoped hosted record sequence number under a row lock. */
 import type { SQL } from 'bun'
+import { getTableName } from 'drizzle-orm'
+import { taskFlowStage } from '../../../shared/record/schema-task-flow.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+
+// A flow and an old cursor in one project never share a number.
+export const FLOW_NUMBER_SEQUENCE = getTableName(taskFlowStage)
 
 export async function allocateRecordSequence(
   tx: SQL,

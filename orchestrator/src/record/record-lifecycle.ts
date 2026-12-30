@@ -6,6 +6,7 @@ import {
   attemptTransitionAllowed,
   type LifecycleAttemptRecord,
   type LifecycleAttemptWrite,
+  type LifecycleChangeOpenResult,
   type LifecycleChangeRecord,
   type LifecycleClaimClear,
   type LifecycleClaimRecord,
@@ -33,7 +34,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { recordPool } from './record-pool.ts'
-import { allocateRecordSequence } from './record-sequence.ts'
+import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 
 export const LIFECYCLE_LEASE_MAX_SECONDS = 900
 
@@ -136,7 +137,7 @@ export async function openLifecycleFlow(
       tx,
       input.spaceId,
       input.projectId,
-      'task_flow_stage',
+      FLOW_NUMBER_SEQUENCE,
     )
     const rows = await tx`
       INSERT INTO lifecycle_change
@@ -151,7 +152,7 @@ export async function openLifecycleFlow(
   })
 }
 
-async function liveFlow(tx: SQL, input: LifecycleFlowFence & LifecycleTenant) {
+async function lockFlowForHolder(tx: SQL, input: LifecycleFlowFence & LifecycleTenant) {
   const rows = await tx`
     SELECT id,project_id,task_key,current_stage FROM lifecycle_change
     WHERE id=${input.id}::uuid AND space_id=${input.spaceId}::uuid
@@ -162,11 +163,19 @@ async function liveFlow(tx: SQL, input: LifecycleFlowFence & LifecycleTenant) {
   return rows[0]
 }
 
+async function openTaskFlowNumber(tx: SQL, projectId: string, taskKey: string) {
+  const [row] = await tx`
+    SELECT number FROM lifecycle_change WHERE project_id=${projectId}::uuid
+      AND task_key=${taskKey} AND number IS NOT NULL AND outcome IS NULL
+  `
+  return row ? Number(row.number) : null
+}
+
 export async function assignLifecycleFlow(
   input: LifecycleTenant & LifecycleFlowAssign,
 ): Promise<LifecycleFlowResult> {
   return tenant(input, async (tx) => {
-    const change = await liveFlow(tx, input)
+    const change = await lockFlowForHolder(tx, input)
     if (!change || change.task_key !== null || change.current_stage !== 'explore')
       return { kind: 'fenced' }
     const projectId = String(change.project_id)
@@ -175,11 +184,8 @@ export async function assignLifecycleFlow(
       SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.id}::uuid
     `
     if (!live) return { kind: 'fenced' }
-    const existing = await tx`
-      SELECT number FROM lifecycle_change WHERE project_id=${projectId}::uuid
-        AND task_key=${input.taskKey} AND number IS NOT NULL AND outcome IS NULL
-    `
-    if (existing[0]) return { kind: 'task-has-flow', number: Number(existing[0].number) }
+    const number = await openTaskFlowNumber(tx, projectId, input.taskKey)
+    if (number !== null) return { kind: 'task-has-flow', number }
     const rows = await tx`
       UPDATE lifecycle_change SET task_key=${input.taskKey}, kind=${input.kind}, current_stage='open',
         attempt=(SELECT COALESCE(MAX(attempt),0)+1 FROM lifecycle_change
@@ -193,9 +199,9 @@ export async function assignLifecycleFlow(
 
 export async function makeLifecycleFlowCurrent(
   input: LifecycleTenant & LifecycleFlowFence,
-): Promise<LifecycleFlowResult> {
+): Promise<Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>> {
   return tenant(input, async (tx) => {
-    if (!(await liveFlow(tx, input))) return { kind: 'fenced' }
+    if (!(await lockFlowForHolder(tx, input))) return { kind: 'fenced' }
     const rows = await tx`
       UPDATE lifecycle_change SET current_at=clock_timestamp(), updated_at=now()
       WHERE id=${input.id}::uuid AND lease_until >= clock_timestamp() RETURNING *
@@ -206,9 +212,11 @@ export async function makeLifecycleFlowCurrent(
 
 export async function openLifecycleChange(
   input: LifecycleTenant & { projectId: string; taskKey: string; mode: string },
-): Promise<LifecycleChangeRecord> {
+): Promise<LifecycleChangeOpenResult> {
   return tenant(input, async (tx) => {
     await lockTaskRound(tx, input.projectId, input.taskKey)
+    const number = await openTaskFlowNumber(tx, input.projectId, input.taskKey)
+    if (number !== null) return { kind: 'task-has-flow', number }
     const rows = await tx`
       INSERT INTO lifecycle_change
         (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
@@ -219,7 +227,7 @@ export async function openLifecycleChange(
         AND task_key=${input.taskKey}
       RETURNING *
     `
-    return changeRow(rows[0] as Record<string, unknown>)
+    return { kind: 'ok', change: changeRow(rows[0] as Record<string, unknown>) }
   })
 }
 

@@ -5,7 +5,9 @@ ALTER TABLE "lifecycle_change" ALTER COLUMN "task_key" DROP NOT NULL;--> stateme
 CREATE UNIQUE INDEX "lifecycle_change_number_attempt_unique" ON "lifecycle_change" ("project_id","number","attempt") WHERE "number" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "lifecycle_change_open_number_unique" ON "lifecycle_change" ("project_id","number") WHERE "number" IS NOT NULL AND "outcome" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "lifecycle_change_open_task_unique" ON "lifecycle_change" ("project_id","task_key") WHERE "number" IS NOT NULL AND "outcome" IS NULL;--> statement-breakpoint
-ALTER TABLE "lifecycle_change" ADD CONSTRAINT "lifecycle_change_kind_check" CHECK ("kind" IN ('feature','fix','epic','operation'));--> statement-breakpoint
+ALTER TABLE "lifecycle_change" ADD CONSTRAINT "lifecycle_change_kind_check" CHECK (CASE WHEN "number" IS NOT NULL AND "task_key" IS NOT NULL
+        THEN "kind" IS NOT NULL AND "kind" IN ('feature','fix','epic','operation')
+        ELSE "kind" IS NULL END);--> statement-breakpoint
 ALTER TABLE "lifecycle_change" ADD CONSTRAINT "lifecycle_change_unkeyed_explore_check" CHECK ("task_key" IS NOT NULL OR
         ("number" IS NOT NULL AND "kind" IS NULL AND
           "current_stage" IS NOT DISTINCT FROM 'explore'));--> statement-breakpoint

@@ -98,7 +98,7 @@ type Fixture = {
 
 async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) => Promise<void>) {
   const d = database()
-  const state: LifecycleChangeRecord & { taskKey: string } = {
+  const state: LifecycleChangeRecord = {
     id: newRecordId(),
     projectId,
     taskKey,
@@ -272,6 +272,18 @@ test('the full pass closes a change after its project stops creating through cha
       failed: 0,
     })
     expect(state.outcome).toBe('done')
+  })
+})
+
+test('the close sweep reports an unkeyed flow once and leaves it alone', async () => {
+  await withCloseFixture({}, async ({ d, state, lines, options }) => {
+    Object.assign(state, { taskKey: null, number: 7, currentStage: 'explore' })
+    const before = { ...state }
+    expect(
+      await closeFinishedChanges({ database: d, print: options.print, session: 'caller' }),
+    ).toEqual({ done: 0, abandoned: 0, keep: 1, failed: 0 })
+    expect(lines).toEqual(['flow 7 keep: has no task and is kept for the flow engine'])
+    expect(state).toEqual(before)
   })
 })
 

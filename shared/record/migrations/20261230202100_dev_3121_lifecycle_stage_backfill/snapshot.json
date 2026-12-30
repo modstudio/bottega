@@ -1,7 +1,7 @@
 {
-  "id": "df22391d-7be9-487b-b82b-2db6f7d5b7d8",
+  "id": "a04afbe2-e38e-4800-8d3d-a60d3b636a19",
   "prevIds": [
-    "366bee92-c630-45ac-a0c2-e65b81f89eee"
+    "114db0e4-870c-42c0-a619-22c67d77ab2b"
   ],
   "version": "8",
   "dialect": "postgres",
@@ -32046,7 +32046,7 @@
       "table": "record_change_horizon"
     },
     {
-      "value": "\"kind\" IN ('feature','fix','epic','operation')",
+      "value": "CASE WHEN \"number\" IS NOT NULL AND \"task_key\" IS NOT NULL\n        THEN \"kind\" IS NOT NULL AND \"kind\" IN ('feature','fix','epic','operation')\n        ELSE \"kind\" IS NULL END",
       "name": "lifecycle_change_kind_check",
       "entityType": "checks",
       "schema": "public",

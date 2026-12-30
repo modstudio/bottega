@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
-  LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -143,7 +143,7 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
     const projectName = `landing-adopt-${failure}-${crypto.randomUUID()}`
     const projectId = addProject(projectName, repository)
     const branchTemplate = '{key}-orch-{id}'
-    const change: LifecycleChangeRecord & { taskKey: string } = {
+    const change: KeyedLifecycleChangeRecord = {
       id: newRecordId(),
       projectId,
       taskKey: 'DEV-2928',
@@ -313,7 +313,7 @@ test('tree open reuses the override change and releases its port block on remova
   git(repository, 'add', recipePath)
   git(repository, 'commit', '-m', 'tracked recipe fixture')
   git(repository, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-  const originalChange: LifecycleChangeRecord & { taskKey: string } = {
+  const originalChange: KeyedLifecycleChangeRecord = {
     id: newRecordId(),
     projectId,
     taskKey: 'DEV-2928',
@@ -516,7 +516,7 @@ test('tree open reuses the override change and releases its port block on remova
 })
 
 test('a createChangeTree failure tagged treeCreated releases the failed landing tree', async () => {
-  const change: LifecycleChangeRecord & { taskKey: string } = {
+  const change: KeyedLifecycleChangeRecord = {
     id: newRecordId(),
     projectId: newRecordId(),
     taskKey: 'DEV-2928',
@@ -746,7 +746,7 @@ test('tree open keeps a terminal run tree a live turn on the same chain still us
 
 function installLandingRecoveryRecord(projectId: string) {
   const now = new Date().toISOString()
-  const change: LifecycleChangeRecord & { taskKey: string } = {
+  const change: KeyedLifecycleChangeRecord = {
     id: newRecordId(),
     projectId,
     taskKey: 'DEV-3073',

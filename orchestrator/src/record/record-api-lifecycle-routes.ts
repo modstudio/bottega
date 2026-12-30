@@ -7,6 +7,7 @@ import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
+  LifecycleChangeOpenResult,
   LifecycleChangeRecord,
   LifecycleClaimClear,
   LifecycleClaimRecord,
@@ -61,10 +62,12 @@ type Helpers = {
 export type RecordLifecycleRouteDeps = {
   openLifecycleFlow(input: Tenant & LifecycleFlowOpen): Promise<LifecycleChangeRecord>
   assignLifecycleFlow(input: Tenant & LifecycleFlowAssign): Promise<LifecycleFlowResult>
-  makeLifecycleFlowCurrent(input: Tenant & LifecycleFlowFence): Promise<LifecycleFlowResult>
+  makeLifecycleFlowCurrent(
+    input: Tenant & LifecycleFlowFence,
+  ): Promise<Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>>
   openLifecycleChange(
     input: Tenant & { projectId: string; taskKey: string; mode: string },
-  ): Promise<LifecycleChangeRecord>
+  ): Promise<LifecycleChangeOpenResult>
   listLifecycleChanges(
     input: Tenant & {
       projectId: string
@@ -617,22 +620,24 @@ function registerLifecycleResourceMutationRoutes(
   })
 }
 
+function taskHasFlow(context: Context<Environment>, taskKey: string, number: number) {
+  return context.json(
+    {
+      code: 'lifecycle_task_has_flow',
+      error: `the task already has open flow ${number}`,
+      number,
+      remedy: `${PLATFORM_SLUG} change show ${taskKey}`,
+    },
+    409,
+  )
+}
+
 function flowWriteResult(
   context: Context<Environment>,
-  result: LifecycleFlowResult,
+  result: Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>,
   changeId: string,
 ) {
   if (result.kind === 'ok') return context.json(result.change)
-  if (result.kind === 'task-has-flow')
-    return context.json(
-      {
-        code: 'lifecycle_task_has_flow',
-        error: `the task already has open flow ${result.number}`,
-        number: result.number,
-        remedy: `${PLATFORM_SLUG} change list`,
-      },
-      409,
-    )
   return context.json(
     {
       code: 'lifecycle_conflict',
@@ -676,7 +681,9 @@ function registerLifecycleFlowRoutes(
       return context.json({ error: 'invalid lifecycle flow assignment body' }, 422)
     try {
       const result = await deps.assignLifecycleFlow({ ...scope, id: changeId.data, ...body.data })
-      return flowWriteResult(context, result, changeId.data)
+      return result.kind === 'task-has-flow'
+        ? taskHasFlow(context, body.data.taskKey, result.number)
+        : flowWriteResult(context, result, changeId.data)
     } catch (error) {
       return helpers.writeError(context, error)
     }
@@ -714,7 +721,10 @@ export function registerRecordLifecycleRoutes(
       .safeParse(await context.req.json().catch(() => null))
     if (!body.success) return context.json({ error: 'invalid lifecycle change body' }, 422)
     try {
-      return context.json(await deps.openLifecycleChange({ ...tenant, ...body.data }), 201)
+      const result = await deps.openLifecycleChange({ ...tenant, ...body.data })
+      return result.kind === 'task-has-flow'
+        ? taskHasFlow(context, body.data.taskKey, result.number)
+        : context.json(result.change, 201)
     } catch (error) {
       return helpers.writeError(context, error)
     }

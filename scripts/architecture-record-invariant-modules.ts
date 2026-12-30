@@ -69,7 +69,12 @@ export const recordInvariantModules = [
   module('orchestrator/src/record/record-task-flow-write-decision.ts', [
     './record-task-flow-contract.ts',
   ]),
-  module('orchestrator/src/record/record-sequence.ts', ['bun', '../../../shared/record-id.ts']),
+  module('orchestrator/src/record/record-sequence.ts', [
+    'bun',
+    'drizzle-orm',
+    '../../../shared/record-id.ts',
+    '../../../shared/record/schema-task-flow.ts',
+  ]),
   module('orchestrator/src/record/record-task-flow-write.ts', [
     '../../../shared/hosted-secret-mask.ts',
     'bun',

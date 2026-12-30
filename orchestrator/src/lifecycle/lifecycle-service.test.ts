@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -9,7 +10,7 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { lifecycleService } from './lifecycle-service.ts'
 
-const change = (attempt: number): LifecycleChangeRecord & { taskKey: string } => ({
+const change = (attempt: number): KeyedLifecycleChangeRecord => ({
   id: `01990000-0000-7000-8000-0000000290${attempt}`,
   projectId: '01990000-0000-7000-8000-000000029065',
   taskKey: 'DEV-2906',

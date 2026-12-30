@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type { KeyedLifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
@@ -29,7 +29,7 @@ const contractRoutes = [
 
 const changeId = crypto.randomUUID()
 const projectId = crypto.randomUUID()
-const change: LifecycleChangeRecord & { taskKey: string } = {
+const change: KeyedLifecycleChangeRecord = {
   id: changeId,
   projectId,
   taskKey: 'DEV-2906',
@@ -73,7 +73,8 @@ function app(
           : spaceId === 'space-a'
             ? { kind: 'ok' }
             : { kind: 'not-found' },
-      openLifecycleChange: async () => change,
+      openLifecycleChange: async ({ taskKey }) =>
+        taskKey === 'DEV-1' ? { kind: 'task-has-flow', number: 12 } : { kind: 'ok', change },
       openLifecycleFlow: async () => ({
         ...change,
         number: 12,
@@ -412,7 +413,19 @@ test('flow routes expose an explore record, the conflicting flow number, and a f
     kind: 'fix',
   })
   expect(assigned.status).toBe(409)
-  expect(await assigned.json()).toMatchObject({ code: 'lifecycle_task_has_flow', number: 12 })
+  const conflict = {
+    code: 'lifecycle_task_has_flow',
+    number: 12,
+    remedy: `${PLATFORM_SLUG} change show DEV-1`,
+  }
+  expect(await assigned.json()).toMatchObject(conflict)
+  const legacyOpen = await post('/v1/lifecycle/changes', {
+    projectId,
+    taskKey: 'DEV-1',
+    mode: 'default',
+  })
+  expect(legacyOpen.status).toBe(409)
+  expect(await legacyOpen.json()).toMatchObject(conflict)
   const current = await post(`/v1/lifecycle/flows/${change.id}/current`, fence)
   expect(current.status).toBe(409)
   expect(await current.json()).toMatchObject({ code: 'lifecycle_conflict' })

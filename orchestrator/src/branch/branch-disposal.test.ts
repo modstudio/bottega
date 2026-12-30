@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  LifecycleChangeRecord,
+  KeyedLifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import {
@@ -30,10 +30,7 @@ import {
 } from './branch-disposal.ts'
 import type { taskBranchContentLanded } from './task-branch.ts'
 
-const hostedChange = (
-  projectId: string,
-  taskKey: string,
-): LifecycleChangeRecord & { taskKey: string } => ({
+const hostedChange = (projectId: string, taskKey: string): KeyedLifecycleChangeRecord => ({
   id: crypto.randomUUID(),
   projectId,
   taskKey,

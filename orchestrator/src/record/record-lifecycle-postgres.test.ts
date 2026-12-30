@@ -45,6 +45,12 @@ const tenant = {
   spaceIds: [SPACE_A],
 }
 
+async function openTestChange(input: Parameters<typeof openLifecycleChange>[0]) {
+  const result = await openLifecycleChange(input)
+  if (result.kind !== 'ok') throw new Error(`unexpected open flow ${result.number}`)
+  return result.change
+}
+
 realPostgres('hosted lifecycle fencing and RLS', () => {
   // The fixture reaches the orchestrator preload, which the root suite must not
   // load; only the real-Postgres harness, run from orchestrator/, imports it.
@@ -109,7 +115,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('a stale epoch cannot renew, release, or append after another writer takes', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-TWO-WRITER',
@@ -187,7 +193,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('exactly one concurrent take wins a free change', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-CONCURRENT',
@@ -213,7 +219,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('attempt transitions preserve omitted diagnostics and allow explicit clearing', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-ATTEMPT-FIELDS',
@@ -306,7 +312,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     const opened = []
     for (let index = 0; index < 3; index += 1)
       opened.push(
-        await openLifecycleChange({
+        await openTestChange({
           ...tenant,
           projectId: PROJECT_A,
           taskKey: 'DEV-PAGED',
@@ -342,19 +348,19 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('failed-after-land uses the latest forward attempt and stage counts honor since', async () => {
-    const failed = await openLifecycleChange({
+    const failed = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-FAILED-FORWARD',
       mode: 'default',
     })
-    const recovered = await openLifecycleChange({
+    const recovered = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-RECOVERED-FORWARD',
       mode: 'default',
     })
-    const prePivot = await openLifecycleChange({
+    const prePivot = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-PRE-PIVOT',
@@ -414,7 +420,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('resource intents are fenced, idempotent, machine-owned, and paged', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-RESOURCES',
@@ -539,7 +545,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('claims are machine-fenced, idempotent, clearable, and paged', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-CLAIMS',
@@ -617,7 +623,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('close is fenced, names resources left, and repeats only with the same outcome', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-CLOSE',
@@ -700,7 +706,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('a resource observation waits behind a close and is fenced', async () => {
-    const change = await openLifecycleChange({
+    const change = await openTestChange({
       ...tenant,
       projectId: PROJECT_A,
       taskKey: 'DEV-CLOSE-RACE',
@@ -836,6 +842,14 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     })
     expect(results).toContainEqual({ kind: 'task-has-flow', number: winner!.change.number! })
     expect(flows.find((flow) => flow.id === winner?.change.id)?.number).toBe(winner!.change.number)
+    const legacyOpen = { ...tenant, projectId: PROJECT_A, mode: 'default' }
+    expect(await openLifecycleChange({ ...legacyOpen, taskKey: 'DEV-FLOW-RACE' })).toEqual({
+      kind: 'task-has-flow',
+      number: winner!.change.number!,
+    })
+    const legacyOnly = { ...legacyOpen, taskKey: 'DEV-OPEN-LEGACY' }
+    expect(await openTestChange(legacyOnly)).toMatchObject({ number: null, attempt: 1 })
+    expect(await openTestChange(legacyOnly)).toMatchObject({ number: null, attempt: 2 })
   })
 
   test('unkeyed attempt refusal, forward-only stage, and current-flow writes share live lease fencing', async () => {
@@ -888,7 +902,9 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       ["(NULL,NULL::integer,1,'explore',NULL,NULL)", 'lifecycle_change_unkeyed_explore_check'],
       ['(NULL,201,1,NULL,NULL,NULL)', 'lifecycle_change_unkeyed_explore_check'],
       ["(NULL,201,1,'open',NULL,NULL)", 'lifecycle_change_unkeyed_explore_check'],
-      ["(NULL,201,1,'explore','fix',NULL)", 'lifecycle_change_unkeyed_explore_check'],
+      ["(NULL,201,1,'explore','fix',NULL)", 'lifecycle_change_kind_check'],
+      ["('DEV-C1',201,1,'open',NULL,NULL)", 'lifecycle_change_kind_check'],
+      ["('DEV-C1',NULL::integer,1,'open','fix',NULL)", 'lifecycle_change_kind_check'],
       ["('DEV-C1',201,1,'open','invalid',NULL)", 'lifecycle_change_kind_check'],
       ["('DEV-C1',201,1,'typo','fix',NULL)", 'lifecycle_change_current_stage_check'],
       [
@@ -921,7 +937,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   test('legacy insert and attempt shapes remain valid and backfill takes the furthest stage', async () => {
     const backfill = await Bun.file(
       new URL(
-        '../../../shared/record/migrations/20261230192744_dev_3121_lifecycle_stage_backfill/migration.sql',
+        '../../../shared/record/migrations/20261230202100_dev_3121_lifecycle_stage_backfill/migration.sql',
         import.meta.url,
       ),
     ).text()

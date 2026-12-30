@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -7,7 +8,7 @@ import { resumeChange } from './change-resume.ts'
 import { nextLifecycleAction } from './lifecycle-next.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
-const change = (leaseUntil: string | null = null): LifecycleChangeRecord & { taskKey: string } => ({
+const change = (leaseUntil: string | null = null): KeyedLifecycleChangeRecord => ({
   id: crypto.randomUUID(),
   projectId: crypto.randomUUID(),
   taskKey: 'DEV-3011',

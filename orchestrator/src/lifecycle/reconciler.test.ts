@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  LifecycleChangeRecord,
+  KeyedLifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -10,7 +10,7 @@ import { acquireRunLease } from '../run/run-lease.ts'
 import { formatReconcilePass, type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
-const change: LifecycleChangeRecord & { taskKey: string } = {
+const change: KeyedLifecycleChangeRecord = {
   id: 'change',
   projectId: 'project',
   taskKey: 'DEV-2909',

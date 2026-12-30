@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
-  LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -374,10 +374,7 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
   }
 }
 
-function lifecycleChange(
-  projectId: string,
-  attempt: number,
-): LifecycleChangeRecord & { taskKey: string } {
+function lifecycleChange(projectId: string, attempt: number): KeyedLifecycleChangeRecord {
   return {
     id: newRecordId(),
     projectId,

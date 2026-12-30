@@ -39,7 +39,7 @@ function lifecycleRoutes(
     openLifecycleChange: async (input) => {
       if (input.projectId !== projectId() || input.taskKey !== SMOKE_TASK_KEY)
         throw new Error('unknown smoke project or task key')
-      return client.openLifecycleChange(input)
+      return { kind: 'ok', change: await client.openLifecycleChange(input) }
     },
     listLifecycleChanges: async ({ projectId, taskKey }) =>
       (await client.listLifecycleChanges({ projectId, taskKey: taskKey ?? undefined })).items,

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitAt } from '../../../shared/git.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -23,7 +24,7 @@ test.each(['ok', 'failed'] as const)(
     const repoRoot = mkdtempSync(join(tmpdir(), 'change-tree-measurement-'))
     const root = addRun({ agent: 'codex', job: 'implement' })
     const runId = addRun({ agent: 'codex', job: 'implement', parent: root, turn: 2 })
-    const change: LifecycleChangeRecord & { taskKey: string } = {
+    const change: KeyedLifecycleChangeRecord = {
       id: crypto.randomUUID(),
       projectId: crypto.randomUUID(),
       taskKey: 'DEV-3062',
@@ -105,7 +106,7 @@ test.each([
   async (_name, tool) => {
     const failure = new Error('main stack start failed')
     let provisioned = false
-    const change: LifecycleChangeRecord & { taskKey: string } = {
+    const change: KeyedLifecycleChangeRecord = {
       id: crypto.randomUUID(),
       projectId: crypto.randomUUID(),
       taskKey: 'DEV-3056',
@@ -190,7 +191,7 @@ test('change tree add reads relativePaths from the tracked recipe at base', () =
       ]).code,
     ).toBe(0)
     const base = gitAt(repoRoot, ['rev-parse', 'HEAD']).stdout.trim()
-    const change: LifecycleChangeRecord & { taskKey: string } = {
+    const change: KeyedLifecycleChangeRecord = {
       id: crypto.randomUUID(),
       projectId: crypto.randomUUID(),
       taskKey: 'DEV-3032',
@@ -267,7 +268,7 @@ test('change tree add reads relativePaths from an existing branch instead of bas
       ]).code,
     ).toBe(0)
     const base = gitAt(repoRoot, ['rev-parse', 'HEAD']).stdout.trim()
-    const change: LifecycleChangeRecord & { taskKey: string } = {
+    const change: KeyedLifecycleChangeRecord = {
       id: crypto.randomUUID(),
       projectId: crypto.randomUUID(),
       taskKey: 'DEV-3032',

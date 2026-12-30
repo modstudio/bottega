@@ -21,9 +21,9 @@ type LifecycleFlowKind = (typeof LIFECYCLE_FLOW_KINDS)[number]
 export type LifecycleFlowOpen = { projectId: string; session: string; machine: string }
 export type LifecycleFlowFence = { id: string; session: string; epoch: number }
 export type LifecycleFlowAssign = LifecycleFlowFence & { taskKey: string; kind: LifecycleFlowKind }
-export type LifecycleFlowResult =
+export type LifecycleFlowResult = LifecycleChangeOpenResult | { kind: 'fenced' }
+export type LifecycleChangeOpenResult =
   | { kind: 'ok'; change: LifecycleChangeRecord }
-  | { kind: 'fenced' }
   | { kind: 'task-has-flow'; number: number }
 
 export type LifecycleTenant = { url: string } & TenantPrincipal
@@ -45,6 +45,8 @@ export type LifecycleChangeRecord = {
   createdAt: string
   updatedAt: string
 }
+
+export type KeyedLifecycleChangeRecord = LifecycleChangeRecord & { taskKey: string }
 
 export const LIFECYCLE_CLOSE_OUTCOMES = ['done', 'abandoned'] as const
 export type LifecycleCloseOutcome = (typeof LIFECYCLE_CLOSE_OUTCOMES)[number]

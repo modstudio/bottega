@@ -125,7 +125,12 @@ export const lifecycleChange = pgTable.withRLS(
     uniqueIndex('lifecycle_change_open_task_unique')
       .on(table.projectId, table.taskKey)
       .where(sql`${table.number} IS NOT NULL AND ${table.outcome} IS NULL`),
-    check('lifecycle_change_kind_check', valuesCheck(table.kind, LIFECYCLE_FLOW_KINDS)),
+    check(
+      'lifecycle_change_kind_check',
+      sql`CASE WHEN ${table.number} IS NOT NULL AND ${table.taskKey} IS NOT NULL
+        THEN ${table.kind} IS NOT NULL AND ${valuesCheck(table.kind, LIFECYCLE_FLOW_KINDS)}
+        ELSE ${table.kind} IS NULL END`,
+    ),
     check(
       'lifecycle_change_unkeyed_explore_check',
       sql`${table.taskKey} IS NOT NULL OR

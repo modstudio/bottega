@@ -12,8 +12,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
-  LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
@@ -32,7 +32,7 @@ import {
 } from './change-tree-ports.ts'
 import { treeIdentity } from './tree-identity.ts'
 
-const change: LifecycleChangeRecord & { taskKey: string } = {
+const change: KeyedLifecycleChangeRecord = {
   id: '01990000-0000-7000-8000-000000002908',
   projectId: crypto.randomUUID(),
   taskKey: 'DEV-2908',

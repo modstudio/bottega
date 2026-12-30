@@ -12,7 +12,7 @@ import { DocRevisionConflictError, RECORD_DIFFERENT_CONTENT } from '../doc/doc-r
 import { handoffSourceRefusal, handoffTargetRefusal } from '../workflow/workflow-handoff-refusal.ts'
 import { isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
-import { allocateRecordSequence } from './record-sequence.ts'
+import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 import { isClosedStageState } from './record-task-flow-contract.ts'
 import {
   TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
@@ -222,7 +222,7 @@ async function insertStage(
   }
   const number =
     allocatedNumber ??
-    (await allocateRecordSequence(tx, spaceId, String(row.projectId), 'task_flow_stage'))
+    (await allocateRecordSequence(tx, spaceId, String(row.projectId), FLOW_NUMBER_SEQUENCE))
   await tx`INSERT INTO task_flow_stage
     (id,space_id,flow_record_id,project_id,number,workflow,mode,workflow_key,instance_id,session_id,
      workflow_version_id,catalogue_version_id,arguments,active_ordinal,active_slug,state,closed_step_notes,
@@ -641,7 +641,7 @@ async function applyHandoff(tx: SQL, input: Tenant, body: HandoffBody) {
     tx,
     input.spaceId,
     body.newStage.projectId,
-    'task_flow_stage',
+    FLOW_NUMBER_SEQUENCE,
   )
   const oldStage: Mutation = {
     ...body.oldStage,
