@@ -9,6 +9,7 @@ import {
   openPullRequestAtForge,
 } from '../pull-request/pr-admission.ts'
 import { readPullRequestChecks } from '../pull-request/pull-request-checks.ts'
+import { GIT_WITHOUT_HOOKS } from './canon-mirror-hooks.ts'
 import { canonMirrorMergeArgs } from './canon-mirror-merge-decision.ts'
 import type { CanonMirrorPort, CanonMirrorPullRequest } from './canon-mirror-port.ts'
 
@@ -65,9 +66,8 @@ export function canonMirrorForgePort(
   return {
     push(path, branch, expected) {
       command(path, [
-        'git',
+        ...GIT_WITHOUT_HOOKS,
         'push',
-        '--no-verify',
         `--force-with-lease=${branch}:${expected ?? ''}`,
         'origin',
         `HEAD:refs/heads/${branch}`,

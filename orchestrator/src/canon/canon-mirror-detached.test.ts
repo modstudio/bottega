@@ -22,7 +22,7 @@ test('the mirror publishes without running project commit or push hooks', async 
   const origin = mkdtempSync('/tmp/cm-origin-')
   const forge = canonMirrorPortFor({})
   const hooksPath = join(repo, 'hooks')
-  const hooks = ['pre-commit', 'commit-msg', 'pre-push']
+  const hooks = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'pre-push']
   try {
     git(origin, 'init', '--bare')
     git(repo, 'remote', 'add', 'origin', origin)

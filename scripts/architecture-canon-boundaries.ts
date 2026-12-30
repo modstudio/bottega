@@ -173,6 +173,13 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
 
 export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
   {
+    name: 'canon-mirror-hooks-boundary',
+    file: `${source}canon-mirror-hooks.ts`,
+    allowed: ['shared/brand.ts', 'shared/attribution-markers.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep the hook-free git form and its message rule independent of publication.',
+  },
+  {
     name: 'canon-mirror-pull-request-boundary',
     file: `${source}canon-mirror-pull-request.ts`,
     allowed: [
@@ -180,6 +187,7 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/pull-request/merge-queue-forge.ts',
       'orchestrator/src/pull-request/pr-admission.ts',
       'orchestrator/src/pull-request/pull-request-checks.ts',
+      `${source}canon-mirror-hooks.ts`,
       `${source}canon-mirror-merge-decision.ts`,
     ],
     typeOnlyAllowed: ['orchestrator/src/config/github-token.ts', `${source}canon-mirror-port.ts`],
@@ -300,6 +308,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       `${source}canon-lint.ts`,
       `${source}canon-stored-rows.ts`,
       `${source}canon-mirror-failure.ts`,
+      `${source}canon-mirror-hooks.ts`,
       `${source}canon-mirror-leftover.ts`,
       `${source}canon-mirror-checkout.ts`,
       `${source}canon-mirror-lint-decision.ts`,
