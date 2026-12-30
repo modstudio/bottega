@@ -57,6 +57,7 @@ import {
 } from './canon-mirror-authoritative-snapshot.ts'
 import { mirrorCheckoutDirty } from './canon-mirror-checkout.ts'
 import { appendMirrorFailure, mirrorFailureText } from './canon-mirror-failure.ts'
+import { assertNoAttributionInMirrorMessage, GIT_WITHOUT_HOOKS } from './canon-mirror-hooks.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 import { canonMirrorLintDecision } from './canon-mirror-lint-decision.ts'
 import { landCanonMirrorPullRequest } from './canon-mirror-merge-decision.ts'
@@ -166,7 +167,8 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       portCommand(path, ['git', 'add', '--all'])
     },
     commit: (path, subject, body) => {
-      portCommand(path, ['git', 'commit', '-m', subject, '-m', body])
+      assertNoAttributionInMirrorMessage(subject, body)
+      portCommand(path, [...GIT_WITHOUT_HOOKS, 'commit', '-m', subject, '-m', body])
       return portCommand(path, ['git', 'rev-parse', 'HEAD'])
     },
     ...canonMirrorForgePort(portCommand, githubEnvironment),
