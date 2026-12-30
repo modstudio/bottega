@@ -95,6 +95,7 @@ export const TASK_DOCUMENT_RULES = [
   `  A document has one type, set by --role: ${TASK_DOCUMENT_TYPES.join(', ')}; one of each per task.`,
   `  A typed document is titled by its type (${TYPES.join(', ')}); '${PLATFORM_SLUG} task doc put' writes it.`,
   '  Each type caps its body. Its sections are suggestions; none is required.',
+  "  Requirements go here or in the description's '## Requirements' section, never both.",
   ...taskDocumentShapeLines(TASK_DOCUMENT_TYPES).map((line) => `  ${line}`),
   `  No level-2 heading named ${FORBIDDEN.join(', ')}; a Plan may hold '${PLAN_SECTION}'.`,
   `  A handoff is no document: write it with '${PLATFORM_SLUG} agent context set --kind handoff'.`,

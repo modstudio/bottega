@@ -4,7 +4,9 @@ import { declareFixtureProjectSpace } from '../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { installRefusalPass } from './refusal-pass-port.ts'
-import { createTask } from './task.ts'
+import { createTask, setTask, setTaskBody } from './task.ts'
+import { UNATTRIBUTED } from './task-attribution.ts'
+import { taskBodyVersion } from './task-detail.ts'
 import {
   createTaskDocument,
   deleteTaskDocument,
@@ -519,5 +521,125 @@ describe('task documents', () => {
         },
       ),
     ).rejects.toThrow('hosted hub unavailable')
+  })
+})
+
+const SECTIONED = SHAPED.replace('## Acceptance', '## Requirements\n\nRule.\n\n## Acceptance')
+
+describe('requirements in one place', () => {
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  const local = { baseUrl: '' }
+
+  beforeAll(() => {
+    delete process.env.BOTTEGA_HOSTED_URL
+  })
+  beforeEach(resetFixtureStore)
+  afterAll(() => {
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+  })
+
+  const documented = async () => {
+    const task = await createTask({ body: SHAPED, project: 'beta', title: 'One place' })
+    await createTaskDocument({ task: task.key, title: 'Requirements', role: 'requirements' }, {})
+    return task
+  }
+
+  test('a description gains no section beside a Requirements document', async () => {
+    const { key } = await documented()
+    const refusal =
+      /task\.description-shape[\s\S]*task set [A-Z]+-\d+ [\s\S]*task doc set [A-Z]+-\d+\/1/
+    await expect(
+      setTaskBody(key, {}, SECTIONED, taskBodyVersion(SHAPED), { hosted: local }),
+    ).rejects.toThrow(refusal)
+    await expect(
+      setTask(key, {}, { body: SECTIONED }, UNATTRIBUTED, { force: true, hosted: local }),
+    ).rejects.toThrow(refusal)
+    await setTask(key, {}, { title: 'Title only' }, UNATTRIBUTED, { hosted: local })
+
+    installRefusalPass({
+      pass: (code) => code === 'task.description-shape',
+      remedy: () => ({ kind: 'edit', text: 'pass it' }),
+    })
+    const passed = await setTaskBody(key, {}, SECTIONED, taskBodyVersion(SHAPED), {
+      hosted: local,
+    }).finally(() => installRefusalPass(null))
+    expect(passed.body).toBe(SECTIONED)
+
+    await setTask(key, {}, { title: 'Still titled' }, UNATTRIBUTED, { hosted: local })
+    const removed = await setTaskBody(key, {}, SHAPED, taskBodyVersion(SECTIONED), {
+      hosted: local,
+    })
+    expect(removed.body).toBe(SHAPED)
+  })
+
+  test('a Requirements document is refused while the description holds the section', async () => {
+    const task = await createTask({ body: SECTIONED, project: 'beta', title: 'Section held' })
+    const create = () =>
+      createTaskDocument({ task: task.key, title: 'Requirements', role: 'requirements' }, {})
+    await expect(create()).rejects.toThrow(
+      /task\.document-shape[\s\S]*task set [\s\S]*task doc put/,
+    )
+    const plan = await createTaskDocument({ task: task.key, title: 'Plan', role: 'plan' }, {})
+    await expect(
+      updateTaskDocument(plan.id, {
+        role: 'requirements',
+        title: 'Requirements',
+        expectedVersion: plan.version,
+      }),
+    ).rejects.toThrow('task.document-shape')
+
+    installRefusalPass({
+      pass: (code) => code === 'task.document-shape',
+      remedy: () => ({ kind: 'edit', text: 'pass it' }),
+    })
+    const held = await create().finally(() => installRefusalPass(null))
+    const version = held.version
+    await expect(
+      updateTaskDocument(held.id, { body: 'new', expectedVersion: version }),
+    ).rejects.toThrow('task.document-shape')
+    const same = await updateTaskDocument(held.id, { body: held.body, expectedVersion: version })
+    await deleteTaskDocument(same.id)
+    expect((await listTaskDocuments(task.key)).map((row) => row.role)).toEqual(['plan'])
+  })
+
+  test('a hosted write reads the other half from the record, and refuses unread', async () => {
+    seed(hostedTask.key, 'workshop')
+    const requests: string[] = []
+    let reachable = true
+    const hosted = {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: async (input: string | URL, init?: RequestInit) => {
+        requests.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`)
+        if (!reachable) return new Response('{"error":"down"}', { status: 503 })
+        return Response.json({
+          task: { ...hostedTask, body: SECTIONED },
+          comments: [],
+          documents: [{ ...hostedDocument, role: 'requirements', title: 'Requirements' }],
+        })
+      },
+    }
+    const scope = { project: 'workshop' }
+    const write = () => setTaskBody(hostedTask.key, scope, SECTIONED, '1', { hosted })
+    const create = () =>
+      createTaskDocument(
+        { task: hostedTask.key, title: 'Requirements', role: 'requirements' },
+        scope,
+        { hosted },
+      )
+    await expect(write()).rejects.toThrow('task.description-shape')
+    await expect(create()).rejects.toThrow('task.document-shape')
+    await expect(
+      updateTaskDocument(
+        `${hostedTask.key}/1`,
+        { body: 'new', expectedVersion: hostedDocument.version },
+        { hosted, scope },
+      ),
+    ).rejects.toThrow('task.document-shape')
+    reachable = false
+    await expect(write()).rejects.toThrow()
+    await expect(create()).rejects.toThrow()
+    expect(requests.filter((request) => request.startsWith('POST'))).toEqual([])
   })
 })

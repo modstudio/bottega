@@ -50,7 +50,12 @@ import { listLocalTasks, lookupLocalTasks, showLocalTask } from './task-local-re
 import { enrichedMissingTaskError } from './task-missing-context.ts'
 import { taskRecordFromRows } from './task-record.ts'
 import type { TaskRow } from './task-row.ts'
-import { assertTaskShape, newTaskShapeCommand, setTaskShapeCommand } from './task-shape-check.ts'
+import {
+  assertDescriptionRequirementsPlace,
+  assertTaskShape,
+  newTaskShapeCommand,
+  setTaskShapeCommand,
+} from './task-shape-check.ts'
 import type { TaskChanges, TaskComment } from './task-types.ts'
 import {
   type HostedTaskWriteOptions,
@@ -575,11 +580,12 @@ export async function setTaskBody(
 ): Promise<TaskRow> {
   const upper = key.toUpperCase()
   if (hostedWriteMode(options.hosted?.baseUrl ?? resolveHostedUrl()) === 'hosted-configured') {
-    const current = (await readCurrentTask(upper, scope, options.hosted)).task
+    const { task: current, documents } = await readCurrentTask(upper, scope, options.hosted)
     const project = projects().find((candidate) => candidate.name === current.project) ?? null
     const capability = trackerCapabilities({ source: current.source, project }).setBody
     if (!capability.allowed) throw new Error(capability.reason)
     assertTaskShape({ body }, setTaskShapeCommand(upper))
+    assertDescriptionRequirementsPlace(upper, body, documents)
     const at = nowIso()
     await sendHostedChanges(
       'the record',
@@ -611,6 +617,7 @@ export async function setTaskBody(
   if (!initialCapability.allowed) throw new Error(initialCapability.reason)
   assertTaskShape({ body }, setTaskShapeCommand(upper))
   writeMode(initial.project, options.hosted)
+  assertDescriptionRequirementsPlace(upper, body, showLocalTask(upper, { recordId }).documents)
   const at = nowIso()
   const result = writeTransaction((conn) => {
     const current = conn
@@ -739,10 +746,11 @@ export async function setTask(
   } & DoneTransitionOptions = {},
 ): Promise<TaskRow> {
   const upper = key.toUpperCase()
-  const current = (await readCurrentTask(upper, scope, options.hosted)).task
+  const { task: current, documents } = await readCurrentTask(upper, scope, options.hosted)
   if (current.source !== 'local') throw new Error(`task ${upper} is not local`)
   assertLocalTaskBodyOverwrite(current, changes.body, options.force)
   assertTaskShape(changes, setTaskShapeCommand(upper))
+  assertDescriptionRequirementsPlace(upper, changes.body, documents)
   const category = changes.status === undefined ? current.status_category : status(changes.status)
   const parent =
     changes.parent === undefined ? current.parent_key : (changes.parent?.toUpperCase() ?? null)

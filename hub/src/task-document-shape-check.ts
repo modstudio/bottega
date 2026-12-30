@@ -1,5 +1,5 @@
 // concern: task document shape refusal
-/** The refusal a task document write earns in a hub verb, judged over only the fields it changes. Knows the shape policy, the override pass and the command that rewrites the write; must not know a store or a surface. */
+/** The refusal a task document write earns in a hub verb, judged over the fields it changes and, for a Requirements document, the task's stored description. Knows the document and task shape policies, the override pass and the command that rewrites the write; must not know a store or a surface. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   isTaskDocumentType,
@@ -10,8 +10,10 @@ import {
   taskDocumentRefusal,
   taskDocumentTitle,
 } from '../../shared/task-document-shape.ts'
+import { requirementsPlaceRule } from '../../shared/task-shape.ts'
 import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { refusalPass } from './refusal-pass-port.ts'
+import { EXPECT_HINT } from './task-shape-check.ts'
 
 const ROLE_ARGUMENT = `--role <${TASK_DOCUMENT_TYPES.join('|')}>`
 
@@ -64,5 +66,51 @@ export function assertChangedDocumentShape(
     },
     (violation) =>
       `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? typeArguments(role) : `${retyped ? `${typeArguments(role)} ` : ''}--body-file <path>`} --version ${before.version}`,
+  )
+}
+
+function assertRequirementsPlace(key: string, description: string | null, command: string): void {
+  const rule = requirementsPlaceRule(description, true)
+  if (!rule) return
+  const violation = { code: 'task.document-shape' as const, rule }
+  if (refusalPass().pass(violation.code, { kind: 'title', id: rule })) return
+  const fix = `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${command}\``
+  throw new Error(withTaskWritingGuide([taskDocumentRefusal(violation, fix, refusalPass())])[0])
+}
+
+/** Refuses creating a Requirements document while the description still holds the section. */
+export function assertNewRequirementsPlace(
+  key: string,
+  role: string | null,
+  description: string | null,
+): void {
+  if (role !== 'requirements') return
+  assertRequirementsPlace(
+    key,
+    description,
+    `${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>`,
+  )
+}
+
+/** Refuses a new body for, or a retype into, a Requirements document while the description holds the section. */
+export function assertChangedRequirementsPlace(
+  before: {
+    label: string
+    task_key: string
+    role: string | null
+    body: string
+    version: string
+  },
+  changes: { body?: string; role?: string | null },
+  description: string | null,
+): void {
+  const role = changes.role === undefined ? before.role : changes.role
+  if (role !== 'requirements') return
+  const retyped = role !== before.role
+  if (!retyped && (changes.body === undefined || changes.body === before.body)) return
+  assertRequirementsPlace(
+    before.task_key,
+    description,
+    `${PLATFORM_SLUG} task doc set ${before.label} ${retyped ? `${typeArguments(role)} ` : ''}--body-file <path> --version ${before.version}`,
   )
 }

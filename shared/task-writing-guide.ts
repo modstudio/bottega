@@ -13,7 +13,7 @@ import { TASK_COMMENT_MAX } from './write-shape.ts'
 
 const SECTION_HINTS: Record<(typeof SECTIONS)[number], string> = {
   Objective: 'what will be true when done, 1-3 sentences',
-  Requirements: 'rules the work must satisfy',
+  Requirements: 'short rules the work must satisfy, else the Requirements document; never both',
   'Acceptance criteria': 'checks that pass or fail',
   'Out of scope': 'what someone might assume is included',
   Context: 'why now, who asked, links to start from',

@@ -15,6 +15,8 @@ import { type HostedTaskWriteOptions, taskWriteDecision } from './task-write-des
 type HostedDocumentContext = {
   document: TaskDocument
   project: string
+  /** The owning task's description, from the same record read. */
+  description: string | null
 }
 
 function usesHostedRecord(project: string, hosted?: HostedTaskWriteOptions): boolean {
@@ -53,7 +55,11 @@ async function hostedDocumentForTask(
   const detail = await showHostedTask(taskKey, { project }, hosted)
   const document = detail.documents.find(match)
   if (!document) throw new Error(missing)
-  return { document: requiredHostedDocument(document), project }
+  return {
+    document: requiredHostedDocument(document),
+    project,
+    description: detail.task.body,
+  }
 }
 
 function cachedTaskDocumentOwner(value: string) {
@@ -117,6 +123,15 @@ export async function resolveHostedTaskDocument(
     `no task document ${id}`,
     hosted,
   )
+}
+
+/** The task's description as the record holds it; an unreadable record throws. */
+export async function hostedTaskDescription(
+  key: string,
+  scope: TaskScope,
+  hosted?: HostedTaskWriteOptions,
+): Promise<string | null> {
+  return (await showHostedTask(key, scope, hosted)).task.body
 }
 
 export async function resolveHostedTaskDocuments(
