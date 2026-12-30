@@ -182,9 +182,13 @@ export async function showHostedTask(
   key: string,
   scope: TaskScope,
   hosted?: HostedTaskWriteOptions,
+  namedSpaceId?: string,
 ) {
   const found = []
-  const requests = [...hostedProjectSpaces(scope.project, hosted)].map((options) =>
+  const spaces = namedSpaceId
+    ? [{ ...hosted, recordSpace: namedSpaceId }]
+    : hostedProjectSpaces(scope.project, hosted)
+  const requests = [...spaces].map((options) =>
     hostedGetTask(scope.recordId ?? key.toUpperCase(), options),
   )
   const results = await Promise.allSettled(requests)

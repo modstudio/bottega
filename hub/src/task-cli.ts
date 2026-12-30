@@ -34,7 +34,6 @@ import {
   checkTaskCreationSpace,
   listCommandTaskDocuments,
   listCommandTasks,
-  taskCommandParentVerifier,
   taskCommandScope,
 } from './task-command-space.ts'
 import {
@@ -168,7 +167,7 @@ function refuseRemovedAllowDuplicate(options: TaskOptions): void {
 
 async function createTaskCommand(options: TaskOptions): Promise<void> {
   const project = required(options, 'project')
-  await checkTaskCreationSpace(project)
+  const namedSpaceId = await checkTaskCreationSpace(project)
   const title = required(options, 'title')
   const body = taskBody(options)
   const delay = Number(process.env.BOTTEGA_TEST_DUPLICATE_DELAY_MS ?? 0)
@@ -197,7 +196,7 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
         (
           await createTask(input, {
             afterDuplicateSearch,
-            verifyHostedParent: taskCommandParentVerifier(),
+            namedSpaceId,
           })
         ).key,
       )
@@ -473,12 +472,12 @@ function registerTaskQueryCommands(task: Command): void {
     }
     if (!Object.keys(changes).length)
       throw new Error(`${PLATFORM_SLUG} task set requires a field to change`)
-    const scope = await taskCommandScope(key, options.project)
+    const { project, namedSpaceId } = await taskCommandScope(key, options.project)
     const attribution = await machineAttribution()
     try {
-      const row = await setTaskThroughTracker(key, scope, changes, attribution, {
+      const row = await setTaskThroughTracker(key, { project }, changes, attribution, {
         force: Boolean(options.force),
-        verifyHostedParent: taskCommandParentVerifier(),
+        namedSpaceId,
         expectedRevision: expectedRevision(options, key),
         abandonReason: optional(options, 'abandon'),
         confirm: ARRAY_MCP_STATUS_WRITE_CONFIRM,
@@ -572,7 +571,9 @@ function registerTaskMaintenanceCommands(task: Command): void {
             ? undefined
             : {
                 checkout: process.cwd(),
-                beforeImport: checkTaskCreationSpace,
+                beforeImport: async (project) => {
+                  await checkTaskCreationSpace(project)
+                },
               },
         )} tasks`,
       )

@@ -241,7 +241,7 @@ test.each([
     await expect(
       invoke(['task', verb, ...flags, ...bodyFlags, '--parent', 'GAM-2'], home),
     ).rejects.toThrow('fixture hosted parent refusal')
-    expect(get.mock.calls.some(([key]) => key === 'GAM-2')).toBe(true)
+    expect(get.mock.calls.find(([key]) => key === 'GAM-2')?.[1]?.recordSpace).toBe(homeId)
   } finally {
     for (const spy of [...memberships, get]) spy.mockRestore()
   }

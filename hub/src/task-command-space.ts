@@ -10,11 +10,7 @@ import { hostedListTasks } from './task-client.ts'
 import { taskDocumentMirrorOwner } from './task-document-hosted.ts'
 import { readTaskDocumentRecords } from './task-document-inventory.ts'
 import { parseTaskDocumentLabel } from './task-document-label.ts'
-import {
-  hostedTaskRow,
-  listHostedTaskDocumentRecords,
-  showHostedTask,
-} from './task-hosted-record.ts'
+import { hostedTaskRow, listHostedTaskDocumentRecords } from './task-hosted-record.ts'
 import { projectOwningTaskKey } from './task-identity.ts'
 
 function requireTaskCommandHosting(): void {
@@ -29,17 +25,17 @@ export async function taskCommandScope(key: string, project?: string, document =
   if (document && hasRecordIdShape(key)) {
     const owner = taskDocumentMirrorOwner(key)
     space.checkProject(owner.project)
-    return { project: owner.project }
+    return { project: owner.project, namedSpaceId: space.spaceId }
   }
   const taskKey = document ? parseTaskDocumentLabel(key).taskKey : key
   const owner = project ?? projectOwningTaskKey(taskKey, registered)?.name
   if (owner) {
     space.checkProject(owner)
-    return { project: owner }
+    return { project: owner, namedSpaceId: space.spaceId }
   }
   const shown = await showTask(taskKey)
   space.checkProject(shown.task.project)
-  return { project: shown.task.project }
+  return { project: shown.task.project, namedSpaceId: space.spaceId }
 }
 
 function filterCommandProjects(projects: Set<string>, project?: string) {
@@ -84,11 +80,5 @@ export async function checkTaskCreationSpace(project: string) {
   if (!space) return
   space.checkProject(project)
   requireTaskCommandHosting()
-}
-
-export function taskCommandParentVerifier() {
-  if (requestedSpace() === undefined) return
-  return async (key: string, project: string) => {
-    await showHostedTask(key, { project })
-  }
+  return space.spaceId
 }
