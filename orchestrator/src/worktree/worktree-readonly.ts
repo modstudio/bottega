@@ -11,6 +11,7 @@ import {
   targetGitEnvironment,
 } from '../git/git-environment.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
+import { runWorktreePath } from '../project/worktree-directory.ts'
 import {
   measureProvisioningPhase,
   provisionMeasurementRecorder,
@@ -25,11 +26,6 @@ import { provisionWorktree, type WorktreeProvision } from './worktree-provision.
 import { removeReadOnlyDirectory, removeReadOnlyTree } from './worktree-remove.ts'
 import { assertCreateVarsAvailable } from './worktree-template.ts'
 import type { Worktree } from './worktree-types.ts'
-
-/** The read-only checkout orchestrator chooses under a project's worktrees root. */
-export function readOnlyWorktreePath(repoRoot: string, runId: string): string {
-  return join(repoRoot, '.claude', 'worktrees', `orch-${runId}`)
-}
 
 /** One deterministic checkout for every confined lens reviewing this commit. */
 export function sharedReviewWorktreePath(repoRoot: string, commit: string): string {
@@ -47,7 +43,7 @@ export function createReadOnlyWorktree(
 ): Worktree {
   const repoRoot = repoRootOf(cwd)
   if (!repoRoot) throw new Error(`not a git repository: ${cwd}`)
-  const path = readOnlyWorktreePath(repoRoot, runId)
+  const path = runWorktreePath(repoRoot, runId)
   return createReadOnlyWorktreeAt(
     repoRoot,
     path,
@@ -247,7 +243,7 @@ export function createReadOnlyWithTool(
   const repoRoot = repoRootOf(cwd)
   if (!repoRoot) throw new Error(`not a git repository: ${cwd}`)
   if (!tool.readonly_create) throw new Error('project declares no readonly_create command')
-  const path = readOnlyWorktreePath(repoRoot, runId)
+  const path = runWorktreePath(repoRoot, runId)
   if (existsSync(path))
     throw new Error(`worktree ${path} already exists; run ${runId} would overwrite it`)
   const vars = { path, base }

@@ -75,19 +75,3 @@ export function validateSeedWithTool(cwd: string, seed?: string): void {
   }
   throw new Error(`the project's seed resolver rejected the seed or could not check it${detail}`)
 }
-
-/**
- * Cut a worktree using the PROJECT'S OWN tool.
- *
- * Not an optimization and not politeness. In these repositories a checkout is a
- * running application — a generated `.env`, a cloned vendor tree, a database at
- * a chosen size, a port, a queue worker — and their own script says what a bare
- * `git worktree add` leaves you with: no .env, no vendor, compose interpolating
- * to nothing, and not one quality gate able to run. A worker handed that
- * directory runs tests that are meaningless and reports them green.
- *
- * The seed is REQUIRED where the project lists seeds, because the project
- * requires it — one application removed its default after discovering the default was
- * silent and left every business table empty. orchestrator will not reinstate by
- * omission a default that was deliberately removed.
- */

@@ -7,7 +7,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import { createTrackedRecipe } from './tracked-recipe.ts'
+import { provisionTrackedRecipeInExistingTree } from './tracked-recipe.ts'
 
 // Clone provisioning uses clonefile on Darwin and the platform copy fallback on Linux; test both.
 test('records declared dependencies once and clone mechanisms separately', () => {
@@ -46,18 +46,19 @@ test('records declared dependencies once and clone mechanisms separately', () =>
     database.query('UPDATE run SET project_record_id=? WHERE record_id=?').run(projectId, runId)
     const path = join(repoRoot, '.claude', 'worktrees', `orch-${runId}`)
 
-    createTrackedRecipe({
+    const branch = `DEV-1492-orch-${runId}`
+    git(['worktree', 'add', '-b', branch, path], repoRoot)
+
+    provisionTrackedRecipeInExistingTree({
       tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
       repoRoot,
       runId,
-      branch: `DEV-1492-orch-${runId}`,
+      branch,
       name: `orch-${runId}`,
       path,
       browserHost: 'localhost',
       attribute() {},
       verify() {},
-      remove: () => ({ removed: false, detail: 'unused' }),
-      removeProvisioned: () => ({ removed: false, detail: 'unused' }),
     })
 
     const row = database

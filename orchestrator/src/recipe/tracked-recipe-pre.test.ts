@@ -47,8 +47,6 @@ test('change provisioning records the tree and allocations before the first pre 
             attributed = true
           },
           verify: () => {},
-          remove: () => ({ removed: false, detail: 'fixture' }),
-          removeProvisioned: () => ({ removed: false, detail: 'fixture' }),
         },
         (item) => {
           const row = db()

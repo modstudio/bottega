@@ -7,12 +7,7 @@ import { addProject } from '../../test/fixtures/offline-branch-landing.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { db } from '../database/db.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
-import {
-  chooseTrunkBase,
-  resolveNewTreeBase,
-  type TrunkBaseFacts,
-  writerTreeBaseRef,
-} from './trunk-base-choice.ts'
+import { chooseTrunkBase, resolveNewTreeBase, type TrunkBaseFacts } from './trunk-base-choice.ts'
 
 test('an unknowable upstream ancestry leaves HEAD alone and reports the establishing command', () => {
   const fixture = missingCommitFixture('trunk-base-lineage-')
@@ -39,8 +34,6 @@ test('an unknowable upstream ancestry leaves HEAD alone and reports the establis
     fixture.cleanup()
   }
 })
-
-import { toolFor } from './worktree-preflight.ts'
 
 const MAIN_AT_TRUNK: TrunkBaseFacts = {
   explicitBase: false,
@@ -161,154 +154,30 @@ test('an unreadable caller HEAD leaves the base unresolved', () => {
   })
 })
 
-/**
- * A stale registered main checkout whose project names its own floor.
- *
- * Trunk is one commit ahead of the caller and the tracked recipe declares
- * `baseRef`, which is what a project that branches from `origin/develop` says.
- * `writerTreeBaseRef` is the value run claiming hands to creation, so building
- * the tree's base through the loader with it is the same expression creation
- * evaluates.
- *
- * `recipeAtRecipeBase` is the recipe committed at the base the declaration
- * points at, which is where following the declaration reads next. It defaults
- * to the same recipe, and a project whose target commit names no base of its
- * own passes a recipe that omits `baseRef`.
- */
-function withStaleMainCheckout(
-  recipe: string,
-  run: (fixture: {
-    repo: string
-    recipePath: string
-    base: string
-    upstreamTip: string
-    recipeBaseTip: string
-  }) => void,
-  recipeAtRecipeBase = recipe,
-  baseFiles: Record<string, string> = {},
-): void {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trunk-base-choice-')))
-  const git = (cwd: string, ...args: string[]): string => {
-    const result = spawnFixtureGitSync(args, { cwd })
+test('a recipe read at a commit resolves stack facts from that commit', () => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'trunk-base-choice-')))
+  const git = (...args: string[]): string => {
+    const result = spawnFixtureGitSync(args, { cwd: repo })
     if (result.exitCode !== 0) throw new Error(result.stderr.toString())
     return result.stdout.toString().trim()
   }
   try {
-    const repo = join(root, 'app')
     const recipePath = 'worktree.jsonc'
-    git(root, 'init', '--quiet', '-b', 'main', repo)
-    git(repo, 'config', 'user.name', 'Fixture')
-    git(repo, 'config', 'user.email', 'fixture@example.com')
-    writeFileSync(join(repo, recipePath), recipe)
-    writeFileSync(join(repo, 'app.txt'), 'base\n')
-    for (const [path, content] of Object.entries(baseFiles))
-      writeFileSync(join(repo, path), content)
-    git(repo, 'add', '.')
-    git(repo, 'commit', '--quiet', '-m', 'base')
-    const base = git(repo, 'rev-parse', 'HEAD')
-    git(repo, 'checkout', '--quiet', '-b', 'recipe-base')
-    writeFileSync(join(repo, recipePath), recipeAtRecipeBase)
-    writeFileSync(join(repo, 'recipe-base.txt'), 'the base this project names\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '--quiet', '-m', 'recipe base')
-    const recipeBaseTip = git(repo, 'rev-parse', 'HEAD')
-    git(repo, 'checkout', '--quiet', 'main')
-    writeFileSync(join(repo, 'landed.txt'), 'landed remotely\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '--quiet', '-m', 'landed remotely')
-    const upstreamTip = git(repo, 'rev-parse', 'HEAD')
-    git(repo, 'update-ref', 'refs/remotes/origin/main', upstreamTip)
-    git(repo, 'config', 'branch.main.remote', 'origin')
-    git(repo, 'config', 'branch.main.merge', 'refs/heads/main')
-    // The registered main checkout lags the remote by one fast-forward commit.
-    git(repo, 'reset', '--hard', '--quiet', base)
+    git('init', '--quiet', '-b', 'main')
+    git('config', 'user.name', 'Fixture')
+    git('config', 'user.email', 'fixture@example.com')
+    writeFileSync(join(repo, recipePath), '{ "worktree": { "phases": {} } }')
+    writeFileSync(join(repo, 'bun.lockb'), '')
+    git('add', '.')
+    git('commit', '--quiet', '-m', 'base')
+    const baseRef = git('rev-parse', 'HEAD')
+    rmSync(join(repo, 'bun.lockb'))
+    writeFileSync(join(repo, 'bun.lock'), '')
 
-    const recordId = addProject('trunk-base-choice-fixture', repo)
-    db()
-      .query('UPDATE project SET settings=? WHERE record_id=?')
-      .run(JSON.stringify({ trunk: 'main', worktree: { recipePath } }), recordId)
+    const loaded = loadRecipeAtBase({ recipePath, repoRoot: repo, baseRef })
 
-    run({ repo, recipePath, base, upstreamTip, recipeBaseTip })
+    expect(loaded.recipe.provision?.[0]?.lockfile).toBe('bun.lockb')
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    rmSync(repo, { recursive: true, force: true })
   }
-}
-
-test('a recipe read at a commit resolves stack facts from that commit', () => {
-  withStaleMainCheckout(
-    '{ "worktree": { "phases": {} } }',
-    (fixture) => {
-      rmSync(join(fixture.repo, 'bun.lockb'))
-      writeFileSync(join(fixture.repo, 'bun.lock'), '')
-
-      const loaded = loadRecipeAtBase({
-        recipePath: fixture.recipePath,
-        repoRoot: fixture.repo,
-        baseRef: fixture.base,
-      })
-
-      expect(loaded.recipe.provision?.[0]?.lockfile).toBe('bun.lockb')
-    },
-    undefined,
-    { 'bun.lockb': '' },
-  )
-})
-
-test('a stale main checkout whose tracked recipe names a base keeps the recipe base', () => {
-  withStaleMainCheckout('{ "worktree": { "create": [], "baseRef": "recipe-base" } }', (fixture) => {
-    // Without the recipe's own base the substitution is live for this caller,
-    // so the recipe base surviving is the guard's doing and not an absent
-    // stale trunk.
-    expect(resolveNewTreeBase({ cwd: fixture.repo, ref: null })).toBe(fixture.upstreamTip)
-
-    const baseRef = writerTreeBaseRef(toolFor(fixture.repo), fixture.repo, fixture.repo, false)
-    expect(baseRef).toBeUndefined()
-    expect(
-      loadRecipeAtBase({
-        recipePath: fixture.recipePath,
-        repoRoot: fixture.repo,
-        baseRef,
-      }).base,
-    ).toBe(fixture.recipeBaseTip)
-  })
-})
-
-test('a declared base whose target commit names none still keeps the recipe base', () => {
-  withStaleMainCheckout(
-    '{ "worktree": { "create": [], "baseRef": "recipe-base" } }',
-    (fixture) => {
-      // The caller's trunk is behind the upstream, so the substitution is live
-      // for this caller and the declared base winning is the guard's doing.
-      expect(resolveNewTreeBase({ cwd: fixture.repo, ref: null })).toBe(fixture.upstreamTip)
-
-      const baseRef = writerTreeBaseRef(toolFor(fixture.repo), fixture.repo, fixture.repo, false)
-      expect(baseRef).toBeUndefined()
-      expect(
-        loadRecipeAtBase({ recipePath: fixture.recipePath, repoRoot: fixture.repo, baseRef }).base,
-      ).toBe(fixture.recipeBaseTip)
-    },
-    '{ "worktree": { "create": [] } }',
-  )
-})
-
-test('a tracked recipe that names no base takes the landing upstream', () => {
-  withStaleMainCheckout('{ "worktree": { "create": [] } }', (fixture) => {
-    const baseRef = writerTreeBaseRef(toolFor(fixture.repo), fixture.repo, fixture.repo, false)
-
-    expect(baseRef).toBe(fixture.upstreamTip)
-    expect(
-      loadRecipeAtBase({ recipePath: fixture.recipePath, repoRoot: fixture.repo, baseRef }).base,
-    ).toBe(fixture.upstreamTip)
-  })
-})
-
-test('a project whose register declares the recipe base keeps it too', () => {
-  const baseRef = writerTreeBaseRef(
-    { recipe: { baseRef: 'origin/develop' } },
-    '/not/a/checkout',
-    '/not/a/checkout',
-    false,
-  )
-
-  expect(baseRef).toBeUndefined()
 })

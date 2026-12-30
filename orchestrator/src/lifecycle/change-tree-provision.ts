@@ -196,8 +196,6 @@ export async function provisionTrackedChangeTree(
         composeProjectName: changeTreeComposeName(input.tree.id),
         attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record, false),
         verify: () => {},
-        remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
-        removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
         withPrepareLock: (run) => withWorktreeCreateLock(input.worktree.repoRoot, run),
       },
       undefined,

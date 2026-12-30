@@ -39,7 +39,6 @@ const CLAIM_SETTLEMENT_VERBS = [
   'create-cleanup',
   'branch-settlement:settleDeletedBranch',
   'tracked-recipe:trackedAllocator',
-  'tracked-recipe:createTrackedRecipe',
   'tracked-recipe:teardownTrackedRecipe',
   'ref-guard:removeSharedRefGuard',
   'canon-mirror:runCanonMirror',

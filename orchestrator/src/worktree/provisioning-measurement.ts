@@ -147,3 +147,18 @@ export function finishProvisioningMeasurement(input: {
       input.runId,
     )
 }
+
+/** A partial checkout can still be measured once the run records its path. */
+export function recordProvisioning(
+  input: Omit<Parameters<typeof finishProvisioningMeasurement>[0], 'tree'> & {
+    tree?: string
+  },
+): void {
+  const tree =
+    input.tree ??
+    db()
+      .query<{ worktree: string | null }, [string]>('SELECT worktree FROM run WHERE record_id=?')
+      .get(input.runId)?.worktree ??
+    null
+  finishProvisioningMeasurement({ ...input, tree })
+}

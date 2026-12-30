@@ -101,8 +101,6 @@ test('the tracked create writer records a live key that reclamation reads and ke
         browserHost: 'localhost',
         attribute: () => {},
         verify: () => {},
-        remove: () => ({ removed: false, detail: 'unused' }),
-        removeProvisioned: () => ({ removed: false, detail: 'unused' }),
         withPrepareLock: (run) => run(),
       },
       tree,

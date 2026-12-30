@@ -13,18 +13,12 @@
  *
  * Nothing here fetches. The remote-tracking ref is used exactly as it stands,
  * because a new tree must not wait on the network.
- *
- * The substitution belongs to a tree whose lifecycle would otherwise fall back
- * to the caller's HEAD. A project whose recipe names the base names it there,
- * and `writerTreeBaseRef` asks nothing further: the floor a project declared is
- * not a stale trunk's to replace.
  */
 
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { gitOk, gitToplevel } from '../git/git-environment.ts'
 import { isAncestor } from '../lineage/lineage-git.ts'
-import { projectAt, type ResolvedWorktreeTool } from '../project/projects.ts'
-import { declaredRecipeBaseRef } from '../recipe/recipe-loader.ts'
+import { projectAt } from '../project/projects.ts'
 import { landingUpstreamRef, resolveReadOnlyBase } from './worktree-caller.ts'
 
 /** Abbreviated commit length in the line naming the chosen base. */
@@ -187,13 +181,8 @@ export type DispatchBaseInput = {
 /**
  * The commit a new tree starts from.
  *
- * The read-only path, and the writer path through `writerTreeBaseRef`, reach
- * the substitution through here rather than resolving the implicit HEAD
- * themselves, so it happens once. A case the substitution does not apply to
- * falls through to the caller's own HEAD, in the directory and from the ref
- * that dispatch names; a writer whose lifecycle declared a base of its own is
- * never sent here. The chosen upstream is named on stderr so a run never
- * silently starts somewhere other than the caller's checkout.
+ * Readers and canon evaluations resolve the implicit HEAD here. The chosen
+ * upstream is named on stderr so a run never silently starts from another base.
  */
 export function resolveNewTreeBase(input: DispatchBaseInput): string {
   const choice = chooseTrunkBase(trunkBaseFacts(input))
@@ -211,38 +200,4 @@ export function resolveNewTreeBase(input: DispatchBaseInput): string {
       `caller trunk is ${choice.behind} behind`,
   )
   return choice.base
-}
-
-/**
- * The `baseRef` a fresh writer tree's creation is given; undefined when the
- * lifecycle is to choose the base itself.
- *
- * The trunk substitution above is for a lifecycle that would otherwise fall
- * back to the caller's HEAD, and both the tracked loader and the inline recipe
- * let a supplied baseRef override the project's own `baseRef`. So passing the
- * upstream into a project that declared its own floor would not merely add a
- * preference — it would silently cut the tree from somewhere the project did
- * not choose. Where a base is declared, nothing is passed and the project's
- * lifecycle keeps its own answer. `declaredRecipeBaseRef` owns that question
- * for both spellings of the declaration, the register's recipe and the tracked
- * one.
- *
- * `cwd` is the caller's directory; `repoRoot` the repository whose tracked
- * recipe is read; `tool` the lifecycle that will cut the tree, null when plain
- * git cuts it; `carry` the dispatch's `--carry`.
- */
-export function writerTreeBaseRef(
-  tool: ResolvedWorktreeTool | null,
-  cwd: string,
-  repoRoot: string,
-  carry: boolean,
-): string | undefined {
-  const declared = declaredRecipeBaseRef({
-    registerRecipe: tool?.recipe,
-    recipePath: tool?.recipePath,
-    recipeInferred: tool?.recipeInferred,
-    repoRoot,
-  })
-  if (declared !== null) return undefined
-  return resolveNewTreeBase({ cwd, ref: null, carry })
 }

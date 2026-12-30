@@ -143,12 +143,6 @@ export async function createReleaseCheckout(
       browserHost: recipeBrowserHost(),
       attribute: () => {},
       verify: verifyFreshWorktree,
-      remove: () => {
-        throw new Error('release setup is removed through close-out')
-      },
-      removeProvisioned: () => {
-        throw new Error('release setup is removed through close-out')
-      },
     })
   } catch (cause) {
     try {

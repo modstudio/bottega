@@ -6,11 +6,11 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { repoRootOf } from '../git/git-environment.ts'
 import { type Project, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
+import { runWorktreePath } from '../project/worktree-directory.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { ISSUE_BEFORE_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { createReadOnlyWorktreeForTool, readOnlyWorktreeSource } from '../worktree/worktree.ts'
-import { readOnlyWorktreePath } from '../worktree/worktree-readonly.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 
 export type IssueBeforeTree = { runId: string; worktree: Worktree }
@@ -98,7 +98,7 @@ export function createIssueBeforeTree(
         `issue before-measurement checkout for run ${inserted.record_id} needs a git repository: ${target.path} is not one`,
       )
     recordTree({
-      path: readOnlyWorktreePath(repoRoot, inserted.record_id),
+      path: runWorktreePath(repoRoot, inserted.record_id),
       base,
       source: readOnlyWorktreeSource(tool),
     })
