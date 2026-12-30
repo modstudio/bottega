@@ -121,9 +121,6 @@ export type ResolvedSshTunnel = {
   knownHosts: string
   sshPath: string
   keyPath: string
-  user: string
-  hostname: string
-  sshPort: number
 }
 
 function tunnelHostKeyOptions(unit: ResolvedSshTunnel): string[] {
@@ -188,8 +185,8 @@ function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
     'BatchMode=yes',
     ...tunnelHostKeyOptions(tunnel),
     '-p',
-    String(tunnel.sshPort),
-    `${tunnel.user}@${tunnel.hostname}`,
+    String(tunnel.target.sshPort),
+    `${tunnel.target.user}@${tunnel.target.hostname}`,
   ]
 }
 

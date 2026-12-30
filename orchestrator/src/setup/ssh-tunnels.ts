@@ -493,7 +493,6 @@ function prepareTunnelUnits(targets: readonly TunnelTarget[], deps: SshTunnelApp
   const key = deps.tunnelKey(deps.stateRoot)
   const knownHosts = join(deps.home, '.ssh', managedSshFiles.knownHosts)
   const resolved: ResolvedSshTunnel[] = targets.map((target) => ({
-    ...target,
     target,
     name: tunnelUnitName(target.declaration),
     sshPath,

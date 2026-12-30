@@ -31,9 +31,6 @@ const resolved: ResolvedSshTunnel = {
   knownHosts: '/home/dev/.ssh/known_hosts',
   sshPath: '/usr/bin/ssh',
   keyPath: '/state/ssh-tunnels/id_ed25519',
-  user: 'dev',
-  hostname: '192.0.2.20',
-  sshPort: 2222,
 }
 
 test('parses empty and declared tunnel lists', () => {
