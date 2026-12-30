@@ -2,12 +2,17 @@
 /** Applies typed-space selection to document commands before their reads or writes. */
 
 import { requestedSpace } from '../../../shared/command-space.ts'
+import type { DocAudience } from '../../../shared/docs.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
+import { projectByName } from '../project/projects.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { checkCommandProjectSpace, explicitCommandSpace } from '../record/record-command-space.ts'
 import { recordMemberships } from '../record/record-space.ts'
 import {
+  readDoc as authoritativeDoc,
+  readDocForAudience as authoritativeDocForAudience,
   type DocWriteSpace,
+  docForAudience,
   readDocForWrite,
   readDocs,
   readSelectedDocTarget,
@@ -21,6 +26,15 @@ export async function documentListSpace(scope?: string, subject?: string | null)
   const selected = await explicitCommandSpace()
   const project = scope && docWriteProjectName(scope, subject ?? null)
   if (selected && project) await checkCommandProjectSpace(project)
+  return selected
+}
+
+export async function documentMultiScopeListSpace(scopes: string[], subject?: string | null) {
+  const selected = await typedDocumentSpace()
+  if (selected && subject && scopes.some((scope) => docWriteProjectName(scope, subject))) {
+    const project = projectByName(subject)
+    if (project) await checkCommandProjectSpace(project)
+  }
   return selected
 }
 
@@ -93,4 +107,27 @@ export async function checkOtherDocOrderSpace(
         `document ${id} belongs to space ${space.slug}; retry with --space ${space.slug}`,
       )
   }
+}
+
+export async function readCommandDoc(
+  address: { scope: string; subject: string | null | undefined; owner: string | null },
+  slug: string,
+  audience: DocAudience | undefined,
+  selected?: DocWriteSpace,
+) {
+  if (selected) {
+    const { doc } = await documentCommandTarget(
+      address.scope,
+      address.subject,
+      slug,
+      address.owner,
+      selected,
+    )
+    return doc && audience
+      ? docForAudience(doc, audience, `${doc.scope}/${doc.subject ?? '_'}/${slug}`)
+      : doc
+  }
+  return audience
+    ? authoritativeDocForAudience(address.scope, address.subject, slug, audience, address.owner)
+    : authoritativeDoc(address.scope, address.subject, slug, address.owner)
 }

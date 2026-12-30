@@ -9,6 +9,7 @@ import { parseRecordSpaceMemberships } from '../../../shared/record-space-member
 import { parseDocRevisionIdentifier } from '../identity/doc-revision-identity.ts'
 import { projectByRecordId } from '../project/projects.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { checkCommandNamedSpace, commandSpaceIdentity } from '../record/record-command-space.ts'
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { resolveSubject } from '../subject/subjects.ts'
 import {
@@ -34,12 +35,17 @@ import {
   listDocsStore,
 } from './doc-read-store.ts'
 import {
+  readOwnedHostedDocRevision,
+  unknownDocRevisionSpace,
+} from './doc-revision-command-space.ts'
+import {
   type CanonImportPlanAddress,
   currentDocRevision,
   diffStoredDocRevisions,
   getStoredDocRevision,
   hasCanonImportHistory,
   listStoredDocRevisions,
+  storedRevisionDocumentSpace,
 } from './doc-revision-store.ts'
 import { docReadsAcrossReadableSpaces } from './doc-space-selection.ts'
 
@@ -661,6 +667,34 @@ export function readDocRevision(
         return mapped?.owner === owner ? mapped : null
       }),
   })
+}
+
+export function readOwnedDocRevision(
+  database: Database,
+  id: string,
+  owner: string | null,
+  requested: string,
+) {
+  return applyRecordReadAuthority(
+    {
+      local: async () => {
+        const revision = getStoredDocRevision(id, owner)
+        if (!revision) return null
+        const space = storedRevisionDocumentSpace(revision.doc_record_id, database)
+        if (!space) throw unknownDocRevisionSpace()
+        await checkCommandNamedSpace(space, requested)
+        return revision
+      },
+      hosted: async () =>
+        readOwnedHostedDocRevision(
+          id,
+          owner,
+          requested,
+          (await commandSpaceIdentity()).memberships,
+        ),
+    },
+    database,
+  )
 }
 
 async function hostedRevisionRead(

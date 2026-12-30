@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { withRequestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -180,6 +181,14 @@ test('workflow definitions read the typed space from inside a project in another
     expect(JSON.parse(renderOutput[0]!).checkedSpaces).toEqual([
       { project: 'workflow-read-selected', spaces: [other] },
     ])
+    await withDocsMcpClient(async (client) => {
+      const result = await client.callTool({
+        name: 'list_workflows',
+        arguments: { space: 'other' },
+      })
+      expect(result.isError).not.toBe(true)
+      expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(output[0]) }])
+    })
     expect(local.serialize()).toEqual(before)
     failure = true
     await expect(withRequestedSpace('other', list)).rejects.toThrow(

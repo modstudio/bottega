@@ -12,6 +12,7 @@ const module = (file: string, allowed: string[]): SettingsModule => ({
 })
 
 export const settingsModules: SettingsModule[] = [
+  module('orchestrator/src/config/config-binding.ts', []),
   module('shared/config-contract.ts', ['zod', './config-client.ts', './machine-config.ts']),
   module('shared/canonical-json.ts', []),
   module('shared/settings-permission-lists.ts', []),
@@ -391,6 +392,7 @@ export const settingsModules: SettingsModule[] = [
     '../config-store/runtime.ts',
     '../config-store/service.ts',
     './support.ts',
+    '../config/config-binding.ts',
   ]),
   module('orchestrator/src/commands/hidden-prompt.ts', ['node:readline/promises', 'node:stream']),
   module('orchestrator/src/commands/machine-join-commands.ts', [

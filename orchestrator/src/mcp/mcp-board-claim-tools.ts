@@ -1,5 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { typedBoardClaimList } from '../board/board-claim-space-list.ts'
+import {
+  boardCommandSpace,
+  checkBoardClaimCommandSpace,
+  checkBoardClaimProjectSpace,
+} from '../board/board-command-space.ts'
 import {
   boardClaimList,
   boardClaimRelease,
@@ -7,8 +13,7 @@ import {
   boardClaimRenew,
   boardClaimTake,
 } from '../board/board-operations.ts'
-import { db } from '../database/db.ts'
-import { resolveRunIdentifier } from '../run/run-identifier.ts'
+import { checkedRunIdentifier } from '../run/run-command-space.ts'
 
 const result = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
@@ -39,20 +44,22 @@ export function registerBoardClaimTools(server: McpServer): void {
         force: z.boolean().optional(),
       }),
     },
-    async (input) =>
-      result(
+    async (input) => {
+      await checkBoardClaimProjectSpace(input.project)
+      return result(
         await boardClaimTake({
           subject: input.subject,
           durationMs: input.duration_ms,
           runId:
             input.run_record_id === undefined
               ? undefined
-              : resolveRunIdentifier(db(), input.run_record_id),
+              : await checkedRunIdentifier(input.run_record_id),
           note: input.note,
           project: input.project,
           force: input.force,
         }),
-      ),
+      )
+    },
   )
   server.registerTool(
     renewTool,
@@ -60,7 +67,10 @@ export function registerBoardClaimTools(server: McpServer): void {
       description: 'Renew a live coordination claim.',
       inputSchema: z.object({ id: z.string().min(1) }),
     },
-    async ({ id }) => result(await boardClaimRenew(id)),
+    async ({ id }) => {
+      await checkBoardClaimCommandSpace(id)
+      return result(await boardClaimRenew(id))
+    },
   )
   server.registerTool(
     releaseTool,
@@ -69,7 +79,10 @@ export function registerBoardClaimTools(server: McpServer): void {
         'Release a live path or resource claim. Use workflow next to finish or workflow abandon to release a task claim.',
       inputSchema: z.object({ id: z.string().min(1) }),
     },
-    async ({ id }) => result(await boardClaimRelease(id)),
+    async ({ id }) => {
+      await checkBoardClaimCommandSpace(id)
+      return result(await boardClaimRelease(id))
+    },
   )
   server.registerTool(
     listTool,
@@ -78,7 +91,15 @@ export function registerBoardClaimTools(server: McpServer): void {
       inputSchema: z.object({ project: z.string().min(1).optional(), all: z.boolean().optional() }),
       annotations: { readOnlyHint: true },
     },
-    async ({ project, all }) => result(await boardClaimList(project, all ?? false)),
+    async ({ project, all }) => {
+      if (project) await checkBoardClaimProjectSpace(project)
+      const space = await boardCommandSpace()
+      return result(
+        space
+          ? await typedBoardClaimList(space, project, all ?? false)
+          : await boardClaimList(project, all ?? false),
+      )
+    },
   )
   server.registerTool(
     releaseTaskTool,
@@ -86,6 +107,9 @@ export function registerBoardClaimTools(server: McpServer): void {
       description: 'Release live claims for a closed task.',
       inputSchema: z.object({ key: z.string().min(1), project: z.string().min(1) }),
     },
-    async ({ key, project }) => result(await boardClaimReleaseTask(key, project)),
+    async ({ key, project }) => {
+      await checkBoardClaimProjectSpace(project)
+      return result(await boardClaimReleaseTask(key, project))
+    },
   )
 }

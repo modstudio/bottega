@@ -1,6 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { BOARD_PURPOSES, defaultBoardPurpose } from '../../../shared/board-purpose.ts'
+import {
+  boardCommandSpace,
+  checkBoardMessageCommandSpace,
+  checkBoardPostingProjectSpace,
+} from '../board/board-command-space.ts'
 import { readBoardNotices } from '../board/board-delivery.ts'
 import { resolveLocalBoardMessageIdentifier } from '../board/board-message-identifier.ts'
 import {
@@ -67,6 +72,7 @@ function registerBoardPostTool(server: McpServer): void {
       }),
     },
     async (input) => {
+      await checkBoardPostingProjectSpace()
       const purpose = defaultBoardPurpose(input.purpose, Boolean(input.ack_required))
       return result(
         withHeartbeatGuidance(
@@ -104,8 +110,9 @@ function registerBoardAskTool(server: McpServer): void {
         expires_ms: z.number().int().positive().optional(),
       }),
     },
-    async (input) =>
-      result(
+    async (input) => {
+      await checkBoardPostingProjectSpace()
+      return result(
         withHeartbeatGuidance(
           await boardAsk({
             audience: input.audience,
@@ -118,7 +125,8 @@ function registerBoardAskTool(server: McpServer): void {
           }),
           true,
         ),
-      ),
+      )
+    },
   )
 }
 
@@ -134,15 +142,17 @@ function registerBoardReplyTool(server: McpServer): void {
         body: z.string().min(1).max(BOARD_BODY_MAX_CHARS),
       }),
     },
-    async ({ root_id, body, audience }) =>
-      result(
+    async ({ root_id, body, audience }) => {
+      await checkBoardMessageCommandSpace([root_id])
+      return result(
         await boardReply(
           root_id,
           body,
           undefined,
           audience === undefined ? null : parseReplyAudienceOption(audience),
         ),
-      ),
+      )
+    },
   )
 }
 
@@ -154,7 +164,10 @@ function registerBoardThreadTool(server: McpServer): void {
       inputSchema: z.object({ id: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) => result(await boardThread(id)),
+    async ({ id }) => {
+      await checkBoardMessageCommandSpace([id])
+      return result(await boardThread(id))
+    },
   )
 }
 
@@ -168,7 +181,10 @@ function registerBoardAcceptTool(server: McpServer): void {
         reply_id: z.string().min(1),
       }),
     },
-    async ({ question_id, reply_id }) => result(await boardAccept(question_id, reply_id)),
+    async ({ question_id, reply_id }) => {
+      await checkBoardMessageCommandSpace([question_id, reply_id])
+      return result(await boardAccept(question_id, reply_id))
+    },
   )
 }
 
@@ -185,7 +201,10 @@ export function registerBoardTools(server: McpServer): void {
       description: 'Retry filing the accepted answer for a board question as a note.',
       inputSchema: z.object({ question_id: z.string().min(1) }),
     },
-    async ({ question_id }) => result(await boardFileNote(question_id)),
+    async ({ question_id }) => {
+      await checkBoardMessageCommandSpace([question_id])
+      return result(await boardFileNote(question_id))
+    },
   )
   server.registerTool(
     'board_read',
@@ -194,7 +213,7 @@ export function registerBoardTools(server: McpServer): void {
       inputSchema: z.object({ all: z.boolean().optional() }),
     },
     async ({ all }) => {
-      const delivery = await readBoardNotices(all ?? false)
+      const delivery = await readBoardNotices(all ?? false, { space: await boardCommandSpace() })
       return result({
         notices: delivery.notices.map((notice) => ({ ...notice, id: String(notice.id) })),
         warning: delivery.warning,
@@ -208,6 +227,7 @@ export function registerBoardTools(server: McpServer): void {
       inputSchema: z.object({ id: z.string().min(1) }),
     },
     async ({ id }) => {
+      await checkBoardMessageCommandSpace([id])
       return result(await boardAcknowledge(id))
     },
   )
@@ -218,7 +238,10 @@ export function registerBoardTools(server: McpServer): void {
       inputSchema: z.object({ id: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) => result(await boardStatus(id)),
+    async ({ id }) => {
+      await checkBoardMessageCommandSpace([id])
+      return result(await boardStatus(id))
+    },
   )
   server.registerTool(
     'board_withdraw',
@@ -227,9 +250,14 @@ export function registerBoardTools(server: McpServer): void {
       inputSchema: z.object({ id: z.string().min(1) }),
     },
     async ({ id }) => {
+      await checkBoardMessageCommandSpace([id])
       return result(await boardWithdraw(id))
     },
   )
+  registerBoardSuggestionTools(server)
+}
+
+function registerBoardSuggestionTools(server: McpServer) {
   server.registerTool(
     'board_suggestion_post',
     {
@@ -244,8 +272,9 @@ export function registerBoardTools(server: McpServer): void {
         topic: z.array(z.string()).optional(),
       }),
     },
-    async (input) =>
-      result(
+    async (input) => {
+      await checkBoardMessageCommandSpace([input.id], true)
+      return result(
         (() => {
           const posted = postBoardSuggestion(resolveLocalBoardMessageIdentifier(db(), input.id), {
             audience: input.audience,
@@ -257,7 +286,8 @@ export function registerBoardTools(server: McpServer): void {
           })
           return posted
         })(),
-      ),
+      )
+    },
   )
   server.registerTool(
     'board_suggestion_decline',
@@ -266,6 +296,7 @@ export function registerBoardTools(server: McpServer): void {
       inputSchema: z.object({ id: z.string().min(1) }),
     },
     async ({ id }) => {
+      await checkBoardMessageCommandSpace([id], true)
       declineBoardSuggestion(resolveLocalBoardMessageIdentifier(db(), id))
       return result({ declined: id })
     },

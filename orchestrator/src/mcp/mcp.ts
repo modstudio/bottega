@@ -2,11 +2,18 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { renderOverrideEntryArgv } from '../../../shared/override-vocabulary.ts'
 import { db, enableSchemaReload, sessionId } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
+import {
+  checkCommandProjectSpace,
+  commandSpaceProjects,
+  explicitCommandSpace,
+} from '../record/record-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
+import { readWorkflowCommandList } from '../workflow/workflow-definition-commands.ts'
 
 registerStandardRuntime()
 
@@ -33,23 +40,9 @@ import {
   missingIssueReportFields,
 } from '../issue/issue-report-fields.ts'
 import { resolveLens } from '../lens/lenses.ts'
-import {
-  addDoctrineRule,
-  addSkip,
-  baselineForPair,
-  ledgerRef,
-  listDoctrineRules,
-  listLedgerRefs,
-  listSkips,
-  pairByProjects,
-  removeLedgerRef,
-  resolveLedgerRef,
-  retireDoctrineRule,
-  setBaselineForProjects,
-  setLedgerRef,
-} from '../porting/porting.ts'
 import { type Project, projectAt, projectByName, projects } from '../project/projects.ts'
 import { getReview, listReviews } from '../review/review.ts'
+import { checkReviewCommandTarget, reviewListCommandSpace } from '../review/review-command-space.ts'
 import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { catalogueStepsForAutonomy, parseAutonomy } from '../workflow/autonomy.ts'
 import { resolveProjectAutonomy } from '../workflow/autonomy-scopes.ts'
@@ -70,7 +63,7 @@ import {
   attachWorkflowTextByHandle,
   WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES,
 } from '../workflow/workflow-text.ts'
-import { composeWorkflow, listResolvedWorkflows } from '../workflow/workflows.ts'
+import { composeWorkflow } from '../workflow/workflows.ts'
 import { fileNote, hubOutput } from './hub-notes.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
 import { scopeMcpToolCallers, wrapMcpToolHandlers } from './mcp-caller.ts'
@@ -78,16 +71,17 @@ import { registerConfigTools } from './mcp-config-tools.ts'
 import { registerDocTools } from './mcp-doc-tools.ts'
 import { MCP_SERVER_STALE_EXIT } from './mcp-exit-status.ts'
 import { registerOperatorTools } from './mcp-operator-tools.ts'
+import { registerPortTools } from './mcp-port-tools.ts'
 import { registerWorkflowPrompts, type WorkflowPromptNoteReader } from './mcp-prompts.ts'
 import { registerSearchTools } from './mcp-search-tools.ts'
 import { registerSetupTools } from './mcp-setup-tools.ts'
 import { registerSubjectTools } from './mcp-subject-tools.ts'
+import { installMcpToolSpace } from './mcp-tool-space.ts'
 import { advanceWorkflow } from './mcp-workflow-advance.ts'
 import { registerWorkflowContextTools } from './mcp-workflow-context-tools.ts'
 import { registerWorkflowHandoffTool } from './mcp-workflow-handoff.ts'
 import { nextWorkflowStepInputSchema } from './mcp-workflow-input.ts'
 import { registerWorkflowRepinTool } from './mcp-workflow-repin.ts'
-import { resolveMcpWorkflowSpace } from './mcp-workflow-space.ts'
 import { registerWorkflowStepTool } from './mcp-workflow-step.ts'
 
 export type DocsMcpPorts = LandingBranchPorts & {
@@ -104,16 +98,6 @@ export type DocsMcpPorts = LandingBranchPorts & {
     read(identity: HarnessProcessIdentity): HarnessSessionReadResult
   }
 }
-
-const portLedgerSources = (
-  sources: Array<{ project: string; commits: string[]; paths: string[]; note: string }>,
-) =>
-  sources.map((source) => ({
-    source_project_record_id: registeredProject(source.project).recordId,
-    commits: source.commits,
-    paths: source.paths,
-    note: source.note,
-  }))
 
 const text = (value: unknown, isError = false) => ({
   content: [
@@ -218,28 +202,6 @@ function registeredProject(name: string) {
   if (!project) throw new Error(`unknown project "${name}"`)
   return project
 }
-
-function registeredPair(source: string, target: string) {
-  const sourceProject = registeredProject(source)
-  const targetProject = registeredProject(target)
-  if (sourceProject.recordId === targetProject.recordId) {
-    throw new Error('a port source and target must be different projects')
-  }
-  const pair = pairByProjects(sourceProject.recordId, targetProject.recordId) ?? null
-  return { sourceProject, targetProject, pair }
-}
-
-async function setNamedPortBaseline(source: string, target: string, commit: string | null) {
-  const { sourceProject, targetProject } = registeredPair(source, target)
-  return setBaselineForProjects(sourceProject.recordId, targetProject.recordId, commit)
-}
-
-const ledgerSourceSchema = z.object({
-  project: z.string().describe('Registered source project name.'),
-  commits: z.array(z.string()),
-  paths: z.array(z.string()),
-  note: z.string(),
-})
 
 function resolveIssueReporter(reporter: IssueReporter, reportingProject?: string) {
   if (reporter.kind !== 'session' && reporter.kind !== 'monitor')
@@ -352,10 +314,13 @@ export async function fileIssue(
   input: FileIssueInput,
   reporter: IssueReporter = { kind: 'session' },
   reportingProject?: string,
+  space?: string,
 ) {
   const context = resolveIssueReporter(reporter, reportingProject)
   const { project, reporterId, session, worker } = context
   const platformProject = registeredProject(PLATFORM_SLUG)
+  if (space !== undefined) await explicitCommandSpace(platformProject, space)
+  const spaceArgs = space === undefined ? [] : ['--space', space]
   const { title, shortened: titleShortened } = filedReportTaskTitle(
     input.kind,
     input.title?.trim() ? input.title : input.what_happened,
@@ -380,6 +345,7 @@ export async function fileIssue(
       ...renderOverrideEntryArgv('task.possible-duplicate', 'orchestrator file_issue'),
       'task',
       'new',
+      ...spaceArgs,
       '--project',
       PLATFORM_SLUG,
       '--title',
@@ -393,7 +359,7 @@ export async function fileIssue(
     )
   }
   const key = fileIssueTaskKey(stdout, platformProject)
-  await attachFiledReport(key, PLATFORM_SLUG, body, hubOutput)
+  await attachFiledReport(key, PLATFORM_SLUG, body, (args) => hubOutput([...spaceArgs, ...args]))
   return {
     key,
     kind: input.kind,
@@ -425,6 +391,7 @@ async function composeWorkflowToolResult(
   },
   commitCount?: CommitCountPort,
 ) {
+  await checkCommandProjectSpace(input.project)
   const refusal = workflowComposeBranchRefusal({
     workflow: input.slug,
     project: input.project,
@@ -476,14 +443,7 @@ function registerWorkflowListTool(server: McpServer): void {
           .describe('include workflows whose only versions are retired'),
       }),
     },
-    async ({ retired }) =>
-      text(
-        listResolvedWorkflows(
-          resolveMcpWorkflowSpace(process.cwd()).spaceId,
-          undefined,
-          retired ?? false,
-        ),
-      ),
+    async ({ retired }) => text(await readWorkflowCommandList({}, retired)),
   )
 }
 
@@ -501,6 +461,7 @@ async function abandonWorkflow(
     {},
     cursor,
     ports.hubTaskLookup,
+    checkCommandProjectSpace,
   )
   const result = await closeCursor({
     action: 'abandon',
@@ -552,12 +513,11 @@ export function createDocsMcpServer(ports: DocsMcpPorts = {}): McpServer {
     return handler(...args)
   })
 
+  installMcpToolSpace(server)
   registerCoreTools(server, ports)
   registerWorkflowActionTools(server, ports)
   registerProjectReviewTools(server)
-  registerPortPairTools(server)
-  registerPortLedgerTools(server, ports)
-  registerDoctrineTools(server)
+  registerPortTools(server, registeredProject, ports.hubTaskLookup)
   registerFileIssueTool(server)
   registerNoteTool(server)
   return server
@@ -586,6 +546,7 @@ function registerWorkflowChildTools(server: McpServer): void {
       }),
     },
     async ({ project, child, session, off }) => {
+      await checkCommandProjectSpace(project)
       const callerSession = mcpWorkflowCursorContext().session
       if (!callerSession) throw new Error('queue_workflow_child requires a calling session')
       return text(
@@ -615,6 +576,7 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
       }),
     },
     async ({ project, cursor, task }) => {
+      await checkCommandProjectSpace(project)
       const callerSession = mcpWorkflowCursorContext().session
       if (!callerSession) throw new Error('start_workflow_child requires a calling session')
       return text(await startWorkflowChild({ project, cursor, task, callerSession }))
@@ -652,7 +614,15 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
       }),
     },
     async ({ cursor, text: body }) =>
-      text(await attachWorkflowTextByHandle(cursor, body, mcpWorkflowCursorContext())),
+      text(
+        await attachWorkflowTextByHandle(
+          cursor,
+          body,
+          mcpWorkflowCursorContext(),
+          undefined,
+          checkCommandProjectSpace,
+        ),
+      ),
   )
 
   server.registerTool(
@@ -696,7 +666,10 @@ function registerProjectReviewTools(server: McpServer): void {
     {
       description: 'List projects registered with the orchestrator.',
     },
-    async () => text(projects()),
+    async () => {
+      const selected = await commandSpaceProjects()
+      return text(projects().filter(({ name }) => !selected || selected.has(name)))
+    },
   )
 
   server.registerTool(
@@ -708,6 +681,7 @@ function registerProjectReviewTools(server: McpServer): void {
     },
     async ({ id, project }) => {
       if (!projectByName(project)) throw new Error(`unknown project "${project}"`)
+      await checkCommandProjectSpace(project)
       const lens = resolveLens(id, project)
       if (!lens) throw new Error(`no catalogue lens "${id}"`)
       return text(lens)
@@ -728,7 +702,11 @@ function registerProjectReviewTools(server: McpServer): void {
     async ({ open, complete, project, since }) => {
       if (open && complete) throw new Error('open and complete are mutually exclusive')
       return text(
-        listReviews({ state: open ? 'open' : complete ? 'complete' : undefined, project, since }),
+        listReviews(
+          { state: open ? 'open' : complete ? 'complete' : undefined, project, since },
+          db(),
+          await reviewListCommandSpace(project),
+        ),
       )
     },
   )
@@ -740,7 +718,10 @@ function registerProjectReviewTools(server: McpServer): void {
         'Get one review with all lenses, grading flags, findings, evidence, and pin state.',
       inputSchema: z.object({ id: z.union([z.number().int().positive(), z.uuid()]) }),
     },
-    async ({ id }) => text(getReview(resolveReviewIdentifier(db(), id))),
+    async ({ id }) => {
+      await checkReviewCommandTarget('show', [String(id)])
+      return text(getReview(resolveReviewIdentifier(db(), id)))
+    },
   )
 
   server.registerTool(
@@ -753,7 +734,11 @@ function registerProjectReviewTools(server: McpServer): void {
       const project = projectByName(name)
       if (!project) throw new Error(`unknown project "${name}"`)
       const markdown = docsMarkdown(
-        await authoritativeDocs({ scope: 'project', subject: name, status: 'current' }),
+        await authoritativeDocs(
+          { scope: 'project', subject: name, status: 'current' },
+          undefined,
+          await explicitCommandSpace(project),
+        ),
       )
       return text(`${JSON.stringify(project)}${markdown ? `\n\n${markdown}` : ''}`)
     },
@@ -761,169 +746,6 @@ function registerProjectReviewTools(server: McpServer): void {
 
   registerDocTools(server, { selectDocWriteTree, collectCanonLintInput })
   registerSubjectTools(server)
-}
-
-function registerPortPairTools(server: McpServer): void {
-  server.registerTool(
-    'inspect_port_baseline',
-    {
-      description: 'Inspect scan progress for one registered source-to-target project pair.',
-      inputSchema: z.object({ source: z.string(), target: z.string() }),
-    },
-    async ({ source, target }) => {
-      const { pair } = registeredPair(source, target)
-      return text(pair ? { pair, baseline: baselineForPair(pair.record_id) } : null)
-    },
-  )
-
-  server.registerTool(
-    'set_port_baseline',
-    {
-      description: 'Set or clear scan progress for one registered source-to-target project pair.',
-      inputSchema: z.object({
-        source: z.string(),
-        target: z.string(),
-        source_commit: z.string().nullable(),
-      }),
-    },
-    async ({ source, target, source_commit }) =>
-      text(await setNamedPortBaseline(source, target, source_commit)),
-  )
-
-  server.registerTool(
-    'list_port_skips',
-    {
-      description: 'List declined candidates and reasons for a registered project pair.',
-      inputSchema: z.object({ source: z.string(), target: z.string() }),
-    },
-    async ({ source, target }) => {
-      const { pair } = registeredPair(source, target)
-      return text(pair ? listSkips(pair.record_id) : [])
-    },
-  )
-
-  server.registerTool(
-    'record_port_skip',
-    {
-      description: 'Record a declined candidate and its reason for an existing project pair.',
-      inputSchema: z.object({
-        source: z.string(),
-        target: z.string(),
-        candidate: z.string(),
-        reason: z.string(),
-      }),
-    },
-    async ({ source, target, candidate, reason }) => {
-      const { pair } = registeredPair(source, target)
-      if (!pair)
-        throw new Error(`no port pair from "${source}" to "${target}"; set its baseline first`)
-      return text(await addSkip(pair.record_id, candidate, reason))
-    },
-  )
-}
-
-function registerPortLedgerTools(server: McpServer, ports: DocsMcpPorts): void {
-  server.registerTool(
-    'list_port_ledger_refs',
-    {
-      description: 'List unresolved port ledger refs; include resolved refs only when requested.',
-      inputSchema: z.object({ include_resolved: z.boolean().optional() }),
-    },
-    async ({ include_resolved }) => text(listLedgerRefs(include_resolved ?? false)),
-  )
-
-  server.registerTool(
-    'get_port_ledger_ref',
-    {
-      description: 'Look up the source provenance recorded for a target task key.',
-      inputSchema: z.object({ project: z.string(), task_key: z.string() }),
-    },
-    async ({ project, task_key }) => text(ledgerRef(registeredProject(project).recordId, task_key)),
-  )
-
-  server.registerTool(
-    'set_port_ledger_ref',
-    {
-      description: 'Record source projects, commits, paths, and notes for a staged target task.',
-      inputSchema: z.object({
-        task_key: z.string(),
-        project: z.string(),
-        note: z.string(),
-        sources: z.array(ledgerSourceSchema).min(1),
-      }),
-    },
-    async ({ project, task_key, note, sources }) =>
-      text(
-        await setLedgerRef(
-          {
-            taskKey: task_key,
-            targetProjectId: registeredProject(project).recordId,
-            note,
-            sources: portLedgerSources(sources),
-          },
-          ports.hubTaskLookup,
-        ),
-      ),
-  )
-
-  server.registerTool(
-    'resolve_port_ledger_ref',
-    {
-      description: 'Mark a staged target task resolved while preserving its source provenance.',
-      inputSchema: z.object({ project: z.string(), task_key: z.string() }),
-    },
-    async ({ project, task_key }) => {
-      const ref = await resolveLedgerRef(registeredProject(project).recordId, task_key)
-      if (!ref) throw new Error(`no port ledger ref for task "${project}:${task_key}"`)
-      return text(ref)
-    },
-  )
-
-  server.registerTool(
-    'delete_erroneous_port_ledger_ref',
-    {
-      description:
-        'Correction only: permanently delete a port ledger ref that was recorded in error.',
-      inputSchema: z.object({ project: z.string(), task_key: z.string() }),
-    },
-    async ({ project, task_key }) =>
-      text({ removed: await removeLedgerRef(registeredProject(project).recordId, task_key) }),
-  )
-}
-
-function registerDoctrineTools(server: McpServer): void {
-  server.registerTool(
-    'list_port_doctrine',
-    {
-      description:
-        'List active doctrine rules; include retired stable numbers only when requested.',
-      inputSchema: z.object({ include_retired: z.boolean().optional() }),
-    },
-    async ({ include_retired }) => text(listDoctrineRules(include_retired ?? false)),
-  )
-
-  server.registerTool(
-    'add_port_doctrine_rule',
-    {
-      description: 'Add a numbered porting doctrine rule. Retired numbers cannot be reused.',
-      inputSchema: z.object({
-        number: z.number().int().positive(),
-        title: z.string(),
-        body: z.string(),
-        space: z.string().optional(),
-      }),
-    },
-    async ({ number: n, title, body, space }) => text(await addDoctrineRule(n, title, body, space)),
-  )
-
-  server.registerTool(
-    'retire_port_doctrine_rule',
-    {
-      description: 'Retire a doctrine rule without freeing its stable number.',
-      inputSchema: z.object({ number: z.number().int().positive(), space: z.string().optional() }),
-    },
-    async ({ number, space }) => text({ retired: await retireDoctrineRule(number, space) }),
-  )
 }
 
 function registerFileIssueTool(server: McpServer): void {
@@ -1004,7 +826,14 @@ function registerFileIssueTool(server: McpServer): void {
               affectedProject: input.affected_project!,
             }
           : { kind }
-      return text(await fileIssue(issue as FileIssueInput, reporter, input.reporting_project))
+      return text(
+        await fileIssue(
+          issue as FileIssueInput,
+          reporter,
+          input.reporting_project,
+          requestedSpace(),
+        ),
+      )
     },
   )
 }
@@ -1028,11 +857,17 @@ function registerNoteTool(server: McpServer): void {
           `Worker note filing is available only through the ${WORKER_MCP_SERVER_NAME} note tool; do not retry this ${MCP_SERVER_NAME} MCP tool.`,
         )
       }
+      const space = requestedSpace()
+      if (space !== undefined)
+        await checkCommandProjectSpace(input.project ?? projectAt(process.cwd()))
       try {
-        return text(await fileNote(input, { answersPairs: true }))
+        return text(await fileNote(input, { answersPairs: true, space }))
       } catch (error) {
         // The note service's own refusal names the rule and the remedy.
-        const refused = error instanceof Error && namesNoteRefusal(error.message)
+        const refused =
+          error instanceof Error &&
+          (namesNoteRefusal(error.message) ||
+            (space !== undefined && error.message.includes('retry with --space ')))
         return text(
           refused ? `The note was not filed. ${error.message}` : 'The note was not filed.',
           true,

@@ -12,6 +12,21 @@ const module = (file: string, allowed: string[]): McpModule => ({
 })
 
 export const mcpModules: McpModule[] = [
+  module('orchestrator/src/mcp/mcp-tool-space.ts', [
+    '../../../shared/command-space.ts',
+    '@modelcontextprotocol/server',
+    'zod',
+  ]),
+  module('orchestrator/src/mcp/mcp-port-tools.ts', [
+    '../../../shared/command-space.ts',
+    '../porting/port-doctrine-command-space.ts',
+    '../porting/porting.ts',
+    '../project/projects.ts',
+    '../record/record-command-space.ts',
+    '../workflow/workflow-task-reference.ts',
+    '@modelcontextprotocol/server',
+    'zod',
+  ]),
   module('orchestrator/src/mcp/mcp-declared-config.ts', [
     '../project/projects.ts',
     './mcp-probe.ts',
@@ -50,6 +65,8 @@ export const mcpModules: McpModule[] = [
     '../config-store/presentation.ts',
     '../config-store/runtime.ts',
     '../config-store/service.ts',
+    '../../../shared/command-space.ts',
+    '../config/config-binding.ts',
   ]),
   module('orchestrator/src/mcp/mcp-caller.ts', [
     '@modelcontextprotocol/server',
@@ -72,6 +89,7 @@ export const mcpModules: McpModule[] = [
     '../workflow/workflow-production-floor-ports.ts',
     '../workflow/workflow-stage-exit-ports.ts',
     '../workflow/workflow-task-reference.ts',
+    '../record/record-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-workflow-repin.ts', [
     '@modelcontextprotocol/server',
@@ -79,6 +97,7 @@ export const mcpModules: McpModule[] = [
     '../database/db.ts',
     '../workflow/workflow-cursor-selection.ts',
     '../workflow/workflow-repin.ts',
+    '../record/record-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-task-flow.fixture.ts', [
     'bun:sqlite',
@@ -103,6 +122,7 @@ export const mcpModules: McpModule[] = [
     '../workflow/workflow-cursor-selection.ts',
     '../workflow/workflow-task-linking.ts',
     '../workflow/workflow-task-reference.ts',
+    '../record/record-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-context-reports.ts', [
     '../doc/context-moment-adapter.ts',
@@ -152,13 +172,15 @@ export const mcpModules: McpModule[] = [
     '../database/db.ts',
     '../session/heartbeat-process-observer.ts',
     './mcp-board-claim-tools.ts',
+    '../board/board-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-board-claim-tools.ts', [
     '@modelcontextprotocol/server',
     'zod',
     '../board/board-operations.ts',
-    '../database/db.ts',
-    '../run/run-identifier.ts',
+    '../board/board-claim-space-list.ts',
+    '../board/board-command-space.ts',
+    '../run/run-command-space.ts',
   ]),
   module('orchestrator/src/mcp/hub-notes.ts', [
     'zod',
@@ -195,11 +217,14 @@ export const mcpModules: McpModule[] = [
     '../run/run-inbox.ts',
     '../run/run-identifier.ts',
     // Repairs superseded asking turns before acting on them.
-    '../run/run-liveness.ts',
     '../run/run-message-commands.ts',
     '../workflow/workflow-context-moment.ts',
     './hub-notes.ts',
     './mcp-context-reports.ts',
+    '../../../shared/command-space.ts',
+    '../record/local-row-command-space.ts',
+    '../run/question-command-space.ts',
+    '../run/run-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-tool-list.ts', [
     '@modelcontextprotocol/sdk/client/index.js',
@@ -292,10 +317,10 @@ export const mcpModules: McpModule[] = [
     'zod',
     '../doc/doc-consume-command.ts',
     '../doc/doc-consume-target.ts',
-    '../doc/doc-write-space.ts',
     '../doc/docs.ts',
     '../session/resume-brief-handoff.ts',
     './mcp-doc-write.ts',
+    '../doc/doc-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-doc-tools.ts', [
     '@modelcontextprotocol/sdk/server/mcp.js',
@@ -311,7 +336,6 @@ export const mcpModules: McpModule[] = [
     '../doc/doc-removal-service.ts',
     '../doc/doc-revision-store.ts',
     '../doc/doc-authoritative-read.ts',
-    '../doc/doc-write-space.ts',
     '../doc/doc-write-miss.ts',
     '../doc/context-service.ts',
     '../doc/doc-write-tree.ts',
@@ -321,12 +345,16 @@ export const mcpModules: McpModule[] = [
     '../worker-store-write.ts',
     './mcp-doc-write.ts',
     './mcp-doc-consume-tool.ts',
+    '../../../shared/command-space.ts',
+    '../doc/context-command-space.ts',
+    '../doc/doc-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-subject-tools.ts', [
     '@modelcontextprotocol/server',
     'zod',
     '../../../shared/subjects.ts',
     '../subject/subjects.ts',
+    '../subject/subject-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-search-tools.ts', [
     '@modelcontextprotocol/sdk/server/mcp.js',
@@ -336,6 +364,7 @@ export const mcpModules: McpModule[] = [
     '../doc/doc-search-service.ts',
     '../doc/docs.ts',
     '../project/projects.ts',
+    '../doc/doc-command-space.ts',
   ]),
   module('orchestrator/src/mcp/mcp-prompts.ts', [
     '@modelcontextprotocol/sdk/server/mcp.js',

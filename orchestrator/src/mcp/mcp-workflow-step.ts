@@ -3,6 +3,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { parseAutonomy } from '../workflow/autonomy.ts'
 import {
   type CommitCountPort,
@@ -33,6 +34,7 @@ async function workflowStep(
   hubTaskLookup?: HubTaskLookup,
 ) {
   const { slug, project, step, mode, args, autonomy, cursor } = input
+  if (cursor === undefined) await checkCommandProjectSpace(project)
   const workflowArgs = args ?? {}
   const resolved = cursor
     ? await resolveMcpLinkedWorkflowCursor(

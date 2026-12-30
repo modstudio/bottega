@@ -48,6 +48,11 @@ export const recordModules = [
   ...recordTaskFlowModules,
   ...storageRecordModules,
   ...recordSpaceAgentModules,
+  module('orchestrator/src/porting/port-doctrine-command-space.ts', [
+    '../record/record-command-space.ts',
+    '../record/record-live-catalogue.ts',
+    './porting.ts',
+  ]),
   module('orchestrator/src/record/record-api-session-routes.ts', [
     'hono',
     './record-api-invitations.ts',

@@ -39,14 +39,18 @@ async function readDefinitions<T>(
     : read(db(), project?.name ?? null)
 }
 
+export function readWorkflowCommandList(options: WorkflowCommandOptions = {}, retired = false) {
+  return readDefinitions(options, (database, project, spaceId) =>
+    listResolvedWorkflows(spaceId ?? workflowReadSpaceFor(database, project), database, retired),
+  )
+}
+
 export async function listWorkflowCommand(
   print: WorkflowPrint,
   options: WorkflowCommandOptions = {},
   retired = false,
 ): Promise<void> {
-  const rows = await readDefinitions(options, (database, project, spaceId) =>
-    listResolvedWorkflows(spaceId ?? workflowReadSpaceFor(database, project), database, retired),
-  )
+  const rows = await readWorkflowCommandList(options, retired)
   print(
     rows,
     rows

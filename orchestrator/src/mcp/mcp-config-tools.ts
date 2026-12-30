@@ -4,6 +4,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import {
   assertConfigTypeFitsPath,
   CONFIG_PLAIN_TYPES,
@@ -13,6 +14,7 @@ import {
 } from '../../../shared/config-store.ts'
 import { listMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
+import { validateConfigBinding } from '../config/config-binding.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
@@ -45,10 +47,10 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
         project: z.string().optional(),
         path: z.string().optional().describe('Value path prefix.'),
         machine: z.boolean().optional(),
-        space: z.string().optional(),
       },
     },
-    async ({ project, path, machine, space }) => {
+    async ({ project, path, machine }) => {
+      const space = requestedSpace()
       if (machine && space) throw new Error('machine and space are mutually exclusive')
       const settings = ports.listMachineSettings()
       if (machine) return output({ items: settings })
@@ -58,7 +60,9 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
           notice: `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
         })
       const client = ports.client()
-      const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
+      const destination = space
+        ? await resolveConfigSpaceDestination(space, ports.project, project)
+        : {}
       const [entries, rows] = await Promise.all([
         ports.listSettings(client, destination),
         ports.store().listConfig(await ports.project({ project, space }), path),
@@ -76,17 +80,19 @@ function registerGetConfigTool(server: McpServer, ports: ConfigToolPorts): void 
       inputSchema: {
         path: z.string(),
         machine: z.boolean().optional(),
-        space: z.string().optional(),
         project: z.string().optional(),
         mode: z.enum(['live', 'test', 'default']).optional(),
         environment: z.literal('local').optional(),
       },
     },
-    async ({ path, machine, space, project, mode, environment }) => {
+    async ({ path, machine, project, mode, environment }) => {
+      const space = requestedSpace()
       const route = routeConfigName(path, { machine, space: space !== undefined })
       if (route.kind === 'setting') {
         const client = route.home === 'machine' ? undefined : ports.client()
-        const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
+        const destination = space
+          ? await resolveConfigSpaceDestination(space, ports.project, project)
+          : {}
         return output(
           await ports.getSetting(
             route.key,
@@ -100,10 +106,16 @@ function registerGetConfigTool(server: McpServer, ports: ConfigToolPorts): void 
       }
       return output(
         presentConfigValue(
-          await ports.store().getConfigMetadata(route.path, await ports.project({ project }), {
-            mode: mode ?? 'default',
-            environment: environment ?? 'local',
-          }),
+          await ports
+            .store()
+            .getConfigMetadata(
+              route.path,
+              await ports.project(space ? { project, space } : { project }),
+              {
+                mode: mode ?? 'default',
+                environment: environment ?? 'local',
+              },
+            ),
         ),
       )
     },
@@ -120,12 +132,13 @@ function registerSetConfigTool(server: McpServer, ports: ConfigToolPorts): void 
         type: z.enum(CONFIG_TYPES).optional(),
         value: z.string(),
         machine: z.boolean().optional(),
-        space: z.string().optional(),
         project: z.string().optional(),
         scope: z.enum(['personal', 'shared']).optional(),
       },
     },
-    async ({ path, type, value, machine, space, project, scope }) => {
+    async ({ path, type, value, machine, project, scope }) => {
+      const space = requestedSpace()
+      if (space && project) validateConfigBinding({ space, project })
       const route = routeConfigName(path, { machine, space: space !== undefined })
       if (route.kind === 'setting') {
         const client = route.home === 'machine' ? undefined : ports.client()
@@ -152,7 +165,7 @@ function registerSetConfigTool(server: McpServer, ports: ConfigToolPorts): void 
       if (!(CONFIG_PLAIN_TYPES as readonly string[]).includes(type))
         throw new Error('invalid plain config type')
       assertConfigTypeFitsPath(route.path, type as ConfigType)
-      const target = await ports.project({ project })
+      const target = await ports.project(space ? { space } : { project })
       return output(
         presentConfigValue(
           await ports.store().setConfig({

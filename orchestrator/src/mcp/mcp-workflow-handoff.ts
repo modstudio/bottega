@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { db } from '../database/db.ts'
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import type { CommitCountPort } from '../workflow/workflow-compose-branch.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
@@ -46,7 +47,13 @@ export function registerWorkflowHandoffTool(
     },
     async ({ workflow, cursor, project, reason, mode, args = {}, gate, run, artifact, task }) => {
       const baseContext = mcpWorkflowCursorContext()
-      const row = (await selectWorkflowCommandCursor({ project }, cursor, baseContext, db()))!
+      const row = (await selectWorkflowCommandCursor(
+        { project },
+        cursor,
+        baseContext,
+        db(),
+        checkCommandProjectSpace,
+      ))!
       const context = await resolveWorkflowCursorContext(
         project,
         { ...args, key: row.workflow_key },

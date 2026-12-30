@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { setConfigEntry } from '../config/machine-settings.ts'
 import { registerConfigTools } from './mcp-config-tools.ts'
+import { installMcpToolSpace } from './mcp-tool-space.ts'
 
 const plain = {
   id: 'row',
@@ -28,6 +29,7 @@ async function withClient(
   overrides: Parameters<typeof registerConfigTools>[1] = {},
 ) {
   const server = new McpServer({ name: 'config-test', version: '1' })
+  installMcpToolSpace(server)
   registerConfigTools(server, {
     project: async () => ({ id: null, spaceId: 'space', destinationSpaceId: 'space' }),
     store: () =>
@@ -164,6 +166,85 @@ test('list_config passes a value path prefix through to the store', async () => 
           listConfig: async (_project: unknown, path?: string) => {
             expect(path).toBe('stopal')
             return [plain]
+          },
+        }) as never,
+    },
+  )
+})
+
+test('typed config paths get, list and set in the named space', async () => {
+  const routed: unknown[] = []
+  await withClient(
+    async (client) => {
+      for (const [name, args] of [
+        ['get_config', { path: 'fixture/url' }],
+        ['list_config', { path: 'fixture' }],
+        ['set_config', { path: 'fixture/url', value: 'https://example.test', type: 'url' }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args, space: 'other' } })
+        expect(result.isError, name).not.toBe(true)
+      }
+      expect(new Set(routed)).toEqual(new Set(['other']))
+      const lookups = routed.length
+      const unscoped = await client.callTool({ name: 'list_config', arguments: { machine: true } })
+      expect(unscoped.isError).not.toBe(true)
+      expect(routed).toHaveLength(lookups)
+    },
+    {
+      project: async ({ space }) => {
+        routed.push(space)
+        return { id: null, spaceId: 'other', destinationSpaceId: 'other' }
+      },
+    },
+  )
+})
+
+test('config reads pass a named project with the space and set refuses both', async () => {
+  const selections: unknown[] = []
+  const writes: string[] = []
+  await withClient(
+    async (client) => {
+      const both = { project: 'fixture', space: 'other' }
+      for (const [name, args] of [
+        ['list_config', {}],
+        ['get_config', { path: 'autonomy.preset' }],
+        ['get_config', { path: 'fixture/url' }],
+      ] as const) {
+        selections.length = 0
+        const result = await client.callTool({ name, arguments: { ...args, ...both } })
+        expect(result.isError, name).not.toBe(true)
+        expect(selections.length, name).toBeGreaterThan(0)
+        for (const selection of selections) expect(selection, name).toEqual(both)
+      }
+      for (const args of [
+        { path: 'autonomy.preset', value: 'autonomous' },
+        { path: 'fixture/url', value: 'https://example.test', type: 'url' },
+      ]) {
+        const result = await client.callTool({
+          name: 'set_config',
+          arguments: { ...args, ...both },
+        })
+        expect(result.isError, args.path).toBe(true)
+        expect(JSON.stringify(result.content)).toContain('mutually exclusive')
+      }
+      expect(writes).toEqual([])
+    },
+    {
+      project: async (selection) => {
+        selections.push(selection)
+        return { id: null, spaceId: 'other', destinationSpaceId: 'other' }
+      },
+      setSetting: async (key, value) => {
+        writes.push(key)
+        return { home: 'machine' as const, row: { key, value, scope: 'machine' } }
+      },
+      store: () =>
+        ({
+          listConfig: async () => [plain],
+          getConfigMetadata: async () => plain,
+          setConfig: async () => {
+            writes.push('value')
+            return plain
           },
         }) as never,
     },

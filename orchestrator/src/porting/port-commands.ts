@@ -1,5 +1,6 @@
 // concern: port-commands
 /** Knows port ledger command semantics and presentation. Must not know runs, routing, transports, the CLI, or worktrees. */
+
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -9,23 +10,23 @@ import {
   checkCommandProjectSpace,
   commandSpaceProjects,
   explicitCommandSpace,
-  requiredHostedCommandSpace,
 } from '../record/record-command-space.ts'
-import { readLiveCatalogue } from '../record/record-live-catalogue.ts'
 import {
-  addDoctrineRule,
+  addCommandDoctrine,
+  readCommandDoctrine,
+  retireCommandDoctrine,
+} from './port-doctrine-command-space.ts'
+import {
   addSkip,
   baselineForPair,
   type LedgerRef,
   type LedgerSource,
   ledgerRef,
-  listDoctrineRules,
   listLedgerRefs,
   listSkips,
   pairByProjects,
   removeLedgerRef,
   resolveLedgerRef,
-  retireDoctrineRule,
   setBaselineForProjects,
   setLedgerRef,
 } from './porting.ts'
@@ -466,12 +467,7 @@ export async function portCommand(
   }
 
   if (group === 'doctrine' && action === 'list') {
-    const space = await explicitCommandSpace()
-    const rows = space
-      ? await readLiveCatalogue('port', space, (database, spaceId) =>
-          listDoctrineRules(has('all'), database, spaceId),
-        )
-      : listDoctrineRules(has('all'))
+    const rows = await readCommandDoctrine(has('all'))
     if (has('json')) {
       log(JSON.stringify(rows))
       return
@@ -497,8 +493,7 @@ export async function portCommand(
         : (() => {
             throw new Error('no body: pass --file F or pipe text on stdin')
           })()
-    const destination = await requiredHostedCommandSpace('port doctrine add')
-    const rule = await addDoctrineRule(number, title, body, undefined, undefined, destination)
+    const rule = await addCommandDoctrine(number, title, body)
     output(rule, `added doctrine ${number}: ${title}`)
     return
   }
@@ -508,13 +503,7 @@ export async function portCommand(
     if (!Number.isInteger(number) || number <= 0) {
       refusePortUsage(DOCTRINE_RETIRE_USAGE)
     }
-    const space = await explicitCommandSpace()
-    const destination = space?.spaceId ?? (await requiredHostedCommandSpace('port doctrine retire'))
-    const retired = space
-      ? await readLiveCatalogue('port', space, (database) =>
-          retireDoctrineRule(number, undefined, undefined, destination, database),
-        )
-      : await retireDoctrineRule(number, undefined, undefined, destination)
+    const retired = await retireCommandDoctrine(number)
     output({ retired }, retired ? `retired doctrine ${number}` : `no active doctrine ${number}`)
     return
   }

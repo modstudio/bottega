@@ -1,6 +1,5 @@
 import { newRecordId } from '../../../shared/record-id.ts'
-import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
+import { recordSpaceOwnerRequiredRemedy } from '../../../shared/record-remedies.ts'
 import { db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { projectRowByName } from '../project/projects.ts'
 import { activeRecordSpace, effectiveProjectSpace } from '../project-space.ts'
@@ -75,19 +74,6 @@ async function projectHostedSpace(recordId: string): Promise<string> {
   const decision = projectDestinationFromIdentity(name, project?.settings, identity)
   if ('refused' in decision) throw new Error(decision.remedy)
   return decision.spaceId
-}
-async function explicitHostedSpace(
-  requestedSpace: string | undefined,
-  verb: string,
-): Promise<string> {
-  const client = recordApiClient()
-  const destination = await resolveRecordSpaceOwnerDestination(
-    verb,
-    { space: requestedSpace },
-    [],
-    async () => parseRecordSpaceMemberships((await client.whoami()).memberships),
-  )
-  return destination.spaceId
 }
 function assertPortWriteAllowed(operation: string): void {
   writableDb()
@@ -595,16 +581,16 @@ export function addDoctrineRule(
   number: number,
   title: string,
   body: string,
-  requestedSpace?: string,
-  createdAt = nowIso(),
   destinationSpaceId?: string,
+  createdAt = nowIso(),
 ) {
   assertPortWriteAllowed('add port doctrine rule')
   return applyRecordWriteAuthority({
     local: () => addDoctrineRuleLocal(number, title, body, createdAt),
     hosted: async () => {
-      const spaceId =
-        destinationSpaceId ?? (await explicitHostedSpace(requestedSpace, 'port doctrine add'))
+      if (!destinationSpaceId)
+        throw new Error(recordSpaceOwnerRequiredRemedy('port doctrine add', []))
+      const spaceId = destinationSpaceId
       const response = await recordApiClient().writePort!(
         { action: 'add_doctrine', number, title, body, createdAt },
         { destinationSpaceId: spaceId },
@@ -624,17 +610,17 @@ export function addDoctrineRule(
 
 export function retireDoctrineRule(
   number: number,
-  requestedSpace?: string,
-  retiredAt = nowIso(),
   destinationSpaceId?: string,
+  retiredAt = nowIso(),
   catalogue?: ReturnType<typeof db>,
 ) {
   assertPortWriteAllowed('retire port doctrine rule')
   return applyRecordWriteAuthority({
     local: () => retireDoctrineRuleLocal(number, retiredAt),
     hosted: async () => {
-      const spaceId =
-        destinationSpaceId ?? (await explicitHostedSpace(requestedSpace, 'port doctrine retire'))
+      if (!destinationSpaceId)
+        throw new Error(recordSpaceOwnerRequiredRemedy('port doctrine retire', []))
+      const spaceId = destinationSpaceId
       const current = (catalogue ?? db())
         .query<{ version: number }, [string, number]>(
           'SELECT version FROM port_doctrine WHERE space_id=? AND number=?',

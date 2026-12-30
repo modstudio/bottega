@@ -3,9 +3,9 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { documentCommandTarget, typedDocumentSpace } from '../doc/doc-command-space.ts'
 import type { ConsumeDocHandoff } from '../doc/doc-consume-command.ts'
 import { resolveConsumeDocTarget } from '../doc/doc-consume-target.ts'
-import { resolveDocWriteSpace } from '../doc/doc-write-space.ts'
 import { consumeDoc } from '../doc/docs.ts'
 import { resumeBriefHandoff } from '../session/resume-brief-handoff.ts'
 import { decideMcpDocWrite } from './mcp-doc-write.ts'
@@ -27,14 +27,15 @@ export function registerMcpDocConsumeTool(
         scope: z.string(),
         subject: z.string().nullable().optional(),
         slug: z.string(),
-        space: z.string().trim().min(1).optional(),
       }),
     },
-    async ({ scope, subject, slug, space }) => {
+    async ({ scope, subject, slug }) => {
       const refusal = decideMcpDocWrite('consume_doc', scope)
       if (refusal) throw new Error(refusal)
-      const selectedSpace = await resolveDocWriteSpace('consume_doc', space)
-      const selected = await resolveConsumeDocTarget(scope, subject, slug, selectedSpace)
+      const selectedSpace = await typedDocumentSpace()
+      const selected = selectedSpace
+        ? await documentCommandTarget(scope, subject, slug, null, selectedSpace)
+        : await resolveConsumeDocTarget(scope, subject, slug)
       const finishHandoff = await handoff.prepare(selected.doc)
       const result = await consumeDoc(
         scope,

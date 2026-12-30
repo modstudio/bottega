@@ -25,8 +25,6 @@ import { db } from '../database/db.ts'
 import { resolveDocRevisionIdentifier } from '../identity/doc-revision-identity.ts'
 import { cachedSignedInRecordUser } from '../record/record-session.ts'
 import {
-  readDoc as authoritativeDoc,
-  readDocForAudience as authoritativeDocForAudience,
   readDocMetadata as authoritativeDocMetadata,
   readDocs as authoritativeDocs,
   type DocListFilters,
@@ -40,6 +38,7 @@ import {
   checkOtherDocOrderSpace,
   documentCommandTarget,
   documentListSpace,
+  readCommandDoc,
   transferCommandDocs,
   typedDocumentSpace,
 } from './doc-command-space.ts'
@@ -262,7 +261,7 @@ async function keywordListDocs(
     )
     .slice(0, DOC_KEYWORD_LIST_LIMIT)
     .map((doc) =>
-      readDoc(
+      readCommandDoc(
         { scope: doc.scope, subject: doc.subject, owner: filters.owner ?? null },
         doc.slug,
         filters.audience as DocAudience | undefined,
@@ -281,29 +280,6 @@ async function listedDocs(
   if (match === undefined && bodyMatch === undefined)
     return authoritativeDocs(filters, undefined, selected)
   return keywordListDocs(filters, match, bodyMatch, selected)
-}
-
-async function readDoc(
-  address: { scope: string; subject: string | null | undefined; owner: string | null },
-  slug: string,
-  audience: DocAudience | undefined,
-  selected?: DocWriteSpace,
-) {
-  if (selected) {
-    const { doc } = await documentCommandTarget(
-      address.scope,
-      address.subject,
-      slug,
-      address.owner,
-      selected,
-    )
-    return doc && audience
-      ? docForAudience(doc, audience, `${doc.scope}/${doc.subject ?? '_'}/${slug}`)
-      : doc
-  }
-  return audience
-    ? authoritativeDocForAudience(address.scope, address.subject, slug, audience, address.owner)
-    : authoritativeDoc(address.scope, address.subject, slug, address.owner)
 }
 
 function readDocFilters(
@@ -370,7 +346,7 @@ async function handledReadDocCommand(
   const slug = argv[2]
   if (!slug || !address.scope)
     throw new Error(`${PLATFORM_SLUG} doc ${sub} <slug> --scope S [--subject X]`)
-  const doc = await readDoc(
+  const doc = await readCommandDoc(
     {
       scope: address.scope,
       subject: readDocSubject(flags, address),

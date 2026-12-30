@@ -276,7 +276,7 @@ export async function retryCommand(
   )
 }
 
-async function repairCommandAskingTurns(id: string) {
+export async function repairCommandAskingTurns(id: string) {
   const database = db()
   const now = new Date().toISOString()
   if (requestedSpace() === undefined) {

@@ -20,6 +20,13 @@ export const privateDocImports = [
 ] as const
 
 export const docModules: DocModule[] = [
+  module('orchestrator/src/doc/doc-revision-command-space.ts', [
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/record-write-space.ts',
+    '../record/record-api-client.ts',
+    './doc-hosted-client.ts',
+    './doc-hosted-history.ts',
+  ]),
   module('orchestrator/src/doc/doc-hosted-restore.ts', [
     './doc-article-fields.ts',
     './doc-hosted-client.ts',
@@ -38,6 +45,8 @@ export const docModules: DocModule[] = [
     '../../../shared/record-id.ts',
     '../record/record-api-client.ts',
     './doc-hosted-client.ts',
+    '../../../shared/docs.ts',
+    '../project/projects.ts',
   ]),
   module('orchestrator/src/doc/doc-command-reports.ts', [
     '../../../shared/brand.ts',
@@ -66,10 +75,7 @@ export const docModules: DocModule[] = [
   ]),
   module('orchestrator/src/doc/doc-space-selection.ts', []),
   module('orchestrator/src/doc/doc-write-space.ts', [
-    '../../../shared/record-space-membership.ts',
-    '../../../shared/record-space-owner-destination.ts',
     '../../../shared/refusal.ts',
-    '../record/record-api-client.ts',
     '../refusal-error.ts',
     './doc-authoritative-read.ts',
   ]),
@@ -427,6 +433,8 @@ export const docModules: DocModule[] = [
     './doc-hosted-client.ts',
     './doc-hosted-history.ts',
     './doc-read-store.ts',
+    '../record/record-command-space.ts',
+    './doc-revision-command-space.ts',
     './doc-revision-store.ts',
     './doc-resume-frontmatter.ts',
     './doc-space-selection.ts',

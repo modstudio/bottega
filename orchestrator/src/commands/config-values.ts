@@ -18,6 +18,7 @@ import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import { addCommandSpaceHelp } from '../cli/command-space-help.ts'
+import { validateConfigBinding } from '../config/config-binding.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
@@ -48,14 +49,6 @@ type BindingOptions = {
   mode?: 'live' | 'test' | 'default'
   env?: 'local'
   reach?: string
-}
-
-function validateBinding(options: BindingOptions): void {
-  if ([options.project, options.space, options.account].filter(Boolean).length > 1)
-    throw new Error('--project, --space, and --account are mutually exclusive')
-  if (options.account && options.shared)
-    throw new Error('--account and --shared are mutually exclusive')
-  if (options.reach !== undefined && !options.account) throw new Error('--reach requires --account')
 }
 
 type AllConfigCheckCommandRow = Awaited<ReturnType<typeof runtimeAllConfigCheck>>['rows'][number]
@@ -201,7 +194,7 @@ async function deleteConfigValue(
   options: BindingOptions,
   ports: ConfigCommandPorts,
 ): Promise<void> {
-  validateBinding(options)
+  validateConfigBinding(options)
   validateConfigPath(path)
   const project = await ports.project(options)
   await ports.store().deleteConfig({
@@ -497,7 +490,7 @@ function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     .option('--json', 'write the resulting setting row as JSON')
     .action(async (name: string, value: string | undefined, parsed: SetConfigOptions) => {
       const options = configSpaceOptions(parsed)
-      validateBinding(options)
+      validateConfigBinding(options)
       const route = routeConfigName(name, {
         machine: options.machine,
         space: options.space !== undefined,
@@ -668,7 +661,7 @@ function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts)
     .action(
       async (name: string, parsed: BindingOptions & { machine?: boolean; expect?: string }) => {
         const options = configSpaceOptions(parsed)
-        if (options.space && options.project) validateBinding(options)
+        if (options.space && options.project) validateConfigBinding(options)
         const route = routeConfigName(name, {
           machine: options.machine,
           space: options.space !== undefined,
