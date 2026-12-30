@@ -5,9 +5,15 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import {
+  hostedConfigSpacePath,
+  writeHostedConfigIdentity,
+} from '../../../shared/hosted-config-space.ts'
+import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey, writeMachineKey } from '../../../shared/machine-key-store.ts'
 import * as machineSigningKey from '../../../shared/machine-signing-key.ts'
+import { pinnedUserMismatchRemedy } from '../../../shared/record-remedies.ts'
 import {
   generateMachineKeyPair,
   KEY_SIZE,
@@ -476,6 +482,118 @@ test('machine trust names machine approve when an anchored log omits the target 
     `the space's machine trust log does not list ${fixture.recipientKeyId}\nrefusal: config.key-not-in-trust-log\ncleared by: on that machine run \`${PLATFORM_SLUG} machine join --space fixture\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space fixture\` with the code it prints`,
   )
   expect((await readTrustList())[fixture.recipientKeyId]).toBeUndefined()
+})
+
+type RotationFixture = Awaited<ReturnType<typeof rotationFixture>>
+
+function trustRecipient(
+  fixture: RotationFixture,
+  overrides: Partial<ConfigClient> = {},
+  keyId = fixture.recipientKeyId,
+) {
+  return machineTrust(
+    keyId,
+    fixture.recipientPublicKey,
+    'recipient',
+    { spaceId: fixture.spaceId, slug: 'fixture' },
+    { ...fixture.client, ...overrides },
+    process.env,
+    emptyTyped,
+  )
+}
+
+test.each([
+  ['revoked', 'config.machine-key-revoked'],
+  ['unregistered', 'is not registered'],
+  ['mismatched', 'does not match public key'],
+])('machine trust refuses a %s key before any write', async (state, message) => {
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
+  const machines = await fixture.client.listMachineKeys()
+  const listed = machines.flatMap((machine) => {
+    if (machine.keyId !== fixture.recipientKeyId) return [machine]
+    if (state === 'unregistered') return []
+    return [state === 'revoked' ? { ...machine, revokedAt: '2026-06-02T00:00:00.000Z' } : machine]
+  })
+  const keyId = state === 'mismatched' ? fixture.otherKeyId : fixture.recipientKeyId
+  const pinned = await readTrustList()
+
+  await expect(
+    trustRecipient(fixture, { listMachineKeys: async () => listed }, keyId),
+  ).rejects.toThrow(message)
+  expect(await readTrustList()).toEqual(pinned)
+  expect(fixture.created).toEqual([])
+  expect(fixture.addWrapDestinations).toEqual([])
+})
+
+test.each(['revoked', 'unregistered'])(
+  'machine trust on a %s machine refuses before any write',
+  async (state) => {
+    const fixture = await rotationFixture(roots, null)
+    const pinned = await readTrustList()
+    const localId = await machineKeyId(readMachineKey()!.publicKey)
+    const listed = (await fixture.client.listMachineKeys()).flatMap((machine) => {
+      if (machine.keyId !== localId) return [machine]
+      return state === 'revoked' ? [{ ...machine, revokedAt: '2026-06-02T00:00:00.000Z' }] : []
+    })
+
+    await expect(
+      trustRecipient(fixture, { listMachineKeys: async () => listed }),
+    ).rejects.toBeInstanceOf(HostedOpenError)
+    expect(await readTrustList()).toEqual(pinned)
+    expect(fixture.created).toEqual([])
+    expect(fixture.addWrapDestinations).toEqual([])
+  },
+)
+
+test('machine trust replaces no data key that this machine cannot open', async () => {
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
+  fixture.current().wraps.splice(0)
+  const pinned = await readTrustList()
+  await expect(trustRecipient(fixture)).rejects.toBeInstanceOf(HostedOpenError)
+  expect(await readTrustList()).toEqual(pinned)
+  expect(fixture.created).toEqual([])
+})
+
+test('machine trust counts an existing wrap only when its sender is trusted', async () => {
+  const fixture = await rotationFixture(roots, null)
+  const wrap = { recipientKeyId: fixture.recipientKeyId, enc: '', ciphertext: '' }
+  fixture.current().wraps.push({ ...wrap, senderKeyId: 'untrusted-sender' })
+  expect((await trustRecipient(fixture)).added).toBe(1)
+  expect((await trustRecipient(fixture)).added).toBe(0)
+  expect(fixture.addWrapDestinations).toEqual([fixture.spaceId])
+})
+
+test('machine trust surfaces a data key read failure other than a missing key', async () => {
+  const fixture = await rotationFixture(roots, null)
+  const currentDataKey = async () => {
+    throw new ConfigClientError('response', '/v1/config/data-keys/current', 503)
+  }
+  await expect(trustRecipient(fixture, { currentDataKey })).rejects.toBeInstanceOf(
+    ConfigClientError,
+  )
+})
+
+test('machine trust refuses a user who differs from the supplied environment pin before writes', async () => {
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
+  const env = { BOTTEGA_CONFIG_HOME: join(roots.at(-1)!, 'other-pin'), BOTTEGA_KEYSTORE: 'file' }
+  writeMachineKey(readMachineKey()!, env)
+  const userId = '01990000-0000-7000-8000-000000000009'
+  writeHostedConfigIdentity({ spaceId: fixture.spaceId, userId }, env)
+
+  await expect(
+    machineTrust(
+      fixture.recipientKeyId,
+      fixture.recipientPublicKey,
+      'recipient',
+      { spaceId: fixture.spaceId, slug: 'fixture' },
+      fixture.client,
+      env,
+      emptyTyped,
+    ),
+  ).rejects.toThrow(pinnedUserMismatchRemedy(userId, hostedConfigSpacePath(env)))
+  expect(await readTrustList(env)).toEqual({})
+  expect(fixture.created).toEqual([])
+  expect(fixture.addWrapDestinations).toEqual([])
 })
 
 test('machine trust rotation keeps a selected-space user secret bound to its user', async () => {

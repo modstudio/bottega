@@ -4,7 +4,6 @@ import { hostname } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   ConfigClient,
-  ConfigDestination,
   DataKey,
   ConfigWriteDestination as WriteDestination,
 } from '../../../shared/config-client.ts'
@@ -45,7 +44,11 @@ import {
   wrapDataKey,
 } from '../../../shared/secret-envelope.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
-import { pinTrustedMachine, unpinTrustedMachine } from '../../../shared/trust-list.ts'
+import {
+  pinTrustedMachine,
+  readTrustList,
+  unpinTrustedMachine,
+} from '../../../shared/trust-list.ts'
 import {
   type TrustedKeys,
   trustedKeysForSpace,
@@ -76,47 +79,26 @@ async function identity(client: ConfigClient, env: ConfigEnvironment = process.e
   return hostedIdentity(client, readHostedConfigIdentity(env))
 }
 
-async function unpinServerRevoked(client: ConfigClient, destination: ConfigDestination = {}) {
-  const remote = await client.listMachineKeys(destination)
-  for (const key of remote) if (key.revokedAt) await unpinTrustedMachine(key.keyId)
-  return remote
-}
-
-async function unwrap(
-  client: ConfigClient,
-  key: DataKey,
-  machine?: Awaited<ReturnType<typeof localMachine>>,
-  trust?: TrustedKeys,
-  destinationSpaceId?: string,
-) {
-  const local = machine ?? (await localMachine())
-  const spaceId = destinationSpaceId ?? (await identity(client)).spaceId
-  const trusted = trust ?? (await trustedKeysForSpace(client, spaceId))
-  return openDataKey(key, spaceId, local, trusted)
-}
-
-async function wrapsFor(
-  dek: Uint8Array,
-  dekId: string,
-  version: number,
-  trust: TrustedKeys,
-  client: ConfigClient,
-  destinationSpaceId?: string,
+async function unpinRevoked(
+  keys: readonly { keyId: string; revokedAt: string | null }[],
   env: ConfigEnvironment = process.env,
 ) {
-  const machine = await localMachine(env)
-  const spaceId = destinationSpaceId ?? (await identity(client, env)).spaceId
-  const recipientKeyIds = wrapRecipientKeyIds(
-    await client.listMachineKeys({ destinationSpaceId: spaceId }),
-    trust,
-  )
-  return wrapsForRecipients(
-    dek,
-    { spaceId, dekId, dekVersion: version },
-    machine,
-    trust,
-    recipientKeyIds,
-  )
+  const pinned = await readTrustList(env)
+  for (const key of keys)
+    if (key.revokedAt && pinned[key.keyId]) await unpinTrustedMachine(key.keyId, env)
+}
+
+/** The keys trusted once the target is pinned and revoked pins are gone; a trust log overrides pins. */
+function trustAfterPin(
+  before: { keys: TrustedKeys; anchored: boolean },
+  remote: readonly { keyId: string; revokedAt: string | null }[],
+  target: { keyId: string; public_key: string; label: string },
+): TrustedKeys {
+  if (before.anchored) return before.keys
+  const revoked = new Set(remote.filter((key) => key.revokedAt).map((key) => key.keyId))
+  const kept = Object.entries(before.keys).filter(([keyId]) => !revoked.has(keyId))
+  const { keyId, public_key, label } = target
+  return { [keyId]: { public_key, label }, ...Object.fromEntries(kept) }
 }
 
 /** The confirmation line machine init prints: the home space this machine is pinned to. */
@@ -210,90 +192,77 @@ export async function machineTrust(
   env: ConfigEnvironment = process.env,
   typed?: TypedRotation,
 ) {
-  const destination = { destinationSpaceId: selected.spaceId }
   const publicBytes = bytes(publicKey)
   if ((await machineKeyId(publicBytes)) !== keyId)
     throw new Error('machine key id does not match public key')
+  const machine = await localMachine(env)
+  const who = await destinationHostedIdentity(client, { machine, spaceId: selected.spaceId, env })
+  const destination = { destinationSpaceId: who.spaceId }
   const keys = await client.listMachineKeys(destination)
-  for (const key of keys) if (key.revokedAt) await unpinTrustedMachine(key.keyId, env)
+  const pinned = await readTrustList(env)
   const registered = keys.find((item) => item.keyId === keyId)
   const refusal = trustRefusal.machineTrustRefusal(keyId, registered, selected.slug)
   if (refusal) throw new Error(refusal)
-  const machine = await localMachine(env)
-  const beforePin = await trustForSpace(client, selected.spaceId, env)
+  const beforePin = await trustForSpace(client, who.spaceId, env)
   const keyIds = { local: machine.keyId, target: keyId }
   const anchoredRefusal = trustRefusal.anchoredTrustRefusal(beforePin, keyIds, selected.slug)
   if (anchoredRefusal) throw new Error(anchoredRefusal)
-  await pinTrustedMachine(keyId, publicBytes, label, env)
-  const trust = await trustedKeysForSpace(client, selected.spaceId, env)
-  const [sender, recipient] = [trust[machine.keyId], trust[keyId]]
-  if (!sender) throw new Error('machine is absent from the trust list after pinning')
-  if (!recipient) throw new Error(trustRefusal.missingTrustLogKeyRefusal(keyId, selected.slug))
-  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${shellQuote(publicKey)} --label ${shellQuote(label)} --space ${shellQuote(selected.slug)} --yes\``
-  try {
-    const before = await client.currentDataKey(machine.keyId, destination)
-    const {
-      key: current,
-      dek,
-      rotated,
-      visible,
-      waiting,
-    } = await rotateAfterLatestRevocation(
-      client,
-      machine,
-      before,
-      keys,
-      selected.spaceId,
-      destination,
-      env,
-      retry,
-      typed,
-    )
-    const warnings = rotationWarnings({ visible, waiting }, retry)
-    if (rotated) return { added: 1, warnings }
-    const wrapped = await wrapDataKey({
-      dek,
-      wrapContext: { spaceId: selected.spaceId, dekId: current.id, dekVersion: current.version },
-      senderPrivateKey: machine.privateKey,
-      senderPublicKey: bytes(sender.public_key),
-      recipientPublicKey: bytes(recipient.public_key),
-    })
-    const result = await client.addWraps(
-      current.id,
-      [
-        {
-          recipientKeyId: keyId,
-          senderKeyId: machine.keyId,
-          enc: encoded(wrapped.enc),
-          ciphertext: encoded(wrapped.ciphertext),
-        },
-      ],
-      destination,
-    )
-    return { added: result.added, warnings }
-  } catch (error) {
+  const trust = trustAfterPin(beforePin, keys, { keyId, public_key: publicKey, label })
+  const before = await client.currentDataKey(machine.keyId, destination).catch((error: unknown) => {
     if (!isNotFound(error)) throw error
-    return { added: 1, warnings: [] }
-  }
+    return null
+  })
+  if (before) await openCurrentKey(client, before, machine, who, trust, true)
+  await unpinRevoked(keys, env)
+  if (!pinned[keyId]) await pinTrustedMachine(keyId, publicBytes, label, env)
+  if (!before) return { added: pinned[keyId] ? 0 : 1, warnings: [] }
+  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${shellQuote(publicKey)} --label ${shellQuote(label)} --space ${shellQuote(selected.slug)} --yes\``
+  const rotate = shouldRotateAfterRevocation(before, keys)
+  const result = await rotateDataKey(
+    { client, machine, who, trust, retry, env, typed },
+    before,
+    rotate,
+  )
+  const warnings = rotationWarnings(result, retry)
+  if (rotate) return { added: 1, warnings }
+  const { key, dek } = result
+  const recipientKey = await client.getDataKey(key.id, keyId, destination)
+  if (recipientKey.wraps.some((wrap) => wrap.recipientKeyId === keyId && trust[wrap.senderKeyId]))
+    return { added: 0, warnings }
+  const wraps = await wrapsForRecipients(
+    dek,
+    { spaceId: who.spaceId, dekId: key.id, dekVersion: key.version },
+    machine,
+    trust,
+    [keyId],
+  )
+  const { added } = await client.addWraps(key.id, wraps, destination)
+  return { added, warnings }
 }
 
 async function rotateDataKey(
-  client: ConfigClient,
-  machine: Awaited<ReturnType<typeof localMachine>>,
+  {
+    client,
+    machine,
+    who,
+    trust,
+    retry,
+    env,
+    typed,
+  }: {
+    client: ConfigClient
+    machine: Awaited<ReturnType<typeof localMachine>>
+    who: HostedConfigIdentity
+    trust: TrustedKeys
+    retry: string
+    env: ConfigEnvironment
+    typed?: TypedRotation
+  },
   currentBefore: DataKey,
-  trust: TrustedKeys,
   rotate: boolean,
-  selectedSpaceId?: string,
-  destination: ConfigDestination = {},
-  env: ConfigEnvironment = process.env,
-  retry = `\`${PLATFORM_SLUG} machine approve <code>\``,
-  typed?: TypedRotation,
-  selectedIdentity?: HostedConfigIdentity,
 ) {
-  const rotationDestination: WriteDestination = {
-    ...destination,
-    destinationSpaceId: selectedSpaceId ?? (await identity(client, env)).spaceId,
-  }
+  const { spaceId } = who
+  const destination = { destinationSpaceId: spaceId }
   let current = currentBefore
   let dek: Uint8Array
   if (rotate) {
@@ -304,53 +273,26 @@ async function rotateDataKey(
       {
         dekId,
         version,
-        wraps: await wrapsFor(dek, dekId, version, trust, client, selectedSpaceId, env),
+        wraps: await wrapsForRecipients(
+          dek,
+          { spaceId, dekId, dekVersion: version },
+          machine,
+          trust,
+          wrapRecipientKeyIds(await client.listMachineKeys(destination), trust),
+        ),
       },
-      rotationDestination,
+      destination,
     )
-    current = await client.getDataKey(dekId, machine.keyId, rotationDestination)
+    current = await client.getDataKey(dekId, machine.keyId, destination)
   } else {
-    dek = await unwrap(client, current, machine, trust, selectedSpaceId)
-  }
-  const who = selectedIdentity ?? {
-    spaceId: rotationDestination.destinationSpaceId,
-    userId: (await identity(client, env)).userId,
+    dek = await openDataKey(current, spaceId, machine, trust)
   }
   const result = await finishRotation(
-    { client, machine, who, trust, retry, typed: typed ?? hostedTypedRotation(client, env) },
+    { client, machine, who, trust, retry, typed: typed ?? hostedTypedRotation(client, env, who) },
     current,
     dek,
   )
-  return { ...result, key: current, dek, rotated: rotate }
-}
-
-async function rotateAfterLatestRevocation(
-  client: ConfigClient,
-  machine: Awaited<ReturnType<typeof localMachine>>,
-  current: DataKey,
-  remote: readonly { revokedAt: string | null }[],
-  selectedSpaceId: string,
-  destination: ConfigDestination,
-  env: ConfigEnvironment,
-  retry: string,
-  typed?: TypedRotation,
-) {
-  return rotateDataKey(
-    client,
-    machine,
-    current,
-    await trustedKeysForSpace(
-      client,
-      selectedSpaceId ?? (await identity(client, env)).spaceId,
-      env,
-    ),
-    shouldRotateAfterRevocation(current, remote),
-    selectedSpaceId,
-    destination,
-    env,
-    retry,
-    typed,
-  )
+  return { ...result, key: current, dek }
 }
 
 async function preserveSelfWrap(
@@ -399,7 +341,7 @@ async function revokeIdentity(
   return destinationHostedIdentity(client, { machine, spaceId })
 }
 
-async function openRevocationKey(
+async function openCurrentKey(
   client: ConfigClient,
   current: DataKey,
   machine: Awaited<ReturnType<typeof localMachine>>,
@@ -408,7 +350,7 @@ async function openRevocationKey(
   named: boolean,
 ): Promise<Uint8Array> {
   try {
-    return await unwrap(client, current, machine, trust, who.spaceId)
+    return await openDataKey(current, who.spaceId, machine, trust)
   } catch (error) {
     if (named && error instanceof DataKeyWrapAccessError)
       throw await missingHostedDataKeyWrapError(client, who, machine)
@@ -429,8 +371,9 @@ export async function machineRevoke(
   const destination = { destinationSpaceId: who.spaceId }
   const trust = await trustedKeysForSpace(client, who.spaceId)
   const before = await client.currentDataKey(machine.keyId, destination)
-  const dek = await openRevocationKey(client, before, machine, who, trust, requested !== undefined)
-  const remote = await unpinServerRevoked(client, destination)
+  const dek = await openCurrentKey(client, before, machine, who, trust, requested !== undefined)
+  const remote = await client.listMachineKeys(destination)
+  await unpinRevoked(remote)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   if (!revokedAt) await preserveSelfWrap(client, machine, before, trust, dek, destination)
   await appendTrustLogRevoke(client, machine.keyId, keyId, who.spaceId)
@@ -445,17 +388,17 @@ export async function machineRevoke(
   const current = await client.currentDataKey(machine.keyId, destination)
   const trusted = await trustedKeysForSpace(client, who.spaceId)
   const result = await rotateDataKey(
-    client,
-    machine,
+    {
+      client,
+      machine,
+      who,
+      trust: trusted,
+      retry: revokeRetry(keyId, requested),
+      env: process.env,
+      typed,
+    },
     current,
-    trusted,
     shouldRotateAfterRevocation(current, [{ revokedAt: revokedAt ?? null }]),
-    who.spaceId,
-    destination,
-    process.env,
-    revokeRetry(keyId, requested),
-    typed,
-    who,
   )
   return {
     resealed: result.completed,
@@ -579,66 +522,4 @@ export async function machineRegister(
   )
   lines.push('data key created')
   return lines
-}
-
-export async function machineTrustInSpace(
-  keyId: string,
-  publicKey: string,
-  label: string,
-  selectedSpace: { spaceId: string; slug: string },
-  client = hostedConfigClient(),
-  env: ConfigEnvironment = process.env,
-): Promise<number> {
-  const publicBytes = bytes(publicKey)
-  if ((await machineKeyId(publicBytes)) !== keyId)
-    throw new Error('machine key id does not match public key')
-  const space = await namedSpace(selectedSpace, client, env)
-  const remote = await client.listMachineKeys(space.destination)
-  const registered = remote.find((item) => item.keyId === keyId)
-  const refusal = trustRefusal.machineTrustRefusal(keyId, registered, space.slug)
-  if (refusal) throw new Error(refusal)
-  const pair = readMachineKey(env)
-  if (!pair)
-    throw new Error(
-      `machine key is not initialized; run \`${PLATFORM_SLUG} machine config machine init --space ${selectedSpace.slug}\``,
-    )
-  const localKeyId = await machineKeyId(pair.publicKey)
-  const beforePin = await trustForSpace(client, space.spaceId, env)
-  const anchoredRefusal = trustRefusal.anchoredTrustRefusal(
-    beforePin,
-    { local: localKeyId, target: keyId },
-    space.slug,
-  )
-  if (anchoredRefusal) throw new Error(anchoredRefusal)
-  await pinTrustedMachine(keyId, publicBytes, label, env)
-  try {
-    const current = await client.currentDataKey(localKeyId, space.destination)
-    const trusted = await trustedKeysForSpace(client, space.spaceId, env)
-    const dek = await openDataKey(current, space.spaceId, pair, trusted)
-    const [wrapped] = await wrapsForRecipients(
-      dek,
-      { spaceId: space.spaceId, dekId: current.id, dekVersion: current.version },
-      { ...pair, keyId: localKeyId },
-      trusted,
-      [keyId],
-    )
-    const result = await client.addWraps(
-      current.id,
-      [
-        {
-          recipientKeyId: keyId,
-          senderKeyId: localKeyId,
-          enc: wrapped!.enc,
-          ciphertext: wrapped!.ciphertext,
-        },
-      ],
-      space.destination,
-    )
-    return result.added
-  } catch (error) {
-    if (!isNotFound(error)) throw error
-    throw new Error(
-      `record space ${space.slug} has no data key yet, so there is nothing to wrap; run \`${PLATFORM_SLUG} machine config machine register --space ${space.slug}\` on this machine to create it, then run this trust again`,
-    )
-  }
 }

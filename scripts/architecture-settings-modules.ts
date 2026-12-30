@@ -251,7 +251,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/trust-list.ts',
     '../../../shared/trust-log.ts',
     '../../../shared/trust-log-keys.ts',
-    './machine-trust.ts',
+    './machine-identity.ts',
     './data-key-access.ts',
     './trust-log-append.ts',
   ]),
@@ -292,13 +292,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/refusal.ts',
     '../../../shared/trust-log-keys.ts',
   ]),
-  module('orchestrator/src/config/machine-trust.ts', [
-    '../../../shared/config-client.ts',
-    '../../../shared/config-directory.ts',
-    '../../../shared/hosted-config-space.ts',
-    './machine-identity.ts',
-    './machine-identity.ts',
-  ]),
+  module('orchestrator/src/config/machine-trust.ts', []),
   module('orchestrator/src/config/github-token-path.ts', []),
   module('orchestrator/src/config/github-token.ts', [
     '../../../shared/bounded-process.ts',
