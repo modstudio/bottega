@@ -50,6 +50,8 @@ const push = (row: ReturnType<typeof document>, expected: string | number, field
     row,
     ...(fields ? { fields } : {}),
     expected_revision: expected,
+    // These documents carry their own titles, which the record refuses unpassed.
+    passedRefusals: ['task.document-type'],
   })
 
 const versions = async (id: string) =>

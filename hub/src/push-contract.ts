@@ -310,6 +310,8 @@ type HostedPushGuards = {
   change_id?: string
   expected_revision?: number | string
   from?: Record<string, unknown>
+  /** The shape refusals the writer's override already passed for this change. */
+  passedRefusals?: string[]
 }
 
 type HostedPushOperation =
@@ -902,10 +904,17 @@ function parsePushGuards(wire: Record<string, unknown>, input: ParsedHostedPushC
   const expectedRevision = parsedExpectedRevision.value
   const from = parseFrom(wire.from, input)
   if (typeof from === 'string') return from
+  const passed = wire.passedRefusals
+  if (
+    passed !== undefined &&
+    !(Array.isArray(passed) && passed.every((code) => typeof code === 'string'))
+  )
+    return `${input.table} passedRefusals must be an array of refusal codes`
   return {
     ...(changeId === undefined ? {} : { change_id: changeId }),
     ...(expectedRevision === undefined ? {} : { expected_revision: expectedRevision }),
     ...(from === undefined ? {} : { from }),
+    ...(passed === undefined ? {} : { passedRefusals: passed as string[] }),
   } satisfies HostedPushGuards
 }
 

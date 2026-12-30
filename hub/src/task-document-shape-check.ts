@@ -40,36 +40,55 @@ function assertShape(
   return passed
 }
 
+/** What a new document writes. */
+export function newDocumentWrite(
+  input: { title: string; body?: string },
+  role: string | null,
+): TaskDocumentWrite {
+  return { title: input.title, role, titled: true, type: role, body: input.body ?? '' }
+}
+
 export function assertNewDocumentShape(
   key: string,
   input: { title: string; body?: string },
   role: string | null,
 ): string[] {
   return assertShape(
-    { title: input.title, role, titled: true, type: role, body: input.body ?? '' },
+    newDocumentWrite(input, role),
     () =>
       `${PLATFORM_SLUG} task doc put ${key} ${isTaskDocumentType(role) ? `--role ${role}` : ROLE_ARGUMENT} --body-file <path>`,
   )
 }
 
+type DocumentText = { title: string; role: string | null; body: string }
+type DocumentTextChanges = { title?: string; body?: string; role?: string | null }
+
 /** A title or body sent unchanged is not judged, except that a new type judges the body it receives; a role, and the title under it, are judged whenever the write names one. */
-export function assertChangedDocumentShape(
-  before: { label: string; title: string; role: string | null; body: string; version: string },
-  changes: { title?: string; body?: string; role?: string | null },
-): void {
+export function changedDocumentWrite(
+  before: DocumentText,
+  changes: DocumentTextChanges,
+): TaskDocumentWrite {
   const role = changes.role === undefined ? before.role : changes.role
   const retyped = isTaskDocumentType(role) && role !== before.role
   const changedBody = changes.body === before.body ? undefined : changes.body
-  assertShape(
-    {
-      title: changes.title ?? before.title,
-      role,
-      titled:
-        changes.role !== undefined ||
-        (changes.title !== undefined && changes.title !== before.title),
-      type: changes.role,
-      body: retyped ? (changes.body ?? before.body) : changedBody,
-    },
+  return {
+    title: changes.title ?? before.title,
+    role,
+    titled:
+      changes.role !== undefined || (changes.title !== undefined && changes.title !== before.title),
+    type: changes.role,
+    body: retyped ? (changes.body ?? before.body) : changedBody,
+  }
+}
+
+export function assertChangedDocumentShape(
+  before: DocumentText & { label: string; version: string },
+  changes: DocumentTextChanges,
+): string[] {
+  const role = changes.role === undefined ? before.role : changes.role
+  const retyped = isTaskDocumentType(role) && role !== before.role
+  return assertShape(
+    changedDocumentWrite(before, changes),
     (violation) =>
       `${PLATFORM_SLUG} task doc set ${before.label} ${violation.code === 'task.document-type' ? typeArguments(role) : `${retyped ? `${typeArguments(role)} ` : ''}--body-file <path>`} --version ${before.version}`,
   )
@@ -113,12 +132,12 @@ export function assertChangedRequirementsPlace(
   },
   changes: { body?: string; role?: string | null },
   description: string | null,
-): void {
+): string[] {
   const role = changes.role === undefined ? before.role : changes.role
-  if (role !== 'requirements') return
+  if (role !== 'requirements') return []
   const retyped = role !== before.role
-  if (!retyped && (changes.body === undefined || changes.body === before.body)) return
-  assertRequirementsPlace(
+  if (!retyped && (changes.body === undefined || changes.body === before.body)) return []
+  return assertRequirementsPlace(
     before.task_key,
     description,
     `${PLATFORM_SLUG} task doc set ${before.label} ${retyped ? `${typeArguments(role)} ` : ''}--body-file <path> --version ${before.version}`,

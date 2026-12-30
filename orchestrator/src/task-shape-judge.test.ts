@@ -151,16 +151,19 @@ test('a general document that does not say it is a task document is not judged',
       expect(judge(tool, { docType, content: '## Status' }).status).toBe('unchecked')
 })
 
-test('every tracker protocol document tool is judged or listed with a reason', () => {
+test('every tracker protocol document and comment tool is judged or listed with a reason', () => {
   const unjudged: Record<string, string> = {
     task_updateDocument: 'changes only a document role and order',
     [resolveTrackerAgentActions('hub').document!]: 'a hub verb checks its own write',
     [resolveTrackerAgentActions('hub')['document-update']!]: 'a hub verb checks its own write',
+    [resolveTrackerAgentActions('hub').comment!]: 'a hub verb checks its own write',
+    [resolveTrackerAgentActions('array-mcp').comment!]: 'a CLI verb, not a tracker tool',
   }
   const matcher = new RegExp(TASK_WRITE_MATCHER)
   const missing = TRACKER_PROTOCOLS.flatMap((protocol) => {
     const actions = resolveTrackerAgentActions(protocol)
-    return [actions.document, actions['document-update']].filter(
+    const { document, comment } = actions
+    return [document, actions['document-update'], comment, actions['comment-update']].filter(
       (name) => name && !unjudged[name] && !matcher.test(`mcp__server__${name}`),
     )
   })
@@ -241,4 +244,29 @@ test('a tracker document update is judged on what it sends', () => {
 test('a description over length says which document takes long material', () => {
   const refused = judge('mcp__adanim__task_update', { id: 'a', description: 'x'.repeat(2001) })
   expect(refused.findings.join('\n')).toContain('Research (findings, evidence')
+})
+
+test('a comment over the cap or not markdown is refused on create and update', () => {
+  for (const [tool, input] of [
+    ['mcp__starship__create-task-comment-tool', { task_id: 'STAR-1', content: 'x'.repeat(1001) }],
+    ['mcp__starship__update-task-comment-tool', { task_id: 'STAR-1', content: { type: 'doc' } }],
+    ['mcp__stopal__comment_add', { entityType: 'task', entityId: 'a', body: 'x'.repeat(1001) }],
+    ['mcp__stopal__comment_update', { id: 'a', body: '{"type":"doc","content":[]}' }],
+  ] as const) {
+    const refused = judge(tool, input)
+    expect(refused).toMatchObject({ status: 'refused', counted: ['task.comment-shape'] })
+    expect(refused.findings.join('\n')).toContain('override task.comment-shape')
+    expect(judge(tool, input, ['task.comment-shape']).status).toBe('ok')
+  }
+  expect(judge('mcp__stopal__comment_add', { entityId: 'a', body: 'x'.repeat(1000) }).status).toBe(
+    'ok',
+  )
+})
+
+test('a comment of an exempt team is not judged, by task_id or entityId', () => {
+  for (const [tool, input] of [
+    ['mcp__starship__create-task-comment-tool', { task_id: 'OPS-1', content: 'x'.repeat(1001) }],
+    ['mcp__starship__comment_add', { entityId: 'OPS-1', body: 'x'.repeat(1001) }],
+  ] as const)
+    expect(judge(tool, input).status).toBe('unchecked')
 })

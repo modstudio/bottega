@@ -2,6 +2,7 @@
 /** The one policy for note and task comment text: what breaks the shape, and how generated text is made to conform. Pure; knows no store, verb or override. */
 import { clipText } from './clip-text.ts'
 import { noteLines } from './note-point.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 import { redactSecretShaped } from './secret-shaped.ts'
 
 export const NOTE_POINT_MAX = 200
@@ -30,6 +31,20 @@ export function taskCommentRule(body: string): string | null {
   return body.length > TASK_COMMENT_MAX
     ? `a task comment is at most ${TASK_COMMENT_MAX} characters (this one has ${body.length}); tables and reports are task documents`
     : null
+}
+
+/** The refusal a broken comment rule earns at every place a comment is written: how to fix it, then how to pass it. */
+export function taskCommentRefusal(
+  rule: string,
+  fix: string,
+  pass: { remedy(code: 'task.comment-shape'): { kind: 'edit'; text: string } },
+): string {
+  return renderRefusal(
+    refusal('task.comment-shape', `refusing the comment write: ${rule}`, [
+      { kind: 'edit', text: fix },
+      { kind: 'edit', text: pass.remedy('task.comment-shape').text },
+    ]),
+  )
 }
 
 /** Generated text never carries a credential shape: commit hashes are abbreviated and the rest withheld. */

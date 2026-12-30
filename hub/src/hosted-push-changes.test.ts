@@ -428,7 +428,7 @@ test('field task pushes preserve other hosted edits, deduplicate, and create an 
   ])
 
   const absentId = '01990000-0000-7000-8000-000000001299'
-  const absent = { ...taskRow(absentId, 'DEV-99', 'local'), title: 'Whole insert', body: 'kept' }
+  const absent = { ...taskRow(absentId, 'DEV-99', 'mcp'), title: 'Whole insert', body: 'kept' }
   expect(
     await apply([
       { table: 'hub_task', id: absentId, op: 'upsert', row: absent, fields: ['title'] },
@@ -744,8 +744,8 @@ test('unguarded revisioned changes are refused and guarded document changes comp
     project_name: 'workshop',
     projectId,
     number: 1,
-    role: null,
-    title: 'Document',
+    role: 'plan',
+    title: 'Plan',
     body: 'body',
     version: 'v1',
     created_at: '2026-10-09T10:00:00.000Z',

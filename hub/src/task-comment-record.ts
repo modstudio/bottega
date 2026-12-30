@@ -1,5 +1,6 @@
 import { HOSTED_COMMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import type { PushedComment } from './push-contract.ts'
 import {
   type HostedTaskWriteOptions,
@@ -12,6 +13,7 @@ export async function sendTaskCommentRecord(
     hosted?: HostedTaskWriteOptions
     fields?: string[]
     expected_revision?: number
+    passedRefusals?: readonly string[]
   } = {},
 ): Promise<void> {
   await sendHostedChanges(
@@ -25,6 +27,7 @@ export async function sendTaskCommentRecord(
           row: comment,
           fields: options.fields,
           expected_revision: options.expected_revision ?? 0,
+          ...passedRefusalsField(options.passedRefusals ?? []),
         },
       ],
     ],

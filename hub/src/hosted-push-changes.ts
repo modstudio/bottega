@@ -36,6 +36,12 @@ import {
   decideTaskUpsert,
   insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
+import {
+  judgePushedComment,
+  judgePushedDocument,
+  judgePushedTask,
+  type ParentTask,
+} from './hosted-push-shape.ts'
 import { keepHostedPreviousVersion } from './hosted-task-document-revision.ts'
 import { taskIdFor } from './hosted-task-reference.ts'
 import {
@@ -45,6 +51,7 @@ import {
   mirrorTaskRow,
 } from './hosted-tasks.ts'
 import { type TaskIdentity, withHostedTenant } from './hosted-tenant.ts'
+import { hostedShapeReason } from './hosted-write-shape.ts'
 import type {
   HostedPushChange,
   HostedPushOutcome,
@@ -152,19 +159,31 @@ async function requireLiveChildTask(
   tx: SQL,
   identity: TaskIdentity,
   row: PushedComment | PushedDocument,
-): Promise<void> {
+): Promise<ParentTask> {
   const found = row.task_id
-    ? ((await tx`SELECT id,deleted_at FROM hub_task WHERE space_id=${identity.spaceId}::uuid
-        AND id=${row.task_id}::uuid AND key=${row.task_key} AND project_name=${row.project_name}`) as Array<{
-        id: string
-        deleted_at: string | null
-      }>)
+    ? ((await tx`SELECT id,deleted_at,status_category,body FROM hub_task WHERE space_id=${identity.spaceId}::uuid
+        AND id=${row.task_id}::uuid AND key=${row.task_key} AND project_name=${row.project_name}`) as Array<
+        ParentTask & { id: string; deleted_at: string | null }
+      >)
     : []
   if (found[0]?.deleted_at) throw new Error(DELETED_ON_HOSTED_RECORD_REASON)
   if (!found[0])
     throw new Error(
       `no live hosted task matches task_id ${row.task_id ?? 'null'}, key ${row.task_key}, and project ${row.project_name}`,
     )
+  return found[0]
+}
+
+/** The stored Requirements document a task description may not repeat. */
+async function requirementsDocumentNumber(
+  tx: SQL,
+  identity: TaskIdentity,
+  taskId: string,
+): Promise<number | null> {
+  const found = (await tx`SELECT number::int number FROM hub_task_document
+    WHERE space_id=${identity.spaceId}::uuid AND task_id=${taskId}::uuid
+      AND role='requirements' AND deleted_at IS NULL LIMIT 1`) as Array<{ number: number }>
+  return found[0]?.number ?? null
 }
 
 async function applyTaskPatch(
@@ -326,6 +345,15 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
       const decision = decideTaskUpsert(existing[0] ?? null, input.row, input.fields ?? null)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
+      await judgePushedTask(
+        existing[0] ?? null,
+        maskHostedTableWrite(
+          HOSTED_TASK_TABLE,
+          decision.kind === 'patch' ? decision.values : input.row,
+        ),
+        input,
+        () => requirementsDocumentNumber(tx, identity, input.id),
+      )
       let adoption: Awaited<ReturnType<typeof mirrorTaskRow>> = null
       if (decision.kind === 'patch')
         await applyTaskPatch(tx, identity, input.id, decision.values, decision.resolveParent)
@@ -351,7 +379,13 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
       const decision = decideHostedCommentPush(existing[0] ?? null, input.row, identity.userId)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
-      await requireLiveChildTask(tx, identity, input.row)
+      const task = await requireLiveChildTask(tx, identity, input.row)
+      judgePushedComment(
+        existing[0] ?? null,
+        maskHostedTableWrite(HOSTED_COMMENT_TABLE, input.row),
+        task,
+        input.passedRefusals,
+      )
       await mirrorCommentRow(tx, identity, input.row)
       const taskId = await taskIdFor(tx, identity.spaceId, input.row.task_key, input.row.task_id)
       await tx`UPDATE hub_task SET updated_at=GREATEST(updated_at,${input.row.updated_at}::timestamptz),last_seen=GREATEST(last_seen,${input.row.updated_at}::timestamptz) WHERE id=${taskId}::uuid AND space_id=${identity.spaceId}::uuid`
@@ -370,11 +404,20 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
         await tx`UPDATE hub_task_document SET deleted_at=now(),updated_at=now() WHERE id=${input.id}::uuid AND space_id=${identity.spaceId}::uuid`
         return { id: input.id, status: 'applied' }
       }
-      await requireLiveChildTask(tx, identity, input.row)
+      const task = await requireLiveChildTask(tx, identity, input.row)
       const decision = decideDocumentUpsert(existing[0] ?? null, input.row, input.fields ?? null)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
       const stored = existing[0]
+      judgePushedDocument(
+        stored ?? null,
+        maskHostedTableWrite(
+          HOSTED_DOCUMENT_TABLE,
+          decision.kind === 'patch' ? decision.values : input.row,
+        ),
+        task,
+        input,
+      )
       if (stored) {
         const next = maskHostedTableWrite(
           HOSTED_DOCUMENT_TABLE,
@@ -482,7 +525,11 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
 
 function rejectedPushOutcome(input: ParsedHostedPushChange, error: unknown): HostedPushOutcome {
   if (!(error instanceof DayIdentityConflictError))
-    return { id: input.id, status: 'rejected', reason: (error as Error).message }
+    return {
+      id: input.id,
+      status: 'rejected',
+      reason: hostedShapeReason(error) ?? (error as Error).message,
+    }
   return {
     id: input.id,
     status: 'rejected',

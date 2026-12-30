@@ -377,6 +377,7 @@ async function updateHostedTaskDocument(
   current: TaskDocument,
   project: string,
   changes: DocumentChanges,
+  passedRefusals: readonly string[],
   hosted?: HostedTaskWriteOptions,
 ): Promise<TaskDocument> {
   const id = current.id
@@ -408,6 +409,7 @@ async function updateHostedTaskDocument(
     row,
     fields: taskDocumentFields(changes),
     expected_revision: expectedVersion,
+    ...passedRefusalsField(passedRefusals),
   }
   await sendHostedChanges('the record', [[change]], writeOptions)
   const document = withDocumentLabel({
@@ -431,14 +433,16 @@ export async function updateTaskDocument(
 ): Promise<TaskDocument> {
   const hostedContext = await resolveHostedTaskDocument(value, options.scope, options.hosted)
   const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
-  assertChangedDocumentShape(before, changes)
-  assertChangedRequirementsPlace(
-    before,
-    changes,
-    hostedContext
-      ? hostedContext.description
-      : taskByRecordId<DocumentTask>(before.task_record_id).body,
-  )
+  const passedRefusals = [
+    ...assertChangedDocumentShape(before, changes),
+    ...assertChangedRequirementsPlace(
+      before,
+      changes,
+      hostedContext
+        ? hostedContext.description
+        : taskByRecordId<DocumentTask>(before.task_record_id).body,
+    ),
+  ]
   if (
     changes.body !== undefined &&
     (changes.title ?? before.title).trim() === FILED_ISSUE_REPORT_TITLE
@@ -449,6 +453,7 @@ export async function updateTaskDocument(
       hostedContext.document,
       hostedContext.project,
       changes,
+      passedRefusals,
       options.hosted,
     )
   const current = getLocalTaskDocument(value, options.scope),

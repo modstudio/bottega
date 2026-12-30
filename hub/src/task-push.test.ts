@@ -111,15 +111,17 @@ const listIds: typeof import('./task-client.ts').hostedIdentitySet = async (
   })
 }
 
+const conformingBody = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
+
 function insertMachineTask(id: string, key: string, project: string) {
   const projectId = project === 'workshop' ? projectA : projectB
   writeTransaction((conn) => {
     conn
       .query(
-        `INSERT INTO task(record_id,key,project,project_record_id,title,status,status_category,source,first_seen,last_seen)
-         VALUES (?,?,?,?,?, 'open','open','local',?,?)`,
+        `INSERT INTO task(record_id,key,project,project_record_id,title,status,status_category,source,first_seen,last_seen,body)
+         VALUES (?,?,?,?,?, 'open','open','local',?,?,?)`,
       )
-      .run(id, key, project, projectId, key, at, at)
+      .run(id, key, project, projectId, key, at, at, conformingBody)
   })
 }
 
@@ -139,10 +141,10 @@ function insertMachineDocument(id: string, taskId: string, taskKey: string) {
     conn
       .query(
         `INSERT INTO task_document
-          (record_id,task_key,task_record_id,number,title,body,version,created_at,updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+          (record_id,task_key,task_record_id,number,role,title,body,version,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
       )
-      .run(id, taskKey, taskId, 1, 'document', 'body', 'v1', at, at)
+      .run(id, taskKey, taskId, 1, 'plan', 'Plan', 'body', 'v1', at, at)
   })
 }
 
@@ -180,7 +182,7 @@ function hostedTaskRow(id: string, key: string, project: string) {
     status: 'open' as const,
     status_category: 'open' as const,
     parent_key: null,
-    body: null,
+    body: conformingBody,
     assignee: null,
     opened_at: at,
     closed_at: null,
@@ -825,6 +827,42 @@ test('--repair with an unroutable project reports the refusal and queues nothing
   const hosted = await listIds(HOSTED_TASK_TABLE, { recordSpace: spaceA })
   expect(hosted.ids).not.toContain(ghost)
   expect(formatTaskPushReport(report)).toContain(ghost)
+})
+
+test('repair sends every stage past a refused row and reports it', async () => {
+  insertMachineTask(taskA, 'DEV-1', 'workshop')
+  insertMachineTask(missingHosted, 'OTH-1', 'other')
+  writeTransaction((conn) => {
+    conn.query(`UPDATE task SET title=? WHERE record_id=?`).run('x'.repeat(81), taskA)
+  })
+  const posted: string[] = []
+
+  const repaired = await pushTasks({
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    repair: true,
+    personalSpace: async () => spaceA,
+    identity: async () => identity,
+    listIds,
+    registered: () => registered,
+    fetch: async (_input, init) => {
+      const changes = JSON.parse(String(init?.body)) as HostedPushChange[]
+      posted.push(...changes.map((change) => change.id))
+      return Response.json(await applyOn(changes[0]!.id === taskA ? spaceA : spaceB, changes))
+    },
+  })
+
+  expect(posted).toEqual([taskA, missingHosted])
+  expect(repaired.refused).toEqual([
+    {
+      table: HOSTED_TASK_TABLE,
+      id: taskA,
+      reason: expect.stringContaining('a title is at most 80 characters'),
+    },
+  ])
+  expect(formatTaskPushReport(repaired)).toContain(`task set DEV-1`)
+  expect(repaired.ok).toBeFalse()
+  expect((await listIds(HOSTED_TASK_TABLE, { recordSpace: spaceB })).ids).toContain(missingHosted)
 })
 
 // restore the store this file bound or queued into, so the next file starts clean

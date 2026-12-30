@@ -28,6 +28,7 @@ export const hubImportModules = [
       '../../shared/task-document-shape.ts',
       '../../shared/task-writing-guide.ts',
       '../../shared/tracker-actions.ts',
+      '../../shared/write-shape.ts',
     ],
   },
   {

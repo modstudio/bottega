@@ -1,5 +1,5 @@
 // concern: task-shape-judge
-/** Judges the task or task document a tracker's tool is about to write. Pure over the tool name and input; the exempt teams, the override pass and the count arrive as ports. */
+/** Judges the task, task comment or task document a tracker's tool is about to write. Pure over the tool name and input; the exempt teams, the override pass and the count arrive as ports. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   refusedTaskDocument,
@@ -17,6 +17,7 @@ import {
 } from '../../shared/task-shape.ts'
 import { withTaskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { resolveTrackerAgentActions } from '../../shared/tracker-actions.ts'
+import { TASK_COMMENT_MAX, taskCommentRefusal, taskCommentRule } from '../../shared/write-shape.ts'
 
 /** The argument each tracker protocol's task tools write a title under. */
 const TITLE_ARGUMENTS = {
@@ -62,8 +63,16 @@ const DOCUMENT_TOOLS: Readonly<Record<string, DocumentTool>> = {
   [CURSOR['document-update']!]: { body: 'content', create: false, docType: 'task_doc' },
 }
 
+/** The comment tools judged, on any MCP server, each with the argument it writes a body under. */
+const COMMENT_TOOLS: Readonly<Record<string, 'content' | 'body'>> = {
+  [WORKSPACE.comment!]: 'content',
+  [WORKSPACE['comment-update']!]: 'content',
+  [CURSOR.comment!]: 'body',
+  [CURSOR['comment-update']!]: 'body',
+}
+
 /** The hook matcher for those tools, so the tables above are the only list of them. */
-export const TASK_WRITE_MATCHER = `^mcp__.+__(${[...Object.keys(TASK_TOOLS), ...Object.keys(DOCUMENT_TOOLS)].join('|')})$`
+export const TASK_WRITE_MATCHER = `^mcp__.+__(${[TASK_TOOLS, DOCUMENT_TOOLS, COMMENT_TOOLS].flatMap(Object.keys).join('|')})$`
 
 /** A field sent in a form no shape rule can read, so the write is refused whole. */
 type Unreadable = {
@@ -91,12 +100,12 @@ const unreadableTitle = (field: string): Unreadable => ({
 })
 
 /** The body a call sends as markdown text, or why it is refused; neither for null or absent. */
-function sentBody(
+function sentBody<Code extends Unreadable['code'] | 'task.comment-shape'>(
   input: Record<string, unknown>,
   field: string,
-  code: Unreadable['code'],
+  code: Code,
   update: boolean,
-): { body?: string; unreadable?: Unreadable } {
+): { body?: string; unreadable?: { code: Code; rule: string; field: string } } {
   const refused = (rule: string) => ({ unreadable: { code, rule, field } })
   // A patch's partial text is not the body, so nothing it sends is judged as one.
   if (update && input.find !== undefined && input.find !== null)
@@ -161,7 +170,24 @@ function documentWrite(toolName: string, input: Record<string, unknown>): Docume
   return { write, unreadable }
 }
 
-type ViolationCode = TaskShapeViolation['code'] | TaskDocumentViolation['code']
+type CommentWrite = { body?: string; subject: unknown; unreadable?: string }
+
+/** The body one comment tool call writes; null for any other tool. */
+function commentWrite(toolName: string, input: Record<string, unknown>): CommentWrite | null {
+  const field = COMMENT_TOOLS[toolName.split('__').at(-1) ?? '']
+  if (!field) return null
+  const { body, unreadable } = sentBody(input, field, 'task.comment-shape', false)
+  return {
+    body,
+    subject: input.task_id ?? input.entityId ?? input.id,
+    unreadable: unreadable?.rule,
+  }
+}
+
+type ViolationCode =
+  | TaskShapeViolation['code']
+  | TaskDocumentViolation['code']
+  | 'task.comment-shape'
 
 export type TaskShapeJudgePorts = {
   /** The team keys whose tasks the named MCP server's project exempts from the shape. */
@@ -191,7 +217,7 @@ const documentFix = (violation: TaskDocumentViolation): string =>
 
 /** The exempt team a call names, by its `team`/`team_id` argument or its `<team>-<number>` task key. */
 function exemptTeam(
-  { team, team_id: teamId, id, task_id: taskId }: Record<string, unknown>,
+  { team, team_id: teamId, id, task_id: taskId, entityId }: Record<string, unknown>,
   exempt: readonly string[],
 ): string | undefined {
   const names = (key: string, value: unknown) =>
@@ -199,8 +225,26 @@ function exemptTeam(
     value.startsWith(`${key}-`) &&
     /^\d+$/.test(value.slice(key.length + 1))
   return exempt.find(
-    (key) => team === key || teamId === key || names(key, id) || names(key, taskId),
+    (key) =>
+      team === key ||
+      teamId === key ||
+      names(key, id) ||
+      names(key, taskId) ||
+      names(key, entityId),
   )
+}
+
+/** An over-cap or unreadable comment, unless an override passes it. */
+function commentFindings(comment: CommentWrite, ports: TaskShapeJudgePorts): string[] {
+  const { body, unreadable } = comment
+  const rule = unreadable ?? (body === undefined ? null : taskCommentRule(body))
+  if (rule === null) return []
+  const id = typeof comment.subject === 'string' ? comment.subject : rule
+  if (ports.pass('task.comment-shape', { kind: 'task', id })) return []
+  ports.count('task.comment-shape')
+  const fix = `call the tool again with one event with pointers as markdown text of at most ${TASK_COMMENT_MAX} characters`
+  const pass = { remedy: () => ports.remedy('task.comment-shape', { kind: 'task', id }) }
+  return withTaskWritingGuide([taskCommentRefusal(rule, fix, pass)])
 }
 
 const unreadableFix = ({ code, field }: Unreadable): string =>
@@ -259,6 +303,9 @@ function judgedWrite(payload: unknown) {
   const task = taskWrite(name, args)
   if (task)
     return { server, args, judge: (ports: TaskShapeJudgePorts) => taskFindings(task, ports) }
+  const comment = commentWrite(name, args)
+  if (comment)
+    return { server, args, judge: (ports: TaskShapeJudgePorts) => commentFindings(comment, ports) }
   const document = documentWrite(name, args)
   return document
     ? { server, args, judge: (ports: TaskShapeJudgePorts) => documentFindings(document, ports) }
@@ -268,7 +315,11 @@ function judgedWrite(payload: unknown) {
 export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): TaskShapeJudgment {
   const parsed = judgedWrite(payload)
   if (!parsed)
-    return { status: 'unchecked', findings: [], reason: 'not a task or task document write' }
+    return {
+      status: 'unchecked',
+      findings: [],
+      reason: 'not a task, comment or task document write',
+    }
 
   const team = exemptTeam(parsed.args, ports.exemptTeams(parsed.server))
   if (team !== undefined)

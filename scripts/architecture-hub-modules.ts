@@ -142,6 +142,7 @@ export const hubModuleSpecs = [
     allowed: [
       '../../shared/hosted-hub-tables.ts',
       './hosted-change-sender.ts',
+      './hosted-write-shape.ts',
       './push-contract.ts',
       './task-write-destination.ts',
     ],
@@ -521,6 +522,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-hosted-record.ts',
     allowed: [
+      './hosted-write-shape.ts',
       '../../shared/hosted-hub-tables.ts',
       '../../shared/record/schema.ts',
       './hosted-write-mode.ts',
