@@ -29,10 +29,8 @@ describe('task shape copy doctor', () => {
   const current = taskShapeContractText()
 
   test('a current copy is silent, whatever its layout', () => {
-    const result = report([
-      project('current', current),
-      project('reformatted', JSON.stringify(JSON.parse(current))),
-    ])
+    const reordered = Object.fromEntries(Object.entries(JSON.parse(current)).reverse())
+    const result = report([project('reformatted', JSON.stringify(reordered))])
     expect(result).toEqual({ lines: [], codes: [] })
   })
 
