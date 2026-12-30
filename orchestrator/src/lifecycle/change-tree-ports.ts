@@ -2,15 +2,17 @@
 /** Binds change tree creation to the hosted record, narrow git lock, and provisioning. */
 
 import { existsSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { observeBranchRef } from '../branch/branch-ref-guard.ts'
+import { archiveDirectoryByPath } from '../cleanup/worktree-directory-archive.ts'
 import { terminalRunAt, treeHolders } from '../close/tree-keep.ts'
 import { db, tryWriteContention } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
-import { worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
@@ -29,6 +31,7 @@ import {
   type RecordWorktree,
   relockChangeWorktreeUnlocked,
 } from '../worktree/worktree-create.ts'
+import { clearMissingWorktreeRegistration } from '../worktree/worktree-directory-removal.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -42,7 +45,7 @@ import { removeFailedChangeTree, undoSetup } from './change-tree-undo-ports.ts'
 import { provisionWriteFence } from './change-tree-write-fence.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import type { RunTreeHolderFact } from './run-tree-holder.ts'
-import type { ChangeTreeIdentity } from './tree-identity.ts'
+import { adoptDecision, type ChangeTreeIdentity, ownsChangeTreeLock } from './tree-identity.ts'
 import { provisionAttemptAlive } from './tree-liveness.ts'
 
 export type ChangeTreeWorktreeState = { worktree: Worktree | null }
@@ -198,6 +201,63 @@ function setupUndoPort(
     })
 }
 
+export function archiveLeftover(
+  input: { projectName: string; repoRoot: string; runsDirectory?: string },
+  path: string,
+): string {
+  const archived = archiveDirectoryByPath({
+    project: input.projectName,
+    projectPath: input.repoRoot,
+    root: dirname(path),
+    path,
+    name: basename(path),
+    expectedKind: 'unregistered',
+    renameOnly: true,
+    runsDirectory: input.runsDirectory,
+  })
+  if (!archived.ok) throw new Error(`could not archive ${path}: ${archived.error}`)
+  return archived.destination
+}
+
+export function clearChangeTreeRegistration(repoRoot: string, identity: ChangeTreeIdentity): void {
+  const failure = clearMissingWorktreeRegistration(repoRoot, identity.path, (record) =>
+    ownsChangeTreeLock(identity, record),
+  )
+  if (failure)
+    throw new Error(`could not clear worktree registration for ${identity.path}: ${failure}`)
+}
+
+function observeBranch(
+  repoRoot: string,
+  branch: string,
+  inventory = worktreeListPorcelainZ(repoRoot),
+) {
+  return {
+    tip: observeBranchRef(repoRoot, branch).exactTip,
+    checkedOut: observedChangeWorktrees(inventory).some((tree) => tree.branch === branch),
+  }
+}
+
+export function reattachChangeTree(repoRoot: string, identity: ChangeTreeIdentity): void {
+  const inventory = worktreeListPorcelainZ(repoRoot)
+  const observed = observedChangeWorktree(inventory, identity.path)
+  const decision = adoptDecision(
+    identity,
+    observed,
+    observeBranch(repoRoot, identity.branch, inventory),
+  )
+  if (decision.kind !== 'adopt')
+    throw new Error(
+      decision.kind === 'unknown' ? decision.reason : `tree ${identity.path} is absent`,
+    )
+  if (decision.reattach) git(['switch', '--', identity.branch], identity.path)
+}
+
+function archiveSetupLeftover(input: CreatePortsInput, path: string): void {
+  const destination = archiveLeftover(input, path)
+  console.error(`archived leftover worktree ${path} at ${destination}`)
+}
+
 export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreatePorts {
   const { change, destination, repoRoot } = input
   const service = provisionWriteFence({ ...input, session: input.ownerSession })
@@ -218,6 +278,8 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
       service.writeResourceObservation(id, observation, destination),
     resolveBase: input.resolveBase,
     pathExists: existsSync,
+    archiveLeftover: (path) => archiveSetupLeftover(input, path),
+    clearMissingRegistration: (identity) => clearChangeTreeRegistration(repoRoot, identity),
     readChildren: async (treeId) =>
       (await service.resources({ changeId: change.id }, destination)).filter(
         (resource) => resource.parentId === treeId,
@@ -228,12 +290,7 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
     add: ({ identity, base, existingBranch }) => {
       input.state.worktree = addTrackedWorktree(input, { identity, base, existingBranch })
     },
-    observeBranch: (branch) => ({
-      tip: observeBranchRef(repoRoot, branch).exactTip,
-      checkedOut: observedChangeWorktrees(worktreeListPorcelainZ(repoRoot)).some(
-        (tree) => tree.branch === branch,
-      ),
-    }),
+    observeBranch: (branch) => observeBranch(repoRoot, branch),
     deleteBranch: (branch, expected) => {
       removeBranch(repoRoot, branch, expected)
     },
@@ -252,6 +309,7 @@ export function changeTreeCreatePorts(input: CreatePortsInput): ChangeTreeCreate
         existingBranch,
         observed: observedChangeWorktree(worktreeListPorcelainZ(repoRoot), identity.path),
       }),
+    reattach: (identity) => reattachChangeTree(repoRoot, identity),
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
     provision: async (treeResource) => {
       input.startMainStack()

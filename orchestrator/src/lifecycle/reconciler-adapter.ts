@@ -11,7 +11,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
-import { git, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
@@ -44,6 +44,7 @@ import {
 import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
+  removeChangeTreeDirectory,
   teardownChangeTree,
 } from './change-tree-teardown.ts'
 import { undoChangeTree } from './change-tree-undo.ts'
@@ -519,8 +520,8 @@ export function assertPlainRemovalHasNoLiveClaim(decision: MayReleaseDecision): 
 
 export async function guardedPlainRemoval(input: {
   freshDecision(): Promise<MayReleaseDecision>
-  remove(): { ok: true } | { ok: false; message: string }
-}): Promise<{ ok: true } | { ok: false; message: string }> {
+  remove(): Awaited<ReturnType<ChangeTreeTeardownPorts['removePlain']>>
+}): ReturnType<ChangeTreeTeardownPorts['removePlain']> {
   assertPlainRemovalHasNoLiveClaim(await input.freshDecision())
   return input.remove()
 }
@@ -608,13 +609,8 @@ function changeTreeTeardownPorts(input: {
       (async () =>
         guardedPlainRemoval({
           freshDecision: async () => (await input.refreshDecision()).decision,
-          remove: () => {
-            const removed = gitResult(
-              ['worktree', 'remove', input.row.tree.path!],
-              input.row.projectPath,
-            )
-            return removed.ok ? { ok: true } : { ok: false, message: removed.stderr }
-          },
+          remove: () =>
+            removeChangeTreeDirectory(input.row.projectPath, input.row.tree.path!, 'refuse', true),
         })),
     recordKeep:
       input.overrides?.recordKeep ?? ((message) => recordTeardownKeep({ ...input, message })),
@@ -967,8 +963,12 @@ export async function executeForcedReclaim(input: {
         removePlain: async () => {
           const fresh = await forceDecision()
           assertPlainRemovalHasNoLiveClaim(fresh.decision)
-          git(['worktree', 'remove', '-f', '-f', input.row.tree.path!], input.row.projectPath)
-          return { ok: true }
+          return removeChangeTreeDirectory(
+            input.row.projectPath,
+            input.row.tree.path!,
+            'override',
+            false,
+          )
         },
       },
     }),

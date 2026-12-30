@@ -21,7 +21,12 @@ import {
   holderRemedy,
   type RunTreeHolderFact,
 } from './run-tree-holder.ts'
-import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
+import {
+  adoptDecision,
+  type ChangeTreeIdentity,
+  type ObservedWorktree,
+  ownsChangeTreeLock,
+} from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
 
@@ -40,6 +45,8 @@ export type ChangeTreeCreatePorts = {
     input: Omit<LifecycleResourceObservationWrite, 'id'> & { id: string },
   ): Promise<LifecycleResourceRecord>
   pathExists(path: string): boolean
+  archiveLeftover(path: string): void
+  clearMissingRegistration(identity: ChangeTreeIdentity): void
   readChildren(treeId: string): Promise<readonly LifecycleResourceRecord[]>
   releaseHolders(path: string): Promise<readonly RunTreeHolderFact[]>
   acceptsTreeRemove(path: string): boolean
@@ -51,6 +58,7 @@ export type ChangeTreeCreatePorts = {
   observeBranch(branch: string): { tip: string | null; checkedOut: boolean }
   deleteBranch(branch: string, expected: string): void
   relock(identity: ChangeTreeIdentity): void
+  reattach(identity: ChangeTreeIdentity): void
   attach(): void
   attemptAlive(runId: string): boolean
   undo(
@@ -67,16 +75,31 @@ export const isGitLockFailure = (error: unknown) =>
 
 class UnsettledAdd extends Error {}
 
+function prepareAdd(input: ChangeTreeCreateInput, staleRegistration: boolean): void {
+  const { identity, ports } = input
+  try {
+    if (staleRegistration) ports.clearMissingRegistration(identity)
+    else if (ports.pathExists(identity.path)) ports.archiveLeftover(identity.path)
+  } catch (error) {
+    throw new UnsettledAdd(error instanceof Error ? error.message : String(error), {
+      cause: error,
+    })
+  }
+}
+
 async function addWithRetry(
-  identity: ChangeTreeIdentity,
+  input: ChangeTreeCreateInput,
   base: string,
-  existingBranch: boolean,
-  ports: ChangeTreeCreatePorts,
+  staleRegistration: boolean,
 ): Promise<void> {
+  const { identity, existingBranch, ports } = input
   const delays = [100, 200, 400, 800, 1_600]
   for (let retry = 0; ; retry += 1) {
     try {
-      ports.withCreateLock(() => addSafely(identity, base, existingBranch, ports))
+      ports.withCreateLock(() => {
+        if (retry === 0) prepareAdd(input, staleRegistration)
+        addSafely(identity, base, existingBranch, ports)
+      })
       return
     } catch (error) {
       if (error instanceof UnsettledAdd || !isGitLockFailure(error) || retry >= delays.length)
@@ -190,14 +213,6 @@ export function otherRunSetupUnfinished(
   )
 }
 
-function freshProvisionOccupied(
-  treePresent: boolean,
-  attempts: readonly LifecycleAttemptRecord[],
-  runId: string | undefined,
-): boolean {
-  return treePresent || otherRunSetupUnfinished(attempts, runId)
-}
-
 export async function ambiguousSetupRemedy(
   ports: Pick<ChangeTreeCreatePorts, 'releaseHolders' | 'terminalOwner' | 'acceptsTreeRemove'>,
   path: string,
@@ -218,16 +233,14 @@ export async function ambiguousSetupRemedy(
 async function claimProvision(input: ChangeTreeCreateInput) {
   const { ports, identity, change } = input
   const attempts = await ports.readAttempts()
-  const decision = adoptDecision(identity, await ports.inspect(identity.path))
-  if (
-    !input.existingBranch &&
-    freshProvisionOccupied(
-      decision.kind !== 'create' || ports.pathExists(identity.path),
-      attempts,
-      input.runId,
-    )
-  )
+  const observed = await ports.inspect(identity.path)
+  const registeredFolder = observed !== null && ports.pathExists(identity.path)
+  if (!input.existingBranch && (registeredFolder || otherRunSetupUnfinished(attempts, input.runId)))
     throw new ProvisionClaimTaken(`change tree ${identity.path} is already claimed`)
+  const staleRegistration =
+    observed !== null && !registeredFolder && ownsChangeTreeLock(identity, observed)
+  const branch = observed?.branch === null ? ports.observeBranch(identity.branch) : undefined
+  const decision = adoptDecision(identity, staleRegistration ? null : observed, branch)
   const attempt = nextAttemptNumber(attempts, 'provision')
   const liveRunIds = new Set(
     attempts.flatMap((row) =>
@@ -255,7 +268,7 @@ async function claimProvision(input: ChangeTreeCreateInput) {
     idempotencyKey: input.runId,
     outputs,
   })
-  return { decision, setup, attempt, outputs }
+  return { decision, setup, attempt, outputs, staleRegistration }
 }
 
 async function createAndProvisionTree(
@@ -328,7 +341,13 @@ function releaseRefusal(
 
 async function provisionClaimedTree(
   input: ChangeTreeCreateInput,
-  { decision, setup, attempt, outputs }: Awaited<ReturnType<typeof claimProvision>>,
+  {
+    decision,
+    setup,
+    attempt,
+    outputs,
+    staleRegistration,
+  }: Awaited<ReturnType<typeof claimProvision>>,
   writeIdentity: { session: string; epoch: number; machine: string },
 ) {
   const { identity, ports } = input
@@ -347,10 +366,13 @@ async function provisionClaimedTree(
     const resolved = decision.kind === 'create' ? await ports.resolveBase() : undefined
     if (resolved) {
       treeCreated = true
-      await addWithRetry(identity, resolved.base, input.existingBranch, ports)
+      await addWithRetry(input, resolved.base, staleRegistration)
       addedBase = resolved.base
-    } else if (decision.kind === 'adopt' && decision.relock) {
-      ports.withCreateLock(() => ports.relock(identity))
+    } else if (decision.kind === 'adopt' && (decision.relock || decision.reattach)) {
+      ports.withCreateLock(() => {
+        if (decision.reattach) ports.reattach(identity)
+        if (decision.relock) ports.relock(identity)
+      })
     }
     if (setup.kind === 'reuse') ports.attach()
     else {

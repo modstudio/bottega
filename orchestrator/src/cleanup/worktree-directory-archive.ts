@@ -103,6 +103,24 @@ function registeredMove(input: {
   }
 }
 
+function moveUnregisteredDirectory(source: string, destination: string, renameOnly: boolean): void {
+  try {
+    renameSync(source, destination)
+  } catch (error) {
+    if (renameOnly || (error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+    cpSync(source, destination, { recursive: true, errorOnExist: true, preserveTimestamps: true })
+    rmSync(source, { recursive: true })
+  }
+}
+
+function setArchiveTime(destination: string, archivedAt: Date, renameOnly: boolean): void {
+  try {
+    utimesSync(destination, archivedAt, archivedAt)
+  } catch (error) {
+    if (!renameOnly) throw error
+  }
+}
+
 /** Move one approved directory below a worktrees root into the archive. */
 export function archiveDirectoryByPath(input: {
   project: string
@@ -114,6 +132,7 @@ export function archiveDirectoryByPath(input: {
   now?: Date
   expectedKind: 'unregistered' | 'registered' | 'live-pointer'
   permittedLockReason?: string
+  renameOnly?: boolean
 }): ArchiveResult {
   const archiveRoot = resolve(readerCloneArchiveDirectory(input.runsDirectory))
   const archivePath = join(archiveRoot, input.project)
@@ -144,24 +163,14 @@ export function archiveDirectoryByPath(input: {
       )
     mkdirSync(join(destination, '..'), { recursive: true })
     writeFileSync(join(destination, '..', STRAY_WORKTREE_ARCHIVE_PROJECT_MARKER), '')
+    const renameOnly = input.renameOnly ?? false
     if (input.expectedKind === 'registered') {
       const moved = registeredMove({ ...input, source, destination })
       if (!moved.ok) return failed(moved.error, moved.reason)
     } else {
-      try {
-        renameSync(source, destination)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
-        cpSync(source, destination, {
-          recursive: true,
-          errorOnExist: true,
-          preserveTimestamps: true,
-        })
-        rmSync(source, { recursive: true })
-      }
+      moveUnregisteredDirectory(source, destination, renameOnly)
     }
-    const archivedAt = input.now ?? new Date()
-    utimesSync(destination, archivedAt, archivedAt)
+    setArchiveTime(destination, input.now ?? new Date(), renameOnly)
     return { ok: true, destination }
   } catch (error) {
     return failed(String((error as Error).message ?? error), 'write-failed')

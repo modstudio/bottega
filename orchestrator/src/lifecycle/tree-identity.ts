@@ -20,6 +20,7 @@ export type ChangeTreeProject = {
 
 export type ObservedWorktree = {
   branch: string | null
+  head?: string | null
   locked: boolean
   lockReason: string | null
 }
@@ -42,7 +43,7 @@ export function treeIdentity(
 
 export type AdoptDecision =
   | { kind: 'create' }
-  | { kind: 'adopt'; relock: boolean }
+  | { kind: 'adopt'; relock: boolean; reattach?: true }
   | { kind: 'unknown'; reason: string }
 
 export type ChangeTreeLockReason = { changeId: string; epoch: number }
@@ -58,17 +59,11 @@ export function parseChangeTreeLockReason(reason: string | null): ChangeTreeLock
   return { changeId: match[1]!, epoch }
 }
 
-export function adoptDecision(
+function ownedLock(
   expected: ChangeTreeIdentity,
-  observed: ObservedWorktree | null,
-): AdoptDecision {
-  if (!observed) return { kind: 'create' }
-  if (observed.branch !== expected.branch)
-    return {
-      kind: 'unknown',
-      reason: `expected branch ${expected.branch}, found ${observed.branch ?? 'detached HEAD'}`,
-    }
-  if (!observed.locked) return { kind: 'unknown', reason: 'the worktree is not locked' }
+  observed: Pick<ObservedWorktree, 'locked' | 'lockReason'>,
+): { relock: boolean } | null {
+  if (!observed.locked) return null
   const expectedReason = parseChangeTreeLockReason(expected.lockReason)
   const observedReason = parseChangeTreeLockReason(observed.lockReason)
   if (
@@ -77,9 +72,50 @@ export function adoptDecision(
     observedReason.changeId !== expected.changeId ||
     observedReason.epoch > expectedReason.epoch
   )
+    return null
+  return { relock: observedReason.epoch < expectedReason.epoch }
+}
+
+export function ownsChangeTreeLock(
+  expected: ChangeTreeIdentity,
+  observed: Pick<ObservedWorktree, 'locked' | 'lockReason'>,
+): boolean {
+  return ownedLock(expected, observed) !== null
+}
+
+export function adoptDecision(
+  expected: ChangeTreeIdentity,
+  observed: ObservedWorktree | null,
+  branch?: { tip: string | null; checkedOut: boolean },
+): AdoptDecision {
+  if (!observed) return { kind: 'create' }
+  const mismatch = {
+    kind: 'unknown' as const,
+    reason: `expected branch ${expected.branch}, found ${observed.branch ?? 'detached HEAD'}`,
+  }
+  const detached = observed.branch === null
+  if (observed.branch !== expected.branch && (!detached || !branch)) return mismatch
+  if (!observed.locked)
+    return detached ? mismatch : { kind: 'unknown', reason: 'the worktree is not locked' }
+  const lock = ownedLock(expected, observed)
+  if (!lock)
+    return detached
+      ? mismatch
+      : {
+          kind: 'unknown',
+          reason: `expected lock reason ${expected.lockReason}, found ${observed.lockReason ?? 'none'}`,
+        }
+  const { relock } = lock
+  if (!detached) return { kind: 'adopt', relock }
+  if (!branch?.tip || !observed.head || observed.head !== branch.tip)
     return {
       kind: 'unknown',
-      reason: `expected lock reason ${expected.lockReason}, found ${observed.lockReason ?? 'none'}`,
+      reason: `${mismatch.reason} at ${observed.head ?? 'unknown commit'}, branch tip ${branch?.tip ?? 'unavailable'}`,
     }
-  return { kind: 'adopt', relock: observedReason.epoch < expectedReason.epoch }
+  if (branch.checkedOut)
+    return {
+      kind: 'unknown',
+      reason: `${mismatch.reason}; the branch is checked out in another worktree`,
+    }
+  return { kind: 'adopt', relock, reattach: true }
 }

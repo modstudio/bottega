@@ -10,6 +10,7 @@ import {
 import { gitResult } from '../git/git-environment.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { RUNS_DIR } from '../run/run-artifacts.ts'
+import { removeWorktreeDirectory } from '../worktree/worktree-directory-removal.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 
 export const READER_CLONE_ARCHIVE_RETENTION_DAYS = 14
@@ -65,21 +66,29 @@ function registeringRepository(path: string): string | null {
 }
 
 /** Git removes an archive it registers, so no stale record keeps the branch checked out. */
-function deleteArchive(path: string): void {
+function deleteArchive(path: string): string | null {
   const repository = registeringRepository(path)
   if (!repository) {
     rmSync(path, { recursive: true })
-    return
+    return null
   }
-  const removed = gitResult(['worktree', 'remove', '--force', path], repository)
+  const removed = removeWorktreeDirectory({
+    repoRoot: repository,
+    path,
+    locked: 'refuse',
+    requireClean: false,
+  })
   if (!removed.ok)
     throw new RefusalError(
       refusal(
         'cleanup.archive-registered',
-        `git worktree remove refused ${path}: ${removed.stderr.trim() || 'git failed'}`,
-        { kind: 'command', argv: ['git', '-C', repository, 'worktree', 'unlock', path] },
+        `git worktree remove refused ${path}: ${removed.message}`,
+        removed.locked
+          ? { kind: 'command', argv: ['git', '-C', repository, 'worktree', 'unlock', path] }
+          : { kind: 'edit', text: 'resolve the reported removal error, then retry the sweep' },
       ),
     )
+  return removed.pending ? `pending deletion of ${removed.pending}: ${removed.reason}` : null
 }
 
 /** Remove expired whole-clone archives, or report exactly what a dry run would remove. */
@@ -129,8 +138,10 @@ export function pruneReaderCloneArchives(input: {
     try {
       if (input.dryRun) input.presentation.log(`would delete expired reader clone archive ${path}`)
       else {
-        deleteArchive(path)
-        input.presentation.log(`deleted expired reader clone archive ${path}`)
+        const pending = deleteArchive(path)
+        input.presentation.log(
+          `deleted expired reader clone archive ${path}${pending ? `; ${pending}` : ''}`,
+        )
       }
       counts.deleted++
     } catch (error) {

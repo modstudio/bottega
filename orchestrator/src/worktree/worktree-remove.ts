@@ -43,6 +43,7 @@ import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resourc
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
+import { removeWorktreeDirectory } from './worktree-directory-removal.ts'
 import { observedChangeWorktree } from './worktree-inventory.ts'
 import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
@@ -773,43 +774,25 @@ export function removeWorktree(
   classifiedTip: string | null,
 ): { removed: boolean; detail: string } {
   const deleteBranch = Boolean(w.branch) && !keepBranch
-  // Never prune the repository; remove only this worktree's own record.
-  // Already gone is a SUCCESS, not an error. A worktree deleted by hand, or one
-  // in a scratch repository that has since been cleaned up, leaves a database
-  // pointer that ought to be clearable — refusing would strand it for ever.
-  if (!existsSync(w.path)) {
-    gitOk(['worktree', 'remove', '--force', w.path], w.repoRoot)
-    return (
-      removeOwnedWorktreeBranch(w, deleteBranch, classifiedTip) ?? {
-        removed: true,
-        detail: `${w.path} was already gone`,
-      }
-    )
+  const present = existsSync(w.path)
+  if (present) {
+    const changeLock = changeLockedTreeRefusal(w)
+    if (changeLock) return changeLock
+    const cwdRefusal = removalWorkingDirectoryRefusal(w.path, w.repoRoot)
+    if (cwdRefusal) return { removed: false, detail: cwdRefusal }
   }
-  const changeLock = changeLockedTreeRefusal(w)
-  if (changeLock) return changeLock
-  const cwdRefusal = removalWorkingDirectoryRefusal(w.path, w.repoRoot)
-  if (cwdRefusal) return { removed: false, detail: cwdRefusal }
-  // REPORTED, not swallowed. This function's own comment says a removal that
-  // silently fails leaves the run's changes on disk with nothing pointing at
-  // them — and then it discarded git's answer, after which `bottega run discard`
-  // cleared the database pointer and said "discarded". A locked or busy
-  // worktree produced exactly the orphan the comment warned about, announced
-  // as a success.
-  const gone = gitOk(['worktree', 'remove', '--force', w.path], w.repoRoot) !== null
-  if (!gone) {
-    return {
-      removed: false,
-      detail: existsSync(w.path)
-        ? `git could not remove ${w.path}; it is still on disk`
-        : `git could not remove the registered worktree ${w.path}`,
-    }
-  }
+  const result = removeWorktreeDirectory({
+    repoRoot: w.repoRoot,
+    path: w.path,
+    locked: 'refuse',
+    requireClean: false,
+  })
+  if (!result.ok) return { removed: false, detail: result.message }
+  const pending = result.pending ? `; pending deletion of ${result.pending}: ${result.reason}` : ''
   const branchFailure = removeOwnedWorktreeBranch(w, deleteBranch, classifiedTip)
-  if (branchFailure) return branchFailure
-  return gone || !existsSync(w.path)
-    ? { removed: true, detail: w.path }
-    : { removed: false, detail: `git could not remove ${w.path}; it is still on disk` }
+  if (branchFailure) return { ...branchFailure, detail: branchFailure.detail + pending }
+  const detail = present ? w.path : `${w.path} was already gone`
+  return { removed: true, detail: detail + pending }
 }
 
 function removeOwnedWorktreeBranch(

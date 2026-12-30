@@ -148,7 +148,7 @@ test('worktree observation reads the lock reason at the expected path', () => {
       'worktree /repo/.claude/worktrees/orch-change\nHEAD abc\nbranch refs/heads/DEV-2908-work\nlocked demo change e2\n\n',
       '/repo/.claude/worktrees/orch-change',
     ),
-  ).toEqual({ branch: 'DEV-2908-work', locked: true, lockReason: 'demo change e2' })
+  ).toEqual({ branch: 'DEV-2908-work', head: 'abc', locked: true, lockReason: 'demo change e2' })
 })
 
 test('worktree observation finds a tree recorded through a symlinked path', () => {
@@ -161,7 +161,7 @@ test('worktree observation finds a tree recorded through a symlinked path', () =
         `worktree ${join(root, 'real', 'orch-change')}\nHEAD abc\nbranch refs/heads/DEV-2909-work\nlocked demo change e2\n\n`,
         join(root, 'alias', 'orch-change'),
       ),
-    ).toEqual({ branch: 'DEV-2909-work', locked: true, lockReason: 'demo change e2' })
+    ).toEqual({ branch: 'DEV-2909-work', head: 'abc', locked: true, lockReason: 'demo change e2' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -14,6 +14,7 @@ import {
   type ClaimSettlementVerb,
   releaseRecipePortBlocksByLabel,
 } from '../resources/resource-claims.ts'
+import { removeWorktreeDirectory } from '../worktree/worktree-directory-removal.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
 import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
 import { stopRecordedTreeService } from './tree-services.ts'
@@ -163,13 +164,24 @@ export async function teardownHostedChangeTreeChildren(input: {
   return { ok: true }
 }
 
+export function removeChangeTreeDirectory(
+  repoRoot: string,
+  path: string,
+  locked: 'refuse' | 'override',
+  requireClean: boolean,
+) {
+  const result = removeWorktreeDirectory({ repoRoot, path, locked, requireClean })
+  if (!result.ok || !result.pending) return result
+  return { ok: true as const, message: `pending deletion of ${result.pending}: ${result.reason}` }
+}
+
 export type ChangeTreeTeardownPorts = {
   teardownChildren(): Promise<void>
   archiveBranch(): Promise<{ branch: string; archiveRef: string }>
   refreshDecision(): Promise<{ decision: MayReleaseDecision; observation: ReleaseObservation }>
   unlock(): Promise<void>
   relock(): Promise<void>
-  removePlain(): Promise<{ ok: true } | { ok: false; message: string }>
+  removePlain(): Promise<{ ok: true; message?: string } | { ok: false; message: string }>
   recordKeep(message: string): Promise<void>
   deleteBranch(): Promise<void>
   observeAbsent(): Promise<void>
@@ -230,6 +242,7 @@ export async function teardownChangeTree(input: {
 
   const branch = retainedBranch(archive, beforeUnlock.observation)
 
+  let pending: string | undefined
   if (beforeUnlock.observation.present) {
     await input.ports.unlock()
     let removed: Awaited<ReturnType<ChangeTreeTeardownPorts['removePlain']>>
@@ -244,9 +257,11 @@ export async function teardownChangeTree(input: {
       await input.ports.recordKeep(removed.message)
       return { kind: 'kept', message: removed.message }
     }
+    pending = removed.message
   }
   if (!branch.retained) await input.ports.deleteBranch()
   await input.ports.observeAbsent()
   if (branch.message) await input.ports.recordKeep(branch.message)
-  return branch.message ? { kind: 'released', message: branch.message } : { kind: 'released' }
+  const message = [branch.message, pending].filter(Boolean).join('; ')
+  return message ? { kind: 'released', message } : { kind: 'released' }
 }

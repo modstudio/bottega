@@ -238,6 +238,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
     allowed: [
+      'orchestrator/src/worktree/worktree-directory-removal.ts',
       'shared/bounded-process.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
@@ -420,6 +421,8 @@ export const lifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/lifecycle/change-tree-ports.ts',
     allowed: [
       'orchestrator/src/branch/branch-ref-guard.ts',
+      'node:path',
+      'orchestrator/src/cleanup/worktree-directory-archive.ts',
       'orchestrator/src/lifecycle/change-tree-undo-ports.ts',
       'orchestrator/src/lifecycle/change-tree-write-fence.ts',
       'orchestrator/src/worktree/worktree-remove.ts',
@@ -437,6 +440,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/tracked-worktree-add.ts',
       'orchestrator/src/worktree/provisioning-measurement.ts',
       'orchestrator/src/worktree/worktree-create.ts',
+      'orchestrator/src/worktree/worktree-directory-removal.ts',
       'orchestrator/src/worktree/worktree-inventory.ts',
       'orchestrator/src/worktree/worktree-types.ts',
       'orchestrator/src/lifecycle/change-tree-provision.ts',
@@ -468,6 +472,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/recipe/recipe-loader.ts',
       'orchestrator/src/recipe/recipe-snapshot.ts',
       'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-directory-removal.ts',
       'orchestrator/src/worktree/worktree-types.ts',
       'orchestrator/src/lifecycle/change-tree-undo.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',

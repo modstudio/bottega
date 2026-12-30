@@ -1,17 +1,35 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
+import { addChangeWorktreeUnlocked } from '../worktree/worktree-create.ts'
+import { observedChangeWorktree } from '../worktree/worktree-inventory.ts'
 import {
   type ChangeTreeCreatePorts,
   createChangeTree,
   isGitLockFailure,
 } from './change-tree-create.ts'
-import { ProvisionClaimTaken } from './change-tree-write-fence.ts'
+import {
+  archiveLeftover,
+  clearChangeTreeRegistration,
+  reattachChangeTree,
+} from './change-tree-ports.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 const change: LifecycleChangeRecord = {
@@ -89,7 +107,10 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
     observeBranch: () => ({ tip: null, checkedOut: false }),
     deleteBranch: () => {},
     attach: () => {},
-    pathExists: () => false,
+    pathExists: () => observed,
+    clearMissingRegistration: () => {},
+    archiveLeftover: () => {},
+    reattach: () => {},
     readChildren: async () => [],
     releaseHolders: async () => [],
     acceptsTreeRemove: () => false,
@@ -572,21 +593,229 @@ test.each(['cursor', 'live run', 'landing tree'] as const)(
   },
 )
 
-test('fresh dispatch loses the claim when an unregistered folder appears', async () => {
+async function repositoryFixture(run: (repoRoot: string, base: string) => Promise<void>) {
+  const repoRoot = realpathSync(mkdtempSync(join(tmpdir(), 'change-tree-recovery-')))
+  try {
+    git(['init', '-q'], repoRoot)
+    git(
+      [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-qm',
+        'initial',
+      ],
+      repoRoot,
+    )
+    await run(repoRoot, git(['rev-parse', 'HEAD'], repoRoot))
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true })
+  }
+}
+
+test.each(['own', 'foreign'] as const)(
+  'setup handles an interrupted removal with its %s lock and relative Git pointers',
+  (owner) =>
+    repositoryFixture(async (repoRoot, base) => {
+      const tree = treeIdentity(change, { path: repoRoot })
+      const reason =
+        owner === 'own' ? `${PLATFORM_SLUG} ${change.id} e1` : `${PLATFORM_SLUG} other e1`
+      git(
+        [
+          'worktree',
+          'add',
+          '--relative-paths',
+          '--lock',
+          '--reason',
+          reason,
+          '-b',
+          tree.branch,
+          tree.path,
+        ],
+        repoRoot,
+      )
+      const pending = join(repoRoot, '.git', `${PLATFORM_SLUG}-removing`, 'interrupted')
+      mkdirSync(dirname(pending))
+      renameSync(tree.path, pending)
+      const { ports } = fixture()
+      ports.resolveBase = async () => ({ base })
+      ports.clearMissingRegistration = (identity) => clearChangeTreeRegistration(repoRoot, identity)
+      ports.inspect = async () =>
+        observedChangeWorktree(worktreeListPorcelainZ(repoRoot), tree.path)
+      ports.add = () =>
+        addChangeWorktreeUnlocked({ repoRoot, identity: tree, base, existingBranch: true })
+      const create = () =>
+        createChangeTree({
+          change,
+          identity: tree,
+          ports,
+          existingBranch: true,
+          session: 'session',
+          machine: 'machine',
+        })
+      if (owner === 'own') {
+        await expect(create()).resolves.toMatchObject({ treeCreated: true })
+        expect(git(['branch', '--show-current'], tree.path)).toBe(tree.branch)
+      } else {
+        await expect(create()).rejects.toThrow(reason)
+        expect(await ports.inspect(tree.path)).toMatchObject({ locked: true, lockReason: reason })
+      }
+      expect(readFileSync(join(pending, '.git'), 'utf8')).toMatch(/^gitdir: \.\./)
+    }),
+)
+
+test.each([false, true])(
+  'archives leftovers after claiming and under the create lock (existing=%s)',
+  (existingBranch) =>
+    repositoryFixture(async (repoRoot, base) => {
+      const tree = treeIdentity(change, { path: repoRoot })
+      mkdirSync(tree.path, { recursive: true })
+      writeFileSync(join(tree.path, 'valuable'), 'original')
+      if (existingBranch) git(['branch', tree.branch, base], repoRoot)
+      const { events, ports } = fixture()
+      let destination = ''
+      ports.pathExists = () => true
+      ports.resolveBase = async () => {
+        events.push('base')
+        return { base }
+      }
+      ports.inspect = async () =>
+        observedChangeWorktree(worktreeListPorcelainZ(repoRoot), tree.path)
+      ports.archiveLeftover = () => {
+        destination = archiveLeftover(
+          { projectName: 'fixture', repoRoot, runsDirectory: join(repoRoot, 'runs') },
+          tree.path,
+        )
+        events.push('archive')
+      }
+      ports.add = () => {
+        addChangeWorktreeUnlocked({ repoRoot, identity: tree, base, existingBranch })
+        events.push('git')
+      }
+      await createChangeTree({
+        change,
+        identity: tree,
+        ports,
+        existingBranch,
+        session: 'session',
+        machine: 'machine',
+      })
+      expect(events.slice(0, 7)).toEqual([
+        'attempt:1:running',
+        'intent',
+        'base',
+        'lock:start',
+        'archive',
+        'git',
+        'lock:end',
+      ])
+      expect(readFileSync(join(destination, 'valuable'), 'utf8')).toBe('original')
+      expect(git(['branch', '--show-current'], tree.path)).toBe(tree.branch)
+    }),
+)
+
+test.each([
+  { existingBranch: false, alive: false, error: 'is already claimed' },
+  { existingBranch: true, alive: true, error: 'is running for other-run' },
+])('another unfinished provision keeps its leftover (%o)', async (scenario) => {
   const { events, ports } = fixture()
+  const archived: string[] = []
   ports.pathExists = () => true
+  ports.archiveLeftover = (path) => void archived.push(path)
+  ports.attemptAlive = () => scenario.alive
+  ports.readAttempts = async () => [{ ...attempt('running'), idempotencyKey: 'other-run' }]
   await expect(
     createChangeTree({
       change,
       identity,
       ports,
-      existingBranch: false,
+      existingBranch: scenario.existingBranch,
       session: 'session',
       machine: 'machine',
     }),
-  ).rejects.toBeInstanceOf(ProvisionClaimTaken)
+  ).rejects.toThrow(scenario.error)
   expect(events).toEqual([])
+  expect(archived).toEqual([])
 })
+
+test('an attempt left running by a dead run does not block an existing branch', async () => {
+  const { ports } = fixture()
+  const archived: string[] = []
+  ports.pathExists = () => true
+  ports.archiveLeftover = (path) => void archived.push(path)
+  ports.attemptAlive = () => false
+  ports.readAttempts = async () => [{ ...attempt('running'), idempotencyKey: 'dead-run' }]
+  await createChangeTree({
+    change,
+    identity,
+    ports,
+    existingBranch: true,
+    session: 'session',
+    machine: 'machine',
+  })
+  expect(archived).toEqual([identity.path])
+})
+
+test.each([false, true])(
+  'adoption compares detached HEAD to the branch tip (matching=%s)',
+  (matching) =>
+    repositoryFixture(async (repoRoot, base) => {
+      const tree = treeIdentity(change, { path: repoRoot })
+      mkdirSync(dirname(tree.path), { recursive: true })
+      addChangeWorktreeUnlocked({ repoRoot, identity: tree, base, existingBranch: false })
+      git(['switch', '--detach'], tree.path)
+      if (!matching)
+        git(
+          [
+            '-c',
+            'user.name=Fixture',
+            '-c',
+            'user.email=fixture@example.invalid',
+            'commit',
+            '--allow-empty',
+            '-qm',
+            'detached',
+          ],
+          tree.path,
+        )
+      const head = git(['rev-parse', 'HEAD'], tree.path)
+      writeFileSync(join(tree.path, 'uncommitted'), 'preserve')
+      const { events, ports } = fixture('present')
+      ports.inspect = async () =>
+        observedChangeWorktree(worktreeListPorcelainZ(repoRoot), tree.path)
+      ports.observeBranch = () => ({ tip: base, checkedOut: false })
+      ports.readAttempts = async () => [attempt('done')]
+      ports.reattach = () => {
+        reattachChangeTree(repoRoot, tree)
+        events.push('switch')
+      }
+      const result = createChangeTree({
+        change,
+        identity: tree,
+        ports,
+        existingBranch: true,
+        session: 'session',
+        machine: 'machine',
+      })
+      if (matching) {
+        await result
+        expect(events.slice(2, 6)).toEqual(['lock:start', 'switch', 'lock:end', 'contention'])
+        expect(git(['branch', '--show-current'], tree.path)).toBe(tree.branch)
+        expect(readFileSync(join(tree.path, 'uncommitted'), 'utf8')).toBe('preserve')
+      } else {
+        const message = await result.then(
+          () => '',
+          (error: Error) => error.message,
+        )
+        expect(message).toContain(head)
+        expect(message).toContain(base)
+        expect(git(['branch', '--show-current'], tree.path)).toBe('')
+      }
+    }),
+)
 
 test('adoption refuses a started release even when all children still read present', async () => {
   const { ports, events } = fixture('present')
