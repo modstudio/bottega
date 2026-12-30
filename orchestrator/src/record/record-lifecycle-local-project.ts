@@ -11,30 +11,40 @@ export const LIFECYCLE_PROJECT_REFERENCES = [
 
 type Table = (typeof LIFECYCLE_PROJECT_REFERENCES)[number][0]
 
-function references(count: (table: Table, column: 'project_id') => number) {
-  return Object.fromEntries(
-    LIFECYCLE_PROJECT_REFERENCES.map(([table, , column]) => [table, count(table, column)]),
-  ) as Record<Table, number>
-}
-
-export const emptyLifecycleProjectReferences = () => references(() => 0)
-
-const countColumns = LIFECYCLE_PROJECT_REFERENCES.map(
-  ([table, , column]) => `(SELECT COUNT(*) FROM ${table} WHERE ${column}=?1) AS ${table}`,
-).join(', ')
+export const emptyLifecycleProjectReferences = () =>
+  Object.fromEntries(LIFECYCLE_PROJECT_REFERENCES.map(([table]) => [table, 0])) as Record<
+    Table,
+    number
+  >
 
 export function localLifecycleProjectReferences(database: Database) {
   return {
-    counts(projectId: string) {
+    counts(projectId: string): Record<Table, number> {
       return database
-        .query<Record<Table, number>, [string]>(`SELECT ${countColumns}`)
+        .query<Record<Table, number>, [string]>(`
+          SELECT
+            (SELECT COUNT(*) FROM lifecycle_change WHERE project_id=?1) AS lifecycle_change,
+            (SELECT COUNT(*) FROM lifecycle_stage_attempt WHERE project_id=?1) AS lifecycle_stage_attempt,
+            (SELECT COUNT(*) FROM lifecycle_resource WHERE project_id=?1) AS lifecycle_resource,
+            (SELECT COUNT(*) FROM lifecycle_claim WHERE project_id=?1) AS lifecycle_claim
+        `)
         .get(projectId)!
     },
-    relink(oldId: string, newId: string) {
-      return references((table, column) => {
-        const updateProjectReference = `UPDATE ${table} SET ${column}=? WHERE ${column}=?`
-        return database.query(updateProjectReference).run(newId, oldId).changes
-      })
+    relink(oldId: string, newId: string): Record<Table, number> {
+      return {
+        lifecycle_change: database
+          .query('UPDATE lifecycle_change SET project_id=? WHERE project_id=?')
+          .run(newId, oldId).changes,
+        lifecycle_stage_attempt: database
+          .query('UPDATE lifecycle_stage_attempt SET project_id=? WHERE project_id=?')
+          .run(newId, oldId).changes,
+        lifecycle_resource: database
+          .query('UPDATE lifecycle_resource SET project_id=? WHERE project_id=?')
+          .run(newId, oldId).changes,
+        lifecycle_claim: database
+          .query('UPDATE lifecycle_claim SET project_id=? WHERE project_id=?')
+          .run(newId, oldId).changes,
+      }
     },
   }
 }
