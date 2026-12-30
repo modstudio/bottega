@@ -6,11 +6,11 @@ import { db } from '../database/db.ts'
 import { recordRunWarning } from '../events.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { projectByRecordId } from '../project/project-read.ts'
-import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { hasRefusalOverride } from '../refusal-override/refusal-override.ts'
 import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { inheritedRunFacts } from '../run/run-claim-inheritance.ts'
 import { rootRunRecordId } from '../run/run-root-record.ts'
+import { openSessionFlowsInMemberSpaces } from '../workflow/current-flow.ts'
 import {
   checkKeyedRunCursorAdmission,
   type KeyedRunTurn,
@@ -49,7 +49,7 @@ export function harnessCursorAdapter() {
     harnessSession: identity?.kind === 'identity' ? identity.session : null,
     passUnbound: passUnboundRun,
     readOpenCursors: async (session: string) =>
-      (await openQuestionStages(db(), session)).map((cursor) => ({
+      (await openSessionFlowsInMemberSpaces(db(), session)).map((cursor) => ({
         recordId: cursor.record_id,
         number: cursor.number,
         project: cursor.project,

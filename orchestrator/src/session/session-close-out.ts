@@ -17,7 +17,6 @@ import { type HeldTreeJson, heldTreeFromError, heldTreeJson } from '../close/clo
 import { sessionId as callingSessionId, db, writableDb, writeTransaction } from '../database/db.ts'
 import { gitResult, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { projectAt, projectByName, resolvedWorktreeTool } from '../project/projects.ts'
-import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
 import { refGuardDirectory } from '../resources/ref-guard.ts'
@@ -29,6 +28,7 @@ import {
   reportedShipCleanupItems,
   shipCleanup,
 } from '../ship-cleanup/ship-cleanup.ts'
+import { openSessionFlowsInMemberSpaces } from '../workflow/current-flow.ts'
 import type { TaskFlowOpenSessionStageRow as OpenCursor } from '../workflow/task-flow-store.ts'
 import { hasAbsentTreeTeardownPlanWithRegisteredRemoveCommand } from '../worktree/worktree-remove.ts'
 import { gatherHeartbeatRequirementInput } from './heartbeat-requirement-adapter.ts'
@@ -240,7 +240,7 @@ function incompleteReviews(database: Database, session: string): IncompleteRevie
 }
 
 async function openCursors(database: Database, session: string): Promise<OpenCursor[]> {
-  return await openQuestionStages(database, session)
+  return await openSessionFlowsInMemberSpaces(database, session)
 }
 
 async function observeOwnedBranch(

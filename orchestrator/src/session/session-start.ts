@@ -11,7 +11,7 @@ import { publishHarnessSession } from '../harness-session/harness-session.ts'
 import { harnessPidPastShells } from '../harness-session/harness-session-decision.ts'
 import { projectAt, retiredProjectAt, retiredProjectRefusal } from '../project/projects.ts'
 import { processTableSnapshot } from '../resources/process-inventory.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { openSessionFlowsInRegisteredProjects } from '../workflow/current-flow.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
 import { decideSessionStart } from './session-start-decision.ts'
@@ -115,13 +115,10 @@ export async function startSession(
   const cwd = resolve(dependencies.cwd ?? process.cwd())
   const project = projectAt(cwd, database)
   const openCursors = session
-    ? await taskFlowReadStore(database).listOpenStages({
-        project: project?.name,
-        sessionId: session,
-      })
+    ? await openSessionFlowsInRegisteredProjects(database, session, project?.name)
     : []
   const cursors = openCursors.map((cursor) => ({
-    id: cursor.id,
+    id: cursor.number,
     workflow: cursor.workflow_slug,
     workflowKey: cursor.workflow_key,
   }))

@@ -26,7 +26,7 @@ import type {
 } from '../record/record-board-contract.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { openProjectFlows, openSessionFlowsInRegisteredProjects } from '../workflow/current-flow.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import {
   type AnswerNoteFiler,
@@ -1004,7 +1004,7 @@ export async function boardOpenTaskCursorProject(
   session: string,
   database: Database = db(),
 ): Promise<string | null> {
-  const open = (await taskFlowReadStore(database).listOpenStages({ sessionId: session })).find(
+  const open = (await openSessionFlowsInRegisteredProjects(database, session)).find(
     (stage) => stage.workflow_key === key,
   )
   return open?.project ?? null
@@ -1022,12 +1022,12 @@ export async function boardClaimReleaseTask(key: string, project: string, inputC
     : releaseTaskKey(key, targetProject.settings.worktree?.keyPattern ?? DEFAULT_TASK_KEY_PATTERN)
   const mode = boardMode('shared', c.env, c.database)
   if (!releaseAuthority) {
-    const open = (await taskFlowReadStore(c.database, c.client).listOpenStages({ project })).find(
+    const open = (await openProjectFlows(c.database, project, c.client)).find(
       (stage) => stage.workflow_key === normalizedKey && !isClosedStageState(stage.state),
     )
     if (open)
       throw new Error(
-        `task ${normalizedKey} is held by open workflow cursor ${open.id}; run workflow abandon${workflowCursorReference(open.id, project).cli} before board claim release-task`,
+        `task ${normalizedKey} is held by open workflow cursor ${open.number}; run workflow abandon${workflowCursorReference(open.number, project).cli} before board claim release-task`,
       )
   }
   return mode === 'local'

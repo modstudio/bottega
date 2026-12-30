@@ -12,6 +12,12 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/current-flow.ts', [
+    'bun:sqlite',
+    '../question-store/question-store-read.ts',
+    '../record/record-write-authority.ts',
+    './task-flow-store.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-definition-commands.ts', [
     '../../../shared/command-space.ts',
     '../cli/args.ts',

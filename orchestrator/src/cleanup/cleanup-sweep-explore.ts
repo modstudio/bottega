@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { db, writableDb } from '../database/db.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { keylessFlowsForSweep } from '../workflow/current-flow.ts'
 import { writeFinishingWorkflowAdvance } from '../workflow/workflow-cursor.ts'
 import { closeExploreForLifecycle } from '../workflow/workflow-explore-lifecycle-close.ts'
 import type { CleanupPresentation } from './cleanup.ts'
@@ -20,7 +20,7 @@ export async function sweepSessionCursors(input: {
 }): Promise<boolean> {
   const database = input.database ?? (input.dryRun ? db() : writableDb())
   let failed = false
-  for (const cursor of await taskFlowReadStore(database).keylessSessionCursors(input.project)) {
+  for (const cursor of await keylessFlowsForSweep(database, input.project)) {
     const activity = gatherOwnerActivity(database, {
       ownerSessionId: cursor.session_id,
       holderActivityAt: cursor.updated_at,

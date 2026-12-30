@@ -10,14 +10,16 @@ import { classifyCaller, resolveCallerIdentity } from '../caller-classification.
 import { db } from '../database/db.ts'
 import { gitContext, gitToplevel, repoRootOf } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
-import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import {
   isPassableRefusalCode,
   overrideRemedy,
 } from '../refusal-override/refusal-override-policy.ts'
 import { canonMirrorBranchName, isSystemLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import {
+  flowClosedStepsAndArguments,
+  openSessionFlowsInMemberSpaces,
+} from '../workflow/current-flow.ts'
 import {
   classMeasurementExecCwd,
   classMeasurementExecsForSession,
@@ -177,8 +179,8 @@ export async function assertPullRequestTaskCursorAdmission(
     session,
   ) =>
     Promise.all(
-      (await openQuestionStages(database, session)).map(async (cursor) => {
-        const stage = await taskFlowReadStore(database).stageByRecordId(cursor.record_id)
+      (await openSessionFlowsInMemberSpaces(database, session)).map(async (cursor) => {
+        const stage = await flowClosedStepsAndArguments(database, cursor.record_id)
         return {
           number: cursor.number,
           project: cursor.project,

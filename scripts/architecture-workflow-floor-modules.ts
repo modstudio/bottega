@@ -152,6 +152,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-autonomy.ts',
     './workflow-cursor-change-arguments.ts',
     './workflow-cursor-worktrees.ts',
+    './current-flow.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
     './workflow-cursor-format.ts',

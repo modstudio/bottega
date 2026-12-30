@@ -17,15 +17,14 @@ import {
   pullRequestLookupNeeded,
 } from '../landing-tree/landing-tree.ts'
 import { projectByName } from '../project/projects.ts'
-import {
-  type TaskFlowCloseOutStageRow as CursorRow,
-  taskFlowReadStore,
-} from '../workflow/task-flow-store.ts'
+import { openShipTaskFlowsForBranch } from '../workflow/current-flow.ts'
 import {
   annotateHeldTreeDetail,
   type CloseOutReportResult,
   hasHeldInFlightAnnotation,
 } from './close-out-report.ts'
+
+type CursorRow = Awaited<ReturnType<typeof openShipTaskFlowsForBranch>>[number]
 
 const OPEN_PR_TIMEOUT_MS = 3000
 
@@ -72,7 +71,7 @@ async function lookupShipTaskCursor(
   branch: string,
   treePath: string,
 ): Promise<CursorRow | null> {
-  const rows = await taskFlowReadStore(db()).closeOutShipTaskStage(sessionId, project, branch)
+  const rows = await openShipTaskFlowsForBranch(db(), sessionId, project, branch)
   return rows.find((row) => cursorArg(row.args, 'worktree') === treePath) ?? null
 }
 

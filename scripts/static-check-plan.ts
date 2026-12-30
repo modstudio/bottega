@@ -250,6 +250,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-proof-sites.ts', run),
   script('scripts/check-workflow-cursor-handles.ts', run),
   script('scripts/check-task-flow-stage-state-literals.ts', run),
+  script('scripts/check-current-flow-reads.ts', run),
   script('scripts/check-active-space-moves.ts', run),
   script('scripts/check-doc-owner-active-space.ts', run),
   script('scripts/check-git-path-list.ts', run),
