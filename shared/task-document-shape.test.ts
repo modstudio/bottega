@@ -3,7 +3,10 @@ import {
   groupTaskDocuments,
   refusedTaskDocument,
   TASK_DOCUMENT_RULES,
+  TRACKER_DOCUMENT_TITLES,
+  taskDocumentContract,
   taskDocumentRefusal,
+  taskDocumentShapeLines,
   taskDocumentViolations,
 } from './task-document-shape.ts'
 import { FILED_ISSUE_REPORT_TITLE, LONG_MATERIAL_GUIDANCE } from './task-shape.ts'
@@ -42,6 +45,29 @@ test('decisions is a type only for a write into another tracker', () => {
   expect(codes({ type: 'Decisions' })).toEqual(['task.document-type'])
   expect(codes({ type: 'decisions', role: 'decisions' })).toEqual(['task.document-type'])
   expect(TASK_DOCUMENT_RULES).not.toContain('Decisions (max')
+})
+
+test('a Report is never set by a write, and is left out of every offer and the untyped cap', () => {
+  for (const tracker of [true, false])
+    expect(codes({ type: 'DEV-1 Report', tracker })).toEqual(['task.document-type'])
+  const body = (length: number) => 'x'.repeat(length)
+  for (const [tracker, max] of [
+    [true, 40_000],
+    [false, 15_000],
+  ] as const) {
+    expect(codes({ title: 'Report', tracker, body: body(max) })).toEqual([])
+    expect(codes({ title: 'Report', tracker, body: body(max + 1) })).toEqual([
+      'task.document-shape',
+    ])
+  }
+  expect(TRACKER_DOCUMENT_TITLES).not.toContain('Report')
+  expect(taskDocumentShapeLines().join('\n')).not.toContain('Report')
+  const { types, untypedMax } = taskDocumentContract()
+  expect(types.find((type) => type.type === 'report')).toMatchObject({
+    max: 40_000,
+    filerOnly: true,
+  })
+  expect(untypedMax).toBe(15_000)
 })
 
 test('a body is capped by the type written, else the one the document already names', () => {

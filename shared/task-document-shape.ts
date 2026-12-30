@@ -11,28 +11,53 @@ import {
 
 /**
  * Every document type with its body cap and the sections suggested for it, which are never
- * checked. A type marked `trackerOnly` is written only into another tracker's task: a tracker
- * write accepts it, and no verb or store of this platform does.
+ * checked. A type marked `trackerOnly` is kept only in another tracker's task: no verb or store
+ * of this platform holds it. A type marked `filerOnly` is
+ * written only by an automated filer: every write that names it as the type it sets is refused.
  */
 const TYPE_SHAPES = {
   requirements: {
     max: 12_000,
     suggested: 'Rules, Wording, Edge cases, Help articles, Open questions',
     trackerOnly: false,
+    filerOnly: false,
   },
-  plan: { max: 15_000, suggested: 'Current state, Approach, Steps, Risks', trackerOnly: false },
+  plan: {
+    max: 15_000,
+    suggested: 'Current state, Approach, Steps, Risks',
+    trackerOnly: false,
+    filerOnly: false,
+  },
   research: {
     max: 12_000,
     suggested: 'What was checked, Evidence, Not established',
     trackerOnly: false,
+    filerOnly: false,
   },
   acceptance: {
     max: 10_000,
     suggested: 'Results for each criterion with proof, Not verified',
     trackerOnly: false,
+    filerOnly: false,
   },
-  decisions: { max: 10_000, suggested: 'Decision, Why, Options considered', trackerOnly: true },
-  sketch: { max: 10_000, suggested: 'One heading per screen or state', trackerOnly: false },
+  decisions: {
+    max: 10_000,
+    suggested: 'Decision, Why, Options considered',
+    trackerOnly: true,
+    filerOnly: false,
+  },
+  sketch: {
+    max: 10_000,
+    suggested: 'One heading per screen or state',
+    trackerOnly: false,
+    filerOnly: false,
+  },
+  report: {
+    max: 40_000,
+    suggested: 'One heading per audit area',
+    trackerOnly: true,
+    filerOnly: true,
+  },
 } as const
 
 type TypeShapes = typeof TYPE_SHAPES
@@ -47,7 +72,9 @@ export const TASK_DOCUMENT_TYPES = TRACKER_TYPES.filter(
 )
 export const isTaskDocumentType = (role: unknown): role is TaskDocumentType =>
   (TASK_DOCUMENT_TYPES as readonly unknown[]).includes(role)
-const LARGEST_MAX = Math.max(...TRACKER_TYPES.map((type) => TYPE_SHAPES[type].max))
+/** The tracker types an agent or person may write. */
+const AUTHORED_TYPES = TRACKER_TYPES.filter((type) => !TYPE_SHAPES[type].filerOnly)
+const UNTYPED_MAX = Math.max(...AUTHORED_TYPES.map((type) => TYPE_SHAPES[type].max))
 /** Only a Requirements or Plan document keeps previous versions. */
 export const keepsPreviousVersions = (role: string | null): boolean =>
   role === 'requirements' || role === 'plan'
@@ -68,12 +95,12 @@ export const taskDocumentTitle = (type: TrackerDocumentType): string =>
   `${type[0]!.toUpperCase()}${type.slice(1)}`
 const TYPES: readonly string[] = TASK_DOCUMENT_TYPES.map(taskDocumentTitle)
 /** The titles a write into another tracker may give a document. */
-export const TRACKER_DOCUMENT_TITLES: readonly string[] = TRACKER_TYPES.map(taskDocumentTitle)
+export const TRACKER_DOCUMENT_TITLES: readonly string[] = AUTHORED_TYPES.map(taskDocumentTitle)
 
 const count = (value: number): string => value.toLocaleString('en-US')
 
-/** One line for each type, tracker-only ones included: its title, cap and suggested sections. */
-export const taskDocumentShapeLines = (types: readonly TrackerDocumentType[] = TRACKER_TYPES) =>
+/** One line for each authored type, tracker-only ones included: its title, cap and suggested sections. */
+export const taskDocumentShapeLines = (types: readonly TrackerDocumentType[] = AUTHORED_TYPES) =>
   types.map((type) => {
     const { max, suggested, trackerOnly } = TYPE_SHAPES[type]
     const only = trackerOnly ? '; only for a task held in another tracker' : ''
@@ -136,7 +163,8 @@ function namedType(name: string | null | undefined): TrackerDocumentType | undef
 function typeRule({ type, declaredType, tracker }: TaskDocumentWrite): string | null {
   if (type === undefined) return null
   const named = namedType(type)
-  if (!named || (!tracker && TYPE_SHAPES[named].trackerOnly))
+  const shape = named && TYPE_SHAPES[named]
+  if (!shape || shape.filerOnly || (!tracker && shape.trackerOnly))
     return `a document has a type: ${(tracker ? TRACKER_DOCUMENT_TITLES : TYPES).join(', ')}`
   if (DECLARED_TYPES.includes(declaredType) && declaredType !== named)
     return `the type argument '${declaredType}' names another type than '${type}'`
@@ -151,12 +179,14 @@ function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
 
 /**
  * The body is judged as the type the write sets, else the one its role or title already names.
- * An unknown type takes the largest cap; a tracker's may be a Plan, so it may hold its section.
+ * An unknown type takes the largest authored cap; a tracker's may be a Plan, so it may hold its section.
  */
 function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): string | null {
   if (body === undefined) return null
-  const judged = namedType(type) ?? namedType(role) ?? namedType(title)
-  const max = judged ? TYPE_SHAPES[judged].max : LARGEST_MAX
+  const named = namedType(type) ?? namedType(role) ?? namedType(title)
+  // Bottega holds no filer-only document, so there its name raises no cap; a tracker's may be one.
+  const judged = named && (tracker || !TYPE_SHAPES[named].filerOnly) ? named : undefined
+  const max = judged ? TYPE_SHAPES[judged].max : UNTYPED_MAX
   if (body.length > max)
     return `a ${judged ? `${judged} ` : ''}document is at most ${max} characters (this one has ${body.length})`
   const keys = levelTwoHeadingKeys(body)
@@ -194,8 +224,9 @@ export const taskDocumentContract = () => ({
     title: taskDocumentTitle(type),
     max: TYPE_SHAPES[type].max,
     trackerOnly: TYPE_SHAPES[type].trackerOnly,
+    filerOnly: TYPE_SHAPES[type].filerOnly,
   })),
-  untypedMax: LARGEST_MAX,
+  untypedMax: UNTYPED_MAX,
   titleKeyPrefixPattern: KEY_PREFIX.source,
   checkedTypeArguments: [...DECLARED_TYPES] as string[],
   forbiddenSections: [...FORBIDDEN],

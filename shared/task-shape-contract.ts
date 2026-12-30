@@ -16,7 +16,7 @@ import { TASK_COMMENT_MAX } from './write-shape.ts'
 /** The name of the copy at the root of a project's main checkout. */
 export const TASK_SHAPE_CONTRACT_FILE = 'task-shape.json'
 /** Changes when a reader of the file must change: its keys or the meaning of an example input. */
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 
 export type TaskShapeExample = { about: string; passes: boolean } & (
   | { kind: 'title'; input: { title: string } }
@@ -188,14 +188,21 @@ function documentTypeExamples(): TaskShapeExample[] {
   const [checked = '', other = ''] = checkedTypeArguments
   const otherTitle = types.find((type) => type.type === other)?.title ?? ''
   return [
-    ...types.flatMap(({ title, max }) => [
-      document(`${title} at its limit`, true, { title, body: fill(max) }),
-      document(`${title} just past its limit`, false, { title, body: fill(max + 1) }),
-    ]),
-    document('an update of a body alone, at the largest limit', true, {
+    ...types
+      .filter((type) => !type.filerOnly)
+      .flatMap(({ title, max }) => [
+        document(`${title} at its limit`, true, { title, body: fill(max) }),
+        document(`${title} just past its limit`, false, { title, body: fill(max + 1) }),
+      ]),
+    ...types
+      .filter((type) => type.filerOnly)
+      .map(({ title }) =>
+        document(`${title}, which only an automated filer writes`, false, { title, body: 'Text.' }),
+      ),
+    document('an update of a body alone, at the untyped limit', true, {
       body: fill(untypedMax),
     }),
-    document('an update of a body alone, just past the largest limit', false, {
+    document('an update of a body alone, just past the untyped limit', false, {
       body: fill(untypedMax + 1),
     }),
     document('a create that names no type', false, { body: 'Text.', create: true }),
@@ -249,7 +256,7 @@ function documentSectionExamples(): TaskShapeExample[] {
     document(`an update of a body alone holding ${planOnlySection}`, true, {
       body: section(planOnlySection),
     }),
-    document('the exempt document, over every limit and with a forbidden section', true, {
+    document('the exempt document, over the untyped limit and with a forbidden section', true, {
       title: exemptTitle,
       body: `${section(planOnlySection)}\n\n${fill(untypedMax)}`,
     }),
@@ -293,6 +300,7 @@ function documentRules(): string[] {
     "A document's type is named by its title, or by the type the tool's own document kind stands for, when the write sets either. It is one of `types`, matched against `type` whatever its letter case, after removing a leading match of `titleKeyPrefixPattern`. Any other title is refused.",
     "A tool's own type argument listed in `checkedTypeArguments` must equal the type named; any other value is ignored.",
     'A type marked `trackerOnly` is written only into a task held in another tracker than the one that declares this shape.',
+    "A type marked `filerOnly` is written only by an automated filer, never through an agent's tracker tool: a tool write that names it is refused like any other title. The filer holds its own body to the type's `max`, and `untypedMax` does not count it.",
     "A body is at most its type's `max`; a body whose type the write does not name is at most `untypedMax`.",
     `A body has no level-2 section named in \`forbiddenSections\`; a body of type \`planType\`, and one whose type is not named, may hold '${contract.planOnlySection}'.`,
     `The document titled '${contract.exemptTitle}' (surrounding space ignored) is not judged.`,
