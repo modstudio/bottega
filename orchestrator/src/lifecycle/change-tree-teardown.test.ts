@@ -372,3 +372,12 @@ test('hosted Compose teardown touches no image when down fails', () => {
   expect(undone).toMatchObject({ ok: false, detail: expect.stringContaining('daemon stopped') })
   expect(calls).toHaveLength(1)
 })
+
+test('a released tree reports the pending directory deletion', async () => {
+  const message = 'pending deletion of /removing/tree: permission denied'
+  const result = await teardownChangeTree({
+    decision: { kind: 'release' },
+    ports: ports([], { removePlain: async () => ({ ok: true, message }) }),
+  })
+  expect(result).toEqual({ kind: 'released', message })
+})

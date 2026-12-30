@@ -63,7 +63,7 @@ import {
   verifyBranchOwnershipAfterCleanup,
   withCleanupLock,
 } from './cleanup.ts'
-import { pruneSweepArchives } from './cleanup-sweep-archive.ts'
+import { pruneSweepArchives, sweepPendingWorktreeRemovals } from './cleanup-sweep-archive.ts'
 import {
   decideConversationProjectOwnership,
   decideFilesystemOrphanAfterRemoval,
@@ -746,8 +746,13 @@ async function sweepScope(options: SweepOptions) {
   }
 }
 
-function prepareSweepContext(options: SweepOptions, helpers: SweepHelpers) {
+function prepareSweepContext(
+  options: SweepOptions,
+  helpers: SweepHelpers,
+  sweepProjects: Project[],
+) {
   prepareSweepWithHelpers(options.dryRun, options.presentation, helpers)
+  for (const project of sweepProjects) sweepPendingWorktreeRemovals(project, options)
   return {
     archiveRetention: pruneSweepArchives(options),
     harnessSessionFailed: sweepHarnessSessionPublications(options.dryRun, options.presentation),
@@ -782,7 +787,7 @@ function knownRunTreeHold(input: {
 export async function sweepRuns(options: SweepOptions, helpers: SweepHelpers): Promise<void> {
   const dry = options.dryRun
   const { selectedProject, sweepProjects } = await sweepScope(options)
-  const context = prepareSweepContext(options, helpers)
+  const context = prepareSweepContext(options, helpers, sweepProjects)
   reconcileSweepClaims(options, context.trustObservation)
   const runLeftovers = sweepExpiredRunStore(options, selectedProject, options.presentation)
   const rows = recordedSweepCandidates(selectedProject)

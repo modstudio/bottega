@@ -8,6 +8,7 @@ import { git } from '../git/git-environment.ts'
 import type { ResolvedWorktreeTool } from '../project/projects.ts'
 import { loadRecipeAtBase } from '../recipe/recipe-loader.ts'
 import { treeSetupOwner } from '../recipe/recipe-snapshot.ts'
+import { removeWorktreeDirectory } from '../worktree/worktree-directory-removal.ts'
 import { removeBranch } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { undoChangeTree } from './change-tree-undo.ts'
@@ -95,8 +96,15 @@ export function removeFailedChangeTree(input: {
   existingBranch: boolean
 }) {
   const { identity, repoRoot, observed } = input
-  if (adoptDecision(identity, observed).kind !== 'adopt')
+  if (!observed?.branch || adoptDecision(identity, observed).kind !== 'adopt')
     throw new Error(`could not verify ownership of ${identity.path} for failed setup cleanup`)
-  git(['worktree', 'remove', '--force', '--force', identity.path], repoRoot)
+  const result = removeWorktreeDirectory({
+    repoRoot,
+    path: identity.path,
+    locked: 'override',
+    requireClean: false,
+  })
+  if (!result.ok) throw new Error(result.message)
+  if (result.pending) console.error(`pending deletion of ${result.pending}: ${result.reason}`)
   if (!input.existingBranch) removeBranch(repoRoot, identity.branch, input.base)
 }

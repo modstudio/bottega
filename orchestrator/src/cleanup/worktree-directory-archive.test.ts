@@ -1,5 +1,6 @@
-import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -153,6 +154,38 @@ test('a lock removed during the change lookup keeps the tree where it is', async
     expect(released).toBe(0)
     expect(existsSync(target.path)).toBe(true)
   } finally {
+    rmSync(target.projectPath, { recursive: true, force: true })
+  }
+})
+
+test.each([true, false])('archive handles a cross-device move with renameOnly=%s', (renameOnly) => {
+  const target = lockedFixture('cross-device-archive')
+  const path = join(target.root, 'unregistered')
+  mkdirSync(path)
+  writeFileSync(join(path, 'valuable'), 'original')
+  const rename = spyOn(fs, 'renameSync').mockImplementation(() => {
+    throw Object.assign(new Error('cross-device link'), { code: 'EXDEV' })
+  })
+  try {
+    const result = archiveDirectoryByPath({
+      ...target,
+      project: target.project.name,
+      path,
+      name: 'unregistered',
+      expectedKind: 'unregistered',
+      renameOnly,
+    })
+    if (renameOnly) {
+      expect(result).toMatchObject({ ok: false, error: 'cross-device link' })
+      expect(readFileSync(join(path, 'valuable'), 'utf8')).toBe('original')
+    } else {
+      expect(result.ok).toBe(true)
+      if (!result.ok) throw new Error(result.error)
+      expect(readFileSync(join(result.destination, 'valuable'), 'utf8')).toBe('original')
+      expect(existsSync(path)).toBe(false)
+    }
+  } finally {
+    rename.mockRestore()
     rmSync(target.projectPath, { recursive: true, force: true })
   }
 })

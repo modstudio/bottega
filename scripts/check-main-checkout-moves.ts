@@ -58,6 +58,13 @@ const ADMITTED_NON_MAIN_MOVES: readonly AdmittedMove[] = [
     reason: 'restoreResumeIfNeeded targets only a freshly created run tree',
   },
   {
+    file: 'orchestrator/src/lifecycle/change-tree-ports.ts',
+    functionName: 'reattachChangeTree',
+    command: 'switch',
+    reason:
+      'reattaches only an owned locked change worktree at the branch tip under the worktree creation lock',
+  },
+  {
     file: 'orchestrator/src/run/chain-tree-service.ts',
     functionName: 'prepareChainTreeAttachment',
     command: 'switch',

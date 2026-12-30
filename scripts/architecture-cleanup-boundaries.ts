@@ -709,6 +709,7 @@ export const cleanupBoundarySpecs = [
     name: 'cleanup-sweep-archive-boundary',
     file: 'orchestrator/src/cleanup/cleanup-sweep-archive.ts',
     allowed: [
+      '../worktree/worktree-directory-removal.ts',
       '../branch/branch-disposal.ts',
       './cleanup.ts',
       './reader-clone-archive-retention.ts',
