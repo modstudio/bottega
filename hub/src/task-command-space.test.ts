@@ -165,14 +165,15 @@ test('task owner commands refuse before writing or filter their lists to the req
     for (const [verb, flags] of Object.entries(lists)) {
       await invoke([...(verb === 'task recent' ? ['tasks'] : verb.split(' ')), ...flags], other)
     }
-    expect(reads - before).toBe(Object.keys(lists).length)
+    // `task shape` reads twice: its tasks, and the documents that may hold requirements.
+    expect(reads - before).toBe(Object.keys(lists).length + 1)
     const listOutput = log.mock.calls
       .map(([line]) => String(line))
       .find((line) => line.startsWith('[{"record_id":'))
     expect(JSON.parse(listOutput ?? 'null')).toMatchObject([{ key: 'LOC-1', project: 'workshop' }])
     expect(JSON.parse(listOutput ?? 'null')).toHaveLength(1)
     expect(taskList.mock.calls).toHaveLength(3)
-    expect(documents.mock.calls).toHaveLength(2)
+    expect(documents.mock.calls).toHaveLength(3)
     expect(readdirSync(join(directory, 'export'))).toEqual([`LOC-1-1-${uncached}.json`])
     const recentOutput = log.mock.calls.map(([line]) => String(line))
     expect(
