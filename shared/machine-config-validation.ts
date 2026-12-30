@@ -20,6 +20,7 @@ export const warnedMachineConfigMessages = new Set<string>()
 export const RETIRED_MACHINE_CONFIG_KEYS = [
   'refusal.bypass-default',
   'machine.browser_host',
+  'machine.wake.ssh_hosts',
 ] as const
 
 export function writeWarning(message: string): void {

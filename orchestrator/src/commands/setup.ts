@@ -220,7 +220,7 @@ export function register(program: Command, service?: SetupService): void {
   setup
     .command('apply')
     .description(
-      'apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`. machine.tunnels accepts comma-separated entries: <host>:<port> for browser pages, <host>:<port>=127.0.0.1:<remote-port> for a loopback port, and legacy <ssh-alias>=<name>:<socks-port>. Set the declaration with config set machine.tunnels. Use the signed machine name in new entries',
+      'apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`. machine.tunnels accepts comma-separated entries: <host>:<port> for browser pages or <host>:<port>=127.0.0.1:<remote-port> for a loopback port. Set the declaration with config set machine.tunnels. Use the signed machine name',
     )
     .addOption(collectedOption('--in <folder>', 'folder to inspect'))
     .option('--yes', 'apply every recommended setup answer')

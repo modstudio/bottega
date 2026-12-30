@@ -1046,7 +1046,7 @@ set up this machine: level and projects
 
 **Synopsis:** `bottega machine setup apply [--in <folder>] [--yes] [--answers <file>] [--json] [--level <record|full>] [--include <folder>]`
 
-apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`. machine.tunnels accepts comma-separated entries: <host>:<port> for browser pages, <host>:<port>=127.0.0.1:<remote-port> for a loopback port, and legacy <ssh-alias>=<name>:<socks-port>. Set the declaration with config set machine.tunnels. Use the signed machine name in new entries
+apply a machine setup plan without prompts; render machine hooks and settings, hydrate user canon, and possibly run `claude mcp add` or `claude mcp remove`. machine.tunnels accepts comma-separated entries: <host>:<port> for browser pages or <host>:<port>=127.0.0.1:<remote-port> for a loopback port. Set the declaration with config set machine.tunnels. Use the signed machine name
 
 ### Options
 

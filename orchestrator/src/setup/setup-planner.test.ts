@@ -39,40 +39,23 @@ test('declared SSH tunnels plan reconciliation only for declarations or owned re
     notices: [],
     folderSelection: { options: [], defaults: [] },
   } as unknown as SetupPlan
-  const tunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
-  const names = { kind: 'read' as const, names: [] }
-  const clean = planSetupActions(
-    { ...base, sshTunnels: { tunnels: [], residue: false, names } },
-    {},
-  )
+  const tunnel = { kind: 'browser' as const, name: 'box', localPort: 1081 }
+  const clean = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: false } }, {})
   const install = planSetupActions(
-    { ...base, sshTunnels: { tunnels: [tunnel], residue: false, names } },
+    { ...base, sshTunnels: { tunnels: [tunnel], residue: false } },
     {},
   )
-  const remove = planSetupActions(
-    { ...base, sshTunnels: { tunnels: [], residue: true, names } },
-    {},
-  )
+  const remove = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: true } }, {})
 
   expect(clean.some(({ kind }) => kind === 'reconcile-ssh-tunnels')).toBe(false)
   expect(install).toContainEqual({
     kind: 'reconcile-ssh-tunnels',
     tunnels: [tunnel],
-    names,
   })
   expect(remove).toContainEqual({
     kind: 'reconcile-ssh-tunnels',
     tunnels: [],
-    names,
   })
-
-  const unreadable = { kind: 'unreadable' as const, message: 'offline' }
-  expect(
-    planSetupActions(
-      { ...base, sshTunnels: { tunnels: [tunnel], residue: false, names: unreadable } },
-      {},
-    ),
-  ).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [tunnel], names: unreadable })
 })
 
 test('accepted declared-agent actions register before probing', () => {

@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SerializedSshHostEntry } from '../../../shared/ssh-host-entry.ts'
 import {
-  type NamedSshTunnel,
   parseTunnelMarker,
   renderTunnelLaunchdPlist,
   renderTunnelSystemdUnit,
+  type TunnelDeclaration,
   tunnelDeclarationText,
 } from '../setup/ssh-tunnels-policy.ts'
-import { resolveNamedTunnelTargets, tunnelBrowserRoutes } from './ssh-tunnel-targets.ts'
+import { resolveTunnelTargets, tunnelBrowserRoutes } from './ssh-tunnel-targets.ts'
 
 const own: SerializedSshHostEntry = {
   id: '10000000-0000-4000-8000-000000000001',
@@ -43,7 +43,7 @@ const renamed = { ...box, name: 'laptop' }
 const recorded = new Map([['box:1081', box.id]])
 
 function resolve(entries: SerializedSshHostEntry[], ids = new Map<string, string>()) {
-  return resolveNamedTunnelTargets([browser], [own, ...entries], ids, own.machineId!)
+  return resolveTunnelTargets([browser], [own, ...entries], ids, own.machineId!)
 }
 
 test('resolves current signed names before recorded entry IDs, including after a rename', () => {
@@ -57,12 +57,14 @@ test('resolves current signed names before recorded entry IDs, including after a
   expect(() => resolve([renamed])).toThrow('no accepted SSH host')
   const replacement = { ...box, id: 'replacement' }
   expect(resolve([renamed, replacement], recorded)[0]?.entryId).toBe(replacement.id)
-  expect(() =>
-    tunnelBrowserRoutes(
-      [{ name: 'laptop', alias: 'legacy', socksPort: 1082 }],
-      resolve([renamed], recorded),
-    ),
-  ).toThrow('and legacy=laptop:1082 both route browser traffic to laptop')
+})
+
+test('refuses two browser declarations that route to the same current name', () => {
+  const current = { ...browser, name: 'laptop', localPort: 1082 }
+  const targets = resolveTunnelTargets([browser, current], [own, renamed], recorded, own.machineId!)
+  expect(() => tunnelBrowserRoutes(targets)).toThrow(
+    'and box:1081 both route browser traffic to laptop',
+  )
 })
 
 test('rejects a server, this machine, missing network and unusable logins', () => {
@@ -75,11 +77,11 @@ test('rejects a server, this machine, missing network and unusable logins', () =
   expect(resolve([{ ...box, logins: [external, operator] }])[0]?.user).toBe('operator')
 })
 
-test.each<[NamedSshTunnel, string, string]>([
+test.each<[TunnelDeclaration, string, string]>([
   [browser, '-D', '127.0.0.1:1081'],
   [local, '-L', '127.0.0.1:8010:127.0.0.1:8000'],
 ])('sets explicit SSH options for both supervisors', (declaration, option, bind) => {
-  const [target] = resolveNamedTunnelTargets([declaration], [own, box], new Map(), own.machineId!)
+  const [target] = resolveTunnelTargets([declaration], [own, box], new Map(), own.machineId!)
   const unit = {
     ...target!,
     name: declaration.kind === 'local' ? 'box.8010' : 'box',
@@ -121,7 +123,7 @@ test.each<[NamedSshTunnel, string, string]>([
   const hyphenated = { ...target!, declaration: { ...declaration, name: 'big--box' } }
   const plist = renderTunnelLaunchdPlist({ ...unit, target: hyphenated })
   expect(plist.match(/<!-- (machine.*?) -->/)?.[1]).not.toContain('--')
-  expect(parseTunnelMarker(plist).named).toEqual({
+  expect(parseTunnelMarker(plist)).toEqual({
     entryId: box.id,
     declaration: tunnelDeclarationText(hyphenated.declaration),
   })
