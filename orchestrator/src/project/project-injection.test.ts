@@ -156,6 +156,20 @@ describe('project workflow injection', () => {
     ).toEqual([expect.stringContaining('signals.sources.0.list')])
   })
 
+  test('accepts an optional signal resolve action and refuses a blank action', () => {
+    const [source] = signals.sources
+    expect(validateProjectSettings({ signals }, 'strict')).toEqual([])
+    expect(
+      validateProjectSettings(
+        { signals: { sources: [{ ...source!, resolve: ' error_close ' }] } },
+        'strict',
+      ),
+    ).toEqual([])
+    expect(
+      validateProjectSettings({ signals: { sources: [{ ...source!, resolve: ' ' }] } }, 'strict'),
+    ).toEqual([expect.stringContaining('signals.sources.0.resolve')])
+  })
+
   test('validates review declarations and enabled catalogue lenses', () => {
     expect(
       validateProjectSettings(
