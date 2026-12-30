@@ -1,10 +1,12 @@
 // concern: clearing a refused external SSH server and recovering its login settings
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
-import type { SshAddress, SshLogin } from '../../../shared/ssh-host-entry.ts'
+import type { SshLogin } from '../../../shared/ssh-host-entry.ts'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
+import { formatDeclaredSshAddress } from './network-provider-policy.ts'
 import type { sshApprovalRefusal } from './ssh-approval-check.ts'
-import type { externalRecord } from './ssh-external-record.ts'
+import { formatAllowedMachines } from './ssh-external-policy.ts'
+import { type externalRecord, unverifiedRemovalError } from './ssh-external-record.ts'
 import { readSshApprovalHosts } from './ssh-hosts-file.ts'
 import { type ListedSshHost, type ParsedRefusedSshHost, sshHostRefusal } from './ssh-list.ts'
 import { readMetadata, type SshHostMetadata } from './ssh-open-policy.ts'
@@ -39,11 +41,9 @@ function refusedTarget(
   return target
 }
 
-function repairApprovals(entry: ParsedRefusedSshHost, metadata: SshHostMetadata | undefined) {
+function cachedApprovals(entry: ParsedRefusedSshHost, metadata: SshHostMetadata | undefined) {
   const suffix = `@${entry.name}`
-  const approvals = new Set(
-    entry.logins.filter(({ approval }) => approval === 'ask').map(({ user }) => user + suffix),
-  )
+  const approvals = new Set<string>()
   const cached = metadata?.hosts.find(({ name }) => name === entry.name)
   for (const { approval, user } of cached?.logins ?? []) {
     if (approval === 'ask') approvals.add(user + suffix)
@@ -54,10 +54,6 @@ function repairApprovals(entry: ParsedRefusedSshHost, metadata: SshHostMetadata 
   return approvals
 }
 
-function addressArgument({ network, host, port }: SshAddress): string {
-  return `${network}=${host.includes(':') ? `[${host}]` : host}:${port}`
-}
-
 function loginRecoveryLines(
   destination: string,
   login: SshLogin,
@@ -66,27 +62,17 @@ function loginRecoveryLines(
   addresses?: string[],
 ): string[] {
   const lines: string[] = []
-  const machineNames =
-    login.allowedMachineIds === 'all'
-      ? ['all']
-      : login.allowedMachineIds.flatMap((id) => names.get(id) ?? [])
-  const omitted =
-    login.allowedMachineIds === 'all' ? 0 : login.allowedMachineIds.length - machineNames.length
+  const { text: selection, omitted } = formatAllowedMachines(login.allowedMachineIds, names)
   if (omitted)
     lines.push(`${destination} omitted ${omitted} machine IDs without an accepted machine.`)
   const missing = [
     ...(addresses?.length === 0 ? ['--address'] : []),
-    ...(!machineNames.length ? ['--machines'] : []),
+    ...(!selection ? ['--machines'] : []),
   ]
   if (missing.length)
     lines.push(
       `${destination} is missing ${missing.join(' and ')}. Edit the command before running it.`,
     )
-  // A comma list selects the literal machine named all and the parser deduplicates it.
-  const selection =
-    login.allowedMachineIds !== 'all' && machineNames.join(',') === 'all'
-      ? 'all,all'
-      : machineNames.join(',') || '<machine>,...'
   const options = [
     ...(addresses
       ? (addresses.length ? addresses : ['<network>=<host>:<port>']).flatMap((value) => [
@@ -95,7 +81,7 @@ function loginRecoveryLines(
         ])
       : []),
     '--machines',
-    shellQuote(selection),
+    shellQuote(selection || '<machine>,...'),
     ...(ask ? ['--approval', shellQuote('ask')] : []),
   ]
   lines.push([`${PLATFORM_SLUG} ssh add`, shellQuote(destination), ...options].join(' '))
@@ -113,10 +99,10 @@ function recoveryLines(
     ),
   )
   const lines = [
-    `Left the keys on ${entry.name} in place. Adding the server again rewrites them.`,
+    `Old settings for ${entry.name}. Use these commands only after clearing the entry.`,
     'Check these values before using them. They came from a refused entry.',
   ]
-  const addresses = entry.addresses.map(addressArgument)
+  const addresses = entry.addresses.map(formatDeclaredSshAddress)
   const destinations = new Set<string>()
   for (const [index, login] of orderedLogins(entry.logins).entries()) {
     const destination = `${login.user}@${entry.name}`
@@ -151,20 +137,27 @@ export async function clearRefusedSshHost(input: {
   const entry = refusedTarget(listed, name, user, request)
   if (!entry) return false
   const file = readSshApprovalHosts(env)
-  const approvals = repairApprovals(entry, file && readMetadata(file.text))
+  const cached = cachedApprovals(entry, file && readMetadata(file.text))
+  const approvals = new Set([
+    ...entry.logins
+      .filter(({ approval }) => approval === 'ask')
+      .map(({ user }) => `${user}@${name}`),
+    ...cached,
+  ])
   for (const login of approvals) {
     const reason = approvalRefusal(login, env)
-    if (reason) throw new Error(`${reason} You can run the command in your own terminal.`)
-  }
-  const { status: _status, reason: _reason, ...previous } = entry
-  const result = await authority.prepare(previous, null)()
-  if (result.outcome !== 'written') {
-    const detail = result.writeError ? ` (record write failed: ${result.writeError})` : ''
+    if (!reason) continue
+    if (cached.has(login))
+      throw new Error(`${reason} You can run the command in your own terminal.`)
     throw new Error(
-      `cannot verify record removal${detail}; retry ${PLATFORM_SLUG} ssh remove ${name} --forget`,
+      `The refused entry needs approval for ${login}, which this session cannot establish. Run ${PLATFORM_SLUG} ssh remove ${name} --forget in a terminal of your own.`,
     )
   }
-  for (const login of entry.logins) forgetBlock(entry.id, login.user)
   for (const line of recoveryLines(entry, listed, approvals)) request.log(line)
+  const { status: _status, reason: _reason, ...previous } = entry
+  const result = await authority.prepare(previous, null)()
+  if (result.outcome !== 'written') throw unverifiedRemovalError(name, result.writeError)
+  for (const login of entry.logins) forgetBlock(entry.id, login.user)
+  request.log(`Left the keys on ${entry.name} in place. Adding the server again rewrites them.`)
   return true
 }

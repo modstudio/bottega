@@ -66,21 +66,26 @@ async function finishTransaction(
 
 export async function transactKeyBlock(input: {
   open(): Promise<KeySession>
-  body: string | null
+  body: string | null | (() => Promise<string | undefined>)
   verify(contents: string): Promise<void>
   record?(): Promise<RecordResult>
   retry: string
 }) {
   const session = await input.open()
   try {
+    const body = typeof input.body === 'function' ? await input.body() : input.body
+    if (body === undefined) {
+      await session.finish('restore')
+      return
+    }
     // A top block leaves an unterminated unmanaged line byte-for-byte intact.
     const placement = session.original && !session.original.endsWith('\n') ? 'top' : 'bottom'
-    const next = planSshBlock(session.original, 'authorized_keys', input.body, placement)
+    const next = planSshBlock(session.original, 'authorized_keys', body, placement)
     const actual = await session.apply(next)
     if (actual !== next)
       throw new Error('authorized_keys read-back does not match the planned bytes')
     await input.verify(actual)
-    const removing = input.body === null
+    const removing = body === null
     if (removing) await session.retainRemoval()
     const record = (await input.record?.()) ?? { outcome: 'written' }
     await finishTransaction(session, removing, record, input.retry)

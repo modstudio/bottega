@@ -46,6 +46,17 @@ export function allowedMachines(
   ]
 }
 
+export function formatAllowedMachines(
+  selection: SshLogin['allowedMachineIds'],
+  names: ReadonlyMap<string, string>,
+): { text: string; omitted: number } {
+  if (selection === 'all') return { text: 'all', omitted: 0 }
+  const selected = selection.flatMap((id) => names.get(id) ?? [])
+  const text = selected.join(',')
+  // The parser treats bare 'all' as unrestricted and deduplicates comma lists.
+  return { text: text === 'all' ? 'all,all' : text, omitted: selection.length - selected.length }
+}
+
 export function requireAllowedOperator(
   hosts: readonly SerializedSshHostEntry[],
   host: Pick<SerializedSshHostEntry, 'machineId'>,

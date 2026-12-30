@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refreshExternalKeyBlocks } from './ssh-external-refresh.ts'
-import { externalBlockStatePath, noteExternalKeyBlock } from './ssh-external-state.ts'
+import {
+  blockHash,
+  externalBlockStatePath,
+  noteExternalKeyBlock,
+  readExternalBlockState,
+} from './ssh-external-state.ts'
+import { transactKeyBlock } from './ssh-key-transaction.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 
 const machineId = '10000000-0000-4000-8000-000000000001'
@@ -44,17 +50,18 @@ const server = {
 test('external refresh retries an unapplied block after one hour, then skips it until the bytes change', async () => {
   const root = mkdtempSync(join(tmpdir(), 'external-key-refresh-'))
   let time = 1
-  const bodies: Array<string | null> = []
+  const bodies: Array<string | null | undefined> = []
   const entries: ListedSshHost[] = [own, server]
   const refresh = () =>
     refreshExternalKeyBlocks({
       root,
       entries,
+      relist: async () => entries,
       machineId,
       trustHead: null,
       now: () => time,
       async apply({ body }) {
-        bodies.push(body)
+        bodies.push(typeof body === 'function' ? await body() : body)
         if (bodies.length === 1) throw new Error('connection\nfailed')
       },
     })
@@ -84,7 +91,8 @@ test('external refresh retries an unapplied block after one hour, then skips it 
 test('refresh shares the caller’s remembered block and reapplies it when the state fails validation', async () => {
   const root = mkdtempSync(join(tmpdir(), 'external-key-state-'))
   const body = 'from="192.0.2.1" ssh-ed25519 AAAA'
-  const bodies: Array<string | null> = []
+  const bodies: Array<string | null | undefined> = []
+  const relists: string[] = []
   const refused: ListedSshHost = {
     ...server,
     id: '10000000-0000-4000-8000-000000000003',
@@ -97,16 +105,21 @@ test('refresh shares the caller’s remembered block and reapplies it when the s
     refreshExternalKeyBlocks({
       root,
       entries: [own, refused, server],
+      async relist() {
+        relists.push(server.id)
+        return [own, refused, server]
+      },
       machineId,
       trustHead: null,
       async apply({ body }) {
-        bodies.push(body)
+        bodies.push(typeof body === 'function' ? await body() : body)
       },
     })
   try {
     noteExternalKeyBlock(root, server.id, 'runner', body, null)
     expect(await refresh()).toEqual([])
     expect(bodies).toEqual([])
+    expect(relists).toEqual([])
 
     const path = externalBlockStatePath(root, server.id, 'runner')
     const valid = JSON.parse(readFileSync(path, 'utf8'))
@@ -125,20 +138,21 @@ test('external refresh drops a revoked peer from the authorized keys block', asy
   const root = mkdtempSync(join(tmpdir(), 'external-revoke-'))
   const peer = {
     ...own,
-    id: server.id,
-    machineId: server.id,
+    id: '10000000-0000-4000-8000-000000000004',
+    machineId: '10000000-0000-4000-8000-000000000004',
     name: 'peer',
     sshPublicKey: 'ssh-ed25519 CCCC',
   }
-  const bodies: Array<string | null> = []
+  const bodies: Array<string | null | undefined> = []
   const refresh = (entry: ListedSshHost) =>
     refreshExternalKeyBlocks({
       root,
       machineId,
       trustHead: null,
       entries: [own, server, entry],
+      relist: async () => [own, server, entry],
       async apply({ body }) {
-        bodies.push(body)
+        bodies.push(typeof body === 'function' ? await body() : body)
       },
     })
   try {
@@ -162,7 +176,9 @@ test('a revocation makes a machine check a server whose keys it believes are cur
       machineId,
       trustHead,
       entries: [own, server],
-      async apply() {
+      relist: async () => [own, server],
+      async apply({ body }) {
+        if (typeof body === 'function') await body()
         applied++
       },
     })
@@ -176,3 +192,93 @@ test('a revocation makes a machine check a server whose keys it believes are cur
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test.each(['selection changed', 'login removed', 'listing failed'] as const)(
+  'external refresh rechecks the listing under the lock when %s',
+  async (change) => {
+    const root = mkdtempSync(join(tmpdir(), 'external-fresh-'))
+    const peer = {
+      ...own,
+      id: '10000000-0000-4000-8000-000000000004',
+      machineId: '10000000-0000-4000-8000-000000000004',
+      name: 'fixture-peer',
+      sshPublicKey: 'ssh-ed25519 CCCC',
+    }
+    const initial = [own, peer, server]
+    let listed: ListedSshHost[] | undefined
+    const applied: string[] = []
+    const actions: string[] = []
+    try {
+      const failures = await refreshExternalKeyBlocks({
+        entries: initial,
+        machineId,
+        root,
+        trustHead: null,
+        now: () => 1,
+        async relist() {
+          if (!listed) throw new Error('listing read before lock')
+          if (change === 'listing failed') throw new Error('listing unavailable')
+          return listed
+        },
+        apply: (input) =>
+          transactKeyBlock({
+            ...input,
+            async open() {
+              listed = [
+                own,
+                peer,
+                {
+                  ...server,
+                  logins:
+                    change === 'login removed'
+                      ? [{ ...server.logins[0]!, user: 'backup' }]
+                      : [{ ...server.logins[0]!, allowedMachineIds: [machineId] }],
+                },
+              ]
+              return {
+                original: '# unmanaged\n',
+                async apply(next) {
+                  applied.push(next)
+                  return next
+                },
+                async retainRemoval() {
+                  throw new Error('unexpected removal')
+                },
+                async finish(decision) {
+                  actions.push(decision)
+                },
+                async close() {
+                  actions.push('close')
+                },
+              }
+            },
+            async verify() {},
+          }),
+      })
+      const state = readExternalBlockState(externalBlockStatePath(root, server.id, 'runner'))
+      if (change === 'selection changed') {
+        expect(failures).toEqual([])
+        expect(applied).toHaveLength(1)
+        expect(applied[0]).toContain('AAAA')
+        expect(applied[0]).not.toContain('CCCC')
+        expect(actions).toEqual(['commit', 'close'])
+        expect(state).toEqual({ applied: blockHash('from="192.0.2.1" ssh-ed25519 AAAA', null) })
+      } else {
+        expect(applied).toEqual([])
+        if (change === 'login removed') {
+          expect(failures).toEqual([])
+          expect(actions).toEqual(['restore', 'close'])
+          expect(state).toEqual({})
+        } else {
+          expect(failures).toEqual([
+            'SSH external refresh runner@fixture-server: listing unavailable',
+          ])
+          expect(actions).toEqual(['close'])
+          expect(state).toEqual({ retryAt: 3_600_001 })
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  },
+)

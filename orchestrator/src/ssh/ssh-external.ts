@@ -27,7 +27,7 @@ import {
   updatedLogins,
   validateMutation,
 } from './ssh-external-policy.ts'
-import { entryFields, externalRecord } from './ssh-external-record.ts'
+import { entryFields, externalRecord, unverifiedRemovalError } from './ssh-external-record.ts'
 import { clearRefusedSshHost } from './ssh-external-repair.ts'
 import { noteExternalKeyBlock } from './ssh-external-state.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
@@ -220,12 +220,7 @@ async function removeLogin(ctx: Context, host: SerializedSshHostEntry, login: Ss
   const destination = `${login.user}@${host.name}`
   if (request.forget) {
     const { outcome, writeError } = await record()
-    if (outcome !== 'written') {
-      const reason = writeError ? ` (record write failed: ${writeError})` : ''
-      throw new Error(
-        `cannot verify record removal${reason}; retry ${PLATFORM_SLUG} ssh remove ${destination} --forget`,
-      )
-    }
+    if (outcome !== 'written') throw unverifiedRemovalError(destination, writeError)
     const machines = allowedMachineHosts(ctx.hosts, login, host.machineId).map(({ name }) => name)
     request.log(
       `Left the managed keys on ${destination} in place (entry allows ${machines.join(', ') || 'no machines'})`,

@@ -14,6 +14,7 @@ import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { formatDeclaredSshAddress } from './network-provider-policy.ts'
 import {
   collidingSshHostIds,
   decideSshHostEntry,
@@ -174,9 +175,7 @@ export function formatSshHostList(hosts: readonly ListedSshHost[], json: boolean
     .map((host) => {
       if (host.status === 'refused') return `${host.name}\trefused: ${host.reason}`
       const addresses = host.addresses.length
-        ? host.addresses
-            .map(({ network, host: value, port }) => `${network}=${value}:${port}`)
-            .join(',')
+        ? host.addresses.map(formatDeclaredSshAddress).join(',')
         : 'no address'
       const users = host.logins
         .map(({ user, approval }) => (approval === 'ask' ? `${user} (ask)` : user))

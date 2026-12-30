@@ -15,8 +15,12 @@ work="$dir/.authorized_keys.lock"
 remaining=$4
 while ! mkdir_error=$(mkdir "$work" 2>&1); do
   if [ ! -d "$work" ]; then
-    printf '%s\n' "$mkdir_error" >&2
-    exit 1
+    # The previous owner may have released the lock since mkdir failed.
+    if mkdir "$work" 2>/dev/null; then break; fi
+    if [ ! -d "$work" ]; then
+      printf '%s\n' "$mkdir_error" >&2
+      exit 1
+    fi
   fi
   if [ "$remaining" -eq 0 ]; then
     if [ -f "$work/original" ]; then
@@ -79,6 +83,7 @@ show() {
 printf 'snapshot\n'
 show "$work/original"
 IFS= read -r action
+[ "$action" != restore ] || exit 0
 [ "$action" = apply ] || exit 1
 IFS= read -r payload
 require_safe_file "$1"

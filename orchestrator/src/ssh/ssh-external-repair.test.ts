@@ -9,6 +9,7 @@ import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { registerSshCommands } from '../commands/ssh.ts'
 import { recordApiClientOver } from '../record/record-api-client.ts'
 import { editExternalSsh } from './ssh-external.ts'
+import { settleExternalRecord } from './ssh-external-record.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import type { ListedSshHost, ParsedRefusedSshHost } from './ssh-list.ts'
 import { hostsHeader, metadataLine } from './ssh-open-policy.ts'
@@ -70,6 +71,7 @@ function fixture(listed: ListedSshHost[], home = '/nonexistent-ssh-fixture') {
   const logs: string[] = []
   const approvals: string[] = []
   let denial: string | undefined
+  let afterDelete: (() => ListedSshHost[]) | undefined
   const deps: NonNullable<Parameters<typeof editExternalSsh>[1]> = {
     recordApiClient: () => ({
       ...recordApiClientOver(async () => {
@@ -87,6 +89,18 @@ function fixture(listed: ListedSshHost[], home = '/nonexistent-ssh-fixture') {
       return {
         spaceId: server.spaceId,
         prepare: (previous, next) => async () => {
+          if (afterDelete && previous && next === null) {
+            return settleExternalRecord({
+              id: previous.id,
+              signed: null,
+              async write() {
+                writes.push([previous.id, next])
+              },
+              async read() {
+                return afterDelete!()
+              },
+            })
+          }
           writes.push([previous?.id, next])
           return { outcome: 'written' }
         },
@@ -118,6 +132,9 @@ function fixture(listed: ListedSshHost[], home = '/nonexistent-ssh-fixture') {
       }),
     deny: () => {
       denial = 'approval denied'
+    },
+    readAfterDelete: (read: () => ListedSshHost[]) => {
+      afterDelete = read
     },
     writes,
     forgotten,
@@ -259,7 +276,12 @@ test.each(['entry', 'hosts', 'unreadable', 'allowed'] as const)(
       if (mode === 'unreadable') {
         await expect(result).rejects.toThrow('EISDIR')
         expect(fx.approvals).toEqual([])
-      } else if (mode !== 'allowed') {
+      } else if (mode === 'entry') {
+        await expect(result).rejects.toThrow(
+          `The refused entry needs approval for ops@${server.name}, which this session cannot establish. Run ${PLATFORM_SLUG} ssh remove ${server.name} --forget in a terminal of your own.`,
+        )
+        expect(fx.approvals).toEqual([`ops@${server.name}`])
+      } else if (mode === 'hosts') {
         await expect(result).rejects.toThrow(
           'approval denied You can run the command in your own terminal.',
         )
@@ -290,6 +312,25 @@ test.each(['entry', 'hosts', 'unreadable', 'allowed'] as const)(
     }
   },
 )
+
+test('recovery commands survive a committed deletion with failed read-back', async () => {
+  const refused = { ...server, status: 'refused', reason: 'signer-revoked' } as const
+  const fx = fixture([refused, machine])
+  let printedBeforeRead: string[] = []
+  fx.readAfterDelete(() => {
+    printedBeforeRead = [...fx.logs]
+    throw new Error('record listing unavailable')
+  })
+  await expect(fx.run({ verb: 'remove', destination: server.name, forget: true })).rejects.toThrow(
+    'cannot verify record removal',
+  )
+  expect(fx.writes).toEqual([[server.id, null]])
+  expect(printedBeforeRead[0]).toContain(`Old settings for ${server.name}`)
+  expect(
+    printedBeforeRead.filter((line) => line.startsWith(`${PLATFORM_SLUG} ssh add `)),
+  ).toHaveLength(2)
+  expect(fx.forgotten).toEqual([])
+})
 
 test.each(['address', 'machines'] as const)(
   'missing %s leaves a blocked placeholder',

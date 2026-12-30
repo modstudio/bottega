@@ -1,6 +1,20 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { parseDeclaredSshAddresses, providerAddress } from './network-provider-policy.ts'
+import {
+  formatDeclaredSshAddress,
+  parseDeclaredSshAddresses,
+  providerAddress,
+} from './network-provider-policy.ts'
+
+test('formatted addresses round-trip through declarations', () => {
+  const addresses = [
+    { network: 'public', host: '192.0.2.1', port: 22 },
+    { network: 'private', host: '2001:db8::1', port: 2200 },
+  ]
+  const declarations = addresses.map(formatDeclaredSshAddress).join(',')
+  expect(declarations).toBe('public=192.0.2.1:22,private=[2001:db8::1]:2200')
+  expect(parseDeclaredSshAddresses(declarations)).toEqual(addresses)
+})
 
 test('a machine with no provider uses its declared address', () => {
   expect(providerAddress('', null)).toBeNull()

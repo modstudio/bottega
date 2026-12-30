@@ -5,6 +5,7 @@ import {
   allowedMachines,
   externalDestination,
   externalKeyBody,
+  formatAllowedMachines,
   loginsAfterRemoval,
   nextLogin,
   removalLogins,
@@ -49,6 +50,17 @@ const denied = host('3', 'CCCC')
 const server = { ...host('4', 'DDDD'), machineId: null, sshPublicKey: null }
 const hosts = [own, allowed, denied, server]
 const target = { ...own, addresses: own.addresses.slice(0, 1) }
+
+test('formatted machine selections round-trip, including a machine named all', () => {
+  const machines = [{ ...own, name: 'all' }, allowed]
+  const names = new Map(machines.map(({ machineId, name }) => [machineId!, name]))
+  for (const selection of ['all', [id('1')], [id('1'), id('2')]] as const) {
+    const original = selection === 'all' ? selection : [...selection]
+    const { text, omitted } = formatAllowedMachines(original, names)
+    expect(allowedMachines(text, machines)).toEqual(original)
+    expect(omitted).toBe(0)
+  }
+})
 
 test.each([
   ['all', 'from="192.0.2.2" ssh-ed25519 BBBB\nfrom="192.0.2.3" ssh-ed25519 CCCC'],

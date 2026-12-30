@@ -39,6 +39,10 @@ export function parseDeclaredSshAddresses(value: string): SshAddress[] {
   })
 }
 
+export function formatDeclaredSshAddress({ network, host, port }: SshAddress): string {
+  return `${network}=${host.includes(':') ? `[${host}]` : host}:${port}`
+}
+
 export function providerAddress(
   provider: NetworkProvider,
   address: string | null,

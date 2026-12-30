@@ -392,6 +392,38 @@ const previousHome = process.env.HOME
 const account = userInfo().username
 let server: Bun.Subprocess | undefined
 try {
+  const raceHome = join(root, 'lock-race')
+  const raceLock = join(raceHome, '.ssh', '.authorized_keys.lock')
+  const shimDirectory = join(root, 'lock-shim')
+  mkdirSync(raceLock, { recursive: true })
+  mkdirSync(shimDirectory)
+  writeFileSync(
+    join(shimDirectory, 'mkdir'),
+    `#!/bin/sh
+if [ "$#" -eq 1 ] && [ -d "$1" ]; then
+  /bin/mkdir "$1"
+  rmdir "$1"
+  exit 1
+fi
+exec /bin/mkdir "$@"
+`,
+    { mode: 0o700 },
+  )
+  const race = startBoundedSync(
+    ['sh', '-c', keyFileScript, 'sh', account, '5', PLATFORM_SLUG, '0'],
+    {
+      budget: 'setup-command',
+      env: { ...process.env, HOME: raceHome, PATH: `${shimDirectory}:${process.env.PATH}` },
+      stdin: 'restore\n',
+    },
+  )
+  assert.equal(race.exitCode, 0, race.stderr)
+  assert.match(race.stdout, /^snapshot\n/)
+  assert.equal(race.stderr, '')
+  assert.ok(!existsSync(raceLock))
+  assert.ok(!existsSync(join(raceHome, '.ssh', 'authorized_keys')))
+  console.log('POSIX key session recovers from a lock released during mkdir')
+
   const home = join(root, 'remote')
   const homeSsh = join(home, '.ssh')
   const clientHome = join(root, 'client')
