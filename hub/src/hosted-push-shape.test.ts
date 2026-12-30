@@ -71,6 +71,7 @@ const comment = (task: PushedTask, body: string): HostedPushChange => {
     task_id: task.id,
     project_name: 'workshop',
     body,
+    actor_user_id: userId,
     created_at: at,
     updated_at: at,
     deleted_at: null,
@@ -219,4 +220,55 @@ test('a second home for requirements is refused from either side', async () => {
   const refused = await reason(await patch(changed, ['body']))
   expect(refused).toContain('never both')
   expect(refused).toContain(`task doc show ${documented.key}`)
+})
+
+/** The same row pushed again as an update of what is stored. */
+async function update(
+  change: HostedPushChange,
+  overrides: Partial<PushedComment> | Partial<PushedDocument>,
+): Promise<HostedPushChange> {
+  const column = change.table === HOSTED_DOCUMENT_TABLE ? 'version' : 'revision'
+  const stored = await database.query<{ guard: string }>(
+    `SELECT ${column} AS guard FROM ${change.table} WHERE id=$1`,
+    [change.id],
+  )
+  const guard = stored.rows[0]!.guard
+  return {
+    ...change,
+    row: {
+      ...(change as { row: object }).row,
+      ...overrides,
+      updated_at: '2026-10-09T11:00:00.000Z',
+    },
+    expected_revision: column === 'version' ? guard : Number(guard),
+  } as HostedPushChange
+}
+
+test('a stored comment changed past the cap is rejected with its remedy', async () => {
+  const task = taskRow()
+  const original = comment(task, 'Done.')
+  expect(await statuses([insertTask(task), original])).toEqual(['applied', 'applied'])
+  const refused = await reason(await update(original, { body: 'x'.repeat(1001) }))
+  expect(refused).toContain('at most 1000 characters')
+  expect(refused).toContain(`task comment ${task.key}`)
+})
+
+test('a stored document changed to a non-conforming body is rejected with the update form', async () => {
+  const task = taskRow()
+  const original = document(task)
+  expect(await statuses([insertTask(task), original])).toEqual(['applied', 'applied'])
+  const refused = await reason(await update(original, { body: '## Status\n\nx', version: 'v2' }))
+  expect(refused).toContain("no '## Status'")
+  expect(refused).toContain(`task doc set ${task.key}/1 --body-file <path> --version v1`)
+  expect(refused).not.toContain('task doc put')
+})
+
+test('an unchanged legacy body is accepted when another field changes', async () => {
+  const task = taskRow()
+  const original = document(task, { role: 'plan', title: 'Plan' })
+  expect(await statuses([insertTask(task), original])).toEqual(['applied', 'applied'])
+  const body = '## Status\n\nx'
+  await database.query(`UPDATE hub_task_document SET body=$1 WHERE id=$2`, [body, original.id])
+  const changed = await update(original, { body, version: 'v2' })
+  expect(await statuses([changed])).toEqual(['applied'])
 })

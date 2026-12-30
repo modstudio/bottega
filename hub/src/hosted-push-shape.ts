@@ -1,27 +1,30 @@
 // concern: hosted push shape
 /** Which text a pushed change would alter against the stored row, and the refusal that text earns. Reads no store: the push handlers gather the rows and apply the ruling. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { taskDocumentViolations } from '../../shared/task-document-shape.ts'
+import {
+  changedDocumentWrite,
+  newDocumentWrite,
+  type TaskDocumentWrite,
+  taskDocumentViolations,
+} from '../../shared/task-document-shape.ts'
 import {
   requirementsPlaceRule,
-  TASK_TITLE_MAX,
+  type TaskShapeViolation,
   taskShapeViolations,
 } from '../../shared/task-shape.ts'
+import { isFinishedTaskStatus } from '../../shared/tracker-status-category.ts'
 import { TASK_COMMENT_MAX, taskCommentRule } from '../../shared/write-shape.ts'
 import { hostedRequirementsPlace, judgedHostedWrite } from './hosted-write-shape.ts'
 import type { PushedComment, PushedDocument, PushedTask } from './push-contract.ts'
 import { formatTaskDocumentLabel } from './task-document-label.ts'
-import { changedDocumentWrite, newDocumentWrite } from './task-document-shape-check.ts'
-import { descriptionRequirementsFix } from './task-shape-check.ts'
+import { roleHolder } from './task-document-role.ts'
+import { changedDocumentCommand } from './task-document-shape-check.ts'
+import { descriptionRequirementsFix, setTaskShapeCommand } from './task-shape-check.ts'
 
 /** What the push reads of the task a comment or document belongs to. */
 export type ParentTask = { status_category: string | null; body: string | null }
 
 type Pass = { passedRefusals?: string[] }
-
-/** A finished task's text is history, so nothing written on it is judged. */
-const finished = (category: string | null | undefined): boolean =>
-  category === 'done' || category === 'dropped'
 
 /** The title and description a task change alters; null where the task is not judged. */
 function alteredTaskText(
@@ -31,7 +34,8 @@ function alteredTaskText(
   const next = { ...stored, ...values } as PushedTask
   // A tracker's task is another person's writing.
   if ((stored ?? next).source === 'mcp' || next.deleted_at) return null
-  if (finished(stored?.status_category) || finished(next.status_category)) return null
+  // A finished task's text is history, so nothing written on it is judged.
+  if ([stored?.status_category, next.status_category].some(isFinishedTaskStatus)) return null
   return {
     next,
     ...(!stored || next.title !== stored.title ? { title: next.title ?? '' } : {}),
@@ -43,7 +47,7 @@ export async function judgePushedTask(
   stored: PushedTask | null,
   values: Partial<PushedTask>,
   { passedRefusals }: Pass,
-  requirementsDocument: () => Promise<number | null>,
+  typedDocuments: () => Promise<Array<{ id: string; number: number; role: string | null }>>,
 ): Promise<void> {
   const altered = alteredTaskText(stored, values)
   if (!altered) return
@@ -52,19 +56,20 @@ export async function judgePushedTask(
     { ...written, passedRefusals },
     'task',
     () => taskShapeViolations(written),
-    `rewrite it with \`${PLATFORM_SLUG} task set ${next.key} --title "<one line, at most ${TASK_TITLE_MAX} characters>"\` or \`${PLATFORM_SLUG} task set ${next.key} --body-file <path to markdown with '## Objective' and '## Acceptance criteria'> --force\``,
+    (violation) =>
+      `rewrite it with \`${setTaskShapeCommand(next.key)(violation as TaskShapeViolation)}\``,
     { title: 'task.title-shape', body: 'task.description-shape' },
   )
   // Only a description that newly takes the section on can create the second home.
   const rule = requirementsPlaceRule(written.body, true)
   if (!rule || requirementsPlaceRule(stored?.body, true)) return
-  const number = await requirementsDocument()
-  if (number === null) return
+  const holder = roleHolder(await typedDocuments(), 'requirements')
+  if (!holder) return
   judgedHostedWrite(
     { passedRefusals },
     'task',
     () => [{ code: 'task.description-shape', rule }],
-    descriptionRequirementsFix(next.key, formatTaskDocumentLabel(next.key, number)),
+    descriptionRequirementsFix(next.key, formatTaskDocumentLabel(next.key, holder.number)),
   )
 }
 
@@ -75,7 +80,8 @@ export function judgePushedComment(
   task: ParentTask,
   passedRefusals: string[] | undefined,
 ): void {
-  if (finished(task.status_category) || row.deleted_at || stored?.body === row.body) return
+  if (isFinishedTaskStatus(task.status_category) || row.deleted_at || stored?.body === row.body)
+    return
   judgedHostedWrite(
     { body: row.body, passedRefusals },
     'comment',
@@ -101,6 +107,18 @@ function alteredDocumentFields(stored: PushedDocument, values: Partial<PushedDoc
   }
 }
 
+const storedDocumentCommand = (
+  stored: PushedDocument,
+  write: TaskDocumentWrite,
+  code: string,
+): string =>
+  changedDocumentCommand(
+    // A live document always has a number; the record's constraint holds it.
+    { label: formatTaskDocumentLabel(stored.task_key, stored.number!), version: stored.version },
+    write,
+    code,
+  )
+
 export function judgePushedDocument(
   stored: PushedDocument | null,
   values: Partial<PushedDocument>,
@@ -108,7 +126,7 @@ export function judgePushedDocument(
   { passedRefusals }: Pass,
 ): void {
   const next = { ...stored, ...values } as PushedDocument
-  if (finished(task.status_category) || next.deleted_at) return
+  if (isFinishedTaskStatus(task.status_category) || next.deleted_at) return
   const changes = stored ? alteredDocumentFields(stored, values) : next
   const write = stored ? changedDocumentWrite(stored, changes) : newDocumentWrite(next, next.role)
   const key = next.task_key
@@ -116,10 +134,14 @@ export function judgePushedDocument(
     { title: changes.title, body: changes.body, passedRefusals },
     'task document',
     () => taskDocumentViolations(write),
-    `write a typed document with \`${PLATFORM_SLUG} task doc put ${key} --role <type> --body-file <path>\``,
+    ({ code }) =>
+      stored
+        ? `rewrite it with \`${storedDocumentCommand(stored, write, code)}\``
+        : `write a typed document with \`${PLATFORM_SLUG} task doc put ${key} --role <type> --body-file <path>\``,
     { title: 'task.document-type', body: 'task.document-shape' },
   )
   // Only a document that newly becomes the Requirements one can create the second home.
   if (next.role !== 'requirements' || stored?.role === 'requirements') return
-  hostedRequirementsPlace({ role: next.role, passedRefusals }, key)(task.body)
+  const again = stored ? storedDocumentCommand(stored, write, 'task.document-shape') : undefined
+  hostedRequirementsPlace({ role: next.role, passedRefusals }, key, again)(task.body)
 }

@@ -2,7 +2,7 @@
 /** Judges what a hosted write stores against the shared shape policies, and names the request field by which a client says which of those refusals it already passed. Knows no store, identity or route. */
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { renderOverrideRemedy } from '../../shared/override-vocabulary.ts'
-import { taskDocumentViolations } from '../../shared/task-document-shape.ts'
+import { newDocumentWrite, taskDocumentViolations } from '../../shared/task-document-shape.ts'
 import {
   isProseMirrorDocument,
   requirementsPlaceRule,
@@ -58,7 +58,7 @@ export function judgedHostedWrite(
   body: Body,
   write: string,
   violations: (row: Record<string, unknown>) => Violation[],
-  fix: string,
+  fix: string | ((violation: Violation) => string),
   fields: Fields = {},
 ): Record<string, unknown> {
   const { passedRefusals, ...row } = body ?? {}
@@ -69,7 +69,7 @@ export function judgedHostedWrite(
   if (!violation) return storable(row, fields)
   throw new HostedShapeRefusal(
     `refusing the ${write} write: ${violation.rule}`,
-    `${fix}; or ${renderOverrideRemedy({ bin: PLATFORM_SLUG, code: violation.code })}`,
+    `${typeof fix === 'string' ? fix : fix(violation)}; or ${renderOverrideRemedy({ bin: PLATFORM_SLUG, code: violation.code })}`,
   )
 }
 
@@ -95,14 +95,9 @@ export function judgedHostedDocument(body: Body): Record<string, unknown> {
     'task document',
     (row) => {
       const role = typeof row.role === 'string' ? row.role : null
-      const title = text(row.title)
-      return taskDocumentViolations({
-        title,
-        role,
-        titled: true,
-        type: role,
-        body: text(row.body),
-      })
+      return taskDocumentViolations(
+        newDocumentWrite({ title: text(row.title), body: text(row.body) }, role),
+      )
     },
     `write a typed document with ${PLATFORM_SLUG} task doc put <KEY> --role <type> --body-file <path>`,
     { title: 'task.document-type', body: 'task.document-shape' },
@@ -113,6 +108,7 @@ export function judgedHostedDocument(body: Body): Record<string, unknown> {
 export function hostedRequirementsPlace(
   body: Body,
   key: string,
+  command = `${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>`,
 ): (description: string | null) => void {
   return (description) => {
     judgedHostedWrite(
@@ -122,7 +118,7 @@ export function hostedRequirementsPlace(
         const rule = requirementsPlaceRule(description, row.role === 'requirements')
         return rule ? [{ code: 'task.document-shape', rule }] : []
       },
-      `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>\``,
+      `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${command}\``,
     )
   }
 }

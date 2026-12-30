@@ -174,16 +174,15 @@ async function requireLiveChildTask(
   return found[0]
 }
 
-/** The stored Requirements document a task description may not repeat. */
-async function requirementsDocumentNumber(
-  tx: SQL,
-  identity: TaskIdentity,
-  taskId: string,
-): Promise<number | null> {
-  const found = (await tx`SELECT number::int number FROM hub_task_document
+/** The task's stored typed documents, at most one for each role. */
+async function typedDocuments(tx: SQL, identity: TaskIdentity, taskId: string) {
+  return (await tx`SELECT id::text id,number::int number,role FROM hub_task_document
     WHERE space_id=${identity.spaceId}::uuid AND task_id=${taskId}::uuid
-      AND role='requirements' AND deleted_at IS NULL LIMIT 1`) as Array<{ number: number }>
-  return found[0]?.number ?? null
+      AND role IS NOT NULL AND deleted_at IS NULL`) as Array<{
+    id: string
+    number: number
+    role: string
+  }>
 }
 
 async function applyTaskPatch(
@@ -352,7 +351,7 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
           decision.kind === 'patch' ? decision.values : input.row,
         ),
         input,
-        () => requirementsDocumentNumber(tx, identity, input.id),
+        () => typedDocuments(tx, identity, input.id),
       )
       let adoption: Awaited<ReturnType<typeof mirrorTaskRow>> = null
       if (decision.kind === 'patch')
