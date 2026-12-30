@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  LifecycleChangeRecord,
+  KeyedLifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -16,7 +16,10 @@ export type TreeHolderSnapshot = (
 ) => readonly import('./run-tree-holder.ts').RunTreeHolderFact[]
 export type ReadTreeHolders = () => Promise<TreeHolderSnapshot>
 
-type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
+type ReconcileTree = {
+  change: KeyedLifecycleChangeRecord
+  tree: LifecycleResourceRecord
+}
 
 export type ReconcilerPorts = {
   runTreeHolders(path: string, landed: boolean): ReturnType<TreeHolderSnapshot>

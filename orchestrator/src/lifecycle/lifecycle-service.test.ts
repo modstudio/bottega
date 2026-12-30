@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -9,12 +10,15 @@ import type { RecordLifecycleClient } from '../record/record-api-client-lifecycl
 import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import { lifecycleService } from './lifecycle-service.ts'
 
-const change = (attempt: number): LifecycleChangeRecord => ({
+const change = (attempt: number): KeyedLifecycleChangeRecord => ({
   id: `01990000-0000-7000-8000-0000000290${attempt}`,
   projectId: '01990000-0000-7000-8000-000000029065',
   taskKey: 'DEV-2906',
   attempt,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'plan',
   outcome: null,
   ownerSession: null,
@@ -45,6 +49,9 @@ const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptR
 
 function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
+    openLifecycleFlow: async () => Promise.reject(new Error('unused')),
+    assignLifecycleFlow: async () => Promise.reject(new Error('unused')),
+    makeLifecycleFlowCurrent: async () => Promise.reject(new Error('unused')),
     closeLifecycleChange: async () => ({ kind: 'ok' }),
     openLifecycleChange: async () => change(1),
     listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),

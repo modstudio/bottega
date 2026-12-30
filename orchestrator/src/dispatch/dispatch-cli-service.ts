@@ -154,6 +154,8 @@ async function lookupChangeTaskKey(project: string, change: string): Promise<str
     const lifecycleChange = await lifecycleService(recordApiClient()).get(change, {
       destinationSpaceId: target.destinationSpaceId,
     })
+    if (lifecycleChange.taskKey === null)
+      throw new Error(`change ${change} has no task; run ${PLATFORM_SLUG} change show ${change}`)
     return lifecycleChange.taskKey
   } catch (error) {
     if (error instanceof RecordApiRequestError && error.status === 404) {

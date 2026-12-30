@@ -29,6 +29,10 @@ export function treeIdentity(
   change: Pick<LifecycleChangeRecord, 'id' | 'taskKey' | 'epoch'>,
   project: ChangeTreeProject,
 ): ChangeTreeIdentity {
+  if (change.taskKey === null)
+    throw new Error(
+      `change ${change.id} has no task; run ${PLATFORM_SLUG} change show ${change.id}`,
+    )
   const branch = (project.branchTemplate ?? 'orch/{id}')
     .replaceAll('{id}', change.id)
     .replaceAll('{key}', change.taskKey)

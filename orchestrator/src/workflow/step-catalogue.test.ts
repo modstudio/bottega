@@ -79,10 +79,10 @@ test('catalogue lifecycle bindings are required and validate their closed sub-st
       steps: [{ ...staged, lifecycle: undefined, step: undefined }],
     }),
   ).toContain(
-    'step "design" is missing lifecycle; set lifecycle to one of open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
+    'step "design" is missing lifecycle; set lifecycle to one of explore | open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
   )
   expect(validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'docs' }] })).toContain(
-    'step "design" has unknown lifecycle "docs"; set lifecycle to one of open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
+    'step "design" has unknown lifecycle "docs"; set lifecycle to one of explore | open | plan | provision | implement | review | gate | pull request | land | release | update | clean | close',
   )
   expect(
     validateStepCatalogue({ steps: [{ ...staged, lifecycle: 'plan', step: 'lenses' }] }),

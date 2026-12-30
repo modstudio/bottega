@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -29,12 +30,14 @@ import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import * as processInventory from '../resources/process-inventory.ts'
+import * as resourceClaims from '../resources/resource-claims.ts'
 import * as worktreeRemove from '../worktree/worktree-remove.ts'
+import { changeTreeToken } from './change-tree-child-name.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
+import { formatReconcilePass } from './reconciler.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
-  childOrphanReports,
   executeForcedReclaim,
   guardedPlainRemoval,
   isChangeTreePath,
@@ -68,99 +71,6 @@ test('process claims drop own groups and exclusions while retaining foreign hold
       ownGroups: new Set([42]),
     }),
   ).toEqual(['43'])
-})
-
-test('child orphan inventory skips Docker when no switched recipe or hosted child uses Compose', () => {
-  const commands: string[] = []
-  const spawned = spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
-    commands.push(args.join(' '))
-    return {
-      exitCode: 0,
-      stdout: Buffer.from(''),
-      stderr: Buffer.from(''),
-      success: true,
-      exitedDueToTimeout: false,
-    } as ReturnType<typeof Bun.spawnSync>
-  }) as typeof Bun.spawnSync)
-  try {
-    childOrphanReports([])
-    expect(commands.filter((command) => command.startsWith('docker compose ls'))).toEqual([])
-  } finally {
-    spawned.mockRestore()
-  }
-})
-test('unavailable Docker is an unknown inventory gap rather than a stop', () => {
-  const spawned = spyOn(Bun, 'spawnSync').mockImplementation((() => {
-    throw new Error('spawn docker ENOENT')
-  }) as typeof Bun.spawnSync)
-  try {
-    const reports = childOrphanReports([
-      {
-        tree: { ...tree, id: '01a28041-4421-7695-a32d-19939cef0d68' },
-        children: [
-          {
-            ...tree,
-            id: 'compose-child',
-            parentId: '01a28041-4421-7695-a32d-19939cef0d68',
-            kind: 'compose',
-            name: 't_01a2804144217695a32d19939cef0d68',
-            undo: { project: 't_01a2804144217695a32d19939cef0d68', files: [] },
-          },
-        ],
-      },
-    ])
-    expect(reports.some((report) => report.kind === 'stop')).toBeFalse()
-    expect(reports).toContainEqual(
-      expect.objectContaining({
-        kind: 'unknown',
-        reason: 'docker compose ls could not inventory change-tree projects',
-      }),
-    )
-  } finally {
-    spawned.mockRestore()
-  }
-})
-
-test('recipe and database inventory failures are unknown gaps rather than stops', () => {
-  const reports = childOrphanReports([], {
-    compose: false,
-    databaseNames: [],
-    errors: ['recipe could not be loaded', 'database inventory timed out'],
-  })
-  expect(reports).toEqual([
-    expect.objectContaining({ kind: 'unknown', reason: 'recipe could not be loaded' }),
-    expect.objectContaining({ kind: 'unknown', reason: 'database inventory timed out' }),
-  ])
-})
-
-test('child orphan reports classify Compose, database, and port inventories without deleting known resources', () => {
-  const knownId = '01a28041-4421-7695-a32d-19939cef0d68'
-  const knownToken = knownId.replaceAll('-', '')
-  const orphanToken = 'f'.repeat(32)
-  const reports = childOrphanReports(
-    [{ tree: { ...tree, id: knownId }, children: [] }],
-    {
-      compose: true,
-      databaseNames: [`t_${orphanToken}_app`, `t_${knownToken}_app`],
-      errors: [],
-    },
-    {
-      compose: () => ({
-        names: [`t_${orphanToken}`, `t_${knownToken}`],
-        error: null,
-      }),
-      ports: () => [
-        { allocationKey: 'ports:21000', label: orphanToken },
-        { allocationKey: 'ports:21010', label: knownToken },
-      ],
-    },
-  )
-  expect(reports.map((report) => report.kind).sort()).toEqual([
-    'unknown-compose',
-    'unknown-database',
-    'unknown-ports',
-  ])
-  expect(reports.every((report) => report.changeId === `unknown-${orphanToken}`)).toBeTrue()
 })
 
 test('plain removal guard rejects the last fresh decision when it contains a live claim', () => {
@@ -197,12 +107,15 @@ test.each([
   expect(removed).toBe(false)
 })
 
-const change: LifecycleChangeRecord = {
+const change: KeyedLifecycleChangeRecord = {
   id: 'change',
   projectId: 'project',
   taskKey: 'DEV-2088',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: null,
   outcome: 'done',
   ownerSession: null,
@@ -238,6 +151,7 @@ async function withRequestedRelease(
     tree: () => LifecycleResourceRecord
     interruptTeardown: (interrupt: boolean) => void
   }) => Promise<void>,
+  flow?: 'locked' | 'unlocked' | 'adoption-only',
 ) {
   const repository = gitRepository('requested-release')
   const path = `${repository}-tree`
@@ -253,7 +167,14 @@ async function withRequestedRelease(
       }),
       projectId,
     )
-  const changeRecord = { ...change, id: crypto.randomUUID(), projectId, outcome: null }
+  const changeRecord: LifecycleChangeRecord = {
+    ...change,
+    id: crypto.randomUUID(),
+    projectId,
+    outcome: null,
+    ...(flow ? { number: 7, taskKey: null, currentStage: 'explore' } : {}),
+  }
+  let projectReads = 0
   let treeRecord: LifecycleResourceRecord = {
     ...tree,
     id: '01a28041-4421-7695-a32d-19939cef0d68',
@@ -274,7 +195,15 @@ async function withRequestedRelease(
   try {
     git(repository, 'update-ref', 'refs/remotes/origin/main', git(repository, 'rev-parse', 'HEAD'))
     git(repository, 'worktree', 'add', '-b', treeRecord.branch!, path)
-    git(repository, 'worktree', 'lock', '--reason', `${PLATFORM_SLUG} ${changeRecord.id} e2`, path)
+    if (flow !== 'unlocked')
+      git(
+        repository,
+        'worktree',
+        'lock',
+        '--reason',
+        `${PLATFORM_SLUG} ${changeRecord.id} e2`,
+        path,
+      )
     installRecordApiClient({
       ...createMemoryRecordApiClient(),
       whoami: async () => ({
@@ -284,15 +213,22 @@ async function withRequestedRelease(
         memberships: [{ space_id: 'space-a', slug: 'space-a', role: 'owner', permission: 'write' }],
       }),
       listLifecycleChanges: async ({ projectId: requested }) => ({
-        items: requested === projectId ? [changeRecord] : [],
+        // The final scan can miss a row that was visible during orphan adoption.
+        items:
+          requested === projectId && (++projectReads < 3 || flow !== 'adoption-only')
+            ? [changeRecord]
+            : [],
         nextCursor: null,
       }),
       listLifecycleResources: async () => ({ items: [treeRecord, child], nextCursor: null }),
       listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
-      takeLifecycleLease: async () => ({
-        epoch: changeRecord.epoch,
-        leaseUntil: new Date(Date.now() + 60_000).toISOString(),
-      }),
+      takeLifecycleLease: async () => {
+        if (flow) throw new Error('the unkeyed flow must not be leased for reconciliation')
+        return {
+          epoch: changeRecord.epoch,
+          leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+        }
+      },
       releaseLifecycleLease: async () => ({ released: true }),
       writeLifecycleResourceObservation: async (id, { desired, observed }) => {
         if (id === child.id) {
@@ -324,6 +260,42 @@ async function withRequestedRelease(
 }
 
 const noTreeHolders = async () => () => []
+
+test.each(['locked', 'unlocked', 'adoption-only'] as const)(
+  'the reconciler reports flow 7 once and leaves its tree and children alone (%s)',
+  async (flow) => {
+    await withRequestedRelease(async ({ path, tree }) => {
+      const token = changeTreeToken(tree().id)
+      const inventory = spyOn(resourceClaims, 'recipePortBlockLeases').mockReturnValue([
+        { allocationKey: 'ports:21010', label: token },
+      ])
+      try {
+        tree().desired = 'released'
+        const before = { ...tree() }
+        const result = await reconcileMachineChangeTrees({
+          selector: tree().changeId,
+          readTreeHolders: noTreeHolders,
+        })
+        expect(formatReconcilePass(result).filter((line) => line.startsWith('flow 7 '))).toEqual([
+          'flow 7 keep: has no task and is kept for the flow engine',
+        ])
+        expect(result.reports).toEqual([
+          {
+            changeId: tree().changeId,
+            changeKey: 'flow 7',
+            kind: 'keep',
+            reason: 'has no task and is kept for the flow engine',
+          },
+        ])
+        expect(inventory).toHaveBeenCalled()
+        expect(tree()).toEqual(before)
+        expect(existsSync(path)).toBeTrue()
+      } finally {
+        inventory.mockRestore()
+      }
+    }, flow)
+  },
+)
 
 test('a process-held requested release records the desire and reconciles after the process leaves', async () => {
   await withRequestedRelease(async (fixture) => {

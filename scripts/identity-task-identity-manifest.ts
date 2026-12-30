@@ -26,6 +26,7 @@ export const TASK_IDENTITY_INTEGER_COLUMNS = [
 export const HOSTED_TASK_IDENTITY_INTEGER_COLUMNS = [
   'lifecycle_change.attempt',
   'lifecycle_change.epoch',
+  'lifecycle_change.number',
   'lifecycle_stage_attempt.attempt',
   'lifecycle_stage_attempt.epoch',
   'lifecycle_resource.epoch',

@@ -7,12 +7,17 @@ import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
+  LifecycleChangeOpenResult,
   LifecycleChangeRecord,
   LifecycleClaimClear,
   LifecycleClaimRecord,
   LifecycleClaimTake,
   LifecycleCloseResult,
   LifecycleCloseWrite,
+  LifecycleFlowAssign,
+  LifecycleFlowFence,
+  LifecycleFlowOpen,
+  LifecycleFlowResult,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -21,6 +26,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_CLOSE_OUTCOMES,
+  LIFECYCLE_FLOW_KINDS,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -40,7 +46,10 @@ import {
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
 import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
+import {
+  LIFECYCLE_LEASE_MAX_SECONDS,
+  LifecycleAttemptTaskRequiredError,
+} from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = Omit<LifecycleTenant, 'spaceIds'> & { spaceIds: string[] }
@@ -51,9 +60,14 @@ type Helpers = {
 }
 
 export type RecordLifecycleRouteDeps = {
+  openLifecycleFlow(input: Tenant & LifecycleFlowOpen): Promise<LifecycleChangeRecord>
+  assignLifecycleFlow(input: Tenant & LifecycleFlowAssign): Promise<LifecycleFlowResult>
+  makeLifecycleFlowCurrent(
+    input: Tenant & LifecycleFlowFence,
+  ): Promise<Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>>
   openLifecycleChange(
     input: Tenant & { projectId: string; taskKey: string; mode: string },
-  ): Promise<LifecycleChangeRecord>
+  ): Promise<LifecycleChangeOpenResult>
   listLifecycleChanges(
     input: Tenant & {
       projectId: string
@@ -188,7 +202,7 @@ const conflict = (context: Context<Environment>, change: LifecycleChangeRecord |
     {
       error: 'lifecycle write lost its lease or requested a disallowed transition',
       code: 'lifecycle_write_fenced',
-      remedy: `${PLATFORM_SLUG} change show ${change?.taskKey ?? '<task-key>'}`,
+      remedy: `${PLATFORM_SLUG} change show ${change?.taskKey ?? change?.id ?? '<task-key>'}`,
     },
     409,
   )
@@ -493,6 +507,15 @@ function registerLifecycleMutationRoutes(
         return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
     } catch (error) {
+      if (error instanceof LifecycleAttemptTaskRequiredError)
+        return context.json(
+          {
+            code: 'lifecycle_task_required',
+            error: 'a task key is required after explore',
+            remedy: `${PLATFORM_SLUG} change show ${changeId.data}`,
+          },
+          409,
+        )
       return helpers.writeError(context, error)
     }
   })
@@ -531,7 +554,7 @@ function registerLifecycleResourceMutationRoutes(
       })
       if (result.kind === 'ok') return context.json(result.resource)
       const change = await deps.getLifecycleChange({ ...tenant, id: changeId.data })
-      return resourceConflict(context, result, change?.taskKey)
+      return resourceConflict(context, result, change?.taskKey ?? change?.id)
     } catch (error) {
       return helpers.writeError(context, error)
     }
@@ -597,6 +620,94 @@ function registerLifecycleResourceMutationRoutes(
   })
 }
 
+function taskHasFlow(context: Context<Environment>, taskKey: string, number: number) {
+  return context.json(
+    {
+      code: 'lifecycle_task_has_flow',
+      error: `the task already has open flow ${number}`,
+      number,
+      remedy: `${PLATFORM_SLUG} change show ${taskKey}`,
+    },
+    409,
+  )
+}
+
+function flowWriteResult(
+  context: Context<Environment>,
+  result: Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>,
+  changeId: string,
+) {
+  if (result.kind === 'ok') return context.json(result.change)
+  return context.json(
+    {
+      code: 'lifecycle_conflict',
+      error: 'the flow is not eligible for this write with the supplied lease',
+      remedy: `${PLATFORM_SLUG} change show ${changeId}`,
+    },
+    409,
+  )
+}
+
+function registerLifecycleFlowRoutes(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+) {
+  const session = z.string().min(1)
+  const fence = z.object({ session, epoch: z.number().int().nonnegative() })
+  const assignment = fence.extend({
+    taskKey: z.string().min(1),
+    kind: z.enum(LIFECYCLE_FLOW_KINDS),
+  })
+  app.post('/v1/lifecycle/flows', async (context) => {
+    const scope = helpers.scope(context)
+    if (!scope) return helpers.noSpace(context)
+    const body = z
+      .object({ projectId: id, session, machine: z.string().min(1) })
+      .safeParse(await context.req.json().catch(() => null))
+    if (!body.success) return context.json({ error: 'invalid lifecycle flow body' }, 422)
+    try {
+      return context.json(await deps.openLifecycleFlow({ ...scope, ...body.data }), 201)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  app.post('/v1/lifecycle/flows/:id/task', async (context) => {
+    const scope = helpers.scope(context)
+    if (!scope) return helpers.noSpace(context)
+    const changeId = id.safeParse(context.req.param('id'))
+    const body = assignment.safeParse(await context.req.json().catch(() => null))
+    if (!changeId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle flow assignment body' }, 422)
+    try {
+      const result = await deps.assignLifecycleFlow({ ...scope, id: changeId.data, ...body.data })
+      return result.kind === 'task-has-flow'
+        ? taskHasFlow(context, body.data.taskKey, result.number)
+        : flowWriteResult(context, result, changeId.data)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  app.post('/v1/lifecycle/flows/:id/current', async (context) => {
+    const scope = helpers.scope(context)
+    if (!scope) return helpers.noSpace(context)
+    const changeId = id.safeParse(context.req.param('id'))
+    const body = fence.safeParse(await context.req.json().catch(() => null))
+    if (!changeId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle current flow body' }, 422)
+    try {
+      const result = await deps.makeLifecycleFlowCurrent({
+        ...scope,
+        id: changeId.data,
+        ...body.data,
+      })
+      return flowWriteResult(context, result, changeId.data)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+}
+
 export function registerRecordLifecycleRoutes(
   app: Hono<Environment>,
   deps: RecordLifecycleRouteDeps,
@@ -610,11 +721,15 @@ export function registerRecordLifecycleRoutes(
       .safeParse(await context.req.json().catch(() => null))
     if (!body.success) return context.json({ error: 'invalid lifecycle change body' }, 422)
     try {
-      return context.json(await deps.openLifecycleChange({ ...tenant, ...body.data }), 201)
+      const result = await deps.openLifecycleChange({ ...tenant, ...body.data })
+      return result.kind === 'task-has-flow'
+        ? taskHasFlow(context, body.data.taskKey, result.number)
+        : context.json(result.change, 201)
     } catch (error) {
       return helpers.writeError(context, error)
     }
   })
+  registerLifecycleFlowRoutes(app, deps, helpers)
   registerLifecycleReadRoutes(app, deps, helpers)
   registerLifecycleClaimReadRoute(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)

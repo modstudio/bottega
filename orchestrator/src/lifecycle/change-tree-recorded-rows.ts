@@ -3,6 +3,7 @@
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -12,19 +13,33 @@ import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import type { Project } from '../project/project-read.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-directory.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
+import type { Worktree } from '../worktree/worktree-types.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
+import { type OrphanReport, unkeyedFlowReport } from './unkeyed-flow-report.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 
 export type ChangeTreeRow = {
-  change: LifecycleChangeRecord
+  change: KeyedLifecycleChangeRecord
   tree: LifecycleResourceRecord
   projectName: string
   projectPath: string
   landingBranch: string
   destination: Destination
   children?: LifecycleResourceRecord[]
+}
+
+export function worktreeForChangeTree(row: ChangeTreeRow): Worktree {
+  if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
+  return {
+    path: row.tree.path,
+    branch: row.tree.branch,
+    base: '',
+    repoRoot: row.projectPath,
+    source: 'recipe',
+    mintedBranch: row.tree.branch,
+  }
 }
 
 export function matchesChangeSelector(
@@ -35,7 +50,7 @@ export function matchesChangeSelector(
 }
 
 export function selectedChangeTreeRow(input: {
-  change: LifecycleChangeRecord
+  change: KeyedLifecycleChangeRecord
   tree: LifecycleResourceRecord
   machine: string
 }): boolean {
@@ -45,22 +60,36 @@ export function selectedChangeTreeRow(input: {
   )
 }
 
+function treeInventory(resources: LifecycleResourceRecord[]) {
+  const tree = resources.find((item) => item.kind === 'tree')
+  return tree ? { tree, children: resources.filter((item) => item.parentId === tree.id) } : null
+}
+
+async function addUnkeyedTree(
+  input: Pick<Parameters<typeof projectChangeRows>[0], 'unkeyedTrees' | 'service' | 'destination'>,
+  changeId: string,
+) {
+  if (!input.unkeyedTrees) return
+  const resources = await input.service.resources({ changeId }, input.destination)
+  const inventory = treeInventory(resources)
+  if (inventory) input.unkeyedTrees.push(inventory)
+}
+
 function row(input: {
   project: Project
-  change: LifecycleChangeRecord
+  change: KeyedLifecycleChangeRecord
   resources: LifecycleResourceRecord[]
   destination: Destination
 }): ChangeTreeRow | null {
-  const tree = input.resources.find((item) => item.kind === 'tree')
-  return tree
+  const inventory = treeInventory(input.resources)
+  return inventory
     ? {
+        ...inventory,
         change: input.change,
-        tree,
         projectName: input.project.name,
         projectPath: input.project.path,
         landingBranch: input.project.settings.trunk ?? 'main',
         destination: input.destination,
-        children: input.resources.filter((item) => item.parentId === tree.id),
       }
     : null
 }
@@ -75,6 +104,8 @@ export async function projectChangeRows(input: {
   machine?: string
   selectedOnly: boolean
   service: LifecycleService
+  unkeyedReports?: Map<string, OrphanReport>
+  unkeyedTrees?: Pick<ChangeTreeRow, 'tree' | 'children'>[]
   destination: Destination
 }): Promise<ChangeTreeRow[]> {
   const rows: ChangeTreeRow[] = []
@@ -86,9 +117,14 @@ export async function projectChangeRows(input: {
     )
     for (const change of page.items) {
       if (!matchesChangeSelector(change, input.selector)) continue
+      if (change.taskKey === null) {
+        input.unkeyedReports?.set(change.id, unkeyedFlowReport(change))
+        await addUnkeyedTree(input, change.id)
+        continue
+      }
       const candidate = row({
         ...input,
-        change,
+        change: { ...change, taskKey: change.taskKey },
         resources: await input.service.resources({ changeId: change.id }, input.destination),
       })
       if (candidate && selected(candidate, input.machine, input.selectedOnly)) rows.push(candidate)

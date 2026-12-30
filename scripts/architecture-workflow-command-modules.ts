@@ -436,6 +436,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-write-authority.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
+    '../../../shared/lifecycle-contract.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',

@@ -21,10 +21,10 @@ export function leasedChangeTreeReleaseResult(
     reports: [
       {
         changeId: change.id,
-        changeKey: change.taskKey,
+        changeKey: change.taskKey ?? change.id,
         kind: 'keep',
         reason: `leased by ${owner || 'another session'}${until}`,
-        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
+        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey ?? change.id}`,
       },
     ],
   }

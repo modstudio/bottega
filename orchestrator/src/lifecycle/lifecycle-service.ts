@@ -23,7 +23,7 @@ export type LifecycleShowResult = {
 
 export type LifecycleChangeListRow = Pick<
   LifecycleChangeRecord,
-  'id' | 'taskKey' | 'currentStage' | 'outcome'
+  'id' | 'taskKey' | 'number' | 'kind' | 'currentStage' | 'outcome'
 > & {
   failedForwardStages: {
     stage: LifecycleAttemptRecord['stage']
@@ -129,6 +129,8 @@ async function listChangesWithForwardFailures(
       return {
         id: change.id,
         taskKey: change.taskKey,
+        number: change.number,
+        kind: change.kind,
         currentStage: change.currentStage,
         outcome: change.outcome,
         failedForwardStages: latestFailedForwardAttempts(attempts).map((attempt) => ({
@@ -265,6 +267,20 @@ async function openOrReuseChange(
   }
 }
 
+async function showRecordedChange(
+  client: RecordLifecycleClient,
+  change: LifecycleChangeRecord,
+  destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+): Promise<NonNullable<LifecycleShowResult>> {
+  const attempts = await readAll((after) =>
+    client.listLifecycleAttempts({ changeId: change.id, after }, destination),
+  )
+  const resources = await readAll((after) =>
+    client.listLifecycleResources({ changeId: change.id, after }, destination),
+  )
+  return { change, attempts: latestAttemptByStage(attempts), resources }
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     ...lifecycleMethods(client),
@@ -283,6 +299,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
     ) => openChangeForTask(client, input, destination),
     openOrReuse: openOrReuseChange.bind(null, client),
+    showRecordedChange: showRecordedChange.bind(null, client),
     async show(
       input: { projectId: string; taskKey: string; attempt: number | null },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
@@ -300,13 +317,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
             undefined,
           )
       if (!change) return null
-      const attempts = await readAll((after) =>
-        client.listLifecycleAttempts({ changeId: change.id, after }, destination),
-      )
-      const resources = await readAll((after) =>
-        client.listLifecycleResources({ changeId: change.id, after }, destination),
-      )
-      return { change, attempts: latestAttemptByStage(attempts), resources }
+      return showRecordedChange(client, change, destination)
     },
   }
 }

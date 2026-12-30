@@ -3,36 +3,24 @@
 
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleClaimRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
-import { db, sessionId, tryWriteContention } from '../database/db.ts'
+import { sessionId, tryWriteContention } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
-import { resolvedWorktreeTool } from '../project/projects.ts'
-import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
-import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import {
   ProjectRecordDestinationRefusal,
   requireProjectRecordDestination,
 } from '../record/record-project-destination-client.ts'
-import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
-import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { branchTip, removeBranch } from '../worktree/worktree-remove.ts'
-import type { Worktree } from '../worktree/worktree-types.ts'
-import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
-import {
-  changeTreeComposeToken,
-  changeTreeNameForToken,
-  changeTreeToken,
-} from './change-tree-child-name.ts'
 import {
   type ChangeTreeRow,
   changeTreePathProjects,
@@ -40,6 +28,7 @@ import {
   lockedChangeWorktrees,
   matchesChangeSelector,
   projectChangeRows,
+  worktreeForChangeTree,
 } from './change-tree-recorded-rows.ts'
 import {
   type ChangeTreeTeardownPorts,
@@ -59,16 +48,16 @@ import {
   reconcileChangeTrees,
   type TreeHolderSnapshot,
 } from './reconciler.ts'
+import { childOrphanReports } from './reconciler-child-inventory.ts'
 import { recordTeardownKeep } from './reconciler-teardown-keep.ts'
 import { observe, observesLandedBranch } from './reconciler-tree-observation.ts'
 import { type NamedTreeRule, passesNamedTree, releaseHolders } from './run-tree-namers.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
+import { type OrphanReport, unkeyedFlowReport } from './unkeyed-flow-report.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = ChangeTreeRow
-
-type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
 async function projectLifecycleChanges(
   service: LifecycleService,
@@ -83,107 +72,6 @@ async function projectLifecycleChanges(
     after = page.nextCursor ?? undefined
   } while (after)
   return changes
-}
-
-const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
-  Boolean(
-    row.children?.some((child) => child.kind === 'compose' && child.machine === row.tree.machine),
-  )
-
-function declaredChildInventory(): {
-  compose: boolean
-  databaseNames: string[]
-  errors: string[]
-} {
-  let compose = false
-  const databaseNames: string[] = []
-  const errors: string[] = []
-  for (const project of projectsIncludingRetired()) {
-    if (project.retiredAt && !existsSync(project.path)) continue
-    try {
-      const tool = resolvedWorktreeTool(project)
-      if (!tool?.recipePath) continue
-      const loaded = loadTrackedRecipe(project.path, tool.recipePath, Boolean(tool.recipeInferred))
-      if (!loaded.ok) throw new Error(loaded.errors.join('; '))
-      if (!loaded.recipe) continue
-      compose ||= Boolean(loaded.recipe.compose)
-      const listed = listChangeTreeDatabases(loaded.recipe, project.path)
-      databaseNames.push(...listed.names)
-      errors.push(...listed.errors)
-    } catch (cause) {
-      errors.push(cause instanceof Error ? cause.message : String(cause))
-    }
-  }
-  return { compose, databaseNames, errors }
-}
-
-function listedChangeComposeProjects(): { names: string[]; error: string | null } {
-  let result: ReturnType<typeof startBoundedSync>
-  try {
-    result = startBoundedSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
-      budget: 'docker-probe',
-    })
-  } catch {
-    return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
-  }
-  if (result.exitCode !== 0)
-    return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
-  const text = result.stdout.trim()
-  if (!text) return { names: [], error: null }
-  try {
-    const decoded = JSON.parse(text) as { Name?: string }[] | { Name?: string }
-    const rows = Array.isArray(decoded) ? decoded : [decoded]
-    return {
-      names: rows.flatMap((row) =>
-        row.Name && changeTreeComposeToken(row.Name) ? [row.Name] : [],
-      ),
-      error: null,
-    }
-  } catch {
-    return { names: [], error: 'docker compose ls returned malformed JSON' }
-  }
-}
-
-export function childOrphanReports(
-  rows: readonly Pick<Row, 'tree' | 'children'>[],
-  declared = declaredChildInventory(),
-  inventory: {
-    compose(): { names: string[]; error: string | null }
-    ports(): { allocationKey: string; label: string }[]
-  } = {
-    compose: listedChangeComposeProjects,
-    ports: () => recipePortBlockLeases(db()),
-  },
-): OrphanReport[] {
-  const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
-  const composeDeclared = declared.compose || rows.some(hasLocalComposeChild)
-  const compose = composeDeclared ? inventory.compose() : { names: [], error: null }
-  const reports: OrphanReport[] = declared.errors.map((reason, index) => ({
-    changeId: `inventory-${index}`,
-    changeKey: 'change-child-inventory',
-    kind: 'unknown',
-    reason,
-  }))
-  if (compose.error)
-    reports.push({
-      changeId: 'inventory-compose',
-      changeKey: 'change-child-inventory',
-      kind: 'unknown',
-      reason: compose.error,
-    })
-  for (const orphan of unknownChangeTreeChildren(known, {
-    compose: compose.names,
-    database: declared.databaseNames,
-    ports: inventory.ports(),
-  })) {
-    reports.push({
-      changeId: `unknown-${orphan.treeToken}`,
-      changeKey: changeTreeNameForToken(orphan.treeToken),
-      kind: `unknown-${orphan.kind}`,
-      reason: `${orphan.kind} ${orphan.name} has no hosted tree row and was not deleted`,
-    })
-  }
-  return reports
 }
 
 const leaseIsLive = (row: LifecycleChangeRecord) =>
@@ -201,7 +89,7 @@ async function adoptClosedOrphan(input: {
   service: LifecycleService
   session: string
   machine: string
-  change: LifecycleChangeRecord
+  change: KeyedLifecycleChangeRecord
   found: ReturnType<typeof observedChangeWorktrees>[number]
   destination: Destination
 }): Promise<OrphanReport | null> {
@@ -261,14 +149,32 @@ async function adoptClosedOrphan(input: {
   return null
 }
 
-async function adoptProjectOrphans(input: {
+type ProjectOrphanAdoption = {
   service: LifecycleService
   session: string
   machine: string
   selector?: string
   project: Project
   destination: Destination
-}): Promise<OrphanReport[]> {
+  unkeyedReports: Map<string, OrphanReport>
+}
+
+async function adoptRecordedOrphan(
+  input: ProjectOrphanAdoption,
+  change: LifecycleChangeRecord,
+  found: ReturnType<typeof observedChangeWorktrees>[number],
+): Promise<OrphanReport | null> {
+  if (change.taskKey === null) {
+    input.unkeyedReports.set(change.id, unkeyedFlowReport(change))
+    return null
+  }
+  if (change.outcome === null) return null
+  const resources = await input.service.resources({ changeId: change.id }, input.destination)
+  if (resources.some((resource) => resource.kind === 'tree')) return null
+  return adoptClosedOrphan({ ...input, change: { ...change, taskKey: change.taskKey }, found })
+}
+
+async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
   const changes = await projectLifecycleChanges(
     input.service,
@@ -281,9 +187,8 @@ async function adoptProjectOrphans(input: {
     const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
     if (!owner) continue
     const change = byId.get(owner.changeId)
-    const selected =
-      owner.changeId === input.selector || matchesChangeSelector(change, input.selector)
-    if (!selected) continue
+    if (!matchesChangeSelector(change ?? { id: owner.changeId, taskKey: null }, input.selector))
+      continue
     if (!change) {
       reports.push({
         changeId: owner.changeId,
@@ -293,10 +198,7 @@ async function adoptProjectOrphans(input: {
       })
       continue
     }
-    if (change.outcome === null) continue
-    const resources = await input.service.resources({ changeId: change.id }, input.destination)
-    if (resources.some((resource) => resource.kind === 'tree')) continue
-    const report = await adoptClosedOrphan({ ...input, change, found })
+    const report = await adoptRecordedOrphan(input, change, found)
     if (report) reports.push(report)
   }
   return reports
@@ -326,6 +228,7 @@ async function adoptOrphanFindings(input: {
   session: string
   machine: string
   selector?: string
+  unkeyedReports: Map<string, OrphanReport>
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
   const client = recordApiClient()
@@ -344,6 +247,8 @@ async function changeRows(input: {
   machine?: string
   selectedOnly?: boolean
   maintenance?: ReconcilePassResult['maintenance']
+  unkeyedReports?: Map<string, OrphanReport>
+  unkeyedTrees?: Pick<Row, 'tree' | 'children'>[]
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const client = recordApiClient()
@@ -363,24 +268,14 @@ async function changeRows(input: {
         selector: input.selector,
         machine: input.machine,
         selectedOnly: input.selectedOnly ?? false,
+        unkeyedReports: input.unkeyedReports,
+        unkeyedTrees: input.unkeyedTrees,
         service,
         destination,
       })),
     )
   }
   return rows
-}
-
-function worktree(row: Row): Worktree {
-  if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
-  return {
-    path: row.tree.path,
-    branch: row.tree.branch,
-    base: '',
-    repoRoot: row.projectPath,
-    source: 'recipe',
-    mintedBranch: row.tree.branch,
-  }
 }
 
 async function archive(row: Row): Promise<{ branch: string; archiveRef: string }> {
@@ -576,7 +471,7 @@ function changeTreeTeardownPorts(input: {
       )
       await undoChangeTree({
         children,
-        worktree: worktree(input.row),
+        worktree: worktreeForChangeTree(input.row),
         changeId: input.row.change.id,
         projectRoot: input.row.projectPath,
         treeId: input.row.tree.id,
@@ -732,14 +627,18 @@ export async function reconcileMachineChangeTrees(input: {
   const machine = machineId()
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
+  const unkeyedReports = new Map<string, OrphanReport>()
   const orphanReports = await adoptOrphanFindings({
     service,
     session: ownerSession,
     machine,
     selector,
+    unkeyedReports,
   })
   const maintenance = reconcileMaintenance()
-  orphanReports.push(...childOrphanReports(await changeRows({ machine, maintenance })))
+  const unkeyedTrees: Pick<Row, 'tree' | 'children'>[] = []
+  const inventoryRows = await changeRows({ machine, maintenance, unkeyedTrees })
+  orphanReports.push(...childOrphanReports([...inventoryRows, ...unkeyedTrees]))
   const leases: RowLease[] = []
   const preparedRows: (Row | undefined)[] = []
   const initialReports: ReconcilePassResult['reports'] = orphanReports
@@ -750,7 +649,12 @@ export async function reconcileMachineChangeTrees(input: {
     initialHolders,
     authority: 'hold',
   } as const
-  for (const row of await changeRows({ selector, machine, selectedOnly: true })) {
+  for (const row of await changeRows({
+    selector,
+    machine,
+    selectedOnly: true,
+    unkeyedReports,
+  })) {
     try {
       const lease = await acquireRowLease({
         row,
@@ -784,6 +688,7 @@ export async function reconcileMachineChangeTrees(input: {
       })
     }
   }
+  initialReports.push(...unkeyedReports.values())
   try {
     const result = await reconcileChangeTrees({
       machine,

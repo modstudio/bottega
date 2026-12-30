@@ -241,9 +241,13 @@ async function startResolvedRunTree(
         ),
       ),
     )
+  if (matched.change.taskKey === null)
+    throw new Error(
+      `flow ${matched.change.number} has no task; run ${PLATFORM_SLUG} change show ${matched.change.id}`,
+    )
   const lease = await takeTreeServiceLease({
     lifecycle,
-    change: matched.change,
+    change: { id: matched.change.id, taskKey: matched.change.taskKey },
     ownerSession,
     machine,
     destination,

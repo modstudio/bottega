@@ -1,7 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  KeyedLifecycleChangeRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
@@ -11,12 +14,15 @@ import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 
 const destination = { destinationSpaceId: crypto.randomUUID() }
-const change: LifecycleChangeRecord = {
+const change: KeyedLifecycleChangeRecord = {
   id: crypto.randomUUID(),
   projectId: crypto.randomUUID(),
   taskKey: 'DEV-3011',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'plan',
   outcome: null,
   ownerSession: 'session',
@@ -64,6 +70,59 @@ test('bound workflow commands renew with the stored change epoch', async () => {
   })
   expect(calls).toEqual([{ session: 'session', epoch: 7, ttlSeconds: 900 }])
 })
+
+const unkeyed = { ...change, taskKey: null, number: 7, currentStage: 'explore' } as const
+
+test('an unkeyed bound change is renewed by id', async () => {
+  const calls: unknown[] = []
+  await renewBoundCursorLease({
+    row: row({ change: unkeyed.id }),
+    session: 'session',
+    database: {} as Database,
+    destination,
+    lifecycle: client(async (id, input) => {
+      calls.push({ id, ...input })
+      return { leaseUntil: '2026-12-27T04:15:00.000Z' }
+    }, unkeyed),
+  })
+  expect(calls).toEqual([{ id: unkeyed.id, session: 'session', epoch: 7, ttlSeconds: 900 }])
+})
+
+test.each([false, true])(
+  'fenced unkeyed renewal handles foreign lease state (live=%s)',
+  async (live) => {
+    const retakes: unknown[] = []
+    const notices: string[] = []
+    await renewBoundCursorLease({
+      row: row({ change: unkeyed.id }),
+      session: 'session',
+      machine: 'machine',
+      database: {} as Database,
+      destination,
+      heldNotice: (line) => notices.push(line),
+      lifecycle: client(
+        async () => {
+          throw new RecordApiRequestError('fenced', 'refused', 409, 'lifecycle_write_fenced')
+        },
+        {
+          ...unkeyed,
+          ownerSession: 'foreign',
+          leaseUntil: new Date(Date.now() + (live ? 60_000 : -60_000)).toISOString(),
+        },
+        async (id, input) => {
+          retakes.push({ id, ...input })
+          return { epoch: 8, leaseUntil: new Date(Date.now() + 900_000).toISOString() }
+        },
+      ),
+    })
+    expect(retakes).toEqual(
+      live ? [] : [{ id: unkeyed.id, session: 'session', machine: 'machine', ttlSeconds: 900 }],
+    )
+    expect(notices).toEqual(
+      live ? [expect.stringContaining('flow 7 is held by session foreign')] : [],
+    )
+  },
+)
 
 test('an unexpectedly fenced retake names change resume as the remedy', async () => {
   await expect(

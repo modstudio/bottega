@@ -1,6 +1,9 @@
 import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  KeyedLifecycleChangeRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { resolvedRecordOrigin } from '../../../shared/record-api-url.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
@@ -42,13 +45,16 @@ function hostedDatabase(): Database {
   return d
 }
 
-function change(taskKey = 'DEV-3011'): LifecycleChangeRecord {
+function change(taskKey = 'DEV-3011'): KeyedLifecycleChangeRecord {
   return {
     id: crypto.randomUUID(),
     projectId: crypto.randomUUID(),
     taskKey,
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: 'open',
     outcome: null,
     ownerSession: null,

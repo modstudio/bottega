@@ -6,12 +6,17 @@ import {
   attemptTransitionAllowed,
   type LifecycleAttemptRecord,
   type LifecycleAttemptWrite,
+  type LifecycleChangeOpenResult,
   type LifecycleChangeRecord,
   type LifecycleClaimClear,
   type LifecycleClaimRecord,
   type LifecycleClaimTake,
   type LifecycleCloseResult,
   type LifecycleCloseWrite,
+  type LifecycleFlowAssign,
+  type LifecycleFlowFence,
+  type LifecycleFlowOpen,
+  type LifecycleFlowResult,
   type LifecycleResourceIntentWrite,
   type LifecycleResourceObservationWrite,
   type LifecycleResourceRecord,
@@ -20,6 +25,7 @@ import {
 } from '../../../shared/lifecycle-contract.ts'
 import {
   FORWARD_LIFECYCLE_STAGES,
+  LIFECYCLE_STAGES,
   type LifecycleStage,
   type LifecycleStageStatus,
 } from '../../../shared/lifecycle-stages.ts'
@@ -28,6 +34,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { recordPool } from './record-pool.ts'
+import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
 
 export const LIFECYCLE_LEASE_MAX_SECONDS = 900
 
@@ -35,7 +42,10 @@ const nullableIso = (value: unknown) => (value == null ? null : recordIso(value)
 const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord => ({
   id: String(value.id),
   projectId: String(value.project_id),
-  taskKey: String(value.task_key),
+  taskKey: value.task_key == null ? null : String(value.task_key),
+  number: value.number == null ? null : Number(value.number),
+  kind: (value.kind ?? null) as LifecycleChangeRecord['kind'],
+  currentAt: nullableIso(value.current_at),
   attempt: Number(value.attempt),
   mode: String(value.mode),
   currentStage:
@@ -114,10 +124,99 @@ async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise
   })
 }
 
-export async function openLifecycleChange(
-  input: LifecycleTenant & { projectId: string; taskKey: string; mode: string },
+async function lockTaskRound(tx: SQL, projectId: string, taskKey: string): Promise<void> {
+  const lockKey = JSON.stringify(['lifecycle-round', projectId, taskKey])
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+}
+
+export async function openLifecycleFlow(
+  input: LifecycleTenant & LifecycleFlowOpen,
 ): Promise<LifecycleChangeRecord> {
   return tenant(input, async (tx) => {
+    const number = await allocateRecordSequence(
+      tx,
+      input.spaceId,
+      input.projectId,
+      FLOW_NUMBER_SEQUENCE,
+    )
+    const rows = await tx`
+      INSERT INTO lifecycle_change
+        (id,space_id,project_id,number,attempt,mode,current_stage,owner_session,
+         owner_machine,lease_until,epoch,current_at)
+      VALUES (${newRecordId()}::uuid,${input.spaceId}::uuid,${input.projectId}::uuid,${number},
+        1,'default','explore',${input.session},${input.machine},
+        clock_timestamp()+make_interval(secs => ${LIFECYCLE_LEASE_MAX_SECONDS}),1,clock_timestamp())
+      RETURNING *
+    `
+    return changeRow(rows[0] as Record<string, unknown>)
+  })
+}
+
+async function lockFlowForHolder(tx: SQL, input: LifecycleFlowFence & LifecycleTenant) {
+  const rows = await tx`
+    SELECT id,project_id,task_key,current_stage FROM lifecycle_change
+    WHERE id=${input.id}::uuid AND space_id=${input.spaceId}::uuid
+      AND owner_session=${input.session} AND epoch=${input.epoch}
+      AND number IS NOT NULL AND outcome IS NULL
+    FOR UPDATE
+  `
+  return rows[0]
+}
+
+async function openTaskFlowNumber(tx: SQL, projectId: string, taskKey: string) {
+  const [row] = await tx`
+    SELECT number FROM lifecycle_change WHERE project_id=${projectId}::uuid
+      AND task_key=${taskKey} AND number IS NOT NULL AND outcome IS NULL
+  `
+  return row ? Number(row.number) : null
+}
+
+export async function assignLifecycleFlow(
+  input: LifecycleTenant & LifecycleFlowAssign,
+): Promise<LifecycleFlowResult> {
+  return tenant(input, async (tx) => {
+    const change = await lockFlowForHolder(tx, input)
+    if (!change || change.task_key !== null || change.current_stage !== 'explore')
+      return { kind: 'fenced' }
+    const projectId = String(change.project_id)
+    await lockTaskRound(tx, projectId, input.taskKey)
+    const [{ live }] = await tx`
+      SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.id}::uuid
+    `
+    if (!live) return { kind: 'fenced' }
+    const number = await openTaskFlowNumber(tx, projectId, input.taskKey)
+    if (number !== null) return { kind: 'task-has-flow', number }
+    const rows = await tx`
+      UPDATE lifecycle_change SET task_key=${input.taskKey}, kind=${input.kind}, current_stage='open',
+        attempt=(SELECT COALESCE(MAX(attempt),0)+1 FROM lifecycle_change
+                 WHERE project_id=${projectId}::uuid AND task_key=${input.taskKey}),
+        updated_at=now()
+      WHERE id=${input.id}::uuid AND lease_until >= clock_timestamp() RETURNING *
+    `
+    return rows[0] ? { kind: 'ok', change: changeRow(rows[0]) } : { kind: 'fenced' }
+  })
+}
+
+export async function makeLifecycleFlowCurrent(
+  input: LifecycleTenant & LifecycleFlowFence,
+): Promise<Exclude<LifecycleFlowResult, { kind: 'task-has-flow' }>> {
+  return tenant(input, async (tx) => {
+    if (!(await lockFlowForHolder(tx, input))) return { kind: 'fenced' }
+    const rows = await tx`
+      UPDATE lifecycle_change SET current_at=clock_timestamp(), updated_at=now()
+      WHERE id=${input.id}::uuid AND lease_until >= clock_timestamp() RETURNING *
+    `
+    return rows[0] ? { kind: 'ok', change: changeRow(rows[0]) } : { kind: 'fenced' }
+  })
+}
+
+export async function openLifecycleChange(
+  input: LifecycleTenant & { projectId: string; taskKey: string; mode: string },
+): Promise<LifecycleChangeOpenResult> {
+  return tenant(input, async (tx) => {
+    await lockTaskRound(tx, input.projectId, input.taskKey)
+    const number = await openTaskFlowNumber(tx, input.projectId, input.taskKey)
+    if (number !== null) return { kind: 'task-has-flow', number }
     const rows = await tx`
       INSERT INTO lifecycle_change
         (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
@@ -128,7 +227,7 @@ export async function openLifecycleChange(
         AND task_key=${input.taskKey}
       RETURNING *
     `
-    return changeRow(rows[0] as Record<string, unknown>)
+    return { kind: 'ok', change: changeRow(rows[0] as Record<string, unknown>) }
   })
 }
 
@@ -203,7 +302,7 @@ export async function closeLifecycleChange(
       FOR UPDATE
     `
     if (!change) return { kind: 'not-found' }
-    const taskKey = String(change.task_key)
+    const taskKey = change.task_key == null ? input.id : String(change.task_key)
     if (change.outcome !== null)
       return change.outcome === input.outcome
         ? { kind: 'ok' }
@@ -424,7 +523,8 @@ export async function takeLifecycleLease(
   return tenant(input, async (tx) => {
     const rows = await tx`
       UPDATE lifecycle_change
-      SET owner_session=${input.session},owner_machine=${input.machine},
+      SET current_at=CASE WHEN owner_session=${input.session} THEN current_at ELSE NULL END,
+        owner_session=${input.session},owner_machine=${input.machine},
         lease_until=now()+make_interval(secs => ${ttl}),epoch=epoch+1,updated_at=now()
       WHERE id=${input.id}::uuid
         AND (owner_session IS NULL OR lease_until < now() OR owner_session=${input.session})
@@ -464,10 +564,37 @@ export async function releaseLifecycleLease(
   })
 }
 
+export class LifecycleAttemptTaskRequiredError extends Error {}
+
+async function advanceLifecycleStage(tx: SQL, changeId: string, stage: LifecycleStage) {
+  await tx`
+    UPDATE lifecycle_change SET current_stage=${stage},updated_at=now()
+    WHERE id=${changeId}::uuid AND (current_stage IS NULL OR
+      array_position(${tx.array([...LIFECYCLE_STAGES], 'text')},current_stage) < ${LIFECYCLE_STAGES.indexOf(stage) + 1})
+  `
+}
+
+async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise<boolean> {
+  const changes = await tx`
+      SELECT task_key FROM lifecycle_change WHERE id=${input.changeId}::uuid
+        AND epoch=${input.epoch} AND owner_session=${input.session}
+      FOR UPDATE
+    `
+  if (!changes[0]) return false
+  const [{ live }] = await tx`
+      SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.changeId}::uuid
+    `
+  if (!live) return false
+  if (changes[0].task_key === null && input.stage !== 'explore')
+    throw new LifecycleAttemptTaskRequiredError()
+  return true
+}
+
 export async function writeLifecycleAttempt(
   input: LifecycleTenant & LifecycleAttemptWrite,
 ): Promise<LifecycleAttemptRecord | null> {
   return tenant(input, async (tx) => {
+    if (!(await lockAttemptWriter(tx, input))) return null
     const existing = await tx`
       SELECT * FROM lifecycle_stage_attempt
       WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}
@@ -484,9 +611,10 @@ export async function writeLifecycleAttempt(
           ${input.startedAt ?? null}::timestamptz,${input.endedAt ?? null}::timestamptz,now(),now()
         FROM lifecycle_change c
         WHERE c.id=${input.changeId}::uuid AND c.epoch=${input.epoch}
-          AND c.owner_session=${input.session} AND c.lease_until >= now()
+          AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
         RETURNING *
       `
+      if (rows[0]) await advanceLifecycleStage(tx, input.changeId, input.stage)
       return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
     }
     const current = attemptRow(existing[0] as Record<string, unknown>)
@@ -509,9 +637,10 @@ export async function writeLifecycleAttempt(
       FROM lifecycle_change c
       WHERE a.change_id=c.id AND a.id=${current.id}::uuid AND a.status=${current.status}
         AND c.id=${input.changeId}::uuid AND c.epoch=${input.epoch}
-        AND c.owner_session=${input.session} AND c.lease_until >= now()
+        AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
       RETURNING a.*
     `
+    if (rows[0]) await advanceLifecycleStage(tx, input.changeId, input.stage)
     return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
   })
 }

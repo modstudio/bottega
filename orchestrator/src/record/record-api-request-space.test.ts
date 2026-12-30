@@ -465,6 +465,9 @@ PUT /v1/lens-catalogue/selections
 POST /v1/port-catalogue/write
 POST /v1/port-catalogue/import
 POST /v1/lifecycle/changes
+POST /v1/lifecycle/flows
+POST /v1/lifecycle/flows/:id/task
+POST /v1/lifecycle/flows/:id/current
 POST /v1/lifecycle/changes/:id/lease
 POST /v1/lifecycle/changes/:id/lease/renew
 POST /v1/lifecycle/changes/:id/lease/release

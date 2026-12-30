@@ -2,10 +2,13 @@
 /** Keeps lifecycle request samples together for released-client replay. */
 
 export const LIFECYCLE_RECORD_SAMPLE_NAMES = [
+  'assignLifecycleFlow',
   'clearLifecycleClaim',
   'closeLifecycleChange',
   'listLifecycleClaims',
   'listLifecycleResources',
+  'makeLifecycleFlowCurrent',
+  'openLifecycleFlow',
   'takeLifecycleClaim',
   'writeLifecycleResourceIntent',
   'writeLifecycleResourceObservation',
@@ -15,7 +18,14 @@ export function lifecycleRecordSampleArguments(
   sampleId: string,
   destination: { destinationSpaceId: string; projectId: string },
 ) {
+  const flowFence = { id: sampleId, session: 'sample-session', epoch: 1 }
   return {
+    assignLifecycleFlow: () => [{ ...flowFence, taskKey: 'DEV-1', kind: 'fix' }, destination],
+    makeLifecycleFlowCurrent: () => [flowFence, destination],
+    openLifecycleFlow: () => [
+      { projectId: destination.projectId, session: 'sample-session', machine: 'sample-machine' },
+      destination,
+    ],
     closeLifecycleChange: () => [
       sampleId,
       { session: 'sample-session', epoch: 1, outcome: 'done' },

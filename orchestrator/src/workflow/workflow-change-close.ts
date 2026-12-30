@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
+  KeyedLifecycleChangeRecord,
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
@@ -19,6 +20,7 @@ import type { ChangeCloseFacts } from '../lifecycle/change-close-decision.ts'
 import { latestAttemptByStage } from '../lifecycle/lifecycle-next.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { liveClaimsForTree, provisionAttemptAlive } from '../lifecycle/tree-liveness.ts'
+import { unkeyedFlowReport } from '../lifecycle/unkeyed-flow-report.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { type Project, projectByName, projects } from '../project/project-read.ts'
 import { projectForTaskKey } from '../project/projects.ts'
@@ -136,7 +138,7 @@ async function claimedRuns(
 }
 
 function closeFactsReader(input: {
-  change: LifecycleChangeRecord
+  change: KeyedLifecycleChangeRecord
   evidence: ProjectEvidence
   project: Project
   resources: LifecycleResourceRecord[]
@@ -209,6 +211,12 @@ async function closeOne(
   context: PassContext,
 ) {
   const { service, destination } = evidence
+  if (change.taskKey === null) {
+    context.counts.keep++
+    const report = unkeyedFlowReport(change)
+    options.print(`${report.changeKey} ${report.kind}: ${report.reason}`)
+    return
+  }
   const label = `${project.name}:${change.taskKey} ${change.id}`
   try {
     const resources = await service.resources({ changeId: change.id }, destination)
@@ -220,7 +228,7 @@ async function closeOne(
     const decision = await closeFinishedChange(
       {
         read: closeFactsReader({
-          change,
+          change: { ...change, taskKey: change.taskKey },
           evidence,
           project,
           resources,

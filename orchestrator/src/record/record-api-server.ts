@@ -124,6 +124,7 @@ import {
   upsertRecordLensProfile,
 } from './record-lens-catalogue.ts'
 import {
+  assignLifecycleFlow,
   clearLifecycleClaim,
   closeLifecycleChange,
   getLifecycleChange,
@@ -132,7 +133,9 @@ import {
   listLifecycleClaims,
   listLifecycleResources,
   listLifecycleStageFailures,
+  makeLifecycleFlowCurrent,
   openLifecycleChange,
+  openLifecycleFlow,
   releaseLifecycleLease,
   renewLifecycleLease,
   takeLifecycleClaim,
@@ -633,6 +636,9 @@ async function serveRecordApiWithAuth(
     ...recordConfigDependencies(),
     closeLifecycleChange,
     openLifecycleChange,
+    openLifecycleFlow,
+    assignLifecycleFlow,
+    makeLifecycleFlowCurrent,
     listLifecycleChanges,
     listLifecycleStageFailures,
     getLifecycleChange,

@@ -7,6 +7,9 @@ import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleCloseWrite,
+  LifecycleFlowAssign,
+  LifecycleFlowFence,
+  LifecycleFlowOpen,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -46,6 +49,18 @@ function heldLease(body: unknown): never {
 }
 
 export type RecordLifecycleClient = {
+  openLifecycleFlow(
+    input: LifecycleFlowOpen,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
+  assignLifecycleFlow(
+    input: LifecycleFlowAssign,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
+  makeLifecycleFlowCurrent(
+    input: LifecycleFlowFence,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
   openLifecycleChange(
     input: { projectId: string; taskKey: string; mode: string },
     destination: RecordWriteDestination,
@@ -160,8 +175,37 @@ const listChanges =
     return request(`/v1/lifecycle/changes?${query}`, destination(target))
   }
 
+function flowWrites(
+  request: RecordClientRequest,
+): Pick<
+  RecordLifecycleClient,
+  'openLifecycleFlow' | 'assignLifecycleFlow' | 'makeLifecycleFlowCurrent'
+> {
+  return {
+    openLifecycleFlow: (input, target) =>
+      request('/v1/lifecycle/flows', {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    assignLifecycleFlow: ({ id, ...input }, target) =>
+      request(`/v1/lifecycle/flows/${encodeURIComponent(id)}/task`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    makeLifecycleFlowCurrent: ({ id, ...input }, target) =>
+      request(`/v1/lifecycle/flows/${encodeURIComponent(id)}/current`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+  }
+}
+
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
+    ...flowWrites(request),
     openLifecycleChange: (input, target) =>
       request('/v1/lifecycle/changes', {
         method: 'POST',

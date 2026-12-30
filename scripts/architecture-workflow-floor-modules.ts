@@ -784,6 +784,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/workflow/workflow-change-close.ts', [
+    '../lifecycle/unkeyed-flow-report.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/lifecycle-contract.ts',

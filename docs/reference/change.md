@@ -100,7 +100,7 @@ take a change lease and rebind its open workflow cursor
 
 ## bottega change show
 
-**Synopsis:** `bottega change show <task-key> [--attempt <number>] [--json] [--space <slug|id>]`
+**Synopsis:** `bottega change show <task-key-or-change-id> [--attempt <number>] [--json] [--space <slug|id>]`
 
 show one hosted lifecycle change and the latest attempt for every stage
 

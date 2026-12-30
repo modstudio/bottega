@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type { KeyedLifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
@@ -13,6 +13,9 @@ const contractRoutes = [
   'GET /v1/lifecycle/stage-failures',
   'GET /v1/lifecycle/resources/:id/claims',
   'POST /v1/lifecycle/changes',
+  'POST /v1/lifecycle/flows',
+  'POST /v1/lifecycle/flows/:id/current',
+  'POST /v1/lifecycle/flows/:id/task',
   'POST /v1/lifecycle/changes/:id/attempts',
   'POST /v1/lifecycle/changes/:id/close',
   'POST /v1/lifecycle/changes/:id/resources',
@@ -26,12 +29,15 @@ const contractRoutes = [
 
 const changeId = crypto.randomUUID()
 const projectId = crypto.randomUUID()
-const change: LifecycleChangeRecord = {
+const change: KeyedLifecycleChangeRecord = {
   id: changeId,
   projectId,
   taskKey: 'DEV-2906',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'open',
   outcome: null,
   ownerSession: 'session',
@@ -67,7 +73,16 @@ function app(
           : spaceId === 'space-a'
             ? { kind: 'ok' }
             : { kind: 'not-found' },
-      openLifecycleChange: async () => change,
+      openLifecycleChange: async ({ taskKey }) =>
+        taskKey === 'DEV-1' ? { kind: 'task-has-flow', number: 12 } : { kind: 'ok', change },
+      openLifecycleFlow: async () => ({
+        ...change,
+        number: 12,
+        taskKey: null,
+        currentStage: 'explore',
+      }),
+      assignLifecycleFlow: async () => ({ kind: 'task-has-flow', number: 12 }),
+      makeLifecycleFlowCurrent: async () => ({ kind: 'fenced' }),
       listLifecycleChanges: async (input) => {
         listedSpace = input.spaceId
         failedAfterLand = input.failedAfterLand ?? false
@@ -374,4 +389,44 @@ test('close only accepts the two close outcomes and names resources still owned'
     error: 'lifecycle change still owns tree /trees/work',
     remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
   })
+})
+
+test('flow routes expose an explore record, the conflicting flow number, and a fenced selection', async () => {
+  const server = app().app
+  const post = (url: string, body: unknown) =>
+    server.request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const opened = await post('/v1/lifecycle/flows', {
+    projectId: change.projectId,
+    session: 's',
+    machine: 'm',
+  })
+  expect(opened.status).toBe(201)
+  expect(await opened.json()).toMatchObject({ taskKey: null, number: 12, currentStage: 'explore' })
+  const fence = { session: 's', epoch: 1 }
+  const assigned = await post(`/v1/lifecycle/flows/${change.id}/task`, {
+    ...fence,
+    taskKey: 'DEV-1',
+    kind: 'fix',
+  })
+  expect(assigned.status).toBe(409)
+  const conflict = {
+    code: 'lifecycle_task_has_flow',
+    number: 12,
+    remedy: `${PLATFORM_SLUG} change show DEV-1`,
+  }
+  expect(await assigned.json()).toMatchObject(conflict)
+  const legacyOpen = await post('/v1/lifecycle/changes', {
+    projectId,
+    taskKey: 'DEV-1',
+    mode: 'default',
+  })
+  expect(legacyOpen.status).toBe(409)
+  expect(await legacyOpen.json()).toMatchObject(conflict)
+  const current = await post(`/v1/lifecycle/flows/${change.id}/current`, fence)
+  expect(current.status).toBe(409)
+  expect(await current.json()).toMatchObject({ code: 'lifecycle_conflict' })
 })

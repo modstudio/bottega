@@ -7,19 +7,23 @@ import { RefusalError } from '../refusal-error.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 
 export function lifecycleLeaseHeldRefusal(
-  taskKey: string,
+  taskKey: string | null,
   error: LifecycleLeaseHeldError,
+  flowNumber?: number | null,
 ): RefusalError {
+  const label = taskKey === null ? `flow ${flowNumber}` : `change ${taskKey}`
   return new RefusalError(
     refusal(
       'change.lease-held',
-      `change ${taskKey} is held by session ${error.ownerSession} until ${error.leaseUntil}`,
+      `${label} is held by session ${error.ownerSession} until ${error.leaseUntil}`,
       [
         {
           kind: 'edit',
           text: `wait until ${error.leaseUntil}, or message session ${error.ownerSession} through the board`,
         },
-        overrideRemedy('change.lease-held', { kind: 'task', id: taskKey }),
+        ...(taskKey === null
+          ? []
+          : [overrideRemedy('change.lease-held', { kind: 'task', id: taskKey })]),
       ],
     ),
   )

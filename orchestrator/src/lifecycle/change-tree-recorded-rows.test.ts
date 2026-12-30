@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  LifecycleChangeRecord,
+  KeyedLifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import {
@@ -19,12 +19,15 @@ import {
 } from './change-tree-recorded-rows.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
-const change: LifecycleChangeRecord = {
+const change: KeyedLifecycleChangeRecord = {
   id: 'change',
   projectId: 'project',
   taskKey: 'DEV-2088',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: null,
   outcome: 'done',
   ownerSession: null,

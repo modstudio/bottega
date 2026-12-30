@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
@@ -22,19 +23,18 @@ import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 
 function handleHeldLease(
-  taskKey: string,
+  change: Pick<LifecycleChangeRecord, 'taskKey' | 'number'>,
   error: LifecycleLeaseHeldError,
   notice: ((line: string) => void) | undefined,
 ): void {
-  const refusal = lifecycleLeaseHeldRefusal(taskKey, error)
+  const refusal = lifecycleLeaseHeldRefusal(change.taskKey, error, change.number)
   if (!notice) throw refusal
   notice(renderRefusalLine(refusal.refusalDetail))
 }
 
 async function retakeBoundCursorLease(input: {
   client: RecordLifecycleClient
-  changeId: string
-  taskKey: string
+  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey' | 'number'>
   session: string
   destination: RecordWriteDestination
   heldNotice?: (line: string) => void
@@ -43,7 +43,7 @@ async function retakeBoundCursorLease(input: {
   const machine = input.machine ?? machineId()
   try {
     await input.client.takeLifecycleLease(
-      input.changeId,
+      input.change.id,
       {
         session: input.session,
         machine,
@@ -53,13 +53,15 @@ async function retakeBoundCursorLease(input: {
     )
   } catch (error) {
     if (error instanceof LifecycleLeaseHeldError) {
-      handleHeldLease(input.taskKey, error, input.heldNotice)
+      handleHeldLease(input.change, error, input.heldNotice)
       return
     }
-    if (error instanceof RecordApiRequestError && error.code === 'lifecycle_write_fenced')
-      throw new Error(
-        `change ${input.taskKey} lease was lost; run ${PLATFORM_SLUG} change resume ${input.taskKey}`,
-      )
+    if (error instanceof RecordApiRequestError && error.code === 'lifecycle_write_fenced') {
+      const { id, taskKey, number } = input.change
+      const label = taskKey === null ? `flow ${number}` : `change ${taskKey}`
+      const remedy = taskKey === null ? `show ${id}` : `resume ${taskKey}`
+      throw new Error(`${label} lease was lost; run ${PLATFORM_SLUG} change ${remedy}`)
+    }
     throw error
   }
 }
@@ -103,7 +105,7 @@ export async function renewBoundCursorLease(input: {
     const current = await client.getLifecycleChange(changeId, destination)
     if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
-        current.taskKey,
+        current,
         new LifecycleLeaseHeldError(current.ownerSession, current.leaseUntil),
         input.heldNotice,
       )
@@ -111,8 +113,7 @@ export async function renewBoundCursorLease(input: {
     }
     await retakeBoundCursorLease({
       client,
-      changeId,
-      taskKey: current.taskKey,
+      change: current,
       session: input.session,
       destination,
       heldNotice: input.heldNotice,
