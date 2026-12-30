@@ -3,6 +3,7 @@
 
 import type { NoteAnchorWire } from '../../shared/note-anchor.ts'
 import { formatNoteLabel } from '../../shared/note-label.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import {
   hostedCreateOutsideNote,
   hostedListOutsideNotes,
@@ -37,9 +38,10 @@ export async function listOutsideProjectNotes(
 export async function createOutsideProjectNote(
   input: { project: string; text: string; area: string | null; anchor: NoteAnchorWire },
   hosted?: NoteClientOptions,
+  passed: readonly string[] = [],
 ): Promise<OutsideNoteRow> {
   const created = await hostedCreateOutsideNote(
-    { ...input, anchor: JSON.stringify(input.anchor) },
+    { ...input, anchor: JSON.stringify(input.anchor), ...passedRefusalsField(passed) },
     hosted,
   )
   const at = new Date().toISOString()

@@ -9,6 +9,7 @@ import type { TaskSource } from '../../shared/task-source.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import { taskDocumentIdentityByNumber } from './identity/identity.ts'
 import { keepLocalPreviousVersion } from './local-task-document-revision.ts'
 import type { HostedPushChange, PushedDocument } from './push-contract.ts'
@@ -230,6 +231,7 @@ async function createHostedTaskDocument(
   task: DocumentTask,
   input: CreateDocumentInput,
   hostedOptions?: HostedTaskWriteOptions,
+  passed: readonly string[] = [],
 ): Promise<TaskDocument> {
   const version = documentVersion()
   const role = documentRole(input.role)
@@ -237,7 +239,7 @@ async function createHostedTaskDocument(
   if (role) await assertHostedRoleAvailable(task.key, role, writeOptions)
   const hosted = await hostedCreateDocument(
     task.key,
-    { title: input.title, body: input.body ?? '', role, version },
+    { title: input.title, body: input.body ?? '', role, version, ...passedRefusalsField(passed) },
     writeOptions,
   )
   if (hosted.number === null)
@@ -297,19 +299,19 @@ export async function createTaskDocument(
   if (task.source !== 'local') throw new Error(`task ${upper} is not local`)
   const mode = taskWriteMode(task.project, options.hosted)
   const role = documentRole(input.role)
-  assertNewDocumentShape(task.key, input, role)
+  const passed = assertNewDocumentShape(task.key, input, role)
   if (role === 'requirements') {
     const scoped = { project: task.project, recordId: task.record_id }
     const description =
       mode === 'local-authoritative'
         ? task.body
         : await hostedTaskDescription(task.key, scoped, options.hosted)
-    assertNewRequirementsPlace(task.key, role, description)
+    passed.push(...assertNewRequirementsPlace(task.key, role, description))
   }
   if (input.title.trim() === FILED_ISSUE_REPORT_TITLE) await assertFiledReportText(input.body ?? '')
   return mode === 'local-authoritative'
     ? createLocalTaskDocument(task, input)
-    : createHostedTaskDocument(task, input, options.hosted)
+    : createHostedTaskDocument(task, input, options.hosted, passed)
 }
 
 function requiredVersion(expectedVersion: string | undefined): string {

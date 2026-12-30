@@ -12,6 +12,7 @@ import { applyHostedNoteRows } from './note-cache.ts'
 import { hostedNoteChanges, hostedReapNotes } from './note-client.ts'
 import { nextNoteNumber } from './note-number.ts'
 import { getNote } from './note-read.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
 import { showTask } from './task.ts'
 
 const applyHostedNoteChanges = (changes: Awaited<ReturnType<typeof hostedNoteChanges>>) =>
@@ -646,5 +647,25 @@ describe('hosted promotion title', () => {
     expect((await showTask('GAM-1', { project: 'gamma' })).task.title).toBe(title)
     expect(stub.seen.find((seen) => seen.path.endsWith('/promote'))?.body).toEqual({ title })
     expect(stub.seen.filter((seen) => seen.path === '/v1/changes')).toHaveLength(0)
+  })
+
+  test('a promotion whose title an override passed sends that code', async () => {
+    const note = fileGammaNote('server receives the passed refusal')
+    const title = 'x'.repeat(81)
+    const stub = hostedPromotionStub(note, title)
+    installRefusalPass({
+      pass: (code) => code === 'task.title-shape',
+      remedy: () => ({ kind: 'edit', text: 'override' }),
+    })
+    try {
+      await promoteNote(note.id, { hosted: stub.options, title })
+    } finally {
+      installRefusalPass(null)
+    }
+
+    expect(stub.seen.find((seen) => seen.path.endsWith('/promote'))?.body).toEqual({
+      title,
+      passedRefusals: ['task.title-shape'],
+    })
   })
 })

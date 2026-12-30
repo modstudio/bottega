@@ -131,4 +131,28 @@ describe('overturn ruling', () => {
       { action: 'overturn', actor_session: 'foreign-session' },
     ])
   })
+
+  test('a replacement that breaks the ruling shape is refused and nothing is written', async () => {
+    const run = addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'owner-session' })
+    const question = db()
+      .query(
+        `INSERT INTO question
+          (number,record_id,run_record_id,asked_at,question,answer,answered_at,answered_by,answerer_kind,answer_channel)
+         VALUES (1,'${newRecordId()}',?,'2026-09-20','Which way?','Old ruling','2026-09-21','owner-session','agent','cli')
+         RETURNING record_id`,
+      )
+      .get(run) as { record_id: string }
+
+    await expect(
+      overturnRuling({
+        questionId: question.record_id,
+        reason: 'Changed.',
+        replacement: 'x'.repeat(5_000),
+        fromOperator: false,
+      }),
+    ).rejects.toThrow('ruling')
+    expect(
+      db().query('SELECT overturned_at FROM question WHERE record_id=?').get(question.record_id),
+    ).toEqual({ overturned_at: null })
+  })
 })

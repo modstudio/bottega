@@ -26,20 +26,26 @@ const typeArguments = (role: string | null): string =>
 function assertShape(
   write: TaskDocumentWrite,
   command: (violation: TaskDocumentViolation) => string,
-): void {
-  const refused = refusedTaskDocument(write, (code, subject) => refusalPass().pass(code, subject))
+): string[] {
+  const passed: string[] = []
+  const refused = refusedTaskDocument(write, (code, subject) => {
+    const allowed = refusalPass().pass(code, subject)
+    if (allowed) passed.push(code)
+    return allowed
+  })
   for (const { violation } of refused) {
     const refusal = taskDocumentRefusal(violation, command(violation), refusalPass())
     throw new Error(withTaskWritingGuide([refusal])[0])
   }
+  return passed
 }
 
 export function assertNewDocumentShape(
   key: string,
   input: { title: string; body?: string },
   role: string | null,
-): void {
-  assertShape(
+): string[] {
+  return assertShape(
     { title: input.title, role, titled: true, type: role, body: input.body ?? '' },
     () =>
       `${PLATFORM_SLUG} task doc put ${key} ${isTaskDocumentType(role) ? `--role ${role}` : ROLE_ARGUMENT} --body-file <path>`,
@@ -69,11 +75,15 @@ export function assertChangedDocumentShape(
   )
 }
 
-function assertRequirementsPlace(key: string, description: string | null, command: string): void {
+function assertRequirementsPlace(
+  key: string,
+  description: string | null,
+  command: string,
+): string[] {
   const rule = requirementsPlaceRule(description, true)
-  if (!rule) return
+  if (!rule) return []
   const violation = { code: 'task.document-shape' as const, rule }
-  if (refusalPass().pass(violation.code, { kind: 'title', id: rule })) return
+  if (refusalPass().pass(violation.code, { kind: 'title', id: rule })) return [violation.code]
   const fix = `first put the section's text in the document file, with the text the document keeps; then rewrite the description without the section: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\`; then run the write again: \`${command}\``
   throw new Error(withTaskWritingGuide([taskDocumentRefusal(violation, fix, refusalPass())])[0])
 }
@@ -83,9 +93,9 @@ export function assertNewRequirementsPlace(
   key: string,
   role: string | null,
   description: string | null,
-): void {
-  if (role !== 'requirements') return
-  assertRequirementsPlace(
+): string[] {
+  if (role !== 'requirements') return []
+  return assertRequirementsPlace(
     key,
     description,
     `${PLATFORM_SLUG} task doc put ${key} --role requirements --body-file <path>`,

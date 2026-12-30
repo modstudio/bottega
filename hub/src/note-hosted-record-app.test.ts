@@ -12,6 +12,7 @@ import { applyHostedPushChanges } from './hosted-push-changes.ts'
 import { createNote } from './note.ts'
 import { listNotes } from './note-read.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000002528'
 const userId = '01990000-0000-7000-8000-000000002529'
@@ -96,4 +97,35 @@ test('a note filed in one client store lists in another without a pull', async (
     text: 'Cross-machine hosted observation',
   })
   expect(db().query('SELECT 1 FROM note').all()).toHaveLength(0)
+})
+
+test('a note whose shape an override passed is written to the record', async () => {
+  resetFixtureStore()
+  installRefusalPass({
+    pass: (code) => code === 'note.text-shape',
+    remedy: () => ({ kind: 'edit', text: 'override' }),
+  })
+  try {
+    const created = await createNote(
+      {
+        project: 'gamma',
+        text: 'x'.repeat(201),
+        forceNew: true,
+        anchor: {
+          id: crypto.randomUUID(),
+          cwd: '/fixtures/repos/gamma',
+          project: 'gamma',
+          files: [],
+          run_record_id: null,
+          branch: null,
+          commit: null,
+          session_id: 'client-a',
+        },
+      },
+      { hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch: recordFetch } },
+    )
+    expect(created.note.text).toHaveLength(201)
+  } finally {
+    installRefusalPass(null)
+  }
 })

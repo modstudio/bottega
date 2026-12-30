@@ -148,6 +148,7 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './question-vocabulary.ts',
   ]),
   module('orchestrator/src/run/ruling-overturn.ts', [
+    '../../../shared/record-shape.ts',
     '../../../shared/brand.ts',
     '../database/db.ts',
     '../workflow/task-flow-store.ts',

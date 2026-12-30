@@ -15,6 +15,7 @@ import { sendHostedChanges } from './hosted-change-sender.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
 import type { HostedTaskLookupRow } from './hosted-tasks.ts'
 import { hostedWriteMode, type TaskWriteMode } from './hosted-write-mode.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import { type BranchPruneResult, classifyTaskBranches } from './orch.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
@@ -471,7 +472,7 @@ export async function createTask(
     throw new Error(
       `project '${input.project}' owns task creation in its tracker; use ${PLATFORM_SLUG} task new --project ${input.project} --title "..." --body-file <path>`,
     )
-  assertTaskShape(
+  const passed = assertTaskShape(
     { title: input.title, body: input.body ?? '' },
     newTaskShapeCommand(input.project),
   )
@@ -508,6 +509,7 @@ export async function createTask(
       opened_at: input.openedAt,
       closed_at: input.closedAt,
       updated_at: input.closedAt ?? input.openedAt,
+      ...passedRefusalsField(passed),
     },
     hostedOptionsForProject(input.project, options.hosted),
   )

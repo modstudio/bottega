@@ -31,16 +31,22 @@ export const setTaskShapeCommand =
       ? `${PLATFORM_SLUG} task set ${key} --title "<one line, at most ${TASK_TITLE_MAX} characters>" ${EXPECT_HINT}`
       : `${PLATFORM_SLUG} task set ${key} --body-file <path to markdown with '## Objective' and '## Acceptance criteria'> --force ${EXPECT_HINT}`
 
-/** Refuses each broken rule in the touched fields, unless the override entry passes its code. */
+/** Refuses each broken rule in the touched fields, unless the override entry passes its code; returns the codes passed. */
 export function assertTaskShape(
   write: { title?: string; body?: string | null },
   command: TaskShapeCommand,
-): void {
-  const refused = refusedTaskShape(write, (code, subject) => refusalPass().pass(code, subject))
+): string[] {
+  const passed: string[] = []
+  const refused = refusedTaskShape(write, (code, subject) => {
+    const allowed = refusalPass().pass(code, subject)
+    if (allowed) passed.push(code)
+    return allowed
+  })
   for (const { violation } of refused) {
     const refusal = taskShapeRefusal(violation, command(violation), refusalPass())
     throw new Error(withTaskWritingGuide([refusal])[0])
   }
+  return passed
 }
 
 /** Refuses a written description that would give the task's requirements a second home. */

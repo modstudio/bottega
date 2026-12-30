@@ -98,7 +98,7 @@ describe('hosted-only task safety', () => {
           'content-type': 'application/json',
           'x-record-space': 'declared',
         },
-        body: JSON.stringify({ project: 'workshop', title: 'Bound write' }),
+        body: JSON.stringify({ project: 'workshop', title: 'Bound write', body: SHAPED }),
       }),
       hostedRouteTestConfig,
       {

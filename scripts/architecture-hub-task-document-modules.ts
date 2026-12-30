@@ -3,6 +3,7 @@ export const hubTaskDocumentModuleSpecs = [
   {
     file: 'hub/src/task-document.ts',
     allowed: [
+      './hosted-write-shape.ts',
       '../../shared/task-shape.ts',
       './write-gate.ts',
       '../../shared/hosted-hub-tables.ts',
