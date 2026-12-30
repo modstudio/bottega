@@ -547,7 +547,7 @@ describe('requirements in one place', () => {
 
   test('a description gains no section beside a Requirements document', async () => {
     const { key } = await documented()
-    const refusal = /task\.description-shape[\s\S]*task doc set [A-Z]+-\d+\/1[\s\S]*task set/
+    const refusal = /task\.description-shape[\s\S]*task set [A-Z]+-\d+ [\s\S]*task doc set [A-Z]+-\d+\/1/
     await expect(
       setTaskBody(key, {}, SECTIONED, taskBodyVersion(SHAPED), { hosted: local }),
     ).rejects.toThrow(refusal)
