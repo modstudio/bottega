@@ -4,7 +4,7 @@ import type { OptionalConfigResolution } from '../config-store/runtime.ts'
 
 type OptionalCredentialResolver = (path: string) => Promise<OptionalConfigResolution>
 
-import { createHetznerClient } from './hetzner-client.ts'
+import { createHetznerClient, HetznerApiError } from './hetzner-client.ts'
 
 const originalFetch = globalThis.fetch
 const machineLabel = `${PLATFORM_SLUG}-machine`
@@ -77,6 +77,28 @@ function requestParts(input: RequestInfo | URL, init?: RequestInit) {
 function json(value: unknown, status = 200, headers?: HeadersInit): Response {
   return Response.json(value, { status, headers })
 }
+
+test('exposes the provider error code from a refused server creation', async () => {
+  const client = await createHetznerClient({
+    resolveCredential: resolveToken,
+    fetch: (async () =>
+      json(
+        { error: { code: 'primary_ip_assigned', message: 'addresses unavailable' } },
+        422,
+      )) as unknown as typeof fetch,
+  })
+  const result = client.createServer({
+    name: 'fixture',
+    serverType: 'ccx33',
+    location: 'ash',
+    imageId: 55,
+    ipv4Id: 33,
+    ipv6Id: 44,
+    sshKeyIds: [],
+  })
+  await expect(result).rejects.toBeInstanceOf(HetznerApiError)
+  await expect(result).rejects.toMatchObject({ code: 'primary_ip_assigned' })
+})
 
 test('issues every Hetzner call with the account token and declared request shapes', async () => {
   const seen: Array<{ method: string; path: string; query: string; body: unknown }> = []

@@ -19,6 +19,7 @@ import {
   type OpenHost,
   sshApprovalArgv,
   sshWakeArgv,
+  sshWakeCommandCondition,
 } from './ssh-open-policy.ts'
 
 const opening = `# >>> ${PLATFORM_SLUG} ssh`
@@ -161,10 +162,11 @@ function quotedSshBinary(path: string, use: string): string {
   return /^[a-zA-Z0-9_./-]+$/.test(path) ? path : shellQuote(path)
 }
 
-function wakeMatch(host: OpenHost, platformBin: string): string | null {
+function wakeMatch(host: OpenHost, platformBin: string, commandMatch: boolean): string | null {
   if (!host.wakeMachineId) return null
   const bin = quotedSshBinary(platformBin, 'wake binary')
-  return `Match originalhost ${host.name} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
+  const command = commandMatch ? ` ${sshWakeCommandCondition}` : ''
+  return `Match originalhost ${host.name}${command} exec "${sshWakeArgv(bin, host.wakeMachineId).join(' ')}"`
 }
 
 export function approvalMatches(host: OpenHost, platformBin: string): string[] {
@@ -222,6 +224,7 @@ export function renderSshFiles(input: {
   user: string
   includePath: string
   platformBin: string
+  commandMatch: boolean
   tunnelSubdomains?: readonly string[]
   config: { path: string; text: string }
   authorized: { path: string; text: string }
@@ -255,6 +258,7 @@ export function renderSshFiles(input: {
     rendered.hosts,
     collisions,
     input.platformBin,
+    input.commandMatch,
   )
   return {
     hosts: [
@@ -286,9 +290,10 @@ function renderConfigBody(
   hosts: readonly OpenHost[],
   collisions: readonly string[],
   platformBin: string,
+  commandMatch: boolean,
 ): string {
   const hooks = hosts.flatMap((host) => {
-    const hook = wakeMatch(host, platformBin)
+    const hook = wakeMatch(host, platformBin, commandMatch)
     return hook ? [hook, 'Match all'] : []
   })
   return Buffer.from([...hooks, includeBlock(path, collisions)].join('\n')).toString('latin1')

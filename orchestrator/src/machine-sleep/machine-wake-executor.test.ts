@@ -2,7 +2,12 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { recordApiRequest } from '../record/record-api-client.ts'
 import { recordMachineClient } from '../record/record-api-client-machine.ts'
-import type { HetznerClient, HetznerImage, HetznerServer } from './hetzner-client.ts'
+import {
+  HetznerApiError,
+  type HetznerClient,
+  type HetznerImage,
+  type HetznerServer,
+} from './hetzner-client.ts'
 import {
   MACHINE_ID_LABEL_KEY,
   MACHINE_LABEL_KEY,
@@ -66,6 +71,148 @@ function fakeClient(overrides: Partial<HetznerClient> = {}): HetznerClient {
     ...overrides,
   }
 }
+
+const ipAssigned = new HetznerApiError('addresses unavailable', 'primary_ip_assigned')
+
+function primaryIpRetryFixture(options: {
+  create: (attempt: number) => void
+  findServers?: (read: number) => HetznerServer[]
+  inventoryMs?: number
+}) {
+  const images: number[] = []
+  const waits: number[] = []
+  const joined: number[] = []
+  const probes: string[] = []
+  let now = 0
+  let reads = 0
+  const wake = () =>
+    executeMachineWake(legacyTarget, {
+      client: fakeClient({
+        getServersByLabel: async () => {
+          reads += 1
+          if (reads > 1) now += options.inventoryMs ?? 0
+          return options.findServers?.(reads) ?? []
+        },
+        listImagesByLabel: async () => snapshots,
+        listPrimaryIpsByLabel: async () => primaryIps,
+        listSshKeyIds: async () => [],
+        createServer: async ({ imageId }) => {
+          images.push(imageId)
+          options.create(images.length)
+          return { server: runningServer(77), action: { id: 1, status: 'success' } }
+        },
+        getServer: async (id) => {
+          joined.push(id)
+          return runningServer(id)
+        },
+      }),
+      wait: async (ms) => {
+        waits.push(ms)
+        now += ms
+      },
+      probePort: async (address) => {
+        probes.push(address)
+        return true
+      },
+      now: () => now,
+    })
+  return { wake, images, waits, joined, probes }
+}
+
+test('a deleting server on the first lookup is waited out before recreation', async () => {
+  const f = primaryIpRetryFixture({
+    create() {},
+    findServers: (read) => (read < 3 ? [{ ...runningServer(7), status: 'deleting' }] : []),
+  })
+  expect(await f.wake()).toMatchObject({ branch: 'recreated', snapshotId: 20 })
+  expect(f.waits).toEqual([5_000, 5_000])
+  expect(f.images).toEqual([20])
+})
+
+test.each(['deleting server', 'assigned IP'] as const)(
+  'a running server found after waiting for a %s is joined through SSH',
+  async (entry) => {
+    const f = primaryIpRetryFixture({
+      create() {
+        if (entry === 'assigned IP') throw ipAssigned
+        throw new Error('unexpected recreation while a server is deleting')
+      },
+      findServers(read) {
+        if (read === 1 && entry === 'assigned IP') return []
+        if (read < 3) return [{ ...runningServer(7), status: 'deleting' }]
+        return [runningServer(78)]
+      },
+    })
+    expect(await f.wake()).toMatchObject({ branch: 'already-running', serverId: 78 })
+    expect(f.waits).toEqual([5_000, 5_000])
+    expect(f.probes).toEqual(['192.0.2.3'])
+    expect(f.images).toEqual(entry === 'assigned IP' ? [20] : [])
+  },
+)
+
+test('waits one poll interval after an assigned-IP refusal and creates the server', async () => {
+  const f = primaryIpRetryFixture({
+    create(attempt) {
+      if (attempt === 1) throw ipAssigned
+    },
+  })
+  expect(await f.wake()).toEqual({
+    branch: 'recreated',
+    serverId: 77,
+    snapshotId: 20,
+    elapsedMs: 5_000,
+  })
+  expect(f.waits).toEqual([5_000])
+})
+
+test('joins an initializing server found after an assigned-IP refusal', async () => {
+  const f = primaryIpRetryFixture({
+    create() {
+      throw ipAssigned
+    },
+    findServers: (read) => (read === 1 ? [] : [{ ...runningServer(88), status: 'initializing' }]),
+  })
+  expect(await f.wake()).toEqual({ branch: 'powered-on', serverId: 88, elapsedMs: 5_000 })
+  expect(f.joined).toEqual([88])
+  expect(f.images).toEqual([20])
+})
+
+test('refuses with the retry remedy when 180 seconds elapse, including provider reads', async () => {
+  const f = primaryIpRetryFixture({
+    inventoryMs: 84_000,
+    create() {
+      throw ipAssigned
+    },
+  })
+  await expect(f.wake()).rejects.toThrow('180 seconds; retry machine wake linux-1')
+  expect(f.waits).toEqual([5_000, 5_000, 2_000])
+  expect(f.images).toEqual([20, 20, 20])
+})
+
+test('a different 422 provider error fails immediately even if its message names primary_ip_assigned', async () => {
+  const other = new HetznerApiError(
+    'Hetzner API answered 422: primary_ip_assigned',
+    'invalid_input',
+  )
+  const f = primaryIpRetryFixture({
+    create() {
+      throw other
+    },
+  })
+  await expect(f.wake()).rejects.toBe(other)
+  expect(f.waits).toEqual([])
+  expect(f.images).toEqual([20])
+})
+
+test('assigned-IP refusals never consume the older snapshot attempt', async () => {
+  const f = primaryIpRetryFixture({
+    create(attempt) {
+      if (attempt <= 2) throw ipAssigned
+    },
+  })
+  expect((await f.wake()).snapshotId).toBe(20)
+  expect(f.images).toEqual([20, 20, 20])
+})
 
 test('an already-running machine returns after exactly one provider read', async () => {
   let reads = 0
@@ -423,7 +570,12 @@ for (const status of ['running', 'off', 'deleted'] as const) {
     for (const { typed, shortName, recordNames, recreatedName, nameSelector } of typedNames) {
       const f = wakeInventory({
         serverStatus: status,
-        label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
+        label: {
+          [MACHINE_ID_LABEL_KEY]: wakeId,
+          [MACHINE_LABEL_KEY]: oldName,
+          [PURPOSE_LABEL_KEY]: 'sleep',
+          firewall: 'ssh-only',
+        },
         shortName,
         legacySelector: nameSelector ?? undefined,
       })
@@ -442,9 +594,11 @@ for (const status of ['running', 'off', 'deleted'] as const) {
           `image:${nameSelector ?? `${MACHINE_LABEL_KEY}=${oldName}`},${PURPOSE_LABEL_KEY}=sleep`,
           `ip:${labelById}`,
         ])
-        expect(f.writes[0]).toMatchObject({
-          name: recreatedName,
-          labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: recreatedName },
+        expect(f.writes[0]?.name).toBe(recreatedName)
+        expect(f.writes[0]?.labels).toEqual({
+          [MACHINE_ID_LABEL_KEY]: wakeId,
+          [MACHINE_LABEL_KEY]: recreatedName,
+          firewall: 'ssh-only',
         })
       } else {
         expect(f.queries.slice(1)).toEqual(status === 'off' ? [`ip:${labelById}`] : [])

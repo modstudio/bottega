@@ -5,6 +5,7 @@ export type CallBudgetName =
   | 'git-network'
   | 'git-ref-move'
   | 'process-table'
+  | 'service-lifecycle'
   | 'self-cli'
   | 'release-build'
   | 'machine-update'
@@ -43,6 +44,8 @@ export const CALL_BUDGETS: Readonly<Record<CallBudgetName, CallBudget>> = Object
   'git-network': { deadlineMs: 120_000, outputBytes: 16 * MIB, graceMs: 5_000 },
   // Covers repository hooks, such as post-merge, that git runs inside a ref move.
   'git-ref-move': { deadlineMs: 180_000, outputBytes: 16 * MIB, graceMs: 5_000 },
+  // Allow systemd's default 90-second stop timeout to complete.
+  'service-lifecycle': { deadlineMs: 120_000, outputBytes: 4 * MIB, graceMs: 1_000 },
   'process-table': { deadlineMs: 10_000, outputBytes: 4 * MIB, graceMs: 1_000 },
   'self-cli': { deadlineMs: 60_000, outputBytes: 16 * MIB, graceMs: 5_000 },
   // Measured with `bun run orch -- release check v0.5.12`: 5.38s on Bun 1.4.4;

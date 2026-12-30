@@ -1,5 +1,10 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { concernStateDirectory, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { briefOpenSessions } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
 import {
@@ -7,12 +12,22 @@ import {
   MACHINE_LABEL_KEY,
   PURPOSE_LABEL_KEY,
 } from './machine-resource-labels.ts'
+import { hasMachineSleepRunSince } from './machine-sleep-adapters.ts'
 import { executeMachineSleep } from './machine-sleep-executor.ts'
+import { trackMachineSleepFailures } from './machine-sleep-failures.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
 
 const machineId = '10000000-0000-4000-8000-000000000007'
 const otherId = '10000000-0000-4000-8000-000000000008'
 const sleepInput = { machineName: 'box', machineId, formerNames: ['old-box'], keepSnapshots: 1 }
+
+const timedPorts = {
+  now: () => 0,
+  wallNow: () => 0,
+  hasRunSince: () => false,
+  recheck: async () => ({ verdict: 'sleep' as const, reason: 'idle' }),
+  wait: async () => {},
+}
 
 const noBriefs = async () => ({
   briefed: [],
@@ -118,7 +133,7 @@ function stubClient(failAt?: string): {
           id: 10,
           name: 'box',
           status: 'running',
-          labels: {},
+          labels: { firewall: 'ssh-only', [MACHINE_LABEL_KEY]: 'stale-name' },
           server_type: { name: 'ccx33' },
           location: { name: 'ash' },
           public_net: { ipv4: { id: 20 }, ipv6: { id: 21 } },
@@ -202,7 +217,7 @@ describe('sleep failure restoration', () => {
         restore: async () => {
           restored = true
         },
-        wait: async () => {},
+        ...timedPorts,
       })
       expect(result.status).toBe('kept')
       expect(restored).toBe(true)
@@ -210,6 +225,7 @@ describe('sleep failure restoration', () => {
       if (failure === 'getAction' || failure === 'getImage') {
         expect(result).toEqual({
           status: 'kept',
+          failure: true,
           error: `failed ${failure}; unconfirmed snapshot 30 deletion succeeded`,
         })
         expect(calls.at(-1)).toBe('deleteImage')
@@ -232,7 +248,7 @@ test('a throwing session brief port is recorded and never keeps the machine', as
       return { userUnits: [], composeStacks: [] }
     },
     restore: async () => {},
-    wait: async () => {},
+    ...timedPorts,
   })
 
   expect(result).toEqual({ status: 'deleted', snapshotId: 30 })
@@ -257,12 +273,13 @@ test('failed cleanup reports the unconfirmed snapshot id before restoring', asyn
       restore: async () => {
         restoredAfterCleanup = calls.at(-1) === 'deleteImage'
       },
-      wait: async () => {},
+      ...timedPorts,
     },
   )
 
   expect(result).toEqual({
     status: 'kept',
+    failure: true,
     error:
       'failed getAction; unconfirmed snapshot 30 deletion failed: Error: failed cleanup deleteImage',
   })
@@ -276,7 +293,8 @@ test('bounded confirmation failure deletes the unconfirmed snapshot and never de
     calls.push('getAction')
     return { id: 40, status: 'running' }
   }
-  calls.length = 0
+  let elapsed = 0
+  const waits: number[] = []
   const result = await executeMachineSleep(
     { ...sleepInput, keepSnapshots: 2 },
     {
@@ -286,16 +304,23 @@ test('bounded confirmation failure deletes the unconfirmed snapshot and never de
       restore: async () => {
         calls.push('restore')
       },
-      confirmationAttempts: 1,
-      wait: async () => {},
+      ...timedPorts,
+      now: () => elapsed,
+      wait: async (milliseconds) => {
+        waits.push(milliseconds)
+        elapsed += milliseconds
+      },
     },
   )
 
   expect(result).toEqual({
     status: 'kept',
+    failure: true,
     error:
-      'snapshot 30 was not confirmed available within the bounded wait; unconfirmed snapshot 30 deletion succeeded',
+      'snapshot 30 was not confirmed available within 30 minutes; unconfirmed snapshot 30 deletion succeeded',
   })
+  expect(elapsed).toBe(1_800_000)
+  expect(new Set(waits)).toEqual(new Set([5_000]))
   expect(calls.slice(-2)).toEqual(['deleteImage', 'restore'])
   expect(calls).not.toContain('deleteServer')
 })
@@ -307,7 +332,11 @@ test('successful confirmation and retention delete the server last', async () =>
     briefSessions: noBriefs,
     quiesce: async () => ({ userUnits: [], composeStacks: [] }),
     restore: async () => {},
-    wait: async () => {},
+    ...timedPorts,
+    recheck: async () => {
+      calls.push('recheck')
+      return timedPorts.recheck()
+    },
   })
   expect(result).toEqual({ status: 'deleted', snapshotId: 30 })
   expect(primaryIpUpdates).toEqual([
@@ -328,7 +357,13 @@ test('successful confirmation and retention delete the server last', async () =>
     [MACHINE_ID_LABEL_KEY]: machineId,
     [MACHINE_LABEL_KEY]: 'box',
     [PURPOSE_LABEL_KEY]: 'sleep',
+    firewall: 'ssh-only',
   })
+  expect(calls.slice(calls.indexOf('getImage'), calls.indexOf('listImagesByLabel') + 1)).toEqual([
+    'getImage',
+    'recheck',
+    'listImagesByLabel',
+  ])
   expect(calls.at(-1)).toBe('deleteServer')
 })
 
@@ -347,7 +382,7 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
           return { userUnits: [], composeStacks: [] }
         },
         restore: async () => {},
-        wait: async () => {},
+        ...timedPorts,
       },
     ),
   ).rejects.toThrow(`${PLATFORM_SLUG} config set --machine machine.sleep.keep_snapshots 2`)
@@ -386,9 +421,162 @@ test('all open sessions finish briefing before quiesce begins', async () => {
       return { userUnits: [], composeStacks: [] }
     },
     restore: async () => {},
-    wait: async () => {},
+    ...timedPorts,
   })
 
   expect(result.status).toBe('deleted')
   expect(quiesced).toBe(true)
+})
+
+test.each(['keep', 'report', 'throw'] as const)(
+  'recheck %s removes only the new snapshot and restores services',
+  async (verdict) => {
+    const { client, calls, deletedImageIds } = stubClient()
+    const result = await executeMachineSleep(sleepInput, {
+      ...timedPorts,
+      client,
+      briefSessions: noBriefs,
+      quiesce: async () => ({ userUnits: ['unit.service'], composeStacks: [] }),
+      restore: async (resources) => {
+        expect(resources.userUnits).toEqual(['unit.service'])
+        calls.push('restore')
+      },
+      recheck: async () => {
+        calls.push('recheck')
+        if (verdict === 'throw') throw new Error('recheck unavailable')
+        return { verdict, fact: 'live runs', reason: 'recheck unavailable' }
+      },
+    })
+    expect(result).toEqual({
+      status: 'kept',
+      failure: verdict !== 'keep',
+      error: 'recheck unavailable; unused snapshot 30 deletion succeeded',
+    })
+    expect(deletedImageIds).toEqual([30])
+    expect(calls.slice(calls.indexOf('getImage'))).toEqual([
+      'getImage',
+      'recheck',
+      'deleteImage',
+      'restore',
+    ])
+  },
+)
+
+test.each(['before', 'at', 'after'] as const)(
+  'a finished run stamped %s the quiesce boundary is checked before server deletion',
+  async (timing) => {
+    const database = new Database(':memory:')
+    try {
+      database.exec('CREATE TABLE run (started_at TEXT, status TEXT)')
+      const boundary = Date.parse('2026-12-30T00:00:00.000Z')
+      const { client, calls, deletedImageIds } = stubClient()
+      const getImage = client.getImage
+      let wallNow = boundary
+      client.getImage = async (id) => {
+        const offset = { before: -1, at: 0, after: 1 }[timing]
+        database
+          .query('INSERT INTO run VALUES (?, ?)')
+          .run(new Date(boundary + offset).toISOString(), 'ok')
+        return getImage(id)
+      }
+      const result = await executeMachineSleep(sleepInput, {
+        ...timedPorts,
+        client,
+        wallNow: () => wallNow,
+        hasRunSince: (at) => hasMachineSleepRunSince(at, database),
+        briefSessions: noBriefs,
+        quiesce: async () => {
+          wallNow += 10
+          return { userUnits: [], composeStacks: [] }
+        },
+        restore: async () => {
+          calls.push('restore')
+        },
+      })
+      if (timing === 'before') {
+        expect(result.status).toBe('deleted')
+        expect(calls).toContain('deleteServer')
+      } else {
+        expect(result).toMatchObject({ status: 'kept', failure: false })
+        expect(deletedImageIds).toEqual([30])
+        expect(calls.slice(calls.indexOf('getImage'))).toEqual([
+          'getImage',
+          'deleteImage',
+          'restore',
+        ])
+      }
+    } finally {
+      database.close()
+    }
+  },
+)
+
+test.each(['boundary read', 'snapshot cleanup', 'service restore'] as const)(
+  'a failed %s counts as a failed sleep and keeps the server',
+  async (failure) => {
+    const { client, calls } = stubClient(failure === 'snapshot cleanup' ? 'deleteImage' : undefined)
+    const result = await executeMachineSleep(sleepInput, {
+      ...timedPorts,
+      client,
+      briefSessions: noBriefs,
+      quiesce: async () => ({ userUnits: [], composeStacks: [] }),
+      recheck: async () => ({ verdict: 'keep', fact: 'live runs', reason: 'activity resumed' }),
+      hasRunSince: () => {
+        if (failure === 'boundary read') throw new Error('unreadable run history')
+        return false
+      },
+      restore: async () => {
+        calls.push('restore')
+        if (failure === 'service restore') throw new Error('restart failed')
+      },
+    })
+    const diagnostic = {
+      'boundary read': 'unreadable run history',
+      'snapshot cleanup': 'deletion failed',
+      'service restore': 'restart failed',
+    }[failure]
+    expect(result).toMatchObject({
+      status: 'kept',
+      failure: true,
+      error: expect.stringContaining(diagnostic),
+    })
+    expect(calls.slice(calls.indexOf('getImage'))).toEqual(['getImage', 'deleteImage', 'restore'])
+  },
+)
+
+test('a successful sleep snapshots no stale failure streak', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'sleep-streak-snapshot-'))
+  const env = { [STATE_HOME_ENV]: root }
+  const file = join(concernStateDirectory('orchestrator', env), 'machine-sleep-failures.json')
+  try {
+    await trackMachineSleepFailures(
+      async () => ({ status: 'kept', failure: true, error: 'seed' }),
+      env,
+    )
+    expect(existsSync(file)).toBe(true)
+    const { client } = stubClient()
+    const createImage = client.createImage
+    client.createImage = (...args) => {
+      expect(existsSync(file)).toBe(false)
+      return createImage(...args)
+    }
+    const result = await trackMachineSleepFailures(
+      () =>
+        executeMachineSleep(sleepInput, {
+          ...timedPorts,
+          client,
+          briefSessions: noBriefs,
+          quiesce: async () => {
+            expect(existsSync(file)).toBe(false)
+            return { userUnits: [], composeStacks: [] }
+          },
+          restore: async () => {},
+        }),
+      env,
+    )
+    expect(result.status).toBe('deleted')
+    expect(existsSync(file)).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

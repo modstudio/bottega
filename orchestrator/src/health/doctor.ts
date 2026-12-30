@@ -36,6 +36,7 @@ import {
   validateFocusedTestDeclaration,
 } from '../focused-test/focused-test-decision.ts'
 import { JOBS } from '../jobs/jobs.ts'
+import { machineSleepFailureWarning } from '../machine-sleep/machine-sleep-failures.ts'
 import {
   absentTreeTeardownPlan,
   isProjectRepository,
@@ -690,6 +691,22 @@ async function reportWorkerRuntimeForInstallLevel(
   return local
 }
 
+async function reportMachineInstallation(
+  presentation: DoctorReporter,
+  machineLevel: MachineLevel,
+): Promise<void> {
+  await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
+  reportMachineSleepFailure(presentation)
+}
+
+export function reportMachineSleepFailure(
+  presentation: Pick<DoctorReporter, 'log'>,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const warning = machineSleepFailureWarning(env)
+  if (warning) presentation.log(warning)
+}
+
 export async function doctorCommand(
   flags: DoctorFlags,
   presentation: DoctorPresentation,
@@ -762,7 +779,7 @@ export async function doctorCommand(
   if (failingEvalSlugs.length) {
     log(`FAILING CANON EVALS: ${failingEvalSlugs.join(', ')}`)
   }
-  await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
+  await reportMachineInstallation(presentation, machineLevel)
   await reportRecordDoctor(presentation)
   const { harnessHealth } = await import('./health.ts')
   const costlyFailures = harnessHealth()

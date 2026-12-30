@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import { concernStateDirectory, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import {
   type FocusedTestDeclaration,
@@ -19,10 +24,49 @@ import {
   harnessInstallPrerequisiteDoctorLine,
   registeredMainCheckoutDiagnosis,
   reportCheckoutRegister,
+  reportMachineSleepFailure,
   sandboxRuntimeDoctorLine,
   workerCheckDoctorFinding,
 } from './doctor.ts'
 import { activeSpaceDoctorDiagnosis, reportActiveSpaceDoctor } from './doctor-record.ts'
+
+test.each([
+  ['provider absent', '', 3, null],
+  ['below threshold', '[machine.sleep]\nprovider = "hetzner"\n', 2, null],
+  [
+    'three failures',
+    '[machine.sleep]\nprovider = "hetzner"\n',
+    3,
+    '3 consecutive failures, latest at 2026-01-01T00:00:00.000Z: snapshot failed',
+  ],
+  [
+    'invalid provider',
+    '[machine.sleep]\nprovider = 42\n',
+    3,
+    'machine.sleep.provider must be a string',
+  ],
+] as const)('machine sleep doctor reports %s', (_label, config, count, warning) => {
+  const root = mkdtempSync(join(tmpdir(), 'doctor-sleep-streak-'))
+  const env = { [STATE_HOME_ENV]: root, [CONFIG_HOME_ENV]: root }
+  try {
+    const state = concernStateDirectory('orchestrator', env)
+    mkdirSync(state, { recursive: true })
+    writeFileSync(join(root, 'machine.toml'), config)
+    writeFileSync(
+      join(state, 'machine-sleep-failures.json'),
+      JSON.stringify({
+        count,
+        at: '2026-01-01T00:00:00.000Z',
+        error: 'snapshot failed',
+      }),
+    )
+    const lines: string[] = []
+    reportMachineSleepFailure({ log: (line) => lines.push(line) }, env)
+    expect(lines).toEqual(warning ? [expect.stringContaining(warning)] : [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('sandbox doctor prints each readiness fix on its own indented line', () => {
   expect(

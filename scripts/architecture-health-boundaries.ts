@@ -153,6 +153,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/retrieval-doctor.ts',
       'orchestrator/src/health/recipe-executable-doctor.ts',
       'orchestrator/src/health/installation-doctor.ts',
+      'orchestrator/src/machine-sleep/machine-sleep-failures.ts',
       'orchestrator/src/health/task-shape-copy-doctor.ts',
     ],
     typeOnlyAllowed: [],
