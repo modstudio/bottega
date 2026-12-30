@@ -971,7 +971,7 @@ export async function closeOutRun(
     return preparation
   }
   const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
-  const naming = closeOutKeepTreeDecision(
+  const keepTree = closeOutKeepTreeDecision(
     root.rootRecordId,
     root.worktree,
     options.intent,
@@ -982,13 +982,13 @@ export async function closeOutRun(
   const changeTree = await releaseChangeTreeBeforeCloseOut({
     runId,
     ...options,
-    naming: naming.naming,
+    ...keepTree,
     release: options.releaseChangeTree,
   })
   if (changeTree) return changeTree
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)
-  if (!preparedResult.preparedTreeNaming && naming.naming.action === 'proceed-named')
-    appendPreparedTreeNaming(preparedResult, naming.naming, !!options.dryRun)
+  if (!preparedResult.preparedTreeNaming && keepTree.naming.action === 'proceed-named')
+    appendPreparedTreeNaming(preparedResult, keepTree.naming, !!options.dryRun)
   const result = await completePreparedTreeNaming(
     preparedResult,
     !!options.dryRun,
