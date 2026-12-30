@@ -1,4 +1,4 @@
-import { commandSpaces } from '../shared/command-space.ts'
+import { commandSpaces, TASK_DOCUMENT_ALIAS } from '../shared/command-space.ts'
 
 export function parseSpaceFlags(
   argv: string[],
@@ -34,7 +34,7 @@ export function parseSpaceFlags(
   if (values.length === 0) return { argv }
 
   const command =
-    stripped[0] === 'task' && stripped[1] === 'document'
+    stripped[0] === 'task' && stripped[1] === TASK_DOCUMENT_ALIAS
       ? ['task', 'doc', ...stripped.slice(2)]
       : stripped
   const path = Object.keys(commandSpaces)

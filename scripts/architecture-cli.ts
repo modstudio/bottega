@@ -58,6 +58,7 @@ export const cliModules = [
       'orchestrator/src/workflow/workflow-text-commands.ts',
       'shared/brand.ts',
       'shared/caller-classification.ts',
+      'shared/command-space.ts',
       'shared/worker-read-tools.ts',
     ],
   },

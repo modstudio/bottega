@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { requestedSpace } from '../../shared/command-space.ts'
+import { requestedSpace, TASK_DOCUMENT_ALIAS } from '../../shared/command-space.ts'
 import {
   REMOVED_OVERRIDE_FLAGS,
   renderOverrideEntry,
@@ -866,7 +866,7 @@ export function registerTaskCommands(program: Command): void {
   const document = task
     .command('doc')
     .description('manage documents attached to tasks')
-    .alias('document')
+    .alias(TASK_DOCUMENT_ALIAS)
   registerTaskDocumentReadCommands(document)
   registerTaskDocumentVersionCommands(document)
   registerTaskDocumentInventoryCommands(document)

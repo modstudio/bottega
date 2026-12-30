@@ -754,6 +754,7 @@ export const hubModuleSpecs = [
     allowed: [
       '../../shared/brand.ts',
       '../../shared/cli-repeat-guard.ts',
+      '../../shared/command-space.ts',
       '../../shared/commander-public-path.ts',
       '../../shared/database-lock-refusal.ts',
       '../../shared/store-lock-refusal-log.ts',
