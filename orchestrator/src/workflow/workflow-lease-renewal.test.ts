@@ -11,12 +11,15 @@ import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
 
 const destination = { destinationSpaceId: crypto.randomUUID() }
-const change: LifecycleChangeRecord = {
+const change: LifecycleChangeRecord & { taskKey: string } = {
   id: crypto.randomUUID(),
   projectId: crypto.randomUUID(),
   taskKey: 'DEV-3011',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'plan',
   outcome: null,
   ownerSession: 'session',
@@ -37,7 +40,7 @@ const row = (args: Record<string, string>) =>
 
 function client(
   renew: RecordLifecycleClient['renewLifecycleLease'],
-  current: LifecycleChangeRecord = change,
+  current: LifecycleChangeRecord & { taskKey: string } = change,
   take: RecordLifecycleClient['takeLifecycleLease'] = async () => ({
     epoch: current.epoch + 1,
     leaseUntil: new Date(Date.now() + 900_000).toISOString(),

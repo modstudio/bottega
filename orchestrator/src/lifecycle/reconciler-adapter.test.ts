@@ -197,12 +197,15 @@ test.each([
   expect(removed).toBe(false)
 })
 
-const change: LifecycleChangeRecord = {
+const change: LifecycleChangeRecord & { taskKey: string } = {
   id: 'change',
   projectId: 'project',
   taskKey: 'DEV-2088',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: null,
   outcome: 'done',
   ownerSession: null,

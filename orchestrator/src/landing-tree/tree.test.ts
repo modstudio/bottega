@@ -143,12 +143,15 @@ test.each(['take-claim-failure', 'live-claim-refusal'] as const)(
     const projectName = `landing-adopt-${failure}-${crypto.randomUUID()}`
     const projectId = addProject(projectName, repository)
     const branchTemplate = '{key}-orch-{id}'
-    const change: LifecycleChangeRecord = {
+    const change: LifecycleChangeRecord & { taskKey: string } = {
       id: newRecordId(),
       projectId,
       taskKey: 'DEV-2928',
       attempt: 1,
       mode: 'default',
+      number: null,
+      kind: null,
+      currentAt: null,
       currentStage: null,
       outcome: null,
       ownerSession: null,
@@ -310,12 +313,15 @@ test('tree open reuses the override change and releases its port block on remova
   git(repository, 'add', recipePath)
   git(repository, 'commit', '-m', 'tracked recipe fixture')
   git(repository, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-  const originalChange: LifecycleChangeRecord = {
+  const originalChange: LifecycleChangeRecord & { taskKey: string } = {
     id: newRecordId(),
     projectId,
     taskKey: 'DEV-2928',
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: null,
     outcome: null,
     ownerSession: null,
@@ -510,12 +516,15 @@ test('tree open reuses the override change and releases its port block on remova
 })
 
 test('a createChangeTree failure tagged treeCreated releases the failed landing tree', async () => {
-  const change: LifecycleChangeRecord = {
+  const change: LifecycleChangeRecord & { taskKey: string } = {
     id: newRecordId(),
     projectId: newRecordId(),
     taskKey: 'DEV-2928',
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: null,
     outcome: null,
     ownerSession: null,
@@ -737,12 +746,15 @@ test('tree open keeps a terminal run tree a live turn on the same chain still us
 
 function installLandingRecoveryRecord(projectId: string) {
   const now = new Date().toISOString()
-  const change: LifecycleChangeRecord = {
+  const change: LifecycleChangeRecord & { taskKey: string } = {
     id: newRecordId(),
     projectId,
     taskKey: 'DEV-3073',
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: null,
     outcome: null,
     ownerSession: null,

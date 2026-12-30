@@ -201,7 +201,7 @@ async function adoptClosedOrphan(input: {
   service: LifecycleService
   session: string
   machine: string
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & { taskKey: string }
   found: ReturnType<typeof observedChangeWorktrees>[number]
   destination: Destination
 }): Promise<OrphanReport | null> {
@@ -293,10 +293,14 @@ async function adoptProjectOrphans(input: {
       })
       continue
     }
-    if (change.outcome === null) continue
+    if (change.outcome === null || change.taskKey === null) continue
     const resources = await input.service.resources({ changeId: change.id }, input.destination)
     if (resources.some((resource) => resource.kind === 'tree')) continue
-    const report = await adoptClosedOrphan({ ...input, change, found })
+    const report = await adoptClosedOrphan({
+      ...input,
+      change: { ...change, taskKey: change.taskKey },
+      found,
+    })
     if (report) reports.push(report)
   }
   return reports
@@ -344,6 +348,7 @@ async function changeRows(input: {
   machine?: string
   selectedOnly?: boolean
   maintenance?: ReconcilePassResult['maintenance']
+  onUnkeyed?: (change: LifecycleChangeRecord) => void
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const client = recordApiClient()
@@ -363,6 +368,7 @@ async function changeRows(input: {
         selector: input.selector,
         machine: input.machine,
         selectedOnly: input.selectedOnly ?? false,
+        onUnkeyed: input.onUnkeyed,
         service,
         destination,
       })),
@@ -750,7 +756,14 @@ export async function reconcileMachineChangeTrees(input: {
     initialHolders,
     authority: 'hold',
   } as const
-  for (const row of await changeRows({ selector, machine, selectedOnly: true })) {
+  const onUnkeyed = (change: LifecycleChangeRecord) =>
+    initialReports.push({
+      changeId: change.id,
+      changeKey: `flow ${change.number}`,
+      kind: 'keep',
+      reason: 'has no task; kept for the flow engine',
+    })
+  for (const row of await changeRows({ selector, machine, selectedOnly: true, onUnkeyed })) {
     try {
       const lease = await acquireRowLease({
         row,

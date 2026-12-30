@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import {
   LIFECYCLE_CHANGE_OUTCOMES,
+  LIFECYCLE_FLOW_KINDS,
   LIFECYCLE_CLAIM_HOLDER_KINDS,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
@@ -93,7 +94,10 @@ export const lifecycleChange = pgTable.withRLS(
     projectId: uuid('project_id')
       .notNull()
       .references(() => project.id),
-    taskKey: text('task_key').notNull(),
+    taskKey: text('task_key'),
+    number: integer(),
+    kind: text(),
+    currentAt: timestamp('current_at', { withTimezone: true }),
     attempt: integer().notNull(),
     mode: text().notNull(),
     currentStage: text('current_stage'),
@@ -111,6 +115,22 @@ export const lifecycleChange = pgTable.withRLS(
       table.projectId,
       table.taskKey,
       table.attempt,
+    ),
+    uniqueIndex('lifecycle_change_number_attempt_unique')
+      .on(table.projectId, table.number, table.attempt)
+      .where(sql`${table.number} IS NOT NULL`),
+    uniqueIndex('lifecycle_change_open_number_unique')
+      .on(table.projectId, table.number)
+      .where(sql`${table.number} IS NOT NULL AND ${table.outcome} IS NULL`),
+    uniqueIndex('lifecycle_change_open_task_unique')
+      .on(table.projectId, table.taskKey)
+      .where(sql`${table.number} IS NOT NULL AND ${table.outcome} IS NULL`),
+    check('lifecycle_change_kind_check', valuesCheck(table.kind, LIFECYCLE_FLOW_KINDS)),
+    check(
+      'lifecycle_change_unkeyed_explore_check',
+      sql`${table.taskKey} IS NOT NULL OR
+        (${table.number} IS NOT NULL AND ${table.kind} IS NULL AND
+          ${table.currentStage} IS NOT DISTINCT FROM 'explore')`,
     ),
     index('lifecycle_change_task_idx').on(table.spaceId, table.projectId, table.taskKey),
     check('lifecycle_change_attempt_check', sql`${table.attempt} >= 1`),

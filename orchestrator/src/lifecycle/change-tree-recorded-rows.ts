@@ -18,7 +18,7 @@ import { parseChangeTreeLockReason } from './tree-identity.ts'
 type Destination = Parameters<LifecycleService['resources']>[1]
 
 export type ChangeTreeRow = {
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & { taskKey: string }
   tree: LifecycleResourceRecord
   projectName: string
   projectPath: string
@@ -35,7 +35,7 @@ export function matchesChangeSelector(
 }
 
 export function selectedChangeTreeRow(input: {
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & { taskKey: string }
   tree: LifecycleResourceRecord
   machine: string
 }): boolean {
@@ -47,7 +47,7 @@ export function selectedChangeTreeRow(input: {
 
 function row(input: {
   project: Project
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & { taskKey: string }
   resources: LifecycleResourceRecord[]
   destination: Destination
 }): ChangeTreeRow | null {
@@ -75,6 +75,7 @@ export async function projectChangeRows(input: {
   machine?: string
   selectedOnly: boolean
   service: LifecycleService
+  onUnkeyed?: (change: LifecycleChangeRecord) => void
   destination: Destination
 }): Promise<ChangeTreeRow[]> {
   const rows: ChangeTreeRow[] = []
@@ -86,9 +87,13 @@ export async function projectChangeRows(input: {
     )
     for (const change of page.items) {
       if (!matchesChangeSelector(change, input.selector)) continue
+      if (change.taskKey === null) {
+        input.onUnkeyed?.(change)
+        continue
+      }
       const candidate = row({
         ...input,
-        change,
+        change: { ...change, taskKey: change.taskKey },
         resources: await input.service.resources({ changeId: change.id }, input.destination),
       })
       if (candidate && selected(candidate, input.machine, input.selectedOnly)) rows.push(candidate)

@@ -415,7 +415,7 @@ async function provisionClaimedTree(
 }
 
 async function settleProvisionFailure(
-  { change, ports }: ChangeTreeCreateInput,
+  { identity, ports }: ChangeTreeCreateInput,
   state: {
     attempt: number
     error: unknown
@@ -433,7 +433,7 @@ async function settleProvisionFailure(
         attempt,
         status: 'failed',
         error: message,
-        remedy: provisionRemedy(change.taskKey),
+        remedy: provisionRemedy(identity.taskKey),
       })
     } catch (recordError) {
       message += `; could not mark the provision attempt failed: ${String(recordError)}`
@@ -451,11 +451,11 @@ async function confirmTree(
   writeIdentity: { session: string; epoch: number; machine: string },
   resource: LifecycleResourceRecord,
 ) {
-  const { identity, ports, change } = input
+  const { identity, ports } = input
   const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
   if (confirmed.kind !== 'adopt')
     throw new Error(
-      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(change.taskKey)}`,
+      `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; ${provisionRemedy(identity.taskKey)}`,
     )
   return ports.recordObservation({
     id: resource.id,

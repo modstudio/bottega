@@ -26,12 +26,15 @@ const contractRoutes = [
 
 const changeId = crypto.randomUUID()
 const projectId = crypto.randomUUID()
-const change: LifecycleChangeRecord = {
+const change: LifecycleChangeRecord & { taskKey: string } = {
   id: changeId,
   projectId,
   taskKey: 'DEV-2906',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'open',
   outcome: null,
   ownerSession: 'session',
@@ -68,6 +71,14 @@ function app(
             ? { kind: 'ok' }
             : { kind: 'not-found' },
       openLifecycleChange: async () => change,
+      openLifecycleFlow: async () => ({
+        ...change,
+        number: 12,
+        taskKey: null,
+        currentStage: 'explore',
+      }),
+      assignLifecycleFlow: async () => ({ kind: 'task-has-flow', number: 12 }),
+      makeLifecycleFlowCurrent: async () => ({ kind: 'fenced' }),
       listLifecycleChanges: async (input) => {
         listedSpace = input.spaceId
         failedAfterLand = input.failedAfterLand ?? false
@@ -374,4 +385,32 @@ test('close only accepts the two close outcomes and names resources still owned'
     error: 'lifecycle change still owns tree /trees/work',
     remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
   })
+})
+
+test('flow routes expose an explore record, the conflicting flow number, and a fenced selection', async () => {
+  const server = app().app
+  const post = (url: string, body: unknown) =>
+    server.request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const opened = await post('/v1/lifecycle/flows', {
+    projectId: change.projectId,
+    session: 's',
+    machine: 'm',
+  })
+  expect(opened.status).toBe(201)
+  expect(await opened.json()).toMatchObject({ taskKey: null, number: 12, currentStage: 'explore' })
+  const fence = { session: 's', epoch: 1 }
+  const assigned = await post(`/v1/lifecycle/flows/${change.id}/task`, {
+    ...fence,
+    taskKey: 'DEV-1',
+    kind: 'fix',
+  })
+  expect(assigned.status).toBe(409)
+  expect(await assigned.json()).toMatchObject({ code: 'lifecycle_task_has_flow', number: 12 })
+  const current = await post(`/v1/lifecycle/flows/${change.id}/current`, fence)
+  expect(current.status).toBe(409)
+  expect(await current.json()).toMatchObject({ code: 'lifecycle_conflict' })
 })

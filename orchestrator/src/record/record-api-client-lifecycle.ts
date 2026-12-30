@@ -7,6 +7,9 @@ import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleCloseWrite,
+  LifecycleFlowAssign,
+  LifecycleFlowFence,
+  LifecycleFlowOpen,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -46,6 +49,18 @@ function heldLease(body: unknown): never {
 }
 
 export type RecordLifecycleClient = {
+  openLifecycleFlow(
+    input: LifecycleFlowOpen,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
+  assignLifecycleFlow(
+    input: LifecycleFlowAssign,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
+  makeLifecycleFlowCurrent(
+    input: LifecycleFlowFence,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleChangeRecord>
   openLifecycleChange(
     input: { projectId: string; taskKey: string; mode: string },
     destination: RecordWriteDestination,
@@ -162,6 +177,24 @@ const listChanges =
 
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
+    openLifecycleFlow: (input, target) =>
+      request('/v1/lifecycle/flows', {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    assignLifecycleFlow: ({ id, ...input }, target) =>
+      request(`/v1/lifecycle/flows/${encodeURIComponent(id)}/task`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    makeLifecycleFlowCurrent: ({ id, ...input }, target) =>
+      request(`/v1/lifecycle/flows/${encodeURIComponent(id)}/current`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
     openLifecycleChange: (input, target) =>
       request('/v1/lifecycle/changes', {
         method: 'POST',

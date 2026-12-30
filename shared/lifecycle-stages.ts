@@ -1,4 +1,5 @@
 export const LIFECYCLE_STAGES = [
+  'explore',
   'open',
   'plan',
   'provision',
@@ -18,6 +19,7 @@ export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number]
 const LIFECYCLE_STAGE_CLASSES = ['compensable', 'pivot', 'forward'] as const
 type LifecycleStageClass = (typeof LIFECYCLE_STAGE_CLASSES)[number]
 export const LIFECYCLE_STAGE_CLASS: Readonly<Record<LifecycleStage, LifecycleStageClass>> = {
+  explore: 'compensable',
   open: 'compensable',
   plan: 'compensable',
   provision: 'compensable',

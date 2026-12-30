@@ -42,13 +42,16 @@ function hostedDatabase(): Database {
   return d
 }
 
-function change(taskKey = 'DEV-3011'): LifecycleChangeRecord {
+function change(taskKey = 'DEV-3011'): LifecycleChangeRecord & { taskKey: string } {
   return {
     id: crypto.randomUUID(),
     projectId: crypto.randomUUID(),
     taskKey,
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: 'open',
     outcome: null,
     ownerSession: null,

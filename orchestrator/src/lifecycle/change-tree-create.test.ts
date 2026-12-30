@@ -32,12 +32,15 @@ import {
 } from './change-tree-ports.ts'
 import { treeIdentity } from './tree-identity.ts'
 
-const change: LifecycleChangeRecord = {
+const change: LifecycleChangeRecord & { taskKey: string } = {
   id: '01990000-0000-7000-8000-000000002908',
   projectId: crypto.randomUUID(),
   taskKey: 'DEV-2908',
   attempt: 1,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: null,
   outcome: null,
   ownerSession: 'session',

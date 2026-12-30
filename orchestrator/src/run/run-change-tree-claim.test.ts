@@ -374,13 +374,19 @@ async function verifyFreshDispatch(scenario: (typeof freshDispatchScenarios)[num
   }
 }
 
-function lifecycleChange(projectId: string, attempt: number): LifecycleChangeRecord {
+function lifecycleChange(
+  projectId: string,
+  attempt: number,
+): LifecycleChangeRecord & { taskKey: string } {
   return {
     id: newRecordId(),
     projectId,
     taskKey: 'DEV-2928',
     attempt,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: null,
     outcome: null,
     ownerSession: null,

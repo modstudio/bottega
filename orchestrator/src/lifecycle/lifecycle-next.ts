@@ -107,6 +107,7 @@ export function nextLifecycleAction(
   const latest = latestAttemptByStage(attempts)
   for (const stage of LIFECYCLE_STAGES) {
     if (facts.skipped.includes(stage)) continue
+    if (stage === 'explore' && change.taskKey !== null && !latest.has(stage)) continue
     const attempt = latest.get(stage)
     if (!attempt) return { action: 'start', stage }
     const action = unfinishedStageAction({ change, attempt, facts, latest })

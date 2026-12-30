@@ -16,7 +16,10 @@ export type TreeHolderSnapshot = (
 ) => readonly import('./run-tree-holder.ts').RunTreeHolderFact[]
 export type ReadTreeHolders = () => Promise<TreeHolderSnapshot>
 
-type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
+type ReconcileTree = {
+  change: LifecycleChangeRecord & { taskKey: string }
+  tree: LifecycleResourceRecord
+}
 
 export type ReconcilerPorts = {
   runTreeHolders(path: string, landed: boolean): ReturnType<TreeHolderSnapshot>

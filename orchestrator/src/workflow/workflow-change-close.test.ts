@@ -98,12 +98,15 @@ type Fixture = {
 
 async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) => Promise<void>) {
   const d = database()
-  const state: LifecycleChangeRecord = {
+  const state: LifecycleChangeRecord & { taskKey: string } = {
     id: newRecordId(),
     projectId,
     taskKey,
     attempt: 1,
     mode: 'default',
+    number: null,
+    kind: null,
+    currentAt: null,
     currentStage: null,
     outcome: null,
     ownerSession: null,

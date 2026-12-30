@@ -4,12 +4,14 @@
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
 import { nowIso, sessionId } from '../database/db.ts'
 import {
   checkChangeSelection,
   checkedChangeProject,
   checkedChangeTaskProject,
+  resolveChangeById,
 } from '../lifecycle/change-command-space.ts'
 import { resumeChange } from '../lifecycle/change-resume.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
@@ -27,6 +29,10 @@ type ChangeShowPorts = {
   project(name: string): ReturnType<typeof runtimeConfigProject>
   service: ReturnType<typeof lifecycleService>
   present(value: string): void
+}
+
+function flowLabel(number: number | null, kind: string | null): string {
+  return [number == null ? null : `flow ${number}`, kind].filter(Boolean).join(' ')
 }
 
 type ChangeListOptions = {
@@ -95,7 +101,7 @@ export async function listChanges(
       )
       .join(', ')
     ports.present(
-      `${row.id} ${row.taskKey}; current stage: ${row.currentStage ?? 'none'}; outcome: ${row.outcome ?? 'none'}; failed forward stages: ${failed || 'none'}`,
+      `${[row.id, row.taskKey ?? 'no task', flowLabel(row.number, row.kind)].filter(Boolean).join(' ')}; current stage: ${row.currentStage ?? 'none'}; outcome: ${row.outcome ?? 'none'}; failed forward stages: ${failed || 'none'}`,
     )
   }
   if (nextCommand) ports.present(`More changes remain; run: ${nextCommand}`)
@@ -109,6 +115,8 @@ function changeView(
   return {
     projectId: change.projectId,
     key: change.taskKey,
+    number: change.number,
+    kind: change.kind,
     attempt: change.attempt,
     mode: change.mode,
     currentStage: change.currentStage,
@@ -140,11 +148,22 @@ function changeView(
 }
 
 async function showChange(
-  taskKey: string,
+  selector: string,
   options: { attempt?: string; json?: boolean },
   ports: ChangeShowPorts,
 ): Promise<void> {
-  const selected = await checkedChangeTaskProject(taskKey)
+  const requested = options.attempt === undefined ? null : Number(options.attempt)
+  if (requested !== null && (!Number.isInteger(requested) || requested < 1))
+    throw new Error('--attempt must be a positive integer')
+  if (hasRecordIdShape(selector)) {
+    const { change, destination } = await resolveChangeById(selector)
+    if (requested !== null && change.attempt !== requested)
+      throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
+    const result = await ports.service.showRecordedChange(change, destination)
+    presentChange(result, options, ports)
+    return
+  }
+  const selected = await checkedChangeTaskProject(selector)
   const projectName = selected?.name ?? projectAt(process.cwd())?.name
   if (!projectName)
     throw new Error(
@@ -152,29 +171,38 @@ async function showChange(
     )
   const project = selected ?? (await ports.project(projectName))
   if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
-  const destination = { destinationSpaceId: project.destinationSpaceId }
-  const requested = options.attempt === undefined ? null : Number(options.attempt)
-  if (requested !== null && (!Number.isInteger(requested) || requested < 1))
-    throw new Error('--attempt must be a positive integer')
   const result = await ports.service.show(
-    { projectId: project.id, taskKey, attempt: requested },
-    destination,
+    { projectId: project.id, taskKey: selector, attempt: requested },
+    { destinationSpaceId: project.destinationSpaceId },
   )
   if (!result) {
     ports.present(
       options.json
-        ? JSON.stringify({ recorded: false, project: projectName, taskKey, attempt: requested })
-        : `No change is recorded for ${taskKey}${requested ? ` attempt ${requested}` : ''}.`,
+        ? JSON.stringify({
+            recorded: false,
+            project: projectName,
+            taskKey: selector,
+            attempt: requested,
+          })
+        : `No change is recorded for ${selector}${requested ? ` attempt ${requested}` : ''}.`,
     )
     return
   }
+  presentChange(result, options, ports)
+}
+
+function presentChange(
+  result: NonNullable<LifecycleShowResult>,
+  options: { json?: boolean },
+  ports: ChangeShowPorts,
+) {
   const view = changeView(result.change, result.attempts, result.resources)
   if (options.json) {
     ports.present(JSON.stringify(view, null, 2))
     return
   }
   const lines = [
-    `${view.key} attempt ${view.attempt} (${view.mode})`,
+    ` ${view.key ?? 'no task'} attempt ${view.attempt} (${view.mode}) ${flowLabel(view.number, view.kind)}`.trim(),
     `project: ${view.projectId}`,
     `current stage: ${view.currentStage ?? 'none'}`,
     `outcome: ${view.outcome ?? 'none'}`,
@@ -194,7 +222,8 @@ async function showChange(
 }
 
 async function resumeChangeCommand(taskKey: string): Promise<string> {
-  const selected = await checkedChangeTaskProject(taskKey)
+  const isId = z.string().uuid().safeParse(taskKey).success
+  const selected = isId ? null : await checkedChangeTaskProject(taskKey)
   const projectName = selected?.name ?? projectAt(process.cwd())?.name
   if (!projectName)
     throw new Error(
@@ -312,7 +341,7 @@ export function registerChangeCommands(program: Command): void {
       if (result.reports.some((report) => report.kind === 'stop')) process.exitCode = 1
     })
   change
-    .command('show <task-key>')
+    .command('show <task-key-or-change-id>')
     .description('show one hosted lifecycle change and the latest attempt for every stage')
     .option('--attempt <number>', 'show this task change attempt instead of the latest')
     .option('--json', 'write the change as JSON')

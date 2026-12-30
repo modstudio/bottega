@@ -30,12 +30,18 @@ import {
 } from './branch-disposal.ts'
 import type { taskBranchContentLanded } from './task-branch.ts'
 
-const hostedChange = (projectId: string, taskKey: string): LifecycleChangeRecord => ({
+const hostedChange = (
+  projectId: string,
+  taskKey: string,
+): LifecycleChangeRecord & { taskKey: string } => ({
   id: crypto.randomUUID(),
   projectId,
   taskKey,
   attempt: 1,
   mode: 'implement',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: 'clean',
   outcome: null,
   ownerSession: null,

@@ -60,7 +60,16 @@ test('change commands compare project ownership before acting and read a non-act
       if (id === changeId && destination.destinationSpaceId === home)
         return { id, projectId: homeProject } as LifecycleChangeRecord
       if (id === teamChangeId && destination.destinationSpaceId === team)
-        return { id, projectId: teamProject } as LifecycleChangeRecord
+        return {
+          id,
+          projectId: teamProject,
+          taskKey: null,
+          number: 19,
+          kind: null,
+          currentStage: 'explore',
+          attempt: 1,
+          mode: 'default',
+        } as LifecycleChangeRecord
       throw new RecordApiRequestError('lifecycle change not found', 'refused', 404)
     },
     async listLifecycleChanges(input, destination) {
@@ -96,6 +105,8 @@ test('change commands compare project ownership before acting and read a non-act
     for (const verb of ['close', 'reconcile']) {
       await expect(run('team', verb)).rejects.toThrow('name a change or leave --space out')
     }
+    await expect(run('home', 'show', teamChangeId)).rejects.toThrow('retry with --space team')
+    await run('team', 'show', teamChangeId)
     await run('team', 'show', teamKey)
     await expect(run('team', 'resume', teamKey)).rejects.toThrow(
       `no open change is recorded for ${teamKey}`,

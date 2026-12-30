@@ -32,8 +32,13 @@ export async function checkChangeSelection(verb: 'close' | 'reconcile', selector
     return
   }
 
+  await resolveChangeById(selector)
+}
+
+export async function resolveChangeById(selector: string) {
+  const space = requestedSpace()
   const { memberships } = await commandSpaceIdentity()
-  requireRequestedRecordSpace(space, memberships)
+  if (space !== undefined) requireRequestedRecordSpace(space, memberships)
   const client = recordApiClient()
   for (const { spaceId } of memberships) {
     const change = await client
@@ -43,8 +48,9 @@ export async function checkChangeSelection(verb: 'close' | 'reconcile', selector
         throw cause
       })
     if (!change) continue
-    requireRequestedRecordSpace(space, memberships, { kind: 'space', value: spaceId })
-    return
+    if (space !== undefined)
+      requireRequestedRecordSpace(space, memberships, { kind: 'space', value: spaceId })
+    return { change, destination: { destinationSpaceId: spaceId } }
   }
   throw new Error(
     `no change ${selector} in the readable spaces; use ${PLATFORM_SLUG} change show <task-key> to verify its id`,

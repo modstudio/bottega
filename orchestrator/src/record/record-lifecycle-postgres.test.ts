@@ -5,6 +5,7 @@ import { bindTenant } from '../../../shared/record/tenant.ts'
 import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
+  assignLifecycleFlow,
   clearLifecycleClaim,
   closeLifecycleChange,
   getLifecycleChange,
@@ -13,6 +14,9 @@ import {
   listLifecycleResources,
   listLifecycleStageFailures,
   openLifecycleChange,
+  openLifecycleFlow,
+  makeLifecycleFlowCurrent,
+  LifecycleAttemptTaskRequiredError,
   releaseLifecycleLease,
   renewLifecycleLease,
   takeLifecycleClaim,
@@ -96,6 +100,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
        DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM seq WHERE project_id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM project WHERE id IN ('${PROJECT_A}','${PROJECT_B}');
        DELETE FROM membership WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
        DELETE FROM "user" WHERE id IN ('${USER_WRITE}','${USER_READ}');
@@ -798,6 +803,149 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     )
     expect(result.code).not.toBe(0)
     expect(result.stderr).toContain('row-level security')
+  })
+  test('simultaneous opens allocate distinct numbers and simultaneous assignments name the winner', async () => {
+    const sessions = ['flow-a', 'flow-b']
+    const flows = await Promise.all(
+      sessions.map((session) =>
+        openLifecycleFlow({ ...tenant, projectId: PROJECT_A, session, machine: MACHINE }),
+      ),
+    )
+    expect(new Set(flows.map((flow) => flow.number)).size).toBe(2)
+    for (const flow of flows) {
+      expect(flow).toMatchObject({ taskKey: null, kind: null, currentStage: 'explore', epoch: 1 })
+      expect(flow.currentAt).not.toBeNull()
+    }
+    const results = await Promise.all(
+      flows.map((flow, index) =>
+        assignLifecycleFlow({
+          ...tenant,
+          id: flow.id,
+          session: sessions[index]!,
+          epoch: flow.epoch,
+          taskKey: 'DEV-FLOW-RACE',
+          kind: 'feature',
+        }),
+      ),
+    )
+    const winner = results.find((result) => result.kind === 'ok')
+    expect(winner?.change).toMatchObject({
+      taskKey: 'DEV-FLOW-RACE',
+      currentStage: 'open',
+      kind: 'feature',
+    })
+    expect(results).toContainEqual({ kind: 'task-has-flow', number: winner!.change.number! })
+    expect(flows.find((flow) => flow.id === winner?.change.id)?.number).toBe(winner?.change.number!)
+  })
+
+  test('unkeyed attempt refusal, forward-only stage, and current-flow writes share live lease fencing', async () => {
+    const flow = await openLifecycleFlow({
+      ...tenant,
+      projectId: PROJECT_A,
+      session: 'stage-owner',
+      machine: MACHINE,
+    })
+    const fence = { ...tenant, id: flow.id, session: 'stage-owner', epoch: flow.epoch }
+    const write = { ...fence, changeId: flow.id, attempt: 1, status: 'done' } as const
+    await expect(writeLifecycleAttempt({ ...write, stage: 'open' })).rejects.toBeInstanceOf(
+      LifecycleAttemptTaskRequiredError,
+    )
+    expect(await makeLifecycleFlowCurrent(fence)).toMatchObject({
+      kind: 'ok',
+      change: { id: flow.id },
+    })
+    expect(
+      await assignLifecycleFlow({ ...fence, taskKey: 'DEV-FLOW-STAGES', kind: 'fix' }),
+    ).toMatchObject({ kind: 'ok' })
+    expect(await writeLifecycleAttempt({ ...write, stage: 'implement' })).toMatchObject({
+      stage: 'implement',
+    })
+    expect(await writeLifecycleAttempt({ ...write, stage: 'plan' })).toMatchObject({
+      stage: 'plan',
+    })
+    expect(await getLifecycleChange(fence)).toMatchObject({ currentStage: 'implement' })
+    succeeds(
+      'postgres',
+      'postgres',
+      `UPDATE lifecycle_change SET lease_until = now() - interval '1 second' WHERE id = '${flow.id}'`,
+    )
+    expect(await writeLifecycleAttempt({ ...write, stage: 'review' })).toBeNull()
+    expect(await makeLifecycleFlowCurrent(fence)).toEqual({ kind: 'fenced' })
+    expect(await getLifecycleChange(fence)).toMatchObject({ currentStage: 'implement' })
+  })
+
+  test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {
+    const insert = (rows: string) => `
+      INSERT INTO lifecycle_change
+        (id,space_id,project_id,task_key,number,attempt,mode,current_stage,kind,outcome)
+      SELECT gen_random_uuid(),'${SPACE_A}','${PROJECT_A}', key,number,attempt,'default',stage,kind,outcome
+      FROM (VALUES ${rows}) AS test(key,number,attempt,stage,kind,outcome)
+    `
+    const cases = [
+      ["(NULL,NULL::integer,1,'explore',NULL,NULL)", 'lifecycle_change_unkeyed_explore_check'],
+      ['(NULL,201,1,NULL,NULL,NULL)', 'lifecycle_change_unkeyed_explore_check'],
+      ["(NULL,201,1,'open',NULL,NULL)", 'lifecycle_change_unkeyed_explore_check'],
+      ["(NULL,201,1,'explore','fix',NULL)", 'lifecycle_change_unkeyed_explore_check'],
+      ["('DEV-C1',201,1,'open','invalid',NULL)", 'lifecycle_change_kind_check'],
+      ["('DEV-C1',201,1,'typo','fix',NULL)", 'lifecycle_change_current_stage_check'],
+      [
+        "('DEV-C1',201,1,'open','fix','done'),('DEV-C2',201,1,'open','fix','done')",
+        'lifecycle_change_number_attempt_unique',
+      ],
+      [
+        "('DEV-C1',201,1,'open','fix',NULL),('DEV-C2',201,2,'open','fix',NULL)",
+        'lifecycle_change_open_number_unique',
+      ],
+      [
+        "('DEV-C1',201,1,'open','fix',NULL),('DEV-C1',202,2,'open','fix',NULL)",
+        'lifecycle_change_open_task_unique',
+      ],
+      [
+        "('DEV-C1',NULL::integer,1,'open',NULL,NULL),('DEV-C1',NULL,1,'open',NULL,NULL)",
+        'lifecycle_change_task_attempt_unique',
+      ],
+    ]
+    for (const [rows, constraint] of cases) {
+      const result = psql('postgres', 'postgres', insert(rows!))
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain(constraint!)
+    }
+    const legacyRows =
+      "('DEV-C1',NULL::integer,1,'open',NULL,NULL),('DEV-C1',NULL,2,'open',NULL,NULL)"
+    expect(psql('postgres', 'postgres', `BEGIN; ${insert(legacyRows)}; ROLLBACK;`).code).toBe(0)
+  })
+
+  test('legacy insert and attempt shapes remain valid and backfill takes the furthest stage', async () => {
+    const backfill = await Bun.file(
+      new URL(
+        '../../../shared/record/migrations/20261230192744_dev_3121_lifecycle_stage_backfill/migration.sql',
+        import.meta.url,
+      ),
+    ).text()
+    const id = '01990000-0000-7000-8000-000000029090'
+    const withoutAttempts = '01990000-0000-7000-8000-000000029091'
+    const change = (key: string, rowId: string) =>
+      `('${rowId}','${SPACE_A}','${PROJECT_A}','${key}',1,'default',now(),now())`
+    const result = succeeds(
+      'postgres',
+      'postgres',
+      `
+      BEGIN;
+      INSERT INTO lifecycle_change (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
+      VALUES ${change('DEV-OLD', id)}, ${change('DEV-OLD-EMPTY', withoutAttempts)};
+      INSERT INTO lifecycle_stage_attempt
+        (id,space_id,project_id,change_id,stage,attempt,status,epoch,created_at,updated_at)
+      SELECT gen_random_uuid(),'${SPACE_A}','${PROJECT_A}','${id}', stage,1,'done',1,now(),now()
+      FROM (VALUES ('review'),('plan')) AS attempts(stage);
+      ${backfill}
+      UPDATE lifecycle_change SET outcome='done',owner_session=NULL,owner_machine=NULL,lease_until=NULL
+      WHERE id='${id}';
+      SELECT task_key,current_stage,number,kind,outcome FROM lifecycle_change
+      WHERE id IN ('${id}','${withoutAttempts}') ORDER BY id;
+      ROLLBACK;
+    `,
+    )
+    expect(result.split('\n')).toEqual(['DEV-OLD|review|||done', 'DEV-OLD-EMPTY||||'])
   })
 })
 

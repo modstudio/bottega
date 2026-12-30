@@ -87,6 +87,7 @@ export async function renewBoundCursorLease(input: {
       recordApiClient(),
     ))
   const change = await client.getLifecycleChange(changeId, destination)
+  if (change.taskKey === null) return
   try {
     await client.renewLifecycleLease(
       changeId,
@@ -101,6 +102,7 @@ export async function renewBoundCursorLease(input: {
     if (!(error instanceof RecordApiRequestError) || error.code !== 'lifecycle_write_fenced')
       throw error
     const current = await client.getLifecycleChange(changeId, destination)
+    if (current.taskKey === null) return
     if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
         current.taskKey,

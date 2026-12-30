@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { boundTreeIdentity, selectChangeBinding } from './change-binding.ts'
 
-const change = (attempt: number): LifecycleChangeRecord => ({
+const change = (attempt: number): LifecycleChangeRecord & { taskKey: string } => ({
   id: `change-${attempt}`,
   projectId: 'project',
   taskKey: 'DEV-2928',
   attempt,
   mode: 'default',
+  number: null,
+  kind: null,
+  currentAt: null,
   currentStage: null,
   outcome: null,
   ownerSession: null,

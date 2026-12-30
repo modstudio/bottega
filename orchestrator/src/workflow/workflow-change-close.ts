@@ -136,7 +136,7 @@ async function claimedRuns(
 }
 
 function closeFactsReader(input: {
-  change: LifecycleChangeRecord
+  change: LifecycleChangeRecord & { taskKey: string }
   evidence: ProjectEvidence
   project: Project
   resources: LifecycleResourceRecord[]
@@ -209,6 +209,11 @@ async function closeOne(
   context: PassContext,
 ) {
   const { service, destination } = evidence
+  if (change.taskKey === null) {
+    context.counts.keep++
+    options.print(`${project.name} flow ${change.number} has no task; kept for the flow engine`)
+    return
+  }
   const label = `${project.name}:${change.taskKey} ${change.id}`
   try {
     const resources = await service.resources({ changeId: change.id }, destination)
@@ -220,7 +225,7 @@ async function closeOne(
     const decision = await closeFinishedChange(
       {
         read: closeFactsReader({
-          change,
+          change: { ...change, taskKey: change.taskKey },
           evidence,
           project,
           resources,
