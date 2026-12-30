@@ -27,7 +27,7 @@ describe('task shape contract', () => {
   const text = taskShapeContractText()
   const contract = JSON.parse(text) as { examples: TaskShapeExample[] }
 
-  test("every example passes or fails under Bottega's rules as marked", () => {
+  test('every example passes or fails under the declared rules as marked', () => {
     const wrong = contract.examples
       .filter((example) => accepted(example) !== example.passes)
       .map((example) => `${example.kind}: ${example.about}`)

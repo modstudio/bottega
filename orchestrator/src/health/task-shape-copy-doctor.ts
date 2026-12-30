@@ -21,7 +21,7 @@ type CopyProject = {
 type HeldCopy = { text: string } | { errorCode: string | undefined }
 
 /** Compared as JSON values, so a project's formatter may lay its copy out its own way. */
-export function taskShapeCopyCondition(held: HeldCopy, current: string): string | null {
+function taskShapeCopyCondition(held: HeldCopy, current: string): string | null {
   if ('errorCode' in held) return held.errorCode === 'ENOENT' ? 'MISSING' : 'UNREADABLE'
   try {
     return canonicalJson(JSON.parse(held.text)) === current ? null : 'DIFFERS'
