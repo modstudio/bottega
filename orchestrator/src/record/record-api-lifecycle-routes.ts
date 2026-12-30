@@ -25,6 +25,7 @@ import type {
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
+  lifecycleIdSchema as id,
   LIFECYCLE_CLOSE_OUTCOMES,
   LIFECYCLE_FLOW_KINDS,
   LIFECYCLE_RESOURCE_DESIRES,
@@ -121,7 +122,6 @@ export type RecordLifecycleRouteDeps = {
   clearLifecycleClaim(input: Tenant & LifecycleClaimClear): Promise<LifecycleClaimWriteResult>
 }
 
-const id = z.string().uuid()
 const page = (cap: number) =>
   z.object({
     limit: z.coerce.number().int().min(1).max(cap),

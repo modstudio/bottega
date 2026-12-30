@@ -2,6 +2,7 @@
 /** Implements the lifecycle client contract over the local-only SQLite store. */
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { lifecycleIdSchema } from '../../../shared/lifecycle-contract.ts'
 import { FORWARD_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
@@ -146,6 +147,14 @@ function localLifecycleFlowWrites(
   }
 }
 
+function localPageId(value: string | undefined, kind: 'change' | 'attempt' | 'resource' | 'claim') {
+  if (!value) return ''
+  const id = lifecycleIdSchema.safeParse(value)
+  if (!id.success)
+    localLifecycleRefusal(`invalid lifecycle ${kind} list query`, undefined, undefined, 400)
+  return id.data.toLowerCase()
+}
+
 function localLifecycleReads(
   database: Database,
 ): Pick<
@@ -169,14 +178,15 @@ function localLifecycleReads(
   return {
     async getLifecycleChange(id) {
       return (
-        change(id) ?? localLifecycleRefusal('lifecycle change not found', undefined, undefined, 404)
+        change(id.toLowerCase()) ??
+        localLifecycleRefusal('lifecycle change not found', undefined, undefined, 404)
       )
     },
     async listLifecycleChanges({ projectId, taskKey, after, open, failedAfterLand }) {
       const rows = database
         .query<Record<string, unknown>, SQLQueryBindings[]>(`
         SELECT * FROM lifecycle_change WHERE project_id=? AND (? IS NULL OR task_key=?)
-          AND (? IS NULL OR id>?) AND (?=0 OR outcome IS NULL)
+          AND id>? AND (?=0 OR outcome IS NULL)
           AND (?=0 OR EXISTS (
             SELECT 1 FROM lifecycle_stage_attempt latest WHERE latest.change_id=lifecycle_change.id
               AND latest.stage IN (SELECT value FROM json_each(?))
@@ -189,8 +199,7 @@ function localLifecycleReads(
           projectId,
           taskKey || null,
           taskKey || null,
-          after || null,
-          after || null,
+          localPageId(after, 'change'),
           Number(Boolean(open)),
           Number(Boolean(failedAfterLand)),
           JSON.stringify(FORWARD_LIFECYCLE_STAGES),
@@ -203,7 +212,11 @@ function localLifecycleReads(
         .query<Record<string, unknown>, [string, string, number]>(`
         SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND id>? ORDER BY id LIMIT ?
       `)
-        .all(changeId, after ?? '', LIFECYCLE_ATTEMPTS_PAGE_LIMIT + 1)
+        .all(
+          localPageId(changeId, 'attempt'),
+          localPageId(after, 'attempt'),
+          LIFECYCLE_ATTEMPTS_PAGE_LIMIT + 1,
+        )
       return readPage(
         rows.map((row) => attemptRow(row, true)),
         LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -214,7 +227,11 @@ function localLifecycleReads(
         .query<Record<string, unknown>, [string, string, number]>(`
         SELECT * FROM lifecycle_resource WHERE change_id=? AND id>? ORDER BY id LIMIT ?
       `)
-        .all(changeId, after ?? '', LIFECYCLE_RESOURCES_PAGE_LIMIT + 1)
+        .all(
+          localPageId(changeId, 'resource'),
+          localPageId(after, 'resource'),
+          LIFECYCLE_RESOURCES_PAGE_LIMIT + 1,
+        )
       return readPage(
         rows.map((row) => resourceRow(row, true)),
         LIFECYCLE_RESOURCES_PAGE_LIMIT,
@@ -225,7 +242,11 @@ function localLifecycleReads(
         .query<Record<string, unknown>, [string, string, number]>(`
         SELECT * FROM lifecycle_claim WHERE resource_id=? AND id>? AND cleared_at IS NULL ORDER BY id LIMIT ?
       `)
-        .all(resourceId, after ?? '', LIFECYCLE_CLAIMS_PAGE_LIMIT + 1)
+        .all(
+          localPageId(resourceId, 'claim'),
+          localPageId(after, 'claim'),
+          LIFECYCLE_CLAIMS_PAGE_LIMIT + 1,
+        )
       return readPage(rows.map(claimRow), LIFECYCLE_CLAIMS_PAGE_LIMIT)
     },
     async listLifecycleStageFailures({ projectId, since }) {

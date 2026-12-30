@@ -49,6 +49,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     allowed: [
       'bun:sqlite',
       'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
       'shared/record-paging-contract.ts',

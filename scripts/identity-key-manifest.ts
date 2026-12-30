@@ -691,6 +691,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
 ]
 
 const UUID_COLUMNS: readonly ManifestColumn[] = [
+  ...LIFECYCLE_IDENTITY.uuids,
   ...TELEMETRY_IDENTITY.uuids,
   ...SESSION_EVENT_IDENTITY.uuids,
   ...REFUSAL_OVERRIDE_IDENTITY.uuids,

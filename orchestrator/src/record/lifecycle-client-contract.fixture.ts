@@ -45,6 +45,15 @@ export function lifecycleClientContract(
     })
   })
 
+  lifecycleFenceContract(client, open, expire)
+  lifecycleChildrenContract(client, project, open, expire)
+}
+
+function lifecycleFenceContract(
+  client: () => RecordLifecycleClient,
+  open: () => ReturnType<RecordLifecycleClient['openLifecycleFlow']>,
+  expire: (id: string) => void,
+) {
   test('explore needs a task to advance, and a live lease fences current and stage writes', async () => {
     const flow = await open()
     const fence = { id: flow.id, session, epoch: flow.epoch }
@@ -85,14 +94,31 @@ export function lifecycleClientContract(
     })
     expect(await client().takeLifecycleLease(flow.id, take, target)).toMatchObject({ epoch: 2 })
     await expect(
+      client().writeLifecycleAttempt(flow.id, { ...write, epoch: 2, stage: 'review' }, target),
+    ).rejects.toMatchObject({ code: 'lifecycle_write_fenced' })
+
+    await expect(
       client().writeLifecycleAttempt(flow.id, { ...write, stage: 'review' }, target),
     ).rejects.toMatchObject({ code: 'lifecycle_write_fenced' })
     expect(await client().getLifecycleChange(flow.id, target)).toMatchObject({
       currentStage: 'implement',
+      currentAt: null,
     })
+    expect(
+      await client().makeLifecycleFlowCurrent(
+        { ...fence, session: take.session, epoch: 2 },
+        target,
+      ),
+    ).toMatchObject({ currentAt: expect.any(String) })
+    expect(await client().takeLifecycleLease(flow.id, take, target)).toMatchObject({ epoch: 3 })
+    await expect(
+      client().writeLifecycleAttempt(
+        flow.id,
+        { ...write, session: take.session, epoch: 2, stage: 'review' },
+        target,
+      ),
+    ).rejects.toMatchObject({ code: 'lifecycle_write_fenced' })
   })
-
-  lifecycleChildrenContract(client, project, open, expire)
 }
 
 function lifecycleChildrenContract(
@@ -147,7 +173,13 @@ function lifecycleChildrenContract(
     expect(first.items).toEqual(opened.slice(0, -1))
     expect(first.nextCursor).toBe(opened.at(-2)!.id)
     expect(
-      await client().listLifecycleChanges({ ...input, after: first.nextCursor! }, target),
+      await client().listLifecycleChanges(
+        { ...input, after: first.nextCursor!.toUpperCase() },
+        target,
+      ),
     ).toEqual({ items: opened.slice(-1), nextCursor: null })
+    await expect(
+      client().listLifecycleChanges({ ...input, after: 'not-a-cursor' }, target),
+    ).rejects.toMatchObject({ status: 400 })
   })
 }
