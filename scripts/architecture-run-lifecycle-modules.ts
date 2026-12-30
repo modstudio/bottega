@@ -448,7 +448,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './resume-tree.ts',
     './held-branch-remedy.ts',
     '../branch/task-branch.ts',
-    '../worktree/trunk-base-choice.ts',
+    '../worktree/evaluation-worktree.ts',
     '../worktree/worktree.ts',
     '../worktree/worktree-caller.ts',
     '../worktree/worktree-mcp.ts',

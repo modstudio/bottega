@@ -7,7 +7,7 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
-import { recordProvisioning } from './worktree.ts'
+import { recordReadOnlyProvisioning } from './worktree.ts'
 
 test('a read-only run measures its own declared entries, not the recorded writer recipe', () => {
   const path = mkdtempSync(join(tmpdir(), 'read-only-measurement-'))
@@ -23,16 +23,10 @@ test('a read-only run measures its own declared entries, not the recorded writer
       .query('UPDATE run SET recipe_snapshot=? WHERE record_id=?')
       .run(JSON.stringify(snapshot), runId)
 
-    recordProvisioning(
+    recordReadOnlyProvisioning(
       {
         tool: { readonly_provision: [{ path: 'reader-cache', method: 'link' }] },
-        cwd: path,
-        mainProjectPath: path,
         runId,
-        writes: false,
-        readOnlyBase: 'HEAD',
-        record: () => {},
-        detached: false,
       },
       performance.now(),
       sampleHostLoad(),

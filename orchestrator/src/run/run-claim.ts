@@ -29,7 +29,7 @@ import {
   storedMcpRequest,
 } from '../mcp/mcp-preflight.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
-import { projectAt, stackAt } from '../project/projects.ts'
+import { stackAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { recipeClaimRecorders } from '../resources/recipe-claim-recorders.ts'
 import type { ReviewRole } from '../review/review-role.ts'
@@ -37,7 +37,7 @@ import { attributedLaunchKey, type ResolvedReviewTarget } from '../review/review
 import { resolveSupersededTurn } from '../route/failover.ts'
 import { runOwnedPaths, runTemporaryDirectory } from '../run-owned-paths.ts'
 import { confinedLaunchCwd as decideCwd } from '../sandbox/confined-launch-cwd.ts'
-import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
+import { createEvaluationWorktree } from '../worktree/evaluation-worktree.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
 import {
@@ -374,7 +374,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     hasWorktree: Boolean(opts.resume?.worktree),
     refusalMessage: heldLandingTreeRefusal,
   })
-  const callerProject = projectAt(callerCwd)
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
   const creation = await admitRunTree({
     cwd: callerCwd,
@@ -736,33 +735,27 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                 projectId: runProjectRecordId,
               })
               prepareResumeBranchIfNeeded(repoRoot, resumePlan)
-              // The PROJECT owns its worktrees. A bare `git worktree add` here would
-              // produce a directory with no .env, no vendor and no database, in which
-              // every test the worker runs is meaningless and green. The isolation
-              // module selects the declared lifecycle or Git fallback as one operation.
-              const created = createWorkerWorktree({
-                tool: creation.kind === 'evaluation' ? null : creationTool,
-                cwd: callerCwd,
-                mainProjectPath:
-                  creation.kind === 'evaluation' ? repoRoot : (callerProject?.path ?? repoRoot),
-                runId: claim.id,
-                writes: writesJob,
-                readOnlyBase: readOnlyBase!,
-                baseRef:
-                  resumeCreation.baseRef ??
-                  reviewTarget?.commit ??
-                  opts.base ??
-                  (creation.kind === 'evaluation'
-                    ? writerTreeBaseRef(null, callerCwd, repoRoot, Boolean(opts.carry))
-                    : undefined),
-                record: recordWorktree,
-                recordPending: worktreeSteps.recordPending,
-                detached: Boolean(reviewTarget),
-                existingBranch: resumeCreation.existingBranch ?? resolvedTaskBranch?.branch,
-                existingBranchTip: resumeCreation.existingBranchTip ?? resolvedTaskBranch?.tip,
-                provisionTimeoutMs: timeoutMs,
-                ...sharingOptions,
-              })
+              const created =
+                creation.kind === 'evaluation'
+                  ? createEvaluationWorktree({
+                      admission: creation,
+                      repoRoot,
+                      cwd: callerCwd,
+                      runId: claim.id,
+                      baseRef: resumeCreation.baseRef ?? reviewTarget?.commit ?? opts.base,
+                      carry: Boolean(opts.carry),
+                      record: recordWorktree,
+                    })
+                  : createWorkerWorktree({
+                      tool: creationTool,
+                      cwd: callerCwd,
+                      runId: claim.id,
+                      readOnlyBase: readOnlyBase!,
+                      record: recordWorktree,
+                      recordPending: worktreeSteps.recordPending,
+                      provisionTimeoutMs: timeoutMs,
+                      ...sharingOptions,
+                    })
               return finishClaimedRunTree(finishInput(created, true))
             }),
         )

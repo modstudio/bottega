@@ -16,17 +16,16 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import type { ComposeSpawn } from './compose-provision.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { Step, StepResult } from './recipe-step.ts'
 import { type EnvFileGitCheck, writeTrackedEnvFiles } from './tracked-env-files.ts'
 import {
   type AllocationAttempt,
-  createTrackedRecipe,
   executeTrackedCreateSteps,
   executeTrackedPreSteps,
   executeTrackedRefreshSteps,
+  provisionTrackedRecipeInExistingTree,
   type RecipeSnapshot,
   recipeAllocationEnvironment,
   renderTrackedRecipeNotes,
@@ -35,8 +34,8 @@ import {
   trackedAllocator,
   trackedRecipeEnvironment,
   trackedRecipeVars,
-  trackedWorktreeAddArgv,
 } from './tracked-recipe.ts'
+import { buildTrackedWorktreeAddArgv } from './tracked-worktree-add.ts'
 
 const command = { command: 'true', args: [] }
 const step = (name: string): Step => ({ name, run: command, undo: command })
@@ -133,19 +132,19 @@ describe('tracked recipe execution', () => {
       return { exitCode: 0, stdout: new Uint8Array(), stderr: '' }
     }
     const path = join(repoRoot, '.claude', 'worktrees', `orch-${runId}`)
-    createTrackedRecipe(
+    const branch = `DEV-1067-orch-${runId}`
+    git(['worktree', 'add', '-b', branch, path], repoRoot)
+    provisionTrackedRecipeInExistingTree(
       {
         tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
         repoRoot,
         runId,
-        branch: `DEV-1067-orch-${runId}`,
+        branch,
         name: `orch-${runId}`,
         path,
         browserHost: 'localhost',
         attribute() {},
         verify() {},
-        remove: () => ({ removed: false, detail: 'unused' }),
-        removeProvisioned: () => ({ removed: false, detail: 'unused' }),
       },
       undefined,
       undefined,
@@ -154,136 +153,10 @@ describe('tracked recipe execution', () => {
     )
   })
 
-  test('a missing required provision removes the partial tree and settles only its run claims', () => {
-    const repoRoot = mkdtempSync(join(tmpdir(), 'orch-required-provision-'))
-    directories.push(repoRoot)
-    git(['init', '--initial-branch=main'], repoRoot)
-    mkdirSync(join(repoRoot, 'present'))
-    writeFileSync(join(repoRoot, 'present', 'dependency'), 'ready')
-    writeFileSync(
-      join(repoRoot, `${PLATFORM_SLUG}.jsonc`),
-      JSON.stringify({
-        worktree: {
-          provision: [
-            { path: 'present', method: 'link' },
-            { path: 'missing', method: 'link', required: true },
-          ],
-          create: [],
-        },
-      }),
-    )
-    git(['add', '.'], repoRoot)
-    git(
-      [
-        '-c',
-        'user.name=Orch Test',
-        '-c',
-        'user.email=orch@example.invalid',
-        'commit',
-        '-m',
-        'fixture',
-      ],
-      repoRoot,
-    )
-
-    const database = db()
-    const projectId = database
-      .query<{ record_id: string }, [string]>(
-        "INSERT INTO project(record_id,name,path,canon) VALUES (lower(hex(randomblob(4))) || char(45) || lower(hex(randomblob(2))) || char(45,55) || substr(lower(hex(randomblob(2))),2) || char(45,56) || substr(lower(hex(randomblob(2))),2) || char(45) || lower(hex(randomblob(6))),'required-provision',?,1) RETURNING record_id",
-      )
-      .get(repoRoot)!.record_id
-    const insertRun = database.query<{ id: string }, [string, string, string]>(
-      `INSERT INTO run
-       (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,project_record_id,turn)
-       VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),?,'codex','implement','sha',1,'required provision','running',?,1)
-       RETURNING record_id AS id`,
-    )
-    const runId = insertRun.get(newRecordId(), nowIso(), projectId)!.id
-    const unrelatedRunId = insertRun.get(newRecordId(), nowIso(), projectId)!.id
-    database
-      .query(
-        `INSERT INTO resource_claim
-         (record_id, root_run_record_id,run_record_id,project_record_id,kind,allocation_key,state,claimed_at)
-         VALUES ('${newRecordId()}', ?,?,?,'worktree','/unrelated','claimed',?)`,
-      )
-      .run(unrelatedRunId, unrelatedRunId, projectId, nowIso())
-
-    const path = join(repoRoot, '.claude', 'worktrees', `orch-${runId}`)
-    const branch = `DEV-1039-orch-${runId}`
-    let earlierProvisionObserved = false
-    expect(() =>
-      createTrackedRecipe({
-        tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
-        repoRoot,
-        runId,
-        branch,
-        name: `orch-${runId}`,
-        path,
-        browserHost: 'localhost',
-        attribute(worktree) {
-          database
-            .query('UPDATE run SET cwd=?,worktree=?,branch=?,minted_branch=? WHERE record_id=?')
-            .run(
-              worktree.path,
-              worktree.path,
-              worktree.branch,
-              worktree.mintedBranch ?? null,
-              runId,
-            )
-          recordCreatedWorktreeClaims(database, {
-            rootRunId: runId,
-            runId,
-            projectId,
-            owned: true,
-            path: worktree.path,
-            head: worktree.base,
-            mintedBranch: worktree.mintedBranch ?? null,
-            label: String(runId),
-            claimedAt: nowIso(),
-          })
-        },
-        verify() {},
-        remove(worktree) {
-          earlierProvisionObserved = existsSync(join(worktree.path, 'present', 'dependency'))
-          try {
-            git(['worktree', 'remove', '--force', worktree.path], repoRoot)
-            if (worktree.mintedBranch) git(['branch', '-D', worktree.mintedBranch], repoRoot)
-            return { removed: true, detail: worktree.path }
-          } catch (error) {
-            return { removed: false, detail: String(error) }
-          }
-        },
-        removeProvisioned: () => ({ removed: false, detail: 'unused' }),
-      }),
-    ).toThrow(`from tracked recipe "${PLATFORM_SLUG}.jsonc"`)
-
-    expect(earlierProvisionObserved).toBeTrue()
-    expect(existsSync(path)).toBeFalse()
-    expect(database.query('SELECT worktree FROM run WHERE record_id=?').get(runId)).toEqual({
-      worktree: null,
-    })
-    expect(
-      database
-        .query(
-          'SELECT kind,state FROM resource_claim WHERE root_run_record_id=? ORDER BY kind,allocation_key',
-        )
-        .all(runId),
-    ).toEqual([
-      { kind: 'branch', state: 'released' },
-      { kind: 'index', state: 'released' },
-      { kind: 'worktree', state: 'released' },
-    ])
-    expect(
-      database
-        .query('SELECT state FROM resource_claim WHERE root_run_record_id=?')
-        .get(unrelatedRunId),
-    ).toEqual({ state: 'claimed' })
-  })
-
   test('builds every worktree-add form with optional relative git pointers', () => {
     const common = { branch: 'DEV-877-tree', path: '/trees/dev-877', base: 'main' }
     expect(
-      trackedWorktreeAddArgv({
+      buildTrackedWorktreeAddArgv({
         ...common,
         detached: false,
         existingBranch: false,
@@ -299,7 +172,7 @@ describe('tracked recipe execution', () => {
       'main',
     ])
     expect(
-      trackedWorktreeAddArgv({
+      buildTrackedWorktreeAddArgv({
         ...common,
         detached: false,
         existingBranch: true,
@@ -307,21 +180,16 @@ describe('tracked recipe execution', () => {
       }),
     ).toEqual(['worktree', 'add', '--relative-paths', '/trees/dev-877', 'DEV-877-tree'])
     expect(
-      trackedWorktreeAddArgv({
+      buildTrackedWorktreeAddArgv({
         ...common,
         detached: true,
         existingBranch: false,
         relativePaths: true,
       }),
     ).toEqual(['worktree', 'add', '--relative-paths', '--detach', '/trees/dev-877', 'main'])
-    expect(trackedWorktreeAddArgv({ ...common, detached: false, existingBranch: false })).toEqual([
-      'worktree',
-      'add',
-      '-b',
-      'DEV-877-tree',
-      '/trees/dev-877',
-      'main',
-    ])
+    expect(
+      buildTrackedWorktreeAddArgv({ ...common, detached: false, existingBranch: false }),
+    ).toEqual(['worktree', 'add', '-b', 'DEV-877-tree', '/trees/dev-877', 'main'])
   })
 
   test('runs the fixture recipe refresh list in order', () => {

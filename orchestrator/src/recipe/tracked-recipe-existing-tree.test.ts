@@ -49,8 +49,6 @@ test('existing-tree provisioning preserves explicit branch ownership', () => {
         browserHost: 'localhost',
         attribute: (worktree) => attributed.push(worktree.mintedBranch),
         verify() {},
-        remove: () => ({ removed: false, detail: 'unused' }),
-        removeProvisioned: () => ({ removed: false, detail: 'unused' }),
       })
       expect(attributed).toEqual([expected])
     }

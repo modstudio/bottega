@@ -210,7 +210,6 @@ describe('tree create through a change', () => {
     loadBase = spyOn(recipeLoader, 'loadRecipeAtBase').mockReturnValue({
       base,
       recipe,
-      declaredBaseRef: null,
       snapshot: { source: { path: recipePath, commit: base }, recipe },
     })
     db()

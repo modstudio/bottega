@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { recordedWriterProvisions } from '../recipe/recipe-snapshot.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe.ts'
-import { type CreateWorkerWorktreeOptions, recordProvisioning } from './worktree.ts'
+import { recordProvisioning } from './provisioning-measurement.ts'
 
 const hostLoad = {
   gates: 0,
@@ -39,22 +40,15 @@ test("a continued turn's provisioning measurement reads declared paths from the 
       .query('UPDATE run SET recipe_snapshot=? WHERE record_id=?')
       .run(JSON.stringify(snapshot), root)
 
-    recordProvisioning(
-      {
-        tool: null,
-        cwd: tree,
-        mainProjectPath: tree,
-        runId: turn,
-        writes: true,
-        readOnlyBase: 'HEAD',
-        record: () => undefined,
-        detached: false,
-      } satisfies CreateWorkerWorktreeOptions,
-      performance.now(),
+    recordProvisioning({
+      runId: turn,
+      kind: 'writer',
+      started: performance.now(),
       hostLoad,
-      'ok',
-      { path: tree, branch: 'DEV-1447-test', base: 'fixture', repoRoot: tree },
-    )
+      tree,
+      provisions: recordedWriterProvisions(turn),
+      outcome: 'ok',
+    })
 
     const measured = db()
       .query('SELECT provisioning_entry_roots FROM run WHERE record_id=?')

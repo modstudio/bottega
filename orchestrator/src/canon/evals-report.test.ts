@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -13,10 +13,12 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { ReviewReply, WorkerReply } from '../contract/contract.ts'
 import { db, nowIso } from '../database/db.ts'
+import { git } from '../git/git-environment.ts'
 import { questionsForRun } from '../question-store/question-store-read.ts'
 import { claimRun } from '../run/run-claim.ts'
 import { runProjectAttribution } from '../run/run-project-attribution.ts'
 import { recordTerminalQuestions } from '../run/run-terminal-questions.ts'
+import { createEvaluationWorktree } from '../worktree/evaluation-worktree.ts'
 import { EMPTY_CANON_SHA } from './canon-eval-pack.ts'
 import {
   CANON_EVALS,
@@ -30,6 +32,19 @@ import {
 } from './evals.ts'
 
 describe('metric canon headline and calendar halves', () => {})
+
+test('evaluation checkout creation refuses reader admission and names the change path', () => {
+  expect(() =>
+    createEvaluationWorktree({
+      admission: { kind: 'reader' },
+      repoRoot: '/unused',
+      cwd: '/unused',
+      runId: newRecordId(),
+      carry: false,
+      record: () => {},
+    }),
+  ).toThrow('run start implement --key <KEY> to create a worktree through a change')
+})
 
 describe('behavioral canon evals', () => {
   const askingReply = {
@@ -274,6 +289,16 @@ describe('behavioral canon evals', () => {
         expect.objectContaining({ project_record_id: projectId }),
       ])
       expect(options).not.toHaveProperty('repo')
+      const branch = `orch/${claimed.claim.id}`
+      expect(claimed.worktree).toMatchObject({
+        path: join(realpathSync(repo), '.claude', 'worktrees', `orch-${claimed.claim.id}`),
+        branch,
+        mintedBranch: branch,
+      })
+      expect(git(['symbolic-ref', '--short', 'HEAD'], claimed.worktree!.path)).toBe(branch)
+      expect(db().query('SELECT branch FROM run WHERE record_id=?').get(claimed.claim.id)).toEqual({
+        branch,
+      })
       expect(claimed.worktree?.source).toBe('git')
       expect(existsSync(claimed.worktree!.path)).toBe(true)
       db().query("UPDATE run SET status='ok' WHERE record_id=?").run(claimed.claim.id)
