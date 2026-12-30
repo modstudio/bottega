@@ -171,20 +171,6 @@ export function canonMirrorPullRequestForeignRefusal(
   )
 }
 
-/** The refusal for a canon mirror merge when the landing branch moved after checks passed. */
-export function canonMirrorLandingMovedRefusal(): RefusalError {
-  return new RefusalError(
-    refusal(
-      'canon.mirror-landing-branch-moved',
-      'refusing merge because the landing branch moved after checks',
-      {
-        kind: 'edit',
-        text: 'run the canon mirror again so its checks run against the new landing tip',
-      },
-    ),
-  )
-}
-
 /** The refusal for a stored user canon row whose slug maps to no Claude home path. */
 export function canonUserSlugNoHomeMappingRefusal(slug: string): RefusalError {
   return new RefusalError(

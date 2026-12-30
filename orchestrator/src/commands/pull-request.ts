@@ -353,7 +353,7 @@ function registerPullRequestAdmission(pr: Command): void {
     .allowExcessArguments(false)
     .action(async (options) => {
       await checkPullRequestCheckoutSpace(process.cwd())
-      const result = await (await import('../pull-request/pr-admission.ts')).checkPushedTip(
+      const result = await (await import('../pull-request/pr-pushed-tip.ts')).checkPushedTip(
         process.cwd(),
         options.sha.trim(),
         options.remoteRef.trim(),

@@ -1,11 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  admissionDecision,
-  emptyCreateRefusal,
-  emptyPrePushRefusal,
-  type PullRequestChange,
-} from './pr-admission.ts'
+import { admissionDecision, emptyCreateRefusal, type PullRequestChange } from './pr-admission.ts'
+import { emptyPrePushRefusal } from './pr-pushed-tip.ts'
 
 function emptyChange(): PullRequestChange {
   return {

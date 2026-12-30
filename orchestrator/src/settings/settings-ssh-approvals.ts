@@ -17,19 +17,39 @@ function missing(error: unknown) {
   return (error as NodeJS.ErrnoException).code === 'ENOENT'
 }
 
+type RuleTimes = Record<string, number | null>
+
+function ruleTimes(value: unknown, legacyMtimeMs: number): RuleTimes {
+  if (Array.isArray(value) && value.every((rule) => typeof rule === 'string'))
+    return Object.fromEntries(value.map((rule) => [rule, legacyMtimeMs]))
+  if (
+    isPlainObject(value) &&
+    Object.values(value).every(
+      (time) => time === null || (Number.isFinite(time) && Number(time) > 0),
+    )
+  )
+    return value as RuleTimes
+  throw new Error('expected SSH approval rule times or a list of rules')
+}
+
 export function readRecordedSshRules(env: StateEnvironment) {
   const path = ledgerPath(env)
   try {
     const stat = lstatSync(path)
     if (!stat.isFile() || stat.uid !== process.getuid?.() || stat.mode & 0o077)
       throw new Error('expected an owner-only regular file')
-    const rules: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!Array.isArray(rules) || rules.some((rule) => typeof rule !== 'string'))
-      throw new Error('expected a list of rules')
-    return { rules: rules as string[], detail: undefined }
+    const times = new Map(
+      Object.entries(ruleTimes(JSON.parse(readFileSync(path, 'utf8')), stat.mtimeMs)),
+    )
+    return { rules: [...times.keys()], times, detail: undefined }
   } catch (error) {
-    if (missing(error)) return { rules: [], detail: undefined }
-    return { rules: [], detail: `SSH approval rule state unavailable at ${path}: ${String(error)}` }
+    return {
+      rules: [],
+      times: new Map<string, number | null>(),
+      detail: missing(error)
+        ? undefined
+        : `SSH approval rule state unavailable at ${path}: ${String(error)}`,
+    }
   }
 }
 
@@ -64,15 +84,24 @@ export function planSettingsSshApprovals(
   const existing = permissionLists(settings.permissions).ask
   const generated = rules.filter((rule) => !existing.includes(rule))
   const changed =
-    recorded.detail !== undefined || JSON.stringify(recorded.rules) !== JSON.stringify(generated)
+    recorded.detail !== undefined ||
+    JSON.stringify(recorded.rules) !== JSON.stringify(generated) ||
+    generated.some((rule) => recorded.times.get(rule) === null)
   return {
     settings: generated.length ? withAsk(settings, [...existing, ...generated]) : settings,
     details: details.filter((value): value is string => value !== undefined),
     apply<T>(write: () => T): T {
       if (!changed) return write()
-      writeCacheFile(ledgerPath(env), [...new Set([...recorded.rules, ...generated])])
+      const kept = new Map(generated.map((rule) => [rule, recorded.times.get(rule) ?? null]))
+      // Changed rules stay unproven if apply stops between the two writes.
+      const pending = Object.fromEntries(recorded.rules.map((rule) => [rule, null]))
+      writeCacheFile(ledgerPath(env), { ...pending, ...Object.fromEntries(kept) })
       const result = write()
-      writeCacheFile(ledgerPath(env), generated)
+      const writtenAt = Date.now()
+      writeCacheFile(
+        ledgerPath(env),
+        Object.fromEntries([...kept].map(([rule, time]) => [rule, time ?? writtenAt])),
+      )
       return result
     },
   }

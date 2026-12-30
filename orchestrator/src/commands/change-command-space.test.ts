@@ -19,6 +19,7 @@ test('change commands compare project ownership before acting and read a non-act
   const homeProject = newRecordId()
   const teamProject = newRecordId()
   const changeId = newRecordId()
+  const teamChangeId = newRecordId()
   const teamKey = 'CHTEAM-1'
   const cwd = gitToplevel(process.cwd())!
   upsertProject({
@@ -52,6 +53,8 @@ test('change commands compare project ownership before acting and read a non-act
     async getLifecycleChange(id, destination) {
       if (id === changeId && destination.destinationSpaceId === home)
         return { id, projectId: homeProject } as LifecycleChangeRecord
+      if (id === teamChangeId && destination.destinationSpaceId === team)
+        return { id, projectId: teamProject } as LifecycleChangeRecord
       throw new RecordApiRequestError('lifecycle change not found', 'refused', 404)
     },
     async listLifecycleChanges(input, destination) {
@@ -83,6 +86,7 @@ test('change commands compare project ownership before acting and read a non-act
       expect(reads, path).toEqual([])
     }
     await expect(run('team', 'reconcile', changeId)).rejects.toThrow('retry with --space home')
+    await expect(run('home', 'reconcile', teamChangeId)).rejects.toThrow('retry with --space team')
     for (const verb of ['close', 'reconcile']) {
       await expect(run('team', verb)).rejects.toThrow('name a change or leave --space out')
     }

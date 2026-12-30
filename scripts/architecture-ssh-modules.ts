@@ -59,6 +59,7 @@ export const sshModules: SshModule[] = [
     '../harness-session/harness-session-decision.ts',
     '../resources/process-inventory.ts',
     '../settings/settings-files.ts',
+    '../settings/settings-ssh-approvals.ts',
     './ssh-hosts-file.ts',
     '../settings/settings.ts',
     './ssh-approval-rules.ts',

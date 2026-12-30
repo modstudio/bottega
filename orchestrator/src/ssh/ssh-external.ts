@@ -148,6 +148,12 @@ function reportApproval(ctx: Context, name: string, login: SshLogin) {
   ctx.request.log(
     `SSH approval takes effect when each machine applies settings at session start or with ${PLATFORM_SLUG} machine settings apply, after refreshing SSH hosts.`,
   )
+  if (ctx.request.verb === 'set')
+    ctx.request.log(
+      login.approval === 'ask'
+        ? 'Claude Code sessions opened before the rules were applied are refused until restarted.'
+        : 'Claude Code sessions that already loaded the ask rules keep asking until restarted.',
+    )
   if (ctx.request.verb !== 'set' || login.approval !== 'ask' || !ctx.env.HOME) return
   const path = join(ctx.env.HOME, '.ssh', managedSshFiles.config)
   try {
@@ -296,8 +302,10 @@ export async function editExternalSsh(
   if (isWorkerEnvironment(env))
     throw new Error('SSH login edits require an operator outside the worker run')
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
-  if (request.via && !request.forget && !isApprovalOnlySet(request))
-    assertViaApproved(request.via, env, deps.approvalRefusal ?? sshApprovalRefusal)
+  const viaLogin =
+    request.via && !request.forget && !isApprovalOnlySet(request)
+      ? approvalLoginForVia(request.via, env)
+      : undefined
   const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
     deps.listAcceptedSshHosts(client),
@@ -305,6 +313,16 @@ export async function editExternalSsh(
   ])
   const hosts = acceptedEntries(listed)
   const existing = hosts.find((host) => host.name === name)
+  const approvals = new Set(
+    existing?.logins
+      .filter((login) => login.approval === 'ask' && (user === undefined || login.user === user))
+      .map((login) => `${login.user}@${name}`),
+  )
+  if (viaLogin) approvals.add(viaLogin)
+  for (const login of approvals) {
+    const reason = (deps.approvalRefusal ?? sshApprovalRefusal)(login, env)
+    if (reason) throw new Error(reason)
+  }
   const operatorId = request.forget ? null : deps.machineId()
   const own = hosts.find((host) => operatorId && host.machineId === operatorId)
   const ctx = { deps, request, hosts, own, authority, existing, env }
@@ -324,7 +342,7 @@ function viaAlias(via: string, uri: boolean): string | undefined {
   }
 }
 
-function assertViaApproved(via: string, env: StateEnvironment, refusal: typeof sshApprovalRefusal) {
+function approvalLoginForVia(via: string, env: StateEnvironment) {
   const uri = via.startsWith('ssh://')
   const alias = viaAlias(via, uri)
   const destination = alias && parseSshDestination(alias, { requireUser: false })
@@ -338,6 +356,5 @@ function assertViaApproved(via: string, env: StateEnvironment, refusal: typeof s
       : host.logins.find(({ user }) => user === destination.user)
   if (login?.approval !== 'ask') return
   if (uri) throw new Error(`Use --via ${alias} for this SSH login that requires approval`)
-  const reason = refusal(`${login.user}@${host.name}`, env)
-  if (reason) throw new Error(reason)
+  return `${login.user}@${host.name}`
 }

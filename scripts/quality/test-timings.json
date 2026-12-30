@@ -563,7 +563,7 @@
       "spawns": 21
     },
     {
-      "path": "orchestrator/src/canon/canon-mirror-live-trunk.test.ts",
+      "path": "orchestrator/src/canon/canon-mirror-push-copy.test.ts",
       "wallMs": 247,
       "tests": 1,
       "cliShaped": false,

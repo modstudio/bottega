@@ -32,7 +32,6 @@ import { targetGitEnvironment } from '../git/git-environment.ts'
 import { fileNote, listHubNotes } from '../mcp/hub-notes.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { type Project, projects, registeredCheckoutRoots, stackAt } from '../project/projects.ts'
-import { createPullRequestAdmittedWithPolicy } from '../pull-request/pr-admission.ts'
 import { assertPullRequestTaskCursorAdmission } from '../pull-request/task-cursor-admission.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
 import { acquireRunLease } from '../run/run-lease.ts'
@@ -47,6 +46,7 @@ import {
   readWorktreeMarker,
 } from '../worktree/worktree-attribution.ts'
 import { applyHydration } from './canon-apply.ts'
+import { checkCanonExactCopy } from './canon-exact-copy.ts'
 import { collectCanonLintInput, collectCanonTreeAtRef } from './canon-files.ts'
 import { emptyStoreHydrationRefusal, hydrationDrift, planHydration } from './canon-hydrate.ts'
 import { introducedCanonFindings, lintCanon } from './canon-lint.ts'
@@ -59,9 +59,9 @@ import { mirrorCheckoutDirty } from './canon-mirror-checkout.ts'
 import { appendMirrorFailure, mirrorFailureText } from './canon-mirror-failure.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 import { canonMirrorLintDecision } from './canon-mirror-lint-decision.ts'
-import { canonMirrorMergeArgs, decideCanonMirrorMerge } from './canon-mirror-merge-decision.ts'
-import type { CanonMirrorPort } from './canon-mirror-port.ts'
-import { parseCanonMirrorPullRequest as parsePullRequest } from './canon-mirror-pull-request.ts'
+import { landCanonMirrorPullRequest } from './canon-mirror-merge-decision.ts'
+import type { CanonMirrorPort, CanonMirrorPullRequest } from './canon-mirror-port.ts'
+import { canonMirrorForgePort } from './canon-mirror-pull-request.ts'
 import {
   assertHydrationDoesNotRevertBranchCanon,
   type CanonMirrorRevisionSnapshot,
@@ -70,7 +70,6 @@ import {
 } from './canon-mirror-revisions.ts'
 import {
   canonHydrateEmptyProjectStoreRefusal,
-  canonMirrorLandingMovedRefusal,
   canonMirrorPullRequestForeignRefusal,
   canonMirrorWorktreeNoBranchRefusal,
   canonMirrorWorktreeUnownedRefusal,
@@ -117,72 +116,6 @@ function command(
   return child.stdout?.toString().trim() ?? ''
 }
 
-function canonMirrorForgePort(
-  githubEnvironment: GitHubTokenEnvironment,
-): Pick<
-  CanonMirrorPort,
-  'push' | 'pullRequest' | 'openPullRequest' | 'refreshPullRequest' | 'merge'
-> {
-  const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
-  const pullRequest: CanonMirrorPort['pullRequest'] = (path, branch) =>
-    parsePullRequest(
-      portCommand(path, [
-        'gh',
-        'pr',
-        'list',
-        '--state',
-        'open',
-        '--head',
-        branch,
-        '--json',
-        'number,url,headRefOid,headRefName,baseRefName,statusCheckRollup',
-      ]),
-    )
-  return {
-    push(path, branch, expected) {
-      portCommand(path, [
-        'git',
-        'push',
-        `--force-with-lease=${branch}:${expected ?? ''}`,
-        'origin',
-        `HEAD:refs/heads/${branch}`,
-      ])
-    },
-    pullRequest,
-    openPullRequest(path, branch, title, bodyFile, policy) {
-      createPullRequestAdmittedWithPolicy(
-        ['--title', title, '--body-file', bodyFile],
-        path,
-        policy,
-        githubEnvironment,
-        branch,
-      )
-      const opened = pullRequest(path, branch)
-      if (!opened) throw new Error('opened pull request could not be read back')
-      return opened
-    },
-    refreshPullRequest(path, branch, number, title, bodyFile) {
-      portCommand(path, [
-        'gh',
-        'pr',
-        'edit',
-        String(number),
-        '--title',
-        title,
-        '--body-file',
-        bodyFile,
-      ])
-      const refreshed = pullRequest(path, branch)
-      if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
-      return refreshed
-    },
-    merge: (path, number, commit) => {
-      // gh exposes a head-SHA precondition but no corresponding base-SHA precondition.
-      portCommand(path, canonMirrorMergeArgs(number, commit))
-    },
-  }
-}
-
 const noChangeTree = async () => ({ matched: false as const })
 const canonCloseOutOptions = { intent: 'landed' as const, releaseChangeTree: noChangeTree }
 
@@ -201,10 +134,6 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
         'origin',
         `refs/heads/${branch}`,
       ])
-      return out ? (out.split(/\s+/)[0] ?? null) : null
-    },
-    remoteTrunkTip: (p, trunk) => {
-      const out = portCommand(p.path, ['git', 'ls-remote', 'origin', `refs/heads/${trunk}`])
       return out ? (out.split(/\s+/)[0] ?? null) : null
     },
     refTip: (p, ref) => portCommand(p.path, ['git', 'rev-parse', ref]),
@@ -240,7 +169,7 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       portCommand(path, ['git', 'commit', '-m', subject, '-m', body])
       return portCommand(path, ['git', 'rev-parse', 'HEAD'])
     },
-    ...canonMirrorForgePort(githubEnvironment),
+    ...canonMirrorForgePort(portCommand, githubEnvironment),
     admitPullRequest: async (project, branch) => {
       await assertPullRequestTaskCursorAdmission({
         command: 'pr create',
@@ -535,6 +464,8 @@ function prepareMirrorPublication(input: MirrorPublicationInput):
     execution,
     dryRun,
   )
+  const leftover = finishLeftoverPullRequest(input)
+  if (leftover) return { result: leftover }
   if (drift.length === 0) {
     setRunTerminal(runId, started)
     return {
@@ -601,17 +532,16 @@ function performMirrorPublication(input: MirrorPublicationInput): MirrorResult {
   db().query('UPDATE run SET head_commit=? WHERE record_id=?').run(commit, runId)
   port.push(path, branch, previous?.tip ?? null)
   execution.pushed = true
-  return finishPullRequestPublication(input, commit, base, previous, lintWarnings)
+  return finishPullRequestPublication(input, commit, previous, lintWarnings)
 }
 
 function finishPullRequestPublication(
   input: MirrorPublicationInput,
   commit: string,
-  base: string,
   previous: Publication | null,
   lintWarnings: string,
 ): MirrorResult {
-  const { project, port, runId, key, trunk, branch, path, started } = input
+  const { port, key, trunk, branch, path } = input
   const existing = port.pullRequest(path, branch)
   if (
     existing &&
@@ -640,28 +570,76 @@ function finishPullRequestPublication(
     const title = `${key} sync canon from the store`
     const pr = existing
       ? port.refreshPullRequest(path, branch, existing.number, title, bodyFile)
-      : port.openPullRequest(path, branch, title, bodyFile, input.reviewPolicy)
-    const decision = decideCanonMirrorMerge({
-      shipLevel: input.shipLevel,
-      headMatches: pr.headSha === commit,
-      baseUnchanged: port.remoteTrunkTip(project, trunk) === base,
-      checks: pr.checks,
-    })
-    if (!decision.merge) {
-      setRunTerminal(runId, started)
-      return {
-        project: project.name,
-        failed: false,
-        text: `${existing ? 'PR updated' : 'PR opened'}, ${pr.url}; left open, ${decision.reason}${lintWarnings}`,
-      }
-    }
-    // Re-read immediately before merge. gh cannot bind the base SHA atomically.
-    if (port.remoteTrunkTip(project, trunk) !== base) throw canonMirrorLandingMovedRefusal()
-    port.merge(path, pr.number, commit)
-    setRunTerminal(runId, started)
-    return { project: project.name, failed: false, text: `merged, ${pr.url}${lintWarnings}` }
+      : port.openPullRequest(path, branch, title, bodyFile, input.reviewPolicy, {
+          trunk,
+          copy: () => mirrorCopy(input, commit, path),
+        })
+    return finishMirrorLanding(
+      input,
+      path,
+      pr,
+      commit,
+      existing ? 'PR updated' : 'PR opened',
+      lintWarnings,
+    )
   } finally {
     rmSync(bodyDir, { recursive: true, force: true })
+  }
+}
+
+function mirrorCopy(input: MirrorPublicationInput, commit: string, cwd: string) {
+  const { project, branch, rows } = input
+  return checkCanonExactCopy({ project, cwd, branch, commit }, rows)
+}
+
+function finishLeftoverPullRequest(input: MirrorPublicationInput): MirrorResult | null {
+  const { project, branch, trunk, port, key, runId, dryRun } = input
+  const latest = recordedPublication(project, key, runId, null)
+  if (!latest) return null
+  const pr = port.pullRequest(project.path, branch)
+  if (!pr || pr.headRef !== branch || pr.baseRef !== trunk) return null
+  if (pr.headSha !== latest.tip && !recordedPublication(project, key, runId, pr.headSha))
+    return null
+  try {
+    port.fetchPullRequestHead(project.path, pr.number, pr.headSha)
+  } catch {
+    return null
+  }
+  const copy = mirrorCopy(input, pr.headSha, project.path)
+  if (!copy.exact) return null
+  if (!dryRun) return finishMirrorLanding(input, project.path, pr, pr.headSha, 'PR retained', '')
+  setRunTerminal(runId, input.started)
+  return {
+    project: project.name,
+    failed: false,
+    text: `left open, dry-run: exact PR retained, ${pr.url}`,
+  }
+}
+
+function finishMirrorLanding(
+  input: MirrorPublicationInput,
+  cwd: string,
+  pr: CanonMirrorPullRequest,
+  commit: string,
+  publication: string,
+  lintWarnings: string,
+): MirrorResult {
+  const { project, port, shipLevel, branch, trunk, started, runId } = input
+  const action = landCanonMirrorPullRequest({
+    cwd,
+    pr,
+    commit,
+    port,
+    shipLevel,
+    headMatches: pr.headSha === commit && pr.headRef === branch && pr.baseRef === trunk,
+    release: project.settings.release,
+    exactCopy: () => mirrorCopy(input, commit, cwd),
+  })
+  setRunTerminal(runId, started)
+  return {
+    project: project.name,
+    failed: false,
+    text: `${publication}, ${pr.url}; ${action}${lintWarnings}`,
   }
 }
 

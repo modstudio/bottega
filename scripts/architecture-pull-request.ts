@@ -389,6 +389,21 @@ export const pullRequestModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/pull-request/pr-pushed-tip.ts',
+    allowed: [
+      'bun:sqlite',
+      '../../../shared/brand.ts',
+      '../../../shared/call-budgets.ts',
+      '../../../shared/refusal.ts',
+      '../canon/canon-exact-copy.ts',
+      '../database/db.ts',
+      '../project/projects.ts',
+      '../run/synthetic-lifecycle-job.ts',
+      './pr-admission.ts',
+      './pre-push-decision.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/pull-request/pr-admission.ts',
     allowed: [
       '../refusal-override/refusal-override.ts',
@@ -404,7 +419,6 @@ export const pullRequestModuleSpecs = [
       '../../../shared/secret-shaped.ts',
       '../config/github-token.ts',
       '../database/db.ts',
-      '../run/synthetic-lifecycle-job.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
       '../record/landing-outbox.ts',
@@ -428,7 +442,6 @@ export const pullRequestModuleSpecs = [
       './create-outcome-decision.ts',
       './mergeability-decision.ts',
       './override-decision.ts',
-      './pre-push-decision.ts',
       './pr-release-admission.ts',
       './pr-release-notice.ts',
       './pr-store-migration-notice.ts',

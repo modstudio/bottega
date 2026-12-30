@@ -101,6 +101,10 @@ test('context commands reject mismatched holders and scope session reads to the 
       await expect(run('home', ...args), path).rejects.toThrow('retry with --space team')
       expect(requests, path).toEqual([])
     }
+    await expect(run('team', 'show', '--task', 'CTXHOME-1')).rejects.toThrow(
+      'retry with --space home',
+    )
+    expect(requests).toEqual([])
     await run('team', ...cases['agent context show']!)
     expect(requests).toEqual([
       ['open-for-session', team],
@@ -118,13 +122,13 @@ test('context commands reject mismatched holders and scope session reads to the 
     }
 
     delete process.env.BOTTEGA_RECORD_API_URL
-    const cursorNumber = addOpenCursorWorktree(db(), { project: 'context-team', worktree: cwd })
+    const cursorNumber = addOpenCursorWorktree(db(), { project: 'context-home', worktree: cwd })
     const cursor = db()
       .query<{ record_id: string }, [number]>(
         'SELECT record_id FROM workflow_cursor WHERE number=?',
       )
       .get(cursorNumber)!.record_id
-    await expect(run('home', 'show', '--cursor', cursor)).rejects.toThrow('retry with --space team')
+    await expect(run('team', 'show', '--cursor', cursor)).rejects.toThrow('retry with --space home')
     const before = membershipReads
     await run(undefined, 'show', '--cursor', cursor)
     expect(membershipReads).toBe(before)

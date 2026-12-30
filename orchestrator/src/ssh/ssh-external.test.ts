@@ -276,3 +276,75 @@ test.each([
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+const approvalEditCases: Array<
+  Omit<Parameters<typeof editExternalSsh>[0], 'log'> & { denied?: boolean; terminal?: boolean }
+> = [
+  { verb: 'set', destination: 'ops@box', approval: 'none', denied: true },
+  { verb: 'remove', destination: 'ops@box', forget: true, denied: true },
+  { verb: 'remove', destination: 'box', denied: true },
+  { verb: 'set', destination: 'ops@box', address: ['public=192.0.2.2'], denied: true },
+  { verb: 'set', destination: 'ops@box', approval: 'ask', machines: 'all', denied: true },
+  { verb: 'add', destination: 'ops@box', denied: true },
+  { verb: 'set', destination: 'ops@box', approval: 'none', terminal: true },
+  { verb: 'set', destination: 'backup@box', approval: 'ask' },
+]
+
+for (const entry of approvalEditCases) {
+  const { denied, terminal, ...request } = entry
+  test(`checks existing SSH approval for edit ${JSON.stringify(entry)}`, async () => {
+    const events: string[] = []
+    const host = {
+      ...server,
+      name: 'box',
+      logins: [
+        { ...logins[0]!, user: 'backup' },
+        { ...logins[1]!, user: 'ops', approval: 'ask' as const },
+      ],
+      status: 'accepted' as const,
+    }
+    const edit = editExternalSsh(
+      { ...request, log() {} },
+      {
+        approvalRefusal(login) {
+          events.push(login)
+          return terminal ? undefined : 'approval refusal sentinel'
+        },
+        recordApiClient: () =>
+          recordApiClientOver(async () => {
+            throw new Error('unexpected record request')
+          }),
+        machineId: () => operator.machineId,
+        async listAcceptedSshHosts() {
+          return [operator, host]
+        },
+        async externalRecord() {
+          return {
+            spaceId: host.spaceId,
+            prepare: () => async () => {
+              events.push('record write')
+              return { outcome: 'written' }
+            },
+          }
+        },
+        async openKeySession() {
+          throw new Error('unexpected connection')
+        },
+        async verifyWriteLogin() {
+          throw new Error('unexpected connection preflight')
+        },
+        async probeKeyLogin() {
+          throw new Error('unexpected login probe')
+        },
+        noteExternalKeyBlock() {},
+        trustHead: () => null,
+      },
+      {},
+    )
+    if (denied) await expect(edit).rejects.toThrow('approval refusal sentinel')
+    else await edit
+    expect(events).toEqual(
+      denied ? ['ops@box'] : terminal ? ['ops@box', 'record write'] : ['record write'],
+    )
+  })
+}
