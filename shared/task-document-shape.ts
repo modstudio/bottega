@@ -79,6 +79,8 @@ export const taskDocumentShapeLines = (types: readonly TrackerDocumentType[] = T
     const only = trackerOnly ? '; only for a task held in another tracker' : ''
     return `  ${taskDocumentTitle(type)} (max ${count(max)}${only}): ${suggested}`
   })
+/** The one type that may hold a section of the records'. */
+const PLAN_TYPE: TrackerDocumentType = 'plan'
 /** Sections a task description owns. */
 const DESCRIPTION_SECTIONS = ['Objective', 'Acceptance criteria', 'Out of scope', STATUS_SECTION]
 /** The one of those sections a Plan may hold. */
@@ -88,6 +90,8 @@ const RECORD_SECTIONS = ['Status', PLAN_SECTION, 'Progress', 'Next steps', 'Deci
 const FORBIDDEN = [...DESCRIPTION_SECTIONS, ...RECORD_SECTIONS]
 /** A tracker title may lead with its task key, as workflow steps name documents. */
 const KEY_PREFIX = /^[A-Z][A-Z0-9]*-\d+ /
+/** The values of a tracker tool's own `type` argument that must agree with the type named. */
+const DECLARED_TYPES: readonly unknown[] = ['requirements', 'plan']
 
 /** The rules as the write verbs state them in their help. */
 export const TASK_DOCUMENT_RULES = [
@@ -134,7 +138,7 @@ function typeRule({ type, declaredType, tracker }: TaskDocumentWrite): string | 
   const named = namedType(type)
   if (!named || (!tracker && TYPE_SHAPES[named].trackerOnly))
     return `a document has a type: ${(tracker ? TRACKER_DOCUMENT_TITLES : TYPES).join(', ')}`
-  if ((declaredType === 'requirements' || declaredType === 'plan') && declaredType !== named)
+  if (DECLARED_TYPES.includes(declaredType) && declaredType !== named)
     return `the type argument '${declaredType}' names another type than '${type}'`
   return null
 }
@@ -156,7 +160,7 @@ function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): stri
   if (body.length > max)
     return `a ${judged ? `${judged} ` : ''}document is at most ${max} characters (this one has ${body.length})`
   const keys = levelTwoHeadingKeys(body)
-  const plan = judged === 'plan' || (tracker && !judged)
+  const plan = judged === PLAN_TYPE || (tracker && !judged)
   const found = FORBIDDEN.find(
     (name) => !(plan && name === PLAN_SECTION) && keys.includes(name.toLowerCase()),
   )
@@ -182,6 +186,23 @@ export function taskDocumentViolations(write: TaskDocumentWrite): TaskDocumentVi
     ...(body ? [{ code: 'task.document-shape' as const, rule: body }] : []),
   ]
 }
+
+/** The document rules of a tracker write as data, for a validator that cannot call this module. */
+export const taskDocumentContract = () => ({
+  types: TRACKER_TYPES.map((type) => ({
+    type,
+    title: taskDocumentTitle(type),
+    max: TYPE_SHAPES[type].max,
+    trackerOnly: TYPE_SHAPES[type].trackerOnly,
+  })),
+  untypedMax: LARGEST_MAX,
+  titleKeyPrefixPattern: KEY_PREFIX.source,
+  checkedTypeArguments: [...DECLARED_TYPES] as string[],
+  forbiddenSections: [...FORBIDDEN],
+  planType: PLAN_TYPE as string,
+  planOnlySection: PLAN_SECTION,
+  exemptTitle: FILED_ISSUE_REPORT_TITLE,
+})
 
 type TaskDocumentSubject = { kind: string; id: string }
 

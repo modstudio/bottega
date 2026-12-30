@@ -79,6 +79,7 @@ import { reportInstallationStatus } from './installation-doctor.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
 import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
+import { reportTaskShapeCopies } from './task-shape-copy-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }
 // Mirrors the route readiness port locally because doctor may not import the routing concern.
@@ -906,6 +907,7 @@ export async function doctorCommand(
   )
   const repositoryProjects = registeredProjects().filter(isProjectRepository)
   reportProjectLifecycles(repositoryProjects, presentation)
+  reportTaskShapeCopies(repositoryProjects, presentation)
   reportCheckoutRegister(
     repositoryProjects,
     presentation,

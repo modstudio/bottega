@@ -34,6 +34,18 @@ export const healthModules = [
     ],
   },
   {
+    file: 'orchestrator/src/health/task-shape-copy-doctor.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      'shared/brand.ts',
+      'shared/canonical-json.ts',
+      'shared/task-shape-contract.ts',
+      'shared/trackers.ts',
+      'orchestrator/src/health/doctor-reporter.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/health/linux-host-doctor.ts',
     allowed: [
       'shared/brand.ts',
@@ -141,6 +153,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/retrieval-doctor.ts',
       'orchestrator/src/health/recipe-executable-doctor.ts',
       'orchestrator/src/health/installation-doctor.ts',
+      'orchestrator/src/health/task-shape-copy-doctor.ts',
     ],
     typeOnlyAllowed: [],
     reason:

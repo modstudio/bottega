@@ -12,9 +12,11 @@ export const FILED_ISSUE_REPORT_TITLE = 'Filed issue report'
 export const LONG_MATERIAL_GUIDANCE =
   "move detail into the task's Requirements (rules, specs, exact text, tables the work must satisfy), Plan (approach, steps, design, rejected options), Research (findings, evidence, measurements, reproduction), Acceptance (results with proof) or Sketch (screens and states) document. Status goes in context, progress in comments and decisions in rulings, never in a document; only a task held in another tracker takes a Decisions document"
 
+/** The section whose text may instead be a document, never both. */
+export const REQUIREMENTS_SECTION = 'Requirements'
 export const SECTIONS = [
   'Objective',
-  'Requirements',
+  REQUIREMENTS_SECTION,
   'Acceptance criteria',
   'Out of scope',
   'Context',
@@ -107,7 +109,8 @@ export function requirementsPlaceRule(
   hasRequirementsDocument: boolean,
 ): string | null {
   if (!hasRequirementsDocument) return null
-  if (!levelTwoHeadingKeys(description ?? '').includes(sectionKey('Requirements'))) return null
+  if (!levelTwoHeadingKeys(description ?? '').includes(sectionKey(REQUIREMENTS_SECTION)))
+    return null
   return "a task's requirements are in one place, the description's '## Requirements' section or its Requirements document, never both"
 }
 

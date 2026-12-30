@@ -11,6 +11,10 @@ import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { TASK_DOCUMENT_RULES, TASK_DOCUMENT_TYPES } from '../../shared/task-document-shape.ts'
 import { TASK_TITLE_MAX } from '../../shared/task-shape.ts'
+import {
+  TASK_SHAPE_CONTRACT_FILE,
+  taskShapeContractText,
+} from '../../shared/task-shape-contract.ts'
 import { taskWritingGuide } from '../../shared/task-writing-guide.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { TASK_COMMENT_MAX } from '../../shared/write-shape.ts'
@@ -348,9 +352,31 @@ function registerTaskCreationCommands(task: Command): void {
     })
 }
 
+function registerTaskShapeExportCommand(shape: Command): void {
+  shape
+    .command('export')
+    .description('write the task shape as one JSON file that another project keeps a copy of')
+    .option('--out <path>', 'write the file here instead of printing it')
+    .addHelpText(
+      'after',
+      [
+        '',
+        `Use it to create or refresh a project's ${TASK_SHAPE_CONTRACT_FILE}: the limits, sections, document types,`,
+        'writing guide and pass/fail examples its task tools enforce. It reads no store. Refusals:',
+        '  A path that cannot be written: name a file in an existing, writable directory.',
+        `Example: ${PLATFORM_SLUG} task shape export --out ../app/${TASK_SHAPE_CONTRACT_FILE}`,
+      ].join('\n'),
+    )
+    .action((options: { out?: string }) => {
+      if (options.out === undefined) process.stdout.write(taskShapeContractText())
+      else writeFileSync(options.out, taskShapeContractText())
+    })
+}
+
 function registerTaskShapeCommand(task: Command): void {
-  task
-    .command('shape')
+  const shape = task.command('shape')
+  registerTaskShapeExportCommand(shape)
+  shape
     .description(
       'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
     )

@@ -181,6 +181,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'task recent': 'owner',
   'task set': 'owner',
   'task shape': 'owner',
+  'task shape export': 'none',
   'task show': 'owner',
   'task tracker-new': 'none',
   'note class-answers': 'owner',
