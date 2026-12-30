@@ -12,7 +12,7 @@ needs: []
 Read the collection, cohort, and record artifacts with `bottega workflow text show` using the attachment references in the preceding closing notes, which `bottega workflow cursors --json` lists under `closed`. Assign each cohort to exactly one lane.
 
 - **Easy fix** requires an established cause and a change a reviewer can judge at a glance. It adds no table or significant name, changes nothing the user has to choose, and touches no migration, permission, money, or data-deletion path. An unknown mechanism is never easy.
-- **No change needed** requires evidence for a dismissal reason from `diagnose`. The reasons are already fixed, transient, not reproducible in the environment that failed, and false alarm.
+- **No change needed** requires one of the dismissal reasons `diagnose` names. Establish the reason here from the signal's own evidence and the released code, and record the check that shows it. Not finding a cause is not a reason.
 - **Hard group** covers work whose cause needs a plan.
 - **Needs a decision** covers work whose right behaviour is the user's to choose.
 
