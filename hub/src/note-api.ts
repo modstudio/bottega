@@ -70,12 +70,13 @@ async function outsideRoute(context: RouteContext): Promise<Response | null> {
   }
   if (request.method === 'POST') {
     const project = typeof body?.project === 'string' ? body.project.trim() : ''
-    const text = typeof body?.text === 'string' ? body.text.trim() : ''
+    const sent = typeof body?.text === 'string' ? body.text.trim() : (body?.text ?? '')
     const anchor = typeof body?.anchor === 'string' ? body.anchor : ''
     const area = typeof body?.area === 'string' ? body.area.trim() || null : undefined
-    if (!project || !text || !anchor)
+    if (!project || sent === '' || !anchor)
       return json({ error: 'outside note requires project, text, and anchor' }, 400)
-    judgedHostedNote({ text, passedRefusals: body?.passedRefusals })
+    const text = judgedHostedNote({ text: sent, passedRefusals: body?.passedRefusals })
+      .text as string
     return json(
       await call(dependencies.outsideCreate, insertOutsideNote)(config.recordDatabaseUrl, who, {
         project,
@@ -206,17 +207,17 @@ async function noteActionRoute(context: RouteContext): Promise<Response | null> 
     let input: PromoteNoteInput
     if (task !== undefined) input = { task }
     else {
+      const row = judgedHostedPromotion(body)
       try {
         input = {
           title: requiredPromotionTitle(
-            typeof body?.title === 'string' ? body.title : undefined,
+            typeof row.title === 'string' ? row.title : undefined,
             HOSTED_PROMOTION_TITLE_REFUSAL,
           ),
         }
       } catch (error) {
         return json({ error: (error as Error).message }, 400)
       }
-      judgedHostedPromotion(body, input.title)
     }
     const value = await call(dependencies.promote, promoteHostedNote)(
       config.recordDatabaseUrl,

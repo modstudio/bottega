@@ -40,7 +40,7 @@ type DocumentTool = {
   /** The argument the tool writes a body under. */
   body: 'content' | 'body'
   create: boolean
-  /** A tool that names the document by its role, not its title: each role's document type. */
+  /** A tool that can name the document by its role, not its title: each role's document type. */
   kinds?: Readonly<Record<string, string>>
   /** A tool of a general document store: judged only for the calls that say they are task documents. */
   docType?: string
@@ -50,12 +50,14 @@ const WORKSPACE = resolveTrackerAgentActions('workspace-mcp')
 const ARRAY = resolveTrackerAgentActions('array-mcp')
 const CURSOR = resolveTrackerAgentActions('cursor-mcp')
 
+const ARRAY_KINDS = { plan: 'plan', findings: 'research' }
+
 /** The task document tools judged, on any MCP server, each with its own arguments. */
 const DOCUMENT_TOOLS: Readonly<Record<string, DocumentTool>> = {
   [WORKSPACE.document!]: { body: 'content', create: true },
   [WORKSPACE['document-update']!]: { body: 'content', create: false },
-  [ARRAY.document!]: { body: 'body', create: true },
-  task_setDocument: { body: 'body', create: false, kinds: { plan: 'plan', findings: 'research' } },
+  [ARRAY.document!]: { body: 'body', create: true, kinds: ARRAY_KINDS },
+  task_setDocument: { body: 'body', create: false, kinds: ARRAY_KINDS },
   [CURSOR.document!]: { body: 'content', create: true, docType: 'task_doc' },
   [CURSOR['document-update']!]: { body: 'content', create: false, docType: 'task_doc' },
 }
@@ -140,7 +142,9 @@ function documentHeading(tool: DocumentTool, input: Record<string, unknown>): Do
   const unreadable =
     title === undefined || typeof title === 'string' ? [] : [unreadableTitle('title')]
   // Beside a role the title is free, so only the role types the document.
-  if (tool.kinds) write.type = tool.kinds[String(input.kind)]
+  // A create that names no role is typed by its title.
+  const untyped = tool.create && (input.kind === undefined || input.kind === null)
+  if (tool.kinds && !untyped) write.type = tool.kinds[String(input.kind)]
   else if (typeof title === 'string')
     Object.assign(write, { title, type: title, declaredType: input.type })
   return { write, unreadable }

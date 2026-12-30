@@ -134,6 +134,17 @@ test('each tracker document tool is judged by the argument it sends a body under
   ).toBe('ok')
 })
 
+test('an array-mcp document added with a kind is typed by the kind, not the title', () => {
+  const add = 'mcp__adanim__task_addDocument'
+  const titled = { id: 'a', title: 'What we found', body: 'x' }
+  expect(judge(add, { ...titled, kind: 'findings' }).status).toBe('ok')
+  expect(judge(add, { id: 'a', kind: 'plan', body: '## Current state' }).status).toBe('ok')
+  expect(
+    judge(add, { ...titled, kind: 'findings', body: 'x'.repeat(12_001) }).findings[0],
+  ).toContain('a research document is at most 12000')
+  expect(judge(add, titled).counted).toEqual(['task.document-type'])
+})
+
 test('a general document that does not say it is a task document is not judged', () => {
   for (const docType of ['technical_doc', undefined])
     for (const tool of ['mcp__stopal__document_create', 'mcp__stopal__document_update'])

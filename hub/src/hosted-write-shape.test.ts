@@ -107,6 +107,41 @@ test('a judged route answers 422 with the rule and remedy, and writes only a pas
   }
 })
 
+const RICH = '{"type":"doc","content":[]}'
+
+test('a field that is not markdown text is refused under its code, and stored as text once passed', async () => {
+  const task = { project: 'hub', title: 'Short', body: SHAPED }
+  const document = { title: 'Plan', role: 'plan', body: 'Steps.' }
+  const filed = { ...note, text: 'A point.' }
+  const promotion = `/v1/notes/${NOTE}/promote`
+  for (const [path, body, field, code] of [
+    ['/v1/tasks', task, 'title', 'task.title-shape'],
+    ['/v1/tasks', task, 'body', 'task.description-shape'],
+    ['/v1/tasks/DEV-1/documents', document, 'title', 'task.document-type'],
+    ['/v1/tasks/DEV-1/documents', document, 'body', 'task.document-shape'],
+    ['/v1/notes', filed, 'text', 'note.text-shape'],
+    ['/v1/notes/outside', filed, 'text', 'note.text-shape'],
+    [promotion, {}, 'title', 'task.title-shape'],
+  ] as const)
+    for (const value of [5, { type: 'doc' }, RICH]) {
+      const sent = { ...body, [field]: value }
+      const refused = await post(path, sent)
+      expect({ path, field, status: refused.status, written: refused.written }).toEqual({
+        path,
+        field,
+        status: 422,
+        written: [],
+      })
+      expect(refused.body.error).toContain(`'${field}'`)
+      expect(refused.body.remedy).toContain(`--override ${code}`)
+
+      const passed = await post(path, { ...sent, passedRefusals: [code] })
+      const stored = typeof value === 'string' ? value : JSON.stringify(value)
+      expect(JSON.stringify(passed.written)).toContain(JSON.stringify(stored).slice(1, -1))
+      expect(passed.written).toHaveLength(1)
+    }
+})
+
 test('a conforming create and a sighting are written', async () => {
   for (const [path, body] of [
     ['/v1/tasks', { project: 'hub', title: 'Short', body: SHAPED }],
