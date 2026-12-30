@@ -55,7 +55,7 @@ render and send every subscription whose period is due
 
 ## bottega report subscribe
 
-**Synopsis:** `bottega report subscribe [--scope <space|project|person>] [--project <name>] [--member <user-id>] [--cadence <daily|weekly>] [--hour <N>] [--day <monday>] [--zone <area/city>] [--recipient <user-id>]`
+**Synopsis:** `bottega report subscribe [--scope <space|project|person>] [--project <name>] [--member <user-id>] [--cadence <daily|weekly>] [--hour <N>] [--day <monday>] [--zone <area/city>] [--recipient <user-id>] [--space <slug|id>]`
 
 create a scheduled report subscription
 
@@ -69,6 +69,7 @@ create a scheduled report subscription
 - `--day <monday>`: weekday when a weekly report is due
 - `--zone <area/city>`: time zone used to schedule delivery
 - `--recipient <user-id>`: member who receives the report
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -76,13 +77,14 @@ create a scheduled report subscription
 
 ## bottega report subscriptions
 
-**Synopsis:** `bottega report subscriptions [--json]`
+**Synopsis:** `bottega report subscriptions [--json] [--space <slug|id>]`
 
 list report subscriptions
 
 ### Options
 
 - `--json`: write the subscriptions as JSON
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 
@@ -90,9 +92,13 @@ list report subscriptions
 
 ## bottega report unsubscribe
 
-**Synopsis:** `bottega report unsubscribe <id>`
+**Synopsis:** `bottega report unsubscribe <id> [--space <slug|id>]`
 
 remove a report subscription
+
+### Options
+
+- `--space <slug|id>`: select a record space by slug or id
 
 ### Related
 

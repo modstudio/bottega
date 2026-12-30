@@ -830,6 +830,7 @@ export const hubModuleSpecs = [
       'commander',
       './db.ts',
       './projects.ts',
+      './record-command-space.ts',
       './report-client.ts',
       './report-delivery-cli.ts',
       './report-push.ts',
