@@ -3,12 +3,12 @@
 
 import { PLATFORM_SLUG } from './brand.ts'
 import { configResolutionOrder, parseConfigPath, type ResolutionScope } from './config-store.ts'
-import {
-  type CredentialEnvironment,
-  type CredentialIdentity,
-  type CredentialMode,
-  type CredentialPayer,
-  type CredentialPreferencePayload,
+import type {
+  CredentialEnvironment,
+  CredentialIdentity,
+  CredentialMode,
+  CredentialPayer,
+  CredentialPreferencePayload,
 } from './credential.ts'
 
 export type CredentialCandidate = CredentialIdentity & {
