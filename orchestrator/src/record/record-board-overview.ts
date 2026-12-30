@@ -14,7 +14,12 @@ import {
 import { hostedBoardTags } from './record-board-message-tags.ts'
 import { hostedBoardMessageView } from './record-board-messages.ts'
 import { hostedBoardReceiptView } from './record-board-receipts.ts'
-import { type BoardTenant, boardUuidArray, withBoardTenant } from './record-board-tx.ts'
+import {
+  type BoardTenant,
+  boardUuidArray,
+  hostedBoardSpaceSql,
+  withBoardTenant,
+} from './record-board-tx.ts'
 
 function groupTags(rows: Record<string, unknown>[]): Map<string, BoardTag[]> {
   const result = new Map<string, BoardTag[]>()
@@ -124,7 +129,7 @@ export async function listHostedBoardOverview(
   const now = new Date(clock).toISOString()
   return withBoardTenant(input, false, async (tx) => {
     const rows = (await tx`
-      SELECT * FROM board_message
+      SELECT board_message.*, ${hostedBoardSpaceSql(tx)} FROM board_message
       WHERE thread_root_id IS NULL
         AND kind IN ('notice', 'question')
         AND (${input.kind ?? null}::text IS NULL OR kind=${input.kind ?? null})

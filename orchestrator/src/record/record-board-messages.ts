@@ -75,7 +75,12 @@ import {
   parseHostedAudience,
   sameHostedBoardCreateContent,
 } from './record-board-scope.ts'
-import { type BoardTenant, boardUuidArray, withBoardTenant } from './record-board-tx.ts'
+import {
+  type BoardTenant,
+  boardUuidArray,
+  hostedBoardSpaceSql,
+  withBoardTenant,
+} from './record-board-tx.ts'
 
 /** Postgres predicate for a live, visible duplicate-eligible root. */
 function hostedBoardDuplicateLiveSql(tx: SQL, clock: number, alias = '') {
@@ -138,9 +143,11 @@ export function hostedBoardMessageView(
   tags: BoardTag[],
   clock = Date.now(),
 ): HostedBoardMessage {
+  if (typeof row.space_id !== 'string' || !row.space_id || row.space_id === 'undefined')
+    throw new Error(`board message ${row.id} query did not project a space_id`)
   return {
     id: String(row.id),
-    spaceId: String(row.space_id),
+    spaceId: row.space_id,
     kind: String(row.kind),
     purpose: row.purpose == null ? null : parseBoardPurpose(String(row.purpose)),
     threadRootId: row.thread_root_id == null ? null : String(row.thread_root_id),
@@ -215,7 +222,7 @@ export async function loadHostedBoardMessage(
   id: string,
 ): Promise<{ row: Record<string, unknown>; tags: BoardTag[] } | null> {
   const rows = await tx`
-    SELECT board_message.*, project.name AS author_project_name
+    SELECT board_message.*, ${hostedBoardSpaceSql(tx)}, project.name AS author_project_name
     FROM board_message LEFT JOIN project ON project.id=board_message.author_project_id
     WHERE board_message.id=${id}::uuid
   `
