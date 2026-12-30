@@ -18,7 +18,6 @@ export const mcpModules: McpModule[] = [
     'zod',
   ]),
   module('orchestrator/src/mcp/mcp-port-tools.ts', [
-    '../../../shared/command-space.ts',
     '../porting/port-doctrine-command-space.ts',
     '../porting/porting.ts',
     '../project/projects.ts',
