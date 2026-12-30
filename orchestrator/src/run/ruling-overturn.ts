@@ -2,6 +2,7 @@
 /** Records withdrawal of an answered question. Must not know CLI grammar or dispatch. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { answerRecordShape, assertRecordShape } from '../../../shared/record-shape.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import {
   mutateQuestion,
@@ -42,6 +43,8 @@ export async function overturnRuling(input: {
   fromOperator: boolean
 }) {
   requireSelfDeclaredAllowed(input.fromOperator)
+  if (input.replacement !== null)
+    assertRecordShape(answerRecordShape(input.fromOperator), input.replacement)
   writableDb()
   const row = (await questionById(db(), input.questionId)) as OverturnRow | null
   if (!row)

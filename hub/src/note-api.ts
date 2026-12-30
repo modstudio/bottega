@@ -29,6 +29,11 @@ import {
   refusedSpaceResponse,
   taskSpaceIdentity,
 } from './hosted-route-identity.ts'
+import {
+  hostedShapeResponse,
+  judgedHostedNote,
+  judgedHostedPromotion,
+} from './hosted-write-shape.ts'
 import { HOSTED_PROMOTION_TITLE_REFUSAL, requiredPromotionTitle } from './note-promotion-body.ts'
 import { normalizeSpecialSlimListFilters } from './note-slim-list-filter.ts'
 
@@ -70,6 +75,7 @@ async function outsideRoute(context: RouteContext): Promise<Response | null> {
     const area = typeof body?.area === 'string' ? body.area.trim() || null : undefined
     if (!project || !text || !anchor)
       return json({ error: 'outside note requires project, text, and anchor' }, 400)
+    judgedHostedNote({ text, passedRefusals: body?.passedRefusals })
     return json(
       await call(dependencies.outsideCreate, insertOutsideNote)(config.recordDatabaseUrl, who, {
         project,
@@ -81,6 +87,15 @@ async function outsideRoute(context: RouteContext): Promise<Response | null> {
     )
   }
   return new Response('not found', { status: 404 })
+}
+
+function outsideFailure(error: unknown): Response {
+  if (error instanceof HostedOutsideNoteError)
+    return json(
+      { error: error.message, ...(error.remedy ? { remedy: error.remedy } : {}) },
+      error.status,
+    )
+  return json({ error: (error as Error).message }, 409)
 }
 
 async function readRoute(context: RouteContext): Promise<Response | null> {
@@ -175,7 +190,7 @@ async function noteWriteRoute(context: RouteContext): Promise<Response | null> {
     const value = await call(dependencies.create, createHostedNote)(
       config.recordDatabaseUrl,
       who,
-      body as never,
+      judgedHostedNote(body) as never,
     )
     return value ? json(value, 201) : json({ error: 'note not found' }, 404)
   }
@@ -201,6 +216,7 @@ async function noteActionRoute(context: RouteContext): Promise<Response | null> 
       } catch (error) {
         return json({ error: (error as Error).message }, 400)
       }
+      judgedHostedPromotion(body, input.title)
     }
     const value = await call(dependencies.promote, promoteHostedNote)(
       config.recordDatabaseUrl,
@@ -270,12 +286,7 @@ export async function noteApi(
     const outside = await outsideRoute({ request, url, config, dependencies, who, body })
     if (outside) return outside
   } catch (error) {
-    if (error instanceof HostedOutsideNoteError)
-      return json(
-        { error: error.message, ...(error.remedy ? { remedy: error.remedy } : {}) },
-        error.status,
-      )
-    return json({ error: (error as Error).message }, 409)
+    return hostedShapeResponse(error) ?? outsideFailure(error)
   }
   const access = recordSpaceAccessDecision(
     recordRequestNature(request.method),
@@ -293,6 +304,6 @@ export async function noteApi(
       new Response('not found', { status: 404 })
     )
   } catch (error) {
-    return json({ error: (error as Error).message }, 409)
+    return hostedShapeResponse(error) ?? json({ error: (error as Error).message }, 409)
   }
 }

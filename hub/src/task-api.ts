@@ -25,6 +25,12 @@ import {
   lookupHostedTasks,
   TASK_LOOKUP_KEY_LIMIT,
 } from './hosted-tasks.ts'
+import {
+  hostedRequirementsPlace,
+  hostedShapeResponse,
+  judgedHostedDocument,
+  judgedHostedTask,
+} from './hosted-write-shape.ts'
 import { PUSHABLE_HUB_CHANGE_TABLES, PUSHABLE_HUB_DELETE_ACCEPTANCE } from './push-contract.ts'
 
 const TEST_REFUSAL = `${PLATFORM_SLUG} task API refuses real identity and database clients unless stubs are injected in tests`
@@ -146,7 +152,7 @@ async function taskWriteRoute(ctx: RouteContext): Promise<Response | null> {
       await call(dependencies.create, createHostedTask)(
         config.recordDatabaseUrl,
         who,
-        body as Parameters<typeof createHostedTask>[2],
+        judgedHostedTask(body) as Parameters<typeof createHostedTask>[2],
       ),
       201,
     )
@@ -208,11 +214,14 @@ function taskLookupBody(body: Record<string, unknown> | null) {
 async function childWriteRoute(ctx: RouteContext): Promise<Response | null> {
   const { request, config, dependencies, who, body, documentsMatch } = ctx
   if (request.method === 'POST' && documentsMatch) {
+    const row = judgedHostedDocument(body)
+    const key = decodeURIComponent(documentsMatch[1]!)
     const value = await call(dependencies.createDocument, createHostedDocument)(
       config.recordDatabaseUrl,
       who,
-      decodeURIComponent(documentsMatch[1]!),
-      body as Parameters<typeof createHostedDocument>[3],
+      key,
+      row as Parameters<typeof createHostedDocument>[3],
+      hostedRequirementsPlace(body, key),
     )
     return value ? json(value, 201) : json({ error: 'task not found' }, 404)
   }
@@ -285,6 +294,6 @@ export async function taskApi(
     if (response) return response
     return new Response('not found', { status: 404 })
   } catch (error) {
-    return json({ error: (error as Error).message }, 409)
+    return hostedShapeResponse(error) ?? json({ error: (error as Error).message }, 409)
   }
 }

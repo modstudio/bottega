@@ -380,6 +380,16 @@ export const hubModuleSpecs = [
     allowed: ['../../shared/record-space-request.ts', './hosted-write-routes.ts'],
   },
   {
+    file: 'hub/src/hosted-write-shape.ts',
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/override-vocabulary.ts',
+      '../../shared/task-document-shape.ts',
+      '../../shared/task-shape.ts',
+      '../../shared/write-shape.ts',
+    ],
+  },
+  {
     file: 'hub/src/hosted-write-routes.ts',
     allowed: ['../../shared/record-space-request.ts'],
   },
@@ -473,6 +483,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-api.ts',
     allowed: [
+      './hosted-write-shape.ts',
       '../../shared/hosted-hub-tables.ts',
       '../../shared/bounded-fetch.ts',
       '../../shared/brand.ts',
@@ -662,6 +673,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-outside.ts',
     allowed: [
+      './hosted-write-shape.ts',
       '../../shared/note-anchor.ts',
       '../../shared/note-label.ts',
       './note-client.ts',

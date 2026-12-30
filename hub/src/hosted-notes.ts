@@ -63,7 +63,7 @@ export type HostedAcknowledgement = {
   deleted_at: string | null
 }
 export type PromoteNoteInput =
-  | { task?: undefined; title: string }
+  | { task?: undefined; title: string; passedRefusals?: string[] }
   | { task: string; title?: undefined }
 
 export const hostedNotePullSerializers = {
