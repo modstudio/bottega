@@ -18,7 +18,7 @@ import {
 } from './note-client.ts'
 import { noteRowFromHosted } from './note-hosted-record.ts'
 import { listOutsideProjectNotes } from './note-outside.ts'
-import { noteReadSpaces } from './note-project-space.ts'
+import { noteSpaceSelection } from './note-project-space.ts'
 import { decodeNoteRow, isRegisteredNoteProject, type NoteRow } from './note-row.ts'
 import { normalizeSpecialSlimListFilters } from './note-slim-list-filter.ts'
 import { noteListLimit, type SlimNote } from './note-slim-list-shape.ts'
@@ -34,16 +34,10 @@ export type NoteFilters = {
   text?: string
 }
 
-function noteReadDestinations(project: string | undefined, options: NoteClientOptions) {
-  return options.explicitRecordSpace
-    ? Promise.resolve([options.explicitRecordSpace])
-    : noteReadSpaces(project, options)
-}
-
 async function listHostedNoteAcknowledgements(
   options: NoteClientOptions = {},
 ): Promise<HostedAcknowledgement[]> {
-  const spaces = await noteReadDestinations(undefined, options)
+  const spaces = await noteSpaceSelection(options).readSpaces()
   try {
     const results = await Promise.all(
       spaces.map((recordSpace) =>
@@ -251,7 +245,7 @@ async function readHostedNote(
   options: NoteClientOptions = {},
   project?: string,
 ): Promise<NoteRow> {
-  const spaces = await noteReadDestinations(project, options)
+  const spaces = await noteSpaceSelection(options).readSpaces(project)
   try {
     for (const recordSpace of spaces) {
       let hostedNote: Awaited<ReturnType<typeof hostedGetNote>>
@@ -287,7 +281,7 @@ async function listHostedNoteRows(
   filters: NormalizedNoteFilters,
   options: NoteClientOptions = {},
 ): Promise<NoteRow[]> {
-  const spaces = await noteReadDestinations(filters.project, options)
+  const spaces = await noteSpaceSelection(options).readSpaces(filters.project)
   try {
     const notesById = new Map<
       string,
@@ -353,7 +347,7 @@ async function listHostedSlimNoteRows(
   limit: number | undefined,
   options: NoteClientOptions = {},
 ): Promise<{ notes: SlimNote[]; total: number }> {
-  const spaces = await noteReadDestinations(filters.project, options)
+  const spaces = await noteSpaceSelection(options).readSpaces(filters.project)
   try {
     const results = await Promise.all(
       spaces.map(async (recordSpace) => ({
@@ -433,7 +427,7 @@ export async function listNoteDuplicateCandidates(
   if (hostedWriteMode(hosted?.baseUrl ?? resolveHostedUrl()) !== 'hosted-configured')
     return listLocalNotes(normalizeNoteFilters({ project, actionable: true }))
   dependencies.startCredentialResolution()
-  const spaces = await noteReadDestinations(project, hosted ?? {})
+  const spaces = await noteSpaceSelection(hosted).readSpaces(project)
   try {
     const results = await Promise.all(
       spaces.map(async (recordSpace) => {

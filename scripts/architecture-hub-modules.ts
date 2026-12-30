@@ -922,6 +922,7 @@ export const hubModuleSpecs = [
       './hosted-write-destination.ts',
       './note-client.ts',
       './projects.ts',
+      './task-client.ts',
       './task-project-space.ts',
     ],
   },
@@ -941,9 +942,8 @@ export const hubModuleSpecs = [
       './hosted-local-apply.ts',
       './hosted-tasks.ts',
       './note-client.ts',
+      './note-project-space.ts',
       './projects.ts',
-      './task-client.ts',
-      './task-project-space.ts',
     ],
   },
   {

@@ -40,7 +40,7 @@ import {
   sendHostedRepeatSighting,
 } from './note-hosted-record.ts'
 import { createOutsideProjectNote } from './note-outside.ts'
-import { noteDestinationOptions } from './note-project-space.ts'
+import { noteSpaceSelection } from './note-project-space.ts'
 import {
   notePromotionBody,
   notePromotionDescription,
@@ -255,7 +255,7 @@ export async function acknowledgeNote(
   const at = nowIso()
   if (mode === 'hosted-configured') {
     const acknowledgement = await sendHostedNoteAcknowledgement(note, sessionId, at, options.hosted)
-    if (!options.hosted?.explicitRecordSpace)
+    if (noteSpaceSelection(options.hosted).updatesLocalCopy('acknowledgement'))
       writeTransaction((conn) => {
         conn
           .query(
@@ -528,7 +528,7 @@ export async function createNote(
       input,
       targetProject,
     )
-  const hostedOptions = await noteDestinationOptions(targetProject, options.hosted)
+  const hostedOptions = await noteSpaceSelection(options.hosted).writeOptions(targetProject)
   const hosted = await hostedCreateNote(
     {
       project: targetProject,
@@ -637,7 +637,7 @@ export async function promoteNote(
     })
     return getNote(note.record_id, options.hosted, note.project)
   }
-  const hostedOptions = await noteDestinationOptions(note.project, options.hosted)
+  const hostedOptions = await noteSpaceSelection(options.hosted).writeOptions(note.project)
   const promoteInput = creating ? { title } : { task: options.existingTaskKey! }
   const hosted = await hostedPromoteNote(note.record_id, promoteInput, hostedOptions)
   const reference = hosted.task?.key ?? formatNoteLabel(hosted.note.project, hosted.note.number)

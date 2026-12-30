@@ -13,7 +13,7 @@ import { HostedChangeStageError, sendHostedChanges } from './hosted-change-sende
 import type { HostedNote } from './hosted-notes.ts'
 import { mergeNoteAnchors } from './note-anchor-merge.ts'
 import type { NoteClientOptions } from './note-client.ts'
-import { noteDestinationOptions } from './note-project-space.ts'
+import { noteSpaceSelection } from './note-project-space.ts'
 import type { NoteRow } from './note-row.ts'
 import type { PushedNote, PushedNoteAcknowledgement } from './push-contract.ts'
 
@@ -56,7 +56,7 @@ export function noteRowFromHosted(row: HostedNote): NoteRow {
 
 export async function noteChangeSendOptions(project: string, options?: NoteClientOptions) {
   return {
-    ...(await noteDestinationOptions(project, options)),
+    ...(await noteSpaceSelection(options).writeOptions(project)),
     conflictRemedy: `${PLATFORM_SLUG} note list --project ${project}`,
   }
 }

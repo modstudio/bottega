@@ -1,24 +1,41 @@
 import { hostedWriteDestination } from './hosted-write-destination.ts'
 import { hostedNoteIdentity, type NoteClientOptions, type NoteWriteOptions } from './note-client.ts'
-import { projects } from './projects.ts'
-import { taskProjectDestination } from './task-project-space.ts'
+import { projects, type RegisteredProject } from './projects.ts'
+import { hostedTaskIdentity } from './task-client.ts'
+import { partitionProjectRows, taskProjectDestination } from './task-project-space.ts'
 
-export async function noteDestinationOptions(
-  project: string | null,
-  options: NoteClientOptions = {},
-): Promise<NoteWriteOptions> {
-  if (options.recordSpace) return { ...options, recordSpace: options.recordSpace }
-  return { ...options, recordSpace: await hostedWriteDestination(project, options) }
-}
-
-export async function noteReadSpaces(
-  project: string | undefined,
-  options: NoteClientOptions,
-): Promise<string[]> {
-  const identity = await hostedNoteIdentity(options)
-  return project
-    ? [await hostedWriteDestination(project, options, identity)]
-    : notePullSpaces(projects(), identity)
+/** Selects note destinations and local mirror behavior for each operation. */
+export function noteSpaceSelection(options: NoteClientOptions = {}) {
+  const selected = options.namedSpace ? options.recordSpace : undefined
+  return {
+    async readSpaces(project?: string): Promise<string[]> {
+      if (selected) return [selected]
+      const identity = await hostedNoteIdentity(options)
+      return project
+        ? [await hostedWriteDestination(project, options, identity)]
+        : notePullSpaces(projects(), identity)
+    },
+    async writeOptions(project: string | null): Promise<NoteWriteOptions> {
+      const recordSpace = options.recordSpace ?? (await hostedWriteDestination(project, options))
+      return { ...options, recordSpace }
+    },
+    async reapDestinations<T extends { project_name: string }>(
+      rows: T[],
+      registered: RegisteredProject[],
+    ) {
+      if (selected)
+        return {
+          destinations: new Map([[selected, rows]]),
+          refusals: new Map<string, { reason: string }>(),
+        }
+      return partitionProjectRows(rows, registered, await hostedTaskIdentity(options), () =>
+        Promise.reject(new Error('invariant: a note always names its project')),
+      )
+    },
+    updatesLocalCopy(kind: 'acknowledgement' | 'reap') {
+      return kind === 'reap' || selected === undefined
+    },
+  }
 }
 
 export function notePullSpaces(

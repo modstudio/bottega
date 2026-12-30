@@ -3,9 +3,8 @@ import { writeTransaction } from './db.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
 import { confirmCount } from './hosted-tasks.ts'
 import { hostedReapNotes, type NoteClientOptions } from './note-client.ts'
+import { noteSpaceSelection } from './note-project-space.ts'
 import type { RegisteredProject } from './projects.ts'
-import { hostedTaskIdentity } from './task-client.ts'
-import { partitionProjectRows } from './task-project-space.ts'
 
 // This module applies note-staleness decisions to local and hosted stores. It
 // must not decide whether an anchor vanished or whether a note was triaged.
@@ -107,11 +106,8 @@ export async function applyHostedStaleness(
       project_name: row.project,
     })),
   ]
-  const partitioned = hosted?.explicitRecordSpace
-    ? { destinations: new Map([[hosted.explicitRecordSpace, maintenance]]), refusals: new Map() }
-    : await partitionProjectRows(maintenance, registered, await hostedTaskIdentity(hosted), () =>
-        Promise.reject(new Error('invariant: a note always names its project')),
-      )
+  const selection = noteSpaceSelection(hosted)
+  const partitioned = await selection.reapDestinations(maintenance, registered)
   const failures = [...partitioned.refusals].map(
     ([project, refusal]) => `${project}: ${refusal.reason}`,
   )
@@ -141,21 +137,22 @@ export async function applyHostedStaleness(
         response.annotatedIds.length +
         response.restoredIds.length +
         response.deletedIds.length
-      applyHostedWriteLocally(
-        `${appliedChanges} note changes were reaped in hosted space ${spaceId}; their local copies will arrive on the next record pull`,
-        () =>
-          writeTransaction((conn) => {
-            const appliedIds = new Set([
-              ...response.staleIds,
-              ...response.annotatedIds,
-              ...response.restoredIds,
-            ])
-            for (const change of [...stale, ...annotated, ...restored])
-              if (appliedIds.has(change.recordId)) applyChange(conn, change, at)
-            for (const id of response.deletedIds)
-              conn.query('DELETE FROM note WHERE record_id=?').run(id)
-          }),
-      )
+      if (selection.updatesLocalCopy('reap'))
+        applyHostedWriteLocally(
+          `${appliedChanges} note changes were reaped in hosted space ${spaceId}; their local copies will arrive on the next record pull`,
+          () =>
+            writeTransaction((conn) => {
+              const appliedIds = new Set([
+                ...response.staleIds,
+                ...response.annotatedIds,
+                ...response.restoredIds,
+              ])
+              for (const change of [...stale, ...annotated, ...restored])
+                if (appliedIds.has(change.recordId)) applyChange(conn, change, at)
+              for (const id of response.deletedIds)
+                conn.query('DELETE FROM note WHERE record_id=?').run(id)
+            }),
+        )
       totals.marked += response.marked
       totals.annotated += response.annotated
       totals.restored += response.restored
