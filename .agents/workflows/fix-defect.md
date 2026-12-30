@@ -54,9 +54,9 @@ modes:
       - run-gate
       - sequence: land
       - finish-ship-cleanup
-      - promote-release
-      - resolve-signal
-      - close-task
+      - sequence: release
+        omit:
+          - observe-release
   - slug: cohort
     title: Fix a root-cause cohort
     entry: "Which production signal should be grouped by root cause, and under which task key?"
@@ -87,10 +87,7 @@ modes:
       - run-gate
       - sequence: land
       - finish-ship-cleanup
-      - promote-release
-      - observe-release
-      - resolve-signal
-      - close-task
+      - sequence: release
   - slug: dismiss
     title: Dismiss a report with no defect to fix
     entry: Which filed task has evidence that no fix is needed?
@@ -102,4 +99,4 @@ modes:
 ---
 Auto mode triages what is open and fixes the single most pressing defect. Single and cohort modes reproduce the reported failure, establish and implement its cause, verify the original condition, review the blast radius, pass the project gate, and ship the fix. Before merge, both modes prove the failure existed, the diagnosed fix removes it, and review findings and the project gate are resolved. Cohort mode additionally groups a required production signal by root cause before the fix and observes that signal for recurrence after promotion.
 
-Dismiss mode handles reports that are already fixed, transient, not reproducible in the environment that failed, or false alarms. It records the reason and evidence, resolves the source signal when possible, and closes the task without a pull request.
+Dismiss mode closes a report that `diagnose` found needs no fix: it resolves the source signal when possible and closes the task without a pull request.

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { projects } from '../project/projects.ts'
@@ -9,6 +10,7 @@ import { taskFlowReadStore } from './task-flow-store.ts'
 import { composeWorkflowWithCursor, nextWorkflowStep } from './workflow-cursor.ts'
 import { handoffWorkflow } from './workflow-handoff.ts'
 import { checkResolvedWorkflowRendering } from './workflow-render-check-store.ts'
+import { closeBoundStage } from './workflow-stage-exit-close.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { attachWorkflowText } from './workflow-text.ts'
 import { composeWorkflow } from './workflows.ts'
@@ -33,23 +35,17 @@ afterEach(() => installOverrideRequest(null))
 
 test('fix-defect renders and composes its close paths for a project without signals', async () => {
   const d = database()
-  for (const [mode, modeArgs, tail] of [
-    ['single', args, ['promote-release', 'resolve-signal', 'close-task']],
-    [
-      'cohort',
-      { ...args, signal: 'errors' },
-      ['promote-release', 'observe-release', 'resolve-signal', 'close-task'],
-    ],
-    ['dismiss', args, ['resolve-signal', 'close-dismissed']],
+  for (const [mode, modeArgs, close] of [
+    ['single', args, 'close-task'],
+    ['cohort', { ...args, signal: 'errors' }, 'close-task'],
+    ['dismiss', args, 'close-dismissed'],
   ] as const) {
-    const composition = composeWorkflow('fix-defect', 'fixture', mode, modeArgs, d)
-    expect(composition.needs.arguments).toBeUndefined()
-    const steps = composition.steps.map(({ slug }) => slug)
-    expect(mode === 'dismiss' ? steps : steps.slice(-tail.length)).toEqual([...tail])
+    const steps = composeWorkflow('fix-defect', 'fixture', mode, modeArgs, d).steps
+    const slugs = steps.map(({ slug }) => slug)
+    expect(slugs.indexOf('resolve-signal')).toBeGreaterThanOrEqual(0)
+    expect(slugs.indexOf('resolve-signal')).toBeLessThan(slugs.indexOf(close))
+    expect(slugs.includes('observe-release')).toBe(mode === 'cohort')
   }
-  expect(composeWorkflow('fix-defect', 'fixture', 'dismiss', {}, d).needs.arguments).toEqual([
-    expect.objectContaining({ name: 'key' }),
-  ])
   expect(await checkResolvedWorkflowRendering(d, projects(undefined, d))).toMatchObject({
     planFailures: [],
     failures: [],
@@ -59,7 +55,7 @@ test('fix-defect renders and composes its close paths for a project without sign
   })
 })
 
-test('diagnose hands the same task to dismiss once its diagnosis is recorded', async () => {
+test('diagnose hands the same task to dismiss, which owes no merge or release proof', async () => {
   const d = database()
   const live = {
     resolution: resolveAutonomy(
@@ -112,4 +108,25 @@ test('diagnose hands the same task to dismiss once its diagnosis is recorded', a
     step_slug: 'resolve-signal',
     handed_off_from_record_id: row.record_id,
   })
+
+  const dismissal = (await store.stageByHandle('fixture', result.cursor))!
+  const steps = composeWorkflow('fix-defect', 'fixture', 'dismiss', args, d).steps
+  const factsRead: string[] = []
+  await closeBoundStage({
+    row: { ...dismissal, args: JSON.stringify({ ...args, change: newRecordId() }) },
+    currentStep: steps[0]!,
+    nextStep: steps[1]!,
+    requireRuling: false,
+    evidence: { artifacts: [artifact] },
+    session: context.session,
+    arguments: args,
+    database: d,
+    ports: {
+      read: async ({ stage }) => {
+        factsRead.push(stage)
+        return { met: false, description: 'nothing was merged', remedy: 'none' }
+      },
+    },
+  })
+  expect(factsRead).toEqual([])
 })

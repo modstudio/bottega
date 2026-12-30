@@ -345,6 +345,15 @@ describe('step evidence walk', () => {
 })
 
 describe('the repairs each refuse the evidence they do not accept', () => {
+  test('resolve-signal refuses to report a closed signal without its record', () => {
+    const resolved = samples['resolve-signal:resolved']!
+    expect(decideClose(resolved)).toMatchObject({ action: 'allow' })
+    expect(decideClose({ ...resolved, evidence: {} })).toMatchObject({
+      action: 'refuse',
+      message: expect.stringContaining('floor recorded-artifact is unmet'),
+    })
+  })
+
   test('close-dismissed refuses an open task even with no pull request owed', () => {
     expect(
       decideClose({

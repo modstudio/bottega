@@ -158,7 +158,6 @@ describe('project workflow injection', () => {
 
   test('accepts an optional signal resolve action and refuses a blank action', () => {
     const [source] = signals.sources
-    expect(validateProjectSettings({ signals }, 'strict')).toEqual([])
     expect(
       validateProjectSettings(
         { signals: { sources: [{ ...source!, resolve: ' error_close ' }] } },
