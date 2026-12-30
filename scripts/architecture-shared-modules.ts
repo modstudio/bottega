@@ -159,6 +159,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/hosted-secret-opening.ts', [
     './brand.ts',
     './config-client.ts',
+    './config-directory.ts',
     './credential-machine-trust.ts',
     './credential-machine-trust-reader.ts',
     './hosted-config-space.ts',

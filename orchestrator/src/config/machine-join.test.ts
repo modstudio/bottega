@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrustLogKey } from '../../../shared/trust-log.ts'
+import * as identity from './machine-identity.ts'
 import { approveAndWrap, unanchoredApprovalNotice } from './machine-join.ts'
-import * as machineTrust from './machine-trust.ts'
 
 test('unanchored approval names the terminal anchor command', () => {
   expect(unanchoredApprovalNotice('fixture')).toBe(
@@ -15,7 +15,7 @@ test('machine approval forwards the trust warnings to the warning port', async (
     '1 visible secret is still on the old key.',
     '2 secrets of other members are still on the old key.',
   ]
-  const trust = spyOn(machineTrust, 'trustMachine').mockResolvedValue({ added: 1, warnings })
+  const trust = spyOn(identity, 'machineTrust').mockResolvedValue({ added: 1, warnings })
   try {
     const joiner: TrustLogKey = {
       keyId: 'joining-key',

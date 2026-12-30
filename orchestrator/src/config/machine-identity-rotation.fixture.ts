@@ -132,9 +132,17 @@ export async function rotationFixture(
   let secrets = sameKeyBindings ? [baseSecret, { ...baseSecret, projectId }] : [baseSecret]
   const putSecretDestinations: Array<{ destinationSpaceId: string; projectId?: string | null }> = []
   const machines = [
-    { keyId, publicKey: encode(pair.publicKey), label: 'current', createdAt: '', revokedAt: null },
+    {
+      keyId,
+      userId,
+      publicKey: encode(pair.publicKey),
+      label: 'current',
+      createdAt: '',
+      revokedAt: null,
+    },
     {
       keyId: otherKeyId,
+      userId,
       publicKey: encode(other.publicKey),
       label: 'other',
       createdAt: '',
@@ -142,6 +150,7 @@ export async function rotationFixture(
     },
     {
       keyId: recipientKeyId,
+      userId,
       publicKey: encode(recipient.publicKey),
       label: 'recipient',
       createdAt: '',
@@ -155,7 +164,11 @@ export async function rotationFixture(
   let oldRetiredAt: string | null = null
   let hasSecret = resumeRow
   const client = {
-    whoami: async () => ({ user: { id: userId }, activeSpaceId: spaceId }),
+    whoami: async () => ({
+      user: { id: userId },
+      activeSpaceId: spaceId,
+      memberships: [{ space_id: spaceId, slug: 'fixture', permission: 'write' }],
+    }),
     currentDataKey: async () => current,
     listMachineKeys: async () => machines,
     createDataKey: async (input: {

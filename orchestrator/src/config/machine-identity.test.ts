@@ -5,9 +5,14 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import {
+  hostedConfigSpacePath,
+  writeHostedConfigIdentity,
+} from '../../../shared/hosted-config-space.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey, writeMachineKey } from '../../../shared/machine-key-store.ts'
 import * as machineSigningKey from '../../../shared/machine-signing-key.ts'
+import { pinnedUserMismatchRemedy } from '../../../shared/record-remedies.ts'
 import {
   generateMachineKeyPair,
   KEY_SIZE,
@@ -476,6 +481,29 @@ test('machine trust names machine approve when an anchored log omits the target 
     `the space's machine trust log does not list ${fixture.recipientKeyId}\nrefusal: config.key-not-in-trust-log\ncleared by: on that machine run \`${PLATFORM_SLUG} machine join --space fixture\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space fixture\` with the code it prints`,
   )
   expect((await readTrustList())[fixture.recipientKeyId]).toBeUndefined()
+})
+
+test('machine trust refuses a user who differs from the supplied environment pin before writes', async () => {
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
+  const env = { BOTTEGA_CONFIG_HOME: join(roots.at(-1)!, 'other-pin'), BOTTEGA_KEYSTORE: 'file' }
+  writeMachineKey(readMachineKey()!, env)
+  const userId = '01990000-0000-7000-8000-000000000009'
+  writeHostedConfigIdentity({ spaceId: fixture.spaceId, userId }, env)
+
+  await expect(
+    machineTrust(
+      fixture.recipientKeyId,
+      fixture.recipientPublicKey,
+      'recipient',
+      { spaceId: fixture.spaceId, slug: 'fixture' },
+      fixture.client,
+      env,
+      emptyTyped,
+    ),
+  ).rejects.toThrow(pinnedUserMismatchRemedy(userId, hostedConfigSpacePath(env)))
+  expect(await readTrustList(env)).toEqual({})
+  expect(fixture.created).toEqual([])
+  expect(fixture.addWrapDestinations).toEqual([])
 })
 
 test('machine trust rotation keeps a selected-space user secret bound to its user', async () => {
