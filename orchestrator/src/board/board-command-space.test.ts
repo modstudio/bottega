@@ -519,7 +519,12 @@ test('board commands preflight owners and claim or deliver only messages in the 
 
 test('hosted message ownership exposes a visible project UUID and distinguishes a hidden project', () => {
   const id = newRecordId()
-  const row = { id: newRecordId(), created_at: '2026-12-20T12:00:00Z', author_project_id: id }
+  const row = {
+    id: newRecordId(),
+    space_id: newRecordId(),
+    created_at: '2026-12-20T12:00:00Z',
+    author_project_id: id,
+  }
   expect(
     hostedBoardMessageView({ ...row, author_project_name: 'visible' }, []).origin.projectId,
   ).toBe(id)
