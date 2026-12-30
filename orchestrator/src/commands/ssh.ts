@@ -120,14 +120,17 @@ function registerExternalSshCommands(ssh: Command, log: (value: string) => void)
   ssh
     .command('remove <[user@]name>')
     .description('take the managed keys off an external login or server and remove its record')
-    .option('--forget', 'drop the record and leave the remote keys in place')
+    .option(
+      '--forget',
+      'drop the record and leave the remote keys in place, including for a refused server entry',
+    )
     .option(
       '--via <destination>',
       'use an existing login as the same remote user with its normal SSH configuration and approval check',
     )
     .addHelpText(
       'after',
-      `\nExample\n  ${PLATFORM_SLUG} ssh remove ops@box\n\nFor an unreachable login, use --forget to drop only its record. With --via, name one login. The managed machine login cannot be removed here.`,
+      `\nExample\n  ${PLATFORM_SLUG} ssh remove ops@box\n\nFor an unreachable login, use --forget to drop only its record. For a refused server entry, use the bare server name with --forget to clear the record. With --via, name one login. The managed machine login cannot be removed here.`,
     )
     .allowExcessArguments(false)
     .action(async (destination: string, options) =>

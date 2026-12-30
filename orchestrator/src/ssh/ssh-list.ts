@@ -14,12 +14,39 @@ import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
 import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { collidingSshHostIds, decideSshHostEntry, type RememberedSshHost } from './ssh-entry.ts'
+import { formatDeclaredSshAddress } from './network-provider-policy.ts'
+import {
+  collidingSshHostIds,
+  decideSshHostEntry,
+  type RememberedSshHost,
+  type SshEntryDecision,
+} from './ssh-entry.ts'
 import { readRememberedSshHosts, writeRememberedSshHosts } from './ssh-entry-state.ts'
+
+export type ParsedRefusedSshHost = SerializedSshHostEntry & {
+  status: 'refused'
+  reason: Extract<SshEntryDecision, { accepted: false }>['reason']
+}
+
+type InvalidSshHost = {
+  id: string
+  name: string
+  machineId: string | null
+  status: 'refused'
+  reason: 'invalid-entry'
+}
 
 export type ListedSshHost =
   | (SerializedSshHostEntry & { status: 'accepted'; reason?: never })
-  | { id: string; name: string; machineId: string | null; status: 'refused'; reason: string }
+  | ParsedRefusedSshHost
+  | InvalidSshHost
+
+export function sshHostRefusal(entry: ParsedRefusedSshHost | InvalidSshHost): string {
+  const prefix = `SSH host ${entry.name} refused: ${entry.reason}`
+  if (entry.reason === 'invalid-entry') return `${prefix}; run ${PLATFORM_SLUG} ssh list`
+  if (entry.machineId) return `${prefix}; run ${PLATFORM_SLUG} machine update on ${entry.name}`
+  return `${prefix}; run ${PLATFORM_SLUG} ssh remove ${entry.name} --forget`
+}
 
 export function acceptedEntries(
   entries: readonly ListedSshHost[],
@@ -29,7 +56,7 @@ export function acceptedEntries(
   for (const entry of entries) {
     if (entry.status === 'refused') {
       if (skipRefused) continue
-      throw new Error(`SSH host ${entry.name} refused: ${entry.reason}`)
+      throw new Error(sshHostRefusal(entry))
     }
     const { status: _status, ...host } = entry
     accepted.push(host)
@@ -148,9 +175,7 @@ export function formatSshHostList(hosts: readonly ListedSshHost[], json: boolean
     .map((host) => {
       if (host.status === 'refused') return `${host.name}\trefused: ${host.reason}`
       const addresses = host.addresses.length
-        ? host.addresses
-            .map(({ network, host: value, port }) => `${network}=${value}:${port}`)
-            .join(',')
+        ? host.addresses.map(formatDeclaredSshAddress).join(',')
         : 'no address'
       const users = host.logins
         .map(({ user, approval }) => (approval === 'ask' ? `${user} (ask)` : user))

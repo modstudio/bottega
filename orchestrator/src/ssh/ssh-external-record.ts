@@ -14,6 +14,13 @@ import type { RecordResult } from './ssh-key-transaction.ts'
 import { type ListedSshHost, listAcceptedSshHosts } from './ssh-list.ts'
 import { publishingAuthority } from './ssh-publishing-authority.ts'
 
+export function unverifiedRemovalError(destination: string, writeError: string | undefined) {
+  const detail = writeError ? ` (record write failed: ${writeError})` : ''
+  return new Error(
+    `cannot verify record removal${detail}; retry ${PLATFORM_SLUG} ssh remove ${destination} --forget`,
+  )
+}
+
 export async function externalRecord(client: RecordApiClient) {
   const { spaceId, signer, signing } = await publishingAuthority({
     client,

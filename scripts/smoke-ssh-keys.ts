@@ -392,6 +392,38 @@ const previousHome = process.env.HOME
 const account = userInfo().username
 let server: Bun.Subprocess | undefined
 try {
+  const raceHome = join(root, 'lock-race')
+  const raceLock = join(raceHome, '.ssh', '.authorized_keys.lock')
+  const shimDirectory = join(root, 'lock-shim')
+  mkdirSync(raceLock, { recursive: true })
+  mkdirSync(shimDirectory)
+  writeFileSync(
+    join(shimDirectory, 'mkdir'),
+    `#!/bin/sh
+if [ "$#" -eq 1 ] && [ -d "$1" ]; then
+  /bin/mkdir "$1"
+  rmdir "$1"
+  exit 1
+fi
+exec /bin/mkdir "$@"
+`,
+    { mode: 0o700 },
+  )
+  const race = startBoundedSync(
+    ['sh', '-c', keyFileScript, 'sh', account, '5', PLATFORM_SLUG, '0'],
+    {
+      budget: 'setup-command',
+      env: { ...process.env, HOME: raceHome, PATH: `${shimDirectory}:${process.env.PATH}` },
+      stdin: 'restore\n',
+    },
+  )
+  assert.equal(race.exitCode, 0, race.stderr)
+  assert.match(race.stdout, /^snapshot\n/)
+  assert.equal(race.stderr, '')
+  assert.ok(!existsSync(raceLock))
+  assert.ok(!existsSync(join(raceHome, '.ssh', 'authorized_keys')))
+  console.log('POSIX key session recovers from a lock released during mkdir')
+
   const home = join(root, 'remote')
   const homeSsh = join(home, '.ssh')
   const clientHome = join(root, 'client')
@@ -520,8 +552,9 @@ try {
   mkdirSync(lock)
   const originalFile = join(lock, 'original')
   const checkLock = async (detail: string) => {
-    await assert.rejects(open(), (error: Error) => {
+    await assert.rejects(openKeySession(target, undefined, 5, 1), (error: Error) => {
       assert.ok(error.message.includes(lock))
+      assert.doesNotMatch(error.message, /mkdir:/)
       assert.ok(error.message.includes(detail))
       assert.match(error.message, /Check that no SSH key write is running before removing the lock/)
       return true
@@ -537,10 +570,33 @@ try {
 
   const expiring = await openKeySession(target, undefined, 1)
   await expiring.apply(planSshBlock(original, file, publicKey, 'bottom'))
-  await assert.rejects(open(), /locked/)
+  await assert.rejects(openKeySession(target, undefined, 5, 0), /locked/)
   await Bun.sleep(1500)
   assert.equal(read(), original)
   await expiring.close()
+
+  const first = await open()
+  const unmanagedEdit = `${original}# first writer\n`
+  await first.apply(unmanagedEdit)
+  const secondPending = open()
+  await Bun.sleep(1100)
+  await first.finish('commit')
+  await first.close()
+  const second = await secondPending
+  assert.equal(second.original, unmanagedEdit)
+  await second.apply(planSshBlock(second.original, file, publicKey, 'bottom'))
+  await second.finish('commit')
+  await second.close()
+  assert.equal(read(), planSshBlock(unmanagedEdit, file, publicKey, 'bottom'))
+
+  chmodSync(homeSsh, 0o500)
+  try {
+    const start = performance.now()
+    await assert.rejects(open(), /mkdir:.*Permission denied/)
+    assert.ok(performance.now() - start < 5000, 'permission failures must not wait on the lock')
+  } finally {
+    chmodSync(homeSsh, 0o700)
+  }
 
   const changed = await open()
   writeFileSync(file, '# concurrent edit\n')
@@ -579,7 +635,7 @@ try {
   const wrongUser = startBoundedSync(
     [
       ...pinnedSshArgs({ target, knownHosts, identity }),
-      `sh -c ${shellQuote(keyFileScript)} sh ${shellQuote(`${account}-wrong`)} 5 ${PLATFORM_SLUG}`,
+      `sh -c ${shellQuote(keyFileScript)} sh ${shellQuote(`${account}-wrong`)} 5 ${PLATFORM_SLUG} 0`,
     ],
     { budget: 'setup-command' },
   )

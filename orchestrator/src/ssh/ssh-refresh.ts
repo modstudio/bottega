@@ -52,7 +52,8 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
   const lease = tryKernelLease(join(root, 'ssh-refresh.lock'), true)
   if (!lease) return { status: 'busy' as const }
   try {
-    const entries = await (options.list ?? listAcceptedSshHosts)()
+    const list = options.list ?? listAcceptedSshHosts
+    const entries = await list()
     const identity = options.identity?.() ?? { id: machineId(), user: userInfo().username }
     const directory = resolve(env.HOME, '.ssh')
     const hosts = snapshotSshFile(join(directory, managedSshFiles.hosts))
@@ -87,6 +88,7 @@ export async function refreshSshFiles(options: RefreshOptions = {}): Promise<Ref
     )?.spaceId
     const failures = await (options.external ?? refreshExternalKeyBlocks)({
       entries,
+      relist: list,
       machineId: identity.id,
       root,
       trustHead: ownSpace ? readRememberedTrustLogHead(ownSpace, env) : null,

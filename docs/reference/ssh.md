@@ -91,7 +91,7 @@ take the managed keys off an external login or server and remove its record
 
 ### Options
 
-- `--forget`: drop the record and leave the remote keys in place
+- `--forget`: drop the record and leave the remote keys in place, including for a refused server entry
 - `--via <destination>`: use an existing login as the same remote user with its normal SSH configuration and approval check
 
 ### Related

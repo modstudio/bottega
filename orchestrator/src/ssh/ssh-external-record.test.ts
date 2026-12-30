@@ -30,11 +30,12 @@ const signed: SerializedSshHostEntry = {
 const accepted = { ...signed, status: 'accepted' as const }
 const concurrent = { ...accepted, signedAt: 2, signature: 'concurrent-entry', logins: [] }
 const refused = {
+  ...signed,
   id,
   name: 'fixture-server',
   machineId: null,
   status: 'refused' as const,
-  reason: 'invalid-signature',
+  reason: 'invalid-signature' as const,
 }
 const cases: Array<{
   stored: ListedSshHost[] | null
