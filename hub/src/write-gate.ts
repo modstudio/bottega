@@ -47,10 +47,15 @@ async function assertProse(
   for (const notice of result.notices) console.error(notice)
 }
 
-export async function assertNoteText(text: string): Promise<void> {
+/** Returns the shape codes an override passed. */
+export async function assertNoteText(text: string): Promise<string[]> {
   assertNoSecret('note', 'the note', text)
   const rule = noteShapeRule(text)
-  if (rule && !refusalPass().pass('note.text-shape', { kind: 'note', id: text.slice(0, 80) }))
+  const passed =
+    rule && refusalPass().pass('note.text-shape', { kind: 'note', id: text.slice(0, 80) })
+      ? ['note.text-shape']
+      : []
+  if (rule && !passed.length)
     refuse(
       'note.text-shape',
       renderRefusal(
@@ -64,6 +69,7 @@ export async function assertNoteText(text: string): Promise<void> {
       ),
     )
   await assertProse('note', 'note', text, null)
+  return passed
 }
 
 /** `prior` is the text an edit replaces, so that only what the edit introduces is judged for prose. */

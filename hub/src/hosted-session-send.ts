@@ -26,6 +26,7 @@ export type HostedOutsideNoteBody = {
   text: string
   area?: string | null
   anchor: string
+  passedRefusals?: string[]
 }
 export type HostedSessionRequest = HostedSessionRequestBase &
   (

@@ -191,6 +191,8 @@ export async function createHostedDocument(
   identity: TaskIdentity,
   key: string,
   input: { title: string; body?: string; role?: string | null; version: string },
+  /** Throws to refuse the write once the task's stored description is read. */
+  judgeDescription?: (description: string | null) => void,
 ) {
   input = maskHostedTableWrite(HOSTED_DOCUMENT_TABLE, input)
   return withHostedTenant(client, identity, async (tx) => {
@@ -199,11 +201,13 @@ export async function createHostedDocument(
       project_id: string
       project_name: string
       next_document_number: number
+      body: string | null
     }>(
-      await tx`SELECT id,project_id,project_name,next_document_number FROM hub_task
+      await tx`SELECT id,project_id,project_name,next_document_number,body FROM hub_task
       WHERE space_id=${identity.spaceId}::uuid AND key=${key} AND deleted_at IS NULL FOR UPDATE`,
     )[0]
     if (!project) return null
+    judgeDescription?.(project.body)
     const document = rows<HostedDocument>(
       await tx`INSERT INTO hub_task_document
       (id,space_id,project_name,project_id,task_key,task_id,number,role,title,body,version,created_at,updated_at)

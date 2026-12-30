@@ -583,6 +583,54 @@ function dbTaskCount(): number {
   return db().query<{ count: number }, []>('SELECT count(*) count FROM task').get()!.count
 }
 
+test('a passed refusal reaches the record, and the writer judges requirements against the stored description', async () => {
+  const bodies: Record<string, unknown>[] = []
+  const fetch = async (input: string, init?: RequestInit) => {
+    if (init?.method === 'POST') bodies.push(JSON.parse(String(init.body)))
+    return recordFetch(input, init)
+  }
+  const options = { hosted: { baseUrl: 'https://hub.example.test', token: 'test', fetch } }
+  const title = 'x'.repeat(81)
+  installRefusalPass({
+    pass: (code) => code === 'task.title-shape' || code === 'task.document-shape',
+    remedy: () => ({ kind: 'edit', text: 'override' }),
+  })
+  try {
+    const task = await recordCreate(
+      {
+        body: `${SHAPED.replace('## Acceptance', '## Requirements\n\nRule.\n\n## Acceptance')}`,
+        project: 'gamma',
+        title,
+      },
+      { ...options, skipDuplicateCheck: true },
+    )
+    expect(task.title).toBe(title)
+    expect(bodies.at(-1)?.passedRefusals).toEqual(['task.title-shape'])
+
+    const refused = await recordFetch(`https://hub.example.test/v1/tasks/${task.key}/documents`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test', 'x-record-space': 'declared-gamma-space' },
+      body: JSON.stringify({
+        title: 'Requirements',
+        role: 'requirements',
+        body: 'Rule.',
+        version: 'v1',
+      }),
+    })
+    expect(refused.status).toBe(422)
+    expect((await refused.json()).error).toContain('requirements are in one place')
+
+    await createTaskDocument(
+      { task: task.key, title: 'Requirements', role: 'requirements', body: 'Rule.' },
+      { project: 'gamma' },
+      options,
+    )
+    expect(bodies.at(-1)?.passedRefusals).toEqual(['task.document-shape'])
+  } finally {
+    installRefusalPass(null)
+  }
+})
+
 async function recordShow(key: string, scope: { project?: string }) {
   const nodeEnv = process.env.NODE_ENV
   delete process.env.NODE_ENV

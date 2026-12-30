@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { taskWritingGuide } from '../../shared/task-writing-guide.ts'
-import { judgeTaskWrite, type TaskShapeJudgePorts } from './task-shape-judge.ts'
+import { resolveTrackerAgentActions, TRACKER_PROTOCOLS } from '../../shared/tracker-actions.ts'
+import { judgeTaskWrite, TASK_WRITE_MATCHER, type TaskShapeJudgePorts } from './task-shape-judge.ts'
 
 const description = '## Objective\n\nWhat.\n\n## Acceptance criteria\n\n- [ ] Done.'
 
@@ -52,21 +53,118 @@ test('a null title is judged as empty, and a call carrying neither argument is a
       expect(judge(tool, input)).toMatchObject({ status: 'ok', counted: [] })
 })
 
-test('what cannot be judged is allowed and says so', () => {
-  for (const description of [5, false, { type: 'doc' }])
-    expect(judge('mcp__adanim__task_update', { id: 'a', description })).toMatchObject({
-      status: 'unchecked',
-      counted: [],
-    })
-  const patch = judge('mcp__alephbeis__update-task-tool', { id: 'a', find: 'x', replace: 'y' })
-  expect(patch).toMatchObject({ status: 'unchecked', findings: [] })
-  expect(patch.reason).toContain('find/replace patch')
-  const rich = judge('mcp__alephbeis__create-task-tool', {
-    summary: 'ok',
-    description: '{"type":"doc","content":[]}',
+test('a patch, rich text or non-text field is refused with its shape code', () => {
+  for (const [tool, input, code, field] of [
+    ['mcp__adanim__task_update', { description: 5 }, 'task.description-shape', 'description'],
+    [
+      'mcp__adanim__task_update',
+      { description: { type: 'doc' } },
+      'task.description-shape',
+      'description',
+    ],
+    [
+      'mcp__alephbeis__create-task-tool',
+      { summary: 'ok', description: '{"type":"doc","content":[]}' },
+      'task.description-shape',
+      'description',
+    ],
+    [
+      'mcp__alephbeis__update-task-tool',
+      { find: 'x', replace: 'y' },
+      'task.description-shape',
+      'description',
+    ],
+    ['mcp__starship__update-task-tool', { summary: 5 }, 'task.title-shape', 'summary'],
+    [
+      'mcp__starship__update-task-document-tool',
+      { find: 'x', replace: '## Status' },
+      'task.document-shape',
+      'content',
+    ],
+    [
+      'mcp__starship__create-task-document-tool',
+      { title: 'Plan', content: '{"type":"doc","content":[]}' },
+      'task.document-shape',
+      'content',
+    ],
+    [
+      'mcp__stopal__document_update',
+      { docType: 'task_doc', content: ['x'] },
+      'task.document-shape',
+      'content',
+    ],
+    [
+      'mcp__adanim__task_setDocument',
+      { kind: 'plan', title: 5, body: 'Steps.' },
+      'task.title-shape',
+      'title',
+    ],
+  ] as const) {
+    const refused = judge(tool, { id: 'a', ...input })
+    expect(refused).toMatchObject({ status: 'refused', counted: [code] })
+    expect(refused.findings.join('\n')).toContain(`'${field}'`)
+    expect(refused.findings.join('\n')).toContain(`override ${code}`)
+    expect(judge(tool, { id: 'a', ...input }, [code])).toMatchObject({ status: 'ok', counted: [] })
+  }
+  expect(judge('mcp__adanim__task_update', { id: 'a', find: null }).status).toBe('ok')
+})
+
+test('each tracker document tool is judged by the argument it sends a body under', () => {
+  const long = 'x'.repeat(20_001)
+  for (const [tool, input] of [
+    ['mcp__adanim__task_addDocument', { id: 'a', title: 'Plan', body: long }],
+    ['mcp__adanim__task_setDocument', { id: 'a', kind: 'findings', body: long }],
+    ['mcp__stopal__document_create', { docType: 'task_doc', title: 'Plan', content: long }],
+    ['mcp__stopal__document_update', { docType: 'task_doc', id: 'a', content: long }],
+  ] as const)
+    expect(judge(tool, input).counted).toEqual(['task.document-shape'])
+
+  expect(judge('mcp__adanim__task_addDocument', { id: 'a', body: 'x' }).counted).toEqual([
+    'task.document-type',
+  ])
+  const titled = { id: 'a', title: 'What we found', body: 'x' }
+  expect(judge('mcp__adanim__task_setDocument', { ...titled, kind: 'findings' }).status).toBe('ok')
+  expect(
+    judge('mcp__adanim__task_setDocument', { id: 'a', kind: 'findings', body: 'x'.repeat(12_001) })
+      .findings[0],
+  ).toContain('a research document is at most 12000')
+  expect(
+    judge('mcp__adanim__task_setDocument', { id: 'a', kind: 'plan', body: '## Current state' })
+      .status,
+  ).toBe('ok')
+})
+
+test('an array-mcp document added with a kind is typed by the kind, not the title', () => {
+  const add = 'mcp__adanim__task_addDocument'
+  const titled = { id: 'a', title: 'What we found', body: 'x' }
+  expect(judge(add, { ...titled, kind: 'findings' }).status).toBe('ok')
+  expect(judge(add, { id: 'a', kind: 'plan', body: '## Current state' }).status).toBe('ok')
+  expect(
+    judge(add, { ...titled, kind: 'findings', body: 'x'.repeat(12_001) }).findings[0],
+  ).toContain('a research document is at most 12000')
+  expect(judge(add, titled).counted).toEqual(['task.document-type'])
+})
+
+test('a general document that does not say it is a task document is not judged', () => {
+  for (const docType of ['technical_doc', undefined])
+    for (const tool of ['mcp__stopal__document_create', 'mcp__stopal__document_update'])
+      expect(judge(tool, { docType, content: '## Status' }).status).toBe('unchecked')
+})
+
+test('every tracker protocol document tool is judged or listed with a reason', () => {
+  const unjudged: Record<string, string> = {
+    task_updateDocument: 'changes only a document role and order',
+    [resolveTrackerAgentActions('hub').document!]: 'a hub verb checks its own write',
+    [resolveTrackerAgentActions('hub')['document-update']!]: 'a hub verb checks its own write',
+  }
+  const matcher = new RegExp(TASK_WRITE_MATCHER)
+  const missing = TRACKER_PROTOCOLS.flatMap((protocol) => {
+    const actions = resolveTrackerAgentActions(protocol)
+    return [actions.document, actions['document-update']].filter(
+      (name) => name && !unjudged[name] && !matcher.test(`mcp__server__${name}`),
+    )
   })
-  expect(rich).toMatchObject({ status: 'unchecked', findings: [] })
-  expect(rich.reason).toContain('ProseMirror')
+  expect(missing).toEqual([])
 })
 
 test('a passed code is neither refused nor counted', () => {
@@ -127,14 +225,11 @@ test('a tracker document is typed by its title and bounded by the document rules
   }
 })
 
-test('a tracker document update is judged on what it sends, and a patch says it was not', () => {
+test('a tracker document update is judged on what it sends', () => {
   const update = 'mcp__starship__update-task-document-tool'
   expect(judge(update, { document_id: 'a', content: 'x'.repeat(20_001) }).counted).toEqual([
     'task.document-shape',
   ])
-  const patch = judge(update, { document_id: 'a', find: 'x', replace: '## Status' })
-  expect(patch).toMatchObject({ status: 'unchecked', counted: [] })
-  expect(patch.reason).toContain('find/replace patch')
   expect(
     judge('mcp__starship__create-task-document-tool', {
       task_id: 'OPS-12',

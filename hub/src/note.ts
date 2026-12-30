@@ -13,11 +13,13 @@ import { projectOf } from './attribute.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { pullHostedNoteChanges } from './hosted-change-cache.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
+import type { PromoteNoteInput } from './hosted-notes.ts'
 import {
   hostedUnavailableRemedy,
   hostedWriteMode,
   projectWriteDecisionFor,
 } from './hosted-write-mode.ts'
+import { passedRefusalsField } from './hosted-write-shape.ts'
 import { NoteReferenceNotVisibleError, resolveNoteIdentity } from './identity/identity.ts'
 import { readInstallBinding } from './install-binding.ts'
 import { mergeNoteAnchors } from './note-anchor-merge.ts'
@@ -418,11 +420,13 @@ async function outsideNoteCreation(
   anchor: NoteAnchor,
   project: string,
   hosted: NoteClientOptions | undefined,
+  passed: readonly string[],
 ) {
   if (input.sameAs) throw new Error('an outside note cannot be merged; file it as new')
   const note = await createOutsideProjectNote(
     { project, text, area: input.area?.trim() || null, anchor },
     hosted,
+    passed,
   )
   return { note, candidates: [], outside: true as const }
 }
@@ -467,6 +471,33 @@ async function createLocalNoteRow(
   return getNote(recordId, hosted, targetProject)
 }
 
+async function createHostedNoteRow(
+  input: CreateNoteInput,
+  text: string,
+  anchor: NoteAnchor,
+  targetProject: string,
+  passed: readonly string[],
+  hostedInput?: NoteClientOptions,
+) {
+  const hostedOptions = await noteDestinationOptions(targetProject, hostedInput)
+  const hosted = await hostedCreateNote(
+    {
+      project: targetProject,
+      projectId: registeredProject(targetProject).record_id,
+      text,
+      area: input.area?.trim() || null,
+      anchor: JSON.stringify(anchor),
+      ...passedRefusalsField(passed),
+    },
+    hostedOptions,
+  )
+  applyHostedWriteLocally(
+    `${formatNoteLabel(hosted.project, hosted.number)} was created in the hosted record; its local copy will arrive on the next record pull`,
+    () => writeTransaction((conn) => applyHostedNote(conn, hosted)),
+  )
+  return noteRowFromHosted(hosted)
+}
+
 export async function createNote(
   input: CreateNoteInput,
   options: { hosted?: NoteClientOptions; checkProject?: (project: string) => void } = {},
@@ -474,10 +505,10 @@ export async function createNote(
   const { text, anchor, targetProject } = noteCreationContext(input)
   options.checkProject?.(targetProject)
   // A sighting stores no text of its own.
-  if (!input.sameAs) await assertNoteText(text)
+  const passed = input.sameAs ? [] : await assertNoteText(text)
   if (!isRegisteredNoteProject(targetProject))
-    return outsideNoteCreation(input, text, anchor, targetProject, options.hosted)
-  const registered = registeredProject(targetProject)
+    return outsideNoteCreation(input, text, anchor, targetProject, options.hosted, passed)
+  registeredProject(targetProject)
   const candidates = await duplicateCandidatesForNewNote(
     text,
     targetProject,
@@ -528,29 +559,21 @@ export async function createNote(
       input,
       targetProject,
     )
-  const hostedOptions = await noteDestinationOptions(targetProject, options.hosted)
-  const hosted = await hostedCreateNote(
-    {
-      project: targetProject,
-      projectId: registered.record_id,
-      text,
-      area: input.area?.trim() || null,
-      anchor: JSON.stringify(anchor),
-    },
-    hostedOptions,
-  )
-  applyHostedWriteLocally(
-    `${formatNoteLabel(hosted.project, hosted.number)} was created in the hosted record; its local copy will arrive on the next record pull`,
-    () => writeTransaction((conn) => applyHostedNote(conn, hosted)),
-  )
-  return completedNoteCreation(noteRowFromHosted(hosted), candidates, input, targetProject)
+  const row = await createHostedNoteRow(input, text, anchor, targetProject, passed, options.hosted)
+  return completedNoteCreation(row, candidates, input, targetProject)
 }
 
-function shapedPromotionTitle(note: NoteRow, supplied: string | undefined): string {
-  const title = requiredPromotionTitle(supplied, promotionTitleRefusal(note.label))
+/** What a promotion sends: the existing task, or a new task's shaped title and the refusals it passed. */
+function promotionRequest(
+  note: NoteRow,
+  options: { existingTaskKey?: string; title?: string },
+): { title: string; input: PromoteNoteInput } {
+  if (options.existingTaskKey !== undefined)
+    return { title: '', input: { task: options.existingTaskKey } }
+  const title = requiredPromotionTitle(options.title, promotionTitleRefusal(note.label))
   const body = notePromotionDescription(note.label, note.text, note.sightings, note.anchors)
-  assertTaskShape({ title, body }, () => promotionTitleRefusal(note.label))
-  return title
+  const passed = assertTaskShape({ title, body }, () => promotionTitleRefusal(note.label))
+  return { title, input: { title, ...passedRefusalsField(passed) } }
 }
 
 export async function promoteNote(
@@ -564,8 +587,7 @@ export async function promoteNote(
   const note = await getNote(recordId, options.hosted)
   if (note.promoted_task)
     throw new Error(`note ${note.label} is already promoted to ${note.promoted_task}`)
-  const creating = options.existingTaskKey === undefined
-  const title = creating ? shapedPromotionTitle(note, options.title) : ''
+  const { title, input: promoteInput } = promotionRequest(note, options)
   const project = projects().find((candidate) => candidate.name === note.project)!
   const destination = taskCreationDestination(project)
   if (destination === 'tracker' && !options.existingTaskKey)
@@ -638,7 +660,6 @@ export async function promoteNote(
     return getNote(note.record_id, options.hosted, note.project)
   }
   const hostedOptions = await noteDestinationOptions(note.project, options.hosted)
-  const promoteInput = creating ? { title } : { task: options.existingTaskKey! }
   const hosted = await hostedPromoteNote(note.record_id, promoteInput, hostedOptions)
   const reference = hosted.task?.key ?? formatNoteLabel(hosted.note.project, hosted.note.number)
   applyHostedWriteLocally(

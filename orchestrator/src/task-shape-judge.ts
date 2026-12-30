@@ -36,25 +36,77 @@ const TASK_TOOLS: Readonly<Record<string, { title: string; create: boolean }>> =
   }),
 )
 
-/** The task document tools judged, on any MCP server, each with whether it creates. */
-const DOCUMENT_TOOLS: Readonly<Record<string, boolean>> = {
-  [resolveTrackerAgentActions('workspace-mcp').document!]: true,
-  [resolveTrackerAgentActions('workspace-mcp')['document-update']!]: false,
+type DocumentTool = {
+  /** The argument the tool writes a body under. */
+  body: 'content' | 'body'
+  create: boolean
+  /** A tool that can name the document by its role, not its title: each role's document type. */
+  kinds?: Readonly<Record<string, string>>
+  /** A tool of a general document store: judged only for the calls that say they are task documents. */
+  docType?: string
+}
+
+const WORKSPACE = resolveTrackerAgentActions('workspace-mcp')
+const ARRAY = resolveTrackerAgentActions('array-mcp')
+const CURSOR = resolveTrackerAgentActions('cursor-mcp')
+
+const ARRAY_KINDS = { plan: 'plan', findings: 'research' }
+
+/** The task document tools judged, on any MCP server, each with its own arguments. */
+const DOCUMENT_TOOLS: Readonly<Record<string, DocumentTool>> = {
+  [WORKSPACE.document!]: { body: 'content', create: true },
+  [WORKSPACE['document-update']!]: { body: 'content', create: false },
+  [ARRAY.document!]: { body: 'body', create: true, kinds: ARRAY_KINDS },
+  task_setDocument: { body: 'body', create: false, kinds: ARRAY_KINDS },
+  [CURSOR.document!]: { body: 'content', create: true, docType: 'task_doc' },
+  [CURSOR['document-update']!]: { body: 'content', create: false, docType: 'task_doc' },
 }
 
 /** The hook matcher for those tools, so the tables above are the only list of them. */
 export const TASK_WRITE_MATCHER = `^mcp__.+__(${[...Object.keys(TASK_TOOLS), ...Object.keys(DOCUMENT_TOOLS)].join('|')})$`
 
+/** A field sent in a form no shape rule can read, so the write is refused whole. */
+type Unreadable = {
+  code: 'task.title-shape' | 'task.description-shape' | 'task.document-shape'
+  rule: string
+  field: string
+}
+
 type TaskWrite = {
   write: { title?: string; body?: string | null }
   titleField: string
-  unjudged: string[]
+  unreadable: Unreadable[]
 }
 
 /** The title a call writes: a null one is empty, and a create that sends none writes an empty one. */
 function writtenTitle(sent: unknown, create: boolean): unknown {
   if (sent === null) return ''
   return sent === undefined && create ? '' : sent
+}
+
+const unreadableTitle = (field: string): Unreadable => ({
+  code: 'task.title-shape',
+  rule: `'${field}' is not text`,
+  field,
+})
+
+/** The body a call sends as markdown text, or why it is refused; neither for null or absent. */
+function sentBody(
+  input: Record<string, unknown>,
+  field: string,
+  code: Unreadable['code'],
+  update: boolean,
+): { body?: string; unreadable?: Unreadable } {
+  const refused = (rule: string) => ({ unreadable: { code, rule, field } })
+  // A patch's partial text is not the body, so nothing it sends is judged as one.
+  if (update && input.find !== undefined && input.find !== null)
+    return refused(`a find/replace patch leaves the whole '${field}' unread`)
+  const sent = input[field]
+  if (sent === undefined || sent === null) return {}
+  if (typeof sent !== 'string') return refused(`'${field}' is not markdown text`)
+  return isProseMirrorDocument(sent)
+    ? refused(`'${field}' is a ProseMirror document, not markdown text`)
+    : { body: sent }
 }
 
 /**
@@ -65,53 +117,48 @@ function taskWrite(toolName: string, input: Record<string, unknown>): TaskWrite 
   const tool = TASK_TOOLS[toolName.split('__').at(-1) ?? '']
   if (!tool) return null
   const write: TaskWrite['write'] = {}
-  const unjudged: string[] = []
+  const unreadable: Unreadable[] = []
 
   const create = tool.create && (tool.title in input || 'description' in input)
   const title = writtenTitle(input[tool.title], create)
   if (typeof title === 'string') write.title = title
-  else if (title !== undefined) unjudged.push(`${tool.title} (not text)`)
+  else if (title !== undefined) unreadable.push(unreadableTitle(tool.title))
 
-  const description = input.description
-  if (typeof description === 'string') {
-    if (isProseMirrorDocument(description)) unjudged.push('description (a ProseMirror document)')
-    else write.body = description
-  } else if (description !== undefined && description !== null) {
-    unjudged.push('description (not markdown text)')
-  } else if (create || description === null) write.body = null
+  const description = sentBody(input, 'description', 'task.description-shape', !tool.create)
+  if (description.unreadable) unreadable.push(description.unreadable)
+  else if (description.body !== undefined) write.body = description.body
+  else if (create || input.description === null) write.body = null
 
-  if (!tool.create && input.find !== undefined) unjudged.push('description (a find/replace patch)')
-  return { write, titleField: tool.title, unjudged }
+  return { write, titleField: tool.title, unreadable }
 }
 
-type DocumentWrite = { write: TaskDocumentWrite; unjudged: string[] }
+type DocumentWrite = { write: TaskDocumentWrite; unreadable: Unreadable[] }
 
-/** The body a document call sends, or why it cannot be judged. */
-function documentBody(content: unknown): { body?: string; unjudged?: string } {
-  if (content === undefined || content === null) return {}
-  if (typeof content !== 'string') return { unjudged: 'content (not markdown text)' }
-  return isProseMirrorDocument(content)
-    ? { unjudged: 'content (a ProseMirror document)' }
-    : { body: content }
-}
-
-/** A tracker document's type is its title; a create that sends none writes an empty one. */
-function documentWrite(toolName: string, input: Record<string, unknown>): DocumentWrite | null {
-  const create = DOCUMENT_TOOLS[toolName.split('__').at(-1) ?? '']
-  if (create === undefined) return null
-  const unjudged: string[] = []
+/** What a call says about the document's title and type: its title, or the role it names. */
+function documentHeading(tool: DocumentTool, input: Record<string, unknown>): DocumentWrite {
   const write: TaskDocumentWrite = { tracker: true }
-
-  const title = writtenTitle(input.title, create && ('title' in input || 'content' in input))
-  if (typeof title === 'string')
+  const sends = 'title' in input || tool.body in input
+  const title = writtenTitle(input.title, tool.create && sends)
+  const unreadable =
+    title === undefined || typeof title === 'string' ? [] : [unreadableTitle('title')]
+  // Beside a role the title is free, so only the role types the document.
+  // A create that names no role is typed by its title.
+  const untyped = tool.create && (input.kind === undefined || input.kind === null)
+  if (tool.kinds && !untyped) write.type = tool.kinds[String(input.kind)]
+  else if (typeof title === 'string')
     Object.assign(write, { title, type: title, declaredType: input.type })
-  else if (title !== undefined) unjudged.push('title (not text)')
+  return { write, unreadable }
+}
 
-  const content = documentBody(input.content)
+/** A tracker document's type is its title or role; a create that sends no title writes an empty one. */
+function documentWrite(toolName: string, input: Record<string, unknown>): DocumentWrite | null {
+  const tool = DOCUMENT_TOOLS[toolName.split('__').at(-1) ?? '']
+  if (!tool || (tool.docType && input.docType !== tool.docType)) return null
+  const { write, unreadable } = documentHeading(tool, input)
+  const content = sentBody(input, tool.body, 'task.document-shape', !tool.create)
   if (content.body !== undefined) write.body = content.body
-  if (content.unjudged) unjudged.push(content.unjudged)
-  if (!create && input.find !== undefined) unjudged.push('content (a find/replace patch)')
-  return { write, unjudged }
+  if (content.unreadable) unreadable.push(content.unreadable)
+  return { write, unreadable }
 }
 
 type ViolationCode = TaskShapeViolation['code'] | TaskDocumentViolation['code']
@@ -156,7 +203,31 @@ function exemptTeam(
   )
 }
 
-function taskFindings({ write, titleField }: TaskWrite, ports: TaskShapeJudgePorts): string[] {
+const unreadableFix = ({ code, field }: Unreadable): string =>
+  code === 'task.title-shape'
+    ? `call the tool again with '${field}' as one line of at most ${TASK_TITLE_MAX} characters`
+    : `call the tool again and send the whole '${field}' field as markdown text`
+
+/** One refusal for each field sent unreadable that no override passes. */
+function unreadableFindings(
+  unreadable: readonly Unreadable[],
+  title: string | undefined,
+  ports: TaskShapeJudgePorts,
+): string[] {
+  return unreadable.flatMap((violation) => {
+    const { code, rule } = violation
+    const subject = { kind: 'title', id: title ?? rule }
+    if (ports.pass(code, subject)) return []
+    ports.count(code)
+    const pass = { remedy: () => ports.remedy(code, subject) }
+    return code === 'task.document-shape'
+      ? [taskDocumentRefusal({ code, rule }, unreadableFix(violation), pass)]
+      : [taskShapeRefusal({ code, rule }, unreadableFix(violation), pass)]
+  })
+}
+
+function taskFindings(task: TaskWrite, ports: TaskShapeJudgePorts): string[] {
+  const { write, titleField, unreadable } = task
   const refused = refusedTaskShape(write, (code, subject) => ports.pass(code, subject))
   const findings = Array.from(refused, ({ violation, subject }) => {
     ports.count(violation.code)
@@ -164,10 +235,11 @@ function taskFindings({ write, titleField }: TaskWrite, ports: TaskShapeJudgePor
       remedy: (code) => ports.remedy(code, subject),
     })
   })
-  return withTaskWritingGuide(findings)
+  return withTaskWritingGuide([...findings, ...unreadableFindings(unreadable, write.title, ports)])
 }
 
-function documentFindings({ write }: DocumentWrite, ports: TaskShapeJudgePorts): string[] {
+function documentFindings(document: DocumentWrite, ports: TaskShapeJudgePorts): string[] {
+  const { write, unreadable } = document
   const refused = refusedTaskDocument(write, (code, subject) => ports.pass(code, subject))
   const findings = Array.from(refused, ({ violation, subject }) => {
     ports.count(violation.code)
@@ -175,7 +247,7 @@ function documentFindings({ write }: DocumentWrite, ports: TaskShapeJudgePorts):
       remedy: (code) => ports.remedy(code, subject),
     })
   })
-  return withTaskWritingGuide(findings)
+  return withTaskWritingGuide([...findings, ...unreadableFindings(unreadable, write.title, ports)])
 }
 
 /** The write one tool call makes, with how it is judged; null for any other tool. */
@@ -186,20 +258,10 @@ function judgedWrite(payload: unknown) {
   const server = name.split('__')[1] ?? ''
   const task = taskWrite(name, args)
   if (task)
-    return {
-      server,
-      args,
-      unjudged: task.unjudged,
-      judge: (ports: TaskShapeJudgePorts) => taskFindings(task, ports),
-    }
+    return { server, args, judge: (ports: TaskShapeJudgePorts) => taskFindings(task, ports) }
   const document = documentWrite(name, args)
   return document
-    ? {
-        server,
-        args,
-        unjudged: document.unjudged,
-        judge: (ports: TaskShapeJudgePorts) => documentFindings(document, ports),
-      }
+    ? { server, args, judge: (ports: TaskShapeJudgePorts) => documentFindings(document, ports) }
     : null
 }
 
@@ -217,8 +279,5 @@ export function judgeTaskWrite(payload: unknown, ports: TaskShapeJudgePorts): Ta
     }
 
   const findings = parsed.judge(ports)
-  if (findings.length) return { status: 'refused', findings }
-  if (parsed.unjudged.length)
-    return { status: 'unchecked', findings, reason: `not judged: ${parsed.unjudged.join(', ')}` }
-  return { status: 'ok', findings }
+  return { status: findings.length ? 'refused' : 'ok', findings }
 }
