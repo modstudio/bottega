@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { Command, CommanderError } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refuseRepeatedOptions } from '../../../shared/cli-repeat-guard.ts'
+import { commandSpaceOption } from '../../../shared/command-space.ts'
 import {
   applyPublicCommandPath,
   installCliCallerDispatch,
@@ -65,6 +66,8 @@ import { register as registerTunnels } from '../commands/tunnels.ts'
 import { DB_PATH, dbSourcePath, withReadOnlyDatabaseAccess } from '../database/db.ts'
 import { recordSessionHostPressure } from '../host-pressure/host-pressure-service.ts'
 import { classifyRunIdentifier } from '../run/run-identifier.ts'
+
+import { addCommandSpaceHelp } from './command-space-help.ts'
 
 export const program = new Command()
   .name(PLATFORM_SLUG)
@@ -142,9 +145,26 @@ registerTunnels(program)
 
 const callerDispatch = installCliCallerDispatch(program)
 
+const migratedSpaceHelpPaths: Readonly<Record<string, string>> = {
+  agents: 'agent list',
+  change: 'change',
+  context: 'agent context',
+  credential: 'credential',
+  pr: 'pr',
+  project: 'project',
+}
+
+for (const command of program.commands) {
+  const path = migratedSpaceHelpPaths[command.name()]
+  if (path) addCommandSpaceHelp(command, path)
+}
+
 program.commands
   .find((command) => command.name() === 'agent')!
-  .addHelpText('after', `\nValid verbs: ${AGENT_COMMAND_VERBS.join(', ')}`)
+  .addHelpText(
+    'after',
+    `\nValid verbs: ${AGENT_COMMAND_VERBS.join(', ')}\nShare and unshare require ${commandSpaceOption.flags}.`,
+  )
 
 const beginParse = refuseRepeatedOptions(program)
 

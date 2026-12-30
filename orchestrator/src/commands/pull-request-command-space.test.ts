@@ -23,7 +23,7 @@ test('pr checks the registered checkout, explicit project, and post-landing proj
     recordId: newRecordId(),
     name: 'pr-home',
     path: '/fixture/pr-home',
-    settings: { space: 'home' },
+    settings: { space: 'home', repository: 'example/other' },
   })
   expect(projectAt(cwd)?.recordId).toBe(projectId)
 
@@ -72,6 +72,12 @@ test('pr checks the registered checkout, explicit project, and post-landing proj
     ).toEqual(Object.keys(cases).toSorted())
     for (const [path, args] of Object.entries(cases))
       await expect(run('home', ...args), path).rejects.toThrow('retry with --space team')
+
+    const url = 'https://github.com/example/other/pull/42'
+    await expect(run('team', 'merge', url, '--cwd', cwd)).rejects.toThrow('retry with --space home')
+    await expect(run('home', 'merge', url, '--cwd', cwd)).rejects.toThrow(
+      'pull request belongs to project pr-home',
+    )
 
     let created = false
     await withRequestedSpace('team', () =>

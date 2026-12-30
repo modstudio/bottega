@@ -6,7 +6,9 @@ import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { requestedSpace } from '../../../shared/command-space.ts'
+import { githubRepository } from '../../../shared/github-repository.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import { shellQuote } from '../../../shared/shell-quote.ts'
 import type { writableDb } from '../database/db.ts'
 import type { createPullRequest } from '../pull-request/pr-admission.ts'
 import type { PullRequestCiCounts } from '../pull-request/pr-ci-record.ts'
@@ -204,6 +206,32 @@ async function runPullRequestPostLandingCommand(
   return exitCode
 }
 
+async function checkPullRequestMergeSpace(
+  target: string,
+  project: import('../project/projects.ts').Project | null,
+) {
+  if (requestedSpace() === undefined) return
+  if (!target.includes('://')) return checkCommandProjectSpace(project)
+  const match = /^(https?:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+\/?(?:[?#].*)?$/i.exec(target)
+  const repository = githubRepository(match?.[1] ?? null)
+  const { currentProjectRepository, projects } = await import('../project/projects.ts')
+  if (repository && project && currentProjectRepository(project) === repository)
+    return checkCommandProjectSpace(project)
+  const owners = repository
+    ? projects().filter((candidate) => candidate.settings.repository?.toLowerCase() === repository)
+    : []
+  if (owners.length === 1) {
+    const owner = owners[0]!
+    await checkCommandProjectSpace(owner)
+    throw new Error(
+      `pull request belongs to project ${owner.name}; ensure its GitHub origin is ${repository}, then retry with --cwd ${shellQuote(owner.path)}`,
+    )
+  }
+  throw new Error(
+    'could not establish the pull request URL owner; retry with the PR number from its registered checkout',
+  )
+}
+
 export async function mergePullRequestCommand(
   target: string,
   options: { cwd?: string; releaseRequired?: boolean; postLanding?: boolean; depth?: string },
@@ -227,7 +255,7 @@ export async function mergePullRequestCommand(
     import('../project/projects.ts'),
   ])
   const project = projectAt(cwd, database.writableDb())
-  await checkCommandProjectSpace(project)
+  await checkPullRequestMergeSpace(target, project)
   const githubEnvironment = project ? await githubTokenEnvironmentForRepository(cwd, project) : {}
   const postLanding = postLandingModule.cliPostLandingAdapter((input) =>
     release.releaseRequiredRungsBeforeMainMove({
