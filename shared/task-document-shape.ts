@@ -184,8 +184,8 @@ function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
 function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): string | null {
   if (body === undefined) return null
   const named = namedType(type) ?? namedType(role) ?? namedType(title)
-  // No write judged here may set a filer-only type, so its name never raises the cap.
-  const judged = named && !TYPE_SHAPES[named].filerOnly ? named : undefined
+  // Bottega holds no filer-only document, so there its name raises no cap; a tracker's may be one.
+  const judged = named && (tracker || !TYPE_SHAPES[named].filerOnly) ? named : undefined
   const max = judged ? TYPE_SHAPES[judged].max : UNTYPED_MAX
   if (body.length > max)
     return `a ${judged ? `${judged} ` : ''}document is at most ${max} characters (this one has ${body.length})`

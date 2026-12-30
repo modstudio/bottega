@@ -51,9 +51,14 @@ test('a Report is never set by a write, and is left out of every offer and the u
   for (const tracker of [true, false])
     expect(codes({ type: 'DEV-1 Report', tracker })).toEqual(['task.document-type'])
   const body = (length: number) => 'x'.repeat(length)
-  for (const tracker of [true, false]) {
-    expect(codes({ title: 'Report', tracker, body: body(15_000) })).toEqual([])
-    expect(codes({ title: 'Report', tracker, body: body(15_001) })).toEqual(['task.document-shape'])
+  for (const [tracker, max] of [
+    [true, 40_000],
+    [false, 15_000],
+  ] as const) {
+    expect(codes({ title: 'Report', tracker, body: body(max) })).toEqual([])
+    expect(codes({ title: 'Report', tracker, body: body(max + 1) })).toEqual([
+      'task.document-shape',
+    ])
   }
   expect(TRACKER_DOCUMENT_TITLES).not.toContain('Report')
   expect(taskDocumentShapeLines().join('\n')).not.toContain('Report')
