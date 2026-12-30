@@ -113,17 +113,37 @@ function rateLimitRefusal(response: Response): Error {
   )
 }
 
+export class HetznerApiError extends Error {
+  readonly code: string | undefined
+
+  constructor(message: string, code: string | undefined) {
+    super(message)
+    this.code = code
+  }
+}
+
+const errorCodeSchema = z.object({ error: z.object({ code: z.string() }) })
+
+function providerErrorCode(detail: string): string | undefined {
+  try {
+    return errorCodeSchema.safeParse(JSON.parse(detail)).data?.error.code
+  } catch {
+    return undefined
+  }
+}
+
 async function responseError(response: Response): Promise<Error> {
   if (response.status === 429) return rateLimitRefusal(response)
   const detail = await response.text()
   const suffix = detail.trim() ? `: ${detail.trim()}` : ''
-  return new Error(
+  return new HetznerApiError(
     renderRefusal(
       refusal('hetzner.api-response', `Hetzner API answered ${response.status}${suffix}`, {
         kind: 'edit',
         text: `check the Hetzner project and credential, then retry the ${PLATFORM_SLUG} command`,
       }),
     ),
+    providerErrorCode(detail),
   )
 }
 

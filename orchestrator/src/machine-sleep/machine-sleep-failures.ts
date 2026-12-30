@@ -36,30 +36,42 @@ function writeStreak(path: string, streak: z.infer<typeof streakSchema>): void {
   }
 }
 
+function bestEffortStreakIO<T>(action: string, operation: () => T): T | undefined {
+  try {
+    return operation()
+  } catch (error) {
+    console.error(`machine sleep: could not ${action} the failure streak: ${String(error)}`)
+  }
+}
+
 export async function trackMachineSleepFailures(
   execute: () => Promise<MachineSleepExecutionResult>,
   env: NodeJS.ProcessEnv = process.env,
   now: () => number = Date.now,
 ): Promise<MachineSleepExecutionResult> {
   const path = failurePath(env)
-  const previous = readStreak(path)
+  const previous = bestEffortStreakIO('read', () => readStreak(path))
   // The new snapshot must boot without an old streak.
-  rmSync(path, { force: true })
-  let result: MachineSleepExecutionResult | undefined
-  try {
-    result = await execute()
-    return result
-  } finally {
-    if (result?.status === 'kept' && result.failure) {
+  bestEffortStreakIO('remove', () => rmSync(path, { force: true }))
+  const recordFailure = (error: string) =>
+    bestEffortStreakIO('write', () =>
       writeStreak(path, {
         count: (previous?.count ?? 0) + 1,
-        error: result.error,
+        error,
         at: new Date(now()).toISOString(),
-      })
-    } else if (result?.status !== 'deleted' && previous) {
-      writeStreak(path, previous)
-    }
+      }),
+    )
+  let result: MachineSleepExecutionResult
+  try {
+    result = await execute()
+  } catch (error) {
+    recordFailure(error instanceof Error ? error.message : String(error))
+    throw error
   }
+  if (result.status === 'kept' && result.failure) recordFailure(result.error)
+  else if (result.status !== 'deleted' && previous)
+    bestEffortStreakIO('restore', () => writeStreak(path, previous))
+  return result
 }
 
 export function machineSleepFailureWarning(
