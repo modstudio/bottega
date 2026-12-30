@@ -196,13 +196,7 @@ async function showChangeById(
   options: { json?: boolean },
   ports: ChangeShowPorts,
 ): Promise<void> {
-  const localDestination = { destinationSpaceId: '' }
-  const { change, destination } = ports.localClient
-    ? {
-        change: await ports.localClient.getLifecycleChange(selector, localDestination),
-        destination: localDestination,
-      }
-    : await resolveChangeById(selector)
+  const { change, destination } = await resolveChangeById(selector, ports.localClient)
   if (requested !== null && change.attempt !== requested)
     throw new Error(`change ${selector} is attempt ${change.attempt}, not attempt ${requested}`)
   const result = await ports.service.showRecordedChange(change, destination)

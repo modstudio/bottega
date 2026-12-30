@@ -1,30 +1,28 @@
 // concern: local lifecycle transaction support
 /** Wraps local writes and produces the same errors as the record API client. */
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type { z } from 'zod'
 import { writeTransaction } from '../database/db.ts'
 import { recordApiError } from './record-api-client-error.ts'
+import { lifecycleInput } from './record-lifecycle-input.ts'
+import type { LifecycleRefusal } from './record-lifecycle-refusal.ts'
 import { changeRow } from './record-lifecycle-rows.ts'
 
-export function localLifecycleRefusal(
-  error: string,
-  remedy?: string,
-  code?: string,
-  status = 409,
-): never {
-  throw recordApiError({ error, remedy, code }, status)
+export function localLifecycleRefusal([body, status]: LifecycleRefusal): never {
+  throw recordApiError(body, status)
 }
 
-export const showLocalLifecycleChange = (selector: string) =>
-  `${PLATFORM_SLUG} change show ${selector}`
+export function parseLifecycleInput<Output>(
+  schema: z.ZodType<Output>,
+  input: unknown,
+  refusal: LifecycleRefusal,
+): Output {
+  const result = schema.safeParse(input)
+  return result.success ? result.data : localLifecycleRefusal(refusal)
+}
 
-export function localLifecycleFenced(change: LifecycleChangeRecord | null): never {
-  return localLifecycleRefusal(
-    'lifecycle write lost its lease or requested a disallowed transition',
-    showLocalLifecycleChange(change?.taskKey ?? change?.id ?? '<task-key>'),
-    'lifecycle_write_fenced',
-  )
+export function localLifecycleId(value: string, refusal: LifecycleRefusal): string {
+  return parseLifecycleInput(lifecycleInput.id, value, refusal).toLowerCase()
 }
 
 export function localLifecycleChange(database: Database, id: string) {

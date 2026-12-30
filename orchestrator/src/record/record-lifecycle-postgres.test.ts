@@ -844,6 +844,13 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
         `UPDATE lifecycle_change SET lease_until=now()-interval '1 second' WHERE id='${id}'`,
       )
     },
+    (id, updatedAt) => {
+      succeeds(
+        'postgres',
+        'postgres',
+        `UPDATE lifecycle_stage_attempt SET updated_at='${updatedAt}' WHERE id='${id}'`,
+      )
+    },
   )
 
   test('schema constrains unkeyed flows, kinds, round identity, and open numbered changes', () => {

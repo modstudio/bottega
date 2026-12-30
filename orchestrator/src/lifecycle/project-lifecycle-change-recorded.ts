@@ -2,6 +2,7 @@
 
 import type { Project } from '../project/project-read.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import { LIFECYCLE_CHANGE_NOT_FOUND } from '../record/record-lifecycle-refusal.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 
@@ -11,7 +12,7 @@ type ChangeReader = Pick<LifecycleService, 'get'>
 const absentLifecycleChange = (error: unknown): boolean =>
   error instanceof RecordApiRequestError &&
   error.status === 404 &&
-  error.message === 'lifecycle change not found'
+  error.message === LIFECYCLE_CHANGE_NOT_FOUND
 
 /** Read one hosted change and verify that it belongs to the project being swept. */
 export async function projectLifecycleChangeRecorded(

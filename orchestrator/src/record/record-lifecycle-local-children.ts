@@ -1,21 +1,26 @@
 // concern: local lifecycle children
 /** Writes stage attempts, resources and claims under their lifecycle authorization rules. */
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   attemptTransitionAllowed,
   lifecycleAttemptHasRequiredTask,
 } from '../../../shared/lifecycle-contract.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { nullableRecordIso } from '../../../shared/record-timestamp.ts'
 import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
+import { missingChildResourceName, lifecycleInput as schema } from './record-lifecycle-input.ts'
 import {
   localLifecycleChange,
-  localLifecycleFenced,
+  localLifecycleId,
   localLifecycleRefusal,
-  showLocalLifecycleChange as show,
+  parseLifecycleInput as parse,
   writeLocalLifecycle,
 } from './record-lifecycle-local-support.ts'
+import {
+  lifecycleInvalid as invalid,
+  lifecycleRefusal as refusal,
+} from './record-lifecycle-refusal.ts'
 import { attemptRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
 
 type ChildWrites = Pick<
@@ -27,42 +32,18 @@ type ChildWrites = Pick<
   | 'clearLifecycleClaim'
 >
 
-function resourceRefusal(
-  kind: 'not-found' | 'wrong-machine' | 'closed' | 'fenced' | 'conflict',
-  selector = '<task-key>',
-): never {
-  const error = {
-    'not-found': 'lifecycle resource is not visible in this space',
-    'wrong-machine': 'lifecycle resource observation belongs to another machine',
-    closed: 'lifecycle change is closed and cannot take a wanted resource',
-    fenced: 'lifecycle resource write lost its lease',
-    conflict: 'lifecycle resource identity conflicts with the recorded intent',
-  }[kind]
-  const remedy =
-    kind === 'not-found'
-      ? `resource is not visible in this space; re-read the owning change with ${PLATFORM_NAME} change show <task>`
-      : show(selector)
-  return localLifecycleRefusal(
-    error,
-    remedy,
-    `lifecycle_resource_${kind.replace('-', '_')}`,
-    kind === 'not-found' ? 404 : 409,
-  )
-}
-
 function assertClaimMachine(row: { machine: string; change_id: string } | null, machine: string) {
   if (!row)
     return localLifecycleRefusal(
-      'lifecycle claim or resource is not visible in this space',
-      `${PLATFORM_SLUG} change reconcile <change id>`,
-      'lifecycle_claim_not_found',
-      404,
+      refusal.claim({ kind: 'not-found', changeId: null, machine: null }),
     )
   if (row.machine !== machine)
     return localLifecycleRefusal(
-      'lifecycle claim belongs to another machine',
-      `run ${PLATFORM_SLUG} change reconcile ${row.change_id} on ${row.machine}`,
-      'lifecycle_claim_wrong_machine',
+      refusal.claim({
+        kind: 'wrong-machine',
+        changeId: row.change_id,
+        machine: row.machine,
+      }),
     )
 }
 
@@ -72,7 +53,8 @@ const dbJson = (value: unknown) => (value == null ? null : JSON.stringify(value)
 export function localLifecycleChildWrites(database: Database): ChildWrites {
   return {
     ...localAttemptWrites(database),
-    ...localResourceWrites(database),
+    ...localResourceIntentWrites(database),
+    ...localResourceObservationWrites(database),
     ...localClaimWrites(database),
   }
 }
@@ -82,7 +64,9 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
   const write = <T extends object>(operation: (now: string) => T) =>
     writeLocalLifecycle(database, operation)
   return {
-    async writeLifecycleAttempt(id, input) {
+    async writeLifecycleAttempt(rawId, body) {
+      const id = localLifecycleId(rawId, invalid.attempt)
+      const input = parse(schema.attempt, body, invalid.attempt)
       return write((now) => {
         const parent = change(id)
         if (
@@ -92,13 +76,9 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
           parent.leaseUntil === null ||
           parent.leaseUntil < now
         )
-          return localLifecycleFenced(parent)
+          return localLifecycleRefusal(refusal.fenced(parent))
         if (!lifecycleAttemptHasRequiredTask(parent.taskKey, input.stage))
-          return localLifecycleRefusal(
-            'a task key is required after explore',
-            show(id),
-            'lifecycle_task_required',
-          )
+          return localLifecycleRefusal(refusal.taskRequired(rawId))
         const existing = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(
             `SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND stage=? AND attempt=?`,
@@ -106,7 +86,7 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
           .get(id, input.stage, input.attempt)
         const current = existing ? attemptRow(existing, true) : null
         if (current && !attemptTransitionAllowed(current.status, input.status))
-          return localLifecycleFenced(parent)
+          return localLifecycleRefusal(refusal.fenced(parent))
         const saved = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(`
           INSERT INTO lifecycle_stage_attempt
@@ -134,8 +114,8 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
             input.idempotencyKey ?? current?.idempotencyKey ?? null,
             defined(input.waitName, current?.waitName ?? null),
             dbJson(defined(input.waitPayload, current?.waitPayload)),
-            input.startedAt ?? current?.startedAt ?? null,
-            defined(input.endedAt, current?.endedAt ?? null),
+            nullableRecordIso(input.startedAt ?? current?.startedAt),
+            nullableRecordIso(defined(input.endedAt, current?.endedAt)),
             current?.createdAt ?? now,
             now,
           )
@@ -152,17 +132,24 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
   }
 }
 
-function localResourceWrites(
+function localResourceIntentWrites(
   database: Database,
-): Pick<ChildWrites, 'writeLifecycleResourceIntent' | 'writeLifecycleResourceObservation'> {
+): Pick<ChildWrites, 'writeLifecycleResourceIntent'> {
   const change = (id: string) => localLifecycleChange(database, id)
   const write = <T extends object>(operation: (now: string) => T) =>
     writeLocalLifecycle(database, operation)
   return {
-    async writeLifecycleResourceIntent(id, input) {
+    async writeLifecycleResourceIntent(rawId, body) {
+      const parsed = schema.resourceIntent.safeParse(body)
+      if (!parsed.success)
+        return localLifecycleRefusal(
+          missingChildResourceName(parsed.error) ? invalid.childName : invalid.resourceIntent,
+        )
+      const input = parsed.data
+      const id = localLifecycleId(rawId, invalid.resourceIntent)
       return write((now) => {
         const parent = change(id)
-        const selector = parent?.taskKey ?? '<task-key>'
+        const selector = parent?.taskKey ?? parent?.id
         if (
           !parent ||
           parent.ownerSession !== input.session ||
@@ -170,16 +157,22 @@ function localResourceWrites(
           parent.leaseUntil === null ||
           parent.leaseUntil < now
         )
-          return resourceRefusal('fenced', selector)
+          return localLifecycleRefusal(refusal.resource('fenced', selector))
         if (parent.outcome !== null && input.desired !== 'released')
-          return resourceRefusal('closed', selector)
+          return localLifecycleRefusal(refusal.resource('closed', selector))
         const existing = database
           .query<
             Record<string, unknown>,
             SQLQueryBindings[]
           >(`SELECT * FROM lifecycle_resource WHERE change_id=? AND kind=? AND parent_id IS ?
           AND name IS ? AND path IS ? ORDER BY id LIMIT 1`)
-          .get(id, input.kind, input.parentId ?? null, input.name ?? null, input.path ?? null)
+          .get(
+            id,
+            input.kind,
+            input.parentId?.toLowerCase() ?? null,
+            input.name ?? null,
+            input.path ?? null,
+          )
         if (existing) return resourceRow(existing, true)
         const saved = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(`
@@ -191,7 +184,7 @@ function localResourceWrites(
             newRecordId(),
             parent.projectId,
             id,
-            input.parentId ?? null,
+            input.parentId?.toLowerCase() ?? null,
             input.name ?? null,
             input.machine,
             input.kind,
@@ -204,21 +197,32 @@ function localResourceWrites(
             now,
             now,
           )
-        return saved ? resourceRow(saved, true) : resourceRefusal('conflict', selector)
+        return saved
+          ? resourceRow(saved, true)
+          : localLifecycleRefusal(refusal.resource('conflict', selector))
       })
     },
-    async writeLifecycleResourceObservation(id, input) {
-      return write((now) => {
+  }
+}
+
+function localResourceObservationWrites(
+  database: Database,
+): Pick<ChildWrites, 'writeLifecycleResourceObservation'> {
+  return {
+    async writeLifecycleResourceObservation(rawId, body) {
+      const id = localLifecycleId(rawId, invalid.resourceObservation)
+      const input = parse(schema.resourceObservation, body, invalid.resourceObservation)
+      return writeLocalLifecycle(database, (now) => {
         const raw = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(
             'SELECT * FROM lifecycle_resource WHERE id=?',
           )
           .get(id)
-        if (!raw) return resourceRefusal('not-found')
+        if (!raw) return localLifecycleRefusal(refusal.resource('not-found'))
         const current = resourceRow(raw, true)
-        const parent = change(current.changeId)
-        const selector = parent?.taskKey ?? '<task-key>'
-        if (current.machine !== input.machine) return resourceRefusal('wrong-machine', selector)
+        const parent = localLifecycleChange(database, current.changeId)
+        if (current.machine !== input.machine)
+          return localLifecycleRefusal(refusal.resource('wrong-machine'))
         if (
           !parent ||
           parent.ownerSession !== input.session ||
@@ -226,7 +230,7 @@ function localResourceWrites(
           parent.leaseUntil === null ||
           parent.leaseUntil < now
         )
-          return resourceRefusal('fenced', selector)
+          return localLifecycleRefusal(refusal.resource('fenced'))
         return resourceRow(
           database
             .query<Record<string, unknown>, SQLQueryBindings[]>(`
@@ -254,7 +258,18 @@ function localClaimWrites(
   const write = <T extends object>(operation: (now: string) => T) =>
     writeLocalLifecycle(database, operation)
   return {
-    async takeLifecycleClaim(id, input) {
+    async takeLifecycleClaim(rawId, body) {
+      const id = localLifecycleId(rawId, invalid.claimTake)
+      const input = parse(
+        schema.claimTake,
+        {
+          holder_kind: body.holderKind,
+          holder_id: body.holderId,
+          machine: body.machine,
+          live_until: body.liveUntil,
+        },
+        invalid.claimTake,
+      )
       return write((now) => {
         const resource = database
           .query<{ machine: string; change_id: string; project_id: string }, [string]>(
@@ -273,16 +288,18 @@ function localClaimWrites(
               newRecordId(),
               resource!.project_id,
               id,
-              input.holderKind,
-              input.holderId,
+              input.holder_kind,
+              input.holder_id,
               input.machine,
-              input.liveUntil ?? null,
+              nullableRecordIso(input.live_until),
               now,
             )!,
         )
       })
     },
-    async clearLifecycleClaim(id, { machine }) {
+    async clearLifecycleClaim(rawId, body) {
+      const id = localLifecycleId(rawId, invalid.claimClear)
+      const { machine } = parse(schema.claimClear, body, invalid.claimClear)
       return write((now) => {
         const resource = database
           .query<{ machine: string; change_id: string }, [string]>(`

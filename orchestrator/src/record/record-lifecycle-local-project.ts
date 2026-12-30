@@ -2,42 +2,39 @@
 /** Counts and rewrites the project foreign keys of a local-only lifecycle store. */
 import type { Database } from 'bun:sqlite'
 
+export const LIFECYCLE_PROJECT_REFERENCES = [
+  ['lifecycle_change', 'local lifecycle flow', 'project_id'],
+  ['lifecycle_stage_attempt', 'local lifecycle stage attempt', 'project_id'],
+  ['lifecycle_resource', 'local lifecycle resource', 'project_id'],
+  ['lifecycle_claim', 'local lifecycle claim', 'project_id'],
+] as const
+
+type Table = (typeof LIFECYCLE_PROJECT_REFERENCES)[number][0]
+
+function references(count: (table: Table, column: 'project_id') => number) {
+  return Object.fromEntries(
+    LIFECYCLE_PROJECT_REFERENCES.map(([table, , column]) => [table, count(table, column)]),
+  ) as Record<Table, number>
+}
+
+export const emptyLifecycleProjectReferences = () => references(() => 0)
+
+const countColumns = LIFECYCLE_PROJECT_REFERENCES.map(
+  ([table, , column]) => `(SELECT COUNT(*) FROM ${table} WHERE ${column}=?1) AS ${table}`,
+).join(', ')
+
 export function localLifecycleProjectReferences(database: Database) {
   return {
     counts(projectId: string) {
       return database
-        .query<
-          {
-            lifecycle_change: number
-            lifecycle_stage_attempt: number
-            lifecycle_resource: number
-            lifecycle_claim: number
-          },
-          [string]
-        >(`
-          SELECT
-            (SELECT COUNT(*) FROM lifecycle_change WHERE project_id=?1) AS lifecycle_change,
-            (SELECT COUNT(*) FROM lifecycle_stage_attempt WHERE project_id=?1) AS lifecycle_stage_attempt,
-            (SELECT COUNT(*) FROM lifecycle_resource WHERE project_id=?1) AS lifecycle_resource,
-            (SELECT COUNT(*) FROM lifecycle_claim WHERE project_id=?1) AS lifecycle_claim
-        `)
+        .query<Record<Table, number>, [string]>(`SELECT ${countColumns}`)
         .get(projectId)!
     },
     relink(oldId: string, newId: string) {
-      return {
-        lifecycle_change: database
-          .query('UPDATE lifecycle_change SET project_id=? WHERE project_id=?')
-          .run(newId, oldId).changes,
-        lifecycle_stage_attempt: database
-          .query('UPDATE lifecycle_stage_attempt SET project_id=? WHERE project_id=?')
-          .run(newId, oldId).changes,
-        lifecycle_resource: database
-          .query('UPDATE lifecycle_resource SET project_id=? WHERE project_id=?')
-          .run(newId, oldId).changes,
-        lifecycle_claim: database
-          .query('UPDATE lifecycle_claim SET project_id=? WHERE project_id=?')
-          .run(newId, oldId).changes,
-      }
+      return references((table, column) => {
+        const updateProjectReference = `UPDATE ${table} SET ${column}=? WHERE ${column}=?`
+        return database.query(updateProjectReference).run(newId, oldId).changes
+      })
     },
   }
 }

@@ -2,6 +2,24 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const recordLifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/record/record-lifecycle-input.ts',
+    allowed: [
+      'zod',
+      'shared/lifecycle-contract.ts',
+      'shared/lifecycle-stages.ts',
+      'shared/record-paging-contract.ts',
+      'orchestrator/src/record/record-lifecycle.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/record-lifecycle-refusal.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-lifecycle.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
       'bun',
@@ -20,14 +38,12 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/record/record-api-lifecycle-routes.ts',
     allowed: [
       'hono',
-      'zod',
-      'shared/brand.ts',
       'shared/lifecycle-contract.ts',
-      'shared/lifecycle-stages.ts',
-      'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-auth.ts',
       'orchestrator/src/record/record-cursor.ts',
       'orchestrator/src/record/record-lifecycle.ts',
+      'orchestrator/src/record/record-lifecycle-input.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
@@ -38,6 +54,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/record/record-api-client-paths.ts',
       'orchestrator/src/record/record-api-client-response.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
@@ -48,8 +65,6 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
       'bun:sqlite',
-      'shared/brand.ts',
-      'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
       'shared/record-paging-contract.ts',
@@ -61,30 +76,36 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-cursor.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle-rows.ts',
+      'shared/record-timestamp.ts',
+      'orchestrator/src/record/record-lifecycle-input.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
     file: 'orchestrator/src/record/record-lifecycle-local-children.ts',
     allowed: [
       'bun:sqlite',
-      'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-id.ts',
       'orchestrator/src/record/record-lifecycle-local-support.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle-rows.ts',
+      'shared/record-timestamp.ts',
+      'orchestrator/src/record/record-lifecycle-input.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
     file: 'orchestrator/src/record/record-lifecycle-local-support.ts',
     allowed: [
       'bun:sqlite',
-      'shared/brand.ts',
-      'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/record/record-api-client-error.ts',
       'orchestrator/src/record/record-lifecycle-rows.ts',
+      'zod',
+      'orchestrator/src/record/record-lifecycle-input.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
@@ -109,6 +130,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'bun:test',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
+      'shared/brand.ts',
     ],
   },
   {
