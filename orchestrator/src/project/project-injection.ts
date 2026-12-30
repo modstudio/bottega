@@ -276,6 +276,7 @@ const signalsSchema = (mode: SettingsObjectMode) =>
         name: z.string().trim().min(1),
         list: z.string().trim().min(1),
         get: z.string().trim().min(1).optional(),
+        resolve: z.string().trim().min(1).optional(),
       }),
     ),
   })

@@ -261,6 +261,22 @@ artifactRow('blast-radius', text())
 row({ step: 'docs-gather', evidence: {} })
 artifactRow('cohort-group', text())
 artifactRow('observe-release', text())
+row(
+  { step: 'resolve-signal', outcome: 'resolved', evidence: {} },
+  text('Read the signal back as closed after the released fix passed the original failure test.'),
+)
+row(
+  { step: 'resolve-signal', outcome: 'left-open', evidence: {} },
+  text('The source has no resolve action. It needs a declared closure action.'),
+)
+row(
+  { step: 'resolve-signal', outcome: 'not-applicable', evidence: {} },
+  text('The task came from no declared signal source.'),
+)
+row({
+  step: 'close-dismissed',
+  evidence: { task: task('done', 'done', { mergedPullRequest: false }) },
+})
 
 /** Every step and declared outcome of the walked workflows, as table keys. */
 function catalogueKeys(): string[] {
@@ -329,6 +345,27 @@ describe('step evidence walk', () => {
 })
 
 describe('the repairs each refuse the evidence they do not accept', () => {
+  test('resolve-signal refuses to report a closed signal without its record', () => {
+    const resolved = samples['resolve-signal:resolved']!
+    expect(decideClose(resolved)).toMatchObject({ action: 'allow' })
+    expect(decideClose({ ...resolved, evidence: {} })).toMatchObject({
+      action: 'refuse',
+      message: expect.stringContaining('floor recorded-artifact is unmet'),
+    })
+  })
+
+  test('close-dismissed refuses an open task even with no pull request owed', () => {
+    expect(
+      decideClose({
+        ...samples['close-dismissed']!,
+        evidence: { task: task('in_progress', 'active', { mergedPullRequest: false }) },
+      }),
+    ).toMatchObject({
+      action: 'refuse',
+      message: expect.stringContaining('floor tracker-transition is unmet'),
+    })
+  })
+
   test('a done epic closes at start; an epic with an open descendant is refused', () => {
     const epic = samples['start:epic-done']!
     const open = {
