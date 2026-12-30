@@ -86,11 +86,12 @@ test('refresh shares the caller’s remembered block and reapplies it when the s
   const body = 'from="192.0.2.1" ssh-ed25519 AAAA'
   const bodies: Array<string | null> = []
   const refused: ListedSshHost = {
+    ...server,
     id: '10000000-0000-4000-8000-000000000003',
     machineId: null,
     name: 'refused-server',
     status: 'refused',
-    reason: 'signature refused',
+    reason: 'invalid-signature',
   }
   const refresh = () =>
     refreshExternalKeyBlocks({

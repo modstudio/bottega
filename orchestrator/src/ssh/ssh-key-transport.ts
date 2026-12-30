@@ -9,7 +9,7 @@ import { shellQuote } from '../../../shared/shell-quote.ts'
 import type { SshAddress } from '../../../shared/ssh-host-entry.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { machineSshKey } from './ssh-file-layout.ts'
-import { keyFileScript } from './ssh-key-session.ts'
+import { keyFileScript, keyLockWaitSeconds } from './ssh-key-session.ts'
 
 export type KeyTarget = { address: SshAddress; user: string; hostKey: string }
 const transactionSeconds = 120
@@ -188,6 +188,7 @@ export async function openKeySession(
   target: KeyTarget,
   via?: string,
   deadlineSeconds = transactionSeconds,
+  lockWaitSeconds = keyLockWaitSeconds,
 ) {
   const command = [
     'sh',
@@ -197,8 +198,9 @@ export async function openKeySession(
     shellQuote(target.user),
     String(deadlineSeconds),
     PLATFORM_SLUG,
+    String(lockWaitSeconds),
   ].join(' ')
-  const child = openPinned(target, command, via, (deadlineSeconds + 5) * 1000)
+  const child = openPinned(target, command, via, (deadlineSeconds + lockWaitSeconds + 5) * 1000)
   const output = lines(child.stdout)
   const stderr = new Response(child.stderr).text()
   let receivedOutput = false

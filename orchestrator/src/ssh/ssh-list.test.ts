@@ -135,11 +135,13 @@ describe('SSH host listing', () => {
   test('mixed good and bad entries print both and set exit code one', async () => {
     const good = { ...host(), status: 'accepted' as const }
     const bad = {
+      ...good,
+      sshPublicKey: null,
       id: '01990000-0000-7000-8000-000000000102',
       machineId: null,
       name: 'bad-host',
       status: 'refused' as const,
-      reason: 'invalid-signature',
+      reason: 'invalid-signature' as const,
     }
     const lines: string[] = []
     let exitCode = 0

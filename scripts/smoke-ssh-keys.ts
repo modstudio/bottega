@@ -520,8 +520,9 @@ try {
   mkdirSync(lock)
   const originalFile = join(lock, 'original')
   const checkLock = async (detail: string) => {
-    await assert.rejects(open(), (error: Error) => {
+    await assert.rejects(openKeySession(target, undefined, 5, 1), (error: Error) => {
       assert.ok(error.message.includes(lock))
+      assert.doesNotMatch(error.message, /mkdir:/)
       assert.ok(error.message.includes(detail))
       assert.match(error.message, /Check that no SSH key write is running before removing the lock/)
       return true
@@ -537,10 +538,33 @@ try {
 
   const expiring = await openKeySession(target, undefined, 1)
   await expiring.apply(planSshBlock(original, file, publicKey, 'bottom'))
-  await assert.rejects(open(), /locked/)
+  await assert.rejects(openKeySession(target, undefined, 5, 0), /locked/)
   await Bun.sleep(1500)
   assert.equal(read(), original)
   await expiring.close()
+
+  const first = await open()
+  const unmanagedEdit = `${original}# first writer\n`
+  await first.apply(unmanagedEdit)
+  const secondPending = open()
+  await Bun.sleep(1100)
+  await first.finish('commit')
+  await first.close()
+  const second = await secondPending
+  assert.equal(second.original, unmanagedEdit)
+  await second.apply(planSshBlock(second.original, file, publicKey, 'bottom'))
+  await second.finish('commit')
+  await second.close()
+  assert.equal(read(), planSshBlock(unmanagedEdit, file, publicKey, 'bottom'))
+
+  chmodSync(homeSsh, 0o500)
+  try {
+    const start = performance.now()
+    await assert.rejects(open(), /mkdir:.*Permission denied/)
+    assert.ok(performance.now() - start < 5000, 'permission failures must not wait on the lock')
+  } finally {
+    chmodSync(homeSsh, 0o700)
+  }
 
   const changed = await open()
   writeFileSync(file, '# concurrent edit\n')
@@ -579,7 +603,7 @@ try {
   const wrongUser = startBoundedSync(
     [
       ...pinnedSshArgs({ target, knownHosts, identity }),
-      `sh -c ${shellQuote(keyFileScript)} sh ${shellQuote(`${account}-wrong`)} 5 ${PLATFORM_SLUG}`,
+      `sh -c ${shellQuote(keyFileScript)} sh ${shellQuote(`${account}-wrong`)} 5 ${PLATFORM_SLUG} 0`,
     ],
     { budget: 'setup-command' },
   )

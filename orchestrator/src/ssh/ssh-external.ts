@@ -28,6 +28,7 @@ import {
   validateMutation,
 } from './ssh-external-policy.ts'
 import { entryFields, externalRecord } from './ssh-external-record.ts'
+import { clearRefusedSshHost } from './ssh-external-repair.ts'
 import { noteExternalKeyBlock } from './ssh-external-state.ts'
 import { managedSshFiles } from './ssh-file-layout.ts'
 import { snapshotSshFile } from './ssh-files.ts'
@@ -39,7 +40,7 @@ import {
   probeKeyLogin,
   verifyWriteLogin,
 } from './ssh-key-transport.ts'
-import { acceptedEntries, listAcceptedSshHosts } from './ssh-list.ts'
+import { acceptedEntries, listAcceptedSshHosts, refreshableSshEntries } from './ssh-list.ts'
 import { parseSshDestination, readMetadata } from './ssh-open-policy.ts'
 import { allowedMachineHosts, literalHostNames, planSshBlock } from './ssh-render.ts'
 import { confirmSshHostKey } from './ssh-server-host-key.ts'
@@ -189,7 +190,12 @@ async function updateExternalKeys(
   rememberBlock(ctx, host.id, login.user, body)
 }
 
-function rememberBlock(ctx: Context, id: string, user: string, body: string | null) {
+function rememberBlock(
+  ctx: Pick<Context, 'deps' | 'request' | 'authority' | 'env'>,
+  id: string,
+  user: string,
+  body: string | null,
+) {
   try {
     ctx.deps.noteExternalKeyBlock(
       resolveStateRoot(ctx.env),
@@ -302,16 +308,30 @@ export async function editExternalSsh(
   if (isWorkerEnvironment(env))
     throw new Error('SSH login edits require an operator outside the worker run')
   const { name, user } = externalDestination(request.destination, request.verb !== 'remove')
-  const viaLogin =
-    request.via && !request.forget && !isApprovalOnlySet(request)
-      ? approvalLoginForVia(request.via, env)
-      : undefined
   const client = deps.recordApiClient()
   const [listed, authority] = await Promise.all([
     deps.listAcceptedSshHosts(client),
     deps.externalRecord(client),
   ])
-  const hosts = acceptedEntries(listed)
+  const approvalRefusal = deps.approvalRefusal ?? sshApprovalRefusal
+  if (
+    await clearRefusedSshHost({
+      listed,
+      request,
+      name,
+      user,
+      authority,
+      env,
+      approvalRefusal,
+      forgetBlock: (id, login) => rememberBlock({ deps, request, authority, env }, id, login, null),
+    })
+  )
+    return
+  const hosts = refreshableSshEntries(listed)
+  const viaLogin =
+    request.via && !request.forget && !isApprovalOnlySet(request)
+      ? approvalLoginForVia(request.via, env)
+      : undefined
   const existing = hosts.find((host) => host.name === name)
   const approvals = new Set(
     existing?.logins
@@ -320,7 +340,7 @@ export async function editExternalSsh(
   )
   if (viaLogin) approvals.add(viaLogin)
   for (const login of approvals) {
-    const reason = (deps.approvalRefusal ?? sshApprovalRefusal)(login, env)
+    const reason = approvalRefusal(login, env)
     if (reason) throw new Error(reason)
   }
   const operatorId = request.forget ? null : deps.machineId()
