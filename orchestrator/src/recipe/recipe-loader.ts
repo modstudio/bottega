@@ -187,14 +187,6 @@ export function loadRecipeAtBase(input: {
 }): {
   base: string
   recipe: TrackedRecipe
-  /**
-   * The `baseRef` the recipe read at `base` declared; null when it named none.
-   *
-   * Taken from the FIRST read, before the base a recipe names is followed, so
-   * it answers what the recipe at `base` says rather than what the commit it
-   * points at happens to repeat. A recipe that names a base is not repeated
-   * there in general: the commit it points at may name none.
-   */
   snapshot: { source: { path: string; commit: string }; recipe: TrackedRecipe }
 } {
   const pointer = input.recipePath

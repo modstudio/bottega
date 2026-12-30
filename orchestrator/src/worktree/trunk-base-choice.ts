@@ -13,7 +13,6 @@
  *
  * Nothing here fetches. The remote-tracking ref is used exactly as it stands,
  * because a new tree must not wait on the network.
- *
  */
 
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
