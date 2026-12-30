@@ -5,7 +5,7 @@ const APPROVED = `Writing a task
 Title (max 80): the outcome, in one line. No history, no detail.
 Description (max 2,000), these sections in this order:
   ## Objective            what will be true when done, 1-3 sentences (required)
-  ## Requirements         rules the work must satisfy
+  ## Requirements         short rules the work must satisfy, else the Requirements document; never both
   ## Acceptance criteria  checks that pass or fail (required)
   ## Out of scope         what someone might assume is included
   ## Context              why now, who asked, links to start from

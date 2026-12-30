@@ -1,12 +1,17 @@
 // concern: task shape measure
 /** Counts and lists the tasks that break the task shape. Pure over task rows whose descriptions are already read; reads no store or tracker. */
-import { taskDescriptionRule, taskTitleRule } from '../../shared/task-shape.ts'
+import {
+  requirementsPlaceRule,
+  taskDescriptionRule,
+  taskTitleRule,
+} from '../../shared/task-shape.ts'
 import { isFinishedTaskStatus } from '../../shared/tracker-status-category.ts'
+import type { TaskDocumentRecord } from './task-document-types.ts'
 import type { TaskRow } from './task-row.ts'
 
 export type MeasuredTask = Pick<
   TaskRow,
-  'key' | 'project' | 'title' | 'body' | 'status_category'
+  'key' | 'project' | 'title' | 'body' | 'status_category' | 'record_id' | 'source'
 > & {
   /** The description could not be read, so it is neither conforming nor breaking. */
   descriptionUnread?: boolean
@@ -37,6 +42,8 @@ export type TaskShapeReport = {
   unfinishedBreaking: BreakingTask[]
   /** The breaking closed tasks with the longest descriptions. */
   closedLongest: BreakingTask[]
+  /** Unfinished tasks of this tracker holding requirements in the description and a document. */
+  unfinishedBoth: string[]
 }
 
 const emptyCounts = (): TaskShapeCounts => ({
@@ -69,13 +76,18 @@ function count(counts: TaskShapeCounts, found: BreakingTask, unread: boolean): v
 export function measureTaskShape(
   tasks: readonly MeasuredTask[],
   closedListed: number,
+  documents: readonly Pick<TaskDocumentRecord, 'task_record_id' | 'role'>[] = [],
 ): TaskShapeReport {
+  const documented = new Set(
+    documents.filter(({ role }) => role === 'requirements').map((row) => row.task_record_id),
+  )
   const report: TaskShapeReport = {
     unfinished: emptyCounts(),
     closed: emptyCounts(),
     byStatus: {},
     unfinishedBreaking: [],
     closedLongest: [],
+    unfinishedBoth: [],
   }
   for (const task of tasks) {
     const found = judged(task)
@@ -85,6 +97,8 @@ export function measureTaskShape(
     if (!closed) {
       report.byStatus[found.status] ??= emptyCounts()
       count(report.byStatus[found.status]!, found, unread)
+      const twice = requirementsPlaceRule(task.body, documented.has(task.record_id))
+      if (twice && task.source === 'local') report.unfinishedBoth.push(task.key)
     }
     if (found.title || found.description)
       (closed ? report.closedLongest : report.unfinishedBreaking).push(found)
@@ -113,6 +127,7 @@ export function formatTaskShapeReport(
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([status, counts]) => countsLine(`  ${status}`, counts)),
     countsLine('closed', report.closed),
+    `${report.unfinishedBoth.length} unfinished tasks hold requirements in both the description and a Requirements document`,
     ...Object.entries(options.unreadReasons ?? {}).map(
       ([project, reason]) => `unread in ${project}: ${reason}`,
     ),
@@ -122,6 +137,8 @@ export function formatTaskShapeReport(
           ...report.unfinishedBreaking.map(listedLine),
           'closed tasks that break the shape, longest descriptions first:',
           ...report.closedLongest.map(listedLine),
+          'unfinished tasks holding requirements in both places:',
+          ...report.unfinishedBoth.map((key) => `  ${key}`),
         ]
       : []),
   ].join('\n')

@@ -164,3 +164,24 @@ test('a refused write names the rule and the command, and an override passes its
     installRefusalPass(null)
   }
 })
+
+test('the measure counts the unfinished local tasks holding requirements in both places', () => {
+  const sectioned = body.replace('## Acceptance', '## Requirements\n\nRule.\n\n## Acceptance')
+  const local = (key: string, fields: Partial<TaskRow>) =>
+    row(key, { record_id: key, source: 'local', body: sectioned, ...fields })
+  const report = measureTaskShape(
+    [
+      local('A-1', {}),
+      local('A-2', { status_category: 'done' }),
+      local('A-3', { body }),
+      local('A-4', {}),
+      local('A-5', { source: 'mcp' }),
+    ],
+    0,
+    ['A-1', 'A-2', 'A-3', 'A-5']
+      .map((id) => ({ task_record_id: id, role: 'requirements' }))
+      .concat({ task_record_id: 'A-4', role: 'plan' }),
+  )
+  expect(report.unfinishedBoth).toEqual(['A-1'])
+  expect(formatTaskShapeReport(report)).toContain('1 unfinished tasks hold requirements in both')
+})

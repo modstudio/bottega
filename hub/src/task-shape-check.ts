@@ -3,6 +3,7 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   refusedTaskShape,
+  requirementsPlaceRule,
   TASK_TITLE_MAX,
   type TaskShapeViolation,
   taskShapeRefusal,
@@ -38,4 +39,21 @@ export function assertTaskShape(
     const refusal = taskShapeRefusal(violation, command(violation), refusalPass())
     throw new Error(withTaskWritingGuide([refusal])[0])
   }
+}
+
+/** Refuses a written description that would give the task's requirements a second home. */
+export function assertDescriptionRequirementsPlace(
+  key: string,
+  body: string | undefined,
+  documents: readonly { label: string; role: string | null }[],
+): void {
+  if (body === undefined) return
+  const document = documents.find((candidate) => candidate.role === 'requirements')
+  if (!document) return
+  const rule = requirementsPlaceRule(body, true)
+  if (!rule) return
+  const violation = { code: 'task.description-shape' as const, rule }
+  if (refusalPass().pass(violation.code, { kind: 'title', id: rule })) return
+  const fix = `first move the section's text into ${document.label}: \`${PLATFORM_SLUG} task doc show ${document.label}\`, then \`${PLATFORM_SLUG} task doc set ${document.label} --body-file <path to the document's text plus the section's text> --version <version>\`; then write the description without it: \`${PLATFORM_SLUG} task set ${key} --body-file <path to the description without '## Requirements'> --force ${EXPECT_HINT}\``
+  throw new Error(withTaskWritingGuide([taskShapeRefusal(violation, fix, refusalPass())])[0])
 }
