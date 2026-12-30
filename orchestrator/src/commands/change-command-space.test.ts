@@ -8,6 +8,10 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import {
+  checkChangeSelection,
+  checkedChangeTaskProject,
+} from '../lifecycle/change-command-space.ts'
 import { projectAt, upsertProject } from '../project/projects.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { registerChangeCommands } from './change.ts'
@@ -38,9 +42,11 @@ test('change commands compare project ownership before acting and read a non-act
   const fixture = createMemoryRecordApiClient()
   const identity = await fixture.whoami()
   const reads: unknown[] = []
+  let membershipReads = 0
   installRecordApiClient({
     ...fixture,
     async whoami() {
+      membershipReads++
       return {
         ...identity,
         activeSpaceId: home,
@@ -100,6 +106,12 @@ test('change commands compare project ownership before acting and read a non-act
       [teamProject, team],
       [teamProject, team],
     ])
+    const before = membershipReads
+    await withRequestedSpace(undefined, async () => {
+      expect(await checkedChangeTaskProject(teamKey)).toBeUndefined()
+      expect(await checkChangeSelection('close', teamKey)).toBeUndefined()
+    })
+    expect(membershipReads).toBe(before)
   } finally {
     await drainStdout()
     installRecordApiClient(null)

@@ -990,7 +990,7 @@ async function dispatchPrimaryProjectCommand(
   dependencies: ProjectCommandDependencies,
 ): Promise<boolean> {
   if (sub === 'list') {
-    const hosted = await hostedListFromFlags(flags)
+    const hosted = await hostedListFromFlags(flags, requestedSpace())
     if (hosted) for (const line of hosted) presentation.log(line)
     else await listProjectsCommand(flags, presentation)
   } else if (sub === 'add')

@@ -2,7 +2,6 @@
 /** Lists the hosted projects of one space or of every membership. Must not know the CLI or the local register. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { requestedSpace } from '../../../shared/command-space.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
   parseRecordSpaceMemberships,
@@ -99,10 +98,13 @@ export async function hostedProjectListOutput(
 
 type ListFlags = { has: (name: string) => boolean }
 
-export async function hostedListFromFlags(flags: ListFlags): Promise<string[] | undefined> {
+export async function hostedListFromFlags(
+  flags: ListFlags,
+  space: string | undefined,
+): Promise<string[] | undefined> {
   if (flags.has('hosted'))
     return hostedProjectListOutput({
-      space: requestedSpace(),
+      space,
       json: flags.has('json'),
       retired: flags.has('retired'),
     })
