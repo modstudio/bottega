@@ -11,8 +11,8 @@ import {
 
 /**
  * Every document type with its body cap and the sections suggested for it, which are never
- * checked. A type marked `trackerOnly` is written only into another tracker's task: a tracker
- * write accepts it, and no verb or store of this platform does. A type marked `filerOnly` is
+ * checked. A type marked `trackerOnly` is kept only in another tracker's task: no verb or store
+ * of this platform holds it. A type marked `filerOnly` is
  * written only by an automated filer: every write that names it as the type it sets is refused.
  */
 const TYPE_SHAPES = {
@@ -183,7 +183,9 @@ function titleRule({ titled, role, title }: TaskDocumentWrite): string | null {
  */
 function bodyRule({ body, type, role, title, tracker }: TaskDocumentWrite): string | null {
   if (body === undefined) return null
-  const judged = namedType(type) ?? namedType(role) ?? namedType(title)
+  const named = namedType(type) ?? namedType(role) ?? namedType(title)
+  // No write judged here may set a filer-only type, so its name never raises the cap.
+  const judged = named && !TYPE_SHAPES[named].filerOnly ? named : undefined
   const max = judged ? TYPE_SHAPES[judged].max : UNTYPED_MAX
   if (body.length > max)
     return `a ${judged ? `${judged} ` : ''}document is at most ${max} characters (this one has ${body.length})`
