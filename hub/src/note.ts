@@ -255,7 +255,7 @@ export async function acknowledgeNote(
   const at = nowIso()
   if (mode === 'hosted-configured') {
     const acknowledgement = await sendHostedNoteAcknowledgement(note, sessionId, at, options.hosted)
-    if (noteSpaceSelection(options.hosted).updatesLocalCopy('acknowledgement'))
+    if (noteSpaceSelection(options.hosted).mirrorsAcknowledgement)
       writeTransaction((conn) => {
         conn
           .query(

@@ -32,9 +32,8 @@ export function noteSpaceSelection(options: NoteClientOptions = {}) {
         Promise.reject(new Error('invariant: a note always names its project')),
       )
     },
-    updatesLocalCopy(kind: 'acknowledgement' | 'reap') {
-      return kind === 'reap' || selected === undefined
-    },
+    // A reap updates local rows by returned id in any space, so only acknowledgements differ.
+    mirrorsAcknowledgement: selected === undefined,
   }
 }
 
