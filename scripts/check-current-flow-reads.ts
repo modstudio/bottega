@@ -26,44 +26,138 @@ const exceptions: Record<string, Record<string, string>> = {
   },
 }
 
+// The cursor engine owns these reads until the flow engine replaces it.
+const engineReadBaseline: Record<string, Record<string, number>> = {
+  'workflow/autonomy-scopes.ts': { activeStageAutonomy: 1 },
+  'workflow/task-flow.ts': { openStageForTask: 2 },
+  'workflow/workflow-change-close.ts': { listOpenStages: 1 },
+  'workflow/workflow-change-resume.ts': { listOpenStages: 1 },
+  'workflow/workflow-child-facts.ts': { listStages: 2 },
+  'workflow/workflow-child-service.ts': { stageByRecordId: 1 },
+  'workflow/workflow-cursor-adoption.ts': { stageHoldingTaskKey: 1 },
+  'workflow/workflow-cursor-binding.ts': { listStages: 1, stageByRecordId: 1 },
+  'workflow/workflow-cursor-compose.ts': { listOpenStages: 1, stageByRecordId: 1 },
+  'workflow/workflow-cursor-list.ts': { listOpenStages: 1, listStages: 1 },
+  'workflow/workflow-cursor-selection.ts': {
+    activeStageModes: 1,
+    latestStageForTask: 1,
+    openKeylessStages: 3,
+    openStageForTask: 1,
+    stageByHandle: 1,
+  },
+  'workflow/workflow-cursor-worktrees.ts': { openStageWorktrees: 1, stageByRecordId: 1 },
+  'workflow/workflow-cursor.ts': { stageByRecordId: 2 },
+  'workflow/workflow-explore-lifecycle-close.ts': { stageByRecordId: 1 },
+  'workflow/workflow-handoff.ts': { stageByHandle: 1, stageByRecordId: 1 },
+  'workflow/workflow-lease-renewal.ts': { listOpenStages: 1 },
+  'workflow/workflow-render-check-store.ts': { listStages: 1 },
+  'workflow/workflow-task-linking.ts': { openStageForTask: 1 },
+  'workflow/workflow-text-restore-record.ts': { stageByRecordId: 1 },
+  'workflow/workflow-text.ts': { stageByRecordId: 1 },
+}
+
 const calls =
-  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|cursorLifecycleForSession)\s*\(/g
+  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
 const storeModules =
-  /^(?:workflow\/|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
+  /^(?:workflow\/(?:current-flow\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
 const openCursorSql =
-  /\b(?:FROM|JOIN)\s+["`]?(?:workflow_cursor|task_flow_stage)\b[^;]*?\b(?:TASK_FLOW_(?:OPEN|CLOSED)_STAGE_STATES_SQL|state\s*(?:(?:NOT\s+)?IN\s*\(\s*|=\s*)['"](?:running|awaiting-ruling))\b/is
+  /\b(?:FROM|JOIN)\s+["`]?(?:workflow_cursor|task_flow_stage)\b[^;`]*?(?:\bTASK_FLOW_(?:OPEN|CLOSED)_STAGE_STATES_SQL\b|\bstate\s*(?:(?:NOT\s+)?IN\s*\(\s*|=\s*)['"](?:running|awaiting-ruling)['"])/gi
 const openSessionSelector = /\bread:\s*['"]open-for-session['"]/g
 
 const root = resolve(import.meta.dir, '..')
 const prefix = 'orchestrator/src/'
-const files = sourceFiles(root, ['orchestrator/src', 'orchestrator/hooks'], (path) => {
+
+function productionSource(path: string): boolean {
   return /\.(?:ts|py)$/.test(path) && !/\.(?:test|fixture|test-fixture)\.ts$/.test(path)
-})
-let remaining = 0
-const violations: string[] = []
-for (const path of files) {
-  const relative = path.startsWith(prefix) ? path.slice(prefix.length) : path
-  if (storeModules.test(relative)) continue
-  const contents = readFileSync(resolve(root, path), 'utf8')
-  const reads = [...contents.matchAll(calls)].map((match) => match[1]!)
-  reads.push(...[...contents.matchAll(openSessionSelector)].map(() => 'open-for-session selector'))
-  if (openCursorSql.test(contents)) reads.push('direct open cursor SQL')
-  const unused = new Set(Object.keys(exceptions[relative] ?? {}))
-  for (const read of reads) {
-    const reason = unused.delete(read) ? exceptions[relative]?.[read] : undefined
-    if (!reason) {
-      violations.push(`${path}: ${read}`)
-      continue
-    }
-    remaining++
-    console.log(`${path}: ${read} — ${reason}`)
-  }
-  for (const read of unused) violations.push(`${path}: remove stale exception for ${read}`)
 }
-console.log(`Current-flow exceptions remaining: ${remaining}`)
-if (violations.length) {
-  console.error(
-    `Read current workflow facts through workflow/current-flow.ts:\n${violations.join('\n')}`,
+
+function readsIn(contents: string): Map<string, number> {
+  const names = [...contents.matchAll(calls)].map((match) => match[1]!)
+  names.push(
+    ...Array.from(contents.matchAll(openSessionSelector), () => 'open-for-session selector'),
   )
-  process.exitCode = 1
+  names.push(...Array.from(contents.matchAll(openCursorSql), () => 'direct open cursor SQL'))
+  const counts = new Map<string, number>()
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return counts
+}
+
+function checkEngineReads(
+  path: string,
+  reads: Map<string, number>,
+  expected: Record<string, number>,
+) {
+  return [...new Set([...reads.keys(), ...Object.keys(expected)])].flatMap((name) => {
+    const actual = reads.get(name) ?? 0
+    const baseline = expected[name] ?? 0
+    if (actual > baseline) {
+      return [`${path}: ${name} has ${actual} reads, engine baseline allows ${baseline}`]
+    }
+    if (actual < baseline) {
+      return [`${path}: lower the engine baseline for ${name} from ${baseline} to ${actual}`]
+    }
+    return []
+  })
+}
+
+function checkOutsideReads(
+  path: string,
+  reads: Map<string, number>,
+  allowed: Record<string, string>,
+) {
+  const violations: string[] = []
+  const admitted: string[] = []
+  for (const [name, count] of reads) {
+    if (Object.hasOwn(allowed, name)) admitted.push(`${path}: ${name} — ${allowed[name]}`)
+    if (count > Number(Object.hasOwn(allowed, name))) violations.push(`${path}: ${name}`)
+  }
+  for (const name of Object.keys(allowed)) {
+    if (!reads.has(name)) violations.push(`${path}: remove stale exception for ${name}`)
+  }
+  return { violations, admitted }
+}
+
+export function scanCurrentFlowReads(files: Readonly<Record<string, string>>) {
+  const paths = new Set(Object.keys(files).filter(productionSource))
+  for (const relative of [...Object.keys(exceptions), ...Object.keys(engineReadBaseline)]) {
+    paths.add(prefix + relative)
+  }
+
+  const violations: string[] = []
+  const outsideExceptions: string[] = []
+  let engineReads = 0
+  for (const path of [...paths].sort()) {
+    const relative = path.startsWith(prefix) ? path.slice(prefix.length) : path
+    if (storeModules.test(relative)) continue
+    const reads = readsIn(files[path] ?? '')
+    if (relative.startsWith('workflow/')) {
+      violations.push(...checkEngineReads(path, reads, engineReadBaseline[relative] ?? {}))
+      for (const count of reads.values()) engineReads += count
+    } else {
+      const outside = checkOutsideReads(path, reads, exceptions[relative] ?? {})
+      violations.push(...outside.violations)
+      outsideExceptions.push(...outside.admitted)
+    }
+  }
+  return { violations, outsideExceptions, engineReads }
+}
+
+export function scanCurrentFlowSources() {
+  const files = sourceFiles(root, ['orchestrator/src', 'orchestrator/hooks'], productionSource)
+  return scanCurrentFlowReads(
+    Object.fromEntries(files.map((path) => [path, readFileSync(resolve(root, path), 'utf8')])),
+  )
+}
+
+if (import.meta.main) {
+  const { violations, outsideExceptions, engineReads } = scanCurrentFlowSources()
+  for (const exception of outsideExceptions) console.log(exception)
+  console.log(`Current-flow exceptions outside workflow: ${outsideExceptions.length}`)
+  console.log(`Current-flow engine reads inside workflow: ${engineReads}`)
+  if (violations.length) {
+    console.error(
+      `Read current workflow facts through workflow/current-flow.ts:\n${violations.join('\n')}`,
+    )
+    process.exitCode = 1
+  }
 }

@@ -18,7 +18,28 @@ export function openSessionFlowsInMemberSpaces(
 type FlowStore = ReturnType<typeof taskFlowReadStore>
 type ListedStage = Awaited<ReturnType<FlowStore['listOpenStages']>>[number]
 
-function listedFlow(row: ListedStage) {
+export type ListedFlow = {
+  record_id: string
+  number: number
+  project: string
+  workflow_slug: string
+  workflow_key: string
+  step_slug: string
+  state: ListedStage['state']
+  session_id: string | null
+  updated_at: string
+  question_number: number | null
+}
+
+export type ShipTaskFlow = {
+  id: number
+  step_slug: string
+  workflow_slug: string
+  project: string
+  args: string
+}
+
+function listedFlow(row: ListedStage): ListedFlow {
   return {
     record_id: row.record_id,
     number: row.id,
@@ -38,7 +59,7 @@ export async function openSessionFlowsInRegisteredProjects(
   database: Database,
   session: string,
   project?: string,
-) {
+): Promise<ListedFlow[]> {
   return (await taskFlowReadStore(database).listOpenStages({ sessionId: session, project })).map(
     listedFlow,
   )
@@ -49,7 +70,7 @@ export async function openProjectFlows(
   database: Database,
   project: string,
   client?: Parameters<typeof taskFlowReadStore>[1],
-) {
+): Promise<ListedFlow[]> {
   return (await taskFlowReadStore(database, client).listOpenStages({ project })).map(listedFlow)
 }
 
@@ -85,6 +106,6 @@ export function openShipTaskFlowsForBranch(
   session: string,
   project: string,
   branch: string,
-) {
+): Promise<ShipTaskFlow[]> {
   return taskFlowReadStore(database).closeOutShipTaskStage(session, project, branch)
 }

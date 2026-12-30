@@ -317,6 +317,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-workflow-cursor-handles.test.ts',
   'scripts/check-task-flow-stage-state-literals.test.ts',
   'scripts/check-active-space-moves.test.ts',
+  'scripts/check-current-flow-reads.test.ts',
   'scripts/check-command-space.test.ts',
   'scripts/check-doc-owner-active-space.test.ts',
   'scripts/check-git-path-list.test.ts',
