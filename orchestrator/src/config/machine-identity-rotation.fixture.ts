@@ -236,6 +236,7 @@ export async function rotationFixture(
           throw new Error('duplicate secret_dek_wrap tuple')
       }
       current.wraps.push(...wraps)
+      return { added: wraps.length }
     },
     revokeMachineKey: async (id: string, destination: { destinationSpaceId?: string }) => {
       revokeDestinations.push(destination.destinationSpaceId ?? '')
