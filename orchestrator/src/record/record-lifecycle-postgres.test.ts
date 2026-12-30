@@ -9,14 +9,14 @@ import {
   clearLifecycleClaim,
   closeLifecycleChange,
   getLifecycleChange,
+  LifecycleAttemptTaskRequiredError,
   listLifecycleChanges,
   listLifecycleClaims,
   listLifecycleResources,
   listLifecycleStageFailures,
+  makeLifecycleFlowCurrent,
   openLifecycleChange,
   openLifecycleFlow,
-  makeLifecycleFlowCurrent,
-  LifecycleAttemptTaskRequiredError,
   releaseLifecycleLease,
   renewLifecycleLease,
   takeLifecycleClaim,
@@ -835,7 +835,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       kind: 'feature',
     })
     expect(results).toContainEqual({ kind: 'task-has-flow', number: winner!.change.number! })
-    expect(flows.find((flow) => flow.id === winner?.change.id)?.number).toBe(winner?.change.number!)
+    expect(flows.find((flow) => flow.id === winner?.change.id)?.number).toBe(winner!.change.number)
   })
 
   test('unkeyed attempt refusal, forward-only stage, and current-flow writes share live lease fencing', async () => {
@@ -847,6 +847,9 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     })
     const fence = { ...tenant, id: flow.id, session: 'stage-owner', epoch: flow.epoch }
     const write = { ...fence, changeId: flow.id, attempt: 1, status: 'done' } as const
+    expect(await writeLifecycleAttempt({ ...write, stage: 'explore' })).toMatchObject({
+      stage: 'explore',
+    })
     await expect(writeLifecycleAttempt({ ...write, stage: 'open' })).rejects.toBeInstanceOf(
       LifecycleAttemptTaskRequiredError,
     )

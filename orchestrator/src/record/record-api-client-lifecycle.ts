@@ -175,7 +175,12 @@ const listChanges =
     return request(`/v1/lifecycle/changes?${query}`, destination(target))
   }
 
-export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
+function flowWrites(
+  request: RecordClientRequest,
+): Pick<
+  RecordLifecycleClient,
+  'openLifecycleFlow' | 'assignLifecycleFlow' | 'makeLifecycleFlowCurrent'
+> {
   return {
     openLifecycleFlow: (input, target) =>
       request('/v1/lifecycle/flows', {
@@ -195,6 +200,12 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         body: JSON.stringify(input),
         ...destination(target),
       }),
+  }
+}
+
+export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
+  return {
+    ...flowWrites(request),
     openLifecycleChange: (input, target) =>
       request('/v1/lifecycle/changes', {
         method: 'POST',

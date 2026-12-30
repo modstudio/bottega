@@ -202,7 +202,7 @@ function presentChange(
     return
   }
   const lines = [
-    ` ${view.key ?? 'no task'} attempt ${view.attempt} (${view.mode}) ${flowLabel(view.number, view.kind)}`.trim(),
+    `${view.key ?? 'no task'} attempt ${view.attempt} (${view.mode}) ${flowLabel(view.number, view.kind)}`.trim(),
     `project: ${view.projectId}`,
     `current stage: ${view.currentStage ?? 'none'}`,
     `outcome: ${view.outcome ?? 'none'}`,
@@ -222,8 +222,7 @@ function presentChange(
 }
 
 async function resumeChangeCommand(taskKey: string): Promise<string> {
-  const isId = z.string().uuid().safeParse(taskKey).success
-  const selected = isId ? null : await checkedChangeTaskProject(taskKey)
+  const selected = await checkedChangeTaskProject(taskKey)
   const projectName = selected?.name ?? projectAt(process.cwd())?.name
   if (!projectName)
     throw new Error(

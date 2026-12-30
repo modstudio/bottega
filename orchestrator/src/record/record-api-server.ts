@@ -125,8 +125,6 @@ import {
 } from './record-lens-catalogue.ts'
 import {
   assignLifecycleFlow,
-  makeLifecycleFlowCurrent,
-  openLifecycleFlow,
   clearLifecycleClaim,
   closeLifecycleChange,
   getLifecycleChange,
@@ -135,7 +133,9 @@ import {
   listLifecycleClaims,
   listLifecycleResources,
   listLifecycleStageFailures,
+  makeLifecycleFlowCurrent,
   openLifecycleChange,
+  openLifecycleFlow,
   releaseLifecycleLease,
   renewLifecycleLease,
   takeLifecycleClaim,

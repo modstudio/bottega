@@ -72,6 +72,12 @@ test('change commands compare project ownership before acting and read a non-act
         } as LifecycleChangeRecord
       throw new RecordApiRequestError('lifecycle change not found', 'refused', 404)
     },
+    async listLifecycleAttempts() {
+      return { items: [], nextCursor: null }
+    },
+    async listLifecycleResources() {
+      return { items: [], nextCursor: null }
+    },
     async listLifecycleChanges(input, destination) {
       reads.push([input.projectId, destination.destinationSpaceId])
       return { items: [], nextCursor: null }

@@ -12,6 +12,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/record/tenant.ts',
       'shared/record-timestamp.ts',
       'orchestrator/src/record/record-pool.ts',
+      'orchestrator/src/record/record-sequence.ts',
     ],
   },
   {

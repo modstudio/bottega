@@ -24,9 +24,9 @@ import {
 } from '../../../shared/lifecycle-contract.ts'
 import {
   FORWARD_LIFECYCLE_STAGES,
+  LIFECYCLE_STAGES,
   type LifecycleStage,
   type LifecycleStageStatus,
-  LIFECYCLE_STAGES,
 } from '../../../shared/lifecycle-stages.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
@@ -124,7 +124,8 @@ async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise
 }
 
 async function lockTaskRound(tx: SQL, projectId: string, taskKey: string): Promise<void> {
-  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['lifecycle-round', projectId, taskKey])}, 0))`
+  const lockKey = JSON.stringify(['lifecycle-round', projectId, taskKey])
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
 }
 
 export async function openLifecycleFlow(
@@ -561,26 +562,31 @@ async function advanceLifecycleStage(tx: SQL, changeId: string, stage: Lifecycle
   await tx`
     UPDATE lifecycle_change SET current_stage=${stage},updated_at=now()
     WHERE id=${changeId}::uuid AND (current_stage IS NULL OR
-      array_position(${[...LIFECYCLE_STAGES]}::text[],current_stage) < ${LIFECYCLE_STAGES.indexOf(stage) + 1})
+      array_position(${tx.array([...LIFECYCLE_STAGES], 'text')},current_stage) < ${LIFECYCLE_STAGES.indexOf(stage) + 1})
   `
+}
+
+async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise<boolean> {
+  const changes = await tx`
+      SELECT task_key FROM lifecycle_change WHERE id=${input.changeId}::uuid
+        AND epoch=${input.epoch} AND owner_session=${input.session}
+      FOR UPDATE
+    `
+  if (!changes[0]) return false
+  const [{ live }] = await tx`
+      SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.changeId}::uuid
+    `
+  if (!live) return false
+  if (changes[0].task_key === null && input.stage !== 'explore')
+    throw new LifecycleAttemptTaskRequiredError()
+  return true
 }
 
 export async function writeLifecycleAttempt(
   input: LifecycleTenant & LifecycleAttemptWrite,
 ): Promise<LifecycleAttemptRecord | null> {
   return tenant(input, async (tx) => {
-    const changes = await tx`
-      SELECT task_key FROM lifecycle_change WHERE id=${input.changeId}::uuid
-        AND epoch=${input.epoch} AND owner_session=${input.session}
-      FOR UPDATE
-    `
-    if (!changes[0]) return null
-    const [{ live }] = await tx`
-      SELECT lease_until >= clock_timestamp() AS live FROM lifecycle_change WHERE id=${input.changeId}::uuid
-    `
-    if (!live) return null
-    if (changes[0].task_key === null && input.stage !== 'explore')
-      throw new LifecycleAttemptTaskRequiredError()
+    if (!(await lockAttemptWriter(tx, input))) return null
     const existing = await tx`
       SELECT * FROM lifecycle_stage_attempt
       WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}

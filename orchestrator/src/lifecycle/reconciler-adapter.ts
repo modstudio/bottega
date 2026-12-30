@@ -26,7 +26,6 @@ import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { branchTip, removeBranch } from '../worktree/worktree-remove.ts'
-import type { Worktree } from '../worktree/worktree-types.ts'
 import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
 import {
   changeTreeComposeToken,
@@ -40,6 +39,7 @@ import {
   lockedChangeWorktrees,
   matchesChangeSelector,
   projectChangeRows,
+  worktreeForChangeTree,
 } from './change-tree-recorded-rows.ts'
 import {
   type ChangeTreeTeardownPorts,
@@ -348,7 +348,7 @@ async function changeRows(input: {
   machine?: string
   selectedOnly?: boolean
   maintenance?: ReconcilePassResult['maintenance']
-  onUnkeyed?: (change: LifecycleChangeRecord) => void
+  unkeyedReports?: OrphanReport[]
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
   const client = recordApiClient()
@@ -368,25 +368,13 @@ async function changeRows(input: {
         selector: input.selector,
         machine: input.machine,
         selectedOnly: input.selectedOnly ?? false,
-        onUnkeyed: input.onUnkeyed,
+        unkeyedReports: input.unkeyedReports,
         service,
         destination,
       })),
     )
   }
   return rows
-}
-
-function worktree(row: Row): Worktree {
-  if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
-  return {
-    path: row.tree.path,
-    branch: row.tree.branch,
-    base: '',
-    repoRoot: row.projectPath,
-    source: 'recipe',
-    mintedBranch: row.tree.branch,
-  }
 }
 
 async function archive(row: Row): Promise<{ branch: string; archiveRef: string }> {
@@ -582,7 +570,7 @@ function changeTreeTeardownPorts(input: {
       )
       await undoChangeTree({
         children,
-        worktree: worktree(input.row),
+        worktree: worktreeForChangeTree(input.row),
         changeId: input.row.change.id,
         projectRoot: input.row.projectPath,
         treeId: input.row.tree.id,
@@ -756,14 +744,12 @@ export async function reconcileMachineChangeTrees(input: {
     initialHolders,
     authority: 'hold',
   } as const
-  const onUnkeyed = (change: LifecycleChangeRecord) =>
-    initialReports.push({
-      changeId: change.id,
-      changeKey: `flow ${change.number}`,
-      kind: 'keep',
-      reason: 'has no task; kept for the flow engine',
-    })
-  for (const row of await changeRows({ selector, machine, selectedOnly: true, onUnkeyed })) {
+  for (const row of await changeRows({
+    selector,
+    machine,
+    selectedOnly: true,
+    unkeyedReports: orphanReports,
+  })) {
     try {
       const lease = await acquireRowLease({
         row,

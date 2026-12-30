@@ -12,6 +12,7 @@ import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import type { Project } from '../project/project-read.ts'
 import { MAIN_CHECKOUT_WORKTREE_RELATIVE_SEGMENTS } from '../project/worktree-directory.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
+import type { Worktree } from '../worktree/worktree-types.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
@@ -25,6 +26,18 @@ export type ChangeTreeRow = {
   landingBranch: string
   destination: Destination
   children?: LifecycleResourceRecord[]
+}
+
+export function worktreeForChangeTree(row: ChangeTreeRow): Worktree {
+  if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
+  return {
+    path: row.tree.path,
+    branch: row.tree.branch,
+    base: '',
+    repoRoot: row.projectPath,
+    source: 'recipe',
+    mintedBranch: row.tree.branch,
+  }
 }
 
 export function matchesChangeSelector(
@@ -75,7 +88,7 @@ export async function projectChangeRows(input: {
   machine?: string
   selectedOnly: boolean
   service: LifecycleService
-  onUnkeyed?: (change: LifecycleChangeRecord) => void
+  unkeyedReports?: { changeId: string; changeKey: string; kind: string; reason: string }[]
   destination: Destination
 }): Promise<ChangeTreeRow[]> {
   const rows: ChangeTreeRow[] = []
@@ -88,7 +101,12 @@ export async function projectChangeRows(input: {
     for (const change of page.items) {
       if (!matchesChangeSelector(change, input.selector)) continue
       if (change.taskKey === null) {
-        input.onUnkeyed?.(change)
+        input.unkeyedReports?.push({
+          changeId: change.id,
+          changeKey: `flow ${change.number}`,
+          kind: 'keep',
+          reason: 'has no task; kept for the flow engine',
+        })
         continue
       }
       const candidate = row({
