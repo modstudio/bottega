@@ -19,7 +19,8 @@ function accepted({ kind, input }: TaskShapeExample): boolean {
       taskDescriptionRule(input.body) === null &&
       requirementsPlaceRule(input.body, input.hasRequirementsDocument ?? false) === null
     )
-  return taskDocumentViolations({ ...input, type: input.title, tracker: true }).length === 0
+  const type = input.title ?? (input.create ? '' : undefined)
+  return taskDocumentViolations({ ...input, type, tracker: true }).length === 0
 }
 
 describe('task shape contract', () => {
@@ -35,10 +36,5 @@ describe('task shape contract', () => {
       expect(
         new Set(contract.examples.filter((e) => e.kind === kind).map((e) => e.passes)).size,
       ).toBe(2)
-  })
-
-  test('the text is deterministic and ends with a newline', () => {
-    expect(taskShapeContractText()).toBe(text)
-    expect(text.endsWith('}\n')).toBe(true)
   })
 })

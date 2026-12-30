@@ -22,7 +22,10 @@ export type TaskShapeExample = { about: string; passes: boolean } & (
   | { kind: 'title'; input: { title: string } }
   | { kind: 'description'; input: { body: string | null; hasRequirementsDocument?: boolean } }
   | { kind: 'comment'; input: { body: string } }
-  | { kind: 'document'; input: { title?: string; declaredType?: string; body?: string } }
+  | {
+      kind: 'document'
+      input: { title?: string; declaredType?: string; body?: string; create?: boolean }
+    }
 )
 
 const example = <Kind extends TaskShapeExample['kind']>(
@@ -189,12 +192,13 @@ function documentTypeExamples(): TaskShapeExample[] {
       document(`${title} at its limit`, true, { title, body: fill(max) }),
       document(`${title} just past its limit`, false, { title, body: fill(max + 1) }),
     ]),
-    document('a body whose type is not named, at the largest limit', true, {
+    document('an update of a body alone, at the largest limit', true, {
       body: fill(untypedMax),
     }),
-    document('a body whose type is not named, just past the largest limit', false, {
+    document('an update of a body alone, just past the largest limit', false, {
       body: fill(untypedMax + 1),
     }),
+    document('a create that names no type', false, { body: 'Text.', create: true }),
     document('a title that names no type', false, { title: 'Notes', body: 'Text.' }),
     document('an empty title', false, { title: '', body: 'Text.' }),
     ...types
@@ -242,7 +246,7 @@ function documentSectionExamples(): TaskShapeExample[] {
       title: plan,
       body: section(planOnlySection),
     }),
-    document(`a body whose type is not named holding ${planOnlySection}`, true, {
+    document(`an update of a body alone holding ${planOnlySection}`, true, {
       body: section(planOnlySection),
     }),
     document('the exempt document, over every limit and with a forbidden section', true, {
@@ -285,6 +289,7 @@ function descriptionRules(): string[] {
 function documentRules(): string[] {
   const contract = taskDocumentContract()
   return [
+    'These rules describe a write into a tracker. An example without a title is an update that sends only the body, unless it is marked `create`: a create names its type.',
     "A document's type is named by its title, or by the type the tool's own document kind stands for, when the write sets either. It is one of `types`, matched against `type` whatever its letter case, after removing a leading match of `titleKeyPrefixPattern`. Any other title is refused.",
     "A tool's own type argument listed in `checkedTypeArguments` must equal the type named; any other value is ignored.",
     'A type marked `trackerOnly` is written only into a task held in another tracker than the one that declares this shape.',

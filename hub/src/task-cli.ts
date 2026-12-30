@@ -368,8 +368,20 @@ function registerTaskShapeExportCommand(shape: Command): void {
       ].join('\n'),
     )
     .action((options: { out?: string }) => {
-      if (options.out === undefined) process.stdout.write(taskShapeContractText())
-      else writeFileSync(options.out, taskShapeContractText())
+      const text = taskShapeContractText()
+      if (options.out === undefined) {
+        process.stdout.write(text)
+        return
+      }
+      try {
+        writeFileSync(options.out, text)
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException
+        throw new Error(
+          `${options.out} could not be written (${code}); run \`${PLATFORM_SLUG} task shape export --out <path>\` with a file in an existing, writable directory`,
+          { cause: error },
+        )
+      }
     })
 }
 

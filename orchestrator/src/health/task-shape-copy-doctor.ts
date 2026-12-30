@@ -17,16 +17,25 @@ type CopyProject = {
   settings: { tracker?: Parameters<typeof projectKeepsOwnTracker>[0] }
 }
 
+/** What reading a copy gave: its text, or the code of the error that stopped the read. */
+type HeldCopy = { text: string } | { errorCode: string | undefined }
+
 /** Compared as JSON values, so a project's formatter may lay its copy out its own way. */
-function copyCondition(path: string, current: string): string | null {
-  let held: string
+export function taskShapeCopyCondition(held: HeldCopy, current: string): string | null {
+  if ('errorCode' in held) return held.errorCode === 'ENOENT' ? 'MISSING' : 'UNREADABLE'
   try {
-    held = canonicalJson(JSON.parse(readFileSync(path, 'utf8')))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'MISSING'
+    return canonicalJson(JSON.parse(held.text)) === current ? null : 'DIFFERS'
+  } catch {
     return 'UNREADABLE'
   }
-  return held === current ? null : 'DIFFERS'
+}
+
+function readCopy(path: string): HeldCopy {
+  try {
+    return { text: readFileSync(path, 'utf8') }
+  } catch (error) {
+    return { errorCode: (error as NodeJS.ErrnoException).code }
+  }
 }
 
 export function reportTaskShapeCopies(
@@ -38,7 +47,7 @@ export function reportTaskShapeCopies(
   const current = canonicalJson(JSON.parse(taskShapeContractText()))
   for (const project of owners) {
     const path = join(project.path, TASK_SHAPE_CONTRACT_FILE)
-    const condition = copyCondition(path, current)
+    const condition = taskShapeCopyCondition(readCopy(path), current)
     if (!condition) continue
     presentation.log(
       `task shape     ${condition} — ${project.name}: ${path}; run \`${PLATFORM_SLUG} task shape export --out ${path}\`, then commit it in that project`,
