@@ -644,6 +644,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'hostedListReportSubscriptions',
     'hostedReportCounts',
     'hostedSendChanges',
+    'hostedWeeklyFriction',
   ]),
   ...writeEntries(
     'hub',

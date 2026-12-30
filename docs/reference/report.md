@@ -5,6 +5,7 @@
 reports
 
 - [bottega report](#bottega-report)
+- [bottega report friction](#bottega-report-friction)
 - [bottega report push](#bottega-report-push)
 - [bottega report send](#bottega-report-send)
 - [bottega report subscribe](#bottega-report-subscribe)
@@ -19,11 +20,28 @@ reports
 
 ### Related
 
+- [bottega report friction](./report.md#bottega-report-friction)
 - [bottega report push](./report.md#bottega-report-push)
 - [bottega report send](./report.md#bottega-report-send)
 - [bottega report subscribe](./report.md#bottega-report-subscribe)
 - [bottega report subscriptions](./report.md#bottega-report-subscriptions)
 - [bottega report unsubscribe](./report.md#bottega-report-unsubscribe)
+
+## bottega report friction
+
+**Synopsis:** `bottega report friction [--weeks <n>] [--project <name>] [--json]`
+
+compare weekly agent friction across your hosted record spaces
+
+### Options
+
+- `--weeks <n>`: completed weeks to show (1–12), plus the current partial week (default: 4)
+- `--project <name>`: filter by hosted project name
+- `--json`: write the weekly report as JSON
+
+### Related
+
+- [bottega report](./report.md#bottega-report)
 
 ## bottega report push
 

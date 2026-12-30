@@ -1,6 +1,14 @@
+import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { jsonBody } from '../../shared/http-json.ts'
+import { parseRecordSpaceMemberships } from '../../shared/record-space-membership.ts'
+import {
+  collectFriction,
+  FRICTION_PATH,
+  type FrictionRequest,
+  frictionSpace,
+} from './friction-report/report.ts'
 import { type HostedRequestSafety, hostedRefusalError } from './hosted-refusal.ts'
 import type {
   HostedReportSubscription,
@@ -11,6 +19,8 @@ import { HOSTED_SEND_PAGE_SIZE } from './hosted-reports.ts'
 import { type HostedSessionMethod, sendHostedSessionRequest } from './hosted-session-send.ts'
 import { MISSING_HOSTED_URL_REMEDY } from './hosted-write-mode.ts'
 import { personalRecordSpace } from './personal-record-space.ts'
+
+import { readCommandIdentity } from './record-command-space.ts'
 
 const TEST_REFUSAL = `${PLATFORM_SLUG} report client refuses a real hosted URL unless a stub is injected in tests`
 const REMEDY = MISSING_HOSTED_URL_REMEDY
@@ -101,3 +111,23 @@ export const hostedUnsubscribeReportSubscription = (id: string, options?: Report
     options,
     'idempotent',
   )
+
+export async function hostedWeeklyFriction(input: FrictionRequest) {
+  const { memberships } = await readCommandIdentity(hostedApiFetch)
+  const spaces = parseRecordSpaceMemberships(memberships).sort((a, b) =>
+    a.slug.localeCompare(b.slug),
+  )
+  if (!spaces.length || spaces.length !== memberships.length)
+    throw new Error(
+      `Could not resolve all record spaces. Run \`${PLATFORM_SLUG} record space list\` to check membership.`,
+    )
+  const query = new URLSearchParams({ weeks: String(input.weeks), at: input.at })
+  if (input.project) query.set('project', input.project)
+  return collectFriction(input, spaces, async ({ spaceId }) => {
+    const result = await request<unknown>(`${FRICTION_PATH}?${query}`, 'GET', undefined, {
+      recordSpace: spaceId,
+      fetch: hostedApiFetch,
+    })
+    return frictionSpace.parse(result)
+  })
+}

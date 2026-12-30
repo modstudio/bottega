@@ -12,13 +12,14 @@ import { declaredProjectSpace } from './hosted-write-mode.ts'
 import { everyRegisteredProject } from './projects.ts'
 import { createRecordClient, requiredRecordApiUrl } from './record-client.ts'
 
-async function readCommandIdentity() {
+export async function readCommandIdentity(fetchImpl?: typeof fetch) {
   const token = await readRecordSessionTokenAsync()
   if (!token) throw new Error(RECORD_SIGN_IN_REMEDY)
   return createRecordClient({
     baseUrl: requiredRecordApiUrl(),
     headers: {},
     bearerToken: token,
+    fetch: fetchImpl,
   }).whoami()
 }
 

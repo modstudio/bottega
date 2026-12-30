@@ -5,6 +5,8 @@ import {
   recordRequestNature,
   recordSpaceAccessDecision,
 } from '../../shared/record-space-request.ts'
+import { hostedFriction } from './friction-report/hosted.ts'
+import { FRICTION_PATH, frictionRequest } from './friction-report/report.ts'
 import {
   appendHostedSend,
   createHostedReportSubscription,
@@ -130,6 +132,14 @@ async function dispatchReportRequest(
   who: { userId: string; spaceId: string },
   body: Record<string, unknown> | null,
 ) {
+  if (request.method === 'GET' && url.pathname === FRICTION_PATH) {
+    const query = frictionRequest.safeParse(Object.fromEntries(url.searchParams))
+    if (!query.success)
+      return json({ error: 'Use 1 to 12 completed weeks and an ISO report time.' }, 400)
+    return json(
+      await call(dependencies.friction, hostedFriction)(config.recordDatabaseUrl, who, query.data),
+    )
+  }
   return (
     (await sendRoute(request, url, config, dependencies, who, body)) ??
     (await subscriptionRoute(request, url, config, dependencies, who, body)) ??
@@ -178,7 +188,11 @@ export async function reportApi(
   const url = new URL(request.url)
   const unsubscribe = await unsubscribeRoute(request, url, config, dependencies)
   if (unsubscribe) return unsubscribe
-  if (!url.pathname.startsWith('/v1/report-subscriptions') && !url.pathname.startsWith('/v1/sends'))
+  if (
+    url.pathname !== FRICTION_PATH &&
+    !url.pathname.startsWith('/v1/report-subscriptions') &&
+    !url.pathname.startsWith('/v1/sends')
+  )
     return null
   if (process.env.NODE_ENV === 'test' && !dependencies.fetch) throw new Error(TEST_REFUSAL)
   const identity = await taskSpaceIdentity(
