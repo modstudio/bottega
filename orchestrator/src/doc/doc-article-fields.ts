@@ -11,6 +11,8 @@ import {
 } from '../../../shared/docs.ts'
 import type { CanonLintInputCollector } from '../canon/canon-files.ts'
 import type { CanonRow } from '../canon/canon-hydrate.ts'
+import { listHostedCommandSubjects } from '../subject/subject-client.ts'
+import { resolveHostedSubject } from '../subject/subject-match.ts'
 import { resolveSubject } from '../subject/subjects.ts'
 import type { ContextTaskIdentity } from './doc-context-write.ts'
 import type { DocGenerator } from './doc-generator.ts'
@@ -73,9 +75,12 @@ function resolveArticleAttachment(
   projectName: string | null,
   existingIds: Set<string>,
   reference: string,
+  hosted: Awaited<ReturnType<typeof listHostedCommandSubjects>> | undefined,
 ) {
   if (!projectName) throw new Error('article fields may be set only on project documents')
-  const row = resolveSubject(projectName, reference)
+  const row = hosted
+    ? resolveHostedSubject(projectName, reference, hosted)
+    : resolveSubject(projectName, reference)
   if (row.retiredAt && !existingIds.has(row.id)) {
     throw new Error(
       `subject "${reference}" is retired; cleared by: ${PLATFORM_SLUG} doc subject list ${projectName}`,
@@ -89,18 +94,23 @@ function resolveSummary(input: ArticleFieldInput, prior: Doc | null): string | n
   return input.summary
 }
 
-export function resolveLocalDocArticleFields(
+export async function resolveDocArticleFields(
   input: ArticleFieldInput & Pick<DocWriteInput, 'scope' | 'subject' | 'slug'>,
   prior: Doc | null,
   kind: DocKind,
   projectName: string | null,
+  spaceId?: string,
 ) {
   const existingIds = new Set([
     ...(prior?.articleSubject ? [prior.articleSubject.id] : []),
     ...(prior?.relatedSubjects.map(({ id }) => id) ?? []),
   ])
+  const hosted =
+    spaceId && projectName && (input.articleSubject != null || input.relatedSubjects?.length)
+      ? await listHostedCommandSubjects(projectName, spaceId, true)
+      : undefined
   const resolveAttachment = (reference: string) =>
-    resolveArticleAttachment(projectName, existingIds, reference)
+    resolveArticleAttachment(projectName, existingIds, reference, hosted)
   const articleSubject =
     input.articleSubject === undefined
       ? (prior?.articleSubject ?? null)
@@ -140,7 +150,7 @@ export function resolveLocalDocArticleFields(
 
 export function hostedArticleWriteFields(
   input: ArticleFieldInput,
-  fields: ReturnType<typeof resolveLocalDocArticleFields>,
+  fields: Awaited<ReturnType<typeof resolveDocArticleFields>>,
 ) {
   return {
     ...(input.form !== undefined ? { form: fields.form } : {}),
@@ -160,7 +170,7 @@ export function hostedArticleWriteFields(
 
 export function hostedDocWriteFields(
   input: DocWriteInput,
-  fields: ReturnType<typeof resolveLocalDocArticleFields>,
+  fields: Awaited<ReturnType<typeof resolveDocArticleFields>>,
 ) {
   return { ...hostedArticleWriteFields(input, fields), generator: input.generator }
 }

@@ -32,6 +32,7 @@ import * as commandOutput from '../commands/support.ts'
 import { db } from '../database/db.ts'
 import * as hubNotes from '../mcp/hub-notes.ts'
 import { upsertProject } from '../project/projects.ts'
+import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { importCanon } from './canon-import.ts'
 import { readDoc, readDocs, readDocsForWrite } from './doc-authoritative-read.ts'
@@ -940,5 +941,117 @@ test('typed reference publish leaves an out-of-space cached reference intact', a
     expect(listDocRevisions('project', PLATFORM_SLUG, 'cli')).toEqual(history)
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('typed CLI and MCP article writes resolve both attachments with one hosted catalogue read', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  upsertProject({
+    recordId: newRecordId(),
+    name: PLATFORM_SLUG,
+    path: process.cwd(),
+    settings: { space: 'Team docs' },
+  })
+  rememberProjectSpace(db(), PLATFORM_SLUG, 'team-space')
+  const row = {
+    ...hostedRow('team-space', 'Team docs'),
+    scope: 'project',
+    subject: PLATFORM_SLUG,
+    slug: 'hosted-article',
+    kind: 'article',
+    createdAt: '2026-11-27T00:00:00.000Z',
+    updatedAt: '2026-11-27T00:00:00.000Z',
+  }
+  const subjects = ['Hosted topic', 'Related topic'].map((name, position) => ({
+    id: newRecordId(),
+    project: PLATFORM_SLUG,
+    name,
+    definition: name,
+    position,
+    parentId: null,
+    state: 'active' as const,
+    retiredAt: null,
+    createdAt: String(row.createdAt),
+    updatedAt: String(row.updatedAt),
+  }))
+  const [main, related] = subjects
+  const read = mock<RecordApiClient['listProjectSubjects']>(async () => ({
+    items: subjects,
+    nextCursor: null,
+  }))
+  const write = mock<RecordApiClient['upsertDoc']>(async () => ({
+    id: row.id,
+    revisionId: newRecordId(),
+    form: null,
+    articleSubject: { id: main!.id, name: main!.name },
+    relatedSubjects: [{ id: related!.id, name: related!.name }],
+    sourceFiles: [],
+    checkedAgainstCommit: null,
+    summary: null,
+  }))
+  installHostedRows([row], { listProjectSubjects: read, upsertDoc: write })
+  const dir = mkdtempSync(join(tmpdir(), 'space-article-'))
+  try {
+    const file = join(dir, 'article.md')
+    writeFileSync(file, 'Article body.')
+    await invokeDoc(
+      [
+        'doc',
+        'set',
+        row.slug,
+        '--scope',
+        'project',
+        '--subject',
+        PLATFORM_SLUG,
+        '--title',
+        'Article',
+        '--file',
+        file,
+        '--reason',
+        'Set the hosted attachments.',
+        '--article-subject',
+        main!.name,
+        '--related-subject',
+        related!.id,
+      ],
+      'Team docs',
+    )
+    await withDocsMcpClient(async (client) => {
+      for (const attachments of [
+        { article_subject: main!.name, related_subjects: [related!.id] },
+        {},
+      ]) {
+        const result = await client.callTool({
+          name: 'set_doc',
+          arguments: {
+            scope: 'project',
+            subject: PLATFORM_SLUG,
+            slug: row.slug,
+            space: 'Team docs',
+            title: 'Article',
+            body: 'Article body.',
+            reason: 'Set the hosted attachments.',
+            ...attachments,
+          },
+        })
+        expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
+      }
+    })
+    expect(read).toHaveBeenCalledTimes(2)
+    for (const call of [1, 2]) {
+      expect(read).toHaveBeenNthCalledWith(
+        call,
+        expect.objectContaining({ project: PLATFORM_SLUG, includeRetired: true }),
+        { destinationSpaceId: 'team-space' },
+      )
+      expect(write).toHaveBeenNthCalledWith(
+        call,
+        expect.objectContaining({ articleSubjectId: main!.id, relatedSubjectIds: [related!.id] }),
+        { destinationSpaceId: 'team-space' },
+      )
+    }
+    expect(write).toHaveBeenCalledTimes(3)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
