@@ -125,14 +125,34 @@ test('a revision outside the caller readable spaces is not found', async () => {
   expect(await response.json()).toEqual({ error: 'doc revision not found' })
 })
 
-test('a revision in a readable space is returned with its body', async () => {
+test('a revision outside the default and personal spaces is returned from a third readable space', async () => {
   const revision = revisionWithBody('readable revision body')
   const app = recordApiTestApp(
-    identity,
+    {
+      ...identity,
+      personalSpaceId: 'space-personal',
+      memberships: [
+        ...identity.memberships,
+        {
+          space_id: 'space-personal',
+          name: 'Personal',
+          slug: 'personal',
+          role: 'owner',
+          permission: 'write',
+        },
+        {
+          space_id: 'space-third',
+          name: 'Shared',
+          slug: 'shared',
+          role: 'member',
+          permission: 'read',
+        },
+      ],
+    },
     { ...idleSubjectDeps(), ...idleRecordApiDeps() },
     {
       readDocRevision: async (input: { spaceIds: string[] }) =>
-        input.spaceIds.includes('space-a') ? revision : null,
+        input.spaceIds.includes('space-third') ? revision : null,
     },
   )
 

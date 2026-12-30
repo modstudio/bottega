@@ -11,7 +11,7 @@
     "orchestrator/src/canon/canon-mirror-baseline-lint.test.ts": 23,
     "orchestrator/src/canon/canon-mirror-body-cleanup.test.ts": 22,
     "orchestrator/src/canon/canon-mirror-lint.test.ts": 21,
-    "orchestrator/src/canon/canon-mirror-live-trunk.test.ts": 23,
+    "orchestrator/src/canon/canon-mirror-push-copy.test.ts": 23,
     "orchestrator/src/canon/canon-mirror-orphan-reclaim.test.ts": 22,
     "orchestrator/src/canon/canon-mirror-pr-ownership.test.ts": 22,
     "orchestrator/src/canon/canon-pack.test.ts": 34,

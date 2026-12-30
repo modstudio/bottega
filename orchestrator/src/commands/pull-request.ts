@@ -312,7 +312,7 @@ function registerPullRequestAdmission(pr: Command): void {
     .requiredOption('--remote-ref <ref>', 'name the destination ref')
     .allowExcessArguments(false)
     .action(async (options) => {
-      const result = await (await import('../pull-request/pr-admission.ts')).checkPushedTip(
+      const result = await (await import('../pull-request/pr-pushed-tip.ts')).checkPushedTip(
         process.cwd(),
         options.sha.trim(),
         options.remoteRef.trim(),
