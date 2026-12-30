@@ -928,11 +928,14 @@ export async function startChildCommand(argv: string[], print: WorkflowPrint): P
   const callerSession = cliWorkflowCursorContext().session
   if (!callerSession) throw new Error('workflow start-child requires a calling session')
   print(
-    await startWorkflowChild({
-      project,
-      cursor: positive(flagValue(argv, 'cursor'), '--cursor')!,
-      task: flagValue(argv, 'task'),
-      callerSession,
-    }),
+    await startWorkflowChild(
+      {
+        project,
+        cursor: positive(flagValue(argv, 'cursor'), '--cursor')!,
+        task: flagValue(argv, 'task'),
+        callerSession,
+      },
+      checkCommandProjectSpace,
+    ),
   )
 }

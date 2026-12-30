@@ -164,8 +164,8 @@ export async function resolveMcpSelectedCursorContext(
   requestedMode: string | undefined,
   args: Record<string, string>,
   cursor: number | undefined,
-  lookup?: HubTaskLookup,
-  checkOwner?: (project: string) => Promise<void>,
+  lookup: HubTaskLookup | undefined,
+  checkOwner: (project: string) => Promise<void>,
 ): Promise<{ context: WorkflowCursorContext; selectedRow?: SelectableCursorRow }> {
   const baseContext = mcpWorkflowCursorContext()
   let selectedRow =
@@ -180,7 +180,7 @@ export async function resolveMcpSelectedCursorContext(
         )) ?? undefined)
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
-  if (!selectedRow) await checkOwner?.(resolvedProject)
+  if (!selectedRow) await checkOwner(resolvedProject)
   const context = await resolveWorkflowCursorContext(
     resolvedProject,
     args,
@@ -206,6 +206,7 @@ export async function resolveMcpSelectedCursorContext(
           undefined,
           context,
           db(),
+          checkOwner,
         )) ?? undefined
     }
   }
@@ -331,7 +332,7 @@ export async function selectWorkflowCommandCursor(
   cursor: number | undefined,
   context: WorkflowCursorContext,
   database: Database,
-  checkOwner?: (project: string) => Promise<void>,
+  checkOwner: (project: string) => Promise<void>,
 ): Promise<SelectableCursorRow | null> {
   const row = await selectWorkflowCursor(
     identity,
@@ -343,7 +344,7 @@ export async function selectWorkflowCommandCursor(
     context.taskFlowClient,
   )
   if (row) {
-    if (checkOwner) await checkOwner(row.project)
+    await checkOwner(row.project)
     await renewBoundCursorLease({
       row,
       session: context.session,

@@ -10,6 +10,7 @@ import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
 import { boardClaimTake, boardQueuedClaimClose } from '../board/board-operations.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import type { HostedBoardClaim } from '../record/record-board-contract.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { sessionStopSummary } from '../session/stop-summary.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -287,6 +288,7 @@ test('start-child opens at start with inherited closures and parent flow', async
   d.query("UPDATE board_claim SET lapses_at='2000-01-01' WHERE subject_value='DEV-1'").run()
   const started = await startWorkflowChild(
     { project: 'fixture', cursor: epic.cursor, task: 'DEV-2', callerSession: 'epic-owner' },
+    checkCommandProjectSpace,
     d,
     { listNotes: async () => [] },
   )
@@ -424,6 +426,7 @@ test('grandchild inherits from the nearest ancestor flow when its container has 
   const epic = await openEpicAtStart(d, tasks)
   const started = await startWorkflowChild(
     { project: 'fixture', cursor: epic.cursor, task: 'DEV-3', callerSession: 'epic-owner' },
+    checkCommandProjectSpace,
     d,
     { listNotes: async () => [] },
   )
@@ -515,6 +518,7 @@ test('queue and start-child ownership refusals name the owner and runnable compo
   await expect(
     startWorkflowChild(
       { project: 'fixture', cursor: epic.cursor, task: 'DEV-2', callerSession: 'other' },
+      checkCommandProjectSpace,
       d,
     ),
   ).rejects.toThrow(remedy)
@@ -536,6 +540,7 @@ test('queued caller starts its child, closes the queue as started, and owns the 
   )
   const started = await startWorkflowChild(
     { project: 'fixture', cursor: epic.cursor, callerSession: 'lane-a' },
+    checkCommandProjectSpace,
     d,
     { listNotes: async () => [] },
   )
@@ -564,6 +569,7 @@ test('start-child does not take over a task claim that appears after selection',
   await expect(
     startWorkflowChild(
       { project: 'fixture', cursor: epic.cursor, task: 'DEV-2', callerSession: 'epic-owner' },
+      checkCommandProjectSpace,
       d,
       {
         listNotes: async () => [],

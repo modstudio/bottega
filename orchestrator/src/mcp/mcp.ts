@@ -579,7 +579,12 @@ function registerWorkflowActionTools(server: McpServer, ports: DocsMcpPorts): vo
       await checkCommandProjectSpace(project)
       const callerSession = mcpWorkflowCursorContext().session
       if (!callerSession) throw new Error('start_workflow_child requires a calling session')
-      return text(await startWorkflowChild({ project, cursor, task, callerSession }))
+      return text(
+        await startWorkflowChild(
+          { project, cursor, task, callerSession },
+          checkCommandProjectSpace,
+        ),
+      )
     },
   )
 

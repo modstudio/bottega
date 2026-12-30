@@ -81,6 +81,7 @@ export async function cursorCommandTarget(
         undefined,
         resolvedContext,
         database,
+        checkCommandProjectSpace,
       )) ?? undefined)
     : undefined
   return { project, workflow: suppliedWorkflow, step, selectedRow }
