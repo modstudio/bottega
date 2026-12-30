@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { decideCreateOutcome } from './create-outcome-decision.ts'
+import { decideBranchPullRequest, decideCreateOutcome } from './create-outcome-decision.ts'
 
 const dirty = {
   number: 42,
@@ -20,6 +20,27 @@ const input = {
   branch: 'DEV-2189-create-outcome',
   platformSlug: PLATFORM_SLUG,
 }
+
+describe('branch pull request for create', () => {
+  test.each([
+    ['OPEN', 'current', 'open'],
+    ['OPEN', 'earlier', 'open'],
+    ['MERGED', 'current', 'settled'],
+    ['MERGED', 'earlier', 'none'],
+    ['CLOSED', 'current', 'settled'],
+    ['CLOSED', 'earlier', 'none'],
+  ] as const)('%s at the %s head is %s', (state, headRefOid, kind) => {
+    const found = { state, headRefOid, url: dirty.url }
+    const decision = decideBranchPullRequest(found, 'current', PLATFORM_SLUG)
+    expect(decision.kind).toBe(kind)
+    if (decision.kind === 'settled') {
+      expect(decision.output).toBe(`pull request already ${state.toLowerCase()}: ${dirty.url}`)
+      expect(decision.refusal?.code ?? null).toBe(
+        state === 'CLOSED' ? 'pull-request.already-closed' : null,
+      )
+    }
+  })
+})
 
 describe('pull-request create outcome', () => {
   test('an existing dirty pull request is reported without running create and finalizes its number', () => {

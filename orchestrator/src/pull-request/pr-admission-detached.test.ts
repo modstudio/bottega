@@ -18,19 +18,34 @@ import {
 } from './pr-admission.ts'
 import { checkPushedTip } from './pr-pushed-tip.ts'
 
-test('the mirror opens a pull request from detached HEAD using its already pushed branch', async () => {
+test('the mirror opens a pull request from detached HEAD when its pushed branch has an older merged PR', async () => {
   const repo = gitRepository('detached-pr')
   const branch = 'DEV-1002-canon-mirror'
   const url = 'https://github.example/pull/7'
   const spawn = Bun.spawnSync.bind(Bun)
-  let opened = false
+  const mergedUrl = 'https://github.example/pull/6'
+  let previousHead = ''
+  let previousState = 'MERGED'
+  let previousMergeability = 'CLEAN'
+  let currentHead = ''
+  let createCalls = 0
   const commands = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[], options) => {
     if (argv[0] !== 'gh') return spawn(argv, options)
     if (argv[1] === 'pr' && argv[2] === 'create') {
-      opened = argv.includes('--head') && argv[argv.indexOf('--head') + 1] === branch
+      createCalls++
+      const opened = argv.includes('--head') && argv[argv.indexOf('--head') + 1] === branch
       return commandResult(opened, url)
     }
-    return commandResult(opened, JSON.stringify({ number: 7, url, mergeStateStatus: 'CLEAN' }))
+    const pullRequest = createCalls
+      ? { number: 7, url, state: 'OPEN', headRefOid: currentHead, mergeStateStatus: 'CLEAN' }
+      : {
+          number: 6,
+          url: mergedUrl,
+          state: previousState,
+          headRefOid: previousHead,
+          mergeStateStatus: previousMergeability,
+        }
+    return commandResult(true, JSON.stringify(pullRequest))
   }) as typeof Bun.spawnSync)
   try {
     const projectId = addProject('detached-pr', repo)
@@ -40,6 +55,7 @@ test('the mirror opens a pull request from detached HEAD using its already pushe
       .run(newRecordId(), new Date().toISOString(), projectId, repo)
     git(repo, 'remote', 'add', 'origin', repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    previousHead = git(repo, 'rev-parse', 'HEAD')
     git(repo, 'checkout', '--detach')
     writeFileSync(join(repo, 'AGENTS.md'), 'Managed context.\n')
     git(repo, 'add', 'AGENTS.md')
@@ -57,6 +73,18 @@ test('the mirror opens a pull request from detached HEAD using its already pushe
       )
     expect(create).toThrow('pull-request.triage-incomplete')
     const change = resolvePullRequestChange(repo, 'HEAD', db(), undefined, branch)
+    currentHead = change.tip
+    const oldHead = previousHead
+    previousHead = currentHead
+    previousMergeability = 'UNKNOWN'
+    expect(create().output).toBe(`pull request already merged: ${mergedUrl}`)
+    previousState = 'CLOSED'
+    expect(create).toThrow(`pull request already closed: ${mergedUrl}`)
+    expect(
+      db().query('SELECT tip, pr_number FROM landing_triage_snapshot WHERE branch=?').all(branch),
+    ).toEqual([])
+    previousHead = oldHead
+    previousState = 'MERGED'
     expect(await checkPushedTip(repo, change.tip, `refs/heads/${branch}`)).toMatchObject({
       known: true,
       complete: false,
@@ -76,7 +104,11 @@ test('the mirror opens a pull request from detached HEAD using its already pushe
         new Date().toISOString(),
       )
     const result = create()
-    expect(result.output).toContain(url)
+    expect(result.output).toBe(url)
+    expect(createCalls).toBe(1)
+    expect(
+      db().query('SELECT tip, pr_number FROM landing_triage_snapshot WHERE branch=?').all(branch),
+    ).toEqual([{ tip: currentHead, pr_number: 7 }])
     expect(git(repo, 'branch', '--list', branch)).toBe('')
   } finally {
     commands.mockRestore()

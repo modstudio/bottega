@@ -10,6 +10,32 @@ export type CreateOutcomePullRequest = {
   mergeability: MergeabilityDecision
 }
 
+export type PullRequestState = 'OPEN' | 'MERGED' | 'CLOSED'
+
+export function decideBranchPullRequest<
+  PullRequest extends {
+    state: PullRequestState
+    headRefOid: string
+    url: string
+  },
+>(found: PullRequest | null, tip: string, platformSlug: string) {
+  if (found?.state === 'OPEN') return { kind: 'open' as const, pullRequest: found }
+  if (!found || found.headRefOid !== tip) return { kind: 'none' as const }
+
+  const output = `pull request already ${found.state.toLowerCase()}: ${found.url}`
+  return {
+    kind: 'settled' as const,
+    output,
+    refusal:
+      found.state === 'CLOSED'
+        ? refusal('pull-request.already-closed', output, {
+            kind: 'edit',
+            text: `reopen the pull request or commit the next change, then rerun ${platformSlug} pr create`,
+          })
+        : null,
+  }
+}
+
 export type PullRequestCreateResult = {
   stdout: string
   failure: string | null
