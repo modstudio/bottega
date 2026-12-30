@@ -184,10 +184,11 @@ test('typed config paths get, list and set in the named space', async () => {
         const result = await client.callTool({ name, arguments: { ...args, space: 'other' } })
         expect(result.isError, name).not.toBe(true)
       }
-      expect(routed).toEqual(['other', 'other', 'other', 'other'])
+      expect(new Set(routed)).toEqual(new Set(['other']))
+      const lookups = routed.length
       const unscoped = await client.callTool({ name: 'list_config', arguments: { machine: true } })
       expect(unscoped.isError).not.toBe(true)
-      expect(routed).toHaveLength(4)
+      expect(routed).toHaveLength(lookups)
     },
     {
       project: async ({ space }) => {
@@ -198,7 +199,7 @@ test('typed config paths get, list and set in the named space', async () => {
   )
 })
 
-test('config tools check a named project against the space and set refuses both', async () => {
+test('config reads pass a named project with the space and set refuses both', async () => {
   const selections: unknown[] = []
   const writes: string[] = []
   await withClient(

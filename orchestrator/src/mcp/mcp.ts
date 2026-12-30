@@ -63,7 +63,7 @@ import {
   attachWorkflowTextByHandle,
   WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES,
 } from '../workflow/workflow-text.ts'
-import { composeWorkflow, listResolvedWorkflows } from '../workflow/workflows.ts'
+import { composeWorkflow } from '../workflow/workflows.ts'
 import { fileNote, hubOutput } from './hub-notes.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
 import { scopeMcpToolCallers, wrapMcpToolHandlers } from './mcp-caller.ts'
@@ -82,7 +82,6 @@ import { registerWorkflowContextTools } from './mcp-workflow-context-tools.ts'
 import { registerWorkflowHandoffTool } from './mcp-workflow-handoff.ts'
 import { nextWorkflowStepInputSchema } from './mcp-workflow-input.ts'
 import { registerWorkflowRepinTool } from './mcp-workflow-repin.ts'
-import { resolveMcpWorkflowSpace } from './mcp-workflow-space.ts'
 import { registerWorkflowStepTool } from './mcp-workflow-step.ts'
 
 export type DocsMcpPorts = LandingBranchPorts & {
@@ -444,17 +443,7 @@ function registerWorkflowListTool(server: McpServer): void {
           .describe('include workflows whose only versions are retired'),
       }),
     },
-    async ({ retired }) => {
-      if (requestedSpace() !== undefined)
-        return text(await readWorkflowCommandList(undefined, retired))
-      return text(
-        listResolvedWorkflows(
-          resolveMcpWorkflowSpace(process.cwd()).spaceId,
-          undefined,
-          retired ?? false,
-        ),
-      )
-    },
+    async ({ retired }) => text(await readWorkflowCommandList({}, retired)),
   )
 }
 

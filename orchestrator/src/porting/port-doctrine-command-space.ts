@@ -1,7 +1,7 @@
 // concern: doctrine destination shared by command adapters
 import { explicitCommandSpace, requiredHostedCommandSpace } from '../record/record-command-space.ts'
 import { readLiveCatalogue } from '../record/record-live-catalogue.ts'
-import { listDoctrineRules, retireDoctrineRule } from './porting.ts'
+import { addDoctrineRule, listDoctrineRules, retireDoctrineRule } from './porting.ts'
 
 export async function readCommandDoctrine(all: boolean) {
   const space = await explicitCommandSpace()
@@ -10,6 +10,10 @@ export async function readCommandDoctrine(all: boolean) {
         listDoctrineRules(all, database, spaceId),
       )
     : listDoctrineRules(all)
+}
+
+export async function addCommandDoctrine(number: number, title: string, body: string) {
+  return addDoctrineRule(number, title, body, await requiredHostedCommandSpace('port doctrine add'))
 }
 
 export async function retireCommandDoctrine(number: number) {

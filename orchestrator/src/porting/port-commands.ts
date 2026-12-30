@@ -10,11 +10,13 @@ import {
   checkCommandProjectSpace,
   commandSpaceProjects,
   explicitCommandSpace,
-  requiredHostedCommandSpace,
 } from '../record/record-command-space.ts'
-import { readCommandDoctrine, retireCommandDoctrine } from './port-doctrine-command-space.ts'
 import {
-  addDoctrineRule,
+  addCommandDoctrine,
+  readCommandDoctrine,
+  retireCommandDoctrine,
+} from './port-doctrine-command-space.ts'
+import {
   addSkip,
   baselineForPair,
   type LedgerRef,
@@ -491,8 +493,7 @@ export async function portCommand(
         : (() => {
             throw new Error('no body: pass --file F or pipe text on stdin')
           })()
-    const destination = await requiredHostedCommandSpace('port doctrine add')
-    const rule = await addDoctrineRule(number, title, body, destination)
+    const rule = await addCommandDoctrine(number, title, body)
     output(rule, `added doctrine ${number}: ${title}`)
     return
   }
