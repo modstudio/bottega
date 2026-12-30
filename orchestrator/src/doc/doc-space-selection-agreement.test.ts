@@ -29,9 +29,9 @@ import { type RecordApiClient, RecordApiRequestError } from '../record/record-ap
 import type { RecordDocRevision } from '../record/record-doc-mapping.ts'
 import { importCanon } from './canon-import.ts'
 import { readDoc, readDocs, readDocsForWrite } from './doc-authoritative-read.ts'
+import { typedDocumentSpace } from './doc-command-space.ts'
 import { docCommand } from './doc-commands.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
-import { resolveDocWriteSpace } from './doc-write-space.ts'
 import { consumeDoc, setDoc, setDocStatus } from './docs.ts'
 import { publishReferenceDocs } from './reference-publish.ts'
 
@@ -259,12 +259,12 @@ test('a named space selects one duplicate and an unknown slug names the space li
   const team = hostedRow('team-space', 'Team docs')
   const fixture = installHostedRows([personal, team])
 
-  const selected = await resolveDocWriteSpace('doc rm', 'Team docs')
+  const selected = await withRequestedSpace('Team docs', typedDocumentSpace)
   expect(selected).toEqual({ spaceId: 'team-space', slug: 'Team docs' })
   await removeCommand('global', 'remote-global', undefined, 'Team docs')
   expect(fixture.deletes).toEqual([{ id: team.id, destination: 'team-space' }])
 
-  await expect(resolveDocWriteSpace('doc rm', 'mistyped')).rejects.toThrow(
+  await expect(withRequestedSpace('mistyped', typedDocumentSpace)).rejects.toThrow(
     `${PLATFORM_SLUG} record space list`,
   )
 })

@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { setConfigEntry } from '../config/machine-settings.ts'
 import { registerConfigTools } from './mcp-config-tools.ts'
+import { installMcpToolSpace } from './mcp-tool-space.ts'
 
 const plain = {
   id: 'row',
@@ -28,6 +29,7 @@ async function withClient(
   overrides: Parameters<typeof registerConfigTools>[1] = {},
 ) {
   const server = new McpServer({ name: 'config-test', version: '1' })
+  installMcpToolSpace(server)
   registerConfigTools(server, {
     project: async () => ({ id: null, spaceId: 'space', destinationSpaceId: 'space' }),
     store: () =>
@@ -166,6 +168,29 @@ test('list_config passes a value path prefix through to the store', async () => 
             return [plain]
           },
         }) as never,
+    },
+  )
+})
+
+test('typed config paths get, list and set in the named space', async () => {
+  const routed: unknown[] = []
+  await withClient(
+    async (client) => {
+      for (const [name, args] of [
+        ['get_config', { path: 'fixture/url' }],
+        ['list_config', { path: 'fixture' }],
+        ['set_config', { path: 'fixture/url', value: 'https://example.test', type: 'url' }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args, space: 'other' } })
+        expect(result.isError, name).not.toBe(true)
+      }
+      expect(routed).toEqual(['other', 'other', 'other', 'other'])
+    },
+    {
+      project: async ({ space }) => {
+        routed.push(space)
+        return { id: null, spaceId: 'other', destinationSpaceId: 'other' }
+      },
     },
   )
 })

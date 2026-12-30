@@ -9,6 +9,7 @@ import { parseRecordSpaceMemberships } from '../../../shared/record-space-member
 import { parseDocRevisionIdentifier } from '../identity/doc-revision-identity.ts'
 import { projectByRecordId } from '../project/projects.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { checkCommandNamedSpace, commandSpaceIdentity } from '../record/record-command-space.ts'
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { resolveSubject } from '../subject/subjects.ts'
 import {
@@ -33,6 +34,10 @@ import {
   listDocMetadataStore,
   listDocsStore,
 } from './doc-read-store.ts'
+import {
+  readOwnedHostedDocRevision,
+  unknownDocRevisionSpace,
+} from './doc-revision-command-space.ts'
 import {
   type CanonImportPlanAddress,
   currentDocRevision,
@@ -661,6 +666,38 @@ export function readDocRevision(
         return mapped?.owner === owner ? mapped : null
       }),
   })
+}
+
+export function readOwnedDocRevision(
+  database: Database,
+  id: string,
+  owner: string | null,
+  requested: string,
+) {
+  return applyRecordReadAuthority(
+    {
+      local: async () => {
+        const revision = getStoredDocRevision(id, owner)
+        if (!revision) return null
+        const row = database
+          .query<{ space_id: string | null }, [string | null]>(
+            'SELECT space_id FROM doc WHERE record_id=?',
+          )
+          .get(revision.doc_record_id)
+        if (!row?.space_id) throw unknownDocRevisionSpace()
+        await checkCommandNamedSpace(row.space_id, requested)
+        return revision
+      },
+      hosted: async () =>
+        readOwnedHostedDocRevision(
+          id,
+          owner,
+          requested,
+          (await commandSpaceIdentity()).memberships,
+        ),
+    },
+    database,
+  )
 }
 
 async function hostedRevisionRead(

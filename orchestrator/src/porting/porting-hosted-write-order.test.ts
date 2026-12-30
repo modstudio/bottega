@@ -39,9 +39,9 @@ test('hosted port failure is inert and success adopts the hosted identity', asyn
       throw new Error('hosted doctrine failed')
     },
   })
-  await expect(
-    addDoctrineRule(991, 'Hosted', 'Hosted body.', 'doctrine-space', at),
-  ).rejects.toThrow('hosted doctrine failed')
+  await expect(addDoctrineRule(991, 'Hosted', 'Hosted body.', space, at)).rejects.toThrow(
+    'hosted doctrine failed',
+  )
   expect(db().query('SELECT 1 FROM port_doctrine WHERE number=991').get()).toBeNull()
 
   const id = newRecordId()
@@ -64,7 +64,7 @@ test('hosted port failure is inert and success adopts the hosted identity', asyn
       }
     },
   })
-  await addDoctrineRule(991, 'Hosted', 'Hosted body.', 'doctrine-space', at)
+  await addDoctrineRule(991, 'Hosted', 'Hosted body.', space, at)
   expect(
     db().query('SELECT record_id FROM port_doctrine WHERE space_id=? AND number=991').get(space),
   ).toEqual({ record_id: id })
@@ -99,16 +99,14 @@ test('project-less doctrine writes require and use an explicit space', async () 
   await expect(addDoctrineRule(993, 'Explicit', 'Explicit body.', undefined, at)).rejects.toThrow(
     'port doctrine add writes to a record space and names none; pass --space <slug>',
   )
-  expect(
-    await addDoctrineRule(993, 'Explicit', 'Explicit body.', 'doctrine-space', at),
-  ).toMatchObject({
+  expect(await addDoctrineRule(993, 'Explicit', 'Explicit body.', space, at)).toMatchObject({
     number: 993,
     title: 'Explicit',
   })
   await expect(retireDoctrineRule(993, undefined, at)).rejects.toThrow(
     'port doctrine retire writes to a record space and names none; pass --space <slug>',
   )
-  expect(await retireDoctrineRule(993, 'doctrine-space', at)).toBe(true)
+  expect(await retireDoctrineRule(993, space, at)).toBe(true)
   expect(calls).toEqual([space, space])
 })
 

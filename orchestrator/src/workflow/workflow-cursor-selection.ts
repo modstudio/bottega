@@ -165,15 +165,22 @@ export async function resolveMcpSelectedCursorContext(
   args: Record<string, string>,
   cursor: number | undefined,
   lookup?: HubTaskLookup,
+  checkOwner?: (project: string) => Promise<void>,
 ): Promise<{ context: WorkflowCursorContext; selectedRow?: SelectableCursorRow }> {
   const baseContext = mcpWorkflowCursorContext()
   let selectedRow =
     cursor === undefined
       ? undefined
-      : ((await selectWorkflowCommandCursor({ project, workflow }, cursor, baseContext, db())) ??
-        undefined)
+      : ((await selectWorkflowCommandCursor(
+          { project, workflow },
+          cursor,
+          baseContext,
+          db(),
+          checkOwner,
+        )) ?? undefined)
   const resolvedProject = selectedRow?.project ?? project
   if (!resolvedProject) throw new Error('project is required without --cursor')
+  if (!selectedRow) await checkOwner?.(resolvedProject)
   const context = await resolveWorkflowCursorContext(
     resolvedProject,
     args,

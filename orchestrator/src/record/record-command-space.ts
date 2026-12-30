@@ -76,12 +76,8 @@ export async function checkCommandProjectSpace(project: Project | string | null)
   await requireProjectCommandSpace(row, requested)
 }
 
-export async function checkCommandNamedSpace(owner: string) {
-  await checkRequestedRecordSpaceOwner(
-    requestedSpace(),
-    { kind: 'space', value: owner },
-    memberships,
-  )
+export async function checkCommandNamedSpace(owner: string, requested = requestedSpace()) {
+  await checkRequestedRecordSpaceOwner(requested, { kind: 'space', value: owner }, memberships)
 }
 
 export async function commandSpaceProjects(): Promise<Set<string> | undefined> {

@@ -4,7 +4,7 @@ export const portBoundarySpecs = [
     file: 'orchestrator/src/porting/port-commands.ts',
     allowed: [
       '../record/record-command-space.ts',
-      '../record/record-live-catalogue.ts',
+      './port-doctrine-command-space.ts',
       '../../../shared/brand.ts',
       'node:fs',
       'node:path',

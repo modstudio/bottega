@@ -1,3 +1,10 @@
+import { requestedSpace } from '../../../shared/command-space.ts'
+import { localRowCommandSpace } from '../record/local-row-command-space.ts'
+import {
+  checkQuestionCommandSpace,
+  checkQuestionSpaceOwner,
+} from '../run/question-command-space.ts'
+import { checkedRunIdentifier } from '../run/run-command-space.ts'
 // concern: operator-waiting
 /** Registers MCP adapters for rulings recorded by a person. */
 
@@ -33,8 +40,7 @@ import { overturnRuling } from '../run/ruling-overturn.ts'
 import { answerRun } from '../run/run-answer.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { queryInbox } from '../run/run-inbox.ts'
-import { repairAskingTurns } from '../run/run-liveness.ts'
-import { answerRunHelpers } from '../run/run-message-commands.ts'
+import { answerRunHelpers, repairCommandAskingTurns } from '../run/run-message-commands.ts'
 import { answeredQuestionContextMoments } from '../workflow/workflow-context-moment.ts'
 import { fileNote } from './hub-notes.ts'
 import { collectContextMomentReports, resultWithContextReports } from './mcp-context-reports.ts'
@@ -60,9 +66,12 @@ async function relayByIdentifier(
   note: string,
 ) {
   const relayed = await relayQuestion(
-    localRunId(run),
+    requestedSpace() === undefined ? localRunId(run) : await checkedRunIdentifier(run),
     question === undefined ? undefined : await localQuestionId(question),
     note,
+    undefined,
+    undefined,
+    checkQuestionSpaceOwner,
   )
   return text({ question_id: relayed.id, record_id: relayed.recordId })
 }
@@ -74,9 +83,10 @@ const relayQuestionTool = async (input: {
 }) => relayByIdentifier(input.run_record_id, input.question_id, input.note)
 
 async function listOpenQuestions(): Promise<ListOpenQuestionsResult> {
+  const space = (await localRowCommandSpace())?.spaceId
   return ListOpenQuestionsResultSchema.parse({
-    questions: (await queryInbox({ scope: 'session' })).questions,
-    waiting_on_operator: await operatorWaiting(),
+    questions: (await queryInbox({ scope: 'session' }, undefined, undefined, space)).questions,
+    waiting_on_operator: await operatorWaiting(undefined, space),
   })
 }
 
@@ -157,11 +167,16 @@ function registerAnswerQuestionsTool(
         resolved.some((ruling) => ruling.fromOperator),
       )
       const run = await resolve(run_record_id, identityContext(db()), 'run')
+      if (requestedSpace() !== undefined) await checkedRunIdentifier(run.recordId)
+      await checkQuestionCommandSpace(
+        resolved.map(({ questionId }) => questionId),
+        run.recordId,
+      )
       const admission = await admitKeyedTurn({
         runId: run.recordId,
         turn: 'answer',
       })
-      repairAskingTurns(db(), new Date().toISOString())
+      await repairCommandAskingTurns(run.recordId)
       const report = await answerRun(
         run.recordId,
         {
@@ -221,15 +236,18 @@ export function registerOperatorTools(
       }),
       outputSchema: z.object(OverturnRulingResultSchema.shape).strict(),
     },
-    async ({ question_id, because, replacement, from_operator }) =>
-      structured(
+    async ({ question_id, because, replacement, from_operator }) => {
+      const questionId = await localQuestionId(question_id)
+      await checkQuestionCommandSpace([questionId])
+      return structured(
         await overturnRuling({
-          questionId: await localQuestionId(question_id),
+          questionId,
           reason: because,
           replacement: replacement ?? null,
           fromOperator: from_operator ?? false,
         }),
-      ),
+      )
+    },
   )
 
   server.registerTool(
@@ -246,11 +264,13 @@ export function registerOperatorTools(
       }),
       outputSchema: z.object(FileRulingResultSchema.shape).strict(),
     },
-    async ({ question_id, as, scope, subject, title, from_operator }) =>
-      structured(
+    async ({ question_id, as, scope, subject, title, from_operator }) => {
+      const questionId = await localQuestionId(question_id)
+      await checkQuestionCommandSpace([questionId])
+      return structured(
         await fileRuling(
           {
-            questionId: await localQuestionId(question_id),
+            questionId,
             as,
             scope,
             subject,
@@ -260,7 +280,8 @@ export function registerOperatorTools(
           },
           rulingFileStores,
         ),
-      ),
+      )
+    },
   )
 
   server.registerTool(

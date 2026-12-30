@@ -1,6 +1,7 @@
 // concern: MCP workflow cursor resolution
 /** Owns the shared selected-row, task-context and mode resolution for MCP workflow operations. */
 
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import {
   resolveMcpSelectedCursorContext,
   type SelectableCursorRow,
@@ -30,6 +31,7 @@ export async function resolveMcpLinkedWorkflowCursor(
     args,
     cursor,
     lookup,
+    checkCommandProjectSpace,
   )
   return {
     context,

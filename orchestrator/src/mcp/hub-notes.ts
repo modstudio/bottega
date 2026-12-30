@@ -48,16 +48,18 @@ type FileNoteInput = { text: string; project?: string; same_as?: string; new?: b
 
 type FileNoteArgsOptions = {
   anchor?: FiledNoteAnchor
+  space?: string
   /** An agent passed new or same_as itself, so the filing answers duplicate pairs. */
   answersPairs?: boolean
 }
 
 /** `--automated` unless a tool says its agent chose, so a new program caller answers nothing. */
 export function fileNoteArgs(input: FileNoteInput, options: FileNoteArgsOptions = {}): string[] {
-  const { anchor, answersPairs } = options
+  const { anchor, answersPairs, space } = options
   return [
     'note',
     'new',
+    ...(space === undefined ? [] : ['--space', space]),
     input.text,
     ...(input.project ? ['--project', input.project] : []),
     ...(input.same_as ? ['--same-as', String(input.same_as)] : input.new ? ['--new'] : []),

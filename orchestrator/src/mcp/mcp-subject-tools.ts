@@ -3,13 +3,12 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { SubjectDefinitionSchema } from '../../../shared/subjects.ts'
+import { subjectCommandSelection } from '../subject/subject-command-space.ts'
 import {
   addSubject,
   defineSubject,
-  listSubjects,
   renameSubject,
   reorderSubjects,
-  resolveSubject,
   retireSubject,
 } from '../subject/subjects.ts'
 
@@ -32,7 +31,7 @@ export function registerSubjectTools(server: McpServer): void {
       inputSchema: z.object({ project, include_retired: z.boolean().optional() }),
     },
     async ({ project, include_retired }) =>
-      text(listSubjects(project, { retired: include_retired })),
+      text(await (await subjectCommandSelection(project)).read(include_retired ?? false)),
   )
   server.registerTool(
     'add_subject',
@@ -40,7 +39,10 @@ export function registerSubjectTools(server: McpServer): void {
       description: 'Append a subject to a project catalogue.',
       inputSchema: z.object({ project, name: z.string().trim().min(1), definition }),
     },
-    async (input) => text(await addSubject(input)),
+    async (input) => {
+      await subjectCommandSelection(input.project)
+      return text(await addSubject(input))
+    },
   )
   server.registerTool(
     'rename_subject',
@@ -48,8 +50,10 @@ export function registerSubjectTools(server: McpServer): void {
       description: 'Rename a project subject selected by UUID or current name.',
       inputSchema: z.object({ project, subject: reference, name: z.string().trim().min(1) }),
     },
-    async ({ project, subject, name }) =>
-      text(await renameSubject(project, resolveSubject(project, subject).id, name)),
+    async ({ project, subject, name }) => {
+      const { resolve } = await subjectCommandSelection(project)
+      return text(await renameSubject(project, (await resolve(subject)).id, name))
+    },
   )
   server.registerTool(
     'define_subject',
@@ -57,8 +61,10 @@ export function registerSubjectTools(server: McpServer): void {
       description: 'Change a project subject one-line definition.',
       inputSchema: z.object({ project, subject: reference, definition }),
     },
-    async ({ project, subject, definition }) =>
-      text(await defineSubject(project, resolveSubject(project, subject).id, definition)),
+    async ({ project, subject, definition }) => {
+      const { resolve } = await subjectCommandSelection(project)
+      return text(await defineSubject(project, (await resolve(subject)).id, definition))
+    },
   )
   server.registerTool(
     'reorder_subjects',
@@ -66,13 +72,11 @@ export function registerSubjectTools(server: McpServer): void {
       description: 'Set the complete order of every non-retired subject in a project.',
       inputSchema: z.object({ project, subjects: z.array(reference) }),
     },
-    async ({ project, subjects }) =>
-      text(
-        await reorderSubjects(
-          project,
-          subjects.map((subject) => resolveSubject(project, subject).id),
-        ),
-      ),
+    async ({ project, subjects }) => {
+      const { resolve } = await subjectCommandSelection(project)
+      const ids = await Promise.all(subjects.map(async (subject) => (await resolve(subject)).id))
+      return text(await reorderSubjects(project, ids))
+    },
   )
   server.registerTool(
     'retire_subject',
@@ -80,7 +84,9 @@ export function registerSubjectTools(server: McpServer): void {
       description: 'Retire a project subject without deleting it.',
       inputSchema: z.object({ project, subject: reference }),
     },
-    async ({ project, subject }) =>
-      text(await retireSubject(project, resolveSubject(project, subject).id)),
+    async ({ project, subject }) => {
+      const { resolve } = await subjectCommandSelection(project)
+      return text(await retireSubject(project, (await resolve(subject)).id))
+    },
   )
 }

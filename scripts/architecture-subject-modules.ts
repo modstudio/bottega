@@ -10,6 +10,13 @@ const module = (file: string, allowed: string[]) => ({
 })
 
 export const subjectModules = [
+  module('orchestrator/src/subject/subject-command-space.ts', [
+    '../../../shared/brand.ts',
+    '../project/projects.ts',
+    '../record/record-command-space.ts',
+    './subject-client.ts',
+    './subjects.ts',
+  ]),
   module('orchestrator/src/subject/subject-client.ts', [
     '../project/projects.ts',
     '../record/record-api-client.ts',
@@ -31,8 +38,6 @@ export const subjectModules = [
   module('orchestrator/src/subject/subject-commands.ts', [
     '../../../shared/brand.ts',
     './subjects.ts',
-    '../record/record-command-space.ts',
-    '../project/projects.ts',
-    './subject-client.ts',
+    './subject-command-space.ts',
   ]),
 ]

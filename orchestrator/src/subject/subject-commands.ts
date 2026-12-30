@@ -1,16 +1,12 @@
 // concern: subject-commands
 /** Owns subject command semantics and presentation. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { projectByName } from '../project/projects.ts'
-import { explicitCommandSpace } from '../record/record-command-space.ts'
-import { listHostedCommandSubjects } from './subject-client.ts'
+import { subjectCommandSelection } from './subject-command-space.ts'
 import {
   addSubject,
   defineSubject,
-  listSubjects,
   renameSubject,
   reorderSubjects,
-  resolveSubject,
   retireSubject,
   type Subject,
 } from './subjects.ts'
@@ -42,22 +38,7 @@ export async function subjectCommand(
   presentation: Presentation,
 ): Promise<void> {
   const project = required(argv[2], 'project')
-  const selected = await subjectCommandSpace(project)
-  const read = (retired: boolean) =>
-    selected
-      ? listHostedCommandSubjects(project, selected.spaceId, retired)
-      : listSubjects(project, { retired })
-  const resolve = async (value: string) => {
-    if (!selected) return resolveSubject(project, value)
-    const rows = await read(true)
-    const byId = rows.find((row) => row.id === value)
-    const named = rows.filter((row) => !row.retiredAt && row.name === value)
-    if (byId) return byId
-    if (named.length === 1) return named[0]!
-    throw new Error(
-      `cannot resolve subject ${JSON.stringify(value)} in project ${project}; run ${PLATFORM_SLUG} doc subject list ${project}`,
-    )
-  }
+  const { read, resolve } = await subjectCommandSelection(project)
   if (verb === 'list') {
     const includeRetired = flags.has('retired')
     const rows = await read(includeRetired)
@@ -111,12 +92,4 @@ export async function subjectCommand(
     return
   }
   throw new Error(`unknown subject command "${verb}"; use ${PLATFORM_SLUG} doc subject --help`)
-}
-
-function subjectCommandSpace(project: string) {
-  return explicitCommandSpace(() => {
-    const row = projectByName(project)
-    if (!row) throw new Error(`unknown project '${project}'`)
-    return row
-  })
 }

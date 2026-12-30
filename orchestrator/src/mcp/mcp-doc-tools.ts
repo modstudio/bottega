@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import { CONTEXT_ITEM_KINDS } from '../../../shared/context-item-vocabulary.ts'
 import {
   DOC_AUDIENCES,
@@ -16,6 +17,7 @@ import { REVISION_CONFLICT_CODE } from '../../../shared/revision-conflict-code.t
 import { checkDoc, repoRootForDoc } from '../canon/canon.ts'
 import type { CanonLintInputCollector } from '../canon/canon-files.ts'
 import { db } from '../database/db.ts'
+import { checkContextCommandSpace } from '../doc/context-command-space.ts'
 import {
   clearTaskContext,
   dropContextItem,
@@ -23,17 +25,22 @@ import {
   setContextItem,
 } from '../doc/context-service.ts'
 import {
-  readDoc as authoritativeDoc,
-  readDocForAudience as authoritativeDocForAudience,
   readDocMetadata as authoritativeDocMetadata,
   readDocRevision as getDocRevision,
-  readDocForWrite,
+  readDocHistory,
   readDocRevisions,
+  readOwnedDocRevision,
 } from '../doc/doc-authoritative-read.ts'
+import {
+  documentCommandTarget,
+  documentListSpace,
+  documentMultiScopeListSpace,
+  readCommandDoc,
+  typedDocumentSpace,
+} from '../doc/doc-command-space.ts'
 import { removeReadDoc } from '../doc/doc-removal-service.ts'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
 import { docWriteMissRefusal } from '../doc/doc-write-miss.ts'
-import { resolveDocWriteSpace } from '../doc/doc-write-space.ts'
 import { type SelectedDocWriteTree, withDocWriteTreeRemedy } from '../doc/doc-write-tree.ts'
 import { setDoc, setDocStatus, signedInDocOwner, storedDocWarnings } from '../doc/docs.ts'
 import { resolveDocRevisionIdentifier } from '../identity/doc-revision-identity.ts'
@@ -144,10 +151,14 @@ function registerDocRevisionTool(server: McpServer): void {
       }),
     },
     async ({ id, user }) => {
-      const revision = await getDocRevision(
-        await resolveDocRevisionIdentifier(db(), id),
-        user ? await signedInDocOwner() : null,
-      )
+      const database = db()
+      const revisionId = await resolveDocRevisionIdentifier(database, id)
+      const owner = user ? await signedInDocOwner() : null
+      const space = requestedSpace()
+      const revision =
+        space === undefined
+          ? await getDocRevision(revisionId, owner)
+          : await readOwnedDocRevision(database, revisionId, owner, space)
       if (!revision) throw new Error(`no doc revision ${id}`)
       return text(revision)
     },
@@ -201,20 +212,27 @@ function registerReadDocTools(server: McpServer): void {
       article_subject,
     }) => {
       const owner = await docToolOwner(user, subject)
+      const selected =
+        scopes && !scope && !user
+          ? await documentMultiScopeListSpace(scopes, subject)
+          : await documentListSpace(user ? 'canon' : scope, user ? null : subject)
       return text(
-        await authoritativeDocMetadata({
-          scope: user ? 'canon' : scope,
-          subject: user ? null : subject,
-          scopes,
-          match,
-          bodyMatch: body_match,
-          updatedAtOrder: updated_at_order,
-          owner,
-          audience,
-          status,
-          kind,
-          articleSubject: article_subject,
-        }),
+        await authoritativeDocMetadata(
+          {
+            scope: user ? 'canon' : scope,
+            subject: user ? null : subject,
+            scopes,
+            match,
+            bodyMatch: body_match,
+            updatedAtOrder: updated_at_order,
+            owner,
+            audience,
+            status,
+            kind,
+            articleSubject: article_subject,
+          },
+          selected,
+        ),
       )
     },
   )
@@ -234,15 +252,12 @@ function registerReadDocTools(server: McpServer): void {
       const owner = await docToolOwner(user, subject)
       if (!user && !scope) throw new Error('scope is required unless user is true')
       const resolvedScope = user ? 'canon' : scope!
-      const doc = audience
-        ? await authoritativeDocForAudience(
-            resolvedScope,
-            user ? null : subject,
-            slug,
-            audience,
-            owner,
-          )
-        : await authoritativeDoc(resolvedScope, user ? null : subject, slug, owner)
+      const doc = await readCommandDoc(
+        { scope: resolvedScope, subject: user ? null : subject, owner },
+        slug,
+        audience,
+        await typedDocumentSpace(),
+      )
       if (!doc) throw new Error(`no ${resolvedScope} doc "${slug}"`)
       return text({ ...doc, ...effectiveDocSummary(doc.summary, doc.body) })
     },
@@ -271,7 +286,6 @@ const setDocInputSchema = z.object({
   author: z.string().trim().min(1).optional(),
   expected_revision: z.string().trim().min(1).optional(),
   cwd: z.string().trim().min(1).optional(),
-  space: z.string().trim().min(1).optional(),
 })
 
 function registerSetDocTool(server: McpServer, ports: DocToolPorts): void {
@@ -305,12 +319,18 @@ function registerSetDocTool(server: McpServer, ports: DocToolPorts): void {
       author,
       expected_revision,
       cwd,
-      space,
     }) => {
       const refusal = decideMcpDocWrite('set_doc', scope)
       if (refusal) throw new Error(refusal)
-      const selectedSpace = await resolveDocWriteSpace('set_doc', space)
-      const target = await readDocForWrite(scope, subject, slug, null, selectedSpace)
+      const selectedSpace = await typedDocumentSpace()
+      const target = await documentCommandTarget(
+        scope,
+        subject,
+        slug,
+        null,
+        selectedSpace,
+        'create',
+      )
       const canonTree = ports.selectDocWriteTree({
         scope,
         subject: target.doc?.subject ?? subject ?? null,
@@ -369,28 +389,19 @@ function registerSetDocStatusTool(server: McpServer): void {
         reason: z.string().trim().min(1),
         author: z.string().trim().min(1).optional(),
         expected_revision: z.string().trim().min(1).optional(),
-        space: z.string().trim().min(1).optional(),
       }),
     },
-    async ({
-      scope,
-      subject,
-      slug,
-      status,
-      replacement,
-      reason,
-      author,
-      expected_revision,
-      space,
-    }) => {
+    async ({ scope, subject, slug, status, replacement, reason, author, expected_revision }) => {
       const refusal = decideMcpDocWrite('set_doc', scope)
       if (refusal) throw new Error(refusal)
-      const selectedSpace = await resolveDocWriteSpace('set_doc_status', space)
+      const selectedSpace = await typedDocumentSpace()
+      const target =
+        selectedSpace && (await documentCommandTarget(scope, subject, slug, null, selectedSpace))
       return text(
         await withMcpDocWriteRemedy(() =>
           setDocStatus(
             scope,
-            subject,
+            target?.doc?.subject ?? subject,
             slug,
             status,
             replacement,
@@ -401,6 +412,7 @@ function registerSetDocStatusTool(server: McpServer): void {
             },
             null,
             selectedSpace,
+            target,
           ),
         ),
       )
@@ -424,14 +436,13 @@ function registerRemoveDocTool(server: McpServer, ports: DocToolPorts): void {
         author: z.string().trim().min(1).optional(),
         expected_revision: z.string().trim().min(1).optional(),
         cwd: z.string().trim().min(1).optional(),
-        space: z.string().trim().min(1).optional(),
       }),
     },
-    async ({ scope, subject, slug, reason, author, expected_revision, cwd, space }) => {
+    async ({ scope, subject, slug, reason, author, expected_revision, cwd }) => {
       const refusal = decideMcpDocWrite('remove_doc', scope)
       if (refusal) throw new Error(refusal)
-      const selectedSpace = await resolveDocWriteSpace('remove_doc', space)
-      const target = await readDocForWrite(scope, subject, slug, null, selectedSpace)
+      const selectedSpace = await typedDocumentSpace()
+      const target = await documentCommandTarget(scope, subject, slug, null, selectedSpace)
       if (!target.doc)
         throw new Error(docWriteMissRefusal(scope, subject, slug, null, selectedSpace))
       const canonTree = ports.selectDocWriteTree({ scope, subject: target.doc.subject, cwd })
@@ -469,14 +480,14 @@ function registerConsumeAndRevisionTools(server: McpServer): void {
     async ({ scope, subject, slug, user }) => {
       if (user && subject !== undefined) throw new Error('user cannot be used with subject')
       if (!user && !scope) throw new Error('scope is required unless user is true')
-      return text(
-        await readDocRevisions(
-          user ? 'canon' : scope!,
-          user ? null : (subject ?? null),
-          slug,
-          user ? await signedInDocOwner() : null,
-        ),
-      )
+      const address = { scope: user ? 'canon' : scope!, subject: user ? null : (subject ?? null) }
+      const owner = user ? await signedInDocOwner() : null
+      const selected = await typedDocumentSpace()
+      if (!selected)
+        return text(await readDocRevisions(address.scope, address.subject, slug, owner))
+      await documentCommandTarget(address.scope, address.subject, slug, owner, selected, 'history')
+      const history = await readDocHistory(address.scope, address.subject, slug, owner, selected)
+      return text(history?.revisions ?? [])
     },
   )
 
@@ -488,7 +499,7 @@ function registerContextTools(server: McpServer): void {
   server.registerTool(
     'get_context',
     { description: 'Get the context items for one holder.', inputSchema: z.object(holder) },
-    async (input) => text(await getContext(input)),
+    async (input) => text(await getContext(input, await checkContextCommandSpace(input))),
   )
   server.registerTool(
     'set_context_item',
@@ -508,6 +519,7 @@ function registerContextTools(server: McpServer): void {
       }),
     },
     async ({ expected_revision, ...input }) => {
+      await checkContextCommandSpace(input)
       const result = await setContextItem({ ...input, expectedRevision: expected_revision })
       return text(JSON.stringify(result))
     },
@@ -527,6 +539,7 @@ function registerContextTools(server: McpServer): void {
       }),
     },
     async ({ expected_revision, ...input }) => {
+      await checkContextCommandSpace(input)
       const result = await dropContextItem({ ...input, expectedRevision: expected_revision })
       if (!result.removed && !result.alreadyAbsent)
         throw new Error(`no context item ${result.holder}/${result.id}`)
@@ -540,7 +553,10 @@ function registerContextTools(server: McpServer): void {
         'Remove every context item except rulings from one task holder; drop_context_item deletes one ruling.',
       inputSchema: z.object({ task: z.string() }),
     },
-    async (input) => text(await clearTaskContext(input)),
+    async (input) => {
+      await checkContextCommandSpace(input)
+      return text(await clearTaskContext(input))
+    },
   )
 }
 

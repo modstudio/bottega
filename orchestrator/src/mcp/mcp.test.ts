@@ -890,6 +890,7 @@ describe('orch MCP', () => {
         'reporter_kind',
         'reporting_project',
         'reproduce_command',
+        'space',
         'title',
         'what_happened',
       ])

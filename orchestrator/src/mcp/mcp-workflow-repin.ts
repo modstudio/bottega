@@ -3,6 +3,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { db } from '../database/db.ts'
+import { checkCommandProjectSpace } from '../record/record-command-space.ts'
 import {
   mcpWorkflowCursorContext,
   selectWorkflowCommandCursor,
@@ -26,7 +27,13 @@ export function registerWorkflowRepinTool(
     },
     async ({ cursor, project, reason }) => {
       const context = mcpWorkflowCursorContext()
-      const row = (await selectWorkflowCommandCursor({ project }, cursor, context, db()))!
+      const row = (await selectWorkflowCommandCursor(
+        { project },
+        cursor,
+        context,
+        db(),
+        checkCommandProjectSpace,
+      ))!
       return text(await repinWorkflowCursor({ row, reason, context }))
     },
   )

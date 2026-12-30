@@ -281,7 +281,8 @@ async function attachWorkflowTextByHandleUnchecked(
   cursor: number,
   body: string,
   context: WorkflowCursorContext,
-  d: Database = writableDb(),
+  d: Database,
+  checkOwner?: (project: string) => Promise<void>,
 ): Promise<string> {
   const row = (await selectWorkflowCursor(
     {},
@@ -292,6 +293,7 @@ async function attachWorkflowTextByHandleUnchecked(
     undefined,
     context.taskFlowClient,
   )) as AttachCursorRow
+  await checkOwner?.(row.project)
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   const hosted = await writeHostedTaskFlow(
@@ -366,9 +368,10 @@ export async function attachWorkflowTextByHandle(
   body: string,
   context: WorkflowCursorContext,
   d: Database = writableDb(),
+  checkOwner?: (project: string) => Promise<void>,
 ): Promise<string> {
   await assertOrchestratorProse([{ field: 'text', text: body, prior: null }])
-  return attachWorkflowTextByHandleUnchecked(cursor, body, context, d)
+  return attachWorkflowTextByHandleUnchecked(cursor, body, context, d, checkOwner)
 }
 
 export async function attachWorkflowText(

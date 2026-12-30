@@ -3,6 +3,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { searchProjectCode } from '../code/code-search.ts'
+import { documentListSpace } from '../doc/doc-command-space.ts'
 import { searchDocs } from '../doc/doc-search-service.ts'
 import { validateDocAddressFilter } from '../doc/docs.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
@@ -35,7 +36,14 @@ export function registerSearchTools(server: McpServer): void {
     async ({ query, k, scope, subject, includeDrafts }) => {
       const filter = { scope, subject, includeDrafts }
       validateDocAddressFilter(filter)
-      const output = await searchDocs(query, k ?? 5, filter)
+      const output = await searchDocs(
+        query,
+        k ?? 5,
+        filter,
+        undefined,
+        undefined,
+        await documentListSpace(scope, subject),
+      )
       return searchText(output)
     },
   )
