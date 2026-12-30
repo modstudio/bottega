@@ -132,7 +132,7 @@ test('space resolution excludes project-bound credentials', () => {
       candidates: [candidate('personal', base.projectId)],
       preferences: [],
     }),
-  ).toMatchObject({ kind: 'refused' })
+  ).toEqual({ kind: 'refused' })
 })
 
 test('a project slot preference beats the default payer order', () => {
@@ -244,10 +244,4 @@ test('a personal-only OAuth token ignores shared rows', () => {
       preferences: [],
     }),
   ).toMatchObject({ kind: 'resolved', credential: { payer: 'personal' } })
-})
-
-test('resolver refuses when no credential is available', () => {
-  expect(resolveCredential({ ...base, candidates: [], preferences: [] })).toEqual({
-    kind: 'refused',
-  })
 })

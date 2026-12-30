@@ -128,11 +128,6 @@ function preferredReason(
 
 export function resolveCredential<Candidate extends CredentialCandidate>(
   input: CredentialRequest & {
-    provider: string
-    name: string | null
-    type: string
-    mode: CredentialMode
-    environment: CredentialEnvironment
     candidates: readonly Candidate[]
     preferences: readonly CredentialPreferencePayload[]
   },
