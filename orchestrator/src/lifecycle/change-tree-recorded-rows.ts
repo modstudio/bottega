@@ -119,6 +119,7 @@ export async function projectChangeRows(input: {
       if (!matchesChangeSelector(change, input.selector)) continue
       if (change.taskKey === null) {
         input.unkeyedReports?.set(change.id, unkeyedFlowReport(change))
+        await addUnkeyedTree(input, change.id)
         continue
       }
       const candidate = row({

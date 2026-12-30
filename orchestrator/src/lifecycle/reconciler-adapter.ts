@@ -165,6 +165,7 @@ async function adoptRecordedOrphan(
   found: ReturnType<typeof observedChangeWorktrees>[number],
 ): Promise<OrphanReport | null> {
   if (change.taskKey === null) {
+    input.unkeyedReports.set(change.id, unkeyedFlowReport(change))
     return null
   }
   if (change.outcome === null) return null

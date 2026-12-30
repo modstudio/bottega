@@ -89,7 +89,6 @@ export async function renewBoundCursorLease(input: {
       recordApiClient(),
     ))
   const change = await client.getLifecycleChange(changeId, destination)
-  if (change.taskKey === null) return
   try {
     await client.renewLifecycleLease(
       changeId,

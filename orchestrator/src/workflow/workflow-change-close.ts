@@ -214,6 +214,7 @@ async function closeOne(
   if (change.taskKey === null) {
     context.counts.keep++
     const report = unkeyedFlowReport(change)
+    options.print(`${report.changeKey} ${report.kind}: ${report.reason}`)
     return
   }
   const label = `${project.name}:${change.taskKey} ${change.id}`
