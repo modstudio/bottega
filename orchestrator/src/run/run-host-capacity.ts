@@ -2,6 +2,7 @@
 /** Knows the repository-run host wait adapter. Must not know transports or routing. */
 
 import type { Database } from 'bun:sqlite'
+import { excludeReleaseCheckoutSql } from '../../../shared/housekeeping-run-jobs.ts'
 import { nowIso, tryWriteContention, writeTransaction } from '../database/db.ts'
 import { activeMigrationDrain } from '../database/migration-drain-state.ts'
 import {
@@ -18,7 +19,6 @@ import {
 import { activeCores, HOST_RESERVATION_EVIDENCE_DAYS, reservedCores } from './host-reservation.ts'
 import { RUN_HOST_WAIT_MAX_MS, RUN_HOST_WAIT_POLL_MS } from './run-liveness-policy.ts'
 import { TERMINAL_RUN_STATUS_SQL } from './run-status.ts'
-import { excludeReleaseCheckoutSql } from './synthetic-lifecycle-job.ts'
 
 const RUN_HOST_WAIT_POLL_CAP_MS = 15_000
 const RUN_HOST_WAIT_POLL_JITTER_FRACTION = 0.2

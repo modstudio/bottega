@@ -381,6 +381,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'release run rungs',
   'release rungs',
   'report',
+  'report friction',
   'report push',
   'report send',
   'report subscribe',

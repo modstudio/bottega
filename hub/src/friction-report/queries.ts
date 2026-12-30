@@ -1,0 +1,116 @@
+import type { SQL } from 'bun'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { HOUSEKEEPING_RUN_JOBS } from '../../../shared/housekeeping-run-jobs.ts'
+import {
+  type FrictionCount,
+  type FrictionRequest,
+  frictionCalendar,
+  frictionWeeks,
+} from './report.ts'
+
+export const MAX_GROUPS = 10_000
+
+export function frictionQueries(
+  tx: SQL,
+  spaceId: string,
+  input: FrictionRequest,
+): SQL.Query<FrictionCount[]>[] {
+  const weeks = frictionWeeks(input)
+  const first = weeks[0]!.start
+  const current = weeks.at(-1)!.start
+  const project = input.project ?? null
+  const timeZone = frictionCalendar.timeZone
+  const end = input.at
+  const start = tx`(${first}::date::timestamp AT TIME ZONE ${timeZone}::text)`
+  const run = tx`
+    FROM run r LEFT JOIN project p ON p.id = r.project_id
+    WHERE r.space_id = ${spaceId}::uuid AND NOT r.probe
+      AND r.job <> ALL(${tx.array([...HOUSEKEEPING_RUN_JOBS], 'text')})
+      AND r.started_at >= ${start} AND r.started_at < ${end}::timestamptz
+      AND (${project}::text IS NULL OR p.name = ${project})`
+  const stage = tx`
+    FROM task_flow_stage s JOIN project p ON p.id = s.project_id
+    WHERE s.space_id = ${spaceId}::uuid AND (${project}::text IS NULL OR p.name = ${project})`
+  // Keep the CTEs and this suffix in the same file so the schema check can prepare each query.
+  const grouped = tx`,
+    weekly AS (
+      SELECT *, date_trunc('week', at AT TIME ZONE ${timeZone}::text)::date AS week FROM events
+    )
+    SELECT measure, to_char(week, 'YYYY-MM-DD') AS week,
+      CASE WHEN GROUPING(project) = 0 THEN 'project'
+           WHEN GROUPING(machine) = 0 THEN 'machine' ELSE 'total' END AS scope,
+      CASE WHEN GROUPING(project) = 0 THEN project
+           WHEN GROUPING(machine) = 0 THEN machine::text END AS label,
+      COUNT(*) FILTER (WHERE hit)::float8 AS raw,
+      (COUNT(*) FILTER (WHERE hit AND incident IS NULL)
+        + COUNT(DISTINCT incident) FILTER (WHERE hit))::float8 AS incidents,
+      COUNT(*) FILTER (WHERE work)::float8 AS work,
+      COUNT(*) FILTER (WHERE hit AND unattributed)::float8 AS unattributed
+    FROM weekly CROSS JOIN measure_key
+    GROUP BY measure, GROUPING SETS ((week), (week, project), (week, machine))
+    HAVING measure <> 'notes' OR GROUPING(project, machine) = 3
+    LIMIT ${MAX_GROUPS + 1}`
+  const eventColumns = tx`(at, project, machine, hit, work, incident, unattributed)`
+  return [
+    tx`
+      WITH measure_key(measure) AS (VALUES ('setup'::text)), events${eventColumns} AS (
+      SELECT r.started_at AS at, p.name AS project, r.machine_id AS machine,
+        r.turn IN (0, 1) AND (r.provisioning_outcome = 'failed'
+          OR (r.failure_kind = 'harness' AND COALESCE(r.vendor_tokens, 0) = 0)) AS hit,
+        true AS work, NULL::text[] AS incident, false AS unattributed
+      ${run} AND r.job = 'implement') ${grouped}`,
+    tx`
+      WITH measure_key(measure) AS (VALUES ('override'::text)), events${eventColumns} AS (
+      SELECT r.started_at AS at, p.name AS project, r.machine_id AS machine,
+        false AS hit, true AS work, NULL::text[] AS incident, false AS unattributed
+      ${run}
+      UNION ALL
+      SELECT o.at, p.name, o.machine_id, true, false,
+        ARRAY[o.session_id, o.code, CASE WHEN o.session_id IS NULL THEN o.id::text END],
+        o.session_id IS NULL
+      FROM refusal_override o LEFT JOIN project p ON p.id = o.project_id
+      WHERE o.space_id = ${spaceId}::uuid AND o.at >= ${start} AND o.at < ${end}::timestamptz
+        AND (${project}::text IS NULL OR p.name = ${project})
+        AND o.disposition IN ('false-positive', 'disproportionate')) ${grouped}`,
+    tx`
+      WITH measure_key(measure) AS (VALUES ('notes'::text)), events${eventColumns} AS (
+      SELECT n.created_at AS at, NULL::text AS project, NULL::uuid AS machine,
+        true AS hit, false AS work, NULL::text[], false
+      FROM hub_note n
+      WHERE n.space_id = ${spaceId}::uuid AND n.project_name = ${PLATFORM_SLUG}
+        AND n.deleted_at IS NULL AND n.created_at >= ${start} AND n.created_at < ${end}::timestamptz
+        AND (${project}::text IS NULL OR n.project_name = ${project})
+      UNION ALL
+      SELECT s.updated_at, NULL, s.last_advanced_machine_id, false, true, NULL::text[], false
+      ${stage}
+        AND s.workflow IN ('ship-task', 'fix-defect') AND s.state = 'done'
+        AND s.updated_at >= ${start} AND s.updated_at < ${end}::timestamptz) ${grouped}`,
+    tx`
+      WITH measure_key(measure) AS (VALUES ('outside'::text)), events${eventColumns} AS (
+      SELECT r.started_at AS at, p.name AS project, r.machine_id AS machine,
+        r.cursor_record_id IS NULL AS hit, true AS work, NULL::text[] AS incident, false AS unattributed
+      ${run} AND r.turn IN (0, 1)) ${grouped}`,
+    tx`
+      WITH measure_key(measure) AS (VALUES ('unlinked'::text)), events${eventColumns} AS (
+      SELECT s.created_at AS at, p.name AS project, s.opened_machine_id AS machine,
+        s.handed_off_from_record_id IS NULL AND EXISTS (
+          SELECT 1 FROM task_flow_stage earlier
+          WHERE earlier.space_id = s.space_id AND earlier.flow_record_id = s.flow_record_id
+            AND (earlier.created_at, earlier.number) < (s.created_at, s.number)
+        ) AS hit, true AS work, NULL::text[] AS incident, false AS unattributed
+      ${stage} AND s.created_at >= ${start} AND s.created_at < ${end}::timestamptz) ${grouped}`,
+    tx`
+      WITH measure_key(measure) AS (VALUES ('stuck'::text)), events${eventColumns} AS (
+      SELECT ${current}::date::timestamp AT TIME ZONE ${timeZone}::text AS at,
+        p.name AS project, s.last_advanced_machine_id AS machine,
+        s.updated_at <= ${end}::timestamptz - interval '72 hours' AND NOT EXISTS (
+          SELECT 1 FROM hub_task child
+          WHERE child.space_id = s.space_id AND child.parent_id = f.task_id
+            AND child.deleted_at IS NULL AND child.status_category IN ('open', 'active', 'review')
+        ) AS hit, true AS work, NULL::text[] AS incident, f.task_id IS NULL AS unattributed
+      FROM task_flow_stage s JOIN task_flow f ON f.id = s.flow_record_id
+      JOIN project p ON p.id = s.project_id
+      WHERE s.space_id = ${spaceId}::uuid AND (${project}::text IS NULL OR p.name = ${project})
+        AND s.state NOT IN ('done', 'abandoned') AND s.created_at < ${end}::timestamptz) ${grouped}`,
+  ]
+}

@@ -829,6 +829,8 @@ export const hubModuleSpecs = [
       '../../shared/cli-repeat-guard.ts',
       'commander',
       './db.ts',
+      './friction-report/render.ts',
+      './friction-report/report.ts',
       './projects.ts',
       './record-command-space.ts',
       './report-client.ts',

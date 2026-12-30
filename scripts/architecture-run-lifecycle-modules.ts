@@ -188,7 +188,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../../../shared/record-id.ts',
     '../database/db.ts',
   ]),
-  module('orchestrator/src/run/synthetic-lifecycle-job.ts', []),
   module('orchestrator/src/run/release-checkout-run-store.ts', [
     'bun:sqlite',
     './synthetic-lifecycle-job.ts',
@@ -749,7 +748,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-liveness-policy.ts',
   ]),
   module('orchestrator/src/run/run-host-capacity.ts', [
-    './synthetic-lifecycle-job.ts',
+    '../../../shared/housekeeping-run-jobs.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../database/migration-drain-state.ts',

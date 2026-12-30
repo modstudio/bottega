@@ -138,6 +138,7 @@ export const commandSpaces: Readonly<Record<string, CommandSpace>> = {
   'release run log': 'none',
   'release run rungs': 'none',
   'release rungs': 'none',
+  'report friction': 'none',
   'report push': 'none',
   'report send': 'none',
   'report subscribe': 'space',

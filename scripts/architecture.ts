@@ -523,6 +523,18 @@ const declaredModules: ArchitectureModule[] = [
   module('orchestrator/src/stalled-run.ts', []),
   module('orchestrator/src/no-follow-file.ts', ['node:fs']),
   ...mailModules,
+  module('hub/src/friction-report/report.ts', ['../../../shared/brand.ts']),
+  module('hub/src/friction-report/render.ts', ['./report.ts']),
+  module('hub/src/friction-report/queries.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/housekeeping-run-jobs.ts',
+    './report.ts',
+  ]),
+  module('hub/src/friction-report/hosted.ts', [
+    './queries.ts',
+    './report.ts',
+    '../hosted-tenant.ts',
+  ]),
   module('hub/src/report-renderer.ts', ['../../shared/compact-number.ts', './measures.ts']),
   module('hub/src/report-delivery.ts', ['./measures.ts', './report-renderer.ts']),
   module('hub/src/report-delivery-hosted.ts', [
@@ -601,6 +613,9 @@ const declaredModules: ArchitectureModule[] = [
     '../ship-cleanup/ship-cleanup-decision.ts',
   ]),
   ...runLifecycleModules,
+  module('orchestrator/src/run/synthetic-lifecycle-job.ts', [
+    '../../../shared/housekeeping-run-jobs.ts',
+  ]),
   ...reviewModules,
   module('orchestrator/src/transport/ajv-validator.ts', []),
   module('orchestrator/src/transport/ajv-validator-loader.ts', ['./ajv-validator.ts']),
@@ -883,6 +898,16 @@ const declaredImportBoundaryRules: ArchitectureRule[] = [
   ),
 ]
 
+const hostedReportModules = [
+  'hub/src/friction-report/hosted.ts',
+  'hub/src/friction-report/render.ts',
+  'hub/src/report-delivery.ts',
+  'hub/src/report-delivery-hosted.ts',
+  'hub/src/report-delivery-cli.ts',
+]
+  .map(exactArchitecturePath)
+  .join('|')
+
 export function architectureRules() {
   const forbidden: ArchitectureRule[] = [
     concernIsolationRule(concerns.roots),
@@ -945,16 +970,8 @@ export function architectureRules() {
     {
       name: 'import-hosted-report-delivery-no-local-store-transitive-boundary',
       severity: 'error',
-      comment: 'Hosted report delivery must render and send without the local SQLite store or git.',
-      from: {
-        path: [
-          'hub/src/report-delivery.ts',
-          'hub/src/report-delivery-hosted.ts',
-          'hub/src/report-delivery-cli.ts',
-        ]
-          .map(exactArchitecturePath)
-          .join('|'),
-      },
+      comment: 'Hosted reports must operate without the local SQLite store or git.',
+      from: { path: hostedReportModules },
       to: {
         path: ['hub/src/db.ts', 'shared/git.ts', 'bun:sqlite']
           .map(architectureDependencyPath)

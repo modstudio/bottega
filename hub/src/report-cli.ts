@@ -2,12 +2,15 @@ import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { repeatable } from '../../shared/cli-repeat-guard.ts'
 import { requireDatabase } from './db.ts'
+import { renderFriction } from './friction-report/render.ts'
+import { frictionRequest } from './friction-report/report.ts'
 import { projects } from './projects.ts'
 import { hubCommandSpace } from './record-command-space.ts'
 import {
   hostedCreateReportSubscription,
   hostedListReportSubscriptions,
   hostedUnsubscribeReportSubscription,
+  hostedWeeklyFriction,
 } from './report-client.ts'
 import { runReportDeliveryCommand } from './report-delivery-cli.ts'
 import { pushReports } from './report-push.ts'
@@ -105,12 +108,37 @@ async function reportSubscribe(options: ReportOptions): Promise<void> {
 export function registerReportCommands(program: Command): void {
   const report = program
     .command('report')
-    .description('manage scheduled reports')
+    .description('read friction and manage scheduled reports')
     .action(() => {
       open()
       throw new Error(
-        `usage: ${PLATFORM_SLUG} report subscribe|subscriptions|unsubscribe|push|send`,
+        `usage: ${PLATFORM_SLUG} report friction|subscribe|subscriptions|unsubscribe|push|send`,
       )
+    })
+  report
+    .command('friction')
+    .description('compare weekly agent friction across your hosted record spaces')
+    .option('--weeks <n>', 'completed weeks to show (1–12), plus the current partial week', '4')
+    .option('--project <name>', 'filter by hosted project name')
+    .option('--json', 'write the weekly report as JSON')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Use after a lifecycle change to compare counts and rates by week.',
+        'Recorded overrides count whether or not they were spent.',
+        `Requires a hosted record session. Run ${PLATFORM_SLUG} record sign-in --email <email> if needed.`,
+        'A space that cannot be read makes the report partial and exits nonzero. Check the named space and retry.',
+        `Example  ${PLATFORM_SLUG} report friction --weeks 6`,
+      ].join('\n'),
+    )
+    .action(async (options: { weeks: string; project?: string; json?: boolean }) => {
+      const input = frictionRequest.safeParse({ ...options, at: new Date().toISOString() })
+      if (!input.success)
+        throw new Error('Use --weeks between 1 and 12 and a nonempty --project name.')
+      const result = await hostedWeeklyFriction(input.data)
+      console.log(options.json ? JSON.stringify(result) : renderFriction(result))
+      if (result.partial) process.exitCode = 1
     })
   report
     .command('subscribe')
