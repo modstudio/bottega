@@ -92,9 +92,9 @@ describe('hosted board message space', () => {
       await database.query(
         `
         INSERT INTO board_message
-          (id,author_user_id,author_project_id,kind,purpose,audience,title,body,
+          (id,author_user_id,author_project_id,kind,purpose,audience,title,body,ack_required,
            expires_at,created_at,scope_project_ids)
-        VALUES ($1,$2,$3,'notice','information','projects','Release ready','The build passed',
+        VALUES ($1,$2,$3,'notice','information','projects','Release ready','The build passed',false,
           now() + interval '1 hour',now(),$4::uuid[])
       `,
         [id, userId, author, scope],

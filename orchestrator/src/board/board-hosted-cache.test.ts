@@ -396,7 +396,6 @@ test('cache refresh distinguishes legacy architects rows from a hidden stored pr
         id: newRecordId(),
         space_id: newRecordId(),
         kind: 'notice',
-        thread_root_id: null,
         title: 'Hosted cache',
         body: 'cached body',
         audience: 'architects',
