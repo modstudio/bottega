@@ -1,8 +1,7 @@
 // concern: credential-decision
-/** Pure payer-resolution rules and the refusal shape for a credential that must be set. */
+/** Pure payer-resolution rules for credentials. */
 
 import { PLATFORM_SLUG } from './brand.ts'
-import { replacementConfigPath } from './config-path-replacements.ts'
 import { configResolutionOrder, parseConfigPath, type ResolutionScope } from './config-store.ts'
 import {
   type CredentialEnvironment,
@@ -10,7 +9,6 @@ import {
   type CredentialMode,
   type CredentialPayer,
   type CredentialPreferencePayload,
-  credentialIdentityPath,
 } from './credential.ts'
 
 export type CredentialCandidate = CredentialIdentity & {
@@ -28,7 +26,7 @@ export type CredentialResolution<Candidate extends CredentialCandidate = Credent
       credential: Candidate
       reason: 'project-preference' | 'space-preference' | 'account' | 'default-order'
     }
-  | { kind: 'refused'; refusal: string }
+  | { kind: 'refused' }
 
 export function credentialMatchesPreferenceSlot(
   credential: CredentialCandidate,
@@ -64,19 +62,6 @@ function credentialOrderSlot(
   return slots[scope]
 }
 
-/** Where a credential set is aimed; a project binding wins over its space. */
-type CredentialSetTarget = {
-  provider: string
-  name: string | null
-  type: string
-  mode: CredentialMode
-  environment: CredentialEnvironment
-  payer: CredentialPayer
-  account?: boolean
-  projectName?: string | null
-  spaceName?: string
-}
-
 /** The one spelling of a remedy that stores an account value: reach all, and the type its path names. */
 export function accountValueSetArgv(path: string): string[] {
   const type = parseConfigPath(path).at(-1)!
@@ -85,39 +70,6 @@ export function accountValueSetArgv(path: string): string[] {
 
 export function accountValueSetCommand(path: string): string {
   return accountValueSetArgv(path).join(' ')
-}
-
-/** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-function credentialSetRemedy(target: CredentialSetTarget): string {
-  const name = replacementConfigPath(
-    credentialIdentityPath(target.provider, target.name, target.type),
-  )
-  const payerOption = target.payer === 'shared' ? ' --shared' : ''
-  const modeOption = target.mode === 'default' ? '' : ` --mode ${target.mode}`
-  const environmentOption = target.environment === 'local' ? '' : ` --env ${target.environment}`
-  const options = `${payerOption}${modeOption}${environmentOption}`
-  if (target.account) return `${accountValueSetCommand(name)}${options}`
-  const bindOption = target.projectName
-    ? ` --project ${target.projectName}`
-    : ` --space ${target.spaceName}`
-  return `${PLATFORM_SLUG} config set ${name}${bindOption}${options}`
-}
-
-/** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-function credentialSetRefusalText(
-  target: CredentialSetTarget,
-  condition: string,
-  action: string,
-): string {
-  const name = replacementConfigPath(
-    credentialIdentityPath(target.provider, target.name, target.type),
-  )
-  const binding = target.account
-    ? 'account'
-    : target.projectName
-      ? `project ${target.projectName}`
-      : `space ${target.spaceName}`
-  return `credential ${name} (mode ${target.mode}, env ${target.environment}) is ${condition} for ${binding}; ${action} \`${credentialSetRemedy(target)}\``
 }
 
 type CredentialRequest = {
@@ -176,8 +128,6 @@ function preferredReason(
 
 export function resolveCredential<Candidate extends CredentialCandidate>(
   input: CredentialRequest & {
-    projectName?: string
-    spaceName?: string
     provider: string
     name: string | null
     type: string
@@ -229,12 +179,5 @@ export function resolveCredential<Candidate extends CredentialCandidate>(
     if (credential)
       return { kind: 'resolved', credential, reason: account ? 'account' : 'default-order' }
   }
-  return {
-    kind: 'refused',
-    refusal: credentialSetRefusalText(
-      { ...input, payer: 'personal' },
-      'missing',
-      'pipe its value to',
-    ),
-  }
+  return { kind: 'refused' }
 }
