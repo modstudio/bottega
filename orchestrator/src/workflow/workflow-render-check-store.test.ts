@@ -7,9 +7,18 @@ import {
   type StepCatalogueDefinition,
   setStepCatalogueLocal,
 } from './step-catalogue.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
+import { selectAndNextWorkflowStep } from './workflow-cursor-test.fixture.ts'
 import { checkResolvedWorkflowRendering } from './workflow-render-check-store.ts'
-import { promoteWorkflowLocal, setWorkflowLocal, type WorkflowDefinition } from './workflows.ts'
+import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
+import { attachWorkflowText, showWorkflowText } from './workflow-text.ts'
+import {
+  composeWorkflow,
+  promoteWorkflowLocal,
+  setWorkflowLocal,
+  type WorkflowDefinition,
+} from './workflows.ts'
 
 const catalogue: StepCatalogueDefinition = {
   steps: [
@@ -82,4 +91,80 @@ test('resolved render check separates composed and never-composed fact misses', 
   expect(result.notApplicable).toEqual([
     { project: 'fixture', workflows: ['never-composed'], facts: [remedy] },
   ])
+})
+
+const canonReviewDatabase = testDatabaseFixture((d) => {
+  seedCurrentWorkflowTreeFixture(d, ['canon-review'], 'canon review fixture')
+  d.query(
+    "UPDATE project SET settings=json_set(settings,'$.gate','true') WHERE name='fixture'",
+  ).run()
+})
+
+test.each(['touched', 'full'])('canon review in %s mode composes all steps in order', (mode) => {
+  using d = canonReviewDatabase()
+  const composed = composeWorkflow('canon-review', 'fixture', mode, {}, d)
+
+  expect(composed.steps.map(({ slug }) => slug)).toEqual([
+    'canon-gather',
+    'canon-contradictions',
+    'canon-claims',
+    'canon-findings',
+    'close',
+  ])
+})
+
+test('canon review keeps its scope and candidate artifacts available for findings', async () => {
+  using d = canonReviewDatabase()
+  const scope = 'task closure'
+  const context = { session: 'canon-review-evidence' }
+  const composition = await composeWorkflowWithCursor(
+    'canon-review',
+    'fixture',
+    'touched',
+    { scope },
+    context,
+    d,
+    {},
+    {},
+  )
+  const cursor = composition.cursor!.id
+  const recorded: [string, string][] = [
+    ['canon-gather', 'Review the changed canon on task closure.'],
+    ['canon-contradictions', 'No contradictory pair was found.'],
+    ['canon-claims', 'No false claim was found.'],
+  ]
+
+  for (const [, body] of recorded) {
+    const artifact = await attachWorkflowText(
+      { project: 'fixture', workflow: 'canon-review', mode: 'touched' },
+      cursor,
+      body,
+      context,
+      d,
+    )
+    await selectAndNextWorkflowStep(
+      'canon-review',
+      'fixture',
+      'touched',
+      { scope },
+      `Evidence recorded as ${artifact}`,
+      context,
+      d,
+      { artifacts: [artifact] },
+      undefined,
+      cursor,
+    )
+  }
+
+  const row = (await taskFlowReadStore(d).stageByHandle('fixture', cursor))!
+  const notes = (JSON.parse(row.closed) as { note: string }[]).map(({ note }) => note)
+  const readable = await Promise.all(
+    notes.map((note) => showWorkflowText(note.replace('Evidence recorded as ', ''), d)),
+  )
+
+  expect(row.step_slug).toBe('canon-findings')
+  expect(JSON.parse(row.args)).toMatchObject({ scope })
+  expect(readable.map((text) => text.kind === 'live' && [text.stepSlug, text.body])).toEqual(
+    recorded,
+  )
 })
