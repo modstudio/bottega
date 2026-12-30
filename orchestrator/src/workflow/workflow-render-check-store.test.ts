@@ -10,6 +10,7 @@ import {
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { selectAndNextWorkflowStep } from './workflow-cursor-test.fixture.ts'
+import { renderCheckRefusal } from './workflow-render-check.ts'
 import { checkResolvedWorkflowRendering } from './workflow-render-check-store.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
 import { attachWorkflowText, showWorkflowText } from './workflow-text.ts'
@@ -167,4 +168,118 @@ test('canon review keeps its scope and candidate artifacts available for finding
   expect(readable.map((text) => text.kind === 'live' && [text.stepSlug, text.body])).toEqual(
     recorded,
   )
+})
+
+const intakeDatabase = testDatabaseFixture((d) => {
+  seedCurrentWorkflowTreeFixture(d, ['intake'], 'intake render fixture')
+  d.query(
+    "UPDATE project SET settings=json_set(settings,'$.gate','true') WHERE name='fixture'",
+  ).run()
+})
+
+const intakeModes = [
+  [undefined, 'default', ['collect', 'cohort', 'record', 'select']],
+  [
+    'drain',
+    'drain',
+    ['collect', 'cohort', 'record', 'sort-queue', 'work-queue', 'summarize-queue'],
+  ],
+  ['calibrate', 'calibrate', ['collect', 'judge-signals', 'rule-signals']],
+] as const
+
+function declareIntakeSignals(d: ReturnType<typeof intakeDatabase>) {
+  d.query(
+    `UPDATE project SET settings=json_set(settings,'$.signals',json(?)) WHERE name='fixture'`,
+  ).run(JSON.stringify({ sources: [{ name: 'errors', list: 'error_list' }] }))
+}
+
+test.each(intakeModes)('intake with mode %s selects %s in order', (mode, selected, steps) => {
+  using d = intakeDatabase()
+  declareIntakeSignals(d)
+
+  const composed = composeWorkflow('intake', 'fixture', mode, { window: 'past day' }, d)
+
+  expect(composed.mode?.slug).toBe(selected)
+  expect(composed.steps.map(({ slug }) => slug)).toEqual([...steps])
+})
+
+test('intake renders with signals and is not applicable without them', async () => {
+  using d = intakeDatabase()
+  const withoutSignals = await checkResolvedWorkflowRendering(d, projects(undefined, d))
+  expect(renderCheckRefusal(withoutSignals)).toBeNull()
+  expect(withoutSignals.notApplicable).toContainEqual({
+    project: 'fixture',
+    workflows: ['intake'],
+    facts: [expect.stringContaining('signals; set with:')],
+  })
+
+  declareIntakeSignals(d)
+  const withSignals = await checkResolvedWorkflowRendering(d, projects(undefined, d))
+  expect(renderCheckRefusal(withSignals)).toBeNull()
+  expect(withSignals.notApplicable.flatMap(({ workflows }) => workflows)).not.toContain('intake')
+  expect(withSignals.unresolvedProjects.flatMap(({ workflows }) => workflows)).not.toContain(
+    'intake',
+  )
+  expect(withSignals.resolutionFailures.map(({ workflow }) => workflow)).not.toContain('intake')
+})
+
+test('an empty drain finishes without asking for a ruling', async () => {
+  using d = intakeDatabase()
+  declareIntakeSignals(d)
+  const context = { session: 'empty-intake-drain' }
+  const identity = { project: 'fixture', workflow: 'intake', mode: 'drain' }
+  const composed = await composeWorkflowWithCursor(
+    'intake',
+    'fixture',
+    'drain',
+    {},
+    context,
+    d,
+    {},
+    {},
+  )
+  const cursor = composed.cursor!.id
+  for (const body of [
+    'No open signals.',
+    'No cohorts.',
+    'No live work or past fixes to check.',
+    'All queue lanes are empty.',
+    'No cohorts worked.',
+  ]) {
+    const artifact = await attachWorkflowText(identity, cursor, body, context, d)
+    await selectAndNextWorkflowStep(
+      'intake',
+      'fixture',
+      'drain',
+      {},
+      `Evidence recorded as ${artifact}`,
+      context,
+      d,
+      { artifacts: [artifact] },
+      undefined,
+      cursor,
+    )
+  }
+
+  const summary = 'No fixes, dismissals, open cohorts, or decisions.'
+  await selectAndNextWorkflowStep(
+    'intake',
+    'fixture',
+    'drain',
+    {},
+    summary,
+    context,
+    d,
+    {},
+    undefined,
+    cursor,
+    undefined,
+    'nothing-to-decide',
+  )
+  const row = (await taskFlowReadStore(d).stageByHandle('fixture', cursor))!
+  expect(row.state).toBe('done')
+  expect(JSON.parse(row.closed).at(-1)).toMatchObject({
+    slug: 'summarize-queue',
+    note: summary,
+  })
 })

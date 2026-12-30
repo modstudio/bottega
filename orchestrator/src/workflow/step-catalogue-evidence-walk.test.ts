@@ -25,7 +25,7 @@ import { collectWorkflowTree } from './workflow-tree-files.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
-const WALKED_WORKFLOWS = ['ship-task', 'plan-task', 'fix-defect']
+const WALKED_WORKFLOWS = ['ship-task', 'plan-task', 'fix-defect', 'intake']
 
 /** What the project composition would substitute; the values only need to be consistent. */
 const templateValues: Record<string, string> = {
@@ -278,6 +278,17 @@ row({
   evidence: { task: task('done', 'done', { mergedPullRequest: false }) },
 })
 
+artifactRow('collect', text('Open signals only. errors/open-a is open.'))
+artifactRow('cohort', text('Open-a belongs to the request validation cohort.'))
+artifactRow('record', text('Request validation has no live tasks or past fixes.'))
+row({ step: 'select', evidence: { ruling: ruling() } })
+artifactRow('sort-queue', text('Request validation is an easy fix with an established cause.'))
+artifactRow('work-queue', text('DEV-1 fixed request validation. Its fix workflow finished.'))
+row({ step: 'summarize-queue', outcome: 'decided', evidence: { ruling: ruling() } })
+row({ step: 'summarize-queue', outcome: 'nothing-to-decide', evidence: {} })
+artifactRow('judge-signals', text('errors/open-a: accurate. The report reproduces on release.'))
+row({ step: 'rule-signals', evidence: { ruling: ruling() } })
+
 /** Every step and declared outcome of the walked workflows, as table keys. */
 function catalogueKeys(): string[] {
   const keys = new Set<string>()
@@ -345,6 +356,23 @@ describe('step evidence walk', () => {
 })
 
 describe('the repairs each refuse the evidence they do not accept', () => {
+  test('work-queue refuses to close without a recorded artifact', () => {
+    expect(decideClose({ step: 'work-queue', evidence: {} })).toMatchObject({
+      action: 'refuse',
+      message: expect.stringContaining('floor recorded-artifact is unmet'),
+    })
+  })
+
+  test('rule-signals refuses to close without a ruling from the operator', () => {
+    expect(decideClose({ step: 'rule-signals', evidence: {} }).action).toBe('refuse')
+    expect(
+      decideClose({
+        step: 'rule-signals',
+        evidence: { ruling: { ...ruling(), answeredByOperator: false } },
+      }).action,
+    ).toBe('refuse')
+  })
+
   test('resolve-signal refuses to report a closed signal without its record', () => {
     const resolved = samples['resolve-signal:resolved']!
     expect(decideClose(resolved)).toMatchObject({ action: 'allow' })
