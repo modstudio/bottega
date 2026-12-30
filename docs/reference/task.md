@@ -439,7 +439,7 @@ show work activity collected on this machine, newest window first
 
 **Synopsis:** `bottega task set <key> [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--no-parent] [--assignee <name>] [--expect <revision>] [--force] [--abandon <reason>] [--body <text>] [--body-file <path>] [--space <slug|id>]`
 
-change task fields; external trackers support status when adapted; a replaced title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused
+change task fields; external trackers support status when adapted; a replaced title over 80 characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, as is a '## Requirements' section beside a Requirements document
 
 ### Options
 
@@ -464,7 +464,7 @@ change task fields; external trackers support status when adapted; a replaced ti
 
 **Synopsis:** `bottega task shape [--project <X>] [--list] [--closed <n>] [--read-calls <n>] [--read-seconds <n>] [--json] [--space <slug|id>]`
 
-count the tasks whose title or description breaks the task shape; closed tracker descriptions are read only with --list, and are otherwise reported as unread
+count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread
 
 ### Options
 

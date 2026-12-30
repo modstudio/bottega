@@ -353,7 +353,7 @@ function registerTaskShapeCommand(task: Command): void {
   task
     .command('shape')
     .description(
-      'count the tasks whose title or description breaks the task shape; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
+      'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread',
     )
     .option('--project <X>', 'limit the count to this project')
     .option(
@@ -381,7 +381,11 @@ function registerTaskShapeCommand(task: Command): void {
           readClosed: readsClosedDescriptions(command.opts().list, closed),
         },
       )
-      const report = measureTaskShape(read.tasks, closed)
+      const report = measureTaskShape(
+        read.tasks,
+        closed,
+        await listCommandTaskDocuments(options.project),
+      )
       if (!options.json) {
         console.log(
           formatTaskShapeReport(report, {
@@ -391,12 +395,13 @@ function registerTaskShapeCommand(task: Command): void {
         )
         return
       }
-      const { unfinishedBreaking, closedLongest, ...counts } = report
+      const { unfinishedBreaking, closedLongest, unfinishedBoth, ...counts } = report
       console.log(
         JSON.stringify({
           ...counts,
           unreadReasons: read.unreadReasons,
-          ...(command.opts().list ? { unfinishedBreaking, closedLongest } : {}),
+          both: unfinishedBoth.length,
+          ...(command.opts().list ? { unfinishedBreaking, closedLongest, unfinishedBoth } : {}),
         }),
       )
     })
@@ -438,7 +443,7 @@ function registerTaskQueryCommands(task: Command): void {
     task
       .command('set <key>')
       .description(
-        `change task fields; external trackers support status when adapted; a replaced title over ${TASK_TITLE_MAX} characters or a description without '## Objective' and '## Acceptance criteria' sections is refused`,
+        `change task fields; external trackers support status when adapted; a replaced title over ${TASK_TITLE_MAX} characters or a description without '## Objective' and '## Acceptance criteria' sections is refused, as is a '## Requirements' section beside a Requirements document`,
       )
       .option('--project <X>', 'resolve the task in this project')
       .option('--title <text>', 'replace the task title')

@@ -101,6 +101,16 @@ export function taskDescriptionRule(body: string | null | undefined): string | n
   return empty ? `the '## ${empty}' section must not be empty` : null
 }
 
+/** A task's requirements have one home: the description's section or the Requirements document. */
+export function requirementsPlaceRule(
+  description: string | null | undefined,
+  hasRequirementsDocument: boolean,
+): string | null {
+  if (!hasRequirementsDocument) return null
+  if (!levelTwoHeadingKeys(description ?? '').includes(sectionKey('Requirements'))) return null
+  return "a task's requirements are in one place, the description's '## Requirements' section or its Requirements document, never both"
+}
+
 /** A rich-text document serialized as JSON: its sections are not markdown, so it cannot be judged. */
 export function isProseMirrorDocument(text: string): boolean {
   if (!text.trimStart().startsWith('{')) return false

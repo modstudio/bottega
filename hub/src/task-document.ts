@@ -14,7 +14,11 @@ import { keepLocalPreviousVersion } from './local-task-document-revision.ts'
 import type { HostedPushChange, PushedDocument } from './push-contract.ts'
 import { hostedCreateDocument, hostedGetTask } from './task-client.ts'
 import { demoteOtherTaskDocumentRoleHolders } from './task-document-demotion.ts'
-import { resolveHostedTaskDocument, resolveHostedTaskDocuments } from './task-document-hosted.ts'
+import {
+  hostedTaskDescription,
+  resolveHostedTaskDocument,
+  resolveHostedTaskDocuments,
+} from './task-document-hosted.ts'
 import { formatTaskDocumentLabel, parseTaskDocumentLabel } from './task-document-label.ts'
 import { keepsPreviousVersion } from './task-document-revision.ts'
 import {
@@ -23,7 +27,12 @@ import {
   documentRoleRefusal,
   type TaskDocumentRole,
 } from './task-document-role.ts'
-import { assertChangedDocumentShape, assertNewDocumentShape } from './task-document-shape-check.ts'
+import {
+  assertChangedDocumentShape,
+  assertChangedRequirementsPlace,
+  assertNewDocumentShape,
+  assertNewRequirementsPlace,
+} from './task-document-shape-check.ts'
 import type { TaskDocument, TaskDocumentSummary } from './task-document-types.ts'
 import {
   missingTaskRecordLine,
@@ -46,6 +55,7 @@ type DocumentTask = {
   key: string
   project: string
   source: TaskSource
+  body: string | null
   next_document_number: number
 }
 
@@ -286,7 +296,16 @@ export async function createTaskDocument(
   const task = taskByRecordId<DocumentTask>(taskRecordId(upper, scope))
   if (task.source !== 'local') throw new Error(`task ${upper} is not local`)
   const mode = taskWriteMode(task.project, options.hosted)
-  assertNewDocumentShape(task.key, input, documentRole(input.role))
+  const role = documentRole(input.role)
+  assertNewDocumentShape(task.key, input, role)
+  if (role === 'requirements') {
+    const scoped = { project: task.project, recordId: task.record_id }
+    const description =
+      mode === 'local-authoritative'
+        ? task.body
+        : await hostedTaskDescription(task.key, scoped, options.hosted)
+    assertNewRequirementsPlace(task.key, role, description)
+  }
   if (input.title.trim() === FILED_ISSUE_REPORT_TITLE) await assertFiledReportText(input.body ?? '')
   return mode === 'local-authoritative'
     ? createLocalTaskDocument(task, input)
@@ -411,6 +430,13 @@ export async function updateTaskDocument(
   const hostedContext = await resolveHostedTaskDocument(value, options.scope, options.hosted)
   const before = hostedContext?.document ?? getLocalTaskDocument(value, options.scope)
   assertChangedDocumentShape(before, changes)
+  assertChangedRequirementsPlace(
+    before,
+    changes,
+    hostedContext
+      ? hostedContext.description
+      : taskByRecordId<DocumentTask>(before.task_record_id).body,
+  )
   if (
     changes.body !== undefined &&
     (changes.title ?? before.title).trim() === FILED_ISSUE_REPORT_TITLE
