@@ -1,5 +1,6 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigDestination, ConfigSecret, DataKey } from './config-client.ts'
+import type { ConfigEnvironment } from './config-directory.ts'
 import { missingDataKeyWrapRemedy } from './credential-machine-trust.ts'
 import { readCredentialMachineTrustFactsOrUnchecked } from './credential-machine-trust-reader.ts'
 import {
@@ -71,8 +72,12 @@ export async function hostedIdentity(
 /** Establish the signed-in user's identity for a project destination space. */
 export async function destinationHostedIdentity(
   client: ConfigClient,
-  destination: { spaceId: string; machine: MachineKeyPair & { keyId: string } },
-  pinned = readHostedConfigIdentity(),
+  destination: {
+    spaceId: string
+    machine: MachineKeyPair & { keyId: string }
+    env?: ConfigEnvironment
+  },
+  pinned = readHostedConfigIdentity(destination.env),
 ): Promise<HostedConfigIdentity> {
   if (!pinned)
     throw new Error(
@@ -80,7 +85,7 @@ export async function destinationHostedIdentity(
     )
   const current = await client.whoami()
   if (current.user.id !== pinned.userId)
-    throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath()))
+    throw new Error(pinnedUserMismatchRemedy(pinned.userId, hostedConfigSpacePath(destination.env)))
   const membership = recordSpaceRequestDecision(
     destination.spaceId,
     current.activeSpaceId,

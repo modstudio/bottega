@@ -15,6 +15,7 @@ import {
 } from './config-store.ts'
 import type { CredentialPreferencePayload } from './credential.ts'
 import { credentialPayerFromScope, resolveCredential } from './credential-resolution.ts'
+import { type HostedConfigIdentity, readHostedConfigIdentity } from './hosted-config-space.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
@@ -354,16 +355,21 @@ export async function getConfig(
 export function createHostedConfigValueOpener(
   client: ConfigClient,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  selectedIdentity?: HostedConfigIdentity,
 ): ConfigValueOpener {
   return async (input) => {
     if (!input.row.envelope || !input.row.dekId)
       throw new Error('config secret response has no envelope or data key')
     const machine = await localMachine(env)
-    const identity = await hostedSecretIdentity(
-      client,
-      { destinationSpaceId: input.spaceId },
-      machine,
-    )
+    const identity =
+      selectedIdentity?.spaceId === input.spaceId
+        ? selectedIdentity
+        : await hostedSecretIdentity(
+            client,
+            { destinationSpaceId: input.spaceId },
+            machine,
+            readHostedConfigIdentity(env),
+          )
     const [key, trust] = await Promise.all([
       client.getDataKey(input.row.dekId, machine.keyId, {
         destinationSpaceId: input.spaceId,

@@ -206,7 +206,6 @@ export function credentialDisplayRows(
       const result = resolveCredential({
         spaceId,
         projectId: target.id,
-        projectName: target.id ? target.name : undefined,
         provider: identity.provider,
         name: identity.name,
         type: identity.type,

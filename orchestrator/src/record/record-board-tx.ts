@@ -67,3 +67,15 @@ export async function withBoardTenant<T>(
 export function boardUuidArray(tx: SQL, ids: readonly string[]) {
   return tx.array([...ids], 'uuid')
 }
+
+/** Project lookups obey reader RLS. bindTenant supplies the request's fallback space. */
+export function hostedBoardSpaceSql(tx: SQL) {
+  return tx.unsafe(`COALESCE(
+    (SELECT author.space_id FROM project AS author WHERE author.id = board_message.author_project_id),
+    (SELECT scoped.space_id
+      FROM unnest(board_message.scope_project_ids) WITH ORDINALITY AS scope(project_id, position)
+      JOIN project AS scoped ON scoped.id = scope.project_id
+      ORDER BY scope.position LIMIT 1),
+    NULLIF(current_setting('app.space_id', true), '')::uuid
+  ) AS space_id`)
+}

@@ -12,6 +12,7 @@ function message(kind: 'notice' | 'question'): HostedBoardMessage {
       kind === 'notice'
         ? '01990000-0000-7000-8000-000000000011'
         : '01990000-0000-7000-8000-000000000012',
+    spaceId: '01990000-0000-7000-8000-000000000031',
     kind,
     purpose: kind === 'question' ? 'request' : 'request',
     threadRootId: null,

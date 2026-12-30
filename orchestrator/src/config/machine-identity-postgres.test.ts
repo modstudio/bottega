@@ -1,10 +1,13 @@
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ConfigClient, configClient } from '../../../shared/config-client.ts'
 import { createHostedConfigValueOpener } from '../../../shared/config-store-read.ts'
-import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
+import {
+  readHostedConfigIdentity,
+  writeHostedConfigIdentity,
+} from '../../../shared/hosted-config-space.ts'
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { writeMachineKey } from '../../../shared/machine-key-store.ts'
@@ -16,12 +19,14 @@ import {
   sealValue,
   wrapDataKey,
 } from '../../../shared/secret-envelope.ts'
+import { pinTrustedMachine, readTrustList } from '../../../shared/trust-list.ts'
 import { decodeTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
 import { createConfigValueRecordClient } from '../config-store/record-client.ts'
+import { createConfigStore, createHostedConfigStoreCrypto } from '../config-store/service.ts'
 import { type TypedRotation, typedRotation } from '../config-store/typed-rotation.ts'
 import * as recordConfig from '../record/record-config.ts'
 import * as typedRecord from '../record/record-config-value.ts'
@@ -53,6 +58,11 @@ const scenarios = [
   { name: 'refuses without a current data-key wrap before making any write', stop: 'missing-wrap' },
   { name: 'resumes an interrupted re-seal in the target space only', stop: 'reseal' },
   { name: 're-seals on approval after a revocation', stop: 'approve' },
+  { name: 're-seals on trust after a revocation outside the home and active space', stop: 'trust' },
+  {
+    name: 'wraps the first data key for a machine trusted before the first write',
+    stop: 'first-write',
+  },
   { name: 'rechecks a write that lands during retirement', stop: 'late-write' },
   { name: 'keeps the concurrent change when a re-seal conflicts', stop: 'conflict' },
   { name: 'retries after an interruption between typed rows', stop: 'typed-interrupt' },
@@ -62,20 +72,29 @@ const scenarios = [
 type RevokeScenario = (typeof scenarios)[number]
 type RecordCall = { path: string; method: string; space: string | null }
 
-test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
+let root: string
+let previous: Record<string, string | undefined>
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'named-machine-identity-'))
+  previous = {
+    BOTTEGA_CONFIG_HOME: process.env.BOTTEGA_CONFIG_HOME,
+    BOTTEGA_KEYSTORE: process.env.BOTTEGA_KEYSTORE,
+  }
+  process.env.BOTTEGA_CONFIG_HOME = root
+  process.env.BOTTEGA_KEYSTORE = 'file'
+})
+afterEach(() => {
+  restoreEnvironment(previous)
+  rmSync(root, { recursive: true, force: true })
+})
+
+test.each(scenarios)('named-space machine identity $name', async ({ stop }) => {
   const first = newRecordId()
   const target = newRecordId()
   const userId = newRecordId()
   const database = await createHostedRecordFixture({ spaceId: first, userId })
   const url = 'postgres://machine-revoke.test/record'
   const restore = installRecordPool(url, pgliteSql(database))
-  const root = mkdtempSync(join(tmpdir(), 'named-revoke-'))
-  const previous = {
-    BOTTEGA_CONFIG_HOME: process.env.BOTTEGA_CONFIG_HOME,
-    BOTTEGA_KEYSTORE: process.env.BOTTEGA_KEYSTORE,
-  }
-  process.env.BOTTEGA_CONFIG_HOME = root
-  process.env.BOTTEGA_KEYSTORE = 'file'
   try {
     const local = await generateMachineKeyPair()
     const retired = await generateMachineKeyPair()
@@ -86,6 +105,7 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
     writeMachineKey(local)
     writeMachineSigningKey(signing, process.env)
     writeHostedConfigIdentity({ spaceId: first, userId })
+    if (stop === 'first-write') await pinTrustedMachine(localId, local.publicKey, 'current')
 
     await database.exec('RESET ROLE')
     await database.query(
@@ -125,6 +145,14 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
         ],
       )
     }
+    const revoked = stop === 'trust' ? await generateMachineKeyPair() : undefined
+    const revokedId = revoked && (await machineKeyId(revoked.publicKey))
+    if (revoked) {
+      await database.query(
+        "INSERT INTO machine_public_key (id,space_id,user_id,key_id,public_key,label,created_at) VALUES ($1,$2,$3,$4,$5,'revoking',now())",
+        [newRecordId(), target, userId, revokedId, revoked.publicKey],
+      )
+    }
     if (stop === 'already-retired')
       await database.query(
         `UPDATE machine_public_key SET revoked_at=now() - interval '1 day' WHERE key_id=$1 AND space_id=$2`,
@@ -146,6 +174,14 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
     })
     const { original } = seeded
     let insertLate = seeded.insertLate
+    if (revokedId) {
+      await database.exec('RESET ROLE')
+      await database.query(
+        "UPDATE secret_dek SET created_at=now() - interval '1 day' WHERE id=$1",
+        [original.get(target)],
+      )
+      await database.exec('SET ROLE record_actor')
+    }
     if (stop === 'already-retired') {
       await recordConfig.tenant({ url, userId, spaceId: target }, async (tx) => {
         await tx`UPDATE secret_dek SET retired_at=now() WHERE id=${original.get(target)!}::uuid`
@@ -213,7 +249,7 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
       },
       'fixture-token',
     )
-    await verifyTypedRotation({
+    const verification = {
       stop,
       client,
       calls,
@@ -225,12 +261,14 @@ test.each(scenarios)('named-space revoke $name', async ({ stop }) => {
       original,
       publicKey: Buffer.from(retired.publicKey).toString('base64url'),
       request: (request) => Promise.resolve(app.request(request)),
-    })
+    } satisfies Parameters<typeof verifyTypedRotation>[0]
+    const recipient = { ...retired, keyId: retiredId }
+    if (revokedId) await verifyNamedTrust(verification, recipient, revokedId)
+    else if (stop === 'first-write') await verifyFirstWrite(verification, recipient, userId)
+    else await verifyTypedRotation(verification)
   } finally {
-    restoreEnvironment(previous)
     restore()
     await database.close()
-    rmSync(root, { recursive: true, force: true })
   }
 })
 
@@ -263,6 +301,7 @@ async function seedSpaceKeys(input: {
   let insertLate: (() => Promise<unknown>) | undefined
   const original = new Map<string, string>()
   for (const spaceId of [first, target]) {
+    if (spaceId === target && stop === 'first-write') continue
     const tenant = { url, userId, spaceId, spaceIds: [first, target] }
     const entries = machineRevokeTrustLogFixture(
       true,
@@ -411,6 +450,112 @@ function typedTransport(
     }
     return request(incoming)
   }
+}
+
+type Machine = Awaited<ReturnType<typeof localMachine>>
+
+function valuesFor(request: (request: Request) => Promise<Response>) {
+  return createConfigValueRecordClient({
+    baseUrl: 'https://revoke.example.test',
+    token: 'fixture-token',
+    transport: (input, init) => request(new Request(input, init)),
+  })
+}
+
+async function verifyNamedTrust(
+  {
+    client,
+    target,
+    localId,
+    retiredId,
+    publicKey,
+    request,
+  }: Parameters<typeof verifyTypedRotation>[0],
+  recipient: Machine,
+  revokedId: string,
+) {
+  const selected = { spaceId: target, slug: 'target' }
+  const destination = { destinationSpaceId: target }
+  const values = valuesFor(request)
+  const typed = typedRotation(values, createHostedConfigValueOpener(client))
+  const trust = () =>
+    machineTrust(retiredId, publicKey, 'recipient', selected, client, process.env, typed)
+  const before = await client.currentDataKey(localId, destination)
+  await client.revokeMachineKey(revokedId, destination)
+  expect(await trust()).toEqual({
+    added: 1,
+    warnings: [],
+  })
+  const current = await client.currentDataKey(retiredId, destination)
+  expect(current.version).toBe(before.version + 1)
+  expect(current.wraps).toHaveLength(1)
+  const row = await client.getSecret('TOKEN', 'space', 'default', destination)
+  expect(row).toMatchObject({ dekId: current.id, rowVersion: 2 })
+  expect(
+    new TextDecoder().decode(await openHostedSecretRow(client, row, destination, recipient)),
+  ).toBe(target)
+
+  const env = { ...process.env, BOTTEGA_CONFIG_HOME: join(root, 'recipient') }
+  writeMachineKey(recipient, env)
+  writeHostedConfigIdentity(readHostedConfigIdentity()!, env)
+  const open = createHostedConfigValueOpener(client, env)
+  for (const scope of ['user', 'space'] as const) {
+    const row = await values.get(
+      { path: 'fixture/token', scope, mode: 'live', environment: 'local', projectId: null },
+      destination,
+    )
+    expect(row).toMatchObject({ dekId: current.id, rowVersion: 2 })
+    expect(await open({ row, spaceId: target })).toBe(scope)
+  }
+  const pinned = await readTrustList()
+  expect(await trust()).toEqual({
+    added: 0,
+    warnings: [],
+  })
+  expect(await readTrustList()).toEqual(pinned)
+  expect(await client.currentDataKey(retiredId, destination)).toEqual(current)
+  expect((await client.listDataKeys(destination)).map(({ version }) => version).sort()).toEqual([
+    before.version,
+    current.version,
+  ])
+}
+
+async function verifyFirstWrite(
+  { client, target, retiredId, publicKey, request }: Parameters<typeof verifyTypedRotation>[0],
+  recipient: Machine,
+  userId: string,
+) {
+  const destination = { destinationSpaceId: target }
+  expect(
+    await machineTrust(
+      retiredId,
+      publicKey,
+      'recipient',
+      { spaceId: target, slug: 'target' },
+      client,
+    ),
+  ).toEqual({ added: 1, warnings: [] })
+  expect(await client.listDataKeys(destination)).toEqual([])
+
+  const record = valuesFor(request)
+  const store = createConfigStore({
+    record,
+    crypto: createHostedConfigStoreCrypto(client),
+    identity: async () => ({ userId, personalSpaceId: null }),
+    readCredentialPreferences: async () => [],
+  })
+  const saved = await store.setConfig({
+    path: 'fixture/token',
+    type: 'token',
+    value: 'first-write',
+    project: { id: null, spaceId: target, destinationSpaceId: target },
+    scope: 'shared',
+  })
+  const key = await client.currentDataKey(recipient.keyId, destination)
+  expect(key.version).toBe(1)
+  expect(key.id).toBe(saved.dekId!)
+  expect(key.wraps).toHaveLength(1)
+  expect(key.wraps[0]?.recipientKeyId).toBe(recipient.keyId)
 }
 
 async function verifyTypedRotation(input: {

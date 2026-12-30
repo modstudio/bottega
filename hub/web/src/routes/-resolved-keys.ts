@@ -183,8 +183,6 @@ export function resolvedKeys(data: RecordResolvedKeysResponse): ResolvedKeys {
                     personalSpaceId: data.personalSpaceId,
                     spaceId: space.id,
                     projectId: target.id,
-                    projectName: target.id ? target.name : undefined,
-                    spaceName: space.name,
                     candidates,
                     preferences: space.preferences,
                   },

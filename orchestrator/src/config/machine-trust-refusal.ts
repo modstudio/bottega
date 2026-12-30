@@ -28,7 +28,7 @@ const missingLocalTrustLogKeyRefusal = (keyId: string, spaceSlug: string) =>
     ),
   )
 
-export const missingTrustLogKeyRefusal = (keyId: string, spaceSlug: string) =>
+const missingTrustLogKeyRefusal = (keyId: string, spaceSlug: string) =>
   renderRefusal(
     refusal('config.key-not-in-trust-log', `the space's machine trust log does not list ${keyId}`, {
       kind: 'edit',

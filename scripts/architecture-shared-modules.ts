@@ -42,12 +42,7 @@ export const sharedModules: ArchitectureModule[] = [
     './record-space-membership.ts',
     './trust-log-keys.ts',
   ]),
-  module('shared/credential-resolution.ts', [
-    './brand.ts',
-    './config-path-replacements.ts',
-    './config-store.ts',
-    './credential.ts',
-  ]),
+  module('shared/credential-resolution.ts', ['./brand.ts', './config-store.ts', './credential.ts']),
   module('shared/record-timestamp.ts', []),
   module('shared/session-liveness.ts', []),
   module('shared/run-process-marker.ts', []),
@@ -159,6 +154,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/hosted-secret-opening.ts', [
     './brand.ts',
     './config-client.ts',
+    './config-directory.ts',
     './credential-machine-trust.ts',
     './credential-machine-trust-reader.ts',
     './hosted-config-space.ts',

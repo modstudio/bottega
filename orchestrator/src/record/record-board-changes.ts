@@ -13,7 +13,12 @@ import { hostedBoardTags } from './record-board-message-tags.ts'
 import { hostedBoardMessageView } from './record-board-messages.ts'
 import { upsertHostedBoardPresence } from './record-board-presence.ts'
 import { hostedBoardReceiptView } from './record-board-receipts.ts'
-import { type BoardTenant, boardUuidArray, withBoardTenant } from './record-board-tx.ts'
+import {
+  type BoardTenant,
+  boardUuidArray,
+  hostedBoardSpaceSql,
+  withBoardTenant,
+} from './record-board-tx.ts'
 
 export async function readHostedBoardHead(input: BoardTenant): Promise<string> {
   return withBoardTenant(input, false, async (tx) => {
@@ -46,7 +51,8 @@ export async function listHostedBoardChanges(
   return withBoardTenant(input, false, async (tx) => {
     await upsertHostedBoardPresence(tx, input)
     const messages = (await tx`
-      SELECT board_message.*, project.name AS author_project_name FROM board_message
+      SELECT board_message.*, ${hostedBoardSpaceSql(tx)}, project.name AS author_project_name
+      FROM board_message
       LEFT JOIN project ON project.id=board_message.author_project_id
       WHERE board_message.revision > ${input.after}::bigint
       ORDER BY board_message.revision
