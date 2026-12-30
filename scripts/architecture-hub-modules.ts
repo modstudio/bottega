@@ -879,6 +879,7 @@ export const hubModuleSpecs = [
       '../../shared/write-shape.ts',
       '../../shared/task-writing-guide.ts',
       '../../shared/task-shape.ts',
+      '../../shared/task-shape-contract.ts',
       '../../shared/task-document-shape.ts',
       './task-shape-report.ts',
       './task-shape-read.ts',

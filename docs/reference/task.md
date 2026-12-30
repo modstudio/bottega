@@ -30,6 +30,7 @@ tasks and task documents
 - [bottega task recent](#bottega-task-recent)
 - [bottega task set](#bottega-task-set)
 - [bottega task shape](#bottega-task-shape)
+- [bottega task shape export](#bottega-task-shape-export)
 - [bottega task show](#bottega-task-show)
 - [bottega task tracker-new](#bottega-task-tracker-new)
 
@@ -479,6 +480,21 @@ count the tasks whose title or description breaks the task shape, and the unfini
 ### Related
 
 - [bottega task](./task.md#bottega-task)
+- [bottega task shape export](./task.md#bottega-task-shape-export)
+
+## bottega task shape export
+
+**Synopsis:** `bottega task shape export [--out <path>]`
+
+write the task shape as one JSON file that another project keeps a copy of
+
+### Options
+
+- `--out <path>`: write the file here instead of printing it
+
+### Related
+
+- [bottega task shape](./task.md#bottega-task-shape)
 
 ## bottega task show
 

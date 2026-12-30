@@ -79,6 +79,17 @@ import { reportInstallationStatus } from './installation-doctor.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
 import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
+import { reportTaskShapeCopies } from './task-shape-copy-doctor.ts'
+
+/** What each project's own checkout must hold for the lifecycle to work. */
+function reportProjectFiles(
+  projects: Parameters<typeof reportProjectLifecycles>[0] &
+    Parameters<typeof reportTaskShapeCopies>[0],
+  presentation: DoctorReporter,
+): void {
+  reportProjectLifecycles(projects, presentation)
+  reportTaskShapeCopies(projects, presentation)
+}
 
 type DoctorFlags = { has(name: string): boolean }
 // Mirrors the route readiness port locally because doctor may not import the routing concern.
@@ -905,7 +916,7 @@ export async function doctorCommand(
     '../project/main-checkout-invariant.ts'
   )
   const repositoryProjects = registeredProjects().filter(isProjectRepository)
-  reportProjectLifecycles(repositoryProjects, presentation)
+  reportProjectFiles(repositoryProjects, presentation)
   reportCheckoutRegister(
     repositoryProjects,
     presentation,
