@@ -4,7 +4,6 @@ import { hostname } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   ConfigClient,
-  ConfigDestination,
   DataKey,
   ConfigWriteDestination as WriteDestination,
 } from '../../../shared/config-client.ts'
@@ -80,10 +79,26 @@ async function identity(client: ConfigClient, env: ConfigEnvironment = process.e
   return hostedIdentity(client, readHostedConfigIdentity(env))
 }
 
-async function unpinServerRevoked(client: ConfigClient, destination: ConfigDestination = {}) {
-  const remote = await client.listMachineKeys(destination)
-  for (const key of remote) if (key.revokedAt) await unpinTrustedMachine(key.keyId)
-  return remote
+async function unpinRevoked(
+  keys: readonly { keyId: string; revokedAt: string | null }[],
+  env: ConfigEnvironment = process.env,
+) {
+  const pinned = await readTrustList(env)
+  for (const key of keys)
+    if (key.revokedAt && pinned[key.keyId]) await unpinTrustedMachine(key.keyId, env)
+}
+
+/** The keys trusted once the target is pinned and revoked pins are gone; a trust log overrides pins. */
+function trustAfterPin(
+  before: { keys: TrustedKeys; anchored: boolean },
+  remote: readonly { keyId: string; revokedAt: string | null }[],
+  target: { keyId: string; public_key: string; label: string },
+): TrustedKeys {
+  if (before.anchored) return before.keys
+  const revoked = new Set(remote.filter((key) => key.revokedAt).map((key) => key.keyId))
+  const kept = Object.entries(before.keys).filter(([keyId]) => !revoked.has(keyId))
+  const { keyId, public_key, label } = target
+  return { [keyId]: { public_key, label }, ...Object.fromEntries(kept) }
 }
 
 /** The confirmation line machine init prints: the home space this machine is pinned to. */
@@ -188,24 +203,21 @@ export async function machineTrust(
   const registered = keys.find((item) => item.keyId === keyId)
   const refusal = trustRefusal.machineTrustRefusal(keyId, registered, selected.slug)
   if (refusal) throw new Error(refusal)
-  const beforePin = await trustForSpace(client, selected.spaceId, env)
+  const beforePin = await trustForSpace(client, who.spaceId, env)
   const keyIds = { local: machine.keyId, target: keyId }
   const anchoredRefusal = trustRefusal.anchoredTrustRefusal(beforePin, keyIds, selected.slug)
   if (anchoredRefusal) throw new Error(anchoredRefusal)
-  for (const key of keys)
-    if (key.revokedAt && pinned[key.keyId]) await unpinTrustedMachine(key.keyId, env)
-  if (!pinned[keyId]) await pinTrustedMachine(keyId, publicBytes, label, env)
-  const trust = await trustedKeysForSpace(client, selected.spaceId, env)
-  if (!trust[machine.keyId]) throw new Error('machine is absent from the trust list after pinning')
-  if (!trust[keyId]) throw new Error(trustRefusal.missingTrustLogKeyRefusal(keyId, selected.slug))
-  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${shellQuote(publicKey)} --label ${shellQuote(label)} --space ${shellQuote(selected.slug)} --yes\``
+  const trust = trustAfterPin(beforePin, keys, { keyId, public_key: publicKey, label })
   const before = await client.currentDataKey(machine.keyId, destination).catch((error: unknown) => {
     if (!isNotFound(error)) throw error
     return null
   })
+  if (before) await openCurrentKey(client, before, machine, who, trust, true)
+  await unpinRevoked(keys, env)
+  if (!pinned[keyId]) await pinTrustedMachine(keyId, publicBytes, label, env)
   if (!before) return { added: pinned[keyId] ? 0 : 1, warnings: [] }
+  const retry = `\`${PLATFORM_SLUG} machine config machine trust ${keyId} ${shellQuote(publicKey)} --label ${shellQuote(label)} --space ${shellQuote(selected.slug)} --yes\``
   const rotate = shouldRotateAfterRevocation(before, keys)
-  if (rotate) await openCurrentKey(client, before, machine, who, trust, true)
   const result = await rotateDataKey(
     { client, machine, who, trust, retry, env, typed },
     before,
@@ -360,7 +372,8 @@ export async function machineRevoke(
   const trust = await trustedKeysForSpace(client, who.spaceId)
   const before = await client.currentDataKey(machine.keyId, destination)
   const dek = await openCurrentKey(client, before, machine, who, trust, requested !== undefined)
-  const remote = await unpinServerRevoked(client, destination)
+  const remote = await client.listMachineKeys(destination)
+  await unpinRevoked(remote)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   if (!revokedAt) await preserveSelfWrap(client, machine, before, trust, dek, destination)
   await appendTrustLogRevoke(client, machine.keyId, keyId, who.spaceId)

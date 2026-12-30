@@ -548,7 +548,9 @@ test.each(['revoked', 'unregistered'])(
 test('machine trust replaces no data key that this machine cannot open', async () => {
   const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
   fixture.current().wraps.splice(0)
+  const pinned = await readTrustList()
   await expect(trustRecipient(fixture)).rejects.toBeInstanceOf(HostedOpenError)
+  expect(await readTrustList()).toEqual(pinned)
   expect(fixture.created).toEqual([])
 })
 
