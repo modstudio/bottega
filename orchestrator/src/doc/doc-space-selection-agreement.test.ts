@@ -10,6 +10,7 @@ import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { getDoc, listDocRevisions } from '../../test/fixtures/doc-local-read.ts'
 import { setDoc as seedDoc } from '../../test/fixtures/docs.ts'
+import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -25,6 +26,7 @@ import * as commandOutput from '../commands/support.ts'
 import { db } from '../database/db.ts'
 import * as hubNotes from '../mcp/hub-notes.ts'
 import { upsertProject } from '../project/projects.ts'
+import { rememberActiveRecordSpace } from '../project-space.ts'
 import { type RecordApiClient, RecordApiRequestError } from '../record/record-api-client.ts'
 import type { RecordDocRevision } from '../record/record-doc-mapping.ts'
 import { importCanon } from './canon-import.ts'
@@ -604,6 +606,89 @@ function hostedRevision(row: HostedRow): RecordDocRevision {
   }
 }
 
+test('docs MCP reads and writes the named document space outside the active space', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  rememberActiveRecordSpace(db(), 'personal-space')
+  const other = {
+    ...hostedRow('team-space', 'Team docs'),
+    title: 'Team document',
+    body: '---\nstatus: open\n---\n\nTeam document body.\n',
+  }
+  const active = { ...hostedRow('personal-space', 'Personal'), title: 'Personal document' }
+  const effects: unknown[] = []
+  const fixture = installHostedRows([other, active], {
+    upsertDoc: async (input, destination) => {
+      effects.push([input.id, destination.destinationSpaceId])
+      return { id: other.id, revisionId: newRecordId() }
+    },
+    consumeDoc: async (id, _input, destination) => {
+      effects.push([id, destination.destinationSpaceId])
+      return { id, revisionId: newRecordId(), alreadyConsumed: false }
+    },
+    listRevisions: async (id, destination) => {
+      expect(id).toBe(other.id)
+      expect(destination?.destinationSpaceId).toBe('team-space')
+      return [hostedRevision(other)]
+    },
+  })
+  const address = { scope: 'global', slug: 'remote-global', space: 'Team docs' }
+  const write = { ...address, reason: 'Verify the selected document space.' }
+  await withDocsMcpClient(async (client) => {
+    for (const [name, args] of [
+      ['list_docs', { scope: 'global', space: 'Team docs' }],
+      ['get_doc', address],
+      ['get_doc', { ...address, audience: 'technical' }],
+    ] as const) {
+      const response = await client.callTool({ name, arguments: args })
+      expect(response.isError, name).not.toBe(true)
+      expect(JSON.stringify(response.content), name).toContain('Team document')
+      expect(JSON.stringify(response.content), name).not.toContain('Personal document')
+    }
+    const history = await client.callTool({ name: 'list_doc_revisions', arguments: address })
+    expect(history.isError).not.toBe(true)
+    expect(JSON.stringify(history.content)).toContain(String(other.latestRevisionId))
+    for (const [name, args] of [
+      ['set_doc', { ...write, title: 'Revised', body: 'Revised content.' }],
+      ['set_doc_status', { ...write, status: 'archived' }],
+      ['consume_doc', address],
+      ['remove_doc', write],
+    ] as const) {
+      const response = await client.callTool({ name, arguments: args })
+      expect(response.isError, `${name} ${JSON.stringify(response.content)}`).not.toBe(true)
+    }
+  })
+  expect(effects).toEqual(Array.from({ length: 3 }, () => [other.id, 'team-space']))
+  expect(fixture.deletes).toEqual([{ id: other.id, destination: 'team-space' }])
+  expect(fixture.rows()).toEqual([active])
+})
+
+test('named revision reads verify the hosted parent document space', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const row = hostedRow('team-space', 'Team docs')
+  const revision = hostedRevision(row)
+  rememberActiveRecordSpace(db(), 'personal-space')
+  installHostedRows([row], {
+    async getDocRevision(id, destination) {
+      if (id === revision.id && destination?.destinationSpaceId === row.spaceId) return revision
+      throw new RecordApiRequestError('no revision', 'refused', 404)
+    },
+  })
+  await withDocsMcpClient(async (client) => {
+    const refused = await client.callTool({
+      name: 'get_doc_revision',
+      arguments: { id: revision.id, space: 'Personal' },
+    })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('retry with --space Team docs')
+    const allowed = await client.callTool({
+      name: 'get_doc_revision',
+      arguments: { id: revision.id, space: 'Team docs' },
+    })
+    expect(allowed.isError).not.toBe(true)
+    expect(JSON.stringify(allowed.content)).toContain(revision.id)
+  })
+})
+
 test('typed history and restore use the newest tombstone revision when no live row exists', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   const older = { ...hostedRow('team-space', 'Team docs'), deletedAt: '2026-11-29' }
@@ -787,6 +872,15 @@ test('typed doc search passes the space to retrieval and reads hosted result met
     await invokeDoc(['doc', 'search', 'search', '--json'], 'Team docs')
     expect(run.mock.calls[0]?.[0].slice(-2)).toEqual(['--space', 'team-space'])
     expect(JSON.parse(String(log.mock.calls[0]?.[0])).results[0].summary).toBe('Hosted summary.')
+    await withDocsMcpClient(async (client) => {
+      const result = await client.callTool({
+        name: 'search_docs',
+        arguments: { query: 'search', space: 'Team docs' },
+      })
+      expect(result.isError).not.toBe(true)
+      expect(run.mock.calls[1]?.[0].slice(-2)).toEqual(['--space', 'team-space'])
+      expect(JSON.stringify(result.content)).toContain('Hosted summary.')
+    })
   } finally {
     log.mockRestore()
     run.mockRestore()

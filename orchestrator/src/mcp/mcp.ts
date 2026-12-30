@@ -13,7 +13,7 @@ import {
 } from '../record/record-command-space.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
-import { listWorkflowCommand } from '../workflow/workflow-definition-commands.ts'
+import { readWorkflowCommandList } from '../workflow/workflow-definition-commands.ts'
 
 registerStandardRuntime()
 
@@ -445,17 +445,8 @@ function registerWorkflowListTool(server: McpServer): void {
       }),
     },
     async ({ retired }) => {
-      if (requestedSpace() !== undefined) {
-        let rows: unknown
-        await listWorkflowCommand(
-          (value) => {
-            rows = value
-          },
-          undefined,
-          retired,
-        )
-        return text(rows)
-      }
+      if (requestedSpace() !== undefined)
+        return text(await readWorkflowCommandList(undefined, retired))
       return text(
         listResolvedWorkflows(
           resolveMcpWorkflowSpace(process.cwd()).spaceId,

@@ -6,6 +6,7 @@ import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -283,11 +284,20 @@ test('board commands preflight owners and claim or deliver only messages in the 
       expect(warnings).toEqual([])
     },
     'board read': async () => {
-      for (const flags of [['--claim'], []]) {
-        const report = JSON.parse(await cli(['read', ...flags]))
-        expect(report.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
-        expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
-      }
+      const claimed = JSON.parse(await cli(['read', '--claim']))
+      expect(claimed.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
+      expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
+      expect(writes).toEqual([])
+      await withDocsMcpClient(async (client) => {
+        const result = await client.callTool({ name: 'board_read', arguments: { space: 'team' } })
+        expect(result.isError).not.toBe(true)
+        const payload = JSON.parse((result.content as { text: string }[])[0]!.text)
+        expect(payload.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
+        expect(writes).toEqual([selected.id])
+      })
+      const report = JSON.parse(await cli(['read', '--all']))
+      expect(report.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
+      expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
       expect(writes).toEqual([selected.id])
     },
   }
@@ -302,6 +312,16 @@ test('board commands preflight owners and claim or deliver only messages in the 
     )
     for (const [name, argv] of Object.entries(localTargets))
       await expect(cli(argv), name).rejects.toThrow('retry with --space home')
+    await withDocsMcpClient(async (client) => {
+      for (const [name, args] of [
+        ['board_suggestion_post', { id: suggestion.recordId, audience: 'operator' }],
+        ['board_suggestion_decline', { id: suggestion.recordId }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args, space: 'team' } })
+        expect(result.isError, name).toBe(true)
+        expect(JSON.stringify(result.content), name).toContain('retry with --space home')
+      }
+    })
     const localClaim = newRecordId()
     const personalClaim = newRecordId()
     for (const [id, projectId] of [
@@ -341,6 +361,11 @@ test('board commands preflight owners and claim or deliver only messages in the 
     )
     membershipAvailable = false
     expect(JSON.parse(await cli(['claim', 'list'], null)).claims).toEqual([])
+    await withDocsMcpClient(async (client) => {
+      const result = await client.callTool({ name: 'board_claim_list' })
+      expect(result.isError).not.toBe(true)
+      expect(JSON.stringify(result.content)).not.toContain(personalClaim)
+    })
     membershipAvailable = true
     const localSelected = postNotice(
       { audience: `session:${reader}`, title: 'Local team notice', body: 'Team notice' },
@@ -406,6 +431,34 @@ test('board commands preflight owners and claim or deliver only messages in the 
       process.chdir(cwdBefore)
       rmSync(unregistered, { recursive: true, force: true })
     }
+    await withDocsMcpClient(async (client) => {
+      for (const [name, args] of [
+        ['board_post', { audience: 'operator', title: 'Wrong space', body: 'Wrong space' }],
+        ['board_ask', { audience: 'operator', title: 'Wrong space', body: 'Wrong space' }],
+        ['board_reply', { root_id: owner.id, body: 'Wrong space' }],
+        ['board_accept', { question_id: selected.id, reply_id: owner.id }],
+        ['board_ack', { id: owner.id }],
+        ['board_file_note', { question_id: owner.id }],
+        ['board_withdraw', { id: owner.id }],
+        ['board_status', { id: owner.id }],
+        ['board_thread', { id: owner.id }],
+        ['board_claim_take', { project: 'board-space-home', subject: 'resource:fixture' }],
+        ['board_claim_release_task', { project: 'board-space-home', key: 'DEV-1' }],
+        ['board_claim_renew', { id: homeClaim.id }],
+        ['board_claim_release', { id: homeClaim.id }],
+        ['board_claim_list', { project: 'board-space-home' }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args, space: 'team' } })
+        expect(result.isError, name).toBe(true)
+        expect(JSON.stringify(result.content), name).toContain('retry with --space home')
+      }
+      const claims = await client.callTool({
+        name: 'board_claim_list',
+        arguments: { space: 'team' },
+      })
+      expect(JSON.stringify(claims.content)).toContain(teamClaim.id)
+      expect(JSON.stringify(claims.content)).not.toContain(homeClaim.id)
+    })
     expect(hostedMutations).toEqual([])
     expect(writes).toEqual([])
     await expect(cli(['status', unknown.id])).rejects.toThrow(

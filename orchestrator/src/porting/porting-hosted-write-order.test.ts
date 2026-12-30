@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
+import { rememberActiveRecordSpace } from '../project-space.ts'
 import {
   addDoctrineRule,
   addSkip,
@@ -108,6 +110,66 @@ test('project-less doctrine writes require and use an explicit space', async () 
   )
   expect(await retireDoctrineRule(993, space, at)).toBe(true)
   expect(calls).toEqual([space, space])
+  const saved = db()
+    .query<{ record_id: string }, [string]>(
+      'SELECT record_id FROM port_doctrine WHERE space_id=? AND number=993',
+    )
+    .get(space)!
+  const client = createMemoryRecordApiClient()
+  const destinations: unknown[] = []
+  installRecordApiClient({
+    ...client,
+    whoami,
+    async listPortCatalogue(_table, _query, destination) {
+      destinations.push(destination?.destinationSpaceId)
+      return {
+        items: [
+          {
+            id: saved.record_id,
+            spaceId: space,
+            number: 993,
+            title: 'Explicit',
+            body: 'Explicit body.',
+            createdAt: at,
+            retiredAt: null,
+            version: 2,
+            updatedAt: at,
+          },
+        ],
+        nextCursor: null,
+      }
+    },
+    async writePort(input, destination) {
+      destinations.push(destination.destinationSpaceId)
+      if (input.action !== 'add_doctrine' && input.action !== 'retire_doctrine')
+        throw new Error('unexpected write')
+      return {
+        doctrine: {
+          id: input.number === 993 ? saved.record_id : newRecordId(),
+          number: input.number,
+          spaceId: space,
+          title: 'Explicit',
+          body: 'Explicit body.',
+          createdAt: at,
+          retiredAt: input.action === 'retire_doctrine' ? input.retiredAt : null,
+          version: input.action === 'retire_doctrine' ? 3 : 1,
+          updatedAt: at,
+        },
+      }
+    },
+  })
+  rememberActiveRecordSpace(db(), activeSpace)
+  await withDocsMcpClient(async (mcp) => {
+    for (const [name, args] of [
+      ['list_port_doctrine', {}],
+      ['add_port_doctrine_rule', { number: 994, title: 'Explicit', body: 'Explicit body.' }],
+      ['retire_port_doctrine_rule', { number: 993 }],
+    ] as const) {
+      const result = await mcp.callTool({ name, arguments: { ...args, space: 'doctrine-space' } })
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
+    }
+    expect(destinations).toEqual([space, space, space, space])
+  })
 })
 
 test('every hosted port writer refuses a worker before calling the record', () => {

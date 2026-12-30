@@ -3,6 +3,7 @@ import { Command } from 'commander'
 import { commandSpaces, withRequestedSpace } from '../../../shared/command-space.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -107,6 +108,7 @@ test('question owner commands refuse mixed spaces before mutation and list the s
   const client = createMemoryRecordApiClient()
   const identity = await client.whoami()
   let membershipAvailable = true
+  let mcpInbox = false
   const writes: string[] = []
   installRecordApiClient({
     ...client,
@@ -135,6 +137,28 @@ test('question owner commands refuse mixed spaces before mutation and list the s
         return { items: [...rows, relay].filter((row) => input.runId === row.run_record_id) }
       if (input.read === 'by-number') return { items: [] }
       const matched = rows.filter((row) => row.space_id === destination?.destinationSpaceId)
+      if (mcpInbox && input.read === 'waiting') return { items: [] }
+      if (mcpInbox && input.read === 'inbox')
+        return {
+          items: matched.map((row) => ({
+            ...row,
+            session_id: sessionId(),
+            root_status: 'asking',
+            status: 'asking',
+            root_record_id: run,
+            root_number: runNumber,
+            job: 'implement',
+            agent: 'codex',
+            repo: 'question-space-team',
+            kind: 'text',
+            recommendation: null,
+            why: null,
+            jev_pick: null,
+            jev_confidence: null,
+            jev_probabilities: null,
+            jev_error: null,
+          })),
+        }
       if (input.read === 'inbox') {
         return {
           items: matched.map(({ run_record_id: _, ...row }) => ({
@@ -152,7 +176,7 @@ test('question owner commands refuse mixed spaces before mutation and list the s
       return { items: matched }
     },
     async readMembershipQuestions(input) {
-      if (input.read !== 'inbox') return { items: [] }
+      if (mcpInbox || input.read !== 'inbox') return { items: [] }
       return {
         items: rows.map(({ run_record_id: _, ...row }) => ({
           ...row,
@@ -240,6 +264,44 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     await expect(cli(['answer', closed.record_id, 'Late ruling'])).rejects.toThrow(
       'retry with --space home',
     )
+    await withDocsMcpClient(async (client) => {
+      for (const [name, args] of [
+        ['file_ruling', { question_id: owned.record_id, as: 'doc' }],
+        ['overturn_ruling', { question_id: owned.record_id, because: 'Correct the ruling.' }],
+        ['relay_question', { run_record_id: relayRun, note: 'Request operator review.' }],
+        [
+          'relay_question',
+          {
+            run_record_id: relayRun,
+            question_id: relay.record_id,
+            note: 'Request operator review.',
+          },
+        ],
+        [
+          'answer_questions',
+          {
+            run_record_id: run,
+            rulings: [
+              { question_id: selected.record_id, ruling: 'Accept the first answer.' },
+              { question_id: owned.record_id, ruling: 'Accept the second answer.' },
+            ],
+          },
+        ],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args, space: 'team' } })
+        expect(result.isError, name).toBe(true)
+        expect(JSON.stringify(result.content), name).toContain('retry with --space home')
+      }
+      mcpInbox = true
+      const inbox = await client.callTool({
+        name: 'list_open_questions',
+        arguments: { space: 'team' },
+      })
+      mcpInbox = false
+      expect(inbox.isError, JSON.stringify(inbox.content)).not.toBe(true)
+      expect(JSON.stringify(inbox.content)).toContain('team question')
+      expect(JSON.stringify(inbox.content)).not.toContain('home question')
+    })
     expect(db().query('SELECT * FROM run_mutation_audit').all()).toEqual(auditBefore)
     expect(db().query('SELECT * FROM run').all()).toEqual(before)
     expect(writes).toEqual([])
@@ -262,6 +324,11 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     ).toEqual([{ status: 'asking' }, { status: 'asking' }])
     membershipAvailable = false
     expect(await cli(lists['question inbox'], null)).toContain('home question')
+    mcpInbox = true
+    await withDocsMcpClient(async (client) => {
+      const inbox = await client.callTool({ name: 'list_open_questions' })
+      expect(inbox.isError, JSON.stringify(inbox.content)).not.toBe(true)
+    })
   } finally {
     process.stdout.write = original
     installRecordApiClient(null)

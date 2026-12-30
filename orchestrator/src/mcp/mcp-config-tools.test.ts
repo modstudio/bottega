@@ -185,6 +185,9 @@ test('typed config paths get, list and set in the named space', async () => {
         expect(result.isError, name).not.toBe(true)
       }
       expect(routed).toEqual(['other', 'other', 'other', 'other'])
+      const unscoped = await client.callTool({ name: 'list_config', arguments: { machine: true } })
+      expect(unscoped.isError).not.toBe(true)
+      expect(routed).toHaveLength(4)
     },
     {
       project: async ({ space }) => {

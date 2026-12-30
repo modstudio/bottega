@@ -1,6 +1,7 @@
 // concern: docs MCP port adapters
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { requestedSpace } from '../../../shared/command-space.ts'
 import {
   readCommandDoctrine,
   retireCommandDoctrine,
@@ -15,6 +16,7 @@ import {
   pairByProjects,
   removeLedgerRef,
   resolveLedgerRef,
+  retireDoctrineRule,
   setBaselineForProjects,
   setLedgerRef,
 } from '../porting/porting.ts'
@@ -22,7 +24,7 @@ import type { Project } from '../project/projects.ts'
 import {
   checkCommandProjectSpace,
   commandSpaceProjects,
-  requiredHostedCommandSpace,
+  explicitCommandSpace,
 } from '../record/record-command-space.ts'
 import type { HubTaskLookup } from '../workflow/workflow-task-reference.ts'
 
@@ -239,14 +241,7 @@ function registerDoctrineTools(server: McpServer): void {
       }),
     },
     async ({ number, title, body }) =>
-      text(
-        await addDoctrineRule(
-          number,
-          title,
-          body,
-          await requiredHostedCommandSpace('port doctrine add'),
-        ),
-      ),
+      text(await addDoctrineRule(number, title, body, (await explicitCommandSpace())?.spaceId)),
   )
 
   server.registerTool(
@@ -255,7 +250,13 @@ function registerDoctrineTools(server: McpServer): void {
       description: 'Retire a doctrine rule without freeing its stable number.',
       inputSchema: z.object({ number: z.number().int().positive() }),
     },
-    async ({ number }) => text({ retired: await retireCommandDoctrine(number) }),
+    async ({ number }) =>
+      text({
+        retired:
+          requestedSpace() === undefined
+            ? await retireDoctrineRule(number)
+            : await retireCommandDoctrine(number),
+      }),
   )
 }
 
