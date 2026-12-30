@@ -177,16 +177,14 @@ export async function machineTrust(
   env: ConfigEnvironment = process.env,
   typed?: TypedRotation,
 ) {
-  const destination = { destinationSpaceId: selected.spaceId }
   const publicBytes = bytes(publicKey)
   if ((await machineKeyId(publicBytes)) !== keyId)
     throw new Error('machine key id does not match public key')
   const machine = await localMachine(env)
   const who = await destinationHostedIdentity(client, { machine, spaceId: selected.spaceId, env })
+  const destination = { destinationSpaceId: who.spaceId }
   const keys = await client.listMachineKeys(destination)
   const pinned = await readTrustList(env)
-  for (const key of keys)
-    if (key.revokedAt && pinned[key.keyId]) await unpinTrustedMachine(key.keyId, env)
   const registered = keys.find((item) => item.keyId === keyId)
   const refusal = trustRefusal.machineTrustRefusal(keyId, registered, selected.slug)
   if (refusal) throw new Error(refusal)
@@ -194,6 +192,8 @@ export async function machineTrust(
   const keyIds = { local: machine.keyId, target: keyId }
   const anchoredRefusal = trustRefusal.anchoredTrustRefusal(beforePin, keyIds, selected.slug)
   if (anchoredRefusal) throw new Error(anchoredRefusal)
+  for (const key of keys)
+    if (key.revokedAt && pinned[key.keyId]) await unpinTrustedMachine(key.keyId, env)
   if (!pinned[keyId]) await pinTrustedMachine(keyId, publicBytes, label, env)
   const trust = await trustedKeysForSpace(client, selected.spaceId, env)
   if (!trust[machine.keyId]) throw new Error('machine is absent from the trust list after pinning')
@@ -205,6 +205,7 @@ export async function machineTrust(
   })
   if (!before) return { added: pinned[keyId] ? 0 : 1, warnings: [] }
   const rotate = shouldRotateAfterRevocation(before, keys)
+  if (rotate) await openCurrentKey(client, before, machine, who, trust, true)
   const result = await rotateDataKey(
     { client, machine, who, trust, retry, env, typed },
     before,
@@ -328,7 +329,7 @@ async function revokeIdentity(
   return destinationHostedIdentity(client, { machine, spaceId })
 }
 
-async function openRevocationKey(
+async function openCurrentKey(
   client: ConfigClient,
   current: DataKey,
   machine: Awaited<ReturnType<typeof localMachine>>,
@@ -358,7 +359,7 @@ export async function machineRevoke(
   const destination = { destinationSpaceId: who.spaceId }
   const trust = await trustedKeysForSpace(client, who.spaceId)
   const before = await client.currentDataKey(machine.keyId, destination)
-  const dek = await openRevocationKey(client, before, machine, who, trust, requested !== undefined)
+  const dek = await openCurrentKey(client, before, machine, who, trust, requested !== undefined)
   const remote = await unpinServerRevoked(client, destination)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   if (!revokedAt) await preserveSelfWrap(client, machine, before, trust, dek, destination)

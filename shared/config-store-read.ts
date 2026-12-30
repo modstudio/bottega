@@ -15,7 +15,7 @@ import {
 } from './config-store.ts'
 import type { CredentialPreferencePayload } from './credential.ts'
 import { credentialPayerFromScope, resolveCredential } from './credential-resolution.ts'
-import type { HostedConfigIdentity } from './hosted-config-space.ts'
+import { type HostedConfigIdentity, readHostedConfigIdentity } from './hosted-config-space.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
@@ -364,7 +364,12 @@ export function createHostedConfigValueOpener(
     const identity =
       selectedIdentity?.spaceId === input.spaceId
         ? selectedIdentity
-        : await hostedSecretIdentity(client, { destinationSpaceId: input.spaceId }, machine)
+        : await hostedSecretIdentity(
+            client,
+            { destinationSpaceId: input.spaceId },
+            machine,
+            readHostedConfigIdentity(env),
+          )
     const [key, trust] = await Promise.all([
       client.getDataKey(input.row.dekId, machine.keyId, {
         destinationSpaceId: input.spaceId,

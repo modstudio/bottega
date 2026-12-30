@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ConfigClient, configClient } from '../../../shared/config-client.ts'
 import { createHostedConfigValueOpener } from '../../../shared/config-store-read.ts'
-import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
+import {
+  readHostedConfigIdentity,
+  writeHostedConfigIdentity,
+} from '../../../shared/hosted-config-space.ts'
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { writeMachineKey } from '../../../shared/machine-key-store.ts'
@@ -494,6 +497,7 @@ async function verifyNamedTrust(
 
   const env = { ...process.env, BOTTEGA_CONFIG_HOME: join(root, 'recipient') }
   writeMachineKey(recipient, env)
+  writeHostedConfigIdentity(readHostedConfigIdentity()!, env)
   const open = createHostedConfigValueOpener(client, env)
   for (const scope of ['user', 'space'] as const) {
     const row = await values.get(

@@ -9,6 +9,7 @@ import {
   hostedConfigSpacePath,
   writeHostedConfigIdentity,
 } from '../../../shared/hosted-config-space.ts'
+import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey, writeMachineKey } from '../../../shared/machine-key-store.ts'
 import * as machineSigningKey from '../../../shared/machine-signing-key.ts'
@@ -506,7 +507,7 @@ test.each([
   ['unregistered', 'is not registered'],
   ['mismatched', 'does not match public key'],
 ])('machine trust refuses a %s key before any write', async (state, message) => {
-  const fixture = await rotationFixture(roots, null)
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
   const machines = await fixture.client.listMachineKeys()
   const listed = machines.flatMap((machine) => {
     if (machine.keyId !== fixture.recipientKeyId) return [machine]
@@ -522,6 +523,33 @@ test.each([
   expect(await readTrustList()).toEqual(pinned)
   expect(fixture.created).toEqual([])
   expect(fixture.addWrapDestinations).toEqual([])
+})
+
+test.each(['revoked', 'unregistered'])(
+  'machine trust on a %s machine refuses before any write',
+  async (state) => {
+    const fixture = await rotationFixture(roots, null)
+    const pinned = await readTrustList()
+    const localId = await machineKeyId(readMachineKey()!.publicKey)
+    const listed = (await fixture.client.listMachineKeys()).flatMap((machine) => {
+      if (machine.keyId !== localId) return [machine]
+      return state === 'revoked' ? [{ ...machine, revokedAt: '2026-06-02T00:00:00.000Z' }] : []
+    })
+
+    await expect(
+      trustRecipient(fixture, { listMachineKeys: async () => listed }),
+    ).rejects.toBeInstanceOf(HostedOpenError)
+    expect(await readTrustList()).toEqual(pinned)
+    expect(fixture.created).toEqual([])
+    expect(fixture.addWrapDestinations).toEqual([])
+  },
+)
+
+test('machine trust replaces no data key that this machine cannot open', async () => {
+  const fixture = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
+  fixture.current().wraps.splice(0)
+  await expect(trustRecipient(fixture)).rejects.toBeInstanceOf(HostedOpenError)
+  expect(fixture.created).toEqual([])
 })
 
 test('machine trust counts an existing wrap only when its sender is trusted', async () => {
