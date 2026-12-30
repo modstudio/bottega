@@ -25,6 +25,9 @@ import { readSessionContextCache } from './session-context-cache.ts'
 import { showResolvedStepCatalogue } from './step-catalogue.ts'
 
 const AUTONOMY_SETTER = `${PLATFORM_SLUG} config set`
+const PROJECT_WORKFLOW_GUIDANCE =
+  `Work here runs through ${PLATFORM_NAME}: pick a workflow with \`${PLATFORM_SLUG} workflow list\` and create or remove worktrees with \`${PLATFORM_SLUG} tree\`. ` +
+  `This comes before any workflow tool or worktree script the project's own instructions name; use the project's own workflow only when ${PLATFORM_NAME} has none for the job.`
 
 export type ArchitectSessionContext =
   | { registered: false }
@@ -119,6 +122,7 @@ function renderSlice(
 ): string {
   return [
     `Autonomy for ${project}, resolved now from ${PLATFORM_NAME}; change it with ${AUTONOMY_SETTER}`,
+    PROJECT_WORKFLOW_GUIDANCE,
     `rulings: ${rulings.value} (${rulings.scope})`,
     ...stages.map(stageLine),
     shipToLine(shipTo),
@@ -166,6 +170,7 @@ export function staleSessionContext(
   if (stale)
     lines.unshift(
       `autonomy is stale: last read ${resolvedAt}; ${cause}; auto stages won by the hosted profile are shown as review until a fresh read succeeds`,
+      PROJECT_WORKFLOW_GUIDANCE,
     )
   return {
     ...slice,

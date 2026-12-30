@@ -22,6 +22,9 @@ type SessionContextDependencies = NonNullable<Parameters<typeof sessionContextCo
 const signedOutClient: SessionContextDependencies['clientFactory'] = () => {
   throw new ConfigClientError('not-configured', '/v1/config')
 }
+const expectedWorkflowGuidance =
+  `Work here runs through ${PLATFORM_NAME}: pick a workflow with \`${PLATFORM_SLUG} workflow list\` and create or remove worktrees with \`${PLATFORM_SLUG} tree\`. ` +
+  `This comes before any workflow tool or worktree script the project's own instructions name; use the project's own workflow only when ${PLATFORM_NAME} has none for the job.`
 
 function repository(name: string): string {
   const path = join(stateRoot, name)
@@ -97,16 +100,18 @@ test('only cached hosted winners are marked stale and hosted auto is downgraded'
   expect(slice.shipTo).toEqual({ ...resolvedFixture.shipTo, scope: 'hosted space (stale)' })
 })
 
-test('stale cached context starts with the stale header', () => {
+test('stale cached context starts with the stale header followed by workflow guidance', () => {
   const slice = staleSessionContext(
     resolvedFixture,
     cachedFixture.resolvedAt,
     'hosted API unavailable',
   )
   if (!slice.registered) throw new Error('expected a registered slice')
-  expect(slice.text.split('\n')[0]).toBe(
+  expect(slice.text.split('\n').slice(0, 2)).toEqual([
     'autonomy is stale: last read 2026-09-28T12:34:56.000Z; hosted API unavailable; auto stages won by the hosted profile are shown as review until a fresh read succeeds',
-  )
+    expectedWorkflowGuidance,
+  ])
+  expect(slice.text.split(expectedWorkflowGuidance)).toHaveLength(2)
 })
 
 test('stale cached context JSON includes its status and resolution time', () => {
@@ -134,11 +139,17 @@ test('a context with no stale hosted winner retains its autonomy note', () => {
   if (!slice.registered) throw new Error('expected a registered slice')
   expect(slice.note).toBe(note)
   expect(slice.text).toContain(note)
+  expect(slice.text.split('\n')[1]).toBe(expectedWorkflowGuidance)
+  expect(slice.text.split(expectedWorkflowGuidance)).toHaveLength(2)
 })
 
 test('an unregistered cwd prints nothing and JSON says unregistered', async () => {
   expect(await contextText('/unregistered-session-context')).toBe('')
   expect(await contextJson('/unregistered-session-context')).toEqual({ registered: false })
+  const path = join(stateRoot, 'unregistered-session-context')
+  mkdirSync(path)
+  expect(await contextText(path)).toBe('')
+  expect(await contextJson(path)).toEqual({ registered: false })
 })
 
 test('a registered project reports rulings and one value when a stage agrees', async () => {
@@ -171,9 +182,11 @@ test('a registered project reports rulings and one value when a stage agrees', a
   expect(plan).toMatchObject({ agreed: true, value: 'review', scope: 'project' })
   expect(slice.writingGuide).toBe(taskWritingGuide())
   const text = slice.text as string
-  expect(text).toStartWith(
+  expect(text.split('\n').slice(0, 2)).toEqual([
     `Autonomy for session-context-agree, resolved now from ${PLATFORM_NAME}; change it with ${PLATFORM_SLUG} config set`,
-  )
+    expectedWorkflowGuidance,
+  ])
+  expect(text.split(expectedWorkflowGuidance)).toHaveLength(2)
   expect(text).toContain('rulings: user (project)')
   expect(text).toContain('plan: review (project)')
   expect(text).toContain('ship to: trunk (merge into main) (built-in)')
