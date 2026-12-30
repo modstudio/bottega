@@ -17,6 +17,7 @@ import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
+import { subjectCommandSelection } from '../subject/subject-command-space.ts'
 
 const originalRecordUrl = process.env.BOTTEGA_RECORD_API_URL
 afterEach(() => {
@@ -137,6 +138,10 @@ test('typed CLI and MCP article writes resolve both attachments with one hosted 
       )
     }
     expect(write).toHaveBeenCalledTimes(3)
+    const selected = await withRequestedSpace('Team docs', async () =>
+      (await subjectCommandSelection(PLATFORM_SLUG)).resolve(main!.name),
+    )
+    expect(selected.id).toBe(main!.id)
     await withDocsMcpClient(async (client) => {
       const attach = (attachments: Record<string, unknown>) =>
         client.callTool({

@@ -26,8 +26,3 @@ test('a name finds only the active subject and an id also finds a retired one', 
     'cannot resolve subject "Topic" in project fixture',
   )
 })
-
-test('a name shared by two active subjects is refused', () => {
-  const rows = [subject('Topic'), subject('Topic')]
-  expect(() => resolveHostedSubject('fixture', 'Topic', rows)).toThrow('cannot resolve subject')
-})

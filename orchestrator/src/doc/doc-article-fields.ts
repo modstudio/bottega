@@ -11,9 +11,7 @@ import {
 } from '../../../shared/docs.ts'
 import type { CanonLintInputCollector } from '../canon/canon-files.ts'
 import type { CanonRow } from '../canon/canon-hydrate.ts'
-import { listHostedCommandSubjects } from '../subject/subject-client.ts'
-import { resolveHostedSubject } from '../subject/subject-match.ts'
-import { resolveSubject } from '../subject/subjects.ts'
+import { subjectsInSpace } from '../subject/subject-command-space.ts'
 import type { ContextTaskIdentity } from './doc-context-write.ts'
 import type { DocGenerator } from './doc-generator.ts'
 import type { Doc, DocRevision } from './doc-read-store.ts'
@@ -71,16 +69,14 @@ type ArticleFieldInput = {
   summary?: string | null
 }
 
-function resolveArticleAttachment(
+async function resolveArticleAttachment(
   projectName: string | null,
   existingIds: Set<string>,
   reference: string,
-  hosted: Awaited<ReturnType<typeof listHostedCommandSubjects>> | undefined,
+  spaceSubjects: ReturnType<typeof subjectsInSpace> | null,
 ) {
-  if (!projectName) throw new Error('article fields may be set only on project documents')
-  const row = hosted
-    ? resolveHostedSubject(projectName, reference, hosted)
-    : resolveSubject(projectName, reference)
+  if (!spaceSubjects) throw new Error('article fields may be set only on project documents')
+  const row = await spaceSubjects.resolve(reference)
   if (row.retiredAt && !existingIds.has(row.id)) {
     throw new Error(
       `subject "${reference}" is retired; cleared by: ${PLATFORM_SLUG} doc subject list ${projectName}`,
@@ -105,22 +101,19 @@ export async function resolveDocArticleFields(
     ...(prior?.articleSubject ? [prior.articleSubject.id] : []),
     ...(prior?.relatedSubjects.map(({ id }) => id) ?? []),
   ])
-  const hosted =
-    spaceId && projectName && (input.articleSubject != null || input.relatedSubjects?.length)
-      ? await listHostedCommandSubjects(projectName, spaceId, true)
-      : undefined
+  const spaceSubjects = projectName ? subjectsInSpace(projectName, spaceId) : null
   const resolveAttachment = (reference: string) =>
-    resolveArticleAttachment(projectName, existingIds, reference, hosted)
+    resolveArticleAttachment(projectName, existingIds, reference, spaceSubjects)
   const articleSubject =
     input.articleSubject === undefined
       ? (prior?.articleSubject ?? null)
       : input.articleSubject === null
         ? null
-        : resolveAttachment(input.articleSubject)
+        : await resolveAttachment(input.articleSubject)
   const relatedSubjects =
     input.relatedSubjects === undefined
       ? (prior?.relatedSubjects ?? [])
-      : input.relatedSubjects.map(resolveAttachment)
+      : await Promise.all(input.relatedSubjects.map(resolveAttachment))
   const form = input.form === undefined ? (prior?.form ?? null) : input.form
   const sourceFiles =
     input.sourceFiles === undefined

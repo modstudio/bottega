@@ -16,7 +16,7 @@ export function noteSpaceSelection(options: NoteClientOptions = {}) {
         : notePullSpaces(projects(), identity)
     },
     async writeOptions(project: string | null): Promise<NoteWriteOptions> {
-      const recordSpace = options.recordSpace ?? (await hostedWriteDestination(project, options))
+      const recordSpace = selected ?? (await hostedWriteDestination(project, options))
       return { ...options, recordSpace }
     },
     async reapDestinations<T extends { project_name: string }>(
