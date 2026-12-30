@@ -555,6 +555,20 @@
     "status": 200
   },
   {
+    "sample": "record.assignLifecycleFlow",
+    "method": "POST",
+    "path": "/v1/lifecycle/flows/01990000-0000-7000-8000-000000000001/task",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1,
+      "taskKey": "DEV-1",
+      "kind": "fix"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.attachTaskFlowText",
     "method": "POST",
     "path": "/v1/task-flow/attach-text",
@@ -1494,6 +1508,18 @@
     "status": 200
   },
   {
+    "sample": "record.makeLifecycleFlowCurrent",
+    "method": "POST",
+    "path": "/v1/lifecycle/flows/01990000-0000-7000-8000-000000000001/current",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.noDestinationWrites",
     "method": "GET",
     "path": "/v1/health/no-destination-writes",
@@ -1520,6 +1546,19 @@
       "projectId": "01990000-0000-7000-8000-000000000001",
       "taskKey": "DEV-1",
       "mode": "default"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
+    "sample": "record.openLifecycleFlow",
+    "method": "POST",
+    "path": "/v1/lifecycle/flows",
+    "query": [],
+    "body": {
+      "projectId": "01990000-0000-7000-8000-000000000001",
+      "session": "sample-session",
+      "machine": "sample-machine"
     },
     "recordSpace": true,
     "status": 500
