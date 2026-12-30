@@ -45,6 +45,7 @@ import {
   getStoredDocRevision,
   hasCanonImportHistory,
   listStoredDocRevisions,
+  storedRevisionDocumentSpace,
 } from './doc-revision-store.ts'
 import { docReadsAcrossReadableSpaces } from './doc-space-selection.ts'
 
@@ -679,13 +680,9 @@ export function readOwnedDocRevision(
       local: async () => {
         const revision = getStoredDocRevision(id, owner)
         if (!revision) return null
-        const row = database
-          .query<{ space_id: string | null }, [string | null]>(
-            'SELECT space_id FROM doc WHERE record_id=?',
-          )
-          .get(revision.doc_record_id)
-        if (!row?.space_id) throw unknownDocRevisionSpace()
-        await checkCommandNamedSpace(row.space_id, requested)
+        const space = storedRevisionDocumentSpace(revision.doc_record_id, database)
+        if (!space) throw unknownDocRevisionSpace()
+        await checkCommandNamedSpace(space, requested)
         return revision
       },
       hosted: async () =>

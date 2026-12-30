@@ -83,9 +83,9 @@ const toolSpaces: Readonly<Record<string, string | { use: CommandSpace }>> = {
   file_issue: 'task new',
   list_projects: 'project list',
   project_brief: { use: 'owner' },
-  search_code: { use: 'none' },
-  setup_plan: { use: 'none' },
-  setup_apply: { use: 'none' },
+  search_code: 'doc code',
+  setup_plan: 'machine setup plan',
+  setup_apply: 'machine setup apply',
 }
 
 function toolSpace(name: string): CommandSpace {

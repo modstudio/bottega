@@ -3,6 +3,10 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { writeMachineNames } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  createMemoryRecordApiClient,
+  installRecordApiClient,
+} from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
@@ -77,9 +81,19 @@ describe('operator MCP tools', () => {
       }
     ).number
 
+    let memberships = 0
+    const api = createMemoryRecordApiClient()
+    installRecordApiClient({
+      ...api,
+      async whoami() {
+        memberships++
+        return api.whoami()
+      },
+    })
     const result = await withClient((client) =>
       client.callTool({ name: 'list_open_questions', arguments: {} }),
-    )
+    ).finally(() => installRecordApiClient(null))
+    expect(memberships).toBe(0)
 
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toMatchObject({

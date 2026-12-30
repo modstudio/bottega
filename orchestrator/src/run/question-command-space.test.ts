@@ -149,6 +149,8 @@ test('question owner commands refuse mixed spaces before mutation and list the s
             root_number: runNumber,
             job: 'implement',
             agent: 'codex',
+            task_key: null,
+            awaiting_operator_at: at,
             repo: 'question-space-team',
             kind: 'text',
             recommendation: null,
@@ -299,7 +301,10 @@ test('question owner commands refuse mixed spaces before mutation and list the s
       })
       mcpInbox = false
       expect(inbox.isError, JSON.stringify(inbox.content)).not.toBe(true)
-      expect(JSON.stringify(inbox.content)).toContain('team question')
+      expect(inbox.structuredContent).toMatchObject({
+        questions: [{ question: 'team question' }],
+        waiting_on_operator: [{ question: 'team question' }],
+      })
       expect(JSON.stringify(inbox.content)).not.toContain('home question')
     })
     expect(db().query('SELECT * FROM run_mutation_audit').all()).toEqual(auditBefore)
@@ -324,11 +329,6 @@ test('question owner commands refuse mixed spaces before mutation and list the s
     ).toEqual([{ status: 'asking' }, { status: 'asking' }])
     membershipAvailable = false
     expect(await cli(lists['question inbox'], null)).toContain('home question')
-    mcpInbox = true
-    await withDocsMcpClient(async (client) => {
-      const inbox = await client.callTool({ name: 'list_open_questions' })
-      expect(inbox.isError, JSON.stringify(inbox.content)).not.toBe(true)
-    })
   } finally {
     process.stdout.write = original
     installRecordApiClient(null)

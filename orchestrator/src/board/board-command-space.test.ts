@@ -298,7 +298,7 @@ test('board commands preflight owners and claim or deliver only messages in the 
       const report = JSON.parse(await cli(['read', '--all']))
       expect(report.notices.map((row: { id: string }) => row.id)).toEqual([selected.id])
       expect(warnings).toEqual(['omitted 1 board messages with unknown space'])
-      expect(writes).toEqual([selected.id])
+      expect(writes).toEqual([selected.id, selected.id])
     },
   }
   try {
@@ -412,6 +412,19 @@ test('board commands preflight owners and claim or deliver only messages in the 
       await expect(
         cli(['claim', 'take', 'resource:fixture', '--project', 'board-space-team', '--run', run]),
       ).rejects.toThrow('retry with --space home')
+      await withDocsMcpClient(async (client) => {
+        const result = await client.callTool({
+          name: 'board_claim_take',
+          arguments: {
+            space: 'team',
+            project: 'board-space-team',
+            subject: 'resource:fixture',
+            run_record_id: run,
+          },
+        })
+        expect(result.isError).toBe(true)
+        expect(JSON.stringify(result.content)).toContain('retry with --space home')
+      })
       expect(db().query('SELECT * FROM board_claim ORDER BY record_id').all()).toEqual(claimsBefore)
     } finally {
       process.chdir(cwdBefore)

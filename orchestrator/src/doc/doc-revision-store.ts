@@ -278,6 +278,15 @@ export function listStoredDocRevisions(
   })
 }
 
+export function storedRevisionDocumentSpace(documentRecordId: string | null, database: Database) {
+  const row = database
+    .query<{ space_id: string | null }, [string | null]>(
+      'SELECT space_id FROM doc WHERE record_id=?',
+    )
+    .get(documentRecordId)
+  return row?.space_id ?? null
+}
+
 export function getStoredDocRevision(
   recordId: string,
   owner: string | null = null,

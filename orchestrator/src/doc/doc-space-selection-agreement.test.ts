@@ -9,6 +9,12 @@ import { commandSpaces, withRequestedSpace } from '../../../shared/command-space
 import { gitToplevel } from '../../../shared/git.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { getDoc, listDocRevisions } from '../../test/fixtures/doc-local-read.ts'
+import {
+  type HostedRow,
+  hostedRevision,
+  hostedRow,
+  installHostedRows,
+} from '../../test/fixtures/doc-space-selection.ts'
 import { setDoc as seedDoc } from '../../test/fixtures/docs.ts'
 import { withDocsMcpClient } from '../../test/fixtures/docs-mcp-client.ts'
 import {
@@ -26,9 +32,7 @@ import * as commandOutput from '../commands/support.ts'
 import { db } from '../database/db.ts'
 import * as hubNotes from '../mcp/hub-notes.ts'
 import { upsertProject } from '../project/projects.ts'
-import { rememberActiveRecordSpace } from '../project-space.ts'
-import { type RecordApiClient, RecordApiRequestError } from '../record/record-api-client.ts'
-import type { RecordDocRevision } from '../record/record-doc-mapping.ts'
+import type { RecordApiClient } from '../record/record-api-client.ts'
 import { importCanon } from './canon-import.ts'
 import { readDoc, readDocs, readDocsForWrite } from './doc-authoritative-read.ts'
 import { typedDocumentSpace } from './doc-command-space.ts'
@@ -36,84 +40,6 @@ import { docCommand } from './doc-commands.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
 import { consumeDoc, setDoc, setDocStatus } from './docs.ts'
 import { publishReferenceDocs } from './reference-publish.ts'
-
-type HostedRow = Record<string, unknown> & { id: string; spaceId: string }
-
-const hostedRow = (spaceId: string, spaceName: string): HostedRow => ({
-  id: newRecordId(),
-  spaceId,
-  spaceName,
-  scope: 'global',
-  subject: null,
-  owner: null,
-  slug: 'remote-global',
-  title: 'Remote global',
-  body: 'Hosted outside the active space.',
-  delivery: 'demand',
-  audiences: ['technical'],
-  status: 'current',
-  kind: 'working',
-  position: 0,
-  featured: false,
-  latestRevisionId: newRecordId(),
-  createdAt: '2026-11-27T00:00:00.000Z',
-  updatedAt: '2026-11-27T00:00:00.000Z',
-})
-
-function installHostedRows(initial: HostedRow[], overrides: Partial<RecordApiClient> = {}) {
-  let rows = [...initial]
-  let reads = 0
-  let identities = 0
-  const deletes: Array<{ id: string; destination: string }> = []
-  const memory = createMemoryRecordApiClient()
-  installRecordApiClient({
-    ...memory,
-    whoami: async () => {
-      identities++
-      return {
-        user: { id: 'user-a' },
-        activeSpaceId: 'personal-space',
-        personalSpaceId: 'personal-space',
-        memberships: [
-          { space_id: 'personal-space', slug: 'Personal', permission: 'write' },
-          { space_id: 'team-space', slug: 'Team docs', permission: 'write' },
-        ],
-      }
-    },
-    listDocs: async (query, destination) => {
-      reads++
-      return {
-        items: rows
-          .filter((row) => query.includeDeleted || !row.deletedAt)
-          .filter((row) => query.scope === undefined || row.scope === query.scope)
-          .filter((row) => query.subject === undefined || row.subject === query.subject)
-          .filter((row) => query.slug === undefined || row.slug === query.slug)
-          .filter(
-            (row) =>
-              query.acrossReadableSpaces ||
-              destination?.destinationSpaceId === undefined ||
-              row.spaceId === destination.destinationSpaceId,
-          )
-          .slice(0, query.limit),
-        nextCursor: null,
-      }
-    },
-    getDoc: async (id, destination) => {
-      const row = rows.find(
-        (row) => row.id === id && row.spaceId === destination?.destinationSpaceId,
-      )
-      if (!row) throw new RecordApiRequestError('no document', 'refused', 404)
-      return row
-    },
-    deleteDoc: async (id, _input, destination) => {
-      deletes.push({ id, destination: destination.destinationSpaceId })
-      rows = rows.filter((row) => row.id !== id)
-      return { id, revisionId: newRecordId() }
-    },
-    ...overrides,
-  } satisfies RecordApiClient)
-  return { deletes, identities: () => identities, reads: () => reads, rows: () => rows }
-}
 
 afterEach(() => {
   delete process.env.BOTTEGA_RECORD_API_URL
@@ -571,123 +497,6 @@ test.each(['set', 'create', 'restore', 'rm'] as const)(
     expect(listDocRevisions('global', null, slug)).toEqual(revisions)
   },
 )
-
-function hostedRevision(row: HostedRow): RecordDocRevision {
-  return {
-    id: String(row.latestRevisionId),
-    docId: row.id,
-    scope: 'global',
-    subject: null,
-    owner: null,
-    slug: String(row.slug),
-    op: 'create',
-    title: String(row.title),
-    body: String(row.body),
-    withheldForAudience: false,
-    delivery: 'demand',
-    audiences: ['technical'],
-    parentId: null,
-    position: 0,
-    featured: false,
-    status: 'current',
-    kind: 'working',
-    form: null,
-    articleSubject: null,
-    relatedSubjects: [],
-    sourceFiles: [],
-    checkedAgainstCommit: null,
-    summary: null,
-    replacementSlug: null,
-    author: 'fixture',
-    authorName: null,
-    reason: 'Fixture revision',
-    sessionId: null,
-    at: String(row.createdAt),
-  }
-}
-
-test('docs MCP reads and writes the named document space outside the active space', async () => {
-  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
-  rememberActiveRecordSpace(db(), 'personal-space')
-  const other = {
-    ...hostedRow('team-space', 'Team docs'),
-    title: 'Team document',
-    body: '---\nstatus: open\n---\n\nTeam document body.\n',
-  }
-  const active = { ...hostedRow('personal-space', 'Personal'), title: 'Personal document' }
-  const effects: unknown[] = []
-  const fixture = installHostedRows([other, active], {
-    upsertDoc: async (input, destination) => {
-      effects.push([input.id, destination.destinationSpaceId])
-      return { id: other.id, revisionId: newRecordId() }
-    },
-    consumeDoc: async (id, _input, destination) => {
-      effects.push([id, destination.destinationSpaceId])
-      return { id, revisionId: newRecordId(), alreadyConsumed: false }
-    },
-    listRevisions: async (id, destination) => {
-      expect(id).toBe(other.id)
-      expect(destination?.destinationSpaceId).toBe('team-space')
-      return [hostedRevision(other)]
-    },
-  })
-  const address = { scope: 'global', slug: 'remote-global', space: 'Team docs' }
-  const write = { ...address, reason: 'Verify the selected document space.' }
-  await withDocsMcpClient(async (client) => {
-    for (const [name, args] of [
-      ['list_docs', { scope: 'global', space: 'Team docs' }],
-      ['get_doc', address],
-      ['get_doc', { ...address, audience: 'technical' }],
-    ] as const) {
-      const response = await client.callTool({ name, arguments: args })
-      expect(response.isError, name).not.toBe(true)
-      expect(JSON.stringify(response.content), name).toContain('Team document')
-      expect(JSON.stringify(response.content), name).not.toContain('Personal document')
-    }
-    const history = await client.callTool({ name: 'list_doc_revisions', arguments: address })
-    expect(history.isError).not.toBe(true)
-    expect(JSON.stringify(history.content)).toContain(String(other.latestRevisionId))
-    for (const [name, args] of [
-      ['set_doc', { ...write, title: 'Revised', body: 'Revised content.' }],
-      ['set_doc_status', { ...write, status: 'archived' }],
-      ['consume_doc', address],
-      ['remove_doc', write],
-    ] as const) {
-      const response = await client.callTool({ name, arguments: args })
-      expect(response.isError, `${name} ${JSON.stringify(response.content)}`).not.toBe(true)
-    }
-  })
-  expect(effects).toEqual(Array.from({ length: 3 }, () => [other.id, 'team-space']))
-  expect(fixture.deletes).toEqual([{ id: other.id, destination: 'team-space' }])
-  expect(fixture.rows()).toEqual([active])
-})
-
-test('named revision reads verify the hosted parent document space', async () => {
-  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
-  const row = hostedRow('team-space', 'Team docs')
-  const revision = hostedRevision(row)
-  rememberActiveRecordSpace(db(), 'personal-space')
-  installHostedRows([row], {
-    async getDocRevision(id, destination) {
-      if (id === revision.id && destination?.destinationSpaceId === row.spaceId) return revision
-      throw new RecordApiRequestError('no revision', 'refused', 404)
-    },
-  })
-  await withDocsMcpClient(async (client) => {
-    const refused = await client.callTool({
-      name: 'get_doc_revision',
-      arguments: { id: revision.id, space: 'Personal' },
-    })
-    expect(refused.isError).toBe(true)
-    expect(JSON.stringify(refused.content)).toContain('retry with --space Team docs')
-    const allowed = await client.callTool({
-      name: 'get_doc_revision',
-      arguments: { id: revision.id, space: 'Team docs' },
-    })
-    expect(allowed.isError).not.toBe(true)
-    expect(JSON.stringify(allowed.content)).toContain(revision.id)
-  })
-})
 
 test('typed history and restore use the newest tombstone revision when no live row exists', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
