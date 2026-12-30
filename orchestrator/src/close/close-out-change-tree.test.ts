@@ -1,10 +1,19 @@
-import { expect, spyOn, test } from 'bun:test'
-import { addProject } from '../../test/fixtures/offline-branch-landing.ts'
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  addProject,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
 import * as gitEnvironment from '../git/git-environment.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
+import { HOOK_TREE_JOB, LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
+import { closeOutRun } from './close-out.ts'
 import { type ReleaseChangeTree, releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
+import { CLOSE_OUT_INTENTS, type CloseOutIntent } from './tree-keep-decision.ts'
 
 function recordedRun(): string {
   const runId = addRun({ agent: 'codex', job: 'change tree close-out' })
@@ -23,6 +32,7 @@ test('change-tree close-out converts a kept reconcile report into a held result 
       runId,
       dryRun: false,
       intent: 'terminal',
+      hold: { held: false },
       naming: { action: 'proceed' },
       release,
     }),
@@ -42,6 +52,7 @@ test('released and unmatched change-tree close-out reports fall through', async 
       runId,
       dryRun: false,
       intent: 'terminal',
+      hold: { held: false },
       naming: { action: 'proceed' },
       release: async () => ({ matched: false }),
     }),
@@ -51,6 +62,7 @@ test('released and unmatched change-tree close-out reports fall through', async 
       runId,
       dryRun: false,
       intent: 'terminal',
+      hold: { held: false },
       naming: { action: 'proceed' },
       release: async () => ({ matched: true, result: { reports: [{ kind: 'released' }] } }),
     }),
@@ -93,6 +105,7 @@ test.each([
         releaseChangeTreeBeforeCloseOut({
           runId,
           intent: 'terminal',
+          hold: { held: false },
           naming: { action: 'proceed' },
           release: async () => ({ matched: true, result: { reports: [{ kind: 'released' }] } }),
         }),
@@ -149,6 +162,7 @@ test.each(['absent', 'present'] as const)(
         releaseChangeTreeBeforeCloseOut({
           runId,
           intent: 'terminal',
+          hold: { held: false },
           naming: { action: 'proceed' },
           release: async () => ({ matched: true, result: { reports: [{ kind: 'released' }] } }),
         }),
@@ -171,3 +185,65 @@ test.each(['absent', 'present'] as const)(
     }
   },
 )
+
+describe('change-tree release by close-out intent', () => {
+  const trees = {
+    'hook tree': { job: HOOK_TREE_JOB, dirty: false },
+    'clean landing tree': { job: LANDING_TREE_JOB, dirty: false },
+    'dirty landing tree': { job: LANDING_TREE_JOB, dirty: true },
+    'run tree': { job: 'implement', dirty: false },
+  } as const
+  type Tree = keyof typeof trees
+  const allReleased: Record<Tree, boolean> = {
+    'hook tree': true,
+    'clean landing tree': true,
+    'dirty landing tree': true,
+    'run tree': true,
+  }
+  const onlyRunTree: Record<Tree, boolean> = {
+    'hook tree': false,
+    'clean landing tree': false,
+    'dirty landing tree': false,
+    'run tree': true,
+  }
+  const mayRelease: Record<CloseOutIntent, Record<Tree, boolean>> = {
+    terminal: onlyRunTree,
+    requested: onlyRunTree,
+    // The sweep asks the landing tree's own release decision before it reaches close-out.
+    sweep: { ...allReleased, 'hook tree': false },
+    'operator-removal': allReleased,
+    landed: allReleased,
+    'failed-provision': allReleased,
+  }
+
+  const paths = { clean: '', dirty: '' }
+  beforeAll(() => {
+    paths.clean = gitRepository('close-out-intents-clean')
+    paths.dirty = gitRepository('close-out-intents-dirty')
+    writeFileSync(join(paths.dirty, 'uncommitted.txt'), 'unique work for the landing-tree hold\n')
+  })
+  afterAll(() => {
+    removeGitRepository(paths.clean)
+    removeGitRepository(paths.dirty)
+  })
+
+  for (const intent of CLOSE_OUT_INTENTS) {
+    for (const tree of Object.keys(trees) as Tree[]) {
+      const expected = mayRelease[intent][tree]
+      test(`${intent} ${expected ? 'may release' : 'keeps'} a ${tree}`, async () => {
+        const { job, dirty } = trees[tree]
+        const path = dirty ? paths.dirty : paths.clean
+        const runId = addRun({ agent: 'codex', job, status: 'ok' })
+        db().query('UPDATE run SET worktree=? WHERE record_id=?').run(path, runId)
+        const release = mock<ReleaseChangeTree>(async () => ({
+          matched: true,
+          result: { reports: [{ kind: 'keep', reason: 'release attempted' }] },
+        }))
+
+        await closeOutRun(runId, { intent, releaseChangeTree: release })
+
+        expect(release).toHaveBeenCalledTimes(expected ? 1 : 0)
+      })
+    }
+  }
+})

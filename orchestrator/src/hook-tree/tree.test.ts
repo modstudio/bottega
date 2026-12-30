@@ -1,4 +1,14 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from 'bun:test'
 import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,13 +24,17 @@ import { installRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { memoryLifecycleRecord } from '../../test/fixtures/record-api-lifecycle.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
+import { releaseChangeTreeByPath } from '../close/change-tree-release.ts'
+import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso } from '../database/db.ts'
+import * as changeTreeUndo from '../lifecycle/change-tree-undo.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { upsertProject } from '../project/projects.ts'
 import * as recipeLoader from '../recipe/recipe-loader.ts'
 import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
 import * as processInventory from '../resources/process-inventory.ts'
 import { recordCreatedWorktreeClaims } from '../resources/resource-claims.ts'
+import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
 import {
   absentClaimedHookTreeDecision,
   createHookTree,
@@ -338,6 +352,42 @@ describe('tree create through a change', () => {
     const retried = await create()
     expect(existsSync(retried)).toBeTrue()
     expect(runRows().at(-1)).toMatchObject({ status: 'ok', worktree: retried })
+  })
+
+  test('requested close-out keeps a tree create checkout without a workflow cursor', async () => {
+    const path = await create()
+    const [run] = runRows() as { record_id: string; status: string }[]
+    expect(run!.status).toBe('ok')
+    expect(await openCursorWorktrees()).toEqual([])
+
+    const release = mock(releaseChangeTreeByPath)
+    const undo = spyOn(changeTreeUndo, 'undoChangeTree')
+    const processes = spyOn(processInventory, 'processWorkingDirectories').mockReturnValue({
+      values: new Map(),
+      error: null,
+    })
+    const processTable = spyOn(processInventory, 'processTableSnapshot').mockReturnValue({
+      facts: [],
+      error: null,
+    })
+    try {
+      const result = await closeOutRun(run!.record_id, {
+        intent: 'requested',
+        releaseChangeTree: release,
+      })
+      expect(undo).not.toHaveBeenCalled()
+      expect(release).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        outcome: 'held',
+        worktree: path,
+        detail: expect.stringContaining(`${PLATFORM_SLUG} tree remove ${path}`),
+      })
+      expect(existsSync(path)).toBeTrue()
+    } finally {
+      processTable.mockRestore()
+      processes.mockRestore()
+      undo.mockRestore()
+    }
   })
 
   test('tree create reserves a port block and tree remove releases it with the tree and empty branch', async () => {

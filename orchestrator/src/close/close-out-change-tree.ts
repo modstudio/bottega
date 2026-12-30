@@ -8,7 +8,7 @@ import {
   type CloseOutTaskFlowClient,
   conversationRootAndWorktree,
 } from './close-out-preparation.ts'
-import type { CloseOutResult } from './close-out-report.ts'
+import type { CloseOutResult, CloseOutTreeHold } from './close-out-report.ts'
 import type { CloseOutIntent, TreeKeepDecision } from './tree-keep-decision.ts'
 
 export type ReleaseChangeTree = (input: {
@@ -57,12 +57,14 @@ export async function releaseChangeTreeBeforeCloseOut(input: {
   runId: string
   dryRun?: boolean
   release: ReleaseChangeTree
+  hold: CloseOutTreeHold
   naming: TreeKeepDecision
   intent: CloseOutIntent
   releaseOwnIssueLease?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
 }): Promise<CloseOutResult | null> {
-  if (input.dryRun || input.naming.action === 'hold') return null
+  const kept = 'kept' in input.hold && input.hold.kept
+  if (input.dryRun || input.hold.held || kept) return null
   const recorded = conversationRootAndWorktree(input.runId)
   if (!recorded.worktree) return null
   const changeTree = await input.release({
