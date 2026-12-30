@@ -219,7 +219,7 @@ export const docModules: DocModule[] = [
     '../database/db.ts',
     '../record/record-write-authority.ts',
     '../workflow/workflow-cursor-list.ts',
-    '../workflow/task-flow-store.ts',
+    '../workflow/current-flow.ts',
     '../workflow/workflow-task-reference.ts',
     './context-cursor-warning-decision.ts',
     './context-item-hosted-client.ts',

@@ -4,10 +4,9 @@
 import type { Database } from 'bun:sqlite'
 import { boardLiveClaimsOfSession } from '../board/board-operations.ts'
 import { db } from '../database/db.ts'
-import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { openProjectFlows } from '../workflow/current-flow.ts'
 import { readLiveProjectTasks, readProjectTaskList } from '../workflow/project-task-list.ts'
 import { lookupProjectTasks } from '../workflow/project-task-lookup.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { gatherChildTaskFacts, liveChildClaims } from '../workflow/workflow-child-facts.ts'
 import {
   childQueueState,
@@ -27,10 +26,7 @@ export async function sessionEpicWork(
   const projects = new Set([...claimProjects, ...sessionStages.map(({ project }) => project)])
   const surfaces: Array<{ epic: string; queue: string[]; open: string[]; cursor: number }> = []
   for (const project of projects) {
-    const stages = await taskFlowReadStore(database).listStages({
-      project,
-      states: [...TASK_FLOW_OPEN_STAGE_STATES],
-    })
+    const stages = await openProjectFlows(database, project)
     if (!stages.some((stage) => stage.workflow_slug === 'plan-task' && stage.step_slug === 'start'))
       continue
     const listedTasks = await readLiveProjectTasks(readProjectTaskList, project)
@@ -54,7 +50,7 @@ export async function sessionEpicWork(
         epic: cursor.workflow_key,
         queue: state.queue.map(({ key }) => key),
         open: state.open.map(({ key }) => key),
-        cursor: cursor.id,
+        cursor: cursor.number,
       })
     }
   }

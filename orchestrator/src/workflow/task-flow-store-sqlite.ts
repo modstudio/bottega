@@ -828,3 +828,21 @@ export function sqliteTaskFlowReadStore(database: Database): SqliteTaskFlowReadS
     localQuestionProjects: async () => local.localQuestionProjects(),
   }
 }
+
+/** Tests a local task claim binding without listing or decorating stages. */
+export function localOpenStageExists(
+  database: Database,
+  project: string,
+  key: string,
+  session: string,
+): boolean {
+  return Boolean(
+    database
+      .query(
+        `SELECT 1 FROM workflow_cursor
+         WHERE project=? AND workflow_key=? AND session_id=?
+           AND state IN (${TASK_FLOW_OPEN_STAGE_STATES_SQL}) LIMIT 1`,
+      )
+      .get(project, key, session),
+  )
+}

@@ -373,7 +373,7 @@ export const boardModules: BoardModule[] = [
     '../record/record-task-flow-contract.ts',
     '../run/run-identifier.ts',
     '../workflow/workflow-cursor-format.ts',
-    '../workflow/task-flow-store.ts',
+    '../workflow/current-flow.ts',
     './board-answer-note.ts',
     './board-hosted-cache.ts',
     './board-write-destination.ts',
@@ -402,8 +402,7 @@ export const boardModules: BoardModule[] = [
   ]),
   module('orchestrator/src/board/board-claim-cursor-binding.ts', [
     'bun:sqlite',
-    '../record/record-task-flow-contract.ts',
-    '../record/record-write-authority.ts',
+    '../workflow/current-flow.ts',
   ]),
   module('orchestrator/src/board/board-queued-claim-renewal.ts', [
     'bun:sqlite',

@@ -50,7 +50,7 @@ export const sessionStartBoundarySpecs = [
       '../harness-session/harness-session.ts',
       '../project/projects.ts',
       '../resources/process-inventory.ts',
-      '../workflow/task-flow-store.ts',
+      '../workflow/current-flow.ts',
       '../workflow/workflow-cursor-live-autonomy.ts',
       '../workflow/workflow-cursor.ts',
       './session-start-decision.ts',

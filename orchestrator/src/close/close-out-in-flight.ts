@@ -17,10 +17,7 @@ import {
   pullRequestLookupNeeded,
 } from '../landing-tree/landing-tree.ts'
 import { projectByName } from '../project/projects.ts'
-import {
-  type TaskFlowCloseOutStageRow as CursorRow,
-  taskFlowReadStore,
-} from '../workflow/task-flow-store.ts'
+import { openShipTaskFlowsForBranch, type ShipTaskFlow } from '../workflow/current-flow.ts'
 import {
   annotateHeldTreeDetail,
   type CloseOutReportResult,
@@ -71,8 +68,8 @@ async function lookupShipTaskCursor(
   project: string,
   branch: string,
   treePath: string,
-): Promise<CursorRow | null> {
-  const rows = await taskFlowReadStore(db()).closeOutShipTaskStage(sessionId, project, branch)
+): Promise<ShipTaskFlow | null> {
+  const rows = await openShipTaskFlowsForBranch(db(), sessionId, project, branch)
   return rows.find((row) => cursorArg(row.args, 'worktree') === treePath) ?? null
 }
 
@@ -147,7 +144,7 @@ function treeHead(treePath: string): string | null {
  * Only a running or awaiting-ruling row is looked up at all, so the row that arrives claims this
  * tree rather than proving its session alive.
  */
-export function cursorFacts(row: CursorRow | null) {
+export function cursorFacts(row: ShipTaskFlow | null) {
   if (!row) return null
   return {
     id: row.id,
@@ -160,7 +157,7 @@ export function cursorFacts(row: CursorRow | null) {
   }
 }
 
-async function lookupCursor(run: RunLandingFacts, treePath: string): Promise<CursorRow | null> {
+async function lookupCursor(run: RunLandingFacts, treePath: string): Promise<ShipTaskFlow | null> {
   if (!run.sessionId || !run.repo || !run.branch) return null
   return lookupShipTaskCursor(run.sessionId, run.repo, run.branch, treePath)
 }

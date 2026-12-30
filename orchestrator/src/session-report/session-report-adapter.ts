@@ -4,8 +4,9 @@
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import { UNSCORED_WHERE } from '../evidence/pending-score-sql.ts'
-import { openQuestionStages, questionsForSession } from '../question-store/question-store-read.ts'
+import { questionsForSession } from '../question-store/question-store-read.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
+import { openSessionFlowsInMemberSpaces } from '../workflow/current-flow.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import {
   buildSessionWindowReport,
@@ -99,7 +100,7 @@ export async function factsForSession(
     .all(sessionId)
     .map((row) => row.record_id)
   const openCursorIds = new Set(
-    (await openQuestionStages(database, sessionId)).map((row) => row.record_id),
+    (await openSessionFlowsInMemberSpaces(database, sessionId)).map((row) => row.record_id),
   )
   const cursors = (await taskFlowReadStore(database).cursorLifecycleForSession(sessionId))
     .filter((row) => row.created_at <= end)

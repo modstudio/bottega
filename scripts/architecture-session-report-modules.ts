@@ -18,6 +18,7 @@ export const sessionReportModules: SessionReportModule[] = [
     '../evidence/pending-score-sql.ts',
     '../record/record-write-authority.ts',
     '../run/question-open.ts',
+    '../workflow/current-flow.ts',
     '../workflow/task-flow-store.ts',
     './session-report.ts',
   ]),

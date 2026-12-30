@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { classifyCaller, resolveCallerIdentity } from '../caller-classification.ts'
 import { db } from '../database/db.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { openSessionFlowsInRegisteredProjects } from '../workflow/current-flow.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 import { idleKeylessCursor } from './keyless-cursor-idle.ts'
 
@@ -56,12 +56,12 @@ export async function checkKeylessCursorIdleAdmission(
   if (caller.kind !== 'harness') return { kind: 'allow' }
   const identity = resolveCallerIdentity(caller, null)
   if (identity.kind !== 'identity') return { kind: 'allow' }
-  const rows = await taskFlowReadStore(db()).listOpenStages({ sessionId: identity.session })
+  const rows = await openSessionFlowsInRegisteredProjects(db(), identity.session)
   return decideKeylessCursorIdleAdmission({
     action,
     now: input.now ?? Date.now(),
     cursors: rows.map((row) => ({
-      number: row.id,
+      number: row.number,
       project: row.project,
       workflow: row.workflow_slug,
       key: row.workflow_key,

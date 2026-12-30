@@ -13,7 +13,7 @@ import { db, sessionId, writableDb } from '../database/db.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
-import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
+import { openProjectFlows } from '../workflow/current-flow.ts'
 import { openKeylessCursorsForSession } from '../workflow/workflow-cursor-list.ts'
 import type { HubTaskReference } from '../workflow/workflow-task-reference.ts'
 import { contextCursorWarning } from './context-cursor-warning-decision.ts'
@@ -127,7 +127,7 @@ async function resolveContextHolder(
 
 async function taskCursorWarning(task: ContextTaskIdentity): Promise<string | null> {
   try {
-    const cursors = await taskFlowReadStore(db()).listOpenStages({ project: task.project })
+    const cursors = await openProjectFlows(db(), task.project)
     const openCursors = cursors.map((cursor) => ({
       project: cursor.project,
       taskKey: cursor.workflow_key || null,

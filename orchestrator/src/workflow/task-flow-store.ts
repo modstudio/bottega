@@ -53,8 +53,9 @@ import type {
 } from './task-flow-store-types.ts'
 import type { WorkflowCursorHandoffLink } from './workflow-cursor-transition.ts'
 
+export { localOpenStageExists } from './task-flow-store-sqlite.ts'
+
 export type {
-  TaskFlowCloseOutStageRow,
   TaskFlowLinkedTaskReferenceRow,
   TaskFlowListedStageRow,
   TaskFlowOpenSessionStageRow,

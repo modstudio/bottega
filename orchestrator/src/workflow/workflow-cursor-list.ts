@@ -4,9 +4,9 @@
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import { projectAt } from '../project/projects.ts'
-import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { isOpenStageState, TASK_FLOW_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { LIVE_RUN_STATUS_SQL } from '../run/run-status.ts'
+import { keylessSessionFlows } from './current-flow.ts'
 import {
   type TaskFlowListedStageRow as ListedCursorRow,
   taskFlowHandoffLinks,
@@ -41,7 +41,7 @@ export async function openKeylessCursorsForSession(
   d: Database = db(),
   spaceId?: string,
 ) {
-  return (await openQuestionStages(d, session, spaceId)).filter((cursor) => !cursor.workflow_key)
+  return keylessSessionFlows(d, session, spaceId)
 }
 
 export async function workflowCursorHandoffLinks(

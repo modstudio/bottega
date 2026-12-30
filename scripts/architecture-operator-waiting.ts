@@ -43,7 +43,7 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../events.ts',
     '../jobs/jobs.ts',
     '../project/project-read.ts',
-    '../question-store/question-store-read.ts',
+    '../workflow/current-flow.ts',
     '../refusal-override/refusal-override-pass.ts',
     '../refusal-override/refusal-override.ts',
     '../run/run-claim-inheritance.ts',

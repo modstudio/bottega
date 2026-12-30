@@ -503,13 +503,6 @@ export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[
     expectedSites: 1,
   },
   {
-    pattern: /^orchestrator\/src\/board\/board-claim-cursor-binding\.ts$/,
-    reason: 'local-only',
-    detail:
-      'Cursor-bound local claim liveness is selected only when hostedRecordOwnsHostedTables(database) is false',
-    expectedSites: 1,
-  },
-  {
     pattern: /^orchestrator\/src\/identity\/board-message-identity\.ts$/,
     functionName: 'boardMessageIdentity',
     reason: 'local-only',
