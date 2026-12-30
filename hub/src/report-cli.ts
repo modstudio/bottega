@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { repeatable } from '../../shared/cli-repeat-guard.ts'
 import { requireDatabase } from './db.ts'
 import { projects } from './projects.ts'
+import { hubCommandSpace } from './record-command-space.ts'
 import {
   hostedCreateReportSubscription,
   hostedListReportSubscriptions,
@@ -44,8 +45,13 @@ function subscriptionScope(
   return 'space'
 }
 
+async function reportSpace() {
+  const selection = await hubCommandSpace()
+  return { selection, hosted: selection && { recordSpace: selection.spaceId } }
+}
+
 async function reportList(json: boolean): Promise<void> {
-  const { subscriptions } = await hostedListReportSubscriptions()
+  const { subscriptions } = await hostedListReportSubscriptions((await reportSpace()).hosted)
   if (json) console.log(JSON.stringify(subscriptions))
   else if (!subscriptions.length) console.log('no report subscriptions')
   else
@@ -78,15 +84,21 @@ function subscribeScope(options: ReportOptions) {
 }
 
 async function reportSubscribe(options: ReportOptions): Promise<void> {
+  const scope = subscribeScope(options)
+  const { selection, hosted } = await reportSpace()
+  if (scope.kind === 'project') selection?.checkProject(scope.project)
   const hour = Number(options.hour)
-  const row = await hostedCreateReportSubscription({
-    scope: subscribeScope(options),
-    cadence: options.cadence ?? '',
-    hour: Number.isFinite(hour) ? hour : Number.NaN,
-    weekday: options.day,
-    zone: options.zone ?? '',
-    recipientUserIds: options.recipient ? [options.recipient] : undefined,
-  })
+  const row = await hostedCreateReportSubscription(
+    {
+      scope,
+      cadence: options.cadence ?? '',
+      hour: Number.isFinite(hour) ? hour : Number.NaN,
+      weekday: options.day,
+      zone: options.zone ?? '',
+      recipientUserIds: options.recipient ? [options.recipient] : undefined,
+    },
+    hosted,
+  )
   console.log(row.id)
 }
 
@@ -134,7 +146,7 @@ export function registerReportCommands(program: Command): void {
     .description('remove a report subscription')
     .action(async (id) => {
       open()
-      const row = await hostedUnsubscribeReportSubscription(id)
+      const row = await hostedUnsubscribeReportSubscription(id, (await reportSpace()).hosted)
       console.log(`unsubscribed ${row.id}`)
     })
   report
