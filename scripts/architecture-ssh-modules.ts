@@ -106,6 +106,12 @@ export const sshModules: SshModule[] = [
     './ssh-open-policy.ts',
   ]),
   module('orchestrator/src/ssh/ssh-files.ts', ['node:fs', 'node:path', '../../../shared/brand.ts']),
+  module('orchestrator/src/ssh/ssh-command-match-probe.ts', [
+    'node:fs',
+    'node:os',
+    'node:path',
+    '../../../shared/bounded-process.ts',
+  ]),
   module('orchestrator/src/ssh/ssh-refresh.ts', [
     '../../../shared/brand.ts',
     '../../../shared/self-spawn.ts',
@@ -117,6 +123,7 @@ export const sshModules: SshModule[] = [
     '../setup/setup-registration-write.ts',
     '../setup/ssh-tunnel-subdomains.ts',
     '../setup/ssh-tunnels.ts',
+    './ssh-command-match-probe.ts',
     './ssh-external-refresh.ts',
     './ssh-file-layout.ts',
     './ssh-files.ts',

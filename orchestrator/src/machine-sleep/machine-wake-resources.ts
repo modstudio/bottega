@@ -11,6 +11,7 @@ import {
   machineLabelMatches,
   machineLabels,
   namesSelector,
+  PURPOSE_LABEL_KEY,
 } from './machine-resource-labels.ts'
 import { type WakeTarget, wakeTargetNames } from './machine-wake-target.ts'
 
@@ -43,8 +44,12 @@ export function recreatedServerIdentity(target: WakeTarget, snapshot: HetznerIma
   const machineId =
     target.machineId ?? (labeledId && hasRecordIdShape(labeledId) ? labeledId : undefined)
   const shortName = target.shortName ?? snapshot.labels[MACHINE_LABEL_KEY]
+  const labels = { ...snapshot.labels }
+  delete labels[PURPOSE_LABEL_KEY]
+  delete labels['server-type']
+  delete labels.location
   return {
     name: shortName || `${PLATFORM_SLUG}-${machineId?.slice(0, 8)}`,
-    labels: machineLabels(machineId, shortName),
+    labels: { ...labels, ...machineLabels(machineId, shortName) },
   }
 }

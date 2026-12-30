@@ -37,8 +37,12 @@ function registerMachineSleepCommand(program: Command, presentation: Presentatio
       const { evaluation, execution } = await machineSleepIfIdle()
       presentation.log(formatMachineSleepReport(evaluation.facts, evaluation.verdict))
       if (!execution) return
-      if (execution.status === 'kept')
-        throw new Error(`machine sleep kept the server up: ${execution.error}`)
+      if (execution.status === 'kept') {
+        const message = `machine sleep kept the server up: ${execution.error}`
+        if (execution.failure) throw new Error(message)
+        presentation.log(message)
+        return
+      }
       presentation.log(
         `deleted: snapshot ${execution.snapshotId} is available and the server delete was accepted`,
       )

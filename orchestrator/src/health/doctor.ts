@@ -8,6 +8,7 @@ import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import {
   type MachineLevel,
   readDelegationSettings,
+  readMachineFileValue,
   readMachineValue,
 } from '../../../shared/machine-config.ts'
 import { doctorAgentStatus } from '../agent/agent-auth.ts'
@@ -36,6 +37,7 @@ import {
   validateFocusedTestDeclaration,
 } from '../focused-test/focused-test-decision.ts'
 import { JOBS } from '../jobs/jobs.ts'
+import { machineSleepFailureWarning } from '../machine-sleep/machine-sleep-failures.ts'
 import {
   absentTreeTeardownPlan,
   isProjectRepository,
@@ -679,6 +681,11 @@ async function reportWorkerRuntimeForInstallLevel(
   return local
 }
 
+function reportMachineSleepFailure(log: DoctorReporter['log']): void {
+  const warning = machineSleepFailureWarning(readMachineFileValue('machine.sleep.provider'))
+  if (warning) log(warning)
+}
+
 export async function doctorCommand(
   flags: DoctorFlags,
   presentation: DoctorPresentation,
@@ -752,6 +759,7 @@ export async function doctorCommand(
     log(`FAILING CANON EVALS: ${failingEvalSlugs.join(', ')}`)
   }
   await reportInstallationStatus(presentation, machineLevel, relativePathsSet(registeredProjects()))
+  reportMachineSleepFailure(log)
   await reportRecordDoctor(presentation)
   const { harnessHealth } = await import('./health.ts')
   const costlyFailures = harnessHealth()

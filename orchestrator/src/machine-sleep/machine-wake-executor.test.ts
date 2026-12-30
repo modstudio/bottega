@@ -423,7 +423,12 @@ for (const status of ['running', 'off', 'deleted'] as const) {
     for (const { typed, shortName, recordNames, recreatedName, nameSelector } of typedNames) {
       const f = wakeInventory({
         serverStatus: status,
-        label: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: oldName },
+        label: {
+          [MACHINE_ID_LABEL_KEY]: wakeId,
+          [MACHINE_LABEL_KEY]: oldName,
+          [PURPOSE_LABEL_KEY]: 'sleep',
+          firewall: 'ssh-only',
+        },
         shortName,
         legacySelector: nameSelector ?? undefined,
       })
@@ -442,9 +447,11 @@ for (const status of ['running', 'off', 'deleted'] as const) {
           `image:${nameSelector ?? `${MACHINE_LABEL_KEY}=${oldName}`},${PURPOSE_LABEL_KEY}=sleep`,
           `ip:${labelById}`,
         ])
-        expect(f.writes[0]).toMatchObject({
-          name: recreatedName,
-          labels: { [MACHINE_ID_LABEL_KEY]: wakeId, [MACHINE_LABEL_KEY]: recreatedName },
+        expect(f.writes[0]?.name).toBe(recreatedName)
+        expect(f.writes[0]?.labels).toEqual({
+          [MACHINE_ID_LABEL_KEY]: wakeId,
+          [MACHINE_LABEL_KEY]: recreatedName,
+          firewall: 'ssh-only',
         })
       } else {
         expect(f.queries.slice(1)).toEqual(status === 'off' ? [`ip:${labelById}`] : [])

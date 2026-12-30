@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { sshApprovalRules } from './ssh-approval-rules.ts'
+import { sshSupportsCommandMatch } from './ssh-command-match-probe.ts'
 import type { ListedSshHost } from './ssh-list.ts'
 import { planSshOpen, readMetadata } from './ssh-open-policy.ts'
 import { renderSshFiles, tunnelLoopbackNote } from './ssh-render.ts'
@@ -56,6 +57,7 @@ function fixture(home: string, entries: ListedSshHost[] = [own, remote]) {
     user: login.user,
     includePath: join(home, 'hosts'),
     platformBin: join(home, 'fake cli'),
+    commandMatch: false,
     config: {
       path: join(home, 'config'),
       text: 'Host Example-Peer\n  HostName 192.0.2.50\nHost other-peer\n  HostName 192.0.2.60\n',
@@ -317,3 +319,55 @@ test('render retains management asks for external logins omitted from this machi
     'metadata is invalid',
   )
 })
+
+test('wake hook renders the command filter only for capable SSH clients', () => {
+  const input = fixture('/example', [own, { ...remote, wakeProvider: 'hetzner' }])
+  const legacy = renderSshFiles(input)
+  const capable = renderSshFiles({ ...input, commandMatch: true })
+  expect(legacy.config).toContain('Match originalhost example-peer exec ')
+  expect(capable.config).toContain(
+    'Match originalhost example-peer !command "*mutagen-agent*" exec ',
+  )
+  expect(capable.hosts).toBe(legacy.hosts)
+})
+
+const commandMatchAvailable = sshSupportsCommandMatch()
+test.skipIf(!commandMatchAvailable)(
+  commandMatchAvailable
+    ? 'stock SSH skips the Mutagen wake hook and wakes for other connections'
+    : 'stock SSH wake filter (local ssh does not accept Match command)',
+  () => {
+    const home = mkdtempSync(join(tmpdir(), 'ssh-command-filter-'))
+    try {
+      const input = fixture(home, [own, { ...remote, wakeProvider: 'hetzner' }])
+      const calls = join(home, 'calls')
+      writeFileSync(
+        input.platformBin,
+        `#!/bin/sh
+touch '${calls}'
+`,
+        { mode: 0o700 },
+      )
+      const plan = renderSshFiles({ ...input, commandMatch: true })
+      writeFileSync(input.includePath, plan.hosts)
+      writeFileSync(input.config.path, plan.config)
+      for (const [command, shouldWake] of [
+        [['.mutagen/agents/v1/mutagen-agent synchronizer'], false],
+        [[], true],
+        [['date'], true],
+      ] as const) {
+        rmSync(calls, { force: true })
+        const result = Bun.spawnSync(
+          ['ssh', '-G', '-F', input.config.path, 'example-peer', ...command],
+          {
+            env: { ...process.env, HOME: home },
+          },
+        )
+        expect(result.exitCode).toBe(0)
+        expect(existsSync(calls)).toBe(shouldWake)
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  },
+)

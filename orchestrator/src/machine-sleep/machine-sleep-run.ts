@@ -9,6 +9,7 @@ import { createHetznerClient } from './hetzner-client.ts'
 import { machineSleepEvaluation } from './machine-sleep-command.ts'
 import { requireValidBriefMinutes } from './machine-sleep-config.ts'
 import { executeMachineSleep, type MachineSleepExecutionResult } from './machine-sleep-executor.ts'
+import { trackMachineSleepFailures } from './machine-sleep-failures.ts'
 import { quiesceMachineForSleep, restoreMachineSleepResources } from './machine-sleep-quiesce.ts'
 
 async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
@@ -31,6 +32,8 @@ async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
       quiesce: quiesceMachineForSleep,
       restore: restoreMachineSleepResources,
       wait: Bun.sleep,
+      now: () => performance.now(),
+      recheck: async () => (await machineSleepEvaluation()).verdict,
     },
   )
 }
@@ -43,7 +46,7 @@ export type MachineSleepIfIdleDependencies = {
 export async function machineSleepIfIdle(
   dependencies: MachineSleepIfIdleDependencies = {
     evaluate: machineSleepEvaluation,
-    execute: runMachineSleep,
+    execute: () => trackMachineSleepFailures(runMachineSleep),
   },
 ) {
   const evaluation = await dependencies.evaluate()
