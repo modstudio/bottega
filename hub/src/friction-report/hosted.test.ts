@@ -132,7 +132,7 @@ async function seedNotesAndStages(sql: SQL, machineA: string) {
     ) v(id,flow,number,workflow,state,machine,at,handed_off)`
 }
 
-async function nativeFixture(adminUrl: string, actorUrl: string) {
+async function nativeFixture(adminUrl: string, actorUrl: string, flows: boolean) {
   const admin = new SQL(adminUrl)
   const sql = new SQL(actorUrl)
   const machineA = newRecordId()
@@ -140,6 +140,8 @@ async function nativeFixture(adminUrl: string, actorUrl: string) {
     await admin`DELETE FROM refusal_override WHERE space_id IN (${a}::uuid,${b}::uuid)`
     await admin`DELETE FROM run WHERE space_id IN (${a}::uuid,${b}::uuid)`
     await admin`DELETE FROM routing_evidence_head WHERE space_id IN (${a}::uuid,${b}::uuid)`
+    await admin`DELETE FROM lifecycle_stage_attempt WHERE space_id = ${a}::uuid`
+    await admin`DELETE FROM lifecycle_change WHERE space_id = ${a}::uuid`
     await admin`DELETE FROM task_flow_stage WHERE space_id = ${a}::uuid`
     await admin`DELETE FROM task_flow WHERE space_id = ${a}::uuid`
     await admin`DELETE FROM workflow_version WHERE space_id = ${a}::uuid`
@@ -166,6 +168,7 @@ async function nativeFixture(adminUrl: string, actorUrl: string) {
     await admin`INSERT INTO machine(id,user_id,name,registered_at,last_seen)
       VALUES (${machineA}::uuid,${userId}::uuid,'first-machine',now(),now())`
     await seed(admin, machineA)
+    if (flows) await seedLifecycleFlows(admin, machineA)
     return { sql, close }
   } catch (error) {
     await close()
@@ -173,15 +176,16 @@ async function nativeFixture(adminUrl: string, actorUrl: string) {
   }
 }
 
-async function fixture() {
+async function fixture(flows = false) {
   const adminUrl = process.env.BOTTEGA_TEST_POSTGRES_URL
   const actorUrl = process.env.BOTTEGA_RECORD_URL
-  if (adminUrl && actorUrl) return nativeFixture(adminUrl, actorUrl)
+  if (adminUrl && actorUrl) return nativeFixture(adminUrl, actorUrl, flows)
   const pg = await createHostedRecordFixture({ spaceId: a, userId })
   const sql = pgliteSql(pg)
   try {
     await pg.exec('RESET ROLE')
     await seed(sql, HOSTED_FIXTURE_MACHINE_ID)
+    if (flows) await seedLifecycleFlows(sql, HOSTED_FIXTURE_MACHINE_ID)
     await pg.exec(`SET ROLE ${RECORD_ACTOR_ROLE}`)
     return { sql, close: () => pg.close() }
   } catch (error) {
@@ -355,3 +359,40 @@ test('hosted friction combines two machines and spaces, deduplicates the bulk pa
     await close()
   }
 }, 15_000)
+
+async function seedLifecycleFlows(sql: SQL, machine: string) {
+  const idle = '2026-12-26T12:00:00Z'
+  await sql`UPDATE workflow SET slug='ship-task' WHERE space_id=${a}::uuid`
+  await sql`
+    INSERT INTO lifecycle_change
+      (id,space_id,project_id,number,attempt,mode,current_stage,owner_machine,workflow_version_id,catalogue_version_id,created_at,updated_at)
+    SELECT gen_random_uuid(),${a}::uuid,${projectA}::uuid,series.number,1,'default','explore',${machine},w.id,c.id,
+      ${idle}::timestamptz,${idle}::timestamptz
+    FROM workflow_version w CROSS JOIN step_catalogue_version c CROSS JOIN generate_series(1,3) AS series(number)
+    WHERE w.space_id=${a}::uuid AND c.space_id=${a}::uuid`
+  await sql`
+    INSERT INTO lifecycle_stage_attempt
+      (id,space_id,project_id,change_id,stage,step,attempt,status,epoch,created_at,updated_at)
+    SELECT gen_random_uuid(),space_id,project_id,id,'explore','start',1,
+      CASE number WHEN 1 THEN 'running' ELSE 'done' END,1,created_at,updated_at
+    FROM lifecycle_change WHERE space_id=${a}::uuid AND number IN (1,2)`
+}
+
+test('hosted friction counts a stuck flow and a finished flow once and omits an incomplete pin', async () => {
+  const { sql, close } = await fixture(true)
+  try {
+    const { counts } = await hostedFriction(sql, { userId, spaceId: a }, input)
+    const total = (measure: string) =>
+      counts.find((row) => row.measure === measure && row.scope === 'total' && row.work > 0)
+    expect(total('stuck')).toMatchObject({ raw: 2, work: 4, unattributed: 2 })
+    expect(total('notes')).toMatchObject({ work: 2 })
+    expect(total('unlinked')).toMatchObject({ raw: 1, work: 4 })
+    expect(
+      (await hostedFriction(sql, { userId, spaceId: b }, input)).counts.some(
+        ({ measure }) => measure === 'stuck' || measure === 'notes',
+      ),
+    ).toBeFalse()
+  } finally {
+    await close()
+  }
+})

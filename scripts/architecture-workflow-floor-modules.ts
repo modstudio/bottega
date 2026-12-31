@@ -148,6 +148,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-list.ts', [
+    './flow-read-store.ts',
     './workflow-step-plan.ts',
     'bun:sqlite',
     '../database/db.ts',

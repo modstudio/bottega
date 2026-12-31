@@ -27,16 +27,35 @@ const exceptions: Record<string, Record<string, string>> = {
 }
 
 // The cursor engine owns these reads until the flow engine replaces it.
+const cursorOnlyReasons: Record<string, string> = {
+  'workflow/current-flow.ts': 'The idle gate only applies to legacy cursors.',
+  'workflow/workflow-change-resume.ts':
+    'Resume selects the legacy cursor durably bound to the change.',
+  'workflow/workflow-child-facts.ts':
+    'Epic selection stays on the cursor engine until compose switches.',
+  'workflow/workflow-cursor-binding.ts': 'Tree binding selects a legacy cursor to update.',
+  'workflow/workflow-cursor-compose.ts': 'Graduation selects a legacy explore cursor to finish.',
+}
+
 const engineReadBaseline: Record<string, Record<string, number>> = {
+  'workflow/current-flow.ts': {
+    openQuestionStages: 1,
+    listOpenStages: 2,
+    listOpenCursorStages: 1,
+    keylessSessionCursors: 1,
+    localOpenStageExists: 1,
+    stageByRecordId: 1,
+    closeOutShipTaskStage: 1,
+  },
   'workflow/autonomy-scopes.ts': { activeStageAutonomy: 1 },
   'workflow/task-flow.ts': { openStageForTask: 2 },
   'workflow/workflow-change-close.ts': { listOpenStages: 1 },
-  'workflow/workflow-change-resume.ts': { listOpenStages: 1 },
-  'workflow/workflow-child-facts.ts': { listStages: 2 },
+  'workflow/workflow-change-resume.ts': { listOpenCursorStages: 1 },
+  'workflow/workflow-child-facts.ts': { listStages: 1, listCursorStages: 1 },
   'workflow/workflow-child-service.ts': { stageByRecordId: 1 },
   'workflow/workflow-cursor-adoption.ts': { stageHoldingTaskKey: 1 },
-  'workflow/workflow-cursor-binding.ts': { listStages: 1, stageByRecordId: 1 },
-  'workflow/workflow-cursor-compose.ts': { listOpenStages: 1, stageByRecordId: 1 },
+  'workflow/workflow-cursor-binding.ts': { listCursorStages: 1, stageByRecordId: 1 },
+  'workflow/workflow-cursor-compose.ts': { listOpenCursorStages: 1, stageByRecordId: 1 },
   'workflow/workflow-cursor-list.ts': { listOpenStages: 1, listStages: 1 },
   'workflow/workflow-cursor-selection.ts': {
     activeStageModes: 1,
@@ -57,9 +76,9 @@ const engineReadBaseline: Record<string, Record<string, number>> = {
 }
 
 const calls =
-  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
+  /\b(openQuestionStages|openStagesForSession|listOpenStages|listStages|listOpenCursorStages|listCursorStages|openStageForTask|openStageWorktrees|activeStageAutonomy|activeStageModes|openKeylessStages|stageHoldingTaskKey|keylessSessionCursors|closeOutShipTaskStage|localOpenStageExists|stageByRecordId|stageByHandle|latestStageForTask|cursorLifecycleForSession)\s*\(/g
 const storeModules =
-  /^(?:workflow\/(?:current-flow\.ts$|flow-read-store\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
+  /^(?:workflow\/(?:flow-read-store\.ts$|flow-list-reads\.ts$|task-flow-store[^/]*\.ts$)|question-store\/question-store-|record\/record-(?:task-flow|question|api-client-task-flow|board-claims\.ts$)|database\/task-flow-migration-preflight\.ts$)/
 const openCursorSql =
   /\b(?:FROM|JOIN)\s+["`]?(?:workflow_cursor|task_flow_stage)\b[^;`]*?(?:\bTASK_FLOW_(?:OPEN|CLOSED)_STAGE_STATES_SQL\b|\bstate\s*(?:(?:NOT\s+)?IN\s*\(\s*|=\s*)['"](?:running|awaiting-ruling)['"])/gi
 const openSessionSelector = /\bread:\s*['"]open-for-session['"]/g
@@ -154,6 +173,7 @@ if (import.meta.main) {
   for (const exception of outsideExceptions) console.log(exception)
   console.log(`Current-flow exceptions outside workflow: ${outsideExceptions.length}`)
   console.log(`Current-flow engine reads inside workflow: ${engineReads}`)
+  for (const [path, reason] of Object.entries(cursorOnlyReasons)) console.log(`${path}: ${reason}`)
   if (violations.length) {
     console.error(
       `Read current workflow facts through workflow/current-flow.ts:\n${violations.join('\n')}`,

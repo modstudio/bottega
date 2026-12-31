@@ -516,6 +516,7 @@ const declaredModules: ArchitectureModule[] = [
   module('hub/src/friction-report/queries.ts', [
     '../../../shared/brand.ts',
     '../../../shared/housekeeping-run-jobs.ts',
+    '../../../shared/lifecycle-stages.ts',
     './report.ts',
   ]),
   module('hub/src/friction-report/hosted.ts', [

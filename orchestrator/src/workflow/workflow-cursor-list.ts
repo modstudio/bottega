@@ -7,6 +7,7 @@ import { projectAt } from '../project/projects.ts'
 import { isOpenStageState, TASK_FLOW_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { LIVE_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { keylessSessionFlows } from './current-flow.ts'
+import { listedPinnedDefinition } from './flow-read-store.ts'
 import {
   type TaskFlowListedStageRow as ListedCursorRow,
   taskFlowHandoffLinks,
@@ -31,6 +32,7 @@ export type CursorListOptions = {
 
 export type WorkflowCursorListRow = ListedCursorRow & {
   next_slug: string
+  definition_missing?: boolean
   line: string
   live_runs: Array<{ number: number; record_id: string }>
 }
@@ -102,6 +104,66 @@ async function listedCursorArguments(
   return { expanded, selection }
 }
 
+function renderListedFlow(
+  row: ListedCursorRow,
+  database: Database,
+  liveRuns: WorkflowCursorListRow['live_runs'],
+): WorkflowCursorListRow {
+  const flow = row.listed_flow!
+  const definition = listedPinnedDefinition(flow.change, row.project, database)
+  const ordinal = definition?.steps.findIndex(({ slug }) => slug === row.step_slug) ?? -1
+  const position = ordinal >= 0 ? `step ${ordinal + 1}/${definition!.steps.length}` : ''
+  const next = isOpenStageState(row.state) ? definition?.steps[ordinal + 1]?.slug : undefined
+  const nextSlug = ordinal >= 0 ? (next ?? 'finished') : ''
+  const obligations = flow.obligations
+    .map((item) => `${item.id}(${item.stepSlug}:${item.floor})`)
+    .join(',')
+  const line = [
+    `flow ${row.id} ${row.workflow_slug} ${row.mode_slug} ${row.workflow_key || 'unassigned'} ${row.project}`,
+    position,
+    row.step_slug,
+    row.state,
+    row.session_id ? `session ${row.session_id}` : '',
+    definition
+      ? nextSlug
+        ? `next: ${nextSlug}`
+        : ''
+      : `this machine does not hold workflow version ${row.workflow_version}`,
+    obligations ? `obligations: ${obligations}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return {
+    ...row,
+    ordinal,
+    total_steps: definition?.steps.length ?? 0,
+    definition_missing: !definition,
+    next_slug: nextSlug,
+    line,
+    live_runs: liveRuns,
+  }
+}
+
+function readListedLiveRuns(d: Database, rows: readonly ListedCursorRow[]) {
+  const liveRunsByCursor = new Map<string, Array<{ number: number; record_id: string }>>()
+  if (rows.length) {
+    const placeholders = rows.map(() => '?').join(',')
+    const liveRuns = d
+      .query<{ number: number; record_id: string; cursor_record_id: string }, string[]>(
+        `SELECT number,record_id,cursor_record_id FROM run
+         WHERE cursor_record_id IN (${placeholders}) AND status IN ${LIVE_RUN_STATUS_SQL}
+         ORDER BY number`,
+      )
+      .all(...rows.map((row) => row.record_id))
+    for (const run of liveRuns) {
+      const current = liveRunsByCursor.get(run.cursor_record_id) ?? []
+      current.push({ number: run.number, record_id: run.record_id })
+      liveRunsByCursor.set(run.cursor_record_id, current)
+    }
+  }
+  return liveRunsByCursor
+}
+
 export async function listWorkflowCursors(
   options: CursorListOptions = {},
   d: Database = db(),
@@ -134,30 +196,19 @@ export async function listWorkflowCursors(
     : await read(project ?? undefined)
   const summaryIds = [
     ...new Set(
-      rows.flatMap((row) => [row.record_id, row.handed_off_from_record_id].filter(Boolean)),
+      rows
+        .filter((row) => !row.listed_flow)
+        .flatMap((row) => [row.record_id, row.handed_off_from_record_id].filter(Boolean)),
     ),
   ] as string[]
   const summaries = new Map(
     (await store.stageSummaries(summaryIds)).map((summary) => [summary.stage.record_id, summary]),
   )
-  const liveRunsByCursor = new Map<string, Array<{ number: number; record_id: string }>>()
-  if (rows.length) {
-    const placeholders = rows.map(() => '?').join(',')
-    const liveRuns = d
-      .query<{ number: number; record_id: string; cursor_record_id: string }, string[]>(
-        `SELECT number,record_id,cursor_record_id FROM run
-         WHERE cursor_record_id IN (${placeholders}) AND status IN ${LIVE_RUN_STATUS_SQL}
-         ORDER BY number`,
-      )
-      .all(...rows.map((row) => row.record_id))
-    for (const run of liveRuns) {
-      const current = liveRunsByCursor.get(run.cursor_record_id) ?? []
-      current.push({ number: run.number, record_id: run.record_id })
-      liveRunsByCursor.set(run.cursor_record_id, current)
-    }
-  }
+  const liveRunsByCursor = readListedLiveRuns(d, rows)
   return await Promise.all(
     rows.map(async (row) => {
+      if (row.listed_flow)
+        return renderListedFlow(row, d, liveRunsByCursor.get(row.record_id) ?? [])
       const handedOffFrom = row.handed_off_from_record_id
         ? (summaries.get(row.handed_off_from_record_id)?.stage ?? null)
         : null

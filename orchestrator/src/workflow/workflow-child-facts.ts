@@ -89,7 +89,7 @@ export async function nearestOpenEpicCursor(
   callerSession: string,
 ) {
   if (ancestorKeys.length === 0) return null
-  const stages = await taskFlowReadStore(database).listStages({
+  const stages = await taskFlowReadStore(database).listCursorStages({
     project,
     workflowKeys: [...ancestorKeys],
     states: [...TASK_FLOW_OPEN_STAGE_STATES],

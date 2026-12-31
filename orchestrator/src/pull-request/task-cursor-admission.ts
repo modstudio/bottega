@@ -180,7 +180,21 @@ export async function assertPullRequestTaskCursorAdmission(
   ) =>
     Promise.all(
       (await openSessionFlowsInMemberSpaces(database, session)).map(async (cursor) => {
-        const stage = await flowClosedStepsAndArguments(database, cursor.record_id)
+        if (
+          cursor.listed_flow &&
+          cursor.pinned_definition_missing &&
+          cursor.project === input.project.name &&
+          cursor.workflow_key ===
+            taskKeyToken(input.branch, input.project.settings.keyPrefixes ?? [])
+        )
+          throw new Error(
+            `flow ${cursor.number} needs workflow ${cursor.workflow_slug} v${cursor.listed_flow.workflow.version}; run ${PLATFORM_SLUG} record sync, then retry`,
+          )
+        const stage = await flowClosedStepsAndArguments(
+          database,
+          cursor.record_id,
+          cursor.listed_flow,
+        )
         return {
           number: cursor.number,
           project: cursor.project,

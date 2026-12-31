@@ -197,6 +197,7 @@ export async function sessionStopSummary(
       .filter((cursor) => !epicCursorNumbers.has(cursor.id))
       .map((cursor) => ({
         number: cursor.id,
+        ...(cursor.listed_flow ? { flowLine: cursor.line } : {}),
         project: cursor.project,
         key: cursor.workflow_key || null,
         workflow: cursor.workflow_slug,

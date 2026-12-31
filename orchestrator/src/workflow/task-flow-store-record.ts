@@ -2,6 +2,7 @@
 /** Converts hosted task-flow reads to the workflow read-port row shapes. */
 
 import type { Database } from 'bun:sqlite'
+import type { LifecycleFlowList } from '../../../shared/lifecycle-contract.ts'
 import { declaredRecordSpace } from '../project/declared-record-space.ts'
 import { projectByName, projectByRecordId, projects } from '../project/project-read.ts'
 import {
@@ -9,7 +10,9 @@ import {
   unlinkedWorkflowQuestions,
 } from '../question-store/question-store-read.ts'
 import { recordQuestionReads } from '../question-store/question-store-record-task-flow-compat.ts'
+import { LOCAL_LIFECYCLE_DESTINATION } from '../record/lifecycle-client-selection.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { listFlowPages } from '../record/record-api-client-lifecycle.ts'
 import type {
   RecordRequestDestination,
   RecordWriteDestination,
@@ -17,6 +20,7 @@ import type {
 import { isAbsentRecordKeyedRead } from '../record/record-api-client-response.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import type { RecordIdentity } from '../record/record-auth.ts'
+import { listLocalLifecycleFlows } from '../record/record-lifecycle-local.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import {
   type HostedTaskFlow,
@@ -208,6 +212,27 @@ class RecordTaskFlowReadStore {
       ).values(),
     ])
     return this.everyDestination
+  }
+
+  async listFlows(
+    { project, ...input }: LifecycleFlowList & { project?: string },
+    spaceIds?: readonly string[],
+  ) {
+    const read = this.client.listLifecycleFlows
+    if (!read)
+      throw new Error(
+        'record API predates lifecycle flow lists; deploy the hosted API with `scripts/deploy/hosted api`, then retry',
+      )
+    if (project) {
+      const projectId = this.projectId(project)
+      return listFlowPages(read, { ...input, projectId }, await this.destination(project))
+    }
+    const destinations = spaceIds
+      ? spaceIds.map((destinationSpaceId) => ({ destinationSpaceId }))
+      : await this.allDestinations()
+    return (
+      await Promise.all(destinations.map((destination) => listFlowPages(read, input, destination)))
+    ).flat()
   }
 
   private readText(recordId: string) {
@@ -718,10 +743,25 @@ export function recordTaskFlowReadStore(
   return new RecordTaskFlowReadStore(database, client)
 }
 
+function localTaskFlowLists(database: Database) {
+  return {
+    ...sqliteTaskFlowReadStore(database),
+    async listFlows({ project, ...input }: LifecycleFlowList & { project?: string }) {
+      const projectId = project ? projectByName(project, database)?.recordId : undefined
+      if (project && !projectId) return []
+      return listFlowPages(
+        async (filters) => listLocalLifecycleFlows(database, filters),
+        { ...input, projectId },
+        LOCAL_LIFECYCLE_DESTINATION,
+      )
+    },
+  }
+}
+
 export function resolveTaskFlowReadStore(database: Database, client?: RecordTaskFlowClient) {
   const decision = currentRecordWriteDecision(database)
   throwIfRecordRefused(decision)
   return decision.verdict === 'hosted'
     ? recordTaskFlowReadStore(database, client)
-    : sqliteTaskFlowReadStore(database)
+    : localTaskFlowLists(database)
 }

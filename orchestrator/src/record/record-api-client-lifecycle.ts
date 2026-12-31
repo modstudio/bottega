@@ -32,6 +32,7 @@ import {
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import { responseRecord } from './record-api-client-response.ts'
 import { LIFECYCLE_LEASE_HELD } from './record-lifecycle-refusal.ts'
+import { TASK_FLOW_STAGE_LIST_WORKFLOW_KEYS_MAX } from './record-task-flow-contract.ts'
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 
@@ -373,4 +374,34 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         ...destination(target),
       }),
   }
+}
+
+export async function listFlowPages(
+  read: RecordLifecycleClient['listLifecycleFlows'],
+  input: LifecycleFlowList,
+  destination: RecordWriteDestination,
+): Promise<ListedLifecycleFlow[]> {
+  const keys = input.taskKeys
+  const cap = TASK_FLOW_STAGE_LIST_WORKFLOW_KEYS_MAX
+  if (keys && keys.length > cap) {
+    const unique = [...new Set(keys)]
+    const chunks = await Promise.all(
+      Array.from({ length: Math.ceil(unique.length / cap) }, (_, index) =>
+        listFlowPages(
+          read,
+          { ...input, taskKeys: unique.slice(index * cap, (index + 1) * cap) },
+          destination,
+        ),
+      ),
+    )
+    return chunks.flat().sort((left, right) => left.id.localeCompare(right.id))
+  }
+  const items: ListedLifecycleFlow[] = []
+  let after: string | undefined
+  do {
+    const page = await read({ ...input, after }, destination)
+    items.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after !== undefined)
+  return items
 }

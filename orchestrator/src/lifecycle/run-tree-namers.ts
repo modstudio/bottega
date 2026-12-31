@@ -11,6 +11,7 @@ export type RunTreeNamer =
       project: string
       /** The cli cursor handle, as workflowCursorReference(...).cli spells it, supplied by the caller. */
       reference: string
+      flow?: true
     }
   | { kind: 'live-run'; recordId: string }
   | Extract<RunTreeHolderFact, { kind: 'issue-lease' }>
@@ -26,6 +27,7 @@ export function holdersForNamers(
           cursorId: String(namer.number),
           workflow: namer.workflow,
           reference: namer.reference,
+          ...(namer.flow ? { flow: true as const } : {}),
         }
       : namer.kind === 'live-run'
         ? { kind: 'live-run', runId: namer.recordId }

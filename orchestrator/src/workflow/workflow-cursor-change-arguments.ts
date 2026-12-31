@@ -24,6 +24,14 @@ export function workflowCursorBoundChange(encoded: string): string | null {
   return typeof change === 'string' && change.trim() ? change.trim() : null
 }
 
+/** The change a listed row belongs to: a flow is its own change, a cursor names one in its arguments. */
+export function listedRowChange(row: {
+  args: string
+  listed_flow?: { id: string }
+}): string | null {
+  return row.listed_flow?.id ?? workflowCursorBoundChange(row.args)
+}
+
 /** Replace one durable change identity with the supplied current tree handles. */
 export function expandChangeBoundArguments(
   stored: Record<string, string>,

@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { ListedLifecycleFlow } from '../../../shared/lifecycle-contract.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { boardClaimList } from '../board/board-operations.ts'
 import { projects } from '../project/projects.ts'
@@ -24,6 +25,7 @@ export type CursorClaimFact = { project: string; key: string; session: string; l
 type Split = { epic: number[]; nonEpic: number[] }
 export type CursorClaimHealth = { unclaimed: Split; ownerNotAlive: Split }
 type OpenStageFact = {
+  listed_flow?: ListedLifecycleFlow
   id: number
   state: string
   workflow_key: string
@@ -84,9 +86,10 @@ export function openKeyedCursorFacts(
             id: stage.id,
             key: stage.workflow_key,
             session: stage.session_id,
-            isEpic:
-              stage.task_flow_record_id !== null &&
-              childParentFlowRecordIds.has(stage.task_flow_record_id),
+            isEpic: stage.listed_flow
+              ? stage.listed_flow.change.kind === 'epic'
+              : stage.task_flow_record_id !== null &&
+                childParentFlowRecordIds.has(stage.task_flow_record_id),
           },
         ]
       : [],

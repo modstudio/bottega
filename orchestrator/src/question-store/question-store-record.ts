@@ -174,6 +174,10 @@ export class RecordQuestionStore implements QuestionStore {
     }
   }
 
+  async memberSpaceIds(): Promise<string[]> {
+    return (await this.allDestinations()).map(({ destinationSpaceId }) => destinationSpaceId)
+  }
+
   private allDestinations(): Promise<RecordWriteDestination[]> {
     if (this.input.listSpaceId)
       return Promise.resolve([{ destinationSpaceId: this.input.listSpaceId }])

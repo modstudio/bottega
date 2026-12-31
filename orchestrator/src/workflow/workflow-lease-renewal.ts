@@ -8,6 +8,8 @@ import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
+import { projectByName } from '../project/project-read.ts'
+import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
@@ -20,7 +22,7 @@ import {
 } from '../record/record-task-flow-write-target.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
+import { listedRowChange } from './workflow-cursor-change-arguments.ts'
 
 function handleHeldLease(
   change: Pick<LifecycleChangeRecord, 'taskKey' | 'number'>,
@@ -67,7 +69,9 @@ async function retakeBoundCursorLease(input: {
 }
 
 export async function renewBoundCursorLease(input: {
-  row: TaskFlowStageCursorRow
+  row: TaskFlowStageCursorRow & {
+    listed_flow?: import('../../../shared/lifecycle-contract.ts').ListedLifecycleFlow
+  }
   session: string | null | undefined
   database: Database
   lifecycle?: RecordLifecycleClient
@@ -75,20 +79,27 @@ export async function renewBoundCursorLease(input: {
   heldNotice?: (line: string) => void
   machine?: string
 }): Promise<void> {
-  const changeId = workflowCursorBoundChange(input.row.args)
+  const changeId = listedRowChange(input.row)
   if (!changeId) return
   if (!input.session)
     throw new Error(
       `cursor ${input.row.id} is bound to a change but the caller has no session; run ${PLATFORM_SLUG} change resume ${input.row.workflow_key}`,
     )
-  const client = input.lifecycle ?? recordApiClient()
+  const flowTarget = input.row.listed_flow
+    ? await lifecycleProjectClient(projectByName(input.row.project, input.database)!, {
+        database: input.database,
+      })
+    : undefined
+  const client = input.lifecycle ?? flowTarget?.client ?? recordApiClient()
   const destination =
     input.destination ??
+    flowTarget?.destination ??
     (await resolveTaskFlowDestination(
       taskFlowWriteTarget(input.row.project, input.database),
       recordApiClient(),
     ))
-  const change = await client.getLifecycleChange(changeId, destination)
+  const change =
+    input.row.listed_flow?.change ?? (await client.getLifecycleChange(changeId, destination))
   try {
     await client.renewLifecycleLease(
       changeId,
@@ -103,6 +114,8 @@ export async function renewBoundCursorLease(input: {
     if (!(error instanceof RecordApiRequestError) || error.code !== 'lifecycle_write_fenced')
       throw error
     const current = await client.getLifecycleChange(changeId, destination)
+    // A flow closed after it was listed has no owner; retaking would lease finished work.
+    if (input.row.listed_flow && current.outcome !== null) return
     if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
         current,

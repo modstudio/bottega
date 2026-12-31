@@ -5,12 +5,19 @@ import {
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import { addOpenCursorWorktree, hostedCursorStageFixture } from '../../test/fixtures/workflow.ts'
+import {
+  addOpenCursorWorktree,
+  catalogueVersionRecordId,
+  hostedCursorStageFixture,
+  workflowVersionRecordId,
+} from '../../test/fixtures/workflow.ts'
 import {
   closeDatabaseForFixture,
   db,
   withSynchronousDatabaseForMigrationStep,
 } from '../database/db.ts'
+import { projectByName } from '../project/project-read.ts'
+import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
 import { prepareCloseOut, prepareCursorWorktreeClear } from './close-out-preparation.ts'
@@ -126,4 +133,45 @@ test('tree removal reports a cursor cleanup failure without changing the absent 
     db().query('DELETE FROM record_install_binding').run()
     installRecordApiClient(createMemoryRecordApiClient())
   }
+})
+
+test('close-out clears a cursor before reporting flows still holding the removed path', async () => {
+  const id = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
+  const path = `/no-such-flow-cleanup-tree-${id}`
+  const d = db()
+  d.query('UPDATE run SET worktree=?,cwd=? WHERE record_id=?').run(path, path, id)
+  const project = 'run-fixture'
+  const cursor = addOpenCursorWorktree(d, { project, worktree: path })
+  const client = localLifecycleClient(d)
+  const target = { destinationSpaceId: '' }
+  const session = 'flow-owner'
+  const projectId = projectByName(project, d)!.recordId
+  for (const key of ['first', 'second']) {
+    const change = await client.openLifecycleFlow({ projectId, session, machine: 'local' }, target)
+    await client.moveLifecycleFlow(
+      change.id,
+      {
+        session,
+        epoch: change.epoch,
+        pin: {
+          workflowVersionId: workflowVersionRecordId(d),
+          catalogueVersionId: catalogueVersionRecordId(d),
+          arguments: { worktree: path },
+          stepPlan: null,
+        },
+        open: { stage: 'explore', step: key, idempotencyKey: key },
+      },
+      target,
+    )
+  }
+  const before = await client.listLifecycleFlows({ session }, target)
+  const clear = prepareCursorWorktreeClear(id, await prepareCloseOut())
+  const result = await clear({ runId: id, worktree: path, outcome: 'absent', detail: '' })
+  expect(result?.failure).not.toContain(`cursor ${cursor}`)
+  for (const { change } of before.items) expect(result?.failure).toContain(`flow ${change.number}`)
+  expect(result?.remedy).toContain('Restore the worktree at its recorded path')
+  expect(d.query('SELECT args FROM workflow_cursor WHERE number=?').get(cursor)).toEqual({
+    args: '{}',
+  })
+  expect(await client.listLifecycleFlows({ session }, target)).toEqual(before)
 })

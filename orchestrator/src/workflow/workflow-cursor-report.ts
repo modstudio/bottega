@@ -70,7 +70,7 @@ export async function cursorsCommand(
     measured,
     measured
       .map((row) => {
-        const line = renderWorkflowCursorLine(row)
+        const line = row.listed_flow ? row.line : renderWorkflowCursorLine(row)
         const annotation = closedTaskAnnotation(row.state, row.task_status_category)
         return annotation ? `${line}  ${annotation}` : line
       })

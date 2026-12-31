@@ -424,7 +424,7 @@ const listLocalFlows =
     return listLocalLifecycleFlows(database, filters)
   }
 
-function listLocalLifecycleFlows(database: Database, input: LifecycleFlowList) {
+export function listLocalLifecycleFlows(database: Database, input: LifecycleFlowList) {
   const limit = input.limit ?? LIFECYCLE_CHANGES_PAGE_LIMIT
   return pageRecordItems(
     localLifecycleFlowRows(database, { ...input, limit }),

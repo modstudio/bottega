@@ -24,7 +24,7 @@ async function latestMachineRuns(tx: SQL, spaceId: string, counts: FrictionCount
     SELECT m.id::text AS id, COALESCE(m.display_name, m.name) AS name,
       to_char(latest.latest_run AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS latest_run
     FROM machine m LEFT JOIN latest ON latest.machine_id = m.id
-    WHERE latest.machine_id IS NOT NULL OR m.id = ANY(${tx.array(observed, 'uuid')})
+    WHERE latest.machine_id IS NOT NULL OR m.id::text = ANY(${tx.array(observed, 'text')})
     LIMIT ${MAX_GROUPS + 1}`
   return requireComplete(rows)
 }

@@ -1,6 +1,7 @@
 // concern: task flow persistence types
 /** Shared row and insert shapes for task-flow persistence. */
 
+import type { ListedLifecycleFlow } from '../../../shared/lifecycle-contract.ts'
 import type { TaskFlowStageState } from '../record/record-task-flow-contract.ts'
 import type {
   TaskFlowIntentInput as RecordTaskFlowIntentInput,
@@ -116,6 +117,7 @@ export type TaskFlowProjectionRow = {
 }
 
 export type TaskFlowOpenStageWorktreeRow = {
+  listed_flow?: ListedLifecycleFlow
   record_id: string
   number: number
   workflow: string
@@ -126,6 +128,7 @@ export type TaskFlowOpenStageWorktreeRow = {
 }
 
 export type TaskFlowListedStageRow = TaskFlowStageCursorRow & {
+  listed_flow?: ListedLifecycleFlow
   open_stage_count: number
   parent_flow_record_id: string | null
   question_number: number | null
@@ -172,6 +175,7 @@ export type TaskFlowObligationRow = TaskFlowObligationFloorRow & {
 }
 
 export type TaskFlowCloseOutStageRow = {
+  listed_flow?: ListedLifecycleFlow
   id: number
   step_slug: string
   workflow_slug: string
@@ -204,6 +208,7 @@ export type TaskFlowCursorLifecycleRow = {
   closed: string
 }
 export type TaskFlowOpenSessionStageRow = {
+  listed_flow?: ListedLifecycleFlow
   record_id: string
   number: number
   project: string
@@ -215,6 +220,7 @@ export type TaskFlowOpenSessionStageRow = {
   state: string
   updated_at: string
   open_question_record_id: string | null
+  pinned_definition_missing?: boolean
 }
 export type TaskFlowKeylessSessionCursorRow = {
   record_id: string

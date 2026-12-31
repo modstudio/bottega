@@ -12,6 +12,12 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/flow-list-reads.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    './flow-cursor-row.ts',
+    '../record/record-task-flow-contract.ts',
+    './task-flow-store-types.ts',
+  ]),
   module('orchestrator/src/workflow/task-flow-store.ts', [
     './flow-read-store.ts',
     'bun:sqlite',
@@ -58,6 +64,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './workflow-definition.ts',
   ]),
   module('orchestrator/src/workflow/flow-read-store.ts', [
+    './flow-list-reads.ts',
     '../../../shared/lifecycle-contract.ts',
     '../project/project-read.ts',
     '../record/record-api-client-task-flow.ts',
@@ -115,7 +122,11 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/current-flow.ts', [
+    './flow-cursor-row.ts',
+    './workflow-pinned-versions.ts',
+    './task-flow-store-types.ts',
     'bun:sqlite',
+    '../question-store/question-store.ts',
     '../question-store/question-store-read.ts',
     '../record/record-write-authority.ts',
     './task-flow-store.ts',
@@ -382,6 +393,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   ]),
   module('orchestrator/src/workflow/task-flow-store-sqlite.ts', [
     'bun:sqlite',
+    '../../../shared/lifecycle-stages.ts',
     '../database/db.ts',
     '../record/record-task-flow-contract.ts',
     '../record/record-task-flow-write-contract.ts',
@@ -397,12 +409,17 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-task-flow-contract.ts',
   ]),
   module('orchestrator/src/workflow/task-flow-store-types.ts', [
+    '../../../shared/lifecycle-contract.ts',
     '../record/record-task-flow-contract.ts',
     '../record/record-task-flow-write-contract.ts',
     './workflow-cursor-transition.ts',
     './workflow-floor.ts',
   ]),
   module('orchestrator/src/workflow/task-flow-store-record.ts', [
+    '../../../shared/lifecycle-contract.ts',
+    '../record/record-api-client-lifecycle.ts',
+    '../record/lifecycle-client-selection.ts',
+    '../record/record-lifecycle-local.ts',
     'bun:sqlite',
     '../project/declared-record-space.ts',
     '../project/project-read.ts',
@@ -568,6 +585,8 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/lifecycle-contract.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
+    '../project/project-read.ts',
+    '../record/lifecycle-client-selection.ts',
     '../../../shared/lifecycle-contract.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',

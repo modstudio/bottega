@@ -171,7 +171,7 @@ export async function graduatingExploreCursor(input: {
   taskFlowClient?: WorkflowCursorContext['taskFlowClient']
 }): Promise<SelectableCursorRow | undefined> {
   if (!input.session || !input.taskBound) return undefined
-  const rows = await taskFlowReadStore(input.database, input.taskFlowClient).listOpenStages({
+  const rows = await taskFlowReadStore(input.database, input.taskFlowClient).listOpenCursorStages({
     project: input.project,
     sessionId: input.session,
   })

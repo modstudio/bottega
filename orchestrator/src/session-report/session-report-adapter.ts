@@ -38,7 +38,10 @@ export type SessionReport = {
 function knownSessions(database: Database): string[] {
   const cursorSessions = hostedRecordOwnsHostedTables(database)
     ? ''
-    : 'UNION SELECT session_id FROM workflow_cursor WHERE session_id IS NOT NULL'
+    : `UNION SELECT session_id FROM workflow_cursor WHERE session_id IS NOT NULL
+       UNION SELECT owner_session FROM lifecycle_change
+       WHERE owner_session IS NOT NULL AND workflow_version_id IS NOT NULL
+         AND EXISTS (SELECT 1 FROM lifecycle_stage_attempt WHERE change_id=lifecycle_change.id AND step IS NOT NULL)`
   return database
     .query<{ session_id: string }, []>(
       `SELECT session_id FROM session_seen

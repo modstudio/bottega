@@ -9,6 +9,7 @@ import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fi
 import { db } from '../database/db.ts'
 import type { HeldTreeHoldKind } from '../landing-tree/landing-tree.ts'
 import { upsertProject } from '../project/projects.ts'
+import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { annotateHeldLandingInFlight, lookupOpenPr } from './close-out-in-flight.ts'
 
 afterEach(() => {
@@ -510,4 +511,45 @@ describe('close-out in-flight hold annotation', () => {
       rmSync(reader.tree, { recursive: true, force: true })
     }
   })
+})
+
+test('a ship flow names the branch in flight even when its worktree differs', async () => {
+  const { id, tree, project, branch } = ordinaryRunHolding()
+  try {
+    const database = db()
+    const client = localLifecycleClient(database)
+    const destination = { destinationSpaceId: '' }
+    const projectId = database
+      .query<{ record_id: string }, [string]>('SELECT record_id FROM project WHERE name=?')
+      .get(project)!.record_id
+    const session = 'owner'
+    const change = await client.openLifecycleFlow(
+      { projectId, session, machine: 'fixture' },
+      destination,
+    )
+    const fence = { session, epoch: change.epoch }
+    await client.assignLifecycleFlow(
+      { ...fence, id: change.id, taskKey: 'DEV-3135', kind: 'fix' },
+      destination,
+    )
+    await client.moveLifecycleFlow(
+      change.id,
+      {
+        ...fence,
+        pin: {
+          workflowVersionId: workflowVersionRecordId(database),
+          catalogueVersionId: catalogueVersionRecordId(database),
+          arguments: { branch, worktree: '/another-tree' },
+          stepPlan: null,
+        },
+        open: { stage: 'explore', step: 'merge-pr', idempotencyKey: 'merge-pr' },
+      },
+      destination,
+    )
+    mockGitAndGh({ statusOutput: '', headCommit: 'sha-head' })
+    const result = await annotateHeldLandingInFlight(heldResult(id, tree, 'landing is in flight'))
+    expect(result.inFlightRef).toBe(`flow ${change.number} merge-pr`)
+  } finally {
+    rmSync(tree, { recursive: true, force: true })
+  }
 })

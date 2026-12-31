@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { HOUSEKEEPING_RUN_JOBS } from '../../../shared/housekeeping-run-jobs.ts'
+import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import {
   type FrictionCount,
   type FrictionRequest,
@@ -31,6 +32,16 @@ export function frictionQueries(
   const stage = tx`
     FROM task_flow_stage s JOIN project p ON p.id = s.project_id
     WHERE s.space_id = ${spaceId}::uuid AND (${project}::text IS NULL OR p.name = ${project})`
+  const flow = tx`
+    FROM lifecycle_change c JOIN project p ON p.id=c.project_id AND p.space_id=c.space_id
+    JOIN workflow_version wv ON wv.id=c.workflow_version_id AND wv.space_id=c.space_id
+    JOIN workflow w ON w.id=wv.workflow_id AND w.space_id=c.space_id
+    JOIN LATERAL (
+      SELECT status, updated_at FROM lifecycle_stage_attempt
+      WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
+      ORDER BY created_at DESC,id DESC LIMIT 1
+    ) latest ON true
+    WHERE c.space_id=${spaceId}::uuid AND (${project}::text IS NULL OR p.name=${project})`
   // Keep the CTEs and this suffix in the same file so the schema check can prepare each query.
   const grouped = tx`,
     weekly AS (
@@ -74,17 +85,22 @@ export function frictionQueries(
         AND o.disposition IN ('false-positive', 'disproportionate')) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('notes'::text)), events${eventColumns} AS (
-      SELECT n.created_at AS at, NULL::text AS project, NULL::uuid AS machine,
+      SELECT n.created_at AS at, NULL::text AS project, NULL::text AS machine,
         true AS hit, false AS work, NULL::text[], false
       FROM hub_note n
       WHERE n.space_id = ${spaceId}::uuid AND n.project_name = ${PLATFORM_SLUG}
         AND n.deleted_at IS NULL AND n.created_at >= ${start} AND n.created_at < ${end}::timestamptz
         AND (${project}::text IS NULL OR n.project_name = ${project})
       UNION ALL
-      SELECT s.updated_at, NULL, s.last_advanced_machine_id, false, true, NULL::text[], false
+      SELECT s.updated_at, NULL, s.last_advanced_machine_id::text, false, true, NULL::text[], false
       ${stage}
         AND s.workflow IN ('ship-task', 'fix-defect') AND s.state = 'done'
-        AND s.updated_at >= ${start} AND s.updated_at < ${end}::timestamptz) ${grouped}`,
+        AND s.updated_at >= ${start} AND s.updated_at < ${end}::timestamptz
+      UNION ALL
+      SELECT latest.updated_at, NULL, NULLIF(c.owner_machine, ''), false, true, NULL::text[], false
+      ${flow} AND w.slug IN ('ship-task', 'fix-defect')
+        AND COALESCE(c.outcome, latest.status) = 'done'
+        AND latest.updated_at >= ${start} AND latest.updated_at < ${end}::timestamptz) ${grouped}`,
     tx`
       WITH measure_key(measure) AS (VALUES ('outside'::text)), events${eventColumns} AS (
       SELECT r.started_at AS at, p.name AS project, r.machine_id AS machine,
@@ -102,7 +118,7 @@ export function frictionQueries(
     tx`
       WITH measure_key(measure) AS (VALUES ('stuck'::text)), events${eventColumns} AS (
       SELECT ${current}::date::timestamp AT TIME ZONE ${timeZone}::text AS at,
-        p.name AS project, s.last_advanced_machine_id AS machine,
+        p.name AS project, s.last_advanced_machine_id::text AS machine,
         s.updated_at <= ${end}::timestamptz - interval '72 hours' AND NOT EXISTS (
           SELECT 1 FROM hub_task child
           WHERE child.space_id = s.space_id AND child.parent_id = f.task_id
@@ -111,6 +127,22 @@ export function frictionQueries(
       FROM task_flow_stage s JOIN task_flow f ON f.id = s.flow_record_id
       JOIN project p ON p.id = s.project_id
       WHERE s.space_id = ${spaceId}::uuid AND (${project}::text IS NULL OR p.name = ${project})
-        AND s.state NOT IN ('done', 'abandoned') AND s.created_at < ${end}::timestamptz) ${grouped}`,
+        AND s.state NOT IN ('done', 'abandoned') AND s.created_at < ${end}::timestamptz
+      UNION ALL
+      SELECT ${current}::date::timestamp AT TIME ZONE ${timeZone}::text AS at,
+        p.name, NULLIF(c.owner_machine, ''),
+        c.updated_at <= ${end}::timestamptz - interval '72 hours' AND NOT EXISTS (
+          SELECT 1 FROM hub_task child
+          WHERE child.space_id = c.space_id AND child.parent_id = task.id
+            AND child.deleted_at IS NULL AND child.status_category IN ('open', 'active', 'review')
+        ), true, NULL::text[], task.id IS NULL
+      FROM (
+        SELECT c.space_id, c.task_key, c.project_id, c.owner_machine, latest.updated_at
+        ${flow} AND c.outcome IS NULL AND latest.status IN (${tx.unsafe(LIFECYCLE_OPEN_STEP_STATUSES_SQL)})
+          AND c.created_at < ${end}::timestamptz
+      ) c
+      JOIN project p ON p.id=c.project_id
+      LEFT JOIN hub_task task ON task.space_id=c.space_id AND task.project_id=c.project_id
+        AND task.key=c.task_key AND task.deleted_at IS NULL) ${grouped}`,
   ]
 }

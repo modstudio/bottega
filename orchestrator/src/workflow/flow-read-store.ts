@@ -8,13 +8,19 @@ import { projectByName } from '../project/project-read.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { type FlowCursorRow, isFlowCursor } from './flow-cursor-row.ts'
 import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
+import { flowListReads } from './flow-list-reads.ts'
 import type {
   TaskFlowObligationRow,
   TaskFlowOpenObligationRow,
   TaskFlowStageCursorRow,
   TaskFlowTextRow,
 } from './task-flow-store-types.ts'
-import { readPinnedStepCatalogue, showPinnedWorkflow } from './workflow-pinned-versions.ts'
+import {
+  findPinnedStepCatalogue,
+  findPinnedWorkflow,
+  readPinnedStepCatalogue,
+  showPinnedWorkflow,
+} from './workflow-pinned-versions.ts'
 import { decideStepPlan, storedStepPlan } from './workflow-step-plan.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
 import { resolveHubTaskReference } from './workflow-task-reference.ts'
@@ -34,6 +40,15 @@ function pinnedDefinition(
 ) {
   const workflow = showPinnedWorkflow(change.workflowVersionId!, database)
   const catalogue = readPinnedStepCatalogue(change.catalogueVersionId!, database)
+  return definePinnedFlow(change, project, workflow, catalogue)
+}
+
+function definePinnedFlow(
+  change: LifecycleFlowPosition['change'],
+  project: Awaited<ReturnType<typeof flowProjectClient>>['project'],
+  workflow: ReturnType<typeof showPinnedWorkflow>,
+  catalogue: ReturnType<typeof readPinnedStepCatalogue>,
+) {
   const mode = workflow.definition.modes.find(({ slug }) => slug === change.mode)
   if (!mode)
     throw new Error(`flow ${change.number} has no mode "${change.mode}" in its pinned workflow`)
@@ -55,6 +70,19 @@ function pinnedDefinition(
     mode,
     steps: selected,
   }
+}
+
+export function listedPinnedDefinition(
+  change: LifecycleFlowPosition['change'],
+  name: string,
+  database: Database,
+) {
+  const project = projectByName(name, database)
+  const catalogue = findPinnedStepCatalogue(change.catalogueVersionId!, database)
+  const workflow = findPinnedWorkflow(change.workflowVersionId!, database)
+  return project && catalogue && workflow
+    ? definePinnedFlow(change, project, workflow, catalogue)
+    : null
 }
 
 async function taskId(scope: FlowReadScope, key: string): Promise<string> {
@@ -198,16 +226,16 @@ type CursorReads = {
   obligationByRecordId(id: string): Promise<TaskFlowObligationRow | null>
 }
 
-export function flowReadStore<T extends CursorReads>(
+export function flowReadStore<T extends CursorReads & Parameters<typeof flowListReads>[0]>(
   cursor: T,
   database: Database,
   client?: RecordTaskFlowClient,
   scope?: FlowReadScope,
-): T {
+): T & ReturnType<typeof flowListReads> {
   const row = isFlowCursor(scope) ? scope : null
   const children = row ? flowChildren(row, database, client) : null
   const matches = (id: string) => id === row?.record_id
-  const reads = {
+  const childrenReads = {
     async stageByHandle(project: string | undefined, number: number) {
       const stored = await cursor.stageByHandle(project, number)
       const target =
@@ -235,7 +263,8 @@ export function flowReadStore<T extends CursorReads>(
     obligationByRecordId: (id: string) =>
       children ? children.obligationById(id) : cursor.obligationByRecordId(id),
   } satisfies CursorReads
-  return new Proxy(cursor, {
+  const reads = { ...childrenReads, ...flowListReads(cursor) }
+  return new Proxy(cursor as T & typeof reads, {
     get(target, key) {
       if (Object.hasOwn(reads, key)) return Reflect.get(reads, key)
       const method = Reflect.get(target, key)

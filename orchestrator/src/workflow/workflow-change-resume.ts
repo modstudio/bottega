@@ -29,7 +29,7 @@ export async function rebindChangeWorkflowCursor(input: {
 }): Promise<ResumedWorkflowCursor | null> {
   const database = input.database ?? db()
   const matches = (
-    await taskFlowReadStore(database, input.taskFlowClient).listOpenStages({
+    await taskFlowReadStore(database, input.taskFlowClient).listOpenCursorStages({
       project: input.project,
     })
   ).filter((row) => workflowCursorBoundChange(row.args) === input.changeId)

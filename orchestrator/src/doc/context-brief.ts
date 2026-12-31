@@ -412,15 +412,8 @@ function autonomyLine(context: Awaited<ReturnType<typeof architectSessionContext
   ].join(' · ')
 }
 
-export async function contextBriefWithCursors(
-  session: string,
-  cwd = process.cwd(),
-  database: Database = db(),
-  hubTaskReader: ProjectTaskListReader = readProjectTaskList,
-  hubTaskLookup: ProjectTaskLookupReader = lookupProjectTasks,
-): Promise<{ brief: ContextBrief; cursors: WorkflowCursorListRow[] }> {
-  const cursors = await listWorkflowCursors({ session }, database)
-  const resolvedCursors = await Promise.all(
+async function resolveBriefCursorHandles(cursors: WorkflowCursorListRow[], database: Database) {
+  return Promise.all(
     cursors.map(async (cursor) => {
       const handles = await resolveWorkflowCursorBranchAndWorktree(
         cursor.args,
@@ -433,6 +426,17 @@ export async function contextBriefWithCursors(
       return { ...cursor, args: JSON.stringify(args) }
     }),
   )
+}
+
+export async function contextBriefWithCursors(
+  session: string,
+  cwd = process.cwd(),
+  database: Database = db(),
+  hubTaskReader: ProjectTaskListReader = readProjectTaskList,
+  hubTaskLookup: ProjectTaskLookupReader = lookupProjectTasks,
+): Promise<{ brief: ContextBrief; cursors: WorkflowCursorListRow[] }> {
+  const cursors = await listWorkflowCursors({ session }, database)
+  const resolvedCursors = await resolveBriefCursorHandles(cursors, database)
   const keylessCursors = cursors.filter((cursor) => !cursor.workflow_key)
   const liveClaims = await boardLiveClaimsOfSession(session, Date.now(), database)
   const working = workingKeysForBrief(cursors)
@@ -474,10 +478,20 @@ export async function contextBriefWithCursors(
     holders,
     runs: inFlight.runs,
     cursors: resolvedCursors.map((cursor) => {
-      const idle = cursor.workflow_key ? null : keylessCursorIdle(cursor.updated_at)
+      const idle =
+        cursor.workflow_key || cursor.listed_flow ? null : keylessCursorIdle(cursor.updated_at)
       return {
         recordId: cursor.record_id,
         number: cursor.id,
+        ...(cursor.listed_flow
+          ? {
+              flow: {
+                state: cursor.state,
+                session: cursor.session_id,
+                missingVersion: cursor.definition_missing ? cursor.workflow_version : undefined,
+              },
+            }
+          : {}),
         ...contextBriefCursorHandles(cursor, database),
         workflow: cursor.workflow_slug,
         project: cursor.project,
@@ -487,7 +501,7 @@ export async function contextBriefWithCursors(
         stepSlug: cursor.step_slug,
         questionNumber: cursor.question_number,
         runs: inFlight.cursorRuns.find((item) => item.recordId === cursor.record_id)?.runs ?? [],
-        ...(cursor.workflow_key
+        ...(cursor.workflow_key || cursor.listed_flow
           ? {}
           : { keylessIdle: idle?.label ?? null, keylessIdleMs: idle?.ms ?? null }),
       }

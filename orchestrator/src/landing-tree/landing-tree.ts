@@ -183,6 +183,7 @@ const AFTER_FINISH_SHIP_CLEANUP = new Set(['finish-ship-cleanup', 'promote-relea
  * recorded pointer, not a measurement of whether the session that wrote it is still alive.
  */
 export type HeldTreeCursorFacts = {
+  flow?: true
   id: number
   workflow: string | null
   step: string | null
@@ -271,6 +272,7 @@ function shipTaskCursorIsInFlight(
 function cursorMatchesThisTree(
   tree: Pick<HeldTreeInFlightFacts, 'treePath' | 'project' | 'branch'>,
   cursor: HeldTreeCursorFacts | null,
+  allowBranchClaim = false,
 ): cursor is HeldTreeCursorFacts {
   return Boolean(
     cursor &&
@@ -280,7 +282,7 @@ function cursorMatchesThisTree(
       shipTaskCursorIsInFlight(cursor) &&
       cursor.project === tree.project &&
       cursor.branch === tree.branch &&
-      cursor.worktree === tree.treePath,
+      ((allowBranchClaim && cursor.flow) || cursor.worktree === tree.treePath),
   )
 }
 
@@ -294,8 +296,9 @@ export function shipCursorWorksTree(
 
 function inFlightRef(facts: HeldTreeInFlightFacts): string | null {
   const cursor = facts.cursor
-  if (cursorMatchesThisTree(facts, cursor)) {
-    return cursor.step ? `cursor ${cursor.id} ${cursor.step}` : `cursor ${cursor.id}`
+  if (cursorMatchesThisTree(facts, cursor, true)) {
+    const handle = `${cursor.flow ? 'flow' : 'cursor'} ${cursor.id}`
+    return cursor.step ? `${handle} ${cursor.step}` : handle
   }
   return facts.openPr?.ref ?? null
 }

@@ -99,6 +99,7 @@ export function serveSmokeRecord(hostname: string, writingProject: string) {
       ...idleRecordApiDeps(),
       ...lifecycleRoutes(lifecycle, () => projects.get(writingProject)?.id),
       listTaskFlowStages: async () => ({ items: [], truncated: false, nextCursor: null }),
+      listLifecycleFlows: async () => [],
       readQuestions: async () => ({ items: [] }),
       readProjects: async () => [...projects.values()],
       upsertProject: async (input: RecordProjectUpsertInput) => {

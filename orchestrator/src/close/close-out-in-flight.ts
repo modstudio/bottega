@@ -70,7 +70,7 @@ async function lookupShipTaskCursor(
   treePath: string,
 ): Promise<ShipTaskFlow | null> {
   const rows = await openShipTaskFlowsForBranch(db(), sessionId, project, branch)
-  return rows.find((row) => cursorArg(row.args, 'worktree') === treePath) ?? null
+  return rows.find((row) => row.listed_flow || cursorArg(row.args, 'worktree') === treePath) ?? null
 }
 
 function parseOpenPr(stdout: string): HeldTreeOpenPr | null {
@@ -148,6 +148,7 @@ export function cursorFacts(row: ShipTaskFlow | null) {
   if (!row) return null
   return {
     id: row.id,
+    ...(row.listed_flow ? { flow: true as const } : {}),
     workflow: row.workflow_slug,
     step: row.step_slug,
     claimed: true,
