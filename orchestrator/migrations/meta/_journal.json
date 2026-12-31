@@ -2025,7 +2025,7 @@
       "when": 1794758400036,
       "tag": "0262_flow_workflow",
       "breakpoints": true,
-      "compatibility": "additive",
+      "compatibility": "fenced",
       "drops": [
         {
           "target": "workflow_obligation",

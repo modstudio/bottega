@@ -144,14 +144,16 @@ test('workflow cursor project-number migration preserves identities and renumber
       { project: 'project-b', record_id: 'stage-b-first', number: 1 },
       { project: 'project-b', record_id: 'stage-b-second', number: 2 },
     ])
+    const addedLater = {
+      workflow_obligation: { stage_attempt_id: null },
+      workflow_step_text: { stage_attempt_id: null },
+      workflow_text_copy: { stage_attempt_id: null },
+      question: { answer_override_code: null },
+      task_flow: { parent_flow_record_id: null },
+    }
     for (const table of dependents) {
-      const before = dependentRows.get(table)!
-      const expected =
-        table === 'task_flow'
-          ? before.map((row) => ({ ...row, parent_flow_record_id: null }))
-          : table === 'question'
-            ? before.map((row) => ({ ...row, answer_override_code: null }))
-            : before
+      const added = addedLater[table]
+      const expected = dependentRows.get(table)!.map((row) => ({ ...row, ...added }))
       expect(database.query(`SELECT * FROM ${table}`).all()).toEqual(expected)
     }
     expect(database.query('PRAGMA foreign_key_check').all()).toEqual([])

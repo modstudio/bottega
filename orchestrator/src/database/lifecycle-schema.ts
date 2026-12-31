@@ -91,6 +91,8 @@ export const lifecycleChange = sqliteTable(
           ${table.currentStage} IS 'explore')`,
     ),
     index('lifecycle_change_task_idx').on(table.projectId, table.taskKey),
+    index('lifecycle_change_workflow_version_idx').on(table.workflowVersionId),
+    index('lifecycle_change_catalogue_version_idx').on(table.catalogueVersionId),
     check('lifecycle_change_attempt_check', sql`${table.attempt} >= 1`),
     check(
       'lifecycle_change_current_stage_check',

@@ -6,6 +6,10 @@ ALTER TABLE lifecycle_change ADD COLUMN arguments TEXT;
 --> statement-breakpoint
 ALTER TABLE lifecycle_change ADD COLUMN step_plan TEXT;
 --> statement-breakpoint
+CREATE INDEX lifecycle_change_workflow_version_idx ON lifecycle_change(workflow_version_id);
+--> statement-breakpoint
+CREATE INDEX lifecycle_change_catalogue_version_idx ON lifecycle_change(catalogue_version_id);
+--> statement-breakpoint
 CREATE TABLE workflow_obligation_rebuilt (
   record_id TEXT NOT NULL PRIMARY KEY,
   cursor_record_id TEXT REFERENCES workflow_cursor(record_id) ON UPDATE CASCADE ON DELETE CASCADE,
