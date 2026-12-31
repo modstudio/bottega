@@ -62,14 +62,10 @@ test('reconcile holds a project with no Git inventory and releases another proje
     )
 
     const result = await reconcileMachineChangeTrees({ readTreeHolders: async () => () => [] })
-    expect(result.maintenance.find((entry) => entry.project === project)).toMatchObject({
-      kind: 'held',
-      reason: expect.stringContaining(directory),
-      remedy: `inspect ${PLATFORM_SLUG} project list`,
-    })
-    expect(result.maintenance.find((entry) => entry.project === project)?.reason).toContain(
-      'not a git repository',
-    )
+    const held = result.maintenance.find((entry) => entry.project === project)
+    expect(held).toMatchObject({ kind: 'held', remedy: `inspect ${PLATFORM_SLUG} project list` })
+    expect(held?.reason).toContain(directory)
+    expect(held?.reason).toContain('not a git repository')
     expect(result.outcomes.released).toBe(1)
     expect(
       (await client.listLifecycleResources({ changeId: change.id }, destination)).items,
