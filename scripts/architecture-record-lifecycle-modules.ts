@@ -189,6 +189,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'shared/record-timestamp.ts',
       'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
@@ -206,6 +207,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'shared/record-timestamp.ts',
       'orchestrator/src/record/record-lifecycle-move-sql.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
     ],
   },
   {

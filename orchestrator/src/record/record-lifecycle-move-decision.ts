@@ -58,6 +58,14 @@ function checkOpen(change: Change, input: LifecycleFlowMove, open: Attempt | nul
   if (open && !input.close) throw new LifecycleMoveRefusal(moveRefusal.open(id))
 }
 
+function isRepeatedOpen(change: Change, input: LifecycleFlowMove, holder: Attempt | null) {
+  if (!input.open || !holder) return false
+  const sameStep = holder.stage === input.open.stage && holder.step === input.open.step
+  if (!change.workflowVersionId || !sameStep)
+    throw new LifecycleMoveRefusal(lifecycleRefusal.idempotencyKeyUsed(change.id, holder))
+  return true
+}
+
 export function decideLifecycleMove(
   change: Change,
   input: LifecycleFlowMove,
@@ -67,13 +75,7 @@ export function decideLifecycleMove(
   const open = workflowVersionId ? attempts.current : null
   if (input.pin && !workflowVersionId && attempts.current)
     throw new LifecycleMoveRefusal(moveRefusal.open(id))
-  if (input.open && attempts.keyed) {
-    const holder = attempts.keyed
-    const sameStep = holder.stage === input.open.stage && holder.step === input.open.step
-    if (!workflowVersionId || !sameStep)
-      throw new LifecycleMoveRefusal(lifecycleRefusal.idempotencyKeyUsed(id, holder))
-    return { repeat: true as const, open }
-  }
+  if (isRepeatedOpen(change, input, attempts.keyed)) return { repeat: true as const, open }
   checkOpen(change, input, open)
   if (!input.close && !input.wait && !input.resume) return { repeat: false as const, open }
   const { named } = attempts

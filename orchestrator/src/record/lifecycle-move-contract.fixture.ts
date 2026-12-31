@@ -220,7 +220,10 @@ function removedTexts(setup: Setup) {
       copies: [copy(id)],
     })
     const removed = await snapshot()
-    for (const texts of [{ remove: [id] }, { add: [{ ...text(id), target: started.attempt!.id }] }])
+    for (const texts of [
+      { remove: [id] },
+      { add: [{ ...text(id), body: 'changed', target: started.attempt!.id }] },
+    ])
       expect(await move({ texts })).toEqual(started)
     expect(await snapshot()).toEqual(removed)
     const other = await setup()

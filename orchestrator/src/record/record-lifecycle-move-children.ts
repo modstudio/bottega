@@ -11,6 +11,7 @@ import {
   LifecycleMoveRefusal,
   lifecycleMoveRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
+import { jsonColumn } from './record-lifecycle-rows.ts'
 
 type ChildTable = 'workflow_obligation' | 'workflow_step_text' | 'workflow_text_copy'
 type Context = { changeId: string; idColumn: string; spaceId?: string; opened?: string }
@@ -159,8 +160,7 @@ function* copy(context: Context, row: NonNullable<LifecycleFlowMove['copies']>[n
 }
 
 function sameEvidence(stored: unknown, expected: unknown) {
-  const value = typeof stored === 'string' ? JSON.parse(stored) : stored
-  return expected === undefined || isDeepStrictEqual(value ?? null, expected)
+  return expected === undefined || isDeepStrictEqual(jsonColumn(stored ?? null, true), expected)
 }
 
 function* updateObligation(context: Context, id: string, data: Child, evidence?: unknown) {

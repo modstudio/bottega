@@ -30,7 +30,7 @@ import {
 } from '../../../shared/lifecycle-contract.ts'
 import {
   FORWARD_LIFECYCLE_STAGES,
-  LIFECYCLE_STAGES,
+  furthestLifecycleStage,
   type LifecycleStage,
 } from '../../../shared/lifecycle-stages.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
@@ -502,17 +502,22 @@ export class LifecycleIdempotencyKeyUsedError extends Error {
   }
 }
 
-async function advanceLifecycleStage(tx: SQL, changeId: string, stage: LifecycleStage) {
+async function advanceLifecycleStage(
+  tx: SQL,
+  input: LifecycleAttemptWrite,
+  current: LifecycleStage | null,
+) {
+  const stage = furthestLifecycleStage(current, input.stage)
+  if (stage === current) return
   await tx`
     UPDATE lifecycle_change SET current_stage=${stage},updated_at=now()
-    WHERE id=${changeId}::uuid AND (current_stage IS NULL OR
-      array_position(${tx.array([...LIFECYCLE_STAGES], 'text')},current_stage) < ${LIFECYCLE_STAGES.indexOf(stage) + 1})
+    WHERE id=${input.changeId}::uuid
   `
 }
 
 async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
   const changes = await tx`
-      SELECT task_key,workflow_version_id FROM lifecycle_change WHERE id=${input.changeId}::uuid
+      SELECT task_key,workflow_version_id,current_stage FROM lifecycle_change WHERE id=${input.changeId}::uuid
         AND epoch=${input.epoch} AND owner_session=${input.session}
       FOR UPDATE
     `
@@ -523,7 +528,10 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
   if (!live) return false
   if (!lifecycleAttemptHasRequiredTask(changes[0].task_key, input.stage))
     throw new LifecycleAttemptTaskRequiredError()
-  return { pinned: changes[0].workflow_version_id !== null }
+  return {
+    pinned: changes[0].workflow_version_id !== null,
+    stage: changes[0].current_stage as LifecycleStage | null,
+  }
 }
 
 async function refuseAttemptKeyCollision(tx: SQL, input: LifecycleAttemptWrite) {
@@ -573,7 +581,7 @@ export async function writeLifecycleAttempt(
           AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
         RETURNING *
       `
-      if (rows[0]) await advanceLifecycleStage(tx, input.changeId, input.stage)
+      if (rows[0]) await advanceLifecycleStage(tx, input, holder.stage)
       return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
     }
     const current = attemptRow(existing[0] as Record<string, unknown>)
@@ -599,7 +607,7 @@ export async function writeLifecycleAttempt(
         AND c.owner_session=${input.session} AND c.lease_until >= clock_timestamp()
       RETURNING a.*
     `
-    if (rows[0]) await advanceLifecycleStage(tx, input.changeId, input.stage)
+    if (rows[0]) await advanceLifecycleStage(tx, input, holder.stage)
     return rows[0] ? attemptRow(rows[0] as Record<string, unknown>) : null
   })
 }

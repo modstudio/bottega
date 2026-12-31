@@ -2,11 +2,11 @@
 import type { LifecycleObligation, LifecycleStepText } from '../../../shared/lifecycle-contract.ts'
 import { nullableRecordIso, recordIso } from '../../../shared/record-timestamp.ts'
 import { type MoveRow, rows } from './record-lifecycle-move-sql.ts'
+import { jsonColumn } from './record-lifecycle-rows.ts'
 
 export type LifecycleMovePage = { changeId: string; after?: string | null; limit: number }
 
 function obligation(row: MoveRow, sqlite: boolean): LifecycleObligation {
-  const evidence = row.satisfied_evidence
   return {
     id: String(row.id),
     stageAttemptId: String(row.stage_attempt_id),
@@ -24,7 +24,10 @@ function obligation(row: MoveRow, sqlite: boolean): LifecycleObligation {
     satisfiedAt: nullableRecordIso(row.satisfied_at),
     satisfiedStepOrdinal: row.satisfied_step_ordinal as number | null,
     satisfiedStepSlug: row.satisfied_step_slug as string | null,
-    satisfiedEvidence: sqlite && typeof evidence === 'string' ? JSON.parse(evidence) : evidence,
+    satisfiedEvidence: jsonColumn(
+      row.satisfied_evidence,
+      sqlite,
+    ) as LifecycleObligation['satisfiedEvidence'],
     abandonedAt: nullableRecordIso(row.abandoned_at),
     abandonedReason: row.abandoned_reason as string | null,
   }
