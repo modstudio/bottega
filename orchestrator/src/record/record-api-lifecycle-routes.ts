@@ -15,13 +15,17 @@ import type {
   LifecycleCloseWrite,
   LifecycleFlowAssign,
   LifecycleFlowFence,
+  LifecycleFlowMove,
   LifecycleFlowOpen,
+  LifecycleFlowPosition,
   LifecycleFlowResult,
+  LifecycleObligation,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
   LifecycleResourceWriteResult,
   LifecycleStageFailureCount,
+  LifecycleStepText,
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -31,8 +35,10 @@ import {
   LifecycleIdempotencyKeyUsedError,
 } from './record-lifecycle.ts'
 import { lifecycleInput as input, missingChildResourceName } from './record-lifecycle-input.ts'
+import type { LifecycleMovePage } from './record-lifecycle-move-read.ts'
 import {
   lifecycleInvalid as invalid,
+  LifecycleMoveRefusal,
   lifecycleRefusal as refusal,
 } from './record-lifecycle-refusal.ts'
 
@@ -45,6 +51,11 @@ type Helpers = {
 }
 
 export type RecordLifecycleRouteDeps = {
+  moveLifecycleFlow(
+    input: Tenant & LifecycleFlowMove & { id: string },
+  ): Promise<LifecycleFlowPosition>
+  listLifecycleObligations(input: Tenant & LifecycleMovePage): Promise<LifecycleObligation[]>
+  listLifecycleStepTexts(input: Tenant & LifecycleMovePage): Promise<LifecycleStepText[]>
   openLifecycleFlow(input: Tenant & LifecycleFlowOpen): Promise<LifecycleChangeRecord>
   assignLifecycleFlow(input: Tenant & LifecycleFlowAssign): Promise<LifecycleFlowResult>
   makeLifecycleFlowCurrent(
@@ -317,6 +328,7 @@ function registerLifecycleMutationRoutes(
         return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
     } catch (error) {
+      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
       if (error instanceof LifecycleIdempotencyKeyUsedError)
         return context.json(...refusal.idempotencyKeyUsed(changeId.data, error.holder))
       if (error instanceof LifecycleAttemptTaskRequiredError)
@@ -499,6 +511,7 @@ export function registerRecordLifecycleRoutes(
     }
   })
   registerLifecycleFlowRoutes(app, deps, helpers)
+  registerLifecycleMoveRoutes(app, deps, helpers)
   registerLifecycleReadRoutes(app, deps, helpers)
   registerLifecycleClaimReadRoute(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)
@@ -526,4 +539,53 @@ function registerLifecycleCloseRoute(
       return helpers.writeError(context, error)
     }
   })
+}
+
+function registerLifecycleMoveRoutes(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+) {
+  app.post('/v1/lifecycle/changes/:id/moves', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const id = input.id.safeParse(context.req.param('id'))
+    const body = input.move.safeParse(await context.req.json().catch(() => null))
+    if (!id.success || !body.success) return context.json(...invalid.move)
+    try {
+      return context.json(await deps.moveLifecycleFlow({ ...tenant, id: id.data, ...body.data }))
+    } catch (error) {
+      if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
+      return helpers.writeError(context, error)
+    }
+  })
+  app.get('/v1/lifecycle/changes/:id/obligations', (context) =>
+    readMovePage(context, helpers, 'obligations', deps.listLifecycleObligations),
+  )
+  app.get('/v1/lifecycle/changes/:id/step-texts', (context) =>
+    readMovePage(context, helpers, 'stepTexts', deps.listLifecycleStepTexts),
+  )
+}
+
+async function readMovePage<T extends { id: string }>(
+  context: Context<Environment>,
+  helpers: Helpers,
+  kind: 'obligations' | 'stepTexts',
+  read: (input: Tenant & LifecycleMovePage) => Promise<T[]>,
+) {
+  const tenant = helpers.scope(context)
+  if (!tenant) return helpers.noSpace(context)
+  const changeId = input.id.safeParse(context.req.param('id'))
+  const query = input[kind].safeParse(context.req.query())
+  if (!changeId.success || !query.success) return context.json(...invalid[kind])
+  const items = await read({ ...tenant, ...query.data, changeId: changeId.data })
+  return context.json(
+    pageRecordItems(
+      items,
+      query.data.limit,
+      (row) => row.id,
+      false,
+      (row) => row,
+    ),
+  )
 }

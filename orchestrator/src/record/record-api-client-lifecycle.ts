@@ -9,17 +9,23 @@ import type {
   LifecycleCloseWrite,
   LifecycleFlowAssign,
   LifecycleFlowFence,
+  LifecycleFlowMove,
   LifecycleFlowOpen,
+  LifecycleFlowPosition,
+  LifecycleObligation,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
   LifecycleStageFailureCount,
+  LifecycleStepText,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
   LIFECYCLE_CLAIMS_PAGE_LIMIT,
+  LIFECYCLE_OBLIGATIONS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
+  LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import { responseRecord } from './record-api-client-response.ts'
@@ -50,6 +56,19 @@ export function throwLifecycleLeaseHeld(body: unknown): never {
 }
 
 export type RecordLifecycleClient = {
+  moveLifecycleFlow(
+    id: string,
+    input: LifecycleFlowMove,
+    target: RecordWriteDestination,
+  ): Promise<LifecycleFlowPosition>
+  listLifecycleObligations(
+    input: { changeId: string; after?: string },
+    target: RecordWriteDestination,
+  ): Promise<Page<LifecycleObligation>>
+  listLifecycleStepTexts(
+    input: { changeId: string; after?: string },
+    target: RecordWriteDestination,
+  ): Promise<Page<LifecycleStepText>>
   openLifecycleFlow(
     input: LifecycleFlowOpen,
     target: RecordWriteDestination,
@@ -204,9 +223,39 @@ function flowWrites(
   }
 }
 
+function flowPage<T>(request: RecordClientRequest, path: string, limit: number) {
+  return (input: { changeId: string; after?: string }, target: RecordWriteDestination) => {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (input.after !== undefined) query.set('after', input.after)
+    return request<Page<T>>(
+      `/v1/lifecycle/changes/${encodeURIComponent(input.changeId)}/${path}?${query}`,
+      destination(target),
+    )
+  }
+}
+
+function flowMoves(
+  request: RecordClientRequest,
+): Pick<
+  RecordLifecycleClient,
+  'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
+> {
+  return {
+    moveLifecycleFlow: (id, input, target) =>
+      request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/moves`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    listLifecycleObligations: flowPage(request, 'obligations', LIFECYCLE_OBLIGATIONS_PAGE_LIMIT),
+    listLifecycleStepTexts: flowPage(request, 'step-texts', LIFECYCLE_STEP_TEXTS_PAGE_LIMIT),
+  }
+}
+
 export function recordLifecycleClient(request: RecordClientRequest): RecordLifecycleClient {
   return {
     ...flowWrites(request),
+    ...flowMoves(request),
     openLifecycleChange: (input, target) =>
       request('/v1/lifecycle/changes', {
         method: 'POST',

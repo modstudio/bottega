@@ -32,6 +32,31 @@ describe('SQLite lifecycle client', () => {
         .query('UPDATE lifecycle_stage_attempt SET updated_at=? WHERE id=?')
         .run(updatedAt, id)
     },
+    () => {
+      const [workflow, catalogue, workflowVersionId, catalogueVersionId] = Array.from(
+        { length: 4 },
+        newRecordId,
+      )
+      database.exec(`
+        INSERT INTO workflow(record_id,slug,created_at) VALUES ('${workflow}','move-fixture','now');
+        INSERT INTO workflow_version(record_id,workflow_record_id,n,status,definition,author,reason,created_at)
+          VALUES ('${workflowVersionId}','${workflow}',1,'production','{}','test','fixture','now');
+        INSERT INTO step_catalogue(record_id,slug,created_at) VALUES ('${catalogue}','move-fixture','now');
+        INSERT INTO step_catalogue_version(record_id,catalogue_record_id,n,status,definition,author,reason,created_at)
+          VALUES ('${catalogueVersionId}','${catalogue}',1,'production','{}','test','fixture','now');
+      `)
+      return {
+        workflowVersionId: workflowVersionId!,
+        catalogueVersionId: catalogueVersionId!,
+        arguments: {},
+        stepPlan: [],
+      }
+    },
+    (table, verb) => {
+      database.exec(`CREATE TEMP TRIGGER fail_move BEFORE ${verb} ON ${table}
+        BEGIN SELECT RAISE(ABORT, 'forced lifecycle move failure'); END;`)
+      return () => database.exec('DROP TRIGGER fail_move')
+    },
   )
 
   test('project relink and purge cover the change and all three children', async () => {

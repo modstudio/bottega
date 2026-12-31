@@ -1352,6 +1352,15 @@
     "status": 500
   },
   {
+    "sample": "record.listLifecycleObligations",
+    "method": "GET",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/obligations",
+    "query": [["limit", "100"]],
+    "body": null,
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.listLifecycleResources",
     "method": "GET",
     "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/resources",
@@ -1371,6 +1380,15 @@
     "body": null,
     "recordSpace": true,
     "status": 200
+  },
+  {
+    "sample": "record.listLifecycleStepTexts",
+    "method": "GET",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/step-texts",
+    "query": [["limit", "100"]],
+    "body": null,
+    "recordSpace": true,
+    "status": 500
   },
   {
     "sample": "record.listMachineNames",
@@ -1511,6 +1529,18 @@
     "sample": "record.makeLifecycleFlowCurrent",
     "method": "POST",
     "path": "/v1/lifecycle/flows/01990000-0000-7000-8000-000000000001/current",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
+    "sample": "record.moveLifecycleFlow",
+    "method": "POST",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/moves",
     "query": [],
     "body": {
       "session": "sample-session",

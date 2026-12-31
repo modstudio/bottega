@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
+import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
 import {
   LifecycleLeaseHeldError,
   type RecordLifecycleClient,
@@ -24,6 +25,8 @@ export function lifecycleClientContract(
   project: () => string,
   expire: (id: string) => void,
   setFailureTime: (id: string, updatedAt: string) => void,
+  seed: Parameters<typeof lifecycleMoveContract>[3],
+  fault: Parameters<typeof lifecycleMoveContract>[4],
 ) {
   const open = () => client().openLifecycleFlow({ projectId: project(), session, machine }, target)
 
@@ -60,6 +63,7 @@ export function lifecycleClientContract(
   lifecycleFenceContract(client, open, expire)
   lifecycleChildrenContract(client, project, open, expire)
   lifecycleConflictContract(client, open)
+  lifecycleMoveContract(client, project, expire, seed, fault)
 }
 
 function lifecycleInputContract(

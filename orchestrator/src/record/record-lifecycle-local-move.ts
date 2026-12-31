@@ -1,0 +1,83 @@
+// concern: local workflow lifecycle moves
+import type { Database } from 'bun:sqlite'
+import {
+  LIFECYCLE_OBLIGATIONS_PAGE_LIMIT,
+  LIFECYCLE_STEP_TEXTS_PAGE_LIMIT,
+} from '../../../shared/record-paging-contract.ts'
+import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
+import { pageRecordItems } from './record-cursor.ts'
+import { lifecycleInput as schema } from './record-lifecycle-input.ts'
+import {
+  localLifecycleId,
+  localLifecycleRefusal,
+  parseLifecycleInput,
+  writeLocalLifecycle,
+} from './record-lifecycle-local-support.ts'
+import { obligationStatements, textStatements } from './record-lifecycle-move-read.ts'
+import { type MoveRow, type MoveStatements, moveSql } from './record-lifecycle-move-sql.ts'
+import { moveFlowStatements } from './record-lifecycle-move-write.ts'
+import { lifecycleInvalid as invalid, LifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
+
+function run<T>(database: Database, statements: MoveStatements<T>): T {
+  let step = statements.next()
+  while (!step.done) {
+    const query = step.value
+    const values = query.values.map((value) => (typeof value === 'boolean' ? Number(value) : value))
+    step = statements.next(
+      database.query<MoveRow, typeof values>(moveSql(query, true)).all(...values),
+    )
+  }
+  return step.value
+}
+
+export function localLifecycleMoves(
+  database: Database,
+): Pick<
+  RecordLifecycleClient,
+  'moveLifecycleFlow' | 'listLifecycleObligations' | 'listLifecycleStepTexts'
+> {
+  return {
+    async moveLifecycleFlow(id, body) {
+      const changeId = localLifecycleId(id, invalid.move)
+      const input = parseLifecycleInput(schema.move, body, invalid.move)
+      try {
+        return writeLocalLifecycle(database, (now) =>
+          run(database, moveFlowStatements(changeId, input, { sqlite: true }, now)),
+        )
+      } catch (error) {
+        if (error instanceof LifecycleMoveRefusal) return localLifecycleRefusal(error.response)
+        throw error
+      }
+    },
+    async listLifecycleObligations(input) {
+      const changeId = localLifecycleId(input.changeId, invalid.obligations)
+      const query = parseLifecycleInput(
+        schema.obligations,
+        { after: input.after, limit: LIFECYCLE_OBLIGATIONS_PAGE_LIMIT },
+        invalid.obligations,
+      )
+      return pageRecordItems(
+        run(database, obligationStatements({ ...query, changeId }, true)),
+        query.limit,
+        (row) => row.id,
+        false,
+        (row) => row,
+      )
+    },
+    async listLifecycleStepTexts(input) {
+      const changeId = localLifecycleId(input.changeId, invalid.stepTexts)
+      const query = parseLifecycleInput(
+        schema.stepTexts,
+        { after: input.after, limit: LIFECYCLE_STEP_TEXTS_PAGE_LIMIT },
+        invalid.stepTexts,
+      )
+      return pageRecordItems(
+        run(database, textStatements({ ...query, changeId }, true)),
+        query.limit,
+        (row) => row.id,
+        false,
+        (row) => row,
+      )
+    },
+  }
+}

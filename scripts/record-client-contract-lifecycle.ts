@@ -6,6 +6,9 @@ export const LIFECYCLE_RECORD_SAMPLE_NAMES = [
   'clearLifecycleClaim',
   'closeLifecycleChange',
   'listLifecycleClaims',
+  'listLifecycleObligations',
+  'listLifecycleStepTexts',
+  'moveLifecycleFlow',
   'listLifecycleResources',
   'makeLifecycleFlowCurrent',
   'openLifecycleFlow',
@@ -32,6 +35,13 @@ export function lifecycleRecordSampleArguments(
       destination,
     ],
     clearLifecycleClaim: () => [sampleId, { machine: 'sample-machine' }, destination],
+    listLifecycleObligations: () => [{ changeId: sampleId }, destination],
+    listLifecycleStepTexts: () => [{ changeId: sampleId }, destination],
+    moveLifecycleFlow: () => [
+      sampleId,
+      { session: flowFence.session, epoch: flowFence.epoch },
+      destination,
+    ],
     listLifecycleClaims: () => [{ resourceId: sampleId }, destination],
     listLifecycleResources: () => [{ changeId: sampleId }, destination],
     takeLifecycleClaim: () => [

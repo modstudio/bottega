@@ -12,6 +12,9 @@ const contractRoutes = [
   'GET /v1/lifecycle/changes',
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
+  'GET /v1/lifecycle/changes/:id/obligations',
+  'GET /v1/lifecycle/changes/:id/step-texts',
+  'POST /v1/lifecycle/changes/:id/moves',
   'GET /v1/lifecycle/changes/:id/resources',
   'GET /v1/lifecycle/stage-failures',
   'GET /v1/lifecycle/resources/:id/claims',
@@ -95,6 +98,18 @@ function app(
       listLifecycleStageFailures: async () => [{ stage: 'release', failed: 2 }],
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
+      listLifecycleObligations: async () => [],
+      listLifecycleStepTexts: async () => [],
+      moveLifecycleFlow: async () => ({
+        change: {
+          ...change,
+          workflowVersionId: null,
+          catalogueVersionId: null,
+          arguments: null,
+          stepPlan: null,
+        },
+        attempt: null,
+      }),
       listLifecycleResources: async () => [],
       listLifecycleClaims: async () => [],
       takeLifecycleLease: async () => {
@@ -432,4 +447,40 @@ test('flow routes expose an explore record, the conflicting flow number, and a f
   const current = await post(`/v1/lifecycle/flows/${change.id}/current`, fence)
   expect(current.status).toBe(409)
   expect(await current.json()).toMatchObject({ code: 'lifecycle_conflict' })
+})
+
+test('workflow move routes enforce their page and body contracts', async () => {
+  const { app: server } = app()
+  const base = `/v1/lifecycle/changes/${changeId}`
+  for (const path of ['obligations', 'step-texts']) {
+    const valid = await server.request(`${base}/${path}?limit=1&after=${changeId}`)
+    expect(await valid.json()).toEqual({ items: [], nextCursor: null })
+    expect((await server.request(`${base}/${path}?limit=101`)).status).toBe(400)
+    expect((await server.request(`${base}/${path}?limit=1&after=invalid`)).status).toBe(400)
+  }
+  const move = (body: object) =>
+    server.request(`${base}/moves`, { method: 'POST', body: JSON.stringify(body) })
+  const holder = { session: 'owner', epoch: 1 }
+  expect(
+    (
+      await move({
+        ...holder,
+        open: { stage: 'explore', step: 'an-original-step', idempotencyKey: 'key' },
+      })
+    ).status,
+  ).toBe(200)
+  expect(
+    (
+      await move({
+        ...holder,
+        wait: { attemptId: changeId, name: 'approval', payload: null },
+        close: {
+          attemptId: changeId,
+          status: 'done',
+          outputs: [],
+          endedAt: change.createdAt,
+        },
+      })
+    ).status,
+  ).toBe(422)
 })

@@ -49,6 +49,9 @@ const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptR
 
 function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
+    moveLifecycleFlow: async () => Promise.reject(new Error('unused')),
+    listLifecycleObligations: async () => ({ items: [], nextCursor: null }),
+    listLifecycleStepTexts: async () => ({ items: [], nextCursor: null }),
     openLifecycleFlow: async () => Promise.reject(new Error('unused')),
     assignLifecycleFlow: async () => Promise.reject(new Error('unused')),
     makeLifecycleFlowCurrent: async () => Promise.reject(new Error('unused')),

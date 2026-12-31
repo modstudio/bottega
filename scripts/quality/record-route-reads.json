@@ -175,6 +175,18 @@
     "cursor": "after"
   },
   {
+    "route": "GET /v1/lifecycle/changes/:id/obligations",
+    "kind": "list",
+    "cap": "LIFECYCLE_OBLIGATIONS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/lifecycle/changes/:id/step-texts",
+    "kind": "list",
+    "cap": "LIFECYCLE_STEP_TEXTS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
     "route": "GET /v1/lifecycle/changes/:id/resources",
     "kind": "list",
     "cap": "LIFECYCLE_RESOURCES_PAGE_LIMIT",

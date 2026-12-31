@@ -36,6 +36,7 @@ import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
+import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
@@ -508,9 +509,9 @@ async function advanceLifecycleStage(tx: SQL, changeId: string, stage: Lifecycle
   `
 }
 
-async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise<boolean> {
+async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite) {
   const changes = await tx`
-      SELECT task_key FROM lifecycle_change WHERE id=${input.changeId}::uuid
+      SELECT task_key,workflow_version_id FROM lifecycle_change WHERE id=${input.changeId}::uuid
         AND epoch=${input.epoch} AND owner_session=${input.session}
       FOR UPDATE
     `
@@ -521,7 +522,7 @@ async function lockAttemptWriter(tx: SQL, input: LifecycleAttemptWrite): Promise
   if (!live) return false
   if (!lifecycleAttemptHasRequiredTask(changes[0].task_key, input.stage))
     throw new LifecycleAttemptTaskRequiredError()
-  return true
+  return { pinned: changes[0].workflow_version_id !== null }
 }
 
 async function refuseAttemptKeyCollision(tx: SQL, input: LifecycleAttemptWrite) {
@@ -538,16 +539,24 @@ async function refuseAttemptKeyCollision(tx: SQL, input: LifecycleAttemptWrite) 
     })
 }
 
+async function getWritableAttempt(tx: SQL, input: LifecycleAttemptWrite, pinned: boolean) {
+  const existing = await tx`
+      SELECT * FROM lifecycle_stage_attempt
+      WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}
+    `
+  if (pinned && (input.step != null || existing[0]?.step != null))
+    throw new LifecycleMoveRefusal(lifecycleMoveRefusal.stale(input.changeId))
+  await refuseAttemptKeyCollision(tx, input)
+  return existing
+}
+
 export async function writeLifecycleAttempt(
   input: LifecycleTenant & LifecycleAttemptWrite,
 ): Promise<LifecycleAttemptRecord | null> {
   return tenant(input, async (tx) => {
-    if (!(await lockAttemptWriter(tx, input))) return null
-    await refuseAttemptKeyCollision(tx, input)
-    const existing = await tx`
-      SELECT * FROM lifecycle_stage_attempt
-      WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}
-    `
+    const holder = await lockAttemptWriter(tx, input)
+    if (!holder) return null
+    const existing = await getWritableAttempt(tx, input, holder.pinned)
     if (!existing[0]) {
       const rows = await tx`
         INSERT INTO lifecycle_stage_attempt
