@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { checkCiPartitions } from './check-ci-partitions.ts'
 import {
   aggregateAcceptance,
   aggregateAllowSkip,
@@ -16,6 +17,7 @@ import { CI_ONLY_SUITES } from './check-plan.ts'
 
 const postgresServiceContainer = `BOTTEGA_TEST_POSTGRES_CONTAINER: \${{ job.services.postgres.id }}`
 const aggregateAllowSkipValue = aggregateAllowSkip.slice('ALLOW_SKIP: '.length)
+const confinementCondition = `if: \${{ !cancelled() && github.event_name == 'pull_request' }}`
 const processSuite = CI_ONLY_SUITES[0]!
 const playwrightPin = (
   JSON.parse(readFileSync(new URL('../hub/web/package.json', import.meta.url), 'utf8')) as {
@@ -518,8 +520,8 @@ test('CI checkout confinement pins its runner', () => {
   expect(() =>
     checkCiWorkflow(
       workflow.replace(
-        "  checkout-cli-confinement:\n    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-24.04",
-        "  checkout-cli-confinement:\n    if: github.event_name == 'pull_request'\n    runs-on: macos-15",
+        `  checkout-cli-confinement:\n    ${confinementCondition}\n    needs: retrieval\n    runs-on: ubuntu-24.04`,
+        `  checkout-cli-confinement:\n    ${confinementCondition}\n    needs: retrieval\n    runs-on: macos-15`,
       ),
     ),
   ).toThrow('checkout-cli-confinement CI job must run on ubuntu-24.04')
@@ -528,8 +530,10 @@ test('CI checkout confinement pins its runner', () => {
 test('CI checkout confinement pins its pull request condition', () => {
   const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   expect(() =>
-    checkCiWorkflow(workflow.replace("    if: github.event_name == 'pull_request'\n", '')),
-  ).toThrow("checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'")
+    checkCiWorkflow(
+      workflow.replace(confinementCondition, "if: github.event_name == 'pull_request'"),
+    ),
+  ).toThrow(`checkout-cli-confinement CI job must keep ${confinementCondition}`)
 })
 
 test('accepts the real release workflow', () => {
@@ -624,6 +628,12 @@ function readWorkflowFixture() {
           )}]\n    steps:\n      - env:\n          ALLOW_SKIP: ${aggregateAllowSkipValue}\n        run: ${aggregateAcceptance}`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
+    .map((job) =>
+      job.replace(
+        /^ {2}(cli|hub-data|hub-web|hub-deploy-site|shared|root):\n/,
+        `$&    needs: retrieval\n    if: \${{ !cancelled() }}\n`,
+      ),
+    )
     .join('\n')}\n`
 }
 
@@ -641,7 +651,8 @@ function shardJobFixture(job: 'orchestrator' | 'hub') {
 
 function checkoutCliConfinementJobFixture() {
   return `  checkout-cli-confinement:
-    if: github.event_name == 'pull_request'
+    ${confinementCondition}
+    needs: retrieval
     runs-on: ubuntu-24.04
     steps:
       - run: bun run --cwd orchestrator check:checkout-cli-confinement
@@ -745,6 +756,45 @@ test('refuses an aggregate that accepts a skipped job without naming it with a r
 
 const ciWorkflow = () =>
   readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+
+test('refuses a twenty-first initial job', () => {
+  expect(() =>
+    checkCiPartitions(ciWorkflow().replace('  cli:\n    needs: retrieval\n', '  cli:\n')),
+  ).toThrow(
+    `CI starts 21 jobs at once (limit 20). Give a short job needs: retrieval and if: \${{ !cancelled() }}`,
+  )
+})
+
+test.each([
+  ['a second list', '        shard: [1, 2]\n        browser: [chromium, firefox]\n'],
+  ['a computed list', `        shard: \${{ fromJSON(env.SHARDS) }}\n`],
+])('refuses to count a first-wave matrix with %s', (_, matrix) => {
+  const workflow = ciWorkflow().replace(
+    '  hub-web-smoke:\n',
+    `  hub-web-smoke:\n    strategy:\n      matrix:\n${matrix}`,
+  )
+  expect(workflow).not.toBe(ciWorkflow())
+  expect(() => checkCiPartitions(workflow)).toThrow('hub-web-smoke matrix must be one list')
+})
+
+test('refuses a waiting job without a condition that runs after retrieval fails', () => {
+  expect(() =>
+    checkCiWorkflow(
+      ciWorkflow().replace(
+        `  cli:\n    needs: retrieval\n    if: \${{ !cancelled() }}\n`,
+        '  cli:\n    needs: retrieval\n',
+      ),
+    ),
+  ).toThrow(`cli must set if: \${{ !cancelled() }} to run after retrieval fails`)
+})
+
+test('refuses a waiting job that needs another job', () => {
+  expect(() =>
+    checkCiWorkflow(
+      ciWorkflow().replace('  cli:\n    needs: retrieval\n', '  cli:\n    needs: shared\n'),
+    ),
+  ).toThrow('cli must use needs: retrieval')
+})
 
 test.each([
   ['static', '[types, structure, rest]', '[types, structure, structure]', 'part'],

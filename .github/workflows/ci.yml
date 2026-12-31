@@ -85,6 +85,8 @@ jobs:
         run: $SUITE_COMMAND --only=orchestrator --shard=${{ matrix.shard }}/${ORCHESTRATOR_SHARD_COUNT}
 
   orchestrator-future-clock:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -101,6 +103,8 @@ jobs:
         run: $SUITE_COMMAND --only=orchestrator/future-clock
 
   orchestrator-hooks:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -120,6 +124,8 @@ jobs:
         run: $SUITE_COMMAND --only=orchestrator/hooks
 
   orchestrator-hooks-process:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -172,6 +178,8 @@ jobs:
         run: bun run --cwd orchestrator test:postgres --without-live-import --part=${{ matrix.part }}
 
   cli:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -208,6 +216,8 @@ jobs:
         run: $SUITE_COMMAND --only=hub --shard=${{ matrix.shard }}/${BOTTEGA_HUB_SHARD_COUNT}
 
   hub-data:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -224,6 +234,8 @@ jobs:
         run: $SUITE_COMMAND --only=hub/data
 
   hub-web:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -284,6 +296,8 @@ jobs:
         run: bun run --cwd hub/views storybook:test
 
   hub-deploy-site:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -299,6 +313,7 @@ jobs:
           CI: "1"
         run: $SUITE_COMMAND --only=hub/deploy/site
 
+  # GitHub runs 20 jobs at once, so short jobs wait here to let long jobs start first.
   retrieval:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -316,6 +331,8 @@ jobs:
         run: $SUITE_COMMAND --only=retrieval
 
   shared:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -332,6 +349,8 @@ jobs:
         run: $SUITE_COMMAND --only=shared
 
   root:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -350,6 +369,8 @@ jobs:
         run: $SUITE_COMMAND --only=root
 
   record-rehearsal:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -406,7 +427,8 @@ jobs:
         run: "echo 'release smoke: no pull request, merge queue or dispatch event'"
 
   checkout-cli-confinement:
-    if: github.event_name == 'pull_request'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: retrieval
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -432,6 +454,8 @@ jobs:
         run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source
 
   ssh-key-transaction:
+    needs: retrieval
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

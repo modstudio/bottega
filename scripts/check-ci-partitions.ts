@@ -12,6 +12,7 @@ type Step = {
 }
 type Job = {
   if?: unknown
+  needs?: unknown
   steps?: Step[]
   strategy?: { 'fail-fast'?: unknown; matrix?: Record<string, unknown> }
 }
@@ -19,6 +20,35 @@ type Workflow = { env?: Record<string, unknown>; jobs: Record<string, Job> }
 
 const INSTALL_TIMEOUT_MINUTES = CI_INSTALL_TIMEOUT_MS / 60_000
 const partArgument = `--part=\${{ matrix.part }}`
+const INITIAL_JOB_LIMIT = 20
+const WAITING_JOB_CONDITION = `\${{ !cancelled() }}`
+
+function matrixJobCount(name: string, matrix: Record<string, unknown> | undefined): number {
+  if (!matrix) return 1
+  const [entries, ...others] = Object.values(matrix)
+  if (!Array.isArray(entries) || others.length > 0)
+    throw new Error(`${name} matrix must be one list, so the jobs CI starts at once can be counted`)
+  return entries.length
+}
+
+function verifyJobScheduling(jobs: Workflow['jobs']): void {
+  let initialJobs = 0
+  for (const [name, job] of Object.entries(jobs)) {
+    if (job.needs === undefined) {
+      initialJobs += matrixJobCount(name, job.strategy?.matrix)
+      continue
+    }
+    if (name === 'ci') continue
+    if (job.needs !== 'retrieval') throw new Error(`${name} must use needs: retrieval`)
+    // check-ci-workflow.ts pins this job's longer condition.
+    if (name !== 'checkout-cli-confinement' && job.if !== WAITING_JOB_CONDITION)
+      throw new Error(`${name} must set if: ${WAITING_JOB_CONDITION} to run after retrieval fails`)
+  }
+  if (initialJobs > INITIAL_JOB_LIMIT)
+    throw new Error(
+      `CI starts ${initialJobs} jobs at once (limit ${INITIAL_JOB_LIMIT}). Give a short job needs: retrieval and if: ${WAITING_JOB_CONDITION}`,
+    )
+}
 
 function verifyMatrix(job: Job | undefined, name: string, axis: string, expected: unknown[]): void {
   const matrix = job?.strategy?.matrix
@@ -139,4 +169,5 @@ export function checkCiPartitions(source: string): void {
     `bun run --cwd orchestrator test:postgres --without-live-import ${partArgument}`,
   )
   verifyInstallTimeouts(workflow.jobs)
+  verifyJobScheduling(workflow.jobs)
 }
