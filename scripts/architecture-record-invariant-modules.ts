@@ -56,7 +56,10 @@ export const recordInvariantModules = [
     'zod',
     './record-task-flow-contract.ts',
   ]),
+  module('orchestrator/src/identity/lifecycle-flow-identity.ts', ['bun']),
   module('orchestrator/src/record/record-task-flow-write-target.ts', [
+    '../workflow/task-flow-store-types.ts',
+    '../workflow/flow-cursor-row.ts',
     'bun:sqlite',
     '../project/project-read.ts',
     './record-api-client.ts',

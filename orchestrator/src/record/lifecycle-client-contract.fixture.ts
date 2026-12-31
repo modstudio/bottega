@@ -1,6 +1,8 @@
+import type { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
+import { flowCommandContract } from '../workflow/flow-command-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
 import {
@@ -28,6 +30,7 @@ export function lifecycleClientContract(
   setFailureTime: (id: string, updatedAt: string) => void,
   seed: Parameters<typeof lifecycleMoveContract>[3],
   fault: Parameters<typeof lifecycleMoveContract>[4],
+  localDatabase?: () => Database,
 ) {
   const open = () => client().openLifecycleFlow({ projectId: project(), session, machine }, target)
 
@@ -66,6 +69,7 @@ export function lifecycleClientContract(
   lifecycleConflictContract(client, open)
   lifecycleMoveContract(client, project, expire, seed, fault)
   flowCursorContract(client, project, seed)
+  flowCommandContract(client, project, seed, localDatabase ? 'local' : 'hosted', localDatabase)
 }
 
 function lifecycleInputContract(

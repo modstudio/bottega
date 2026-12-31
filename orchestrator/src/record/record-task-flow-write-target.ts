@@ -1,6 +1,8 @@
 // concern: task-flow write destination
 import type { Database } from 'bun:sqlite'
 import { projectByName } from '../project/project-read.ts'
+import { type FlowCursorRow, isFlowCursor } from '../workflow/flow-cursor-row.ts'
+import type { TaskFlowStageCursorRow } from '../workflow/task-flow-store-types.ts'
 import { recordApiClient } from './record-api-client.ts'
 import type { RecordWriteDestination } from './record-api-client-paths.ts'
 import type { RecordTaskFlowClient } from './record-api-client-task-flow.ts'
@@ -9,13 +11,18 @@ import { requireProjectRecordDestination } from './record-project-destination-cl
 export type TaskFlowWriteTarget = {
   projectName: string
   database: Database
+  flow?: FlowCursorRow
   destination?: Promise<RecordWriteDestination>
 }
 
 export const taskFlowWriteTarget = (
-  projectName: string,
+  row: string | TaskFlowStageCursorRow,
   database: Database,
-): TaskFlowWriteTarget => ({ projectName, database })
+): TaskFlowWriteTarget => ({
+  projectName: typeof row === 'string' ? row : row.project,
+  database,
+  ...(typeof row !== 'string' && isFlowCursor(row) ? { flow: row } : {}),
+})
 
 export function resolveTaskFlowDestination(
   target: TaskFlowWriteTarget,

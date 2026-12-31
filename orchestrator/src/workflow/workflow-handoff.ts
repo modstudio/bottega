@@ -8,6 +8,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
@@ -350,6 +351,7 @@ async function refuseUnadoptableTarget(
 }
 
 export async function handoffWorkflow(input: HandoffInput) {
+  refuseUnsupportedFlow(input.row, 'handoff')
   const d = input.database ?? db()
   const sourceClose = await validateHandoffSourceForWrite(input, d)
   input = { ...input, sourceClose }

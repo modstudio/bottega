@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { nowIso } from '../database/db.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { latestCursorImplementBranch } from './workflow-cursor-binding.ts'
 import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -195,6 +196,7 @@ async function decideFloorsForCursor(
   )
   const validated = await gatherValidatedEvidence({
     cursorId: row.record_id,
+    flow: isFlowCursor(row) ? row : undefined,
     cursorState: row.state,
     identity: {
       project: row.project,
@@ -233,7 +235,12 @@ async function decideFloorsForCursor(
     evidence: validated,
     enforcement: 'floors',
     finishing,
-    openObligations: await openWorkflowObligations(row.record_id, database, client),
+    openObligations: await openWorkflowObligations(
+      row.record_id,
+      database,
+      client,
+      isFlowCursor(row) ? row : undefined,
+    ),
     workflowKey: row.workflow_key,
     cursorNumber: row.id,
     step: { ...step, changeBuiltCondition: built.condition },

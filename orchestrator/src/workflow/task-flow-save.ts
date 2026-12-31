@@ -9,6 +9,8 @@ import type {
 } from '../record/record-task-flow-write-contract.ts'
 import type { TaskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
+import type { FlowCursorWrite } from './flow-cursor-move.ts'
+import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
 import { taskFlowLocalWrite } from './task-flow-local-write.ts'
 import type { TaskFlowLocalStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
@@ -58,6 +60,8 @@ export async function saveTaskFlow<K extends TaskFlowLiveIntent, R extends Synch
   payload: TaskFlowIntentInput<K> | Iterable<TaskFlowIntentInput<K>>,
   options: SingleOptions<K, R> | BatchOptions<K, R>,
 ): Promise<Local<K> | Local<K>[] | R> {
+  if (options.target.flow && Symbol.iterator in payload)
+    throw new Error(`flow cursor does not support a batch of ${intent} writes`)
   if (Symbol.iterator in payload)
     return savePayloads<K, R, true>(
       intent,
@@ -91,7 +95,7 @@ async function savePayloads<
   const { target, client, between, settled, before, after } = options
   const writes: Array<{ input: TaskFlowIntentInput<K>; hosted: Hosted<K> }> = []
   for (const input of payloads) {
-    writes.push({ input, hosted: await writeHostedTaskFlow(intent, input, target, client) })
+    writes.push({ input, hosted: await writeTaskFlow(intent, input, target, client) })
   }
   const hosted = shape(writes.map((write) => write.hosted))
   const settledResult = settled?.(hosted)
@@ -100,9 +104,40 @@ async function savePayloads<
   const { store, write } = taskFlowLocalWrite(target.database)
   return writeTransaction(() => {
     before?.(store, hosted)
-    const result = shape(writes.map(({ input, hosted }) => write(intent, input, hosted)))
+    const result = shape(
+      writes.map(({ input, hosted }) => (target.flow ? hosted! : write(intent, input, hosted))),
+    )
     return { value: after ? after(store, result, hosted) : result }
   }, target.database).value
+}
+
+async function writeTaskFlow<K extends TaskFlowLiveIntent>(
+  intent: K,
+  input: TaskFlowIntentInput<K>,
+  target: TaskFlowWriteTarget,
+  overrides?: RecordTaskFlowClient,
+): Promise<Hosted<K>> {
+  const row = target.flow
+  if (!row) return writeHostedTaskFlow(intent, input, target, overrides)
+  const { client, destination } = await flowProjectClient(row.project, target.database, overrides)
+  const writer = flowCursorStore(
+    client,
+    destination,
+    { project: row.project, taskRecordId: row.task_record_id },
+    () => row.definition,
+  )
+  const supported =
+    intent === 'advance' ||
+    intent === 'abandon' ||
+    intent === 'stage-update' ||
+    intent === 'await-ruling'
+  const result = await writer.write(
+    row,
+    (supported ? { intent, payload: input } : { intent }) as FlowCursorWrite,
+  )
+  return {
+    revisions: result.attempt ? { [row.record_id]: Date.parse(result.attempt.updatedAt) } : {},
+  } as TaskFlowIntentResult<K>
 }
 
 export function checkLocalAdvance(

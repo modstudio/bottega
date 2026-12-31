@@ -10,6 +10,9 @@ import {
 } from '../question-store/question-store-read.ts'
 import { answerWorkflowQuestion, upsertWorkflowQuestion } from '../run/question-mutation.ts'
 import type { AutonomyValue } from './autonomy.ts'
+import { checkLocalAdvance } from './task-flow-save.ts'
+import { taskFlowWritesHosted } from './task-flow-store.ts'
+import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import type { Floor } from './workflow-floor.ts'
 import { selfRulingRefusal } from './workflow-self-ruling.ts'
 
@@ -98,4 +101,14 @@ export async function recordWorkflowSelfRuling(
     database,
   )
   return { questionId: question.number }
+}
+
+export async function prepareWorkflowSelfRuling(
+  plan: Parameters<typeof recordWorkflowSelfRuling>[0] | undefined,
+  payload: TaskFlowIntentInput<'advance'>,
+  database: Database,
+): Promise<void> {
+  if (!plan) return
+  if (!taskFlowWritesHosted(database)) checkLocalAdvance(database, payload)
+  await recordWorkflowSelfRuling(plan, database)
 }

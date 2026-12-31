@@ -7,6 +7,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { AutonomyResolution, LiveCursorAutonomy } from './autonomy.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
@@ -310,7 +311,13 @@ async function applyServeTransition(
   const argumentsChanged =
     resolvedArguments !== null &&
     (resolvedArguments.encoded !== row.args || resolvedArguments.closed !== row.closed)
-  if (!decision.move && !decision.resume && !argumentsChanged) return
+  const readOnly = !decision.move && !decision.resume && !argumentsChanged
+  refuseUnsupportedFlow(row, 'serve', {
+    session: context.session,
+    readOnly,
+    args: resolvedArguments?.args,
+  })
+  if (readOnly) return
   const at = nowIso()
   const payload: TaskFlowIntentInput<'stage-update'> = {
     requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
@@ -341,7 +348,7 @@ async function applyServeTransition(
     ],
   }
   await saveTaskFlow('stage-update', payload, {
-    target: taskFlowWriteTarget(row.project, database),
+    target: taskFlowWriteTarget(row, database),
     client: context.taskFlowClient,
     between: async () => {
       if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
@@ -452,6 +459,7 @@ async function servedWorkflowStep(
     row.record_id,
     database,
     context.taskFlowClient,
+    isFlowCursor(row) ? row : undefined,
   )
 }
 
@@ -471,7 +479,6 @@ async function serveWorkflowStepWithCursor(
   resolveChange?: WorkflowChangeTreeResolver,
 ) {
   await readThroughWorkflowCursorContext(project, context, database)
-  await linkResolvedWorkflowTask(project, context, database)
   const selectedCursor = await prepareWorkflowStepKeyAdoption({
     slug,
     project,
@@ -495,6 +502,9 @@ async function serveWorkflowStepWithCursor(
     live,
     resolveChange,
   )
+  if (prepared.row && isFlowCursor(prepared.row))
+    refuseUnsupportedFlow(prepared.row, 'serve', { readOnly: true, args })
+  else await linkResolvedWorkflowTask(project, context, database)
   if (!(prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire'))
     serveDecision(prepared, slug, mode, args)
   prepared = await refreshStepServe(

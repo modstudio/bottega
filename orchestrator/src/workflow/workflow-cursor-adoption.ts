@@ -12,6 +12,7 @@ import { machineId } from '../record/machine-identity.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { refuseTaskFlowStageConflictLocal, vacateRetiredWorkflowKeySlot } from './task-flow.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -162,6 +163,7 @@ export async function adoptWorkflowTask(
       )
     return
   }
+  refuseUnsupportedFlow(row, 'adoption')
   const conflict = await conflictingAdoptionCursor(row, key, d, client)
   if (conflict)
     throw new Error(

@@ -9,6 +9,7 @@ import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput, TaskFlowStageCursorRow } from './task-flow-store-types.ts'
@@ -207,6 +208,7 @@ function suppliedCursorArguments(
 export async function bindCursorArguments(
   input: {
     cursorRecordId: string | null
+    project?: string
     branch?: string | null
     worktree?: string | null
     change?: string | null
@@ -215,8 +217,13 @@ export async function bindCursorArguments(
   client?: RecordTaskFlowClient,
 ): Promise<CursorArgumentBindingResult> {
   if (!input.cursorRecordId) return { action: 'unbound' }
-  const row = await taskFlowReadStore(database, client).stageByRecordId(input.cursorRecordId)
+  const row = await taskFlowReadStore(
+    database,
+    client,
+    input.project ? { project: input.project } : undefined,
+  ).stageByRecordId(input.cursorRecordId)
   if (!row) return { action: 'unbound' }
+  refuseUnsupportedFlow(row, 'rebind')
   try {
     const stored = JSON.parse(row.args) as Record<string, string>
     if (input.change?.trim()) {
@@ -283,9 +290,12 @@ export async function bindRecordedRunCursorArguments(
         branch: string | null
         job: string
         worktree: string | null
+        project_name: string | null
       },
       [string]
-    >('SELECT cursor_record_id,branch,job,worktree FROM run WHERE record_id=?')
+    >(
+      'SELECT run.cursor_record_id,run.branch,run.job,run.worktree,project.name project_name FROM run LEFT JOIN project ON project.record_id=run.project_record_id WHERE run.record_id=?',
+    )
     .get(runRecordId)
   if (!run) return { action: 'unbound' }
   if (JOBS[run.job]?.needs.writesRepo !== true) return { action: 'no-op' }
@@ -295,6 +305,7 @@ export async function bindRecordedRunCursorArguments(
   return bindCursorArguments(
     {
       cursorRecordId: run.cursor_record_id,
+      project: run.project_name ?? undefined,
       branch,
       worktree: run.worktree,
       change: changeId,

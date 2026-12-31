@@ -57,6 +57,7 @@ describe('SQLite lifecycle client', () => {
         BEGIN SELECT RAISE(ABORT, 'forced lifecycle move failure'); END;`)
       return () => database.exec('DROP TRIGGER fail_move')
     },
+    () => database,
   )
 
   test('project relink and purge cover the change and all three children', async () => {

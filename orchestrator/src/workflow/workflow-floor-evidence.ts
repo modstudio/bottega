@@ -26,6 +26,7 @@ import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import { rulingStatus } from '../run/question-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
+import type { FlowCursorRow } from './flow-cursor-row.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
 import type { ArtifactEvidence, ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import {
@@ -698,12 +699,13 @@ async function gatherSatisfy(
   cursorId: string,
   d: Database,
   taskFlowClient?: Parameters<typeof taskFlowReadStore>[1],
+  flow?: FlowCursorRow,
 ): Promise<ValidatedEvidence['satisfy']> {
-  const store = taskFlowReadStore(d, taskFlowClient)
+  const store = taskFlowReadStore(d, taskFlowClient, flow)
   const row = await store.obligationByRecordId(id)
   if (!row) return { id, found: false }
   const floor = floorFromObligationRow(row)
-  const handoffLinks = await taskFlowHandoffLinks(store, [cursorId])
+  const handoffLinks = flow ? [] : await taskFlowHandoffLinks(store, [cursorId])
   return {
     id,
     found: true,
@@ -841,6 +843,7 @@ function evidenceCheckoutResolver(
 }
 
 type GatherValidatedEvidenceInput = {
+  flow?: FlowCursorRow
   cursorId: string
   cursorState: CursorState
   identity: CursorIdentity
@@ -1018,7 +1021,13 @@ export async function gatherValidatedEvidenceBase(
     gathered.task = gatherTask(input.evidence.task.trim(), input.identity, d, ports)
   if (input.evidence.defer?.trim()) gathered.deferReason = input.evidence.defer.trim()
   if (satisfies)
-    gathered.satisfy = await gatherSatisfy(satisfies, input.cursorId, d, input.taskFlowClient)
+    gathered.satisfy = await gatherSatisfy(
+      satisfies,
+      input.cursorId,
+      d,
+      input.taskFlowClient,
+      input.flow,
+    )
   if (
     input.floors.some((floor) => floor.kind === 'class-measured') ||
     (gathered.satisfy?.found && gathered.satisfy.floor.kind === 'class-measured')

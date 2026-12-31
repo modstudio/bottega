@@ -212,6 +212,7 @@ export const lifecycleInput = {
   id,
   changes: page(LIFECYCLE_CHANGES_PAGE_LIMIT).extend({
     projectId: id,
+    number: z.coerce.number().int().positive().optional(),
     taskKey: z.string().min(1).optional(),
     failedAfterLand: z.stringbool().optional(),
     open: z.stringbool().optional(),

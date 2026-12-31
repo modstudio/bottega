@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { abandonSelectedWorkflowCursorForClose, nextWorkflowStep } from './workflow-cursor.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
@@ -101,6 +102,8 @@ export async function closeCursorResult(
     throw new Error(
       `${cursorName(input.workflow ?? 'workflow', input.mode ?? 'default', input.key ?? '')} has no cursor; compose the workflow first`,
     )
+  refuseUnsupportedFlow(row, input.action, { session: input.context.session, args: input.args })
+  if (input.action === 'next' && input.selfRuling) refuseUnsupportedFlow(row, 'self-ruling')
   if (input.action === 'abandon')
     refuseForeignCursorAbandon(row, input.context.session, input.ownerSession, input.surface)
   refuseTerminalCursor(row)

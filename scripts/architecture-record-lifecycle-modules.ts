@@ -17,6 +17,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
+      'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
       'bun',
       'shared/lifecycle-contract.ts',
@@ -61,6 +62,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
+      'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-local-move.ts',
       'bun:sqlite',
       'shared/lifecycle-stages.ts',
@@ -127,6 +129,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
+      'orchestrator/src/workflow/flow-command-contract.fixture.ts',
       'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
       'orchestrator/src/workflow/flow-cursor-contract.fixture.ts',
       'bun:test',

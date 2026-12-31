@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { workflowKeyOf as keyOf } from './workflow-cursor-arguments.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import {
@@ -212,6 +213,7 @@ export async function renderWorkflowAdvanceResult(input: {
       row.record_id,
       d,
       client,
+      isFlowCursor(row) ? row : undefined,
     )),
     cursor: row.id,
     flow,

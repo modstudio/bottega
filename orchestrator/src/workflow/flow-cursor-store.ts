@@ -1,12 +1,25 @@
 // concern: flow-backed workflow cursor persistence
+import type { Database } from 'bun:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   LifecycleAttemptRecord,
   LifecycleFlowPin,
   LifecycleFlowPosition,
 } from '../../../shared/lifecycle-contract.ts'
+import { projectByName } from '../project/project-read.ts'
+import {
+  LOCAL_LIFECYCLE_DESTINATION,
+  selectLifecycleClient,
+} from '../record/lifecycle-client-selection.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type { RecordWriteDestination } from '../record/record-api-client-paths.ts'
+import { RecordApiRequestError } from '../record/record-api-client-response.ts'
+import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { LIFECYCLE_CHANGE_NOT_FOUND } from '../record/record-lifecycle-refusal.ts'
+import {
+  resolveTaskFlowDestination,
+  taskFlowWriteTarget,
+} from '../record/record-task-flow-write-target.ts'
 import { type FlowCursorWrite, flowCursorMove, workflowStepOpen } from './flow-cursor-move.ts'
 import { type FlowCursorRow, flowCursorRow, type PinnedFlowDefinition } from './flow-cursor-row.ts'
 
@@ -39,8 +52,16 @@ async function readFlow(
   destination: RecordWriteDestination,
   changeId: string,
 ) {
-  let before = await client.getLifecycleChange(changeId, destination)
-  if (before.workflowVersionId === null) return null
+  let before = await client.getLifecycleChange(changeId, destination).catch((error) => {
+    if (
+      error instanceof RecordApiRequestError &&
+      error.status === 404 &&
+      error.condition === LIFECYCLE_CHANGE_NOT_FOUND
+    )
+      return null
+    throw error
+  })
+  if (!before?.workflowVersionId || !before.catalogueVersionId) return null
   for (let tries = 0; tries < READ_TRIES; tries += 1) {
     const attempts = await readAttempts(client, destination, changeId)
     const change = await client.getLifecycleChange(changeId, destination)
@@ -60,12 +81,20 @@ export function flowCursorStore(
   readDefinition: (change: Change) => PinnedFlowDefinition | Promise<PinnedFlowDefinition>,
 ) {
   return {
-    async read(changeId: string) {
+    async read(
+      changeId: string,
+      resolveTaskId?: (key: string) => Promise<string>,
+      projectId?: string,
+    ) {
       const saved = await readFlow(client, destination, changeId)
-      if (!saved) return null
+      if (!saved || (projectId && saved.change.projectId !== projectId)) return null
       const { change, attempts } = saved
       const definition = await readDefinition(change)
-      return flowCursorRow(change, attempts, identity, definition)
+      const taskRecordId =
+        change.taskKey && resolveTaskId
+          ? await resolveTaskId(change.taskKey)
+          : identity.taskRecordId
+      return flowCursorRow(change, attempts, { ...identity, taskRecordId }, definition)
     },
     write(row: FlowCursorRow, write: FlowCursorWrite) {
       return client.moveLifecycleFlow(row.record_id, flowCursorMove(row, write), destination)
@@ -88,4 +117,19 @@ export function flowCursorStore(
       )
     },
   }
+}
+
+export async function flowProjectClient(
+  project: string,
+  database: Database,
+  overrides?: RecordTaskFlowClient,
+) {
+  const registered = projectByName(project, database)
+  if (!registered) throw new Error(`project ${project} is not registered; register it, then retry`)
+  const selected = selectLifecycleClient(database)
+  const destination = selected.local
+    ? LOCAL_LIFECYCLE_DESTINATION
+    : await resolveTaskFlowDestination(taskFlowWriteTarget(project, database), overrides)
+  const client = selected.local ? selected.client : { ...selected.client, ...overrides }
+  return { client, destination, project: registered }
 }

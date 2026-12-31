@@ -1,5 +1,6 @@
 // concern: workflow cursor selection
 /** Selects one open workflow cursor by public handle or declared identity. */
+
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { recordApiConfigured } from '../../../shared/record-api-url.ts'
@@ -21,6 +22,7 @@ import {
   currentRecordWriteDecision,
   throwIfRecordRefused,
 } from '../record/record-write-authority.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { decideTaskFlowReadStatus, type TaskFlowReadStatus } from './task-flow-decision.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
@@ -311,9 +313,14 @@ export async function selectByHandle(
   d: Database,
   includeTerminal = false,
   client?: RecordTaskFlowClient,
+  task?: { workflowKey?: string; taskRecordId?: string | null },
 ): Promise<SelectableCursorRow> {
   const project = workflowCursorProject(identity.project, process.cwd(), d)
-  const row = await taskFlowReadStore(d, client).stageByHandle(project, cursor)
+  const row = await taskFlowReadStore(
+    d,
+    client,
+    project ? { project, ...task } : undefined,
+  ).stageByHandle(project, cursor)
   if (!row)
     throw new Error(
       `workflow cursor ${cursor} does not exist in project ${project}; cursor handles changed to per-project numbers, so list cursors again with ${workflowCursorListCommand}; a local handle need not exist in the hosted flow, so pass the task key as the workflow argument key (--arg key=<KEY> on the CLI, args.key over MCP) to read it`,
@@ -345,13 +352,14 @@ export async function selectWorkflowCommandCursor(
   )
   if (row) {
     await checkOwner(row.project)
-    await renewBoundCursorLease({
-      row,
-      session: context.session,
-      database,
-      lifecycle: context.lifecycleClient,
-      destination: context.lifecycleDestination,
-    })
+    if (!isFlowCursor(row))
+      await renewBoundCursorLease({
+        row,
+        session: context.session,
+        database,
+        lifecycle: context.lifecycleClient,
+        destination: context.lifecycleDestination,
+      })
   }
   return row
 }
@@ -366,7 +374,11 @@ export async function selectWorkflowCursorForClose(
   taskStatusCategory?: string | null,
   client?: RecordTaskFlowClient,
 ): Promise<SelectableCursorRow | null> {
-  if (cursor !== undefined) return selectByHandle(cursor, identity, d, true, client)
+  if (cursor !== undefined)
+    return selectByHandle(cursor, identity, d, true, client, {
+      workflowKey: identity.key,
+      taskRecordId,
+    })
   return selectWorkflowCursor(
     identity,
     cursor,
@@ -387,7 +399,12 @@ async function selectKeyedTaskStage(
   client?: RecordTaskFlowClient,
 ): Promise<SelectableCursorRow | null> {
   const handled =
-    cursor === undefined ? null : await selectByHandle(cursor, identity, d, false, client)
+    cursor === undefined
+      ? null
+      : await selectByHandle(cursor, identity, d, false, client, {
+          workflowKey: identity.key,
+          taskRecordId,
+        })
   if (!taskRecordId) return handled
   if (handled) return handled
   const row = await taskFlowReadStore(d, client).openStageForTask(taskRecordId)
@@ -426,7 +443,11 @@ export async function selectWorkflowCursor(
       taskStatusCategory,
       client,
     )
-  if (cursor !== undefined) return selectByHandle(cursor, identity, d, false, client)
+  if (cursor !== undefined)
+    return selectByHandle(cursor, identity, d, false, client, {
+      workflowKey: identity.key,
+      taskRecordId,
+    })
   if (!identity.project || !identity.workflow || !identity.mode) return null
   if (!ownerSession) return null
   const rows = await taskFlowReadStore(d, client).openKeylessStages({

@@ -2,6 +2,7 @@
 
 import { REVISION_CONFLICT_CODE } from '../../../shared/revision-conflict-code.ts'
 import { revisionConflictErrorFromRecordApiError } from '../doc/doc-revision-conflict.ts'
+import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
 import type { RecordRequestDestination, RecordWriteDestination } from './record-api-client-paths.ts'
 import { isAbsentRecordKeyedRead, RecordApiRequestError } from './record-api-client-response.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -56,7 +57,7 @@ type TaskFlowStageListClientInput = Omit<
 }
 const TASK_FLOW_WRITE_REFUSAL =
   'record API predates task-flow writes; release hosted-api, then retry'
-export type RecordTaskFlowClient = {
+export type RecordTaskFlowClient = Partial<RecordLifecycleClient> & {
   whoami?(): Promise<RecordIdentity>
   readTaskFlow?(
     selector: TaskFlowReadQueryInput,

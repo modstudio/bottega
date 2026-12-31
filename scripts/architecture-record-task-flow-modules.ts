@@ -25,6 +25,7 @@ export const recordTaskFlowModules: RecordModule[] = [
     './record-task-flow-list-query.ts',
   ]),
   module('orchestrator/src/record/record-api-client-task-flow.ts', [
+    './record-api-client-lifecycle.ts',
     '../doc/doc-revision-conflict.ts',
     '../../../shared/revision-conflict-code.ts',
     './record-auth.ts',

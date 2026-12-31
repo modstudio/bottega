@@ -14,6 +14,7 @@ import {
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { db } from '../database/db.ts'
 import { nextLocalLifecycleNumber } from '../database/lifecycle-number.ts'
+import { localLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
 import {
   type RecordLifecycleClient,
   throwLifecycleLeaseHeld,
@@ -190,7 +191,7 @@ function localLifecycleReads(
   return {
     getLifecycleChange: (id) => readLocalFlowChange(database, id),
     async listLifecycleChanges(input) {
-      const { projectId, limit, taskKey, after, open, failedAfterLand } = parse(
+      const { projectId, limit, number, taskKey, after, open, failedAfterLand } = parse(
         schema.changes,
         {
           ...input,
@@ -204,7 +205,7 @@ function localLifecycleReads(
       const rows = database
         .query<Record<string, unknown>, SQLQueryBindings[]>(`
         SELECT * FROM lifecycle_change WHERE project_id=? AND (? IS NULL OR task_key=?)
-          AND id>? AND (?=0 OR outcome IS NULL)
+          AND ${localLifecycleNumberIdentity} AND id>? AND (?=0 OR outcome IS NULL)
           AND (?=0 OR EXISTS (
             SELECT 1 FROM lifecycle_stage_attempt latest WHERE latest.change_id=lifecycle_change.id
               AND latest.stage IN (SELECT value FROM json_each(?))
@@ -217,6 +218,9 @@ function localLifecycleReads(
           projectId.toLowerCase(),
           taskKey ?? null,
           taskKey ?? null,
+          number ?? null,
+          projectId.toLowerCase(),
+          number ?? null,
           after?.toLowerCase() ?? '',
           Number(Boolean(open)),
           Number(Boolean(failedAfterLand)),

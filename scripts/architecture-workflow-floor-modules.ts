@@ -64,6 +64,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-binding.ts', [
+    './flow-cursor-row.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',
     '../database/db.ts',
@@ -79,6 +80,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-cursor-format.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-adoption.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/machine-identity.ts',
@@ -117,6 +119,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-selection.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     'node:crypto',
     '../../../shared/record-api-url.ts',
@@ -164,6 +167,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-task-linking.ts', [
+    './flow-cursor-row.ts',
     './task-flow-store-types.ts',
     'bun:sqlite',
     '../database/db.ts',
@@ -194,6 +198,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/self-spawn.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-close.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     '../database/db.ts',
     './autonomy.ts',
@@ -471,6 +476,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-review-owed-floor.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-apply.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../refusal-override/refusal-override-pass.ts',
@@ -505,6 +511,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../../../shared/refusal.ts',
   ]),
   module('orchestrator/src/workflow/workflow-obligation-floor.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../record/record-api-client-task-flow.ts',
@@ -518,6 +525,9 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor.ts',
   ]),
   module('orchestrator/src/workflow/workflow-self-ruling-mutation.ts', [
+    './task-flow-store.ts',
+    './task-flow-store-types.ts',
+    './task-flow-save.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../prose-service.ts',
@@ -653,6 +663,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor-evidence.ts', [
+    './flow-cursor-row.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
@@ -734,6 +745,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence-replay.ts',
   ]),
   module('orchestrator/src/workflow/workflow-text.ts', [
+    './flow-cursor-row.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',
     '../../../shared/record-id.ts',
@@ -815,6 +827,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../record/lifecycle-client-selection.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor.ts', [
+    './flow-cursor-row.ts',
     './workflow-step-plan.ts',
     'bun:sqlite',
     'node:crypto',
@@ -885,6 +898,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-self-ruling.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-mutation.ts', [
+    './flow-cursor-row.ts',
     '../../../shared/brand.ts',
     '../doc/context-service.ts',
     'bun:sqlite',
@@ -933,6 +947,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-result.ts', [
+    './flow-cursor-row.ts',
     './workflow-step-plan.ts',
     '../../../shared/brand.ts',
     'bun:sqlite',

@@ -67,6 +67,7 @@ export type RecordLifecycleRouteDeps = {
   listLifecycleChanges(
     input: Tenant & {
       projectId: string
+      number?: number
       taskKey?: string | null
       after?: string | null
       open?: boolean
