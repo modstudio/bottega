@@ -7,6 +7,7 @@ import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
 import { flowClosedSteps } from './flow-cursor-row.ts'
 import { localOpenStageExists, taskFlowReadStore } from './task-flow-store.ts'
+import { resolveTaskFlowReadStore } from './task-flow-store-record.ts'
 import type { TaskFlowOpenSessionStageRow } from './task-flow-store-types.ts'
 import { findPinnedStepCatalogue, findPinnedWorkflow } from './workflow-pinned-versions.ts'
 
@@ -123,7 +124,25 @@ export async function openProjectFlows(
   project: string,
   client?: Parameters<typeof taskFlowReadStore>[1],
 ): Promise<ListedFlow[]> {
-  return (await taskFlowReadStore(database, client).listOpenStages({ project })).map(listedFlow)
+  return (await openProjectFlowRows(database, project, undefined, client)).map(listedFlow)
+}
+
+/** Open rows with their lifecycle identities for commands that act on a flow. */
+export function openProjectFlowRows(
+  database: Database,
+  project: string,
+  sessionId?: string,
+  client?: Parameters<typeof taskFlowReadStore>[1],
+) {
+  return taskFlowReadStore(database, client).listOpenStages({ project, sessionId })
+}
+
+export function legacyCursorAtHandle(database: Database, project: string, number: number) {
+  return resolveTaskFlowReadStore(database).stageByHandle(project, number)
+}
+
+export function openLegacyCursorForTask(database: Database, taskRecordId: string) {
+  return taskFlowReadStore(database).openStageForTask(taskRecordId)
 }
 
 export async function keylessSessionFlows(database: Database, session: string, spaceId?: string) {

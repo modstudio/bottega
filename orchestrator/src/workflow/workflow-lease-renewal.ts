@@ -41,10 +41,10 @@ async function retakeBoundCursorLease(input: {
   destination: RecordWriteDestination
   heldNotice?: (line: string) => void
   machine?: string
-}): Promise<void> {
+}): Promise<number | undefined> {
   const machine = input.machine ?? machineId()
   try {
-    await input.client.takeLifecycleLease(
+    const lease = await input.client.takeLifecycleLease(
       input.change.id,
       {
         session: input.session,
@@ -53,6 +53,7 @@ async function retakeBoundCursorLease(input: {
       },
       input.destination,
     )
+    return lease.epoch
   } catch (error) {
     if (error instanceof LifecycleLeaseHeldError) {
       handleHeldLease(input.change, error, input.heldNotice)
@@ -78,7 +79,7 @@ export async function renewBoundCursorLease(input: {
   destination?: RecordWriteDestination
   heldNotice?: (line: string) => void
   machine?: string
-}): Promise<void> {
+}): Promise<number | undefined> {
   const changeId = listedRowChange(input.row)
   if (!changeId) return
   if (!input.session)
@@ -110,6 +111,7 @@ export async function renewBoundCursorLease(input: {
       },
       destination,
     )
+    return change.epoch
   } catch (error) {
     if (!(error instanceof RecordApiRequestError) || error.code !== 'lifecycle_write_fenced')
       throw error
@@ -124,7 +126,7 @@ export async function renewBoundCursorLease(input: {
       )
       return
     }
-    await retakeBoundCursorLease({
+    return retakeBoundCursorLease({
       client,
       change: current,
       session: input.session,

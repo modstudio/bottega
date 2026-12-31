@@ -13,6 +13,7 @@ import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
+import { flowTaskContract } from './flow-task-contract.fixture.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { hostedStage } from './task-flow-store-record.fixture.ts'
@@ -131,10 +132,10 @@ function setupHosted(
   return counted
 }
 
-async function open(client: RecordLifecycleClient, projectId: string, pin: Pin) {
+async function open(client: RecordLifecycleClient, projectId: string, pin: Pin, owner = session) {
   const destination = { destinationSpaceId: '' }
   const change = await client.openLifecycleFlow(
-    { projectId, session, machine: 'fixture-machine' },
+    { projectId, session: owner, machine: 'fixture-machine' },
     destination,
   )
   const flow = flowCursorStore(client, destination, { project, taskRecordId: null }, () => ({
@@ -824,14 +825,54 @@ function cursorRequestContract(
   })
 }
 
+function assignmentContract(
+  client: () => RecordLifecycleClient,
+  projectId: () => string,
+  seed: Seed,
+  expire: (id: string) => void,
+  store: 'local' | 'hosted',
+  localDatabase?: () => Database,
+) {
+  flowTaskContract(project, async (use) => {
+    const database = localDatabase?.() ?? migratedTestDatabase()
+    const record = client()
+    const id = projectId()
+    const pin = seed()
+    try {
+      database.run('UPDATE project SET name=?, stack=? WHERE record_id=?', [
+        project,
+        'bun',
+        fixtureProjectRecordId(database),
+      ])
+      if (store === 'hosted') setupHosted(database, id, record, [])
+      seedDefinitions(database, pin)
+      await use({
+        database,
+        record,
+        projectId: id,
+        pin,
+        expire,
+        open: (owner) => open(record, id, pin, owner),
+        hosted: store === 'hosted',
+        setHostedCursor: (cursor) => setupHosted(database, id, record, [], [cursor]),
+      })
+    } finally {
+      if (store === 'hosted') installRecordApiClient(null)
+      if (!localDatabase) database.close()
+    }
+  })
+}
+
 export function flowCommandContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
   seed: Seed,
+  expire: (id: string) => void,
   store: 'local' | 'hosted',
   localDatabase?: () => Database,
 ) {
   if (localDatabase) cursorRequestContract(client, localDatabase, seed)
+  assignmentContract(client, projectId, seed, expire, store, localDatabase)
   const verbs = ['advance', 'abandon', 'refuse', 'save'] as const
   test.each(localDatabase ? [...verbs, 'race' as const] : verbs)(
     'workflow services %s a lifecycle flow',

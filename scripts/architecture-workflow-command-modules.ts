@@ -12,6 +12,18 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 })
 
 export const workflowCommandModules: WorkflowCommandModule[] = [
+  module('orchestrator/src/workflow/flow-task.ts', [
+    'bun:sqlite',
+    '../../../shared/brand.ts',
+    '../../../shared/lifecycle-contract.ts',
+    './flow-cursor-store.ts',
+    './current-flow.ts',
+    './task-flow-store-types.ts',
+    './workflow-cursor-format.ts',
+    './workflow-lease-renewal.ts',
+    './workflow-task-claim.ts',
+    './workflow-task-reference.ts',
+  ]),
   module('orchestrator/src/workflow/flow-list-reads.ts', [
     '../../../shared/lifecycle-contract.ts',
     './flow-cursor-row.ts',
@@ -31,7 +43,19 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './task-flow-store-types.ts',
     './workflow-cursor-transition.ts',
   ]),
+  module('orchestrator/src/workflow/flow-task-contract.fixture.ts', [
+    '../../../shared/machine-config.ts',
+    'bun:sqlite',
+    'bun:test',
+    '../../../shared/lifecycle-contract.ts',
+    '../../../shared/record-id.ts',
+    '../record/record-api-client-lifecycle.ts',
+    './flow-task.ts',
+    './task-flow-store-record.fixture.ts',
+    './workflow-cursor-format.ts',
+  ]),
   module('orchestrator/src/workflow/flow-command-contract.fixture.ts', [
+    './flow-task-contract.fixture.ts',
     '../../../shared/record-id.ts',
     '../record/record-task-flow-write-target.ts',
     './flow-cursor-row.ts',
@@ -122,6 +146,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/current-flow.ts', [
+    './task-flow-store-record.ts',
     './flow-cursor-row.ts',
     './workflow-pinned-versions.ts',
     './task-flow-store-types.ts',

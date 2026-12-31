@@ -74,7 +74,14 @@ export function lifecycleClientContract(
   lifecycleFlowListContract(client, project, seed)
   lifecycleMoveContract(client, project, expire, seed, fault)
   flowCursorContract(client, project, seed)
-  flowCommandContract(client, project, seed, localDatabase ? 'local' : 'hosted', localDatabase)
+  flowCommandContract(
+    client,
+    project,
+    seed,
+    expire,
+    localDatabase ? 'local' : 'hosted',
+    localDatabase,
+  )
 }
 
 function lifecycleInputContract(

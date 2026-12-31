@@ -552,6 +552,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'workflow show',
   'workflow start-child',
   'workflow step',
+  'workflow task',
   'workflow text',
   'workflow text restore',
   'workflow text show',

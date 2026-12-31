@@ -46,6 +46,7 @@ workflows and their cursors
 - [bottega workflow show](#bottega-workflow-show)
 - [bottega workflow start-child](#bottega-workflow-start-child)
 - [bottega workflow step](#bottega-workflow-step)
+- [bottega workflow task](#bottega-workflow-task)
 - [bottega workflow text](#bottega-workflow-text)
 - [bottega workflow text restore](#bottega-workflow-text-restore)
 - [bottega workflow text show](#bottega-workflow-text-show)
@@ -91,6 +92,7 @@ workflows and their cursors
 - [bottega workflow show](./workflow.md#bottega-workflow-show)
 - [bottega workflow start-child](./workflow.md#bottega-workflow-start-child)
 - [bottega workflow step](./workflow.md#bottega-workflow-step)
+- [bottega workflow task](./workflow.md#bottega-workflow-task)
 - [bottega workflow text](./workflow.md#bottega-workflow-text)
 - [bottega workflow uncovered](./workflow.md#bottega-workflow-uncovered)
 - [bottega workflow versions](./workflow.md#bottega-workflow-versions)
@@ -809,6 +811,24 @@ render one workflow step by slug or position
 - `--project <value>`: select this registered project
 - `--arg <value>`: supply a workflow argument as name=value
 - `--autonomy <value>`: override an autonomy scope
+- `--json`: print JSON output
+- `--space <slug|id>`: select a record space by slug or id
+
+### Related
+
+- [bottega workflow](./workflow.md#bottega-workflow)
+
+## bottega workflow task
+
+**Synopsis:** `bottega workflow task <key> [--cursor <value>] [--project <value>] [--kind <value>] [--json] [--space <slug|id>]`
+
+assign a task to this session's open flow and take its claim
+
+### Options
+
+- `--cursor <value>`: select an open flow by number
+- `--project <value>`: select this registered project
+- `--kind <value>`: record the kind of work (default: feature)
 - `--json`: print JSON output
 - `--space <slug|id>`: select a record space by slug or id
 

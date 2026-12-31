@@ -224,6 +224,7 @@ test('every owner command refuses a different space before writing or filters it
     'workflow rule': [...cursor, '--ruling', 'fixture'],
     'workflow start-child': [...cursor, ...owner],
     'workflow step': cursor,
+    'workflow task': task,
     'workflow text show': [workflowTextAttachmentToken(textId)],
     'doc port baseline set': [...pair, 'abc123'],
     'doc port baseline show': pair,
