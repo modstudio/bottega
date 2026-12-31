@@ -5,13 +5,14 @@ import { refusal } from '../../../shared/refusal.ts'
 import type { LifecycleLeaseHeldError } from '../record/record-api-client-lifecycle.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { changeLabel } from './change-label.ts'
 
 export function lifecycleLeaseHeldRefusal(
   taskKey: string | null,
   error: LifecycleLeaseHeldError,
   flowNumber?: number | null,
 ): RefusalError {
-  const label = taskKey === null ? `flow ${flowNumber}` : `change ${taskKey}`
+  const label = changeLabel({ taskKey, number: flowNumber ?? null })
   return new RefusalError(
     refusal(
       'change.lease-held',

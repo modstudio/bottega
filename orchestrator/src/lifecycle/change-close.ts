@@ -30,7 +30,7 @@ export async function closeFinishedChange(
   let closed = false
   try {
     const current = await ports.read()
-    const confirmed = decideChangeClose(current)
+    const confirmed = decideChangeClose(current, reuse ? current.change : initial.change)
     if (confirmed.kind === 'keep') return confirmed
     if (current.change.epoch !== epoch || !changeLeaseHeld(current.change, session, current.now))
       throw new Error('change close lost its lease')

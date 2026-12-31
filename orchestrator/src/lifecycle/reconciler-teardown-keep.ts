@@ -51,7 +51,7 @@ export async function recordTeardownKeep(input: {
       error: input.message,
       remedy: input.message.startsWith('kept branch ')
         ? `land the branch, or dispose it with \`${PLATFORM_SLUG} tree branch dispose ${input.row.projectName}:${input.row.tree.branch}\``
-        : `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey}`,
+        : `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey ?? input.row.change.id}`,
     },
     input.row.destination,
   )

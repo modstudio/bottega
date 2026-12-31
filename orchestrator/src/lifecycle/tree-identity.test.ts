@@ -77,3 +77,10 @@ describe('parseChangeTreeLockReason', () => {
     expect(parseChangeTreeLockReason(reason)).toEqual(parsed)
   })
 })
+
+test('a taskless flow tree refusal names the flow and gives its id as the selector', () => {
+  const id = '01990000-0000-7000-8000-000000002908'
+  expect(() => treeIdentity({ id, taskKey: null, number: 7, epoch: 3 }, { path: '/repo' })).toThrow(
+    `flow 7 has no task; run ${PLATFORM_SLUG} change show ${id}`,
+  )
+})

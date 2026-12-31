@@ -17,6 +17,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/change-close-decision.ts',
     allowed: [
+      'orchestrator/src/lifecycle/taskless-flow-finish.ts',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/tracker-status-category.ts',
@@ -117,7 +118,12 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/tree-identity.ts',
-    allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
+    allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
+      'node:path',
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/change-binding.ts',
@@ -277,6 +283,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/reconciler.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
@@ -290,13 +297,17 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['orchestrator/src/contract/contract.ts', 'orchestrator/src/recipe/tracked-recipe.ts'],
   },
   {
-    file: 'orchestrator/src/lifecycle/unkeyed-flow-report.ts',
+    file: 'orchestrator/src/lifecycle/change-label.ts',
     allowed: ['shared/lifecycle-contract.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/taskless-flow-finish.ts',
+    allowed: ['shared/lifecycle-contract.ts', 'orchestrator/src/lifecycle/change-lease.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
     allowed: [
-      'orchestrator/src/lifecycle/unkeyed-flow-report.ts',
+      'orchestrator/src/lifecycle/taskless-flow-finish.ts',
       'node:path',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/git/checkout-identity.ts',
@@ -323,16 +334,35 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/leased-change-tree-release-result.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
     ],
   },
   {
+    file: 'orchestrator/src/lifecycle/reconciler-adapter.fixture.ts',
+    allowed: [
+      'bun:sqlite',
+      'node:path',
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/test/fixtures/offline-branch-landing.ts',
+      'orchestrator/test/fixtures/record-api.ts',
+      'orchestrator/test/fixtures/record-api-lifecycle.ts',
+      'orchestrator/test/fixtures/store.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
+      'orchestrator/src/lifecycle/change-tree-child-name.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
     allowed: [
       'orchestrator/src/lifecycle/reconciler-child-inventory.ts',
-      'orchestrator/src/lifecycle/unkeyed-flow-report.ts',
+      'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',
       'orchestrator/src/lifecycle/change-tree-undo.ts',
       'node:path',
@@ -371,7 +401,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/change-child-orphan-report.ts',
       'orchestrator/src/lifecycle/change-tree-child-name.ts',
       'orchestrator/src/lifecycle/change-tree-recorded-rows.ts',
-      'orchestrator/src/lifecycle/unkeyed-flow-report.ts',
+      'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/recipe/database-provision.ts',
@@ -571,6 +601,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/tree-service-adapter.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
       'node:fs',
       'shared/brand.ts',
       'shared/refusal.ts',
@@ -640,6 +671,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/lifecycle/lifecycle-lease-refusal.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
       'shared/refusal.ts',
       'orchestrator/src/refusal-error.ts',
       'orchestrator/src/refusal-override/refusal-override-policy.ts',
@@ -663,6 +695,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-label.ts',
       'orchestrator/src/record/lifecycle-client-selection.ts',
       'commander',
       'orchestrator/src/lifecycle/change-command-space.ts',

@@ -113,8 +113,11 @@ test('a process working inside stops an expiring orphan archive', async () => {
 test.each([
   [
     'released',
-    { matched: true, result: { reports: [{ changeId: 'change', kind: 'released' }] } },
-    { action: 'released' },
+    {
+      matched: true,
+      result: { reports: [{ changeId: 'change', changeKey: 'flow 7', kind: 'released' }] },
+    },
+    { action: 'released', name: 'flow 7' },
   ],
   [
     'kept',
@@ -122,7 +125,13 @@ test.each([
       matched: true,
       result: {
         reports: [
-          { changeId: 'change', kind: 'keep', reason: 'live claim', remedy: 'stop claimant' },
+          {
+            changeId: 'change',
+            changeKey: 'flow 7',
+            kind: 'keep',
+            reason: 'live claim',
+            remedy: 'stop claimant',
+          },
         ],
       },
     },
@@ -132,9 +141,13 @@ test.each([
     'stopped',
     {
       matched: true,
-      result: { reports: [{ changeId: 'change', kind: 'stop', reason: 'write failed' }] },
+      result: {
+        reports: [
+          { changeId: 'change', changeKey: 'flow 7', kind: 'stop', reason: 'write failed' },
+        ],
+      },
     },
-    { action: 'keep', detail: 'change change release stopped (stop): write failed', failed: true },
+    { action: 'keep', detail: 'flow 7 release stopped (stop): write failed', failed: true },
   ],
   [
     'unmatched',

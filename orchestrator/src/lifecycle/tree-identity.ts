@@ -3,7 +3,11 @@
 
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  KeyedLifecycleChangeRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import { changeLabel } from './change-label.ts'
 
 export type ChangeTreeIdentity = {
   path: string
@@ -26,12 +30,14 @@ export type ObservedWorktree = {
 }
 
 export function treeIdentity(
-  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey' | 'epoch'>,
+  change:
+    | (Pick<KeyedLifecycleChangeRecord, 'id' | 'taskKey' | 'epoch'> & { number?: number | null })
+    | Pick<LifecycleChangeRecord, 'id' | 'taskKey' | 'epoch' | 'number'>,
   project: ChangeTreeProject,
 ): ChangeTreeIdentity {
   if (change.taskKey === null)
     throw new Error(
-      `change ${change.id} has no task; run ${PLATFORM_SLUG} change show ${change.id}`,
+      `${changeLabel({ taskKey: change.taskKey, number: change.number ?? null })} has no task; run ${PLATFORM_SLUG} change show ${change.id}`,
     )
   const branch = (project.branchTemplate ?? 'orch/{id}')
     .replaceAll('{id}', change.id)

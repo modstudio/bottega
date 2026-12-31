@@ -3,10 +3,11 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
-  KeyedLifecycleChangeRecord,
+  LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { changeLabel } from './change-label.ts'
 import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
@@ -17,7 +18,7 @@ export type TreeHolderSnapshot = (
 export type ReadTreeHolders = () => Promise<TreeHolderSnapshot>
 
 type ReconcileTree = {
-  change: KeyedLifecycleChangeRecord
+  change: LifecycleChangeRecord
   tree: LifecycleResourceRecord
 }
 
@@ -41,11 +42,19 @@ export type ReconcilerPorts = {
   }): void
 }
 
+export type ReconcileReport = {
+  changeId: string
+  changeKey: string
+  kind: string
+  reason?: string
+  remedy?: string
+}
+
 export type ReconcilePassResult = {
   durationMs: number
   cwdScanMs: number
   outcomes: Record<string, number>
-  reports: { changeId: string; changeKey: string; kind: string; reason?: string; remedy?: string }[]
+  reports: ReconcileReport[]
   maintenance: { project: string; kind: string; reason?: string; remedy?: string }[]
 }
 
@@ -98,7 +107,7 @@ async function reconcileTree(
       cwdScanMs: observation.cwdScanMs,
       report: {
         changeId: row.change.id,
-        changeKey: row.change.taskKey,
+        changeKey: changeLabel(row.change, true),
         kind: decision.kind,
         reason: decision.reason,
         remedy: decision.remedy,
@@ -109,7 +118,7 @@ async function reconcileTree(
     cwdScanMs: observation.cwdScanMs,
     report: {
       changeId: row.change.id,
-      changeKey: row.change.taskKey,
+      changeKey: changeLabel(row.change, true),
       kind: 'decision' in result && result.decision.kind === 'stop' ? 'stop' : result.kind,
       ...('decision' in result && 'reason' in result.decision
         ? { reason: result.decision.reason, remedy: result.decision.remedy }
@@ -148,10 +157,10 @@ export async function reconcileChangeTrees(input: {
       increment(outcomes, 'stop')
       reports.push({
         changeId: row.change.id,
-        changeKey: row.change.taskKey,
+        changeKey: changeLabel(row.change, true),
         kind: 'stop',
         reason,
-        remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey}`,
+        remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey ?? row.change.id}`,
       })
     }
   }

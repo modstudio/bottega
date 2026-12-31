@@ -13,6 +13,7 @@ import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { changeLabel } from './change-label.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { createTreeServiceConfinement } from './tree-service-confinement.ts'
 import {
@@ -236,7 +237,7 @@ async function startResolvedRunTree(
     )
   if (matched.change.taskKey === null)
     throw new Error(
-      `flow ${matched.change.number} has no task; run ${PLATFORM_SLUG} change show ${matched.change.id}`,
+      `${changeLabel(matched.change)} has no task; run ${PLATFORM_SLUG} change show ${matched.change.id}`,
     )
   const lease = await takeTreeServiceLease({
     lifecycle,

@@ -24,6 +24,7 @@ export type ReleaseRecordedChangeTree = (input: { path: string }) => Promise<
       result: {
         reports: readonly {
           changeId: string
+          changeKey: string
           kind: string
           reason?: string
           remedy?: string
@@ -99,7 +100,7 @@ function releaseFailure(input: ArchiveInput, detail: string): { archived: false;
 
 type ReleaseResult = Awaited<ReturnType<ReleaseRecordedChangeTree>>
 export type RecordedChangeReleaseDecision =
-  | { action: 'released' }
+  | { action: 'released'; name: string }
   | { action: 'keep'; detail: string; reason: string; failed: boolean }
 
 export function recordedChangeReleaseDecision(
@@ -118,14 +119,14 @@ export function recordedChangeReleaseDecision(
     const detail = `change ${changeId} release returned no change report`
     return { action: 'keep', detail, reason: detail, failed: true }
   }
-  if (report.kind === 'released') return { action: 'released' }
+  if (report.kind === 'released') return { action: 'released', name: report.changeKey }
   const reason = report.reason ?? `change tree release is pending (${report.kind})`
   const detail = `${reason}${report.remedy ? `; ${report.remedy}` : ''}`
   if (report.kind === 'keep' || report.kind === 'kept')
     return { action: 'keep', detail, reason, failed: false }
   return {
     action: 'keep',
-    detail: `change ${changeId} release stopped (${report.kind}): ${detail}`,
+    detail: `${report.changeKey} release stopped (${report.kind}): ${detail}`,
     reason,
     failed: true,
   }
@@ -165,7 +166,7 @@ async function releaseRecordedTree(
   }
   const decision = recordedChangeReleaseDecision(ruling.changeId, released)
   if (decision.action === 'released') {
-    input.log(`released ${input.label} through change ${ruling.changeId}`)
+    input.log(`released ${input.label} for ${decision.name}`)
     return { archived: true, failed: false }
   }
   if (!decision.failed) {

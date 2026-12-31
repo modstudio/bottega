@@ -187,6 +187,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
+      'orchestrator/src/lifecycle/change-close.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
       'orchestrator/src/workflow/flow-command-contract.fixture.ts',
       'orchestrator/src/workflow/flow-compose-contract.fixture.ts',

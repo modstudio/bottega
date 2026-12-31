@@ -103,7 +103,7 @@ export function runTreeHolderDecision(
 export function mayRelease(input: {
   tree: LifecycleResourceRecord
   changeEpoch: number
-  changeKey: string
+  changeKey: string | null
   machine: string
   liveClaims: readonly ReleaseClaim[]
   runTreeHolders: readonly RunTreeHolderFact[]
@@ -117,7 +117,7 @@ export function mayRelease(input: {
       kind: 'keep',
       cause: 'wanted',
       reason: 'wanted: the change still desires this tree present',
-      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey ?? tree.changeId}`,
     }
   }
   if (tree.machine !== input.machine)
@@ -132,7 +132,7 @@ export function mayRelease(input: {
       kind: 'keep',
       cause: 'fenced',
       reason: `fenced: tree epoch ${tree.epoch} is older than change epoch ${input.changeEpoch}`,
-      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey ?? tree.changeId}`,
     }
   if (input.liveClaims.length > 0) {
     const holders = input.liveClaims
@@ -154,7 +154,7 @@ export function mayRelease(input: {
       kind: 'stop',
       cause: 'unknown-owner',
       reason: `unknown owner: worktree lock says ${observation.lockReason}`,
-      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey ?? tree.changeId}`,
     }
   if (observation.dirty.length > 0)
     return {
@@ -163,7 +163,7 @@ export function mayRelease(input: {
       reason: `unique work: ${observation.dirty.length} modified or untracked file${
         observation.dirty.length === 1 ? '' : 's'
       }`,
-      remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.changeKey}`,
+      remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.changeKey ?? tree.changeId}`,
     }
   if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
   return { kind: 'release' }

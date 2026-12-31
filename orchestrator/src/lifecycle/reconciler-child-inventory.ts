@@ -17,7 +17,7 @@ import {
   changeTreeToken,
 } from './change-tree-child-name.ts'
 import type { ChangeTreeRow } from './change-tree-recorded-rows.ts'
-import type { OrphanReport } from './unkeyed-flow-report.ts'
+import type { ReconcileReport } from './reconciler.ts'
 
 const hasLocalComposeChild = (row: Pick<ChangeTreeRow, 'tree' | 'children'>): boolean =>
   Boolean(
@@ -88,11 +88,11 @@ export function childOrphanReports(
     compose: listedChangeComposeProjects,
     ports: () => recipePortBlockLeases(db()),
   },
-): OrphanReport[] {
+): ReconcileReport[] {
   const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
   const composeDeclared = declared.compose || rows.some(hasLocalComposeChild)
   const compose = composeDeclared ? inventory.compose() : { names: [], error: null }
-  const reports: OrphanReport[] = declared.errors.map((reason, index) => ({
+  const reports: ReconcileReport[] = declared.errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
     kind: 'unknown',
