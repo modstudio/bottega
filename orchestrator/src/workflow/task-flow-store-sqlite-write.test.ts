@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import {
   TASK_FLOW_CLOSED_STAGE_STATES,
   TASK_FLOW_OPEN_STAGE_STATES,
@@ -504,4 +505,19 @@ test('an open stage takes a slot left on a closed holder', async () => {
 
       expect(fixture.target().open_stage_cursor_record_id).toBe(fixture.stray.record_id)
     }
+})
+
+test('a local flow, cursor and flow allocate three numbers in one project', async () => {
+  const d = database()
+  const client = localLifecycleClient(d)
+  const projectId = '00000000-0000-4000-8000-000000000001'
+  const open = () =>
+    client.openLifecycleFlow(
+      { projectId, session: 'session-one', machine: 'machine' },
+      { destinationSpaceId: '' },
+    )
+  const first = await open()
+  const middle = await stage(d)
+  const last = await open()
+  expect([first.number, middle.id, last.number]).toEqual([1, 2, 3])
 })

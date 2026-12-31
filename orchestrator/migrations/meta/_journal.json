@@ -2010,6 +2010,14 @@
       "tag": "0260_typed_question_outcome",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 261,
+      "version": "6",
+      "when": 1794758400035,
+      "tag": "0261_local_lifecycle",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

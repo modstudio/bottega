@@ -6,6 +6,7 @@ import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { requireRequestedRecordSpace } from '../../../shared/record-write-space.ts'
 import { type Project, projectForTaskKey, projects } from '../project/projects.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { commandSpaceIdentity, explicitCommandSpace } from '../record/record-command-space.ts'
 
 export async function checkedChangeProject(owner: () => Project | null) {
@@ -35,22 +36,35 @@ export async function checkChangeSelection(verb: 'close' | 'reconcile', selector
   await resolveChangeById(selector)
 }
 
-export async function resolveChangeById(selector: string) {
-  const space = requestedSpace()
-  const { memberships } = await commandSpaceIdentity()
-  if (space !== undefined) requireRequestedRecordSpace(space, memberships)
-  const client = recordApiClient()
-  for (const { spaceId } of memberships) {
-    const change = await client
-      .getLifecycleChange(selector, { destinationSpaceId: spaceId })
-      .catch((cause: unknown) => {
-        if (cause instanceof RecordApiRequestError && cause.status === 404) return null
-        throw cause
-      })
-    if (!change) continue
-    if (space !== undefined)
-      requireRequestedRecordSpace(space, memberships, { kind: 'space', value: spaceId })
-    return { change, destination: { destinationSpaceId: spaceId } }
+function readChangeById(
+  client: Pick<RecordLifecycleClient, 'getLifecycleChange'>,
+  selector: string,
+  destinationSpaceId: string,
+) {
+  return client.getLifecycleChange(selector, { destinationSpaceId }).catch((cause: unknown) => {
+    if (cause instanceof RecordApiRequestError && cause.status === 404) return null
+    throw cause
+  })
+}
+
+export async function resolveChangeById(
+  selector: string,
+  localClient?: Pick<RecordLifecycleClient, 'getLifecycleChange'>,
+) {
+  const change = localClient && (await readChangeById(localClient, selector, ''))
+  if (change) return { change, destination: { destinationSpaceId: '' } }
+  if (!localClient) {
+    const space = requestedSpace()
+    const { memberships } = await commandSpaceIdentity()
+    if (space !== undefined) requireRequestedRecordSpace(space, memberships)
+    const client = recordApiClient()
+    for (const { spaceId } of memberships) {
+      const hostedChange = await readChangeById(client, selector, spaceId)
+      if (!hostedChange) continue
+      if (space !== undefined)
+        requireRequestedRecordSpace(space, memberships, { kind: 'space', value: spaceId })
+      return { change: hostedChange, destination: { destinationSpaceId: spaceId } }
+    }
   }
   throw new Error(
     `no change ${selector} in the readable spaces; use ${PLATFORM_SLUG} change show <task-key> to verify its id`,

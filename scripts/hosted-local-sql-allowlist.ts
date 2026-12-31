@@ -403,10 +403,16 @@ const REPORT_ONLY_ALLOWED_FILES: readonly {
 
 export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[] = [
   {
+    pattern: /^orchestrator\/src\/database\/lifecycle-rekey-preflight\.ts$/,
+    reason: 'migration',
+    detail:
+      'Counts retained local flows on the maintenance handle only before changing a hosted project identity.',
+  },
+  {
     pattern: new RegExp(LOCAL_SQLITE_ADAPTER_PATH),
     reason: 'local-only',
     detail:
-      'SQLite question and task-flow adapters are selected only by their store selectors on local installs',
+      'SQLite context, question, task-flow and lifecycle adapters are selected only by their store selectors on local installs',
   },
   {
     pattern:
@@ -423,7 +429,7 @@ export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[
   },
   {
     pattern:
-      /^orchestrator\/src\/record\/(?:record-context-items|record-question-(?:number|read|write)|record-task-flow(?:-write)?)\.ts$/,
+      /^orchestrator\/src\/record\/(?:record-context-items|record-lifecycle|record-question-(?:number|read|write)|record-task-flow(?:-write)?)\.ts$/,
     reason: 'hosted-record',
     detail:
       'Postgres record modules operate on the hosted record rather than a guarded SQLite handle',

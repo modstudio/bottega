@@ -1,0 +1,384 @@
+// concern: local lifecycle persistence
+/** Implements the lifecycle client contract over the local-only SQLite store. */
+import type { Database, SQLQueryBindings } from 'bun:sqlite'
+import { FORWARD_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
+  LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_CLAIMS_PAGE_LIMIT,
+  LIFECYCLE_RESOURCES_PAGE_LIMIT,
+} from '../../../shared/record-paging-contract.ts'
+import { recordIso } from '../../../shared/record-timestamp.ts'
+import { db } from '../database/db.ts'
+import { nextLocalLifecycleNumber } from '../database/lifecycle-number.ts'
+import {
+  type RecordLifecycleClient,
+  throwLifecycleLeaseHeld,
+} from './record-api-client-lifecycle.ts'
+import { pageRecordItems } from './record-cursor.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
+import { lifecycleInput as schema } from './record-lifecycle-input.ts'
+import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
+import {
+  localLifecycleChange,
+  localLifecycleId,
+  localLifecycleRefusal,
+  parseLifecycleInput as parse,
+  writeLocalLifecycle,
+} from './record-lifecycle-local-support.ts'
+import {
+  lifecycleInvalid as invalid,
+  lifecycleRefusal as refusal,
+} from './record-lifecycle-refusal.ts'
+import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
+
+export function localLifecycleClient(database = db()): RecordLifecycleClient {
+  return {
+    ...localLifecycleFlowWrites(database),
+    ...localLifecycleReads(database),
+    ...localLifecycleLeaseWrites(database),
+    ...localLifecycleChildWrites(database),
+  }
+}
+
+function localLifecycleFlowWrites(
+  database: Database,
+): Pick<
+  RecordLifecycleClient,
+  'openLifecycleFlow' | 'assignLifecycleFlow' | 'makeLifecycleFlowCurrent' | 'openLifecycleChange'
+> {
+  const change = (id: string) => localLifecycleChange(database, id)
+  const write = <T extends object>(operation: (now: string) => T) =>
+    writeLocalLifecycle(database, operation)
+  const nextAttempt = (projectId: string, taskKey: string) =>
+    database
+      .query<{ attempt: number }, [string, string]>(`
+      SELECT COALESCE(MAX(attempt),0)+1 AS attempt FROM lifecycle_change WHERE project_id=? AND task_key=?
+    `)
+      .get(projectId, taskKey)!.attempt
+  const assertTaskAvailable = (projectId: string, taskKey: string) => {
+    const existing = database
+      .query<{ number: number }, [string, string]>(`
+      SELECT number FROM lifecycle_change WHERE project_id=? AND task_key=? AND number IS NOT NULL AND outcome IS NULL
+    `)
+      .get(projectId, taskKey)
+    if (existing) localLifecycleRefusal(refusal.taskHasFlow(taskKey, existing.number))
+  }
+  const flowConflict = (id: string): never => localLifecycleRefusal(refusal.flowConflict(id))
+  return {
+    async openLifecycleFlow(input) {
+      const {
+        projectId: rawProjectId,
+        session,
+        machine,
+      } = parse(schema.openFlow, input, invalid.openFlow)
+      const projectId = rawProjectId.toLowerCase()
+      return write((now) => {
+        const id = newRecordId()
+        database
+          .query(`
+          INSERT INTO lifecycle_change
+          (id,project_id,number,attempt,mode,current_stage,owner_session,owner_machine,lease_until,epoch,current_at,created_at,updated_at)
+          VALUES (?,?,?,1,'default','explore',?,?,?,1,?,?,?)
+        `)
+          .run(
+            id,
+            projectId,
+            nextLocalLifecycleNumber(database, projectId),
+            session,
+            machine,
+            new Date(Date.parse(now) + LIFECYCLE_LEASE_MAX_SECONDS * 1000).toISOString(),
+            now,
+            now,
+            now,
+          )
+        return change(id)!
+      })
+    },
+    async assignLifecycleFlow(input) {
+      const id = localLifecycleId(input.id, invalid.assignment)
+      const { session, epoch, taskKey, kind } = parse(schema.assignment, input, invalid.assignment)
+      return write((now) => {
+        const row = change(id)
+        if (
+          !row ||
+          row.number === null ||
+          row.outcome !== null ||
+          row.taskKey !== null ||
+          row.currentStage !== 'explore' ||
+          row.ownerSession !== session ||
+          row.epoch !== epoch ||
+          row.leaseUntil === null ||
+          row.leaseUntil < now
+        )
+          return flowConflict(input.id)
+        assertTaskAvailable(row.projectId, taskKey)
+        database
+          .query(`
+          UPDATE lifecycle_change SET task_key=?,kind=?,current_stage='open',attempt=?,updated_at=? WHERE id=?
+        `)
+          .run(taskKey, kind, nextAttempt(row.projectId, taskKey), now, id)
+        return change(id)!
+      })
+    },
+    async makeLifecycleFlowCurrent(input) {
+      const id = localLifecycleId(input.id, invalid.current)
+      const { session, epoch } = parse(schema.fence, input, invalid.current)
+      return write((now) => {
+        const result = database
+          .query(`
+          UPDATE lifecycle_change SET current_at=?,updated_at=? WHERE id=? AND number IS NOT NULL
+            AND outcome IS NULL AND owner_session=? AND epoch=? AND lease_until>=?
+        `)
+          .run(now, now, id, session, epoch, now)
+        if (!result.changes) return flowConflict(input.id)
+        return change(id)!
+      })
+    },
+    async openLifecycleChange(input) {
+      const {
+        projectId: rawProjectId,
+        taskKey,
+        mode,
+      } = parse(schema.openChange, input, invalid.openChange)
+      const projectId = rawProjectId.toLowerCase()
+      return write((now) => {
+        assertTaskAvailable(projectId, taskKey)
+        const id = newRecordId()
+        database
+          .query(`
+          INSERT INTO lifecycle_change (id,project_id,task_key,attempt,mode,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
+        `)
+          .run(id, projectId, taskKey, nextAttempt(projectId, taskKey), mode, now, now)
+        return change(id)!
+      })
+    },
+  }
+}
+
+function localLifecycleReads(
+  database: Database,
+): Pick<
+  RecordLifecycleClient,
+  | 'getLifecycleChange'
+  | 'listLifecycleChanges'
+  | 'listLifecycleAttempts'
+  | 'listLifecycleResources'
+  | 'listLifecycleClaims'
+  | 'listLifecycleStageFailures'
+> {
+  const change = (id: string) => localLifecycleChange(database, id)
+  const readPage = <T extends { id: string }>(items: T[], limit: number) =>
+    pageRecordItems(
+      items,
+      limit,
+      (row) => row.id,
+      false,
+      (cursor) => cursor,
+    )
+  return {
+    async getLifecycleChange(id) {
+      return change(localLifecycleId(id, invalid.id)) ?? localLifecycleRefusal(refusal.notFound)
+    },
+    async listLifecycleChanges(input) {
+      const { projectId, limit, taskKey, after, open, failedAfterLand } = parse(
+        schema.changes,
+        {
+          ...input,
+          open: input.open === undefined ? undefined : String(input.open),
+          failedAfterLand:
+            input.failedAfterLand === undefined ? undefined : String(input.failedAfterLand),
+          limit: LIFECYCLE_CHANGES_PAGE_LIMIT,
+        },
+        invalid.changes,
+      )
+      const rows = database
+        .query<Record<string, unknown>, SQLQueryBindings[]>(`
+        SELECT * FROM lifecycle_change WHERE project_id=? AND (? IS NULL OR task_key=?)
+          AND id>? AND (?=0 OR outcome IS NULL)
+          AND (?=0 OR EXISTS (
+            SELECT 1 FROM lifecycle_stage_attempt latest WHERE latest.change_id=lifecycle_change.id
+              AND latest.stage IN (SELECT value FROM json_each(?))
+              AND latest.attempt=(SELECT MAX(candidate.attempt) FROM lifecycle_stage_attempt candidate
+                WHERE candidate.change_id=latest.change_id AND candidate.stage=latest.stage)
+              AND latest.status='failed'
+          )) ORDER BY id LIMIT ?
+      `)
+        .all(
+          projectId.toLowerCase(),
+          taskKey ?? null,
+          taskKey ?? null,
+          after?.toLowerCase() ?? '',
+          Number(Boolean(open)),
+          Number(Boolean(failedAfterLand)),
+          JSON.stringify(FORWARD_LIFECYCLE_STAGES),
+          limit + 1,
+        )
+      return readPage(rows.map(changeRow), limit)
+    },
+    async listLifecycleAttempts(input) {
+      const changeId = localLifecycleId(input.changeId, invalid.attempts)
+      const { after, limit } = parse(
+        schema.attempts,
+        { after: input.after, limit: LIFECYCLE_ATTEMPTS_PAGE_LIMIT },
+        invalid.attempts,
+      )
+      const rows = database
+        .query<Record<string, unknown>, [string, string, number]>(`
+        SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND id>? ORDER BY id LIMIT ?
+      `)
+        .all(changeId, after?.toLowerCase() ?? '', limit + 1)
+      return readPage(
+        rows.map((row) => attemptRow(row, true)),
+        limit,
+      )
+    },
+    async listLifecycleResources(input) {
+      const changeId = localLifecycleId(input.changeId, invalid.resources)
+      const { after, limit } = parse(
+        schema.resources,
+        { after: input.after, limit: LIFECYCLE_RESOURCES_PAGE_LIMIT },
+        invalid.resources,
+      )
+      const rows = database
+        .query<Record<string, unknown>, [string, string, number]>(`
+        SELECT * FROM lifecycle_resource WHERE change_id=? AND id>? ORDER BY id LIMIT ?
+      `)
+        .all(changeId, after?.toLowerCase() ?? '', limit + 1)
+      return readPage(
+        rows.map((row) => resourceRow(row, true)),
+        limit,
+      )
+    },
+    async listLifecycleClaims(input) {
+      const resourceId = localLifecycleId(input.resourceId, invalid.claims)
+      const { after, limit } = parse(
+        schema.claims,
+        { after: input.after, limit: LIFECYCLE_CLAIMS_PAGE_LIMIT },
+        invalid.claims,
+      )
+      const rows = database
+        .query<Record<string, unknown>, [string, string, number]>(`
+        SELECT * FROM lifecycle_claim WHERE resource_id=? AND id>? AND cleared_at IS NULL ORDER BY id LIMIT ?
+      `)
+        .all(resourceId, after?.toLowerCase() ?? '', limit + 1)
+      return readPage(rows.map(claimRow), limit)
+    },
+    async listLifecycleStageFailures(input) {
+      const projectId = localLifecycleId(input.projectId, invalid.projectId)
+      const since = parse(schema.since, input.since, invalid.since)
+      return database
+        .query<
+          { stage: (typeof FORWARD_LIFECYCLE_STAGES)[number]; failed: number },
+          [string, string]
+        >(`
+        SELECT stage,count(*) AS failed FROM lifecycle_stage_attempt
+          WHERE project_id=? AND status='failed' AND updated_at>=? GROUP BY stage ORDER BY stage
+      `)
+        .all(projectId, recordIso(since))
+    },
+  }
+}
+
+function localLifecycleLeaseWrites(
+  database: Database,
+): Pick<
+  RecordLifecycleClient,
+  'takeLifecycleLease' | 'renewLifecycleLease' | 'releaseLifecycleLease' | 'closeLifecycleChange'
+> {
+  const change = (id: string) => localLifecycleChange(database, id)
+  const write = <T extends object>(operation: (now: string) => T) =>
+    writeLocalLifecycle(database, operation)
+  return {
+    async takeLifecycleLease(rawId, input) {
+      const id = localLifecycleId(rawId, invalid.lease)
+      const { session, machine, ttlSeconds } = parse(schema.lease, input, invalid.lease)
+      return write((now) => {
+        const leaseUntil = new Date(Date.parse(now) + ttlSeconds * 1000).toISOString()
+        const row = database
+          .query<{ epoch: number }, SQLQueryBindings[]>(`
+          UPDATE lifecycle_change SET current_at=CASE WHEN owner_session=? THEN current_at ELSE NULL END,
+            owner_session=?,owner_machine=?,lease_until=?,epoch=epoch+1,updated_at=?
+          WHERE id=? AND (owner_session IS NULL OR lease_until<? OR owner_session=?) RETURNING epoch
+        `)
+          .get(session, session, machine, leaseUntil, now, id, now, session)
+        if (row) return { epoch: row.epoch, leaseUntil }
+        return throwLifecycleLeaseHeld(refusal.leaseHeld(change(id))[0])
+      })
+    },
+    async renewLifecycleLease(rawId, input) {
+      const id = localLifecycleId(rawId, invalid.lease)
+      const { session, epoch, ttlSeconds } = parse(schema.renew, input, invalid.lease)
+      return write((now) => {
+        const leaseUntil = new Date(Date.parse(now) + ttlSeconds * 1000).toISOString()
+        const result = database
+          .query(`
+          UPDATE lifecycle_change SET lease_until=?,updated_at=? WHERE id=? AND owner_session=? AND epoch=? AND lease_until>=?
+        `)
+          .run(leaseUntil, now, id, session, epoch, now)
+        if (!result.changes) localLifecycleRefusal(refusal.fenced(change(id)))
+        return { leaseUntil }
+      })
+    },
+    async releaseLifecycleLease(rawId, input) {
+      const id = localLifecycleId(rawId, invalid.lease)
+      const { session, epoch } = parse(schema.fence, input, invalid.lease)
+      return write((now) => {
+        const result = database
+          .query(`
+          UPDATE lifecycle_change SET owner_session=NULL,owner_machine=NULL,lease_until=NULL,updated_at=?
+            WHERE id=? AND owner_session=? AND epoch=?
+        `)
+          .run(now, id, session, epoch)
+        if (!result.changes) localLifecycleRefusal(refusal.fenced(change(id)))
+        return { released: true as const }
+      })
+    },
+    async closeLifecycleChange(rawId, input) {
+      const id = localLifecycleId(rawId, invalid.close)
+      const { session, epoch, outcome } = parse(schema.close, input, invalid.close)
+      return write((now) => {
+        const row = change(id)
+        if (!row) return localLifecycleRefusal(refusal.close({ kind: 'not-found' }))
+        const selector = row.taskKey ?? rawId
+        if (row.outcome === outcome) return { kind: 'ok' as const }
+        if (row.outcome !== null)
+          return localLifecycleRefusal(
+            refusal.close({
+              kind: 'different-outcome',
+              taskKey: selector,
+              outcome: row.outcome,
+            }),
+          )
+        if (
+          row.ownerSession !== session ||
+          row.epoch !== epoch ||
+          row.leaseUntil === null ||
+          row.leaseUntil < now
+        )
+          return localLifecycleRefusal(refusal.close({ kind: 'fenced', taskKey: selector }))
+        const resources = database
+          .query<{ kind: string; label: string }, [string]>(`
+          SELECT kind, COALESCE(path,name,branch,id) AS label FROM lifecycle_resource
+          WHERE change_id=? AND (observed<>'absent' OR observed_at IS NULL) ORDER BY id
+        `)
+          .all(id)
+        if (resources.length)
+          return localLifecycleRefusal(
+            refusal.close({
+              kind: 'resources-left',
+              taskKey: selector,
+              resources: resources.map((row) => `${row.kind} ${row.label}`),
+            }),
+          )
+        database
+          .query(`
+          UPDATE lifecycle_change SET outcome=?,owner_session=NULL,owner_machine=NULL,lease_until=NULL,updated_at=? WHERE id=?
+        `)
+          .run(outcome, now, id)
+        return { kind: 'ok' as const }
+      })
+    },
+  }
+}

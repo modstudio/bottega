@@ -23,6 +23,7 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import { responseRecord } from './record-api-client-response.ts'
+import { LIFECYCLE_LEASE_HELD } from './record-lifecycle-refusal.ts'
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 
@@ -37,10 +38,10 @@ export class LifecycleLeaseHeldError extends Error {
   }
 }
 
-function heldLease(body: unknown): never {
+export function throwLifecycleLeaseHeld(body: unknown): never {
   const record = responseRecord(body)
   if (
-    record.code !== 'lifecycle_lease_held' ||
+    record.code !== LIFECYCLE_LEASE_HELD ||
     typeof record.ownerSession !== 'string' ||
     typeof record.leaseUntil !== 'string'
   )
@@ -157,7 +158,7 @@ const takeLease =
     request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/lease`, {
       method: 'POST',
       body: JSON.stringify(input),
-      acceptedError: { status: 409, schema: heldLease },
+      acceptedError: { status: 409, schema: throwLifecycleLeaseHeld },
       ...destination(target),
     })
 
@@ -168,8 +169,8 @@ const listChanges =
       projectId: input.projectId,
       limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT),
     })
-    if (input.taskKey) query.set('taskKey', input.taskKey)
-    if (input.after) query.set('after', input.after)
+    if (input.taskKey !== undefined) query.set('taskKey', input.taskKey)
+    if (input.after !== undefined) query.set('after', input.after)
     if (input.open) query.set('open', 'true')
     if (input.failedAfterLand) query.set('failedAfterLand', 'true')
     return request(`/v1/lifecycle/changes?${query}`, destination(target))
@@ -227,7 +228,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}`, destination(target)),
     listLifecycleAttempts: (input, target) => {
       const query = new URLSearchParams({ limit: String(LIFECYCLE_ATTEMPTS_PAGE_LIMIT) })
-      if (input.after) query.set('after', input.after)
+      if (input.after !== undefined) query.set('after', input.after)
       return request(
         `/v1/lifecycle/changes/${encodeURIComponent(input.changeId)}/attempts?${query}`,
         destination(target),
@@ -235,7 +236,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
     },
     listLifecycleResources: (input, target) => {
       const query = new URLSearchParams({ limit: String(LIFECYCLE_RESOURCES_PAGE_LIMIT) })
-      if (input.after) query.set('after', input.after)
+      if (input.after !== undefined) query.set('after', input.after)
       return request(
         `/v1/lifecycle/changes/${encodeURIComponent(input.changeId)}/resources?${query}`,
         destination(target),
@@ -243,7 +244,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
     },
     listLifecycleClaims: (input, target) => {
       const query = new URLSearchParams({ limit: String(LIFECYCLE_CLAIMS_PAGE_LIMIT) })
-      if (input.after) query.set('after', input.after)
+      if (input.after !== undefined) query.set('after', input.after)
       return request(
         `/v1/lifecycle/resources/${encodeURIComponent(input.resourceId)}/claims?${query}`,
         destination(target),

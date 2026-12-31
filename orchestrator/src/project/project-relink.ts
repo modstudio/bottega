@@ -7,6 +7,7 @@ import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { projectOutsideRequestSpacePrefix } from '../../../shared/record-project-identity.ts'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
+import { lifecycleProjectReferenceStore } from '../record/lifecycle-project-references.ts'
 import { rewritePendingOutboxPayloads } from '../record/outbox-enqueue.ts'
 import { retryOutboxRowsMatchingInWriteTransaction } from '../record/outbox-quarantine.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -88,6 +89,8 @@ export function relinkProjectIdentity(
   const oldId = project.recordId
   let retried = 0
   const rewritten = writeTransaction(() => {
+    const lifecycleReferences = lifecycleProjectReferenceStore(database)
+    lifecycleReferences.checkRekey(oldId, project.name)
     database.exec('PRAGMA defer_foreign_keys = ON')
     const sqlCounts: Record<string, number> = {}
     for (const { table, column } of referenceColumns()) {
@@ -96,7 +99,11 @@ export function relinkProjectIdentity(
       sqlCounts[table] = (sqlCounts[table] ?? 0) + changes
     }
     const taskFlowCounts = taskFlowLocalStore(database).relinkProjectReferences(oldId, hostedId)
-    const referenceCounts: Record<string, number> = { ...sqlCounts, ...taskFlowCounts }
+    const referenceCounts: Record<string, number> = {
+      ...sqlCounts,
+      ...taskFlowCounts,
+      ...lifecycleReferences.relink(oldId, hostedId),
+    }
     const counts: Record<string, number> = Object.fromEntries(
       PROJECT_REFERENCE_REPORT.map(([key, , , explicitTable]) => [
         explicitTable ?? key,

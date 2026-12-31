@@ -317,6 +317,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/record/record-lifecycle-refusal.ts',
     ],
   },
   {
@@ -650,11 +651,14 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-command-space.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
     ],
   },
   {
     file: 'orchestrator/src/commands/change.ts',
     allowed: [
+      'orchestrator/src/record/lifecycle-client-selection.ts',
+      'orchestrator/src/record/record-command-space.ts',
       'commander',
       'orchestrator/src/lifecycle/change-command-space.ts',
       'shared/brand.ts',

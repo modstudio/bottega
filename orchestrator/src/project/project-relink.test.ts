@@ -21,7 +21,8 @@ import {
   installRecordSessionRunner,
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
-import { withDatabaseForMigrationStep } from '../database/db.ts'
+import { db, withDatabaseForMigrationStep } from '../database/db.ts'
+import { guardHostedTables } from '../database/hosted-table-guard.ts'
 import { completeSignInCommand } from '../record/record-auth-command.ts'
 import { PROJECT_REFERENCE_REPORT } from './project-reference-counts.ts'
 import {
@@ -169,6 +170,52 @@ test('relink rewrites every registered reference and only pending matching paylo
     database.query('SELECT quarantined_at,quarantine_reason FROM outbox WHERE id=4').get(),
   ).toEqual({ quarantined_at: null, quarantine_reason: null })
   expect(result.retried).toBe(1)
+})
+
+test('hosted rekey preserves local flows and outbox while a project without flows relinks', async () => {
+  const oldId = newRecordId()
+  const emptyId = newRecordId()
+  const hostedId = newRecordId()
+  const flowId = newRecordId()
+  const name = `retained-flow-${oldId}`
+  const emptyName = `no-retained-flow-${emptyId}`
+  upsertProject({ recordId: oldId, name, path: `/fixture/${name}` })
+  upsertProject({ recordId: emptyId, name: emptyName, path: `/fixture/${emptyName}` })
+  await withDatabaseForMigrationStep(async (database) => {
+    database
+      .query(`INSERT INTO lifecycle_change
+      (id,project_id,number,attempt,mode,current_stage) VALUES (?,?,1,1,'default','explore')`)
+      .run(flowId, oldId)
+    database
+      .query(`INSERT INTO outbox
+      (kind,row_id,payload,created_at,record_id) VALUES ('run',?,?,'2026-12-30',?)`)
+      .run(flowId, JSON.stringify({ projectId: oldId }), newRecordId())
+  })
+  const before = await withDatabaseForMigrationStep(async (database) => ({
+    project: database.query('SELECT * FROM project WHERE name=?').get(name),
+    flow: database.query('SELECT * FROM lifecycle_change WHERE id=?').get(flowId),
+    outbox: database.query('SELECT * FROM outbox WHERE row_id=?').all(flowId),
+  }))
+  const prior = process.env.BOTTEGA_RECORD_API_URL
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  try {
+    const guarded = guardHostedTables(db(true))
+    expect(() => relinkProjectIdentity({ name, recordId: oldId }, hostedId, guarded)).toThrow(
+      '1 local lifecycle flow(s) that stay under its current project identity',
+    )
+    expect(
+      relinkProjectIdentity({ name: emptyName, recordId: emptyId }, hostedId, guarded),
+    ).toMatchObject({ status: 'relinked', rewritten: { lifecycle_change: 0, project: 1 } })
+  } finally {
+    if (prior === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = prior
+  }
+  const after = await withDatabaseForMigrationStep(async (database) => ({
+    project: database.query('SELECT * FROM project WHERE name=?').get(name),
+    flow: database.query('SELECT * FROM lifecycle_change WHERE id=?').get(flowId),
+    outbox: database.query('SELECT * FROM outbox WHERE row_id=?').all(flowId),
+  }))
+  expect(after).toEqual(before)
 })
 
 test('a project without a hosted namesake is unchanged', async () => {

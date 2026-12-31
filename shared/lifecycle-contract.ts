@@ -1,8 +1,11 @@
 // concern: lifecycle-contract
 /** Pure hosted lifecycle records, enumerations, and transition rulings. */
 
+import { z } from 'zod'
 import type { LifecycleStage, LifecycleStageStatus } from './lifecycle-stages.ts'
 import type { TenantPrincipal } from './record/tenant.ts'
+
+export const lifecycleIdSchema = z.string().uuid()
 
 export const LIFECYCLE_CHANGE_OUTCOMES = ['done', 'abandoned', 'landed-stage-failed'] as const
 type LifecycleChangeOutcome = (typeof LIFECYCLE_CHANGE_OUTCOMES)[number]
@@ -198,4 +201,8 @@ export function attemptTransitionAllowed(
   to: LifecycleStageStatus,
 ): boolean {
   return ATTEMPT_TRANSITIONS[from].includes(to)
+}
+
+export function lifecycleAttemptHasRequiredTask(taskKey: string | null, stage: LifecycleStage) {
+  return taskKey !== null || stage === 'explore'
 }

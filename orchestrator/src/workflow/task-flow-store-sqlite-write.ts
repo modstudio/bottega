@@ -5,6 +5,7 @@ import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { writeTransaction } from '../database/db.ts'
+import { nextLocalLifecycleNumber } from '../database/lifecycle-number.ts'
 import { isClosedStageState, isOpenStageState } from '../record/record-task-flow-contract.ts'
 import {
   TASK_FLOW_ADOPT_OPEN_SLOT_REFUSAL,
@@ -272,14 +273,6 @@ export function repairUnlinkedKeylessStagesSqlite(database: Database): number {
   }, database)
 }
 
-function nextCursorNumber(database: Database, projectRecordId: string): number {
-  return database
-    .query<{ n: number }, [string]>(
-      'SELECT COALESCE(MAX(number),0)+1 n FROM workflow_cursor WHERE project_record_id=?',
-    )
-    .get(projectRecordId)!.n
-}
-
 function insertStage(
   database: Database,
   row: SqlRow,
@@ -296,7 +289,7 @@ function insertStage(
       'SELECT task_record_id FROM task_flow WHERE record_id=?',
     )
     .get(String(row.flowRecordId))
-  const number = allocatedNumber ?? nextCursorNumber(database, String(row.projectId))
+  const number = allocatedNumber ?? nextLocalLifecycleNumber(database, String(row.projectId))
   database
     .query(`INSERT INTO workflow_cursor
       (record_id,number,project,project_record_id,workflow_slug,mode_slug,workflow_key,task_record_id,
@@ -725,7 +718,7 @@ function writeHandoff(
       'handoff successor does not link to the source stage; retry with the source stage as handedOffFromRecordId',
     )
   const stageId = applied?.stage?.id ?? String(newStage.id)
-  const number = nextCursorNumber(database, String(newStage.projectId))
+  const number = nextLocalLifecycleNumber(database, String(newStage.projectId))
   const trail = body.trail as unknown as Parameters<typeof workflowHandoffTrail>[0]
   const oldStage: Mutation = {
     ...oldReference,

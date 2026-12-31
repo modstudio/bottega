@@ -1,4 +1,8 @@
 import type { Database } from 'bun:sqlite'
+import {
+  LIFECYCLE_PROJECT_REFERENCES,
+  lifecycleProjectReferenceStore,
+} from '../record/lifecycle-project-references.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 
 export const PROJECT_REFERENCES = [
@@ -37,6 +41,7 @@ export const PROJECT_REFERENCE_REPORT = [
   ['workflow_cursor', 'workflow_cursor', 'project_record_id'],
   ...PROJECT_REFERENCES.slice(18),
   ['task_flow', 'task flow', 'project_record_id'],
+  ...LIFECYCLE_PROJECT_REFERENCES,
 ] as const
 
 type ProjectReferenceKey = (typeof PROJECT_REFERENCE_REPORT)[number][0]
@@ -82,7 +87,11 @@ function projectReferenceCountsWithTaskFlows(
       return [key, row.n]
     }),
   )
-  const counts: Record<string, number> = { ...sqlCounts, ...taskFlowCounts }
+  const counts: Record<string, number> = {
+    ...sqlCounts,
+    ...taskFlowCounts,
+    ...lifecycleProjectReferenceStore(database).counts(projectRecordId),
+  }
   return Object.fromEntries(
     PROJECT_REFERENCE_REPORT.map(([key]) => [key, counts[key]]),
   ) as ProjectReferenceCounts
