@@ -106,4 +106,9 @@ CREATE UNIQUE INDEX `lifecycle_resource_tree_change_unique` ON `lifecycle_resour
 CREATE UNIQUE INDEX `lifecycle_resource_child_name_unique` ON `lifecycle_resource` (`parent_id`,`kind`,`name`) WHERE "lifecycle_resource"."parent_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX `lifecycle_stage_attempt_unique` ON `lifecycle_stage_attempt` (`change_id`,`stage`,`attempt`);--> statement-breakpoint
 CREATE UNIQUE INDEX `lifecycle_stage_attempt_idempotency_unique` ON `lifecycle_stage_attempt` (`change_id`,`idempotency_key`) WHERE "lifecycle_stage_attempt"."idempotency_key" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX `lifecycle_stage_attempt_change_id_idx` ON `lifecycle_stage_attempt` (`change_id`,`id`);
+CREATE INDEX `lifecycle_stage_attempt_change_id_idx` ON `lifecycle_stage_attempt` (`change_id`,`id`);--> statement-breakpoint
+CREATE INDEX `lifecycle_claim_project_idx` ON `lifecycle_claim` (`project_id`);--> statement-breakpoint
+CREATE INDEX `lifecycle_claim_resource_idx` ON `lifecycle_claim` (`resource_id`);--> statement-breakpoint
+CREATE INDEX `lifecycle_resource_project_idx` ON `lifecycle_resource` (`project_id`);--> statement-breakpoint
+CREATE INDEX `lifecycle_resource_parent_idx` ON `lifecycle_resource` (`parent_id`);--> statement-breakpoint
+CREATE INDEX `lifecycle_stage_attempt_project_idx` ON `lifecycle_stage_attempt` (`project_id`);

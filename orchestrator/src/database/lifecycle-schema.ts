@@ -129,6 +129,7 @@ export const lifecycleStageAttempt = sqliteTable(
     uniqueIndex('lifecycle_stage_attempt_idempotency_unique')
       .on(table.changeId, table.idempotencyKey)
       .where(sql`${table.idempotencyKey} IS NOT NULL`),
+    index('lifecycle_stage_attempt_project_idx').on(table.projectId),
     index('lifecycle_stage_attempt_change_id_idx').on(table.changeId, table.id),
     check('lifecycle_stage_attempt_number_check', sql`${table.attempt} >= 1`),
     check('lifecycle_stage_attempt_stage_check', stageCheck(table.stage)),
@@ -162,6 +163,8 @@ export const lifecycleResource = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.id] }),
+    index('lifecycle_resource_project_idx').on(table.projectId),
+    index('lifecycle_resource_parent_idx').on(table.parentId),
     index('lifecycle_resource_change_idx').on(table.changeId),
     uniqueIndex('lifecycle_resource_tree_change_unique')
       .on(table.changeId)
@@ -204,6 +207,8 @@ export const lifecycleClaim = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.id] }),
+    index('lifecycle_claim_project_idx').on(table.projectId),
+    index('lifecycle_claim_resource_idx').on(table.resourceId),
     index('lifecycle_claim_live_resource_idx')
       .on(table.resourceId)
       .where(sql`${table.clearedAt} IS NULL`),
