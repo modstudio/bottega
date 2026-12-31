@@ -16,7 +16,7 @@ import { TASK_COMMENT_MAX } from './write-shape.ts'
 /** The name of the copy at the root of a project's main checkout. */
 export const TASK_SHAPE_CONTRACT_FILE = 'task-shape.json'
 /** Changes when a reader of the file must change: its keys or the meaning of an example input. */
-const FORMAT_VERSION = 2
+const FORMAT_VERSION = 3
 
 export type TaskShapeExample = { about: string; passes: boolean } & (
   | { kind: 'title'; input: { title: string } }
@@ -24,7 +24,13 @@ export type TaskShapeExample = { about: string; passes: boolean } & (
   | { kind: 'comment'; input: { body: string } }
   | {
       kind: 'document'
-      input: { title?: string; declaredType?: string; body?: string; create?: boolean }
+      input: {
+        title?: string
+        storedTitle?: string
+        declaredType?: string
+        body?: string
+        create?: boolean
+      }
     }
 )
 
@@ -263,6 +269,27 @@ function documentSectionExamples(): TaskShapeExample[] {
   ]
 }
 
+/** Updates of a body alone, judged by the title the stored document has. */
+function storedTitleExamples(): TaskShapeExample[] {
+  const { types, planType, planOnlySection } = taskDocumentContract()
+  const plan = types.find((type) => type.type === planType)
+  const other = types.find((type) => type.type === 'research')
+  if (!plan || !other) return []
+  const stored = (about: string, passes: boolean, storedTitle: string, body: string) =>
+    document(`an update of a body alone to a stored ${about}`, passes, { storedTitle, body })
+  return [
+    stored(`${other.title}, just past its limit`, false, other.title, fill(other.max + 1)),
+    stored(
+      `${other.title}, holding ${planOnlySection}`,
+      false,
+      other.title,
+      section(planOnlySection),
+    ),
+    stored(`${plan.title}, holding ${planOnlySection}`, true, plan.title, section(planOnlySection)),
+    stored(`${plan.title}, at its limit`, true, plan.title, fill(plan.max)),
+  ]
+}
+
 const quoted = (names: readonly string[]): string => names.map((name) => `'${name}'`).join(', ')
 
 const GENERAL_RULES = [
@@ -301,8 +328,8 @@ function documentRules(): string[] {
     "A tool's own type argument listed in `checkedTypeArguments` must equal the type named; any other value is ignored.",
     'A type marked `trackerOnly` is written only into a task held in another tracker than the one that declares this shape.',
     "A type marked `filerOnly` is written only by an automated filer, never through an agent's tracker tool: a tool write that names it is refused like any other title. The filer holds its own body to the type's `max`, and `untypedMax` does not count it.",
-    "A body is at most its type's `max`; a body whose type the write does not name is at most `untypedMax`.",
-    `A body has no level-2 section named in \`forbiddenSections\`; a body of type \`planType\`, and one whose type is not named, may hold '${contract.planOnlySection}'.`,
+    "A body is at most its type's `max`. A validator that reads the stored document judges a body by the type of the stored title, an example's `storedTitle`, when the write names none. Only a write with neither is judged as untyped: its body is at most `untypedMax`.",
+    `A body has no level-2 section named in \`forbiddenSections\`; a body of type \`planType\`, and an untyped one, may hold '${contract.planOnlySection}'.`,
     `The document titled '${contract.exemptTitle}' (surrounding space ignored) is not judged.`,
   ]
 }
@@ -333,6 +360,7 @@ function taskShapeContract() {
       ...commentExamples(),
       ...documentTypeExamples(),
       ...documentSectionExamples(),
+      ...storedTitleExamples(),
     ],
   }
 }

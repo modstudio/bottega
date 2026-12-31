@@ -37,7 +37,7 @@ describe('task shape copy doctor', () => {
   test('a missing, edited or unreadable copy is reported with the export command', () => {
     const projects = [
       project('missing', null),
-      project('edited', current.replace('"formatVersion": 2', '"formatVersion": 0')),
+      project('edited', current.replace('"formatVersion": 3', '"formatVersion": 0')),
       project('broken', '{'),
     ]
     const { lines, codes } = report(projects)
