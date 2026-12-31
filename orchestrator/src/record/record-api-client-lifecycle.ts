@@ -88,6 +88,7 @@ export type RecordLifecycleClient = {
   listLifecycleChanges(
     input: {
       projectId: string
+      number?: number
       taskKey?: string
       after?: string
       failedAfterLand?: boolean
@@ -188,6 +189,7 @@ const listChanges =
       projectId: input.projectId,
       limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT),
     })
+    if (input.number !== undefined) query.set('number', String(input.number))
     if (input.taskKey !== undefined) query.set('taskKey', input.taskKey)
     if (input.after !== undefined) query.set('after', input.after)
     if (input.open) query.set('open', 'true')

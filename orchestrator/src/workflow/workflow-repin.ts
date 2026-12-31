@@ -7,6 +7,7 @@ import { isOperatorSession } from '../../../shared/caller-classification.ts'
 import { db, nowIso } from '../database/db.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { openWorkflowQuestionForCursor, taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
@@ -78,6 +79,7 @@ export async function repinWorkflowCursor(input: {
   context: WorkflowCursorContext
   database?: Database
 }) {
+  refuseUnsupportedFlow(input.row, 'repin')
   const reason = input.reason.trim()
   if (!reason) throw new Error('repin reason is required; pass --reason "<why>"')
   const d = input.database ?? db()

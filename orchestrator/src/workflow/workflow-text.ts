@@ -9,15 +9,17 @@ import { assertOrchestratorProse } from '../prose-service.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { type FlowCursorRow, isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore, taskFlowStoreMode } from './task-flow-store.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
+import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { unresolvedHubTaskKeyRefusal } from './workflow-cursor-format.ts'
 import { hubTrackerKeyNamesNoTask } from './workflow-cursor-project.ts'
 import type { WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { selectWorkflowCursor } from './workflow-cursor-selection.ts'
 import type { CursorState } from './workflow-cursor-transition.ts'
-import { linkWorkflowTaskLabel } from './workflow-task-linking.ts'
+import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { missingWorkflowTextMessage, WorkflowTextNotHeldError } from './workflow-text-missing.ts'
 
 export const WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES = 32 * 1024
@@ -86,7 +88,11 @@ export async function unresolvedWorkflowTextReportForStage(
   if (linkState !== 'unresolved') return ''
   return unresolvedWorkflowTextReport({
     linkState,
-    textIds: await taskFlowReadStore(database, client).textRecordIdsForStage(row.record_id),
+    textIds: await taskFlowReadStore(
+      database,
+      client,
+      isFlowCursor(row) ? row : undefined,
+    ).textRecordIdsForStage(row.record_id),
     workflowKey: row.workflow_key,
     project: row.project,
   })
@@ -174,12 +180,13 @@ export async function withWorkflowTextFacts<
   cursorId: string,
   d: Database,
   client?: WorkflowCursorContext['taskFlowClient'],
+  flow?: FlowCursorRow,
 ): Promise<Step> {
   return {
     ...step,
     facts: {
       ...step.facts,
-      ...workflowTextFacts(step.needs, await workflowTextRows(cursorId, d, client)),
+      ...workflowTextFacts(step.needs, await workflowTextRows(cursorId, d, client, flow)),
     },
   }
 }
@@ -188,9 +195,10 @@ async function workflowTextRows(
   cursorId: string,
   d: Database,
   client?: WorkflowCursorContext['taskFlowClient'],
+  flow?: FlowCursorRow,
 ): Promise<WorkflowTextRow[]> {
-  const store = taskFlowReadStore(d, client)
-  const stage = await store.stageByRecordId(cursorId)
+  const store = taskFlowReadStore(d, client, flow)
+  const stage = flow ?? (await store.stageByRecordId(cursorId))
   const rows = stage?.task_flow_record_id
     ? await store.textsForFlowLineage(stage.task_flow_record_id, cursorId)
     : await store.textsForStage(cursorId)
@@ -291,7 +299,9 @@ async function attachWorkflowTextByHandleUnchecked(
     undefined,
     undefined,
     context.taskFlowClient,
+    context.workflowKey,
   )) as AttachCursorRow
+  refuseUnsupportedFlow(row, 'attach-text')
   await checkOwner(row.project)
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
@@ -320,16 +330,8 @@ async function attachWorkflowTextUnchecked(
 ): Promise<string> {
   if (identity.key && hubTrackerKeyNamesNoTask(identity.project, context.taskRecordId, d))
     throw new Error(unresolvedHubTaskKeyRefusal(identity.key))
-  if (identity.key && context.taskRecordId)
-    await linkWorkflowTaskLabel(
-      d,
-      {
-        project: identity.project,
-        workflowKey: identity.key,
-        taskRecordId: context.taskRecordId,
-      },
-      context.taskFlowClient,
-    )
+  const link = { ...context, workflowKey: identity.key }
+  await linkResolvedWorkflowTask(identity.project, link, d)
   const row = (await selectWorkflowCursor(
     identity,
     cursor,
@@ -338,8 +340,10 @@ async function attachWorkflowTextUnchecked(
     context.taskRecordId,
     context.taskStatusCategory,
     context.taskFlowClient,
+    context.workflowKey,
   )) as AttachCursorRow | null
   if (!row) throw new Error('workflow has no live cursor; fetch its current step first')
+  refuseUnsupportedFlow(row, 'attach-text')
   const { recordId, createdAt, input } = attachTextIntent(row, body)
   const token = await attachSelectedWorkflowText(row, body, context, recordId, createdAt, d)
   return saveTaskFlow('attach-text', input, {
@@ -391,13 +395,30 @@ export function workflowTextIdsToDelete(input: {
     : [...input.rowIds]
 }
 
+export async function advanceTextDeletionIds(
+  row: TaskFlowStageCursorRow,
+  closesText: boolean,
+  database: Database,
+  client?: WorkflowCursorContext['taskFlowClient'],
+): Promise<string[]> {
+  if (!closesText) return []
+  return await workflowTextDeletionIds(
+    row.record_id,
+    workflowTextLinkState(row),
+    database,
+    client,
+    isFlowCursor(row) ? row : undefined,
+  )
+}
+
 export async function workflowTextDeletionIds(
   cursorId: string,
   linkState: WorkflowTextLinkState,
   d: Database,
   client?: WorkflowCursorContext['taskFlowClient'],
+  flow?: FlowCursorRow,
 ): Promise<string[]> {
-  const store = taskFlowReadStore(d, client)
+  const store = taskFlowReadStore(d, client, flow)
   const rowIds = await store.textRecordIdsForStage(cursorId)
   const copiedIds = new Set(await store.copiedTextRecordIdsForStage(cursorId))
   const deletable = workflowTextIdsToDelete({ linkState, rowIds, copiedIds })

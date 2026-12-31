@@ -10,6 +10,7 @@ import {
   currentRecordWriteDecision,
   throwIfRecordRefused,
 } from '../record/record-write-authority.ts'
+import { type FlowReadScope, flowReadStore } from './flow-read-store.ts'
 import { hostedTaskFlowLocalStore } from './task-flow-store-hosted.ts'
 import type { TaskFlowWriteMethod } from './task-flow-store-methods.ts'
 import { resolveTaskFlowReadStore } from './task-flow-store-record.ts'
@@ -268,8 +269,9 @@ export function taskFlowStoreMode(database: Database): 'hosted' | 'local-authori
 export function taskFlowReadStore(
   database: Database,
   client?: Parameters<typeof resolveTaskFlowReadStore>[1],
+  scope?: FlowReadScope,
 ): TaskFlowReadStore {
-  return resolveTaskFlowReadStore(database, client)
+  return flowReadStore(resolveTaskFlowReadStore(database, client), database, client, scope)
 }
 
 /** Returns the open workflow question, if any, that prevents changing this cursor. */

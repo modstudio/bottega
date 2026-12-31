@@ -8,10 +8,11 @@ import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { upsertWorkflowQuestion } from '../run/question-mutation.ts'
 import type { LiveCursorAutonomy } from './autonomy.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import type { CatalogueStep } from './step-catalogue-definition.ts'
 import { decideWorkflowTakeover, workflowTakeoverNotice } from './task-flow-decision.ts'
-import { checkLocalAdvance, saveTaskFlow } from './task-flow-save.ts'
-import { taskFlowReadStore, taskFlowWritesHosted } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { closeFinishedCursorChange } from './workflow-change-close.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
@@ -31,7 +32,7 @@ import {
 import { cursorName } from './workflow-cursor-format.ts'
 import {
   abandonWorkflowCursor,
-  closeOpenWorkflowQuestion,
+  closeQuestionBeforeAdvance,
   releaseClosedCursor,
 } from './workflow-cursor-mutation.ts'
 import {
@@ -40,6 +41,7 @@ import {
   refuseTerminalCursor,
 } from './workflow-cursor-result.ts'
 import {
+  adoptLinkedTask,
   findWorkflowCursor,
   readThroughWorkflowCursorContext,
   type SelectableCursorRow,
@@ -72,7 +74,8 @@ import type { CursorSummary } from './workflow-handoff-types.ts'
 import { refuseKeylessStepClose } from './workflow-keyless-close.ts'
 import type { WorkflowLifecycleAttemptPorts } from './workflow-lifecycle-attempt.ts'
 import {
-  recordWorkflowSelfRuling,
+  prepareWorkflowSelfRuling,
+  type recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
 import { renderStageAdvanceResult } from './workflow-stage-advance-result.ts'
@@ -85,11 +88,7 @@ import {
   type TaskCursorClaimPorts,
 } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask, withLinkedWorkflowTask } from './workflow-task-linking.ts'
-import {
-  unresolvedWorkflowTextReportForStage,
-  workflowTextDeletionIds,
-  workflowTextLinkState,
-} from './workflow-text.ts'
+import { advanceTextDeletionIds, unresolvedWorkflowTextReportForStage } from './workflow-text.ts'
 import { closeUnboundStep } from './workflow-unbound-step-close.ts'
 import { composeWorkflow } from './workflows.ts'
 
@@ -113,6 +112,7 @@ async function reselectCursor(
     d,
     true,
     context.taskFlowClient,
+    context,
   )) as CursorRow
   const moved =
     row.updated_at !== selected.updated_at ||
@@ -127,15 +127,6 @@ async function reselectCursor(
   }
   adoptLinkedTask(row, args, context)
   return row
-}
-
-function adoptLinkedTask(
-  row: CursorRow,
-  args: Record<string, string>,
-  context: WorkflowCursorContext,
-): void {
-  if (!row.task_record_id && keyOf(args) && context.taskRecordId)
-    row.task_record_id = context.taskRecordId
 }
 
 const takenOverFrom = (row: CursorRow | null, context: WorkflowCursorContext): string | null =>
@@ -440,6 +431,7 @@ async function persistWorkflowAdvance(
   d: Database,
   takeoverFromMachineId: string | null,
   selfRulingPlan?: Parameters<typeof recordWorkflowSelfRuling>[0],
+  writeRow?: CursorRow,
 ): Promise<string | null> {
   const at = nowIso()
   const obligationPlan = appendWorkflowClose(
@@ -460,6 +452,7 @@ async function persistWorkflowAdvance(
   if (finishing) {
     return await writeFinishingWorkflowAdvance({
       row,
+      writeRow,
       closed,
       deleteTextIds,
       obligationPlan,
@@ -500,7 +493,7 @@ async function persistWorkflowAdvance(
   }
   await prepareWorkflowSelfRuling(selfRulingPlan, payload, d)
   await saveTaskFlow('advance', payload, {
-    target: taskFlowWriteTarget(row.project, d),
+    target: taskFlowWriteTarget(writeRow ?? row, d),
     client: context.taskFlowClient,
     between: () => closeQuestionBeforeAdvance(row, at, d),
   })
@@ -509,6 +502,7 @@ async function persistWorkflowAdvance(
 
 export async function writeFinishingWorkflowAdvance(input: {
   row: SelectableCursorRow
+  writeRow?: SelectableCursorRow
   closed: CursorTrailEntry[]
   deleteTextIds: string[]
   obligationPlan?: ReturnType<typeof appendWorkflowClose>
@@ -565,7 +559,7 @@ export async function writeFinishingWorkflowAdvance(input: {
   }
   await prepareWorkflowSelfRuling(input.selfRulingPlan, payload, database)
   await saveTaskFlow('advance', payload, {
-    target: taskFlowWriteTarget(row.project, database),
+    target: taskFlowWriteTarget(input.writeRow ?? row, database),
     client: input.taskFlowClient,
     between: () => closeQuestionBeforeAdvance(row, at, database),
   })
@@ -579,16 +573,6 @@ async function selectClosingTaskFlow(
 ) {
   if (!row.task_flow_record_id) return null
   return await taskFlowReadStore(database, client).flowState(row.task_flow_record_id)
-}
-
-async function advanceTextDeletionIds(
-  row: CursorRow,
-  closesText: boolean,
-  database: Database,
-  client?: WorkflowCursorContext['taskFlowClient'],
-): Promise<string[]> {
-  if (!closesText) return []
-  return await workflowTextDeletionIds(row.record_id, workflowTextLinkState(row), database, client)
 }
 
 function advanceRecordRows(
@@ -617,25 +601,6 @@ function advanceRecordRows(
       TaskFlowIntentInput<'advance'>['obligationUpdates']
     >,
   }
-}
-
-async function prepareWorkflowSelfRuling(
-  plan: Parameters<typeof recordWorkflowSelfRuling>[0] | undefined,
-  payload: TaskFlowIntentInput<'advance'>,
-  database: Database,
-): Promise<void> {
-  if (!plan) return
-  if (!taskFlowWritesHosted(database)) checkLocalAdvance(database, payload)
-  await recordWorkflowSelfRuling(plan, database)
-}
-
-async function closeQuestionBeforeAdvance(
-  row: SelectableCursorRow,
-  at: string,
-  database: Database,
-): Promise<void> {
-  if (row.state === 'awaiting-ruling')
-    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
 }
 
 async function adoptAndRefreshWorkflowTask(
@@ -700,6 +665,23 @@ function prepareWorkflowAdvanceRow(
   refuseForeignKeylessCursor(row, context.session)
 }
 
+async function prepareAdvance(
+  row: CursorRow,
+  args: Record<string, string>,
+  context: WorkflowCursorContext,
+  evidence: WorkflowEvidenceInput,
+  live: LiveCursorAutonomy | undefined,
+  d: Database,
+) {
+  refuseUnsupportedFlow(row, 'next', { session: context.session, args })
+  const writeRow = isFlowCursor(row) ? row : undefined
+  if (writeRow) row = { ...row }
+  const takeover = workflowTakeoverForAdvance(row, context)
+  prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
+  row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
+  return { row, writeRow, takeover }
+}
+
 async function nextWorkflowStepImpl(
   row: CursorRow,
   args: Record<string, string>,
@@ -716,9 +698,9 @@ async function nextWorkflowStepImpl(
   stageExitPorts?: StageExitPorts,
   lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<WorkflowAdvanceResult> {
-  const takeover = workflowTakeoverForAdvance(row, context)
-  prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
-  row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
+  const prepared = await prepareAdvance(row, args, context, evidence, live, d)
+  row = prepared.row
+  const { writeRow, takeover } = prepared
   const composition = await cursorComposition(row, d, live, resolveChange)
   const step = composition.steps[row.ordinal]!
   refuseMissingCloseNote(note, step.n, step.slug)
@@ -765,9 +747,12 @@ async function nextWorkflowStepImpl(
     d,
     takeover.fromMachineId,
     close.selfRulingPlan,
+    writeRow,
   )
-  const finished = close.advance.ordinal === null
-  const notice = finished ? await closeFinishedCursorChange(row, context, d) : null
+  const notice =
+    close.advance.ordinal === null && !writeRow
+      ? await closeFinishedCursorChange(row, context, d)
+      : null
   return renderStageAdvanceResult({
     row,
     composition,
@@ -783,15 +768,16 @@ async function nextWorkflowStepImpl(
     takeoverNotice: takeover.notice,
     taskLinkNotice,
     keptTextNotice,
-    claimWarning: finished
-      ? [claimWarning, notice].filter(Boolean).join('\n')
-      : await followAdvanceClaimWithWarning(
-          row.project,
-          row.workflow_key || null,
-          context.session,
-          d,
-          claimWarning,
-        ),
+    claimWarning:
+      close.advance.ordinal === null
+        ? [claimWarning, notice].filter(Boolean).join('\n')
+        : await followAdvanceClaimWithWarning(
+            row.project,
+            row.workflow_key || null,
+            context.session,
+            d,
+            claimWarning,
+          ),
   })
 }
 
@@ -823,12 +809,19 @@ export async function nextWorkflowStep(
   stageExitPorts?: StageExitPorts,
   lifecycleAttemptPorts?: WorkflowLifecycleAttemptPorts,
 ): Promise<WorkflowAdvanceResult> {
-  const taskLinkNotice = await linkResolvedWorkflowTask(project, context, d)
-  await reselectCursor(selected, args, context, d)
+  refuseUnsupportedFlow(selected, 'next', { session: context.session, args })
+  if (selfRuling) refuseUnsupportedFlow(selected, 'self-ruling')
+  const taskLinkNotice = isFlowCursor(selected)
+    ? null
+    : await linkResolvedWorkflowTask(project, context, d)
+  const checked = await reselectCursor(selected, args, context, d)
   return withReplayedFloorEvidenceAsync(ports, async (replayPorts) => {
-    const row = (await taskFlowReadStore(d, context.taskFlowClient).stageByRecordId(
-      selected.record_id,
-    )) as CursorRow
+    // A flow keeps the checked row, so its write refuses an attempt that changed meanwhile.
+    const row = isFlowCursor(checked)
+      ? structuredClone(checked)
+      : ((await taskFlowReadStore(d, context.taskFlowClient).stageByRecordId(
+          selected.record_id,
+        )) as CursorRow)
     adoptLinkedTask(row, args, context)
     return nextWorkflowStepImpl(
       row,
@@ -849,15 +842,6 @@ export async function nextWorkflowStep(
   })
 }
 
-async function abandonSelectedWorkflowCursor(
-  row: CursorRow,
-  reason: string,
-  context: WorkflowCursorContext,
-  d: Database,
-): Promise<string> {
-  return abandonWorkflowCursor(row, reason, context, d)
-}
-
 /** Abandons a cursor the close service selected. */
 export async function abandonSelectedWorkflowCursorForClose(
   selected: SelectableCursorRow,
@@ -867,14 +851,12 @@ export async function abandonSelectedWorkflowCursorForClose(
   args: Record<string, string>,
 ): Promise<string> {
   refuseMissingAbandonReason(reason)
-  return withLinkedWorkflowTask(selected.project, context, d, async () =>
-    abandonSelectedWorkflowCursor(
-      await reselectCursor(selected, args, context, d),
-      reason,
-      context,
-      d,
-    ),
-  )
+  refuseUnsupportedFlow(selected, 'abandon', { session: context.session, args })
+  const abandon = async () =>
+    abandonWorkflowCursor(await reselectCursor(selected, args, context, d), reason, context, d)
+  return isFlowCursor(selected)
+    ? abandon()
+    : withLinkedWorkflowTask(selected.project, context, d, abandon)
 }
 
 async function awaitWorkflowRulingImpl(
@@ -888,11 +870,13 @@ async function awaitWorkflowRulingImpl(
   cursor?: number,
 ): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
   if (!question?.trim()) throw new Error('--question is required')
+  await linkResolvedWorkflowTask(project, context, d)
   const row = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
   if (!row)
     throw new Error(
       `${cursorName(slug, mode, keyOf(args))} has no cursor; compose the workflow first`,
     )
+  refuseUnsupportedFlow(row, 'await')
   refuseTerminalCursor(row)
   await followTaskCursorClaim({
     project: row.project,
@@ -962,8 +946,15 @@ export async function awaitWorkflowRuling(
   ) => void | Promise<void> = notifyWaitingItem,
   cursor?: number,
 ): Promise<CursorSummary & { questionId: number }> {
-  const result = await withLinkedWorkflowTask(project, context, d, () =>
-    awaitWorkflowRulingImpl(slug, project, mode, args, question, context, d, cursor),
+  const result = await awaitWorkflowRulingImpl(
+    slug,
+    project,
+    mode,
+    args,
+    question,
+    context,
+    d,
+    cursor,
   )
   await notify('workflow', result.cursorId, d)
   return result.summary

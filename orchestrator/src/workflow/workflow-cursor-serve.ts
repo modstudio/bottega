@@ -7,6 +7,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { AutonomyResolution, LiveCursorAutonomy } from './autonomy.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
@@ -24,7 +25,7 @@ import {
   formatCursorOpened,
   formatCursorResumed,
 } from './workflow-cursor-format.ts'
-import { closeOpenWorkflowQuestion } from './workflow-cursor-mutation.ts'
+import { closeQuestionBeforeAdvance } from './workflow-cursor-mutation.ts'
 import { refuseInvalidServe } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
@@ -133,6 +134,7 @@ async function prepareStepServe(
     cursor === undefined
       ? null
       : await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
+  if (handled) refuseUnsupportedFlow(handled, 'serve', { readOnly: true, args })
   const preliminary =
     handled && decideCursorStart(handled.state) === 'reuse'
       ? await cursorComposition(handled, database, live, resolveChange)
@@ -310,7 +312,15 @@ async function applyServeTransition(
   const argumentsChanged =
     resolvedArguments !== null &&
     (resolvedArguments.encoded !== row.args || resolvedArguments.closed !== row.closed)
-  if (!decision.move && !decision.resume && !argumentsChanged) return
+  const resume = decision.resume && (!isFlowCursor(row) || row.state === 'awaiting-ruling')
+  const move = decision.move || resume
+  const readOnly = !move && !argumentsChanged
+  refuseUnsupportedFlow(row, 'serve', {
+    session: context.session,
+    readOnly,
+    args: resolvedArguments?.args,
+  })
+  if (readOnly) return
   const at = nowIso()
   const payload: TaskFlowIntentInput<'stage-update'> = {
     requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
@@ -319,7 +329,7 @@ async function applyServeTransition(
         id: row.record_id,
         expectedRevision: row.revision,
         values: {
-          ...(decision.move || decision.resume
+          ...(move
             ? {
                 activeOrdinal: decision.ordinal,
                 activeSlug: decision.slug,
@@ -341,11 +351,10 @@ async function applyServeTransition(
     ],
   }
   await saveTaskFlow('stage-update', payload, {
-    target: taskFlowWriteTarget(row.project, database),
+    target: taskFlowWriteTarget(row, database),
     client: context.taskFlowClient,
     between: async () => {
-      if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
-        await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
+      if (move) await closeQuestionBeforeAdvance(row, at, database)
     },
     after: (_store, result) => {
       const revision = result.revisions[row.record_id]!
@@ -354,7 +363,7 @@ async function applyServeTransition(
         row.args = resolvedArguments.encoded
         row.closed = resolvedArguments.closed
       }
-      if (decision.move || decision.resume) {
+      if (move) {
         row.ordinal = decision.ordinal
         row.step_slug = decision.slug
         row.state = 'running'
@@ -452,6 +461,7 @@ async function servedWorkflowStep(
     row.record_id,
     database,
     context.taskFlowClient,
+    isFlowCursor(row) ? row : undefined,
   )
 }
 

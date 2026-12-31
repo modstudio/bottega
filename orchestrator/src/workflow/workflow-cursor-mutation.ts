@@ -10,6 +10,7 @@ import { machineId } from '../record/machine-identity.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { closeQuestions } from '../run/question-close.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
@@ -25,7 +26,7 @@ import {
   workflowTextLinkState,
 } from './workflow-text.ts'
 
-export async function closeOpenWorkflowQuestion(
+async function closeOpenWorkflowQuestion(
   cursorId: string,
   reason: 'advanced-without-ruling' | 'abandoned',
   at: string,
@@ -37,16 +38,26 @@ export async function closeOpenWorkflowQuestion(
   await closeQuestions(d, ids, reason, sessionId(), at)
 }
 
+export async function closeQuestionBeforeAdvance(
+  row: SelectableCursorRow,
+  at: string,
+  database: Database,
+): Promise<void> {
+  if (row.state === 'awaiting-ruling')
+    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
+}
+
 export async function abandonWorkflowCursor(
   row: SelectableCursorRow,
   reason: string,
   context: WorkflowCursorContext,
   d: Database,
 ): Promise<string> {
+  refuseUnsupportedFlow(row, 'abandon', { session: context.session })
   refuseTerminalCursor(row)
   const at = nowIso()
   const closed = abandonedCursorTrail(row, reason, at)
-  const store = taskFlowReadStore(d, context.taskFlowClient)
+  const store = taskFlowReadStore(d, context.taskFlowClient, isFlowCursor(row) ? row : undefined)
   const obligations = await store.openObligationRecordIds(row.record_id)
   const linkState = workflowTextLinkState(row)
   const keptTextNotice = await unresolvedWorkflowTextReportForStage(
@@ -60,6 +71,7 @@ export async function abandonWorkflowCursor(
     linkState,
     d,
     context.taskFlowClient,
+    isFlowCursor(row) ? row : undefined,
   )
   const flow = row.task_flow_record_id ? await store.flowState(row.task_flow_record_id) : null
   const closesOpenStage = flow?.open_stage_cursor_record_id === row.record_id
@@ -99,7 +111,7 @@ export async function abandonWorkflowCursor(
     deleteTextIds,
   }
   const result = await saveTaskFlow('abandon', payload, {
-    target: taskFlowWriteTarget(row.project, d),
+    target: taskFlowWriteTarget(row, d),
     client: context.taskFlowClient,
     between: async () => {
       if (row.state === 'awaiting-ruling')

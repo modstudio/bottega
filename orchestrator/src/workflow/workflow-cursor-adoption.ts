@@ -12,6 +12,7 @@ import { machineId } from '../record/machine-identity.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { refuseTaskFlowStageConflictLocal, vacateRetiredWorkflowKeySlot } from './task-flow.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -61,6 +62,7 @@ export async function selectWorkflowCursorForKeyAdoption(input: {
       input.database,
       false,
       input.context.taskFlowClient,
+      input.context,
     )
     if (row.workflow_key)
       return {
@@ -75,6 +77,7 @@ export async function selectWorkflowCursorForKeyAdoption(input: {
         ),
         adopted: false,
       }
+    if (isFlowCursor(row)) refuseUnsupportedFlow(row, 'adoption')
     const foreignOwner = foreignCursorOwner(row, input.context.session)
     if (foreignOwner)
       throw new Error(
@@ -162,6 +165,7 @@ export async function adoptWorkflowTask(
       )
     return
   }
+  refuseUnsupportedFlow(row, 'adoption')
   const conflict = await conflictingAdoptionCursor(row, key, d, client)
   if (conflict)
     throw new Error(

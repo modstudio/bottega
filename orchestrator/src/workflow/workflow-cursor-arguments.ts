@@ -6,7 +6,7 @@ import { nowIso } from '../database/db.ts'
 import { refuseUnknownWorkflowArgument } from './workflow-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { ArgumentReboundEvent, CursorTrailEntry } from './workflow-cursor-trail.ts'
-import { showPinnedWorkflow } from './workflow-version-selection.ts'
+import { showPinnedWorkflow } from './workflow-pinned-versions.ts'
 import { resolvedProductionWorkflows, showResolvedWorkflow } from './workflows.ts'
 
 type ArgumentCursor = {

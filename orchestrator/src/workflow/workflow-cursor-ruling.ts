@@ -16,6 +16,7 @@ import {
   authorizeWorkflowQuestionMutation,
 } from '../run/question-mutation.ts'
 import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
+import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
@@ -64,6 +65,7 @@ export async function ruleWorkflow(
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
+  refuseUnsupportedFlow(row, 'rule')
   const questions = await questionsForWorkflowCursor(database, row.record_id)
   const strandedQuestion = strandedWorkflowQuestionRemedy(questions, row.state)
   if (row.state !== 'awaiting-ruling')

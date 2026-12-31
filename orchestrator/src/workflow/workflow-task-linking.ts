@@ -9,6 +9,7 @@ import type { TaskFlowIntentInput } from '../record/record-task-flow-write-contr
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { linkWorkflowQuestionsTaskReference } from '../run/question-mutation.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { decideLinkableStages } from './task-flow-decision.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -131,6 +132,7 @@ export async function resolveLinkedWorkflowCursorMode(
     throw new Error(
       `${cursorName(local.workflow_slug, local.mode_slug, local.workflow_key)} is ${local.state}`,
     )
+  if (isFlowCursor(local)) return mode
   await readThroughWorkflowCursorContext(project, context, database)
   await linkResolvedWorkflowTask(project, context, database)
   return mode

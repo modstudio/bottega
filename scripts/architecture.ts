@@ -127,18 +127,6 @@ const declaredModules: ArchitectureModule[] = [
   ...configStoreModules,
   ...questionCallerModules,
   module('orchestrator/src/outcome-line.ts', []),
-  module('orchestrator/src/workflow/task-flow-store.ts', [
-    'bun:sqlite',
-    '../record/record-task-flow-contract.ts',
-    '../record/record-write-authority.ts',
-    './task-flow-store-hosted.ts',
-    './task-flow-store-record.ts',
-    './task-flow-store-sqlite.ts',
-    './task-flow-store-sqlite-write.ts',
-    './task-flow-store-methods.ts',
-    './task-flow-store-types.ts',
-    './workflow-cursor-transition.ts',
-  ]),
   module('orchestrator/src/close/close-out-preparation.ts', [
     'node:fs',
     '../../../shared/brand.ts',

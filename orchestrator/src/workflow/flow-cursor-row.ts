@@ -19,6 +19,42 @@ export type FlowCursorRow = TaskFlowStageCursorRow & {
   definition: PinnedFlowDefinition
 }
 
+export function isFlowCursor(row: object | null | undefined): row is FlowCursorRow {
+  return row != null && 'position' in row && 'definition' in row
+}
+
+type FlowOperation =
+  | 'serve'
+  | 'next'
+  | 'abandon'
+  | 'await'
+  | 'rule'
+  | 'self-ruling'
+  | 'handoff'
+  | 'repin'
+  | 'attach-text'
+  | 'adoption'
+  | 'rebind'
+
+export function refuseUnsupportedFlow(
+  row: object,
+  operation: FlowOperation,
+  options?: { session?: string | null; readOnly?: boolean; args?: Record<string, string> },
+): void {
+  if (!isFlowCursor(row)) return
+  const label = `flow ${row.id}`
+  if (operation !== 'serve' && operation !== 'next' && operation !== 'abandon')
+    throw new Error(`${label} does not support ${operation}`)
+  if (row.state === 'awaiting-ruling')
+    throw new Error(`${label} does not support ${operation} while awaiting a ruling`)
+  if ((JSON.parse(row.args) as Record<string, unknown>).change || options?.args?.change)
+    throw new Error(`${label} does not support ${operation} with a change argument`)
+  if (!options?.readOnly && (!row.session_id || options?.session !== row.session_id))
+    throw new Error(
+      `${label} is owned by session ${row.session_id ?? '(none)'}; run ${operation} in the owner session`,
+    )
+}
+
 /** A workflow step waits only for a ruling; the move contract allows other waits. */
 function waitingQuestion(number: number, attempt: LifecycleAttemptRecord): string | null {
   if (attempt.status !== 'waiting') return null

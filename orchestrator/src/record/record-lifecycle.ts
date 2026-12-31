@@ -38,6 +38,7 @@ import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
+import { hostedLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import {
   attemptRow,
@@ -166,6 +167,7 @@ export async function openLifecycleChange(
 export async function listLifecycleChanges(
   input: LifecycleTenant & {
     projectId: string
+    number?: number
     taskKey?: string | null
     after?: string | null
     open?: boolean
@@ -177,6 +179,7 @@ export async function listLifecycleChanges(
     const rows = await tx`
       SELECT * FROM lifecycle_change
       WHERE space_id=${input.spaceId}::uuid AND project_id=${input.projectId}::uuid
+        AND ${hostedLifecycleNumberIdentity(tx, input.projectId, input.number)}
         AND (${input.taskKey ?? null}::text IS NULL OR task_key=${input.taskKey ?? null})
         AND (${input.after ?? null}::uuid IS NULL OR id>${input.after ?? null}::uuid)
         AND (${input.open ?? false}=false OR outcome IS NULL)
