@@ -122,9 +122,9 @@ function setup(
     ])
   const composeWith = (args: Record<string, string>, found = true) =>
     start(slug, { key: keyFor('DEV-3137'), ...args }, { found })
-  const renameWorkflow = (to: string) => {
+  const renameWorkflow = (to: string, args: Record<string, string> = {}) => {
     d.run('UPDATE workflow SET slug=? WHERE record_id=?', [to, pin.workflowVersionId])
-    return start(to, {})
+    return start(to, args)
   }
   return Object.assign(compose, {
     next,
@@ -355,6 +355,33 @@ function localCursorCoexistence(
         id: prior.cursor!.id,
         opened: false,
       })
+    }),
+  )
+
+  test(
+    'a cursor stored under a lower-case key is still reused',
+    run(async (compose, record) => {
+      compose.setTrial(false)
+      const lower = compose.keyFor('DEV-LOWER').toLowerCase()
+      const prior = await compose('DEV-LOWER', session, record, lower)
+      compose.setTrial(true)
+      expect((await compose('DEV-LOWER', session, record, lower)).cursor).toMatchObject({
+        id: prior.cursor!.id,
+        opened: false,
+      })
+    }),
+  )
+
+  test(
+    'a cursor stored under a mixed-case key blocks a flow for the same task',
+    run(async (compose, record) => {
+      compose.setTrial(false)
+      const key = compose.keyFor('DEV-MIXED')
+      const prior = await compose('DEV-MIXED', session, record, key.replace('DEV', 'Dev'))
+      compose.setTrial(true)
+      await expect(compose.renameWorkflow('review', { key })).rejects.toThrow(
+        `cursor ${prior.cursor!.id}`,
+      )
     }),
   )
 

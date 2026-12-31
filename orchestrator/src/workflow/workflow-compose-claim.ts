@@ -12,7 +12,8 @@ import {
 
 export async function followComposeTaskClaim(
   row: SelectableCursorRow,
-  reused: boolean,
+  /** A refused claim warns, or abandons the cursor that was just opened. */
+  onRefusal: 'warn' | 'abandon',
   context: WorkflowCursorContext,
   database: Database,
   ports?: TaskCursorClaimPorts,
@@ -30,7 +31,8 @@ export async function followComposeTaskClaim(
     )
     return null
   } catch (error) {
-    if (reused) return row.workflow_key ? taskClaimFollowWarning(row.workflow_key, error) : null
+    if (onRefusal === 'warn')
+      return row.workflow_key ? taskClaimFollowWarning(row.workflow_key, error) : null
     return abandonCursorAfterClaimFailure(row, context, database, error)
   }
 }

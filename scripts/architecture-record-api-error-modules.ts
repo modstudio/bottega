@@ -25,5 +25,6 @@ export const recordApiErrorModules: RecordModule[] = [
     './record-question-contract.ts',
     './record-trial-space-contract.ts',
     './record-verdicts.ts',
+    './record-lifecycle-refusal.ts',
   ]),
 ]

@@ -9,6 +9,7 @@ import { OutboxRowError } from './outbox-failure.ts'
 import { RecordBoardError } from './record-board-contract.ts'
 import { ConfigServiceError } from './record-config-error.ts'
 import { RecordDocError } from './record-docs.ts'
+import { LifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import { RecordProjectPurgeError } from './record-project-purge-contract.ts'
 import {
   projectSpaceConflictResponse,
@@ -25,6 +26,7 @@ export function renderRecordApiRefusal(context: Context, error: unknown): Respon
       error.remedy ? { error: error.message, remedy: error.remedy } : { error: error.message },
       422,
     )
+  if (error instanceof LifecycleMoveRefusal) return context.json(...error.response)
   if (error instanceof DocRevisionConflictError)
     return context.json(revisionConflictBody(error), 409)
   if (error instanceof RecordProjectSpaceConflictError)

@@ -49,7 +49,7 @@ export const workflowComposeWithCursor =
     slug: string,
     project: string,
     mode: string | undefined,
-    typedArgs: Record<string, string>,
+    args: Record<string, string>,
     context: WorkflowCursorContext,
     d: Database = db(),
     selection: { version?: number; catalogueVersion?: number } = {},
@@ -62,10 +62,9 @@ export const workflowComposeWithCursor =
   ) => {
     const trial = projectTrialsFlows(project, d)
     // The lifecycle store compares keys exactly, so a flow takes the tracker's spelling.
-    const args =
-      trial && context.taskKey && keyOf(typedArgs)
-        ? { ...typedArgs, key: context.taskKey }
-        : typedArgs
+    const flowArgs = context.taskKey && keyOf(args) ? { ...args, key: context.taskKey } : args
+    const composeFresh = (values: Record<string, string>) =>
+      composeWorkflow(slug, project, mode, values, d, selection, live.resolution)
     const shape = composeWorkflow(slug, project, mode, args, d, { ...selection, previewOnly: true })
     if (!shape.mode || shape.needs.arguments)
       return { ...shape, cursor: null, graduated: undefined }
@@ -91,7 +90,7 @@ export const workflowComposeWithCursor =
       context,
       database: d,
       taskHasNumberedFlow: trial
-        ? () => composeTaskHasNumberedFlow(project, keyOf(shape.arguments), context, d)
+        ? () => composeTaskHasNumberedFlow(project, keyOf(flowArgs), context, d)
         : undefined,
     })
     const existing =
@@ -103,9 +102,8 @@ export const workflowComposeWithCursor =
       trial &&
       (isFlowCursor(existing) || decideCursorStart(existing?.state ?? null) !== 'reuse')
     ) {
-      const composition = composeWorkflow(slug, project, mode, args, d, selection, live.resolution)
-      return composeTrialResult(composition, context, d, {
-        args,
+      return composeTrialResult(composeFresh(flowArgs), context, d, {
+        args: flowArgs,
         live,
         resolveChange,
         listNotes,
@@ -117,7 +115,7 @@ export const workflowComposeWithCursor =
     const composition =
       start === 'reuse'
         ? composeWorkflow(slug, project, mode, args, d, recordedSelection(selection, existing!))
-        : composeWorkflow(slug, project, mode, args, d, selection, live.resolution)
+        : composeFresh(args)
     return composeLegacyResult(composition, context, d, {
       existing,
       start,
@@ -150,7 +148,7 @@ async function composeTrialResult(
   const { row, opened, explore } = await composeNumberedFlow(composition, args, context, d, () =>
     assertPlanTaskNoteProvenance(composition, listNotes),
   )
-  const claimWarning = await followComposeTaskClaim(row, true, context, d, taskClaimPorts)
+  const claimWarning = await followComposeTaskClaim(row, 'warn', context, d, taskClaimPorts)
   return {
     ...(await cursorComposition(row, d, live, resolveChange)),
     cursor: {
@@ -167,6 +165,9 @@ async function composeTrialResult(
     graduated: undefined,
   }
 }
+
+const claimRefusal = (start: ReturnType<typeof decideCursorStart>) =>
+  start === 'reuse' ? 'warn' : 'abandon'
 
 async function composeLegacyResult(
   composition: ReturnType<typeof composeWorkflow>,
@@ -234,11 +235,12 @@ async function composeLegacyResult(
       },
       taskClaimPorts,
     )
+  const onRefusal = claimRefusal(start)
   const claimWarning = handedOff
     ? handedOff.claimWarning
     : adopted
       ? null
-      : await followComposeTaskClaim(row, start === 'reuse', context, d, taskClaimPorts)
+      : await followComposeTaskClaim(row, onRefusal, context, d, taskClaimPorts)
   const cursor = {
     id: row.id,
     n: row.ordinal + 1,
