@@ -34,6 +34,7 @@ import {
   spaceIdentity,
   writeMembershipPredicate,
 } from './schema.ts'
+import { stepCatalogueVersion, workflowVersion } from './schema-workflow-catalogue.ts'
 
 const identity = () => uuid('id').primaryKey()
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -95,6 +96,10 @@ export const lifecycleChange = pgTable.withRLS(
       .notNull()
       .references(() => project.id),
     taskKey: text('task_key'),
+    workflowVersionId: uuid('workflow_version_id').references(() => workflowVersion.id),
+    catalogueVersionId: uuid('catalogue_version_id').references(() => stepCatalogueVersion.id),
+    arguments: jsonb(),
+    stepPlan: jsonb('step_plan'),
     number: integer(),
     kind: text(),
     currentAt: timestamp('current_at', { withTimezone: true }),

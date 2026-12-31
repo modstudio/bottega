@@ -131,13 +131,19 @@ function referenceMap(
 export function collectHostedRowState(database: Database): HostedRowState {
   const collected: Record<HostedRowTable, Record<string, unknown>[]> = {
     workflow_obligation: database
-      .query<Record<string, unknown>, []>('SELECT * FROM workflow_obligation')
+      .query<Record<string, unknown>, []>(
+        'SELECT * FROM workflow_obligation WHERE cursor_record_id IS NOT NULL',
+      )
       .all(),
     workflow_step_text: database
-      .query<Record<string, unknown>, []>('SELECT * FROM workflow_step_text')
+      .query<Record<string, unknown>, []>(
+        'SELECT * FROM workflow_step_text WHERE cursor_record_id IS NOT NULL',
+      )
       .all(),
     workflow_text_copy: database
-      .query<Record<string, unknown>, []>('SELECT * FROM workflow_text_copy')
+      .query<Record<string, unknown>, []>(
+        'SELECT * FROM workflow_text_copy WHERE cursor_record_id IS NOT NULL',
+      )
       .all(),
     question_mutation_audit: database
       .query<Record<string, unknown>, []>('SELECT * FROM question_mutation_audit')

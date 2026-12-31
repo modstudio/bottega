@@ -12,6 +12,7 @@ import {
   WORKFLOW_HISTORY_UPLOAD_FINGERPRINT_KEY,
 } from '../record/record-history-upload-state.ts'
 import {
+  collectHostedRowState,
   HOSTED_ROW_TABLES,
   type HostedRowIds,
   type HostedRowPresence,
@@ -663,4 +664,33 @@ test('post-update retirement logs failure and returns normally', async () => {
     ),
   ).resolves.toBeUndefined()
   expect(output).toEqual(['default local project retirement failed: retirement fixture failure'])
+})
+
+test('hosted history inventory and release exclude attempt-owned step texts', async () => {
+  using database = migratedTestDatabase()
+  const ids = seedReleaseRows(database)
+  const attemptText = newRecordId()
+  database.exec(`
+    INSERT INTO lifecycle_change(id,project_id,task_key,attempt,mode)
+      SELECT 'flow',record_id,'DEV-1',1,'default' FROM project WHERE name='release-fixture';
+    INSERT INTO lifecycle_stage_attempt(id,project_id,change_id,stage,attempt,status,epoch)
+      SELECT 'attempt',project_id,id,'open',1,'done',1 FROM lifecycle_change WHERE id='flow';
+  `)
+  database
+    .query(`
+    INSERT INTO workflow_step_text(record_id,stage_attempt_id,step_ordinal,step_slug,body,created_at)
+      VALUES (?,'attempt',0,'done','attempt proof',?)
+  `)
+    .run(attemptText, at)
+  expect(collectHostedRowState(database).ids.workflow_step_text).toEqual(ids.workflow_step_text)
+  await releaseHostedRowsAfterUpdate(
+    { log: () => {} },
+    adapterDependencies(database, async (input) => {
+      expect(input.textIds).toEqual([...ids.workflow_step_text])
+      return { ...input, textIds: [...input.textIds, attemptText] }
+    }),
+  )
+  expect(database.query('SELECT record_id FROM workflow_step_text').all()).toEqual([
+    { record_id: attemptText },
+  ])
 })

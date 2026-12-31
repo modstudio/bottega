@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -16,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { machine, project, spaceIdentity, tenantPolicies } from './schema.ts'
 import { hubTask } from './schema-hub.ts'
+import { lifecycleStageAttempt } from './schema-lifecycle.ts'
 import { stepCatalogueVersion, workflowVersion } from './schema-workflow-catalogue.ts'
 
 export const taskFlow = pgTable.withRLS(
@@ -128,9 +130,12 @@ export const workflowObligation = pgTable.withRLS(
   {
     id: uuid().primaryKey(),
     spaceId: spaceIdentity(),
-    stageRecordId: uuid('stage_record_id')
-      .notNull()
-      .references(() => taskFlowStage.id, { onDelete: 'cascade' }),
+    stageRecordId: uuid('stage_record_id').references(() => taskFlowStage.id, {
+      onDelete: 'cascade',
+    }),
+    stageAttemptId: uuid('stage_attempt_id').references(() => lifecycleStageAttempt.id, {
+      onDelete: 'cascade',
+    }),
     stepOrdinal: integer('step_ordinal').notNull(),
     stepSlug: text('step_slug').notNull(),
     floor: text().notNull(),
@@ -151,6 +156,11 @@ export const workflowObligation = pgTable.withRLS(
   },
   (table) => [
     index('workflow_obligation_stage_record_id_idx').on(table.stageRecordId),
+    index('workflow_obligation_stage_attempt_id_idx').on(table.stageAttemptId),
+    check(
+      'workflow_obligation_one_step_check',
+      sql`(${table.stageRecordId} IS NULL) <> (${table.stageAttemptId} IS NULL)`,
+    ),
     ...tenantPolicies('workflow_obligation', table.spaceId),
   ],
 )
@@ -160,9 +170,12 @@ export const workflowStepText = pgTable.withRLS(
   {
     id: uuid().primaryKey(),
     spaceId: spaceIdentity(),
-    stageRecordId: uuid('stage_record_id')
-      .notNull()
-      .references(() => taskFlowStage.id, { onDelete: 'cascade' }),
+    stageRecordId: uuid('stage_record_id').references(() => taskFlowStage.id, {
+      onDelete: 'cascade',
+    }),
+    stageAttemptId: uuid('stage_attempt_id').references(() => lifecycleStageAttempt.id, {
+      onDelete: 'cascade',
+    }),
     stepOrdinal: integer('step_ordinal').notNull(),
     stepSlug: text('step_slug').notNull(),
     body: text().notNull(),
@@ -170,6 +183,11 @@ export const workflowStepText = pgTable.withRLS(
   },
   (table) => [
     index('workflow_step_text_stage_record_id_idx').on(table.stageRecordId),
+    index('workflow_step_text_stage_attempt_id_idx').on(table.stageAttemptId),
+    check(
+      'workflow_step_text_one_step_check',
+      sql`(${table.stageRecordId} IS NULL) <> (${table.stageAttemptId} IS NULL)`,
+    ),
     ...tenantPolicies('workflow_step_text', table.spaceId),
   ],
 )
@@ -180,15 +198,23 @@ export const workflowTextCopy = pgTable.withRLS(
     id: uuid().primaryKey(),
     spaceId: spaceIdentity(),
     workflowTextRecordId: uuid('workflow_text_record_id').notNull(),
-    stageRecordId: uuid('stage_record_id')
-      .notNull()
-      .references(() => taskFlowStage.id, { onDelete: 'cascade' }),
+    stageRecordId: uuid('stage_record_id').references(() => taskFlowStage.id, {
+      onDelete: 'cascade',
+    }),
+    stageAttemptId: uuid('stage_attempt_id').references(() => lifecycleStageAttempt.id, {
+      onDelete: 'cascade',
+    }),
     taskDocumentReference: text('task_document_reference').notNull(),
     copiedAt: timestamp('copied_at', { withTimezone: true }).notNull(),
   },
   (table) => [
     unique('workflow_text_copy_workflow_text_record_id_unique').on(table.workflowTextRecordId),
     index('workflow_text_copy_stage_record_id_idx').on(table.stageRecordId),
+    index('workflow_text_copy_stage_attempt_id_idx').on(table.stageAttemptId),
+    check(
+      'workflow_text_copy_one_step_check',
+      sql`(${table.stageRecordId} IS NULL) <> (${table.stageAttemptId} IS NULL)`,
+    ),
     ...tenantPolicies('workflow_text_copy', table.spaceId),
   ],
 )

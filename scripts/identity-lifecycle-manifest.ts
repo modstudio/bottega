@@ -9,6 +9,8 @@ export const LIFECYCLE_IDENTITY = {
   uuids: localColumns('lifecycle row identity or foreign key', [
     'lifecycle_change.id',
     'lifecycle_change.project_id',
+    'lifecycle_change.workflow_version_id',
+    'lifecycle_change.catalogue_version_id',
     'lifecycle_stage_attempt.id',
     'lifecycle_stage_attempt.project_id',
     'lifecycle_stage_attempt.change_id',

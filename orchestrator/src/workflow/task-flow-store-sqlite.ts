@@ -460,7 +460,7 @@ class SqliteTaskFlowStore {
   textByRecordId(recordId: string): TaskFlowTextBodyRow | null {
     return this.database
       .query<TaskFlowTextBodyRow, [string]>(
-        'SELECT cursor_record_id,step_ordinal,step_slug,body FROM workflow_step_text WHERE record_id=?',
+        'SELECT cursor_record_id,step_ordinal,step_slug,body FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL',
       )
       .get(recordId)
   }
@@ -469,7 +469,7 @@ class SqliteTaskFlowStore {
     return this.database
       .query<TaskFlowTextRow, [string]>(
         `SELECT record_id id,cursor_record_id,step_ordinal,step_slug,body,created_at
-         FROM workflow_step_text WHERE record_id=?`,
+         FROM workflow_step_text WHERE record_id=? AND cursor_record_id IS NOT NULL`,
       )
       .get(recordId)
   }
@@ -515,7 +515,7 @@ class SqliteTaskFlowStore {
     return (
       this.database
         .query<{ task_document_reference: string }, [string]>(
-          'SELECT task_document_reference FROM workflow_text_copy WHERE workflow_text_record_id=?',
+          'SELECT task_document_reference FROM workflow_text_copy WHERE workflow_text_record_id=? AND cursor_record_id IS NOT NULL',
         )
         .get(recordId)?.task_document_reference ?? null
     )
@@ -526,7 +526,7 @@ class SqliteTaskFlowStore {
       this.database
         .query<TaskFlowTextCopyRow, [string]>(
           `SELECT cursor_record_id,task_document_reference,copied_at
-           FROM workflow_text_copy WHERE workflow_text_record_id=?`,
+           FROM workflow_text_copy WHERE workflow_text_record_id=? AND cursor_record_id IS NOT NULL`,
         )
         .get(recordId) ?? null
     )
@@ -549,7 +549,7 @@ class SqliteTaskFlowStore {
     return this.database
       .query<TaskFlowObligationRow, [string]>(
         `SELECT ${WORKFLOW_OBLIGATION_FLOOR_COLUMNS},cursor_record_id,satisfied_at,abandoned_at
-         FROM workflow_obligation WHERE record_id=?`,
+         FROM workflow_obligation WHERE record_id=? AND cursor_record_id IS NOT NULL`,
       )
       .get(recordId)
   }

@@ -394,19 +394,22 @@ export async function readRecordTaskFlowPresenceTransaction(
       ])
     : []
   const obligations = input.obligationIds.length
-    ? await tx.unsafe('SELECT id FROM workflow_obligation WHERE id=ANY($1::uuid[]) ORDER BY id', [
-        input.obligationIds,
-      ])
+    ? await tx.unsafe(
+        'SELECT id FROM workflow_obligation WHERE id=ANY($1::uuid[]) AND stage_record_id IS NOT NULL ORDER BY id',
+        [input.obligationIds],
+      )
     : []
   const texts = input.textIds.length
-    ? await tx.unsafe('SELECT id FROM workflow_step_text WHERE id=ANY($1::uuid[]) ORDER BY id', [
-        input.textIds,
-      ])
+    ? await tx.unsafe(
+        'SELECT id FROM workflow_step_text WHERE id=ANY($1::uuid[]) AND stage_record_id IS NOT NULL ORDER BY id',
+        [input.textIds],
+      )
     : []
   const textCopies = input.textCopyIds.length
-    ? await tx.unsafe('SELECT id FROM workflow_text_copy WHERE id=ANY($1::uuid[]) ORDER BY id', [
-        input.textCopyIds,
-      ])
+    ? await tx.unsafe(
+        'SELECT id FROM workflow_text_copy WHERE id=ANY($1::uuid[]) AND stage_record_id IS NOT NULL ORDER BY id',
+        [input.textCopyIds],
+      )
     : []
   const questionPresence = await readRecordQuestionPresenceTransaction(tx, input)
   const ids = (rows: Array<Record<string, unknown>>) => rows.map((row) => String(row.id))
@@ -508,7 +511,7 @@ export async function readRecordTaskFlowTextTransaction(
       FROM workflow_step_text t
       JOIN task_flow_stage s ON s.id=t.stage_record_id AND s.space_id=t.space_id
       LEFT JOIN workflow_text_copy c
-        ON c.workflow_text_record_id=t.id AND c.space_id=t.space_id
+        ON c.workflow_text_record_id=t.id AND c.space_id=t.space_id AND c.stage_record_id IS NOT NULL
       WHERE t.id=${id}::uuid`
   const live = liveRows[0] as Record<string, unknown> | undefined
   if (live)

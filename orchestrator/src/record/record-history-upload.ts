@@ -83,9 +83,12 @@ export function historyUploadFingerprint(database: Database): HistoryUploadFinge
     return { table, count: row.count, maxRowid: row.maxRowid ?? 0 }
   }
   const sql = {
-    workflow_obligation: 'SELECT count(*) count,max(rowid) maxRowid FROM workflow_obligation',
-    workflow_step_text: 'SELECT count(*) count,max(rowid) maxRowid FROM workflow_step_text',
-    workflow_text_copy: 'SELECT count(*) count,max(rowid) maxRowid FROM workflow_text_copy',
+    workflow_obligation:
+      'SELECT count(*) count,max(rowid) maxRowid FROM workflow_obligation WHERE cursor_record_id IS NOT NULL',
+    workflow_step_text:
+      'SELECT count(*) count,max(rowid) maxRowid FROM workflow_step_text WHERE cursor_record_id IS NOT NULL',
+    workflow_text_copy:
+      'SELECT count(*) count,max(rowid) maxRowid FROM workflow_text_copy WHERE cursor_record_id IS NOT NULL',
     question_mutation_audit:
       'SELECT count(*) count,max(rowid) maxRowid FROM question_mutation_audit',
     question: 'SELECT count(*) count,max(rowid) maxRowid FROM question',
