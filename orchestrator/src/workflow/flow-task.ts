@@ -2,16 +2,12 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleFlowAssign } from '../../../shared/lifecycle-contract.ts'
-import {
-  legacyCursorAtHandle,
-  openLegacyCursorForTask,
-  openProjectFlowRows,
-} from './current-flow.ts'
+import { openProjectFlowRows } from './current-flow.ts'
 import { flowProjectClient } from './flow-cursor-store.ts'
 import type { TaskFlowListedStageRow } from './task-flow-store-types.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import { renewBoundCursorLease } from './workflow-lease-renewal.ts'
-import { followTaskCursorClaim } from './workflow-task-claim.ts'
+import { followTaskCursorClaimWithWarning } from './workflow-task-claim.ts'
 import { type HubTaskLookup, resolveHubTaskReference } from './workflow-task-reference.ts'
 
 type Flow = TaskFlowListedStageRow & {
@@ -28,37 +24,41 @@ type Assignment = {
   lookup?: HubTaskLookup
 }
 
+type Selection = Pick<Assignment, 'project' | 'key' | 'cursor'> & { session: string }
+
 function isFlow(row: TaskFlowListedStageRow): row is Flow {
   return row.listed_flow !== undefined
 }
 
-async function selectFlow(input: Assignment, session: string): Promise<Flow> {
-  const { project, database, cursor } = input
-  if (cursor !== undefined) {
-    const legacy = await legacyCursorAtHandle(database, project, cursor)
-    if (legacy) {
-      const handle = workflowCursorReference(cursor, project).cli
+function flowAtNumber(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
+  const { project, session, key, cursor } = input
+  const row = rows.find(({ id }) => id === cursor)
+  if (!row)
+    throw new Error(
+      `no open flow ${cursor} in ${project}; list flows with ${PLATFORM_SLUG} workflow cursors --project ${project}`,
+    )
+  if (!isFlow(row)) {
+    if (row.workflow_key)
       throw new Error(
-        `cursor ${cursor} takes its task through ${PLATFORM_SLUG} workflow compose ${legacy.workflow_slug}${handle} --arg key=${input.key}`,
+        `cursor ${cursor} already has task ${row.workflow_key}; choose a flow without a task`,
       )
-    }
+    const handle = workflowCursorReference(row.id, project).cli
+    throw new Error(
+      `cursor ${cursor} takes its task through ${PLATFORM_SLUG} workflow compose ${row.workflow_slug}${handle} --mode ${row.mode_slug} --arg key=${key}`,
+    )
   }
-  const rows = (
-    await openProjectFlowRows(database, project, cursor === undefined ? session : undefined)
-  ).filter(isFlow)
-  if (cursor !== undefined) {
-    const selected = rows.find(({ id }) => id === cursor)
-    if (!selected)
-      throw new Error(
-        `no open flow ${cursor} in ${project}; list flows with ${PLATFORM_SLUG} workflow cursors --project ${project}`,
-      )
-    if (selected.session_id !== session)
-      throw new Error(
-        `flow ${cursor} is held by session ${selected.session_id ?? '(none)'}; run the command in the owner session`,
-      )
-    return selected
-  }
-  const keyless = rows.filter(({ workflow_key }) => !workflow_key)
+  if (row.session_id !== session)
+    throw new Error(
+      `flow ${cursor} is held by session ${row.session_id ?? '(none)'}; run the command in the owner session`,
+    )
+  return row
+}
+
+function onlyTasklessFlow(rows: readonly TaskFlowListedStageRow[], input: Selection): Flow {
+  const { project, session } = input
+  const keyless = rows
+    .filter(isFlow)
+    .filter((row) => row.session_id === session && !row.workflow_key)
   if (!keyless.length)
     throw new Error(
       `this session holds no open flow without a task in ${project}; list flows with ${PLATFORM_SLUG} workflow cursors --project ${project}`,
@@ -73,6 +73,25 @@ async function selectFlow(input: Assignment, session: string): Promise<Flow> {
   return keyless[0]!
 }
 
+/** Finds other open work on the task by key as well as id, because an old cursor may lack the id. */
+function refuseOpenWork(
+  rows: readonly TaskFlowListedStageRow[],
+  selected: Flow,
+  task: { key: string; record_id: string },
+  project: string,
+): void {
+  const other = rows.find(
+    (row) =>
+      row.record_id !== selected.record_id &&
+      (row.workflow_key === task.key || row.task_record_id === task.record_id),
+  )
+  if (!other) return
+  const handle = workflowCursorReference(other.id, project).cli
+  throw new Error(
+    `task ${task.key} already has open ${isFlow(other) ? 'flow' : 'cursor'} ${other.id} (workflow ${other.workflow_slug}, session ${other.session_id ?? '(none)'}); run ${PLATFORM_SLUG} workflow step ${other.workflow_slug}${handle}`,
+  )
+}
+
 async function requireActiveTask(input: Assignment) {
   const { project, key } = input
   const task = await resolveHubTaskReference(project, key, input.lookup)
@@ -85,106 +104,46 @@ async function requireActiveTask(input: Assignment) {
   return task
 }
 
-type Target = Awaited<ReturnType<typeof flowProjectClient>>
-
-function openWorkRefusal(
-  kind: 'flow' | 'cursor',
+/** A flow with no open step is not listed, but still holds its task until it is closed. */
+async function refuseUnlistedFlow(
+  { client, destination, project }: Awaited<ReturnType<typeof flowProjectClient>>,
   key: string,
-  project: string,
-  number: number,
-  workflow: string | undefined,
-  owner: string | null,
-  changeId?: string,
-) {
-  const handle = workflowCursorReference(number, project).cli
-  const command = workflow
-    ? `${PLATFORM_SLUG} workflow step ${workflow}${handle}`
-    : `${PLATFORM_SLUG} change show ${changeId}`
-  return new Error(
-    `task ${key} already has open ${kind} ${number} (workflow ${workflow ?? 'unpinned'}, session ${owner ?? '(none)'}); run ${command}`,
-  )
-}
-
-async function refuseOpenFlow(target: Target, key: string, selected: Flow) {
-  const { client, destination, project } = target
-  const projectId = project.recordId
+  selected: Flow,
+): Promise<void> {
   let after: string | undefined
   do {
     const page = await client.listLifecycleChanges(
-      { projectId, taskKey: key, open: true, after },
+      { projectId: project.recordId, taskKey: key, open: true, after },
       destination,
     )
     const other = page.items.find(({ id, number }) => id !== selected.record_id && number !== null)
-    if (other) {
-      const row = await client.getLifecycleChange(other.id, destination)
-      const workflow = row.workflowVersionId ? await flowWorkflow(target, key, other.id) : undefined
-      throw openWorkRefusal(
-        'flow',
-        key,
-        project.name,
-        other.number!,
-        workflow,
-        other.ownerSession,
-        other.id,
+    if (other)
+      throw new Error(
+        `task ${key} already has flow ${other.number}, which has no open step (session ${other.ownerSession ?? '(none)'}); run ${PLATFORM_SLUG} change show ${other.id}`,
       )
-    }
     after = page.nextCursor ?? undefined
   } while (after !== undefined)
-}
-
-async function flowWorkflow({ client, project, destination }: Target, key: string, id: string) {
-  let after: string | undefined
-  do {
-    const page = await client.listLifecycleFlows(
-      { projectId: project.recordId, taskKeys: [key], after },
-      destination,
-    )
-    const matching = page.items.find((row) => row.id === id)
-    if (matching) return matching.workflow.slug
-    after = page.nextCursor ?? undefined
-  } while (after !== undefined)
-}
-
-async function followClaim(input: Assignment, session: string, cursor: number) {
-  try {
-    await followTaskCursorClaim({
-      project: input.project,
-      taskKey: input.key,
-      session,
-      verb: 'compose',
-      database: input.database,
-    })
-    return null
-  } catch (error) {
-    const handle = workflowCursorReference(cursor, input.project).cli
-    const detail = error instanceof Error ? error.message : String(error)
-    return `warning: flow ${cursor} has task ${input.key} but its claim could not be taken: ${detail}; run ${PLATFORM_SLUG} workflow task ${input.key}${handle} to retake it`
-  }
 }
 
 export async function assignFlowTask(input: Assignment) {
-  const { session, project, key, database, kind } = input
+  const { session, project, database, kind } = input
   if (!session)
     throw new Error('workflow task needs a session; run it in the session that holds the flow')
-  const row = await selectFlow(input, session)
+  const rows = await openProjectFlowRows(database, project)
+  const selection = { project, session, key: input.key, cursor: input.cursor }
+  const row =
+    input.cursor === undefined ? onlyTasklessFlow(rows, selection) : flowAtNumber(rows, selection)
+  // The lookup accepts a key in any case; every check and write uses the task's own.
   const task = await requireActiveTask(input)
+  const { key } = task
   const alreadyAssigned = row.workflow_key === key
   if (row.workflow_key && !alreadyAssigned)
     throw new Error(
       `flow ${row.id} already has task ${row.workflow_key}; choose a flow without a task`,
     )
+  refuseOpenWork(rows, row, task, project)
   const target = await flowProjectClient(project, database)
-  await refuseOpenFlow(target, key, row)
-  const cursor = await openLegacyCursorForTask(database, task.record_id)
-  if (cursor)
-    throw openWorkRefusal(
-      'cursor',
-      key,
-      project,
-      cursor.id,
-      cursor.workflow_slug,
-      cursor.session_id,
-    )
+  await refuseUnlistedFlow(target, key, row)
   const { client, destination } = target
   const epoch = await renewBoundCursorLease({
     row,
@@ -213,6 +172,13 @@ export async function assignFlowTask(input: Assignment) {
     cursor: row.id,
     key,
     alreadyAssigned,
-    warning: await followClaim(input, session, row.id),
+    warning: await followTaskCursorClaimWithWarning({
+      project,
+      taskKey: key,
+      session,
+      verb: 'task',
+      database,
+      retake: `workflow task ${key}${workflowCursorReference(row.id, project).cli}`,
+    }),
   }
 }

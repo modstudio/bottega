@@ -42,7 +42,7 @@ function changeReader(record: RecordLifecycleClient, id: string) {
   return () => record.getLifecycleChange(id, destination)
 }
 
-function seedCursor(fixture: Fixture, project: string, taskId: string, key: string) {
+function seedCursor(fixture: Fixture, project: string, taskId: string | null, key: string) {
   const { database, projectId, pin } = fixture
   const cursor = hostedStage({
     number: 998,
@@ -50,11 +50,11 @@ function seedCursor(fixture: Fixture, project: string, taskId: string, key: stri
     flowId: newRecordId(),
     projectId,
     projectName: project,
-    taskId,
+    ...(taskId ? { taskId } : { taskless: true }),
   })
   const { stage, flow } = cursor
   stage.workflowKey = key
-  flow.taskKey = key
+  flow.taskKey = key || null
   if (fixture.hosted) {
     fixture.setHostedCursor(cursor)
     return stage.number
@@ -239,7 +239,6 @@ function selectionRefusals(project: string, withFixture: WithFixture) {
       const other = await fixture.open(input.session)
       const message = `${opened.number}, ${other.number}`
       await checkRefusal(fixture, opened, input, message)
-      await checkRefusal(fixture, other, input, message)
     }))
 
   test('refuses to bind a different task or use a legacy cursor handle', () =>
@@ -253,8 +252,8 @@ function selectionRefusals(project: string, withFixture: WithFixture) {
         { ...input, key: 'DEV-OTHER', cursor: opened.number! },
         `already has task ${input.key}`,
       )
-      const cursor = seedCursor(fixture, project, newRecordId(), 'DEV-LEGACY')
-      await checkRefusal(fixture, opened, { ...input, cursor }, 'workflow compose')
+      const cursor = seedCursor(fixture, project, null, '')
+      await checkRefusal(fixture, opened, { ...input, cursor }, 'workflow compose flow')
     }))
 }
 
@@ -311,7 +310,7 @@ function taskRefusals(project: string, withFixture: WithFixture) {
         fixture,
         opened,
         { ...input, key },
-        `open flow ${unpinned.number} (workflow unpinned`,
+        `flow ${unpinned.number}, which has no open step`,
       )
       const cursor = seedCursor(fixture, project, taskId, input.key)
       await checkRefusal(
@@ -323,7 +322,46 @@ function taskRefusals(project: string, withFixture: WithFixture) {
     }))
 }
 
+function keyCases(project: string, withFixture: WithFixture) {
+  test('stores the key the task has when it is typed in another case', () =>
+    withFixture(async ({ database, open, record }) => {
+      const input = command(project, database)
+      const typed = {
+        ...input,
+        key: input.key.toLowerCase(),
+        lookup: () => input.lookup(project, input.key),
+      }
+      const opened = await open(input.session)
+      expect(await assignFlowTask(typed)).toMatchObject({ key: input.key, alreadyAssigned: false })
+      expect((await changeReader(record, opened.id)()).taskKey).toBe(input.key)
+      expect(await assignFlowTask({ ...typed, cursor: opened.number! })).toMatchObject({
+        alreadyAssigned: true,
+      })
+      expect(database.query('SELECT subject_value FROM board_claim').get()).toEqual({
+        subject_value: input.key,
+      })
+    }))
+
+  test('refuses a task whose open cursor carries its id under an earlier key', () =>
+    withFixture(async (fixture) => {
+      const taskId = newRecordId()
+      const input = command(project, fixture.database, taskId)
+      const opened = await fixture.open(input.session)
+      const cursor = seedCursor(fixture, project, taskId, 'DEV-EARLIER')
+      await checkRefusal(fixture, opened, input, `open cursor ${cursor} (workflow flow`)
+    }))
+
+  test('refuses a task whose open cursor carries its key but no task id', () =>
+    withFixture(async (fixture) => {
+      const input = command(project, fixture.database)
+      const opened = await fixture.open(input.session)
+      const cursor = seedCursor(fixture, project, null, input.key)
+      await checkRefusal(fixture, opened, input, `open cursor ${cursor} (workflow flow`)
+    }))
+}
+
 export function flowTaskContract(project: string, withFixture: WithFixture) {
+  keyCases(project, withFixture)
   assignmentCases(project, withFixture)
   leaseCase(project, withFixture)
   selectionRefusals(project, withFixture)

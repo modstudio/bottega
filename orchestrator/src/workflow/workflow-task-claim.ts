@@ -16,6 +16,7 @@ import type { RenewTaskClaim } from '../run/run-task-claim-renewal.ts'
 
 export type TaskCursorClaimVerb =
   | 'compose'
+  | 'task'
   | 'advance'
   | 'await'
   | 'rule'
@@ -108,12 +109,13 @@ export async function followTaskCursorClaimWithWarning(input: {
   session: string | null | undefined
   verb: TaskCursorClaimVerb
   database?: Database
+  retake?: string
 }): Promise<string | null> {
   try {
     await followTaskCursorClaim(input)
     return null
   } catch (error) {
-    return input.taskKey ? taskClaimFollowWarning(input.taskKey, error) : null
+    return input.taskKey ? taskClaimFollowWarning(input.taskKey, error, input.retake) : null
   }
 }
 
@@ -156,7 +158,11 @@ export function taskClaimReleaseWarning(project: string, key: string, error: unk
   return `warning: task cursor closed but its claim could not be released: ${detail}; run board claim release-task ${key} --project ${project}`
 }
 
-export function taskClaimFollowWarning(key: string, error: unknown): string {
+export function taskClaimFollowWarning(
+  key: string,
+  error: unknown,
+  retake = `workflow next for ${key}`,
+): string {
   const detail = error instanceof Error ? error.message : String(error)
-  return `warning: task cursor moved but its claim did not move: ${detail}; run workflow next for ${key} to retake it`
+  return `warning: task cursor moved but its claim did not move: ${detail}; run ${retake} to retake it`
 }

@@ -146,7 +146,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/current-flow.ts', [
-    './task-flow-store-record.ts',
     './flow-cursor-row.ts',
     './workflow-pinned-versions.ts',
     './task-flow-store-types.ts',

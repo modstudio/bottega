@@ -39,8 +39,6 @@ const cursorOnlyReasons: Record<string, string> = {
 
 const engineReadBaseline: Record<string, Record<string, number>> = {
   'workflow/current-flow.ts': {
-    openStageForTask: 1,
-    stageByHandle: 1,
     openQuestionStages: 1,
     listOpenStages: 2,
     listOpenCursorStages: 1,
