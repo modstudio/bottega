@@ -544,6 +544,34 @@ test('hosted row release archives exactly the rows it deletes before removing th
   database.close()
 })
 
+test('hosted row release keeps a cursor newly referenced by a local question', async () => {
+  using database = migratedTestDatabase()
+  const ids = seedReleaseRows(database)
+  const [cursor] = ids.workflow_cursor
+  const lateQuestion = newRecordId()
+  await releaseHostedRowsAfterUpdate(
+    { log: () => {} },
+    {
+      ...adapterDependencies(database, async (input) => input),
+      archive: () => {
+        database.run(
+          `INSERT INTO question (record_id,number,workflow_cursor_record_id,asked_at,question)
+           VALUES (?,2,?,?,'Still waiting?')`,
+          [lateQuestion, cursor!, at],
+        )
+        return '/tmp/release.jsonl'
+      },
+    },
+  )
+  expect(database.query('SELECT record_id FROM workflow_cursor').all()).toEqual([
+    { record_id: cursor },
+  ])
+  expect(database.query('SELECT record_id FROM question ORDER BY number').all()).toEqual([
+    { record_id: [...ids.question][0] },
+    { record_id: lateQuestion },
+  ])
+})
+
 test('a failing hosted row release archive writer leaves every row in place', async () => {
   const database = migratedTestDatabase()
   seedReleaseRows(database)

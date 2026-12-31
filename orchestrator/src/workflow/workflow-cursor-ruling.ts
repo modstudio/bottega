@@ -1,8 +1,9 @@
 // concern: workflow cursor ruling
-/** Applies one hosted-first ruling to a waiting workflow cursor and its local question. */
+/** Asks a question on a workflow step and applies its ruling, on a cursor or a flow. */
 
 import type { Database } from 'bun:sqlite'
 import { nowIso, sessionId, writableDb } from '../database/db.ts'
+import { projectByName } from '../project/projects.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import {
   openQuestionOnStep,
@@ -14,19 +15,23 @@ import { RefusalError } from '../refusal-error.ts'
 import {
   answerWorkflowQuestion,
   authorizeWorkflowQuestionMutation,
+  upsertWorkflowQuestion,
 } from '../run/question-mutation.ts'
-import { resolvedRulingPersonName } from '../run/ruling-attribution.ts'
-import { refuseUnsupportedFlow } from './flow-cursor-row.ts'
+import { requireSelfDeclaredAllowed, resolvedRulingPersonName } from '../run/ruling-attribution.ts'
+import { isFlowCursor } from './flow-cursor-row.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
-import { workflowKeyOf } from './workflow-cursor-arguments.ts'
+import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorName } from './workflow-cursor-format.ts'
+import { refuseTerminalCursor } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
   type SelectableCursorRow,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
+import type { CursorSummary } from './workflow-handoff-types.ts'
+import { renewOwnedFlow } from './workflow-lease-renewal.ts'
 import { decideWorkflowRuleAnswer, pinnedWorkflowRuleStep } from './workflow-rule-answer.ts'
 import { strandedWorkflowQuestionRemedy } from './workflow-stranded-question.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
@@ -41,6 +46,55 @@ function selectOpenWorkflowQuestion(
     slug: cursor.step_slug,
   })
   return row ? { record_id: String(row.record_id), number: Number(row.number) } : null
+}
+
+async function ruleQuestionAtStep(
+  row: SelectableCursorRow,
+  subject: string,
+  context: WorkflowCursorContext,
+  fromOperator: boolean,
+  database: Database,
+) {
+  const questions = await questionsForWorkflowCursor(database, row.record_id)
+  const strandedQuestion = strandedWorkflowQuestionRemedy(questions, row.state)
+  const recovery = isFlowCursor(row) && row.state === 'running'
+  if (row.state !== 'awaiting-ruling' && !recovery)
+    throw new Error(
+      `${subject} is not awaiting a ruling${strandedQuestion ? `; ${strandedQuestion}` : ''}`,
+    )
+  const authority = ruleQuestionAuthority(row, subject, context, fromOperator, database)
+  const question = selectOpenWorkflowQuestion(row, questions)
+  if (!question)
+    throw new Error(
+      `${subject} has no open question to rule on${strandedQuestion ? `; ${strandedQuestion}` : ''}`,
+    )
+  return { question, ...authority }
+}
+
+function ruleQuestionAuthority(
+  row: SelectableCursorRow,
+  subject: string,
+  context: WorkflowCursorContext,
+  fromOperator: boolean,
+  database: Database,
+) {
+  const step = pinnedWorkflowRuleStep(row, subject, database)
+  const refusal = decideWorkflowRuleAnswer({
+    fromOperator,
+    operatorRuling: Boolean(step.operatorRuling),
+  })
+  if (refusal) throw new RefusalError(refusal)
+  const actor = isFlowCursor(row) ? (context.session ?? null) : sessionId()
+  const adoptionReason = authorizeWorkflowQuestionMutation({
+    owner: row.session_id,
+    actor,
+    fromOperator,
+    subject,
+    action: 'rule',
+    chainLastActivityAt: Date.parse(row.updated_at),
+    database,
+  })
+  return { actor, adoptionReason }
 }
 
 export async function ruleWorkflow(
@@ -59,41 +113,27 @@ export async function ruleWorkflow(
   if (ruling?.trim())
     await assertOrchestratorProse([{ field: 'ruling text', text: ruling, prior: null }])
   if (!ruling?.trim()) throw new Error('--ruling is required')
+  requireSelfDeclaredAllowed(fromOperator)
   await linkResolvedWorkflowTask(project, context, database)
-  const row = await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
-  if (!row)
+  const selected = await findWorkflowCursor(project, slug, mode, args, context, database, cursor)
+  if (!selected)
     throw new Error(
       `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
     )
-  refuseUnsupportedFlow(row, 'rule')
-  const questions = await questionsForWorkflowCursor(database, row.record_id)
-  const strandedQuestion = strandedWorkflowQuestionRemedy(questions, row.state)
-  if (row.state !== 'awaiting-ruling')
-    throw new Error(
-      `${cursorName(slug, mode, row.workflow_key)} is not awaiting a ruling${strandedQuestion ? `; ${strandedQuestion}` : ''}`,
-    )
-  const step = pinnedWorkflowRuleStep(row, cursorName(slug, mode, row.workflow_key), database)
-  const refusal = decideWorkflowRuleAnswer({
+  const row = isFlowCursor(selected)
+    ? await renewOwnedFlow(selected, 'rule', context.session, database, context.taskFlowClient)
+    : selected
+  const subject = isFlowCursor(row)
+    ? `flow ${row.id} step ${row.step_slug}`
+    : cursorName(slug, mode, row.workflow_key)
+  const { question, actor, adoptionReason } = await ruleQuestionAtStep(
+    row,
+    subject,
+    context,
     fromOperator,
-    operatorRuling: Boolean(step.operatorRuling),
-  })
-  if (refusal) throw new RefusalError(refusal)
-  const actor = sessionId()
-  const adoptionReason = authorizeWorkflowQuestionMutation({
-    owner: row.session_id,
-    actor,
-    fromOperator,
-    subject: cursorName(slug, mode, row.workflow_key),
-    action: 'rule',
-    chainLastActivityAt: Date.parse(row.updated_at),
     database,
-  })
+  )
   const at = nowIso()
-  const question = selectOpenWorkflowQuestion(row, questions)
-  if (!question)
-    throw new Error(
-      `${cursorName(slug, mode, row.workflow_key)} has no open question to rule on${strandedQuestion ? `; ${strandedQuestion}` : ''}`,
-    )
   await followTaskCursorClaim({
     project: row.project,
     taskKey: row.workflow_key || null,
@@ -147,31 +187,112 @@ async function applyWorkflowRulingLocally(input: {
   database: Database
 }): Promise<{ summary: string; questionId: number; cursorRecordId: string }> {
   const { row, question, database } = input
-  const result = await saveTaskFlow('stage-update', input.payload, {
-    target: taskFlowWriteTarget(row.project, database),
-    client: input.context.taskFlowClient,
-    between: () =>
-      answerWorkflowQuestion(
-        {
-          questionId: question.record_id,
-          cursorId: row.record_id,
-          ruling: input.ruling,
-          at: input.at,
-          actor: input.actor,
-          fromOperator: input.fromOperator,
-          forOverride: input.forOverride,
-          personName: resolvedRulingPersonName(input.fromOperator),
-          channel: input.channel,
-          adoptionReason: input.adoptionReason,
-        },
-        database,
-      ),
-    after: () => {
-      return {
-        summary: `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} is running at step ${row.ordinal + 1} ${row.step_slug}.`,
-        questionId: question.number,
-      }
-    },
+  const answer = () =>
+    answerWorkflowQuestion(
+      {
+        questionId: question.record_id,
+        cursorId: row.record_id,
+        ruling: input.ruling,
+        at: input.at,
+        actor: input.actor,
+        fromOperator: input.fromOperator,
+        forOverride: input.forOverride,
+        personName: resolvedRulingPersonName(input.fromOperator),
+        channel: input.channel,
+        adoptionReason: input.adoptionReason,
+      },
+      database,
+    )
+  if (isFlowCursor(row) && row.state === 'running') await answer()
+  else
+    await saveTaskFlow('stage-update', input.payload, {
+      target: taskFlowWriteTarget(row, database),
+      client: input.context.taskFlowClient,
+      between: answer,
+    })
+  const name = isFlowCursor(row)
+    ? `flow ${row.id}`
+    : cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)
+  return {
+    summary: `${name} is running at step ${row.ordinal + 1} ${row.step_slug}.`,
+    questionId: question.number,
+    cursorRecordId: row.record_id,
+  }
+}
+
+export async function awaitWorkflowRulingImpl(
+  slug: string,
+  project: string,
+  mode: string,
+  args: Record<string, string>,
+  question: string | undefined,
+  context: WorkflowCursorContext,
+  d: Database = writableDb(),
+  cursor?: number,
+): Promise<{ summary: CursorSummary & { questionId: number }; cursorId: string }> {
+  if (!question?.trim()) throw new Error('--question is required')
+  await linkResolvedWorkflowTask(project, context, d)
+  const selected = await findWorkflowCursor(project, slug, mode, args, context, d, cursor)
+  if (!selected)
+    throw new Error(
+      `${cursorName(slug, mode, workflowKeyOf(args))} has no cursor; compose the workflow first`,
+    )
+  const row = isFlowCursor(selected)
+    ? await renewOwnedFlow(selected, 'await', context.session, d, context.taskFlowClient)
+    : selected
+  refuseTerminalCursor(row)
+  await followTaskCursorClaim({
+    project: row.project,
+    taskKey: row.workflow_key || null,
+    session: row.session_id && row.session_id !== context.session ? null : context.session,
+    verb: 'await',
+    database: d,
   })
-  return { summary: result.summary, questionId: result.questionId, cursorRecordId: row.record_id }
+  const resolved = resolveCursorArguments(row, args, d)
+  const at = resolved.updatedAt
+  const payload: TaskFlowIntentInput<'await-ruling'> = {
+    requestId: taskFlowRequestId('await-ruling', [row.record_id, String(row.revision)]),
+    stage: {
+      id: row.record_id,
+      expectedRevision: row.revision,
+      values: {
+        arguments: resolved.args,
+        closedStepNotes: JSON.parse(resolved.closed) as unknown[],
+        state: 'awaiting-ruling' as const,
+        question: question.trim(),
+        sessionId: cursorOwnerAfter('await', row.session_id, context.session),
+        updatedAt: at,
+      },
+    },
+  }
+  const recordedQuestion = await upsertWorkflowQuestion(
+    {
+      cursorId: row.record_id,
+      projectId: projectByName(row.project, d)?.recordId ?? null,
+      workflowKey: row.workflow_key,
+      workflowTaskRecordId: row.task_record_id,
+      flow: isFlowCursor(row),
+      cursorOrdinal: row.ordinal,
+      stepSlug: row.step_slug,
+      question: question.trim(),
+      at,
+    },
+    d,
+  )
+  await saveTaskFlow('await-ruling', payload, {
+    target: taskFlowWriteTarget(row, d),
+    client: context.taskFlowClient,
+  })
+  const result = {
+    summary: {
+      id: row.id,
+      n: row.ordinal + 1,
+      slug: row.step_slug,
+      state: 'awaiting-ruling' as const,
+      opened: false,
+      questionId: recordedQuestion.number,
+    },
+    cursorId: row.record_id,
+  }
+  return result
 }

@@ -88,6 +88,7 @@ export const recordQuestionModules: RecordModule[] = [
     '../../../shared/record/schema-question.ts',
     './record-question-contract.ts',
     './record-question-values.ts',
+    './record-task-flow-contract.ts',
   ]),
   module('orchestrator/src/record/record-question-write.ts', [
     '../../../shared/hosted-secret-mask.ts',
@@ -121,7 +122,9 @@ export const recordQuestionModules: RecordModule[] = [
     './question-store-types.ts',
   ]),
   module('orchestrator/src/question-store/question-run-pusher.ts', ['bun:sqlite']),
-  module('orchestrator/src/question-store/question-store-sql.ts', []),
+  module('orchestrator/src/question-store/question-store-sql.ts', [
+    '../record/record-task-flow-contract.ts',
+  ]),
   module('orchestrator/src/question-store/question-store-sqlite.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -131,6 +134,8 @@ export const recordQuestionModules: RecordModule[] = [
     './question-store-sqlite-reads.ts',
     './question-store-types.ts',
     './run-question-write-guard.ts',
+    './question-store-sql.ts',
+    '../record/record-task-flow-contract.ts',
   ]),
   module('orchestrator/src/question-store/run-question-write-guard.ts', []),
   module('orchestrator/src/question-store/question-store-record.ts', [

@@ -5,12 +5,14 @@ import { LIFECYCLE_CHANGES_PAGE_LIMIT } from '../../../shared/record-paging-cont
 import { flowCommandContract } from '../workflow/flow-command-contract.fixture.ts'
 import { flowComposeContract } from '../workflow/flow-compose-contract.fixture.ts'
 import { flowCursorContract } from '../workflow/flow-cursor-contract.fixture.ts'
+import { flowQuestionContract } from '../workflow/flow-question-contract.fixture.ts'
 import { lifecycleFlowListContract } from './lifecycle-flow-list-contract.fixture.ts'
 import { lifecycleMoveContract } from './lifecycle-move-contract.fixture.ts'
 import {
   LifecycleLeaseHeldError,
   type RecordLifecycleClient,
 } from './record-api-client-lifecycle.ts'
+import type { RecordQuestionClient } from './record-api-client-question.ts'
 
 const machine = 'contract-machine'
 const session = 'contract-owner'
@@ -33,6 +35,7 @@ export function lifecycleClientContract(
   seed: Parameters<typeof lifecycleMoveContract>[3],
   fault: Parameters<typeof lifecycleMoveContract>[4],
   localDatabase?: () => Database,
+  hostedQuestions?: RecordQuestionClient,
 ) {
   const open = () => client().openLifecycleFlow({ projectId: project(), session, machine }, target)
 
@@ -84,6 +87,15 @@ export function lifecycleClientContract(
     localDatabase,
   )
   flowComposeContract(client, project, seed, expire, localDatabase)
+  flowQuestionContract({
+    client,
+    project,
+    seed,
+    expire,
+    fault,
+    local: localDatabase,
+    hosted: hostedQuestions,
+  })
 }
 
 function lifecycleInputContract(

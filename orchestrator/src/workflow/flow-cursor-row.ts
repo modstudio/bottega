@@ -29,7 +29,6 @@ type FlowOperation =
   | 'abandon'
   | 'await'
   | 'rule'
-  | 'self-ruling'
   | 'handoff'
   | 'repin'
   | 'attach-text'
@@ -43,10 +42,8 @@ export function refuseUnsupportedFlow(
 ): void {
   if (!isFlowCursor(row)) return
   const label = `flow ${row.id}`
-  if (operation !== 'serve' && operation !== 'next' && operation !== 'abandon')
+  if (!['serve', 'next', 'abandon', 'await', 'rule'].includes(operation))
     throw new Error(`${label} does not support ${operation}`)
-  if (row.state === 'awaiting-ruling')
-    throw new Error(`${label} does not support ${operation} while awaiting a ruling`)
   if ((JSON.parse(row.args) as Record<string, unknown>).change || options?.args?.change)
     throw new Error(`${label} does not support ${operation} with a change argument`)
   if (!options?.readOnly && (!row.session_id || options?.session !== row.session_id))

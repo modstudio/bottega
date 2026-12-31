@@ -66,6 +66,7 @@ type InboxQuestion = {
 
 type WorkflowInboxQuestion = {
   kind: 'workflow'
+  flow_number?: number
   question_id: number
   question_record_id: string
   workflow: string
@@ -105,7 +106,6 @@ function inboxSessionCanAnswer(
 async function workflowInboxQuestions(
   input: InboxQuery,
   rows: Awaited<ReturnType<typeof inboxQuestionGroups>>['workflow'],
-  database: Database = db(),
   sid: string | null = sessionId(),
 ): Promise<WorkflowInboxQuestion[]> {
   if (input.scope === 'session') return []
@@ -126,6 +126,7 @@ async function workflowInboxQuestions(
     const canAnswer = inboxSessionCanAnswer(row.session_id, sid)
     return {
       kind: 'workflow',
+      ...(row.is_flow ? { flow_number: row.cursor_record_id } : {}),
       question_id: row.number,
       question_record_id: row.record_id,
       workflow: row.workflow_slug,
@@ -147,7 +148,7 @@ async function workflowInboxQuestions(
         : null,
       ownership_notice: canAnswer
         ? null
-        : `owned by session ${row.session_id ?? 'unknown'}; only that session, or the operator relaying a decision, may answer it`,
+        : `owned by session ${row.session_id ?? 'unknown'}; ${row.is_flow ? 'only that session' : 'only that session, or the operator relaying a decision,'} may answer it`,
     }
   })
 }
@@ -240,7 +241,7 @@ export async function queryInbox(
           filed_at: q.filed_at,
         }),
       ),
-      ...(await workflowInboxQuestions(input, inbox.workflow, database, sid)),
+      ...(await workflowInboxQuestions(input, inbox.workflow, sid)),
     ],
   }
 }
@@ -336,7 +337,7 @@ function presentWorkflowQuestions(
 ): void {
   for (const q of rows) {
     log(
-      `\nworkflow ${q.workflow} · ${q.project} · mode ${q.mode} · step ${q.step.n} ${q.step.slug}`,
+      `\n${q.flow_number === undefined ? '' : `flow ${q.flow_number} · `}workflow ${q.workflow} · ${q.project} · mode ${q.mode} · step ${q.step.n} ${q.step.slug}`,
     )
     log(`  [q${q.question_id}] ${q.question}`)
     if (q.answer_command) log(`        answer: ${q.answer_command}`)

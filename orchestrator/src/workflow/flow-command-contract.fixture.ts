@@ -9,6 +9,7 @@ import {
 import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import type { RecordQuestionClient } from '../record/record-api-client-question.ts'
 import { identity } from '../record/record-api-identity.fixture.ts'
 import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { isFlowCursor, refuseUnsupportedFlow } from './flow-cursor-row.ts'
@@ -17,11 +18,9 @@ import { flowTaskContract } from './flow-task-contract.fixture.ts'
 import { saveTaskFlow } from './task-flow-save.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import { hostedStage } from './task-flow-store-record.fixture.ts'
-import { awaitWorkflowRuling } from './workflow-cursor.ts'
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { bindCursorArguments } from './workflow-cursor-binding.ts'
 import { closeCursorResult } from './workflow-cursor-close.ts'
-import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { handoffWorkflow } from './workflow-handoff.ts'
@@ -104,6 +103,7 @@ export function setupHosted(
   writes: string[],
   stages: ReturnType<typeof hostedStage>[] = [],
   requests?: string[],
+  questions?: RecordQuestionClient,
 ) {
   const memory = createMemoryRecordApiClient({ taskFlowStages: stages })
   d.run('UPDATE project SET record_id=?, settings=? WHERE name=?', [
@@ -116,7 +116,7 @@ export function setupHosted(
     ['now', resolvedRecordOrigin()],
   )
   rememberProjectSpace(d, project, identity.activeSpaceId!)
-  const hosted = { ...memory, ...client, whoami: async () => identity }
+  const hosted = { ...memory, ...client, ...questions, whoami: async () => identity }
   const counted = new Proxy(hosted, {
     get(target, key) {
       const method = Reflect.get(target, key)
@@ -132,7 +132,12 @@ export function setupHosted(
   return counted
 }
 
-async function open(client: RecordLifecycleClient, projectId: string, pin: Pin, owner = session) {
+export async function open(
+  client: RecordLifecycleClient,
+  projectId: string,
+  pin: Pin,
+  owner = session,
+) {
   const destination = { destinationSpaceId: '' }
   const change = await client.openLifecycleFlow(
     { projectId, session: owner, machine: 'fixture-machine' },
@@ -395,65 +400,6 @@ type FlowTestTarget = {
 }
 type RefusalCase = [string, () => Promise<unknown>]
 
-function unsupportedOperations(
-  d: Database,
-  row: SelectableCursorRow,
-  target: FlowTestTarget,
-): RefusalCase[] {
-  const { cursor, context } = target
-  return [
-    [
-      'does not support await',
-      () =>
-        awaitWorkflowRuling(
-          slug,
-          project,
-          'default',
-          pinArguments,
-          'Which option should proceed?',
-          context,
-          d,
-          undefined,
-          cursor,
-        ),
-    ],
-    [
-      'does not support rule',
-      () =>
-        ruleWorkflow(
-          slug,
-          project,
-          'default',
-          pinArguments,
-          'Proceed with the first option.',
-          false,
-          'cli',
-          context,
-          d,
-          cursor,
-        ),
-    ],
-    [
-      'does not support self-ruling',
-      () =>
-        closeCursorResult(
-          {
-            ...target,
-            action: 'next',
-            note: 'Reviewed.',
-            selfRuling: {
-              ruling: 'Proceed with the first option.',
-              basis: 'The review succeeded.',
-              channel: 'cli',
-            },
-          },
-          d,
-        ),
-    ],
-    ...otherUnsupportedOperations(d, row, target),
-  ]
-}
-
 function otherUnsupportedOperations(
   d: Database,
   row: SelectableCursorRow,
@@ -559,7 +505,7 @@ async function refuseFlowOperations(
   const target = { ...identity, cursor, args: pinArguments, context }
   const foreign = { ...target, context: { ...context, session: 'foreign' } }
   const operations = [
-    ...unsupportedOperations(d, row, target),
+    ...otherUnsupportedOperations(d, row, target),
     ...flowOwnershipRefusals(d, target, foreign, change.id),
   ]
   const before = d.serialize()
@@ -595,57 +541,6 @@ async function refuseFlowOperations(
     cursor,
   )
   expect(read.slug).toBe('first')
-}
-
-async function refuseWaitingFlow(
-  d: Database,
-  change: Awaited<ReturnType<typeof open>>,
-  context: FlowTestContext,
-  record: RecordLifecycleClient,
-  writes: string[],
-) {
-  const cursor = change.number!
-  const target = { project, workflow: slug, mode: 'default', cursor, context, args: pinArguments }
-  const row = await taskFlowReadStore(d, context.taskFlowClient, { project }).stageByHandle(
-    project,
-    cursor,
-  )
-  if (!isFlowCursor(row) || !row.attempt_id)
-    throw new Error('fixture flow is missing its first attempt')
-  const destination = { destinationSpaceId: '' }
-  const waiting = await record.moveLifecycleFlow(
-    change.id,
-    {
-      epoch: change.epoch,
-      session,
-      wait: { attemptId: row.attempt_id, name: 'ruling', payload: { question: 'Which choice?' } },
-    },
-    destination,
-  )
-  const before = d.serialize()
-  await expect(
-    getWorkflowStepWithCursor(
-      slug,
-      project,
-      'first',
-      pinArguments,
-      'default',
-      context,
-      d,
-      {},
-      cursor,
-    ),
-  ).rejects.toThrow('does not support serve while awaiting a ruling')
-  await expect(
-    closeCursorResult({ ...target, action: 'next', note: 'Reviewed.' }, d),
-  ).rejects.toThrow('does not support next while awaiting a ruling')
-  await expect(
-    closeCursorResult({ ...target, action: 'abandon', reason: 'Stop here.', surface: 'cli' }, d),
-  ).rejects.toThrow('does not support abandon while awaiting a ruling')
-  expect(d.serialize()).toEqual(before)
-  expect(writes).toEqual([])
-  const attempts = await record.listLifecycleAttempts({ changeId: change.id }, destination)
-  expect(attempts.items).toEqual([waiting.attempt!])
 }
 
 async function proveFlowSave(d: Database, number: number, context: FlowTestContext) {
@@ -906,7 +801,6 @@ export function flowCommandContract(
         } else if (verb === 'refuse') {
           await refuseFlowOperations(d, change, context, writes)
           await refuseUnreadableFlows(d, record, change, pin, taskFlowClient)
-          await refuseWaitingFlow(d, change, context, record, writes)
         } else if (verb === 'save') {
           await proveFlowSave(d, change.number!, context)
         } else if (verb === 'race') await refuseChangedAttempt(d, record, change)

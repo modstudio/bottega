@@ -16,9 +16,12 @@ import {
   questionChangedAfterRefusal,
   unboundedQuestionRulingsRefusal,
 } from '../record/record-question-contract.ts'
+import { isOpenStageState } from '../record/record-task-flow-contract.ts'
+import { QUESTION_WORKFLOW } from './question-store-sql.ts'
 import {
   localQuestionProjects,
   maxQuestionNumber,
+  omitAbsentFlowMetadata,
   openQuestionsForCursors,
   openQuestionsForTasks,
   openStagesForSession,
@@ -131,6 +134,73 @@ function recordAppliedMutation(database: Database, input: QuestionWriteBody): vo
     )
 }
 
+const WRITE_QUESTION_SQL = `INSERT INTO question
+          (record_id,number,run_record_id,workflow_cursor_record_id,workflow_key,workflow_task_record_id,
+           asked_at,question,options,recommendation,why,answer,answered_at,answered_by,awaiting_operator_at,
+           relayed_by,asked_via,answerer_kind,answer_channel,overturned_at,overturned_by,overturn_reason,
+           replacement,filed_as,filed_ref,filed_at,closed_at,close_reason,revision,filed_record_id,filed_label,
+           answer_basis,answered_by_name,overturned_by_name,kind,typed_options,criteria,levels,answer_value,
+           answered_by_kind,jev_pick,jev_confidence,jev_probabilities,jev_model,jev_input_tokens,jev_error,
+           jev_agreed,jev_question_version,jev_fits,jev_order_flipped,workflow_step_ordinal,workflow_step_slug,
+           answer_override_code)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(record_id) DO UPDATE SET
+           workflow_key=excluded.workflow_key,workflow_task_record_id=excluded.workflow_task_record_id,
+           question=excluded.question,options=excluded.options,recommendation=excluded.recommendation,why=excluded.why,
+           answer=excluded.answer,answered_at=excluded.answered_at,answered_by=excluded.answered_by,
+           awaiting_operator_at=excluded.awaiting_operator_at,relayed_by=excluded.relayed_by,
+           answerer_kind=excluded.answerer_kind,answer_channel=excluded.answer_channel,
+           answer_override_code=excluded.answer_override_code,
+           overturned_at=excluded.overturned_at,overturned_by=excluded.overturned_by,
+           overturn_reason=excluded.overturn_reason,replacement=excluded.replacement,filed_as=excluded.filed_as,
+           filed_ref=excluded.filed_ref,filed_at=excluded.filed_at,closed_at=excluded.closed_at,
+           close_reason=excluded.close_reason,revision=excluded.revision,filed_record_id=excluded.filed_record_id,
+           filed_label=excluded.filed_label,answer_basis=excluded.answer_basis,
+           answered_by_name=excluded.answered_by_name,overturned_by_name=excluded.overturned_by_name,
+           kind=excluded.kind,typed_options=excluded.typed_options,criteria=excluded.criteria,levels=excluded.levels,
+           answer_value=excluded.answer_value,answered_by_kind=excluded.answered_by_kind,jev_pick=excluded.jev_pick,
+           jev_confidence=excluded.jev_confidence,jev_probabilities=excluded.jev_probabilities,
+           jev_model=excluded.jev_model,jev_input_tokens=excluded.jev_input_tokens,jev_error=excluded.jev_error,
+           jev_agreed=excluded.jev_agreed,jev_question_version=excluded.jev_question_version,
+           jev_fits=excluded.jev_fits,jev_order_flipped=excluded.jev_order_flipped,
+           workflow_step_ordinal=COALESCE(question.workflow_step_ordinal,excluded.workflow_step_ordinal),
+           workflow_step_slug=COALESCE(question.workflow_step_slug,excluded.workflow_step_slug)
+         WHERE excluded.revision > question.revision`
+
+function questionWriteStep(
+  database: Database,
+  q: QuestionWriteBody['question'],
+  requireOpen: boolean,
+) {
+  const workflowStep = q.workflowCursorRecordId
+    ? database
+        .query<
+          { ordinal: number | null; step_slug: string; is_flow: number; state: string },
+          [string]
+        >(
+          `WITH question_workflow AS ${QUESTION_WORKFLOW}
+       SELECT ordinal,step_slug,is_flow,state FROM question_workflow stage WHERE record_id=?`,
+        )
+        .get(q.workflowCursorRecordId)
+    : null
+  if (
+    requireOpen &&
+    workflowStep?.is_flow &&
+    (!q.flowStep ||
+      q.flowStep.slug !== workflowStep.step_slug ||
+      !isOpenStageState(workflowStep.state))
+  )
+    throw new Error('the question must name the flow’s open step; rerun workflow await')
+  return {
+    ordinal: workflowStep?.is_flow
+      ? (q.flowStep?.ordinal ?? null)
+      : workflowStep?.ordinal == null
+        ? null
+        : workflowStep.ordinal + 1,
+    slug: workflowStep?.step_slug ?? null,
+  }
+}
+
 export class SqliteQuestionStore implements QuestionStore {
   private readonly database: Database
 
@@ -216,13 +286,7 @@ export class SqliteQuestionStore implements QuestionStore {
     const q = input.question
     assertQuestionJsonFieldsStructured(q)
     if (intent === 'ask' && q.runId) assertRunQuestionOwnerLive(this.database, q.runId)
-    const workflowStep = q.workflowCursorRecordId
-      ? this.database
-          .query<{ ordinal: number; step_slug: string }, [string]>(
-            'SELECT ordinal,step_slug FROM workflow_cursor WHERE record_id=?',
-          )
-          .get(q.workflowCursorRecordId)
-      : null
+    const step = questionWriteStep(this.database, q, intent === 'ask')
     const existing = this.database
       .query<{ number: number; revision: number }, [string]>(
         'SELECT number,revision FROM question WHERE record_id=?',
@@ -231,40 +295,7 @@ export class SqliteQuestionStore implements QuestionStore {
     if (intent !== 'ask' && !existing) throw new Error(`question ${q.id} not found`)
     const number = existing?.number ?? nextEntityNumber(this.database, 'question')
     const write = this.database
-      .query(
-        `INSERT INTO question
-          (record_id,number,run_record_id,workflow_cursor_record_id,workflow_key,workflow_task_record_id,
-           asked_at,question,options,recommendation,why,answer,answered_at,answered_by,awaiting_operator_at,
-           relayed_by,asked_via,answerer_kind,answer_channel,overturned_at,overturned_by,overturn_reason,
-           replacement,filed_as,filed_ref,filed_at,closed_at,close_reason,revision,filed_record_id,filed_label,
-           answer_basis,answered_by_name,overturned_by_name,kind,typed_options,criteria,levels,answer_value,
-           answered_by_kind,jev_pick,jev_confidence,jev_probabilities,jev_model,jev_input_tokens,jev_error,
-           jev_agreed,jev_question_version,jev_fits,jev_order_flipped,workflow_step_ordinal,workflow_step_slug,
-           answer_override_code)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(record_id) DO UPDATE SET
-           workflow_key=excluded.workflow_key,workflow_task_record_id=excluded.workflow_task_record_id,
-           question=excluded.question,options=excluded.options,recommendation=excluded.recommendation,why=excluded.why,
-           answer=excluded.answer,answered_at=excluded.answered_at,answered_by=excluded.answered_by,
-           awaiting_operator_at=excluded.awaiting_operator_at,relayed_by=excluded.relayed_by,
-           answerer_kind=excluded.answerer_kind,answer_channel=excluded.answer_channel,
-           answer_override_code=excluded.answer_override_code,
-           overturned_at=excluded.overturned_at,overturned_by=excluded.overturned_by,
-           overturn_reason=excluded.overturn_reason,replacement=excluded.replacement,filed_as=excluded.filed_as,
-           filed_ref=excluded.filed_ref,filed_at=excluded.filed_at,closed_at=excluded.closed_at,
-           close_reason=excluded.close_reason,revision=excluded.revision,filed_record_id=excluded.filed_record_id,
-           filed_label=excluded.filed_label,answer_basis=excluded.answer_basis,
-           answered_by_name=excluded.answered_by_name,overturned_by_name=excluded.overturned_by_name,
-           kind=excluded.kind,typed_options=excluded.typed_options,criteria=excluded.criteria,levels=excluded.levels,
-           answer_value=excluded.answer_value,answered_by_kind=excluded.answered_by_kind,jev_pick=excluded.jev_pick,
-           jev_confidence=excluded.jev_confidence,jev_probabilities=excluded.jev_probabilities,
-           jev_model=excluded.jev_model,jev_input_tokens=excluded.jev_input_tokens,jev_error=excluded.jev_error,
-           jev_agreed=excluded.jev_agreed,jev_question_version=excluded.jev_question_version,
-           jev_fits=excluded.jev_fits,jev_order_flipped=excluded.jev_order_flipped,
-           workflow_step_ordinal=COALESCE(question.workflow_step_ordinal,excluded.workflow_step_ordinal),
-           workflow_step_slug=COALESCE(question.workflow_step_slug,excluded.workflow_step_slug)
-         WHERE excluded.revision > question.revision`,
-      )
+      .query(WRITE_QUESTION_SQL)
       .run(
         q.id,
         number,
@@ -316,8 +347,8 @@ export class SqliteQuestionStore implements QuestionStore {
         q.jevQuestionVersion,
         q.jevFits,
         q.jevOrderFlipped,
-        workflowStep === null ? null : workflowStep.ordinal + 1,
-        workflowStep?.step_slug ?? null,
+        step.ordinal,
+        step.slug,
         q.answerOverrideCode ?? null,
       )
     const applied = write.changes === 1
@@ -326,6 +357,14 @@ export class SqliteQuestionStore implements QuestionStore {
   }
 
   async read(input: QuestionReadInput): Promise<QuestionReadResult> {
+    const result = this.readRows(input)
+    return {
+      ...result,
+      items: result.items.map(omitAbsentFlowMetadata),
+    }
+  }
+
+  private readRows(input: QuestionReadInput): QuestionReadResult {
     assertLocalChangedAfter(input)
     if (input.read === 'inbox') return this.readInbox(input)
     if (input.read === 'waiting')

@@ -22,6 +22,7 @@ import {
 import {
   RECORD_QUESTION_INBOX_STEP_COLUMNS,
   RECORD_QUESTION_STEP_COLUMNS,
+  recordQuestionWorkflow,
 } from './record-question-step.ts'
 import {
   type QuestionAuditIdentity,
@@ -52,6 +53,9 @@ const REQUIRED_QUESTION_TIMESTAMPS = ['asked_at', 'created_at', 'updated_at'] as
 /** Normalize a record question row before it crosses the question-store boundary. */
 function mapRecordQuestionRow(row: Row): Row {
   const mapped = { ...row }
+  if (mapped.is_flow !== 1) delete mapped.is_flow
+  if (mapped.flow_number == null) delete mapped.flow_number
+  if (mapped.flow_step == null) delete mapped.flow_step
   for (const column of REQUIRED_QUESTION_TIMESTAMPS) {
     if (column in mapped) mapped[column] = recordIso(mapped[column])
   }
@@ -136,6 +140,8 @@ async function recordQuestionRulingRows(
     `SELECT q.number,q.id::text record_id,q.space_id::text space_id,q.run_id::text run_record_id,owner.number run_number,
       q.workflow_cursor_record_id::text workflow_cursor_id,q.workflow_key,q.workflow_task_id::text workflow_task_record_id,
       COALESCE(run_project.name,stage_project.name) project,stage.workflow workflow_slug,stage.mode mode_slug,
+      CASE WHEN stage.is_flow=1 THEN stage.number END flow_number,
+      CASE WHEN stage.is_flow=1 THEN COALESCE(q.workflow_step_slug,stage.active_slug) END flow_step,
       COALESCE(owner.session_id,stage.session_id) session_id,q.asked_at::text,q.question,q.answer,q.answer_basis,
       q.answered_at::text,q.answered_by,q.answered_by_name,q.asked_via,q.answerer_kind,q.answer_channel,q.answer_override_code,
       q.kind,q.jev_model,q.jev_pick,q.jev_probabilities::text,q.jev_agreed,q.jev_question_version,
@@ -144,7 +150,7 @@ async function recordQuestionRulingRows(
       q.overturn_reason,q.replacement,q.filed_as,q.filed_ref,q.filed_record_id::text,q.filed_label,q.filed_at::text
      FROM question q LEFT JOIN run owner ON owner.id=q.run_id
      LEFT JOIN project run_project ON run_project.id=owner.project_id
-     LEFT JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+     LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
      LEFT JOIN project stage_project ON stage_project.id=stage.project_id
      ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}
      ORDER BY q.number${sqlLimit}`,
@@ -152,6 +158,8 @@ async function recordQuestionRulingRows(
   )) as Row[]
   return rows
 }
+
+const WORKFLOW_OF_QUESTION = recordQuestionWorkflow('q.workflow_cursor_record_id')
 
 const QUESTION_DETAIL_COLUMNS = `q.id::text record_id,q.space_id::text space_id,q.number,q.run_id::text run_record_id,
   q.workflow_key,q.workflow_task_id::text workflow_task_record_id,
@@ -166,7 +174,9 @@ const QUESTION_DETAIL_COLUMNS = `q.id::text record_id,q.space_id::text space_id,
   q.withheld_fields,q.created_at::text,q.updated_at::text,
   owner.number run_number,owner.id::text owner_id,owner.status owner_status,NULL::integer owner_pid,
   COALESCE(owner.parent_run_id,owner.id)::text root_id,
-  stage.number workflow_cursor_number,stage.workflow workflow_slug,stage.mode mode_slug,
+  stage.number workflow_cursor_number,stage.is_flow,stage.workflow workflow_slug,stage.mode mode_slug,
+  CASE WHEN stage.is_flow=1 THEN stage.number END flow_number,
+  CASE WHEN stage.is_flow=1 THEN COALESCE(q.workflow_step_slug,stage.active_slug) END flow_step,
   ${RECORD_QUESTION_STEP_COLUMNS},
   stage.session_id workflow_owner,stage.updated_at::text workflow_updated_at,stage.state cursor_state,
   stage.arguments::text args,COALESCE(run_project.name,stage_project.name) repo,
@@ -235,7 +245,7 @@ async function recordQuestionDetails(tx: SQL, input: QuestionDetailInput): Promi
     `SELECT ${QUESTION_DETAIL_COLUMNS} FROM question q
      LEFT JOIN run owner ON owner.id=q.run_id
      LEFT JOIN project run_project ON run_project.id=owner.project_id
-     LEFT JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+     LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
      LEFT JOIN project stage_project ON stage_project.id=stage.project_id
      WHERE ${filter.predicate} ORDER BY q.number`,
     filter.values,
@@ -252,7 +262,7 @@ async function boundedIdentityRows(tx: SQL, input: QuestionReadInput): Promise<R
         `SELECT ${QUESTION_DETAIL_COLUMNS} FROM question q
          LEFT JOIN run owner ON owner.id=q.run_id
          LEFT JOIN project run_project ON run_project.id=owner.project_id
-         LEFT JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+         LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
          LEFT JOIN project stage_project ON stage_project.id=stage.project_id
          WHERE q.number=$1`,
         [input.number],
@@ -262,11 +272,14 @@ async function boundedIdentityRows(tx: SQL, input: QuestionReadInput): Promise<R
   if (input.read !== 'open-for-cursors') return null
   return limited(
     (await tx.unsafe(
-      `SELECT DISTINCT ON (workflow_cursor_record_id,space_id)
-         id::text record_id,workflow_cursor_record_id::text,space_id::text space_id,number FROM question
-       WHERE workflow_cursor_record_id IN (${input.workflowCursorRecordIds.map((_, index) => `$${index + 1}::uuid`).join(',')})
+      `SELECT DISTINCT ON (q.workflow_cursor_record_id,q.space_id)
+         q.id::text record_id,q.workflow_cursor_record_id::text,q.space_id::text space_id,q.number,
+         CASE WHEN stage.is_flow=1 THEN stage.number END flow_number,
+         CASE WHEN stage.is_flow=1 THEN COALESCE(q.workflow_step_slug,stage.active_slug) END flow_step
+       FROM question q LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
+       WHERE q.workflow_cursor_record_id IN (${input.workflowCursorRecordIds.map((_, index) => `$${index + 1}::uuid`).join(',')})
          AND answered_at IS NULL AND closed_at IS NULL
-       ORDER BY workflow_cursor_record_id,space_id,number`,
+       ORDER BY q.workflow_cursor_record_id,q.space_id,q.number`,
       input.workflowCursorRecordIds,
     )) as Row[],
     input.limit,
@@ -331,7 +344,7 @@ async function unlinkedWorkflowRows(
       `SELECT ${QUESTION_DETAIL_COLUMNS} FROM question q
        LEFT JOIN run owner ON owner.id=q.run_id
        LEFT JOIN project run_project ON run_project.id=owner.project_id
-       LEFT JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+       LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
        LEFT JOIN project stage_project ON stage_project.id=stage.project_id
        WHERE ${clauses.join(' AND ')} ORDER BY q.number`,
       values,
@@ -390,8 +403,8 @@ async function inboxRows(
     `SELECT q.number,q.id::text record_id,q.machine_id::text machine_id,q.asked_at::text,q.question,stage.number cursor_record_id,
       project.name project,stage.project_id::text project_record_id,stage.workflow workflow_slug,
       stage.mode mode_slug,stage.arguments::text args,
-      ${RECORD_QUESTION_INBOX_STEP_COLUMNS},stage.session_id
-     FROM question q JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+      ${RECORD_QUESTION_INBOX_STEP_COLUMNS},stage.session_id,stage.is_flow
+     FROM question q JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
      JOIN project ON project.id=stage.project_id
      WHERE stage.state='awaiting-ruling' AND q.answered_at IS NULL AND q.closed_at IS NULL
      ORDER BY q.asked_at,q.number${offsetClause(workflowLimit, workflowOffset)}`,
@@ -410,8 +423,10 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
       (await tx.unsafe(
         `SELECT stage.number id,stage.id::text workflow_cursor_record_id,project.name project,
         q.id::text question_record_id,q.workflow_key task_key,q.question,q.machine_id::text machine_id,q.asked_at::text waiting_since,
-        stage.workflow workflow_slug,stage.mode mode_slug,stage.arguments::text args,stage.session_id
-       FROM task_flow_stage stage JOIN question q ON q.workflow_cursor_record_id=stage.id
+        stage.workflow workflow_slug,stage.mode mode_slug,stage.arguments::text args,stage.session_id,
+        CASE WHEN stage.is_flow=1 THEN stage.number END flow_number,
+        CASE WHEN stage.is_flow=1 THEN COALESCE(q.workflow_step_slug,stage.active_slug) END flow_step
+       FROM question q JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
        JOIN project ON project.id=stage.project_id
        WHERE stage.state='awaiting-ruling' AND q.answered_at IS NULL AND q.closed_at IS NULL
        ORDER BY q.asked_at,q.number`,
@@ -429,7 +444,7 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
           WHERE step->>'slug'=stage.active_slug) step_actions,
         (SELECT q.id::text FROM question q WHERE q.workflow_cursor_record_id=stage.id
           AND q.answered_at IS NULL AND q.closed_at IS NULL LIMIT 1) open_question_record_id
-       FROM task_flow_stage stage JOIN project ON project.id=stage.project_id
+       FROM ${recordQuestionWorkflow()} stage JOIN project ON project.id=stage.project_id
        LEFT JOIN step_catalogue_version catalogue ON catalogue.id=stage.catalogue_version_id
        WHERE stage.session_id=$1 AND stage.state NOT IN (${TASK_FLOW_CLOSED_STAGE_STATES_SQL})
        ORDER BY stage.number`,
@@ -450,7 +465,7 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
         `WITH raw_candidates AS (
        SELECT q.number question_id,q.id::text question_record_id,
         (${rootRunColumn('id')})::text run_record_id,
-        NULL::text workflow_cursor_record_id,q.question,q.answer,q.answer_basis,q.answered_at::text,
+        NULL::text workflow_cursor_record_id,NULL::integer flow_number,NULL::text flow_step,q.question,q.answer,q.answer_basis,q.answered_at::text,
         q.answerer_kind,q.answered_by_name,q.overturned_at::text,q.overturned_by_name,q.replacement,
         COALESCE(q.overturned_at,q.answered_at) effective_at
        FROM question q JOIN run owner ON owner.id=q.run_id
@@ -460,14 +475,16 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
         AND ${VISIBLE_ROOT_RUN}
         AND NOT (q.overturned_at IS NOT NULL AND q.replacement IS NULL)
        UNION ALL
-       SELECT q.number,q.id::text,NULL::text,q.workflow_cursor_record_id::text,q.question,q.answer,q.answer_basis,
+       SELECT q.number,q.id::text,NULL::text,q.workflow_cursor_record_id::text,
+        CASE WHEN stage.is_flow=1 THEN stage.number END,
+        CASE WHEN stage.is_flow=1 THEN COALESCE(q.workflow_step_slug,stage.active_slug) END,q.question,q.answer,q.answer_basis,
         q.answered_at::text,q.answerer_kind,q.answered_by_name,q.overturned_at::text,q.overturned_by_name,q.replacement,
         COALESCE(q.overturned_at,q.answered_at)
-       FROM question q JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+       FROM question q JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
        WHERE stage.project_id=$1::uuid AND q.workflow_task_id=$2::uuid AND q.answered_at IS NOT NULL
         AND NOT (q.overturned_at IS NOT NULL AND q.replacement IS NULL)),
        candidates AS (SELECT *,COUNT(*) OVER () candidate_count FROM raw_candidates)
-       SELECT question_id,question_record_id,run_record_id,workflow_cursor_record_id,question,answer,answer_basis,
+       SELECT question_id,question_record_id,run_record_id,workflow_cursor_record_id,flow_number,flow_step,question,answer,answer_basis,
         answered_at,answerer_kind,answered_by_name,overturned_at,overturned_by_name,replacement,candidate_count
        FROM candidates ORDER BY effective_at DESC,question_id DESC`,
         [input.projectId, input.taskId],
@@ -478,7 +495,7 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
     (await tx.unsafe(
       `SELECT COALESCE(run_project.name,stage_project.name,direct_project.name) project
      FROM question q LEFT JOIN run owner ON owner.id=q.run_id LEFT JOIN project run_project ON run_project.id=owner.project_id
-     LEFT JOIN task_flow_stage stage ON stage.id=q.workflow_cursor_record_id
+     LEFT JOIN LATERAL ${WORKFLOW_OF_QUESTION} stage ON true
      LEFT JOIN project stage_project ON stage_project.id=stage.project_id
      LEFT JOIN project direct_project ON direct_project.id=q.project_id`,
       [],

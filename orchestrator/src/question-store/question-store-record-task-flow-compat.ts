@@ -277,13 +277,26 @@ const RULING_FILE_FIELDS = [
   'args',
 ] as const
 
+function questionFlowLocation(row: QuestionReadRow) {
+  const number = field(row, 'flow_number')
+  const step = field(row, 'flow_step')
+  return typeof number === 'number' && typeof step === 'string'
+    ? { flow_number: number, flow_step: step }
+    : {}
+}
+
 function detailReads(questions: QuestionStore) {
   return {
     async rulingFileQuestion(questionId: string): Promise<TaskFlowRulingFileRow | null> {
       const row = checkedDetail(
         (await questions.read({ read: 'by-id', ids: [questionId] })).items[0],
       )
-      return row ? fields<TaskFlowRulingFileRow>(row, RULING_FILE_FIELDS) : null
+      return row
+        ? {
+            ...fields<TaskFlowRulingFileRow>(row, RULING_FILE_FIELDS),
+            ...questionFlowLocation(row),
+          }
+        : null
     },
 
     async questionCloseFacts(questionId: string): Promise<TaskFlowQuestionCloseRow | null> {
@@ -308,21 +321,24 @@ function detailReads(questions: QuestionStore) {
         (await questions.read({ read: 'by-id', ids: [questionId] })).items[0],
       )
       return row
-        ? fields<TaskFlowOverturnRulingRow>(row, [
-            'record_id',
-            'number',
-            'run_record_id',
-            'root_id',
-            'workflow_cursor_record_id',
-            'workflow_owner',
-            'workflow_updated_at',
-            'answered_at',
-            'overturned_at',
-            'overturned_by',
-            'overturned_by_name',
-            'overturn_reason',
-            'replacement',
-          ])
+        ? {
+            ...fields<TaskFlowOverturnRulingRow>(row, [
+              'record_id',
+              'number',
+              'run_record_id',
+              'root_id',
+              'workflow_cursor_record_id',
+              'workflow_owner',
+              'workflow_updated_at',
+              'answered_at',
+              'overturned_at',
+              'overturned_by',
+              'overturned_by_name',
+              'overturn_reason',
+              'replacement',
+            ]),
+            ...questionFlowLocation(row),
+          }
         : null
     },
   }

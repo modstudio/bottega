@@ -21,6 +21,7 @@ import {
   LOCAL_SELECTION_PIN_VERSION_JOINS_SQL,
 } from '../orchestrator/src/lens/lens-profile-pin-version-sql.ts'
 import { PROJECT_REFERENCES } from '../orchestrator/src/project/project-reference-counts.ts'
+import { QUESTION_WORKFLOW } from '../orchestrator/src/question-store/question-store-sql.ts'
 import {
   deliveredUnprotectedOutboxDeleteSql,
   releasableOutboxPayloadCountSql,
@@ -91,6 +92,10 @@ type GlobalSubstitution = {
  * substitution would otherwise prepare SQL that file never writes.
  */
 const GLOBAL_SUBSTITUTIONS: Readonly<Record<string, GlobalSubstitution>> = {
+  QUESTION_WORKFLOW: {
+    values: [QUESTION_WORKFLOW],
+    declaredIn: 'orchestrator/src/question-store/question-store-sql.ts',
+  },
   PENDING_OUTBOX_PREDICATE_SQL: {
     values: [PENDING_OUTBOX_PREDICATE_SQL],
     declaredIn: 'orchestrator/src/record/outbox-read.ts',

@@ -165,12 +165,37 @@ export function requireQuestionMutationApplied(
   throw new Error(`question ${String(question.number)} changed; rerun the command`)
 }
 
+function askProjectId(
+  database: Database,
+  input: { projectId?: string | null; runId?: string | null },
+) {
+  let projectId = input.projectId ?? null
+  if (!projectId && input.runId) {
+    const run = database
+      .query<{ project_record_id: string | null }, [string]>(
+        'SELECT project_record_id FROM run WHERE record_id=?',
+      )
+      .get(input.runId)
+    if (!run)
+      throw new Error(
+        `run ${input.runId} is not in this machine's store, so its question has no record space; rerun the command from the machine that started the run`,
+      )
+    if (!run.project_record_id)
+      throw new Error(
+        `run ${input.runId} carries no project, so its question has no record space; start the run from a registered project checkout, then retry`,
+      )
+    projectId = run.project_record_id
+  }
+  return projectId
+}
+
 export async function askQuestion(
   database: Database,
   input: {
     id?: string
     runId?: string | null
     workflowCursorRecordId?: string | null
+    flowStep?: Snapshot['flowStep']
     workflowKey?: string | null
     workflowTaskId?: string | null
     projectId?: string | null
@@ -189,23 +214,7 @@ export async function askQuestion(
 ) {
   refuseQuestionText(questionTextWriteRefusal('ask', null, input.question))
   const id = input.id ?? newRecordId()
-  let projectId = input.projectId ?? null
-  if (!projectId && input.runId) {
-    const run = database
-      .query<{ project_record_id: string | null }, [string]>(
-        'SELECT project_record_id FROM run WHERE record_id=?',
-      )
-      .get(input.runId)
-    if (!run)
-      throw new Error(
-        `run ${input.runId} is not in this machine's store, so its question has no record space; rerun the command from the machine that started the run`,
-      )
-    if (!run.project_record_id)
-      throw new Error(
-        `run ${input.runId} carries no project, so its question has no record space; start the run from a registered project checkout, then retry`,
-      )
-    projectId = run.project_record_id
-  }
+  const projectId = askProjectId(database, input)
   const question: Snapshot = {
     id,
     number: null,
@@ -213,6 +222,7 @@ export async function askQuestion(
     workflowKey: input.workflowKey ?? null,
     workflowTaskId: input.workflowTaskId ?? null,
     workflowCursorRecordId: input.workflowCursorRecordId ?? null,
+    ...(input.flowStep ? { flowStep: input.flowStep } : {}),
     projectId,
     machineId: machineId(),
     revision: 1,

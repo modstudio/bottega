@@ -23,6 +23,7 @@ import { questionById } from '../question-store/question-store-read.ts'
 import type { TaskFlowRulingFileRow as QuestionRow } from '../workflow/task-flow-store.ts'
 import { authorizeWorkflowQuestionMutation } from './question-mutation.ts'
 import { questionRulingRemedy } from './question-ruling-remedy.ts'
+import { flowStepLabel } from './question-vocabulary.ts'
 import { requireSelfDeclaredAllowed } from './ruling-attribution.ts'
 import {
   effectiveRuling,
@@ -152,7 +153,7 @@ function filingRefusal(
   }
   if (decision.code === 'foreign-project') {
     return (
-      `${row.run_record_id === null ? `workflow cursor ${row.workflow_cursor_record_id}` : `run ${row.root_id}`} belongs to project ${row.repo ?? 'none'}; ` +
+      `${rulingOwnerLabel(row)} belongs to project ${row.repo ?? 'none'}; ` +
       `the owner path files within the run's own project. ` +
       `Pass --from-operator to file under another scope or subject`
     )
@@ -163,6 +164,15 @@ function filingRefusal(
   return ownerRefusal(row, authority, decision)
 }
 
+function rulingOwnerLabel(row: QuestionRow): string {
+  return (
+    flowStepLabel(row.flow_number, row.flow_step) ??
+    (row.run_record_id === null
+      ? `workflow cursor ${row.workflow_cursor_record_id}`
+      : `run ${row.root_id}`)
+  )
+}
+
 function ownerRefusal(
   row: QuestionRow,
   authority: RootAuthority,
@@ -170,11 +180,11 @@ function ownerRefusal(
 ): string {
   if (!decision.actor && !authority.actor)
     return (
-      `${row.run_record_id === null ? `workflow cursor ${row.workflow_cursor_record_id}` : `run ${row.root_id}`} is owned by session ${decision.owner ?? authority.owner}; ` +
+      `${rulingOwnerLabel(row)} is owned by session ${decision.owner ?? authority.owner}; ` +
       callerIdentityRefusal(callerIdentity(), 'file its ruling')
     )
   return (
-    `${row.run_record_id === null ? `workflow cursor ${row.workflow_cursor_record_id}` : `run ${row.root_id}`} is owned by session ${decision.owner ?? authority.owner}; ` +
+    `${rulingOwnerLabel(row)} is owned by session ${decision.owner ?? authority.owner}; ` +
     `current session ${decision.actor ?? authority.actor} cannot file its ruling ` +
     '(owner active within the window)'
   )
@@ -343,7 +353,7 @@ export async function fileRuling(input: FileRulingInput, stores: RulingFileStore
       owner: row.workflow_owner,
       actor,
       fromOperator: input.fromOperator,
-      subject: `workflow cursor ${row.workflow_cursor_record_id}`,
+      subject: rulingOwnerLabel(row),
       action: 'file',
       chainLastActivityAt: workflowActivity,
     })

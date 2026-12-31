@@ -41,9 +41,15 @@ async function openSessionFlowsInSpace(
     taskFlowReadStore(database).listOpenMemberFlows(session, spaceIds),
   ])
   if (flows.length === 0) return cursors
-  return [...cursors, ...flows.map((row) => memberFlowRow(row, database))].sort(
-    (left, right) => left.number - right.number,
-  )
+  const byRecordId = new Map(cursors.map((row) => [row.record_id, row]))
+  for (const row of flows) {
+    const questionId = byRecordId.get(row.record_id)?.open_question_record_id ?? null
+    byRecordId.set(row.record_id, {
+      ...memberFlowRow(row, database),
+      open_question_record_id: questionId,
+    })
+  }
+  return [...byRecordId.values()].sort((left, right) => left.number - right.number)
 }
 
 function memberFlowRow(row: ListedStage, database: Database): TaskFlowOpenSessionStageRow {

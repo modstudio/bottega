@@ -360,3 +360,7 @@ export const taskFlowStageListQuerySchema = z
   })
 export type TaskFlowStageListQuery = z.infer<typeof taskFlowStageListQuerySchema>
 export type TaskFlowStageListQueryInput = z.input<typeof taskFlowStageListQuerySchema>
+
+/** The SQL form of `flowStepState`: a lifecycle attempt's status as a cursor state. */
+export const FLOW_STEP_STATE_SQL = `CASE attempt.status WHEN 'waiting' THEN 'awaiting-ruling' WHEN 'running' THEN 'running'
+      WHEN 'done' THEN 'done' ELSE 'abandoned' END`

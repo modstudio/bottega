@@ -171,6 +171,20 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     ],
   },
   {
+    file: 'orchestrator/src/record/record-lifecycle-postgres.fixture.ts',
+    allowed: [
+      'bun',
+      'shared/record/tenant.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'orchestrator/src/record/record-api-client-question.ts',
+      'orchestrator/src/record/record-question-contract.ts',
+      'orchestrator/src/record/record-question-read.ts',
+      'orchestrator/src/record/record-question-write.ts',
+      'orchestrator/src/record/record-pool.ts',
+      'orchestrator/src/workflow/flow-question-contract.fixture.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
       'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
@@ -182,6 +196,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'shared/brand.ts',
+      'orchestrator/src/workflow/flow-question-contract.fixture.ts',
+      'orchestrator/src/record/record-api-client-question.ts',
     ],
   },
   {

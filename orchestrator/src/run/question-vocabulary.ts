@@ -16,6 +16,10 @@ export function rulingActor(fromOperator: boolean, session: string | null): stri
     : (session ?? 'anonymous (no session id)')
 }
 
+/** Names the flow step a question was asked on; null when it belongs to a cursor or a run. */
+export const flowStepLabel = (number?: number | null, step?: string | null): string | null =>
+  number != null && step ? `flow ${number} step ${step}` : null
+
 export type RulingAttributionDecision =
   | { kind: 'agent' }
   | { kind: 'operator' }

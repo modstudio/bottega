@@ -104,7 +104,6 @@ export async function closeCursorResult(
       `${cursorName(input.workflow ?? 'workflow', input.mode ?? 'default', input.key ?? '')} has no cursor; compose the workflow first`,
     )
   refuseUnsupportedFlow(row, input.action, { session: input.context.session, args: input.args })
-  if (input.action === 'next' && input.selfRuling) refuseUnsupportedFlow(row, 'self-ruling')
   if (input.action === 'abandon')
     refuseForeignCursorAbandon(row, input.context.session, input.ownerSession, input.surface)
   refuseTerminalCursor(row)

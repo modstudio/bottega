@@ -71,6 +71,7 @@ const questionSnapshotSchema = z.object({
   workflowKey: nullableText,
   workflowTaskId: nullableId,
   workflowCursorRecordId: nullableId,
+  flowStep: z.object({ ordinal: z.number().int().positive(), slug: z.string().min(1) }).optional(),
   projectId: nullableId,
   machineId: id,
   revision: z.number().int().positive(),

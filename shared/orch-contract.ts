@@ -342,6 +342,8 @@ const RulingListRowSchema = z
     run_number: z.number().int().positive().nullable(),
     run_record_id: z.string().uuid().nullable(),
     workflow_cursor_id: z.string().uuid().nullable(),
+    flow_number: z.number().int().positive().optional(),
+    flow_step: z.string().optional(),
     workflow_key: nullableString,
     project: nullableString,
     workflow_slug: nullableString,
