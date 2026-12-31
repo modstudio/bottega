@@ -64,6 +64,13 @@ test('an AI vendor identity is refused as author or committer', () => {
     { name: 'Codex', email: 'codex@openai.com' },
     { name: 'Copilot', email: '175728472+Copilot@users.noreply.github.com' },
     { name: 'Gemini', email: 'gemini@google.com' },
+    { name: 'Claude Code', email: 'bot@studio.local' },
+    { name: 'GitHub Copilot', email: 'bot@studio.local' },
+    { name: 'Grok', email: 'bot@studio.local' },
+    { name: 'Cursor', email: 'bot@studio.local' },
+    { name: 'Cursor Agent', email: 'bot@studio.local' },
+    { name: 'OpenAI', email: 'bot@studio.local' },
+    { name: 'Anthropic', email: 'bot@studio.local' },
   ])
     expect(forbiddenIdentity(identity)).toBe(true)
   expect(forbiddenIdentity({ name: 'Sam', email: 'sam@openai.com' })).toBe(false)

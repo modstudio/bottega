@@ -41,6 +41,8 @@ jobs:
         if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         with:
           bun-version-file: .bun-version
+      - run: bun install --silent
+        if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
       - name: Refuse AI and test commit identities
         if: matrix.part == 'rest' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:

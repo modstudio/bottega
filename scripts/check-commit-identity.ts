@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Refuses a commit range that credits an AI or a test identity. Runs with bun alone: the pre-push
-// hook and CI call it where nothing is installed.
+// Refuses a commit range that credits an AI or a test identity. The pre-push hook and CI call it,
+// so it needs the installed packages and no Bottega store.
 import { COMMIT_LOG_ARGS, commitFindings, IDENTITY_REMEDY } from '../shared/attribution-markers.ts'
 import { startBoundedSync } from '../shared/bounded-process.ts'
 
