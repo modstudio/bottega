@@ -689,6 +689,9 @@ function secretsJobFixture() {
           - part: rest
             paths: ". :(exclude)shared/record/migrations"
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: >-
           docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
           git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose
@@ -772,6 +775,12 @@ test.each([
     '--full-history --all --diff-filter=tuxdb',
     '--full-history --diff-filter=tuxdb',
     'secrets matrix must run exactly one unconditional step',
+  ],
+  [
+    'the checkout is shallow',
+    '          fetch-depth: 0\n      - name: Scan secrets',
+    '          fetch-depth: 1\n      - name: Scan secrets',
+    'secrets must check out the full history once',
   ],
   [
     'the job has a condition',

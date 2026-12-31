@@ -62,7 +62,9 @@ function testsNeedingPostgres(): string[] {
 }
 
 test('every test file that needs real Postgres has exactly one leg', () => {
-  const legFiles = POSTGRES_PARTS.flatMap((part) => postgresLegs(fixture, { part }))
+  const legs = POSTGRES_PARTS.flatMap((part) => postgresLegs(fixture, { part }))
+  expect(legs.filter(({ argv }) => argv.includes('../hub'))).toHaveLength(1)
+  const legFiles = legs
     .map(({ argv }) => argv.at(-1)!)
     .filter((argument) => argument.endsWith('.test.ts'))
   expect(legFiles.sort()).toEqual(testsNeedingPostgres().sort())

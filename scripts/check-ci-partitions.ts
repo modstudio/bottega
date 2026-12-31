@@ -2,7 +2,14 @@ import { POSTGRES_PARTS } from '../orchestrator/scripts/test-postgres-plan.ts'
 import { CI_INSTALL_TIMEOUT_MS } from './check-install-timeout.ts'
 import { STATIC_PARTS } from './check-plan.ts'
 
-type Step = { name?: string; run?: string; if?: unknown; 'timeout-minutes'?: unknown }
+type Step = {
+  name?: string
+  run?: string
+  uses?: string
+  with?: Record<string, unknown>
+  if?: unknown
+  'timeout-minutes'?: unknown
+}
 type Job = {
   if?: unknown
   steps?: Step[]
@@ -55,6 +62,13 @@ function verifySecretsJob(job: Job | undefined): void {
     throw new Error('secrets matrix must scan shared/record/migrations and its exact complement')
   if (job?.strategy?.['fail-fast'] !== false)
     throw new Error('secrets matrix must set fail-fast: false')
+  const checkouts = job.steps?.filter((step) => step.uses?.startsWith('actions/checkout@')) ?? []
+  if (
+    checkouts.length !== 1 ||
+    checkouts[0]?.if !== undefined ||
+    checkouts[0]?.with?.['fetch-depth'] !== 0
+  )
+    throw new Error('secrets must check out the full history once, with fetch-depth: 0')
   verifyMatrixCommand(
     job,
     'secrets',
