@@ -63,8 +63,8 @@ worktrees under the project's `.claude/worktrees/`. Nothing refreshes a
 worktree behind its owner; `ops/` refreshes main checkouts only.
 
 After cloning, configure the tracked hooks with `git config core.hooksPath
-.githooks`. The hooks refuse AI attribution in commit messages; the harness
-counterpart is `orchestrator/hooks/no-attribution.py`.
+.githooks`. The hooks refuse AI attribution in commit messages and AI or test
+commit identities; the harness counterpart is `orchestrator/hooks/no-attribution.py`.
 
 Landing goes through `origin`, a public repository, by pull request. Push the branch,
 open the pull request and merge it through GitHub's merge queue. Trunk moves remotely; the local
