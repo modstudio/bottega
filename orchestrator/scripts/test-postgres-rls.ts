@@ -28,14 +28,16 @@ const withoutLiveImport = process.argv.includes('--without-live-import')
 const falsifyMode = falsify
   ? 'revoke-project-select'
   : (process.env.BOTTEGA_TEST_POSTGRES_FALSIFY ?? '')
-if (part === 'rest' && falsifyMode) throw new Error('Postgres falsification requires --part=rls')
+if (part && part !== 'rls' && falsifyMode)
+  throw new Error('Postgres falsification requires --part=rls')
+const includesLiveImport = part === undefined || part === 'record'
 const provisionedContainer = process.env.BOTTEGA_TEST_POSTGRES_CONTAINER
 const container = provisionedContainer ?? `dev-445-postgres-${randomUUID().slice(0, 8)}`
 const sourceCopies = mkdtempSync(join(tmpdir(), 'dev-429-sources-'))
 const stateRoot = mkdtempSync(join(tmpdir(), 'dev-1993-state-'))
 const sourceOrchDb = join(sourceCopies, FROZEN_STATE_NAMES.orchestratorDatabase)
 const sourceHubDb = join(sourceCopies, FROZEN_STATE_NAMES.hubDatabase)
-if (withoutLiveImport && part !== 'rls')
+if (withoutLiveImport && includesLiveImport)
   console.log('copied-live-SQLite import proof omitted: no operator store on the runner')
 class EarlyExit {
   readonly code: number
@@ -285,7 +287,7 @@ process.on('SIGINT', signalHandlers.SIGINT)
 process.on('SIGTERM', signalHandlers.SIGTERM)
 
 try {
-  if (!withoutLiveImport && part !== 'rls') {
+  if (!withoutLiveImport && includesLiveImport) {
     copyDatabase(resolveOrchestratorDatabase(process.env), sourceOrchDb)
     copyDatabase(resolveHubDatabase(process.env), sourceHubDb)
   }

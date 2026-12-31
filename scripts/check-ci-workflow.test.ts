@@ -116,8 +116,10 @@ test('refuses a needed job whose matrix lists a macOS runner', () => {
   expect(() =>
     checkCiWorkflow(
       readWorkflowFixture().replace(
-        '  secrets:\n    runs-on: ubuntu-latest',
-        `  secrets:\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: \${{ matrix.os }}`,
+        secretsJobFixture(),
+        secretsJobFixture()
+          .replace('runs-on: ubuntu-latest', `runs-on: \${{ matrix.os }}`)
+          .replace('      matrix:', '      matrix:\n        os: [ubuntu-24.04, macos-15]'),
       ),
     ),
   ).toThrow(
@@ -602,6 +604,7 @@ function readWorkflowFixture() {
         return `  ${job}:\n    container:\n      image: mcr.microsoft.com/playwright:v${playwrightPin}-noble\n    steps:\n      - name: Trust the workspace\n        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"\n      - name: Install Bun\n        timeout-minutes: 3\n        run: npm install --global "bun@$(cat .bun-version)"`
       if (job === 'orchestrator-hooks') return hooksJobFixture()
       if (job === processSuite.job) return processHooksJobFixture()
+      if (job === 'secrets') return secretsJobFixture()
       if (job === 'postgres') return postgresJobFixture()
       if (job === 'release-smoke') return releaseSmokeJobFixture().trimEnd()
       if (job === 'orchestrator' || job === 'hub') return shardJobFixture(job)
@@ -659,7 +662,7 @@ function postgresJobFixture() {
   return `  postgres:
     strategy:
       matrix:
-        part: [rls, rest]
+        part: [rls, migrations, record]
     services:
       postgres:
         image: postgres:18-alpine
@@ -672,6 +675,27 @@ function postgresJobFixture() {
       - env:
           BOTTEGA_TEST_POSTGRES_CONTAINER: \${{ job.services.postgres.id }}
         run: bun run --cwd orchestrator test:postgres --without-live-import --part=\${{ matrix.part }}`
+}
+
+function secretsJobFixture() {
+  return `  secrets:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: snapshots
+            paths: "shared/record/migrations"
+          - part: rest
+            paths: ". :(exclude)shared/record/migrations"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose
+          "--log-opts=--full-history --all --diff-filter=tuxdb -- \${{ matrix.paths }}"`
 }
 
 function hooksJobFixture() {
@@ -724,13 +748,48 @@ const ciWorkflow = () =>
 
 test.each([
   ['static', '[types, structure, rest]', '[types, structure, structure]', 'part'],
-  ['postgres', '[rls, rest]', '[rest]', 'part'],
+  ['postgres', '[rls, migrations, record]', '[rls, record]', 'part'],
   ['orchestrator', '[1, 2, 3, 4, 5, 6]', '[1, 2, 3, 4, 5, 5]', 'shard'],
   ['hub', '[1, 2]', '[1, 3]', 'shard'],
 ])('refuses an incomplete %s matrix', (job, original, broken, axis) => {
   expect(() => checkCiWorkflow(ciWorkflow().replace(original, broken))).toThrow(
     `${job} matrix must list every ${axis} exactly once`,
   )
+})
+
+test.each([
+  [
+    'one entry is missing',
+    '          - part: rest\n            paths: ". :(exclude)shared/record/migrations"\n',
+    '',
+    'secrets matrix must include exactly two entries',
+  ],
+  [
+    'the exclusion leaves a gap',
+    ':(exclude)shared/record/migrations',
+    ':(exclude)shared/record',
+    'secrets matrix must scan shared/record/migrations and its exact complement',
+  ],
+  [
+    'the scan drops --all',
+    '--full-history --all --diff-filter=tuxdb',
+    '--full-history --diff-filter=tuxdb',
+    'secrets matrix must run exactly one unconditional step',
+  ],
+  [
+    'the checkout is shallow',
+    '          fetch-depth: 0\n      - name: Scan secrets',
+    '          fetch-depth: 1\n      - name: Scan secrets',
+    'secrets must check out the full history once',
+  ],
+  [
+    'the job has a condition',
+    '  secrets:\n',
+    "  secrets:\n    if: github.event_name == 'pull_request'\n",
+    'secrets matrix must run exactly one unconditional step',
+  ],
+])('refuses a secrets matrix when %s', (_description, original, broken, error) => {
+  expect(() => checkCiWorkflow(ciWorkflow().replace(original, broken))).toThrow(error)
 })
 
 test('refuses a shard environment count that differs from the matrix size', () => {

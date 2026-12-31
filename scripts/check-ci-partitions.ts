@@ -2,7 +2,14 @@ import { POSTGRES_PARTS } from '../orchestrator/scripts/test-postgres-plan.ts'
 import { CI_INSTALL_TIMEOUT_MS } from './check-install-timeout.ts'
 import { STATIC_PARTS } from './check-plan.ts'
 
-type Step = { name?: string; run?: string; if?: unknown; 'timeout-minutes'?: unknown }
+type Step = {
+  name?: string
+  run?: string
+  uses?: string
+  with?: Record<string, unknown>
+  if?: unknown
+  'timeout-minutes'?: unknown
+}
 type Job = {
   if?: unknown
   steps?: Step[]
@@ -31,6 +38,44 @@ function verifyMatrixCommand(job: Job | undefined, name: string, command: string
   const matches = job?.steps?.filter((step) => step.run === command) ?? []
   if (job?.if !== undefined || matches.length !== 1 || matches[0]?.if !== undefined)
     throw new Error(`${name} matrix must run exactly one unconditional step: ${command}`)
+}
+
+function verifySecretsJob(job: Job | undefined): void {
+  const matrix = job?.strategy?.matrix
+  const entries = matrix?.include
+  if (
+    !matrix ||
+    Object.keys(matrix).length !== 1 ||
+    !Array.isArray(entries) ||
+    entries.length !== 2
+  )
+    throw new Error('secrets matrix must include exactly two entries: snapshots and rest')
+  const [snapshots, rest] = entries
+  if (
+    snapshots?.part !== 'snapshots' ||
+    snapshots.paths !== 'shared/record/migrations' ||
+    Object.keys(snapshots).length !== 2 ||
+    rest?.part !== 'rest' ||
+    rest.paths !== `. :(exclude)${snapshots.paths}` ||
+    Object.keys(rest).length !== 2
+  )
+    throw new Error('secrets matrix must scan shared/record/migrations and its exact complement')
+  if (job?.strategy?.['fail-fast'] !== false)
+    throw new Error('secrets matrix must set fail-fast: false')
+  const checkouts = job.steps?.filter((step) => step.uses?.startsWith('actions/checkout@')) ?? []
+  if (
+    checkouts.length !== 1 ||
+    checkouts[0]?.if !== undefined ||
+    checkouts[0]?.with?.['fetch-depth'] !== 0
+  )
+    throw new Error('secrets must check out the full history once, with fetch-depth: 0')
+  verifyMatrixCommand(
+    job,
+    'secrets',
+    'docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 ' +
+      'git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --verbose ' +
+      `"--log-opts=--full-history --all --diff-filter=tuxdb -- \${{ matrix.paths }}"`,
+  )
 }
 
 function verifyShardJob(workflow: Workflow, name: 'orchestrator' | 'hub'): void {
@@ -78,6 +123,7 @@ function verifyInstallTimeouts(jobs: Workflow['jobs']): void {
 
 export function checkCiPartitions(source: string): void {
   const workflow = Bun.YAML.parse(source) as Workflow
+  verifySecretsJob(workflow.jobs.secrets)
   verifyShardJob(workflow, 'orchestrator')
   verifyShardJob(workflow, 'hub')
   verifyMatrix(workflow.jobs.static, 'static', 'part', Object.keys(STATIC_PARTS))
