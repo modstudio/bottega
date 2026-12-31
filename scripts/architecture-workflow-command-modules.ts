@@ -431,9 +431,9 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-api-client.ts',
     '../record/record-api-client-lifecycle.ts',
     '../record/record-api-client-paths.ts',
-    '../record/record-lifecycle.ts',
     '../record/record-task-flow-write-client.ts',
     '../record/record-write-authority.ts',
+    '../../../shared/lifecycle-contract.ts',
   ]),
   module('orchestrator/src/workflow/workflow-lease-renewal.ts', [
     '../../../shared/lifecycle-contract.ts',
@@ -446,7 +446,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../record/record-api-client-lifecycle.ts',
     '../record/record-api-client-paths.ts',
     '../record/record-api-client-response.ts',
-    '../record/record-lifecycle.ts',
     '../record/record-task-flow-write-client.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',

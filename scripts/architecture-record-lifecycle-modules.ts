@@ -8,16 +8,11 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-paging-contract.ts',
-      'orchestrator/src/record/record-lifecycle.ts',
     ],
   },
   {
     file: 'orchestrator/src/record/record-lifecycle-refusal.ts',
-    allowed: [
-      'shared/brand.ts',
-      'shared/lifecycle-contract.ts',
-      'orchestrator/src/record/record-lifecycle.ts',
-    ],
+    allowed: ['shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
@@ -74,11 +69,11 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-lifecycle-local-support.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/record-cursor.ts',
-      'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle-rows.ts',
       'shared/record-timestamp.ts',
       'orchestrator/src/record/record-lifecycle-input.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
+      'shared/lifecycle-contract.ts',
     ],
   },
   {
@@ -122,6 +117,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-lifecycle-local.ts',
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-write-authority.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
     ],
   },
   {

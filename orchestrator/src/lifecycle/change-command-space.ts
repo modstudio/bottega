@@ -5,13 +5,15 @@ import { requestedSpace } from '../../../shared/command-space.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import { requireRequestedRecordSpace } from '../../../shared/record-write-space.ts'
 import { type Project, projectForTaskKey, projects } from '../project/projects.ts'
-import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
+import { selectLifecycleClient } from '../record/lifecycle-client-selection.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { commandSpaceIdentity, explicitCommandSpace } from '../record/record-command-space.ts'
 
 export async function checkedChangeProject(owner: () => Project | null) {
   const space = requestedSpace()
   if (space === undefined) return
+  refuseLocalSpace()
   const project = owner()
   if (!project)
     throw new Error(`cannot resolve the owning project; inspect ${PLATFORM_SLUG} project list`)
@@ -21,6 +23,11 @@ export async function checkedChangeProject(owner: () => Project | null) {
 
 export function checkedChangeTaskProject(key: string) {
   return checkedChangeProject(() => projectForTaskKey(key.toUpperCase(), projects()))
+}
+
+function refuseLocalSpace() {
+  if (requestedSpace() !== undefined && selectLifecycleClient().local)
+    throw new Error('a typed --space requires a hosted record; retry without --space')
 }
 
 export async function checkChangeSelection(verb: 'close' | 'reconcile', selector?: string) {
@@ -47,17 +54,16 @@ function readChangeById(
   })
 }
 
-export async function resolveChangeById(
-  selector: string,
-  localClient?: Pick<RecordLifecycleClient, 'getLifecycleChange'>,
-) {
-  const change = localClient && (await readChangeById(localClient, selector, ''))
-  if (change) return { change, destination: { destinationSpaceId: '' } }
-  if (!localClient) {
-    const space = requestedSpace()
+export async function resolveChangeById(selector: string) {
+  const { local, client } = selectLifecycleClient()
+  const space = requestedSpace()
+  if (local) {
+    refuseLocalSpace()
+    const change = await readChangeById(client, selector, '')
+    if (change) return { change, destination: { destinationSpaceId: '' } }
+  } else {
     const { memberships } = await commandSpaceIdentity()
     if (space !== undefined) requireRequestedRecordSpace(space, memberships)
-    const client = recordApiClient()
     for (const { spaceId } of memberships) {
       const hostedChange = await readChangeById(client, selector, spaceId)
       if (!hostedChange) continue

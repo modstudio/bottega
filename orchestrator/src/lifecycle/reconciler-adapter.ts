@@ -13,12 +13,13 @@ import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { sessionId, tryWriteContention } from '../database/db.ts'
 import { git, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { type Project, projectsIncludingRetired } from '../project/project-read.ts'
-import { machineId } from '../record/machine-identity.ts'
-import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import {
-  ProjectRecordDestinationRefusal,
-  requireProjectRecordDestination,
-} from '../record/record-project-destination-client.ts'
+  lifecycleProjectClient,
+  selectLifecycleClient,
+} from '../record/lifecycle-client-selection.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
+import { ProjectRecordDestinationRefusal } from '../record/record-project-destination-client.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-inventory.ts'
 import { branchTip, removeBranch } from '../worktree/worktree-remove.ts'
 import {
@@ -204,19 +205,9 @@ async function adoptProjectOrphans(input: ProjectOrphanAdoption): Promise<Orphan
   return reports
 }
 
-async function projectReconcileDestination(
-  project: Project,
-  client: ReturnType<typeof recordApiClient>,
-): Promise<Destination | ProjectRecordDestinationRefusal> {
+async function projectReconcileDestination(project: Project) {
   try {
-    return {
-      destinationSpaceId: await requireProjectRecordDestination(
-        project.name,
-        project.settings,
-        client,
-        { refuseUndeclaredLocally: true },
-      ),
-    }
+    return (await lifecycleProjectClient(project, { refuseUndeclaredLocally: true })).destination
   } catch (error) {
     if (!(error instanceof ProjectRecordDestinationRefusal)) throw error
     return error
@@ -231,10 +222,9 @@ async function adoptOrphanFindings(input: {
   unkeyedReports: Map<string, OrphanReport>
 }): Promise<OrphanReport[]> {
   const reports: OrphanReport[] = []
-  const client = recordApiClient()
   for (const project of projectsIncludingRetired()) {
     if (project.retiredAt && !existsSync(project.path)) continue
-    const destination = await projectReconcileDestination(project, client)
+    const destination = await projectReconcileDestination(project)
     if (!(destination instanceof ProjectRecordDestinationRefusal))
       reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
   }
@@ -251,11 +241,10 @@ async function changeRows(input: {
   unkeyedTrees?: Pick<Row, 'tree' | 'children'>[]
   onRefusal?: (project: Project, error: ProjectRecordDestinationRefusal) => void
 }): Promise<Row[]> {
-  const client = recordApiClient()
-  const service = lifecycleService(client)
+  const service = lifecycleService(selectLifecycleClient().client)
   const rows: Row[] = []
   for (const project of input.projects ?? projectsIncludingRetired()) {
-    const destination = await projectReconcileDestination(project, client)
+    const destination = await projectReconcileDestination(project)
     if (destination instanceof ProjectRecordDestinationRefusal) {
       input.onRefusal?.(project, destination)
       if (input.maintenance && lockedChangeIds(project.path).length)
@@ -622,8 +611,7 @@ export async function reconcileMachineChangeTrees(input: {
   const started = performance.now()
   const { selector, readTreeHolders } = input
   const initialHolders = await readTreeHolders()
-  const client = recordApiClient()
-  const service = lifecycleService(client)
+  const service = lifecycleService(selectLifecycleClient().client)
   const machine = machineId()
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
@@ -741,7 +729,7 @@ export async function releaseChangeTreeByPath(input: {
   const candidates = await changeRowsAtPath(input.path)
   if (candidates.length === 0) return { matched: false }
   if (candidates.length !== 1) throw new Error(`more than one change tree records ${input.path}`)
-  const service = lifecycleService(recordApiClient())
+  const service = lifecycleService(selectLifecycleClient().client)
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change tree release requires an active session identity')
   const machine = machineId()
@@ -909,7 +897,7 @@ export async function reclaimMachineChangeTree(
   const machine = machineId()
   const ownerRefusal = reclaimChangeTreeRefusal({ treeMachine: candidate.tree.machine, machine })
   if (ownerRefusal) throw new Error(ownerRefusal)
-  const service = lifecycleService(recordApiClient())
+  const service = lifecycleService(selectLifecycleClient().client)
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change tree reclaim requires an active session identity')
   const lease = await acquireRowLease({

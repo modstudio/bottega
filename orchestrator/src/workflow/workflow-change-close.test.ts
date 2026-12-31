@@ -10,6 +10,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import { installTaskListReaders } from '../../test/fixtures/task-reader.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import * as gitEnvironment from '../git/git-environment.ts'
@@ -97,6 +98,7 @@ type Fixture = {
 }
 
 async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) => Promise<void>) {
+  const restoreAuthority = useHostedRecordFixture()
   const d = database()
   const state: LifecycleChangeRecord = {
     id: newRecordId(),
@@ -218,6 +220,7 @@ async function withCloseFixture(scenario: Scenario, check: (fixture: Fixture) =>
     }
     await check({ d, state, lines, options })
   } finally {
+    restoreAuthority()
     git.mockRestore()
     revertTaskReader()
     installRecordApiClient(null)

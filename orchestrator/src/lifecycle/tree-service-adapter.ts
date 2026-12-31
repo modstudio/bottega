@@ -10,9 +10,9 @@ import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { recipeTreeName } from '../recipe/recipe-lifecycle.ts'
 import { recipeAllocationEnvironment, trackedRecipeVars } from '../recipe/tracked-recipe.ts'
 import type { RecipeSnapshot } from '../recipe/tracked-recipe-types.ts'
+import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
-import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { createTreeServiceConfinement } from './tree-service-confinement.ts'
 import {
@@ -215,15 +215,8 @@ async function startResolvedRunTree(
   const projectName = row.project_name!
   const project = projectByName(projectName)
   if (!project) throw treeServiceUnregisteredProjectError(projectName)
-  const hosted = recordApiClient()
-  const destination = {
-    destinationSpaceId: await requireProjectRecordDestination(
-      project.name,
-      project.settings,
-      hosted,
-    ),
-  }
-  const lifecycle = lifecycleService(hosted)
+  const { client, destination } = await lifecycleProjectClient(project)
+  const lifecycle = lifecycleService(client)
   const matched = await activeHostedTree({
     row: { ...row, worktree },
     project,

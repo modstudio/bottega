@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { KeyedLifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
+import type {
+  KeyedLifecycleChangeRecord,
+  LifecycleClaimWriteResult,
+  LifecycleResourceWriteResult,
+} from '../../../shared/lifecycle-contract.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
-import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
 const contractRoutes = [
   'GET /v1/lifecycle/changes',

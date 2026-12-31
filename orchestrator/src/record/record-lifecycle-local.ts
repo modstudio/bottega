@@ -1,6 +1,8 @@
 // concern: local lifecycle persistence
 /** Implements the lifecycle client contract over the local-only SQLite store. */
+
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.ts'
 import { FORWARD_LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import {
@@ -17,7 +19,6 @@ import {
   throwLifecycleLeaseHeld,
 } from './record-api-client-lifecycle.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 import { lifecycleInput as schema } from './record-lifecycle-input.ts'
 import { localLifecycleChildWrites } from './record-lifecycle-local-children.ts'
 import {

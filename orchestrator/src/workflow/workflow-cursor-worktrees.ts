@@ -5,9 +5,9 @@ import type { Database } from 'bun:sqlite'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectByName } from '../project/project-read.ts'
-import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
+import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
+import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import {
   taskFlowWriteTarget,
   writeHostedTaskFlow,
@@ -61,17 +61,14 @@ export async function hostedChangeTreeResolver(
   projectName: string,
   changeId: string,
   database: Database,
-  client: RecordApiClient = recordApiClient(),
+  hostedClient?: RecordApiClient,
 ): Promise<ChangeTreeHandles | null> {
   const project = projectByName(projectName, database)
   if (!project) return null
-  const destination = {
-    destinationSpaceId: await requireProjectRecordDestination(
-      project.name,
-      project.settings,
-      client,
-    ),
-  }
+  const { client, destination } = await lifecycleProjectClient(project, {
+    database,
+    hostedClient,
+  })
   const resources = await lifecycleService(client).resources({ changeId }, destination)
   const tree = resources.find((resource) => resource.kind === 'tree')
   return tree

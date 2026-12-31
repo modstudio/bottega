@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -17,6 +17,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import {
   releaseChangeTreeByPath as closeOutRelease,
@@ -50,6 +51,12 @@ import {
 import { keepAttemptNumber, recordTeardownKeep } from './reconciler-teardown-keep.ts'
 import type { RunTreeHolderFact } from './run-tree-holder.ts'
 import { filterProcessClaims } from './tree-services.ts'
+
+let restoreAuthority: () => void
+beforeEach(() => {
+  restoreAuthority = useHostedRecordFixture()
+})
+afterEach(() => restoreAuthority())
 
 test('process claims drop own groups and exclusions while retaining foreign holders', () => {
   expect(

@@ -1,10 +1,12 @@
 // concern: lifecycle input validation
 /** Body and query schemas used at both lifecycle client boundaries. */
+
 import { z } from 'zod'
 import {
   lifecycleIdSchema as id,
   LIFECYCLE_CLOSE_OUTCOMES,
   LIFECYCLE_FLOW_KINDS,
+  LIFECYCLE_LEASE_MAX_SECONDS,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -21,7 +23,6 @@ import {
   LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 const page = (cap: number) =>
   z.object({

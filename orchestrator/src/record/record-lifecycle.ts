@@ -4,6 +4,7 @@
 import type { SQL } from 'bun'
 import {
   attemptTransitionAllowed,
+  LIFECYCLE_LEASE_MAX_SECONDS,
   type LifecycleAttemptRecord,
   type LifecycleAttemptWrite,
   type LifecycleChangeOpenResult,
@@ -11,6 +12,7 @@ import {
   type LifecycleClaimClear,
   type LifecycleClaimRecord,
   type LifecycleClaimTake,
+  type LifecycleClaimWriteResult,
   type LifecycleCloseResult,
   type LifecycleCloseWrite,
   type LifecycleFlowAssign,
@@ -20,6 +22,7 @@ import {
   type LifecycleResourceIntentWrite,
   type LifecycleResourceObservationWrite,
   type LifecycleResourceRecord,
+  type LifecycleResourceWriteResult,
   type LifecycleStageFailureCount,
   type LifecycleTenant,
   lifecycleAttemptHasRequiredTask,
@@ -36,16 +39,6 @@ import { recordIso } from '../../../shared/record-timestamp.ts'
 import { attemptRow, changeRow, claimRow, resourceRow } from './record-lifecycle-rows.ts'
 import { recordPool } from './record-pool.ts'
 import { allocateRecordSequence, FLOW_NUMBER_SEQUENCE } from './record-sequence.ts'
-
-export const LIFECYCLE_LEASE_MAX_SECONDS = 900
-
-export type LifecycleResourceWriteResult =
-  | { kind: 'ok'; resource: LifecycleResourceRecord }
-  | { kind: 'not-found' }
-  | { kind: 'fenced' }
-  | { kind: 'wrong-machine' }
-  | { kind: 'conflict' }
-  | { kind: 'closed' }
 
 async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise<T>): Promise<T> {
   return recordPool(input.url).begin(async (tx) => {
@@ -313,11 +306,6 @@ export async function listLifecycleClaims(
   })
 }
 
-export type LifecycleClaimWriteResult =
-  | { kind: 'ok'; claim: LifecycleClaimRecord }
-  | { kind: 'not-found'; changeId: null; machine: null }
-  | { kind: 'wrong-machine'; changeId: string; machine: string }
-
 export async function takeLifecycleClaim(
   input: LifecycleTenant & LifecycleClaimTake,
 ): Promise<LifecycleClaimWriteResult> {
@@ -384,6 +372,13 @@ export async function writeLifecycleResourceIntent(
     `
     if (!valid[0]) return { kind: 'fenced' }
     if (valid[0].outcome !== null && input.desired !== 'released') return { kind: 'closed' }
+    if (input.parentId != null) {
+      const [parent] = await tx`
+        SELECT id FROM lifecycle_resource
+        WHERE id=${input.parentId}::uuid AND change_id=${input.changeId}::uuid
+      `
+      if (!parent) return { kind: 'parent-missing' }
+    }
     const existing = await tx`
       SELECT * FROM lifecycle_resource
       WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
@@ -496,6 +491,15 @@ export async function releaseLifecycleLease(
 
 export class LifecycleAttemptTaskRequiredError extends Error {}
 
+export class LifecycleIdempotencyKeyUsedError extends Error {
+  readonly holder: { stage: string; attempt: number }
+
+  constructor(holder: { stage: string; attempt: number }) {
+    super('lifecycle idempotency key is already used')
+    this.holder = holder
+  }
+}
+
 async function advanceLifecycleStage(tx: SQL, changeId: string, stage: LifecycleStage) {
   await tx`
     UPDATE lifecycle_change SET current_stage=${stage},updated_at=now()
@@ -525,6 +529,18 @@ export async function writeLifecycleAttempt(
 ): Promise<LifecycleAttemptRecord | null> {
   return tenant(input, async (tx) => {
     if (!(await lockAttemptWriter(tx, input))) return null
+    if (input.idempotencyKey != null) {
+      const [holder] = await tx`
+        SELECT stage, attempt FROM lifecycle_stage_attempt
+        WHERE change_id=${input.changeId}::uuid AND idempotency_key=${input.idempotencyKey}
+          AND (stage <> ${input.stage} OR attempt <> ${input.attempt})
+      `
+      if (holder)
+        throw new LifecycleIdempotencyKeyUsedError({
+          stage: String(holder.stage),
+          attempt: Number(holder.attempt),
+        })
+    }
     const existing = await tx`
       SELECT * FROM lifecycle_stage_attempt
       WHERE change_id=${input.changeId}::uuid AND stage=${input.stage} AND attempt=${input.attempt}

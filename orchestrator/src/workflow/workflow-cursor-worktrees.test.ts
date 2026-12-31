@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
+import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
   catalogueVersionRecordId,
   hostedCursorStageFixture,
@@ -24,6 +25,12 @@ import {
   workflowCursorWorktreeByRecordId,
 } from './workflow-cursor-worktrees.ts'
 import { decideReviewOwedCheckout } from './workflow-review-owed-checkout.ts'
+
+let restoreAuthority: () => void
+beforeEach(() => {
+  restoreAuthority = useHostedRecordFixture()
+})
+afterEach(() => restoreAuthority())
 
 let priorRunId: string | undefined
 let priorDepth: string | undefined

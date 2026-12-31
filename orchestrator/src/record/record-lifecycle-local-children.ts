@@ -83,6 +83,15 @@ function localAttemptWrites(database: Database): Pick<ChildWrites, 'writeLifecyc
           return localLifecycleRefusal(refusal.fenced(parent))
         if (!lifecycleAttemptHasRequiredTask(parent.taskKey, input.stage))
           return localLifecycleRefusal(refusal.taskRequired(rawId))
+        if (input.idempotencyKey != null) {
+          const holder = database
+            .query<{ stage: string; attempt: number }, [string, string, string, number]>(
+              `SELECT stage, attempt FROM lifecycle_stage_attempt WHERE change_id=? AND idempotency_key=?
+              AND (stage <> ? OR attempt <> ?)`,
+            )
+            .get(id, input.idempotencyKey, input.stage, input.attempt)
+          if (holder) return localLifecycleRefusal(refusal.idempotencyKeyUsed(rawId, holder))
+        }
         const existing = database
           .query<Record<string, unknown>, SQLQueryBindings[]>(
             `SELECT * FROM lifecycle_stage_attempt WHERE change_id=? AND stage=? AND attempt=?`,
@@ -164,6 +173,13 @@ function localResourceIntentWrites(
           return localLifecycleRefusal(refusal.resource('fenced', selector))
         if (parent.outcome !== null && input.desired !== 'released')
           return localLifecycleRefusal(refusal.resource('closed', selector))
+        if (
+          input.parentId != null &&
+          !database
+            .query('SELECT id FROM lifecycle_resource WHERE id=? AND change_id=?')
+            .get(input.parentId.toLowerCase(), id)
+        )
+          return localLifecycleRefusal(refusal.resource('parent-missing', rawId))
         const existing = database
           .query<
             Record<string, unknown>,
