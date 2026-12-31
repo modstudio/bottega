@@ -371,6 +371,7 @@ export const ROOT_TEST_FILES = [
   'cli/worker-record-read.test.ts',
   'scripts/quality/dead-code.test.ts',
   'scripts/architecture.test.ts',
+  'scripts/architecture-workflow-writes.test.ts',
   'scripts/architecture-hub-packages.test.ts',
   'scripts/import-scanner.test.ts',
   'scripts/quality/test-timing-decision.test.ts',

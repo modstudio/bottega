@@ -14,7 +14,8 @@ import {
   promoteStepCatalogueLocal,
   setStepCatalogueLocal,
 } from './step-catalogue.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowLocalWrite } from './task-flow-local-write.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import { taskFlowRevisionRefusal } from './task-flow-store-sqlite-write.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
@@ -142,7 +143,7 @@ test('intent writes refuse every stale expected revision', async () => {
     ],
   ] as const
   for (const [intent, payload] of cases)
-    expect(() => taskFlowLocalStore(d).write(intent, payload as never)).toThrow('rerun the command')
+    expect(() => taskFlowLocalWrite(d).write(intent, payload as never)).toThrow('rerun the command')
 })
 
 test('repin refuses when the cursor advances between decision and write', async () => {
@@ -151,7 +152,7 @@ test('repin refuses when the cursor advances between decision and write', async 
   const payload = repinPayload(row)
   d.query('UPDATE workflow_cursor SET ordinal=ordinal+1 WHERE record_id=?').run(row.record_id)
 
-  expect(() => taskFlowLocalStore(d).write('repin', payload)).toThrow(
+  expect(() => taskFlowLocalWrite(d).write('repin', payload)).toThrow(
     `workflow cursor ${row.id} ordinal changed from 1 to 2; rerun ${PLATFORM_SLUG} workflow repin`,
   )
 })
@@ -166,7 +167,7 @@ test('repin refuses when the old catalogue version changes before the write', as
     row.record_id,
   )
 
-  expect(() => taskFlowLocalStore(d).write('repin', payload)).toThrow(
+  expect(() => taskFlowLocalWrite(d).write('repin', payload)).toThrow(
     `workflow cursor ${row.id} pinned catalogue version changed; rerun ${PLATFORM_SLUG} workflow repin`,
   )
 })
@@ -178,7 +179,7 @@ test('repin stores the compared targets when production moves after the decision
   const payload = repinPayload(row, target)
   const newerProduction = nextCatalogueVersion(d, 'production moved after repin decision')
 
-  taskFlowLocalStore(d).write('repin', payload)
+  taskFlowLocalWrite(d).write('repin', payload)
 
   const stored = d
     .query<{ catalogue_version_record_id: string }, [string]>(
@@ -197,11 +198,11 @@ test('intent writes use applied revisions and otherwise compute the next revisio
     stages: [{ id: row.record_id, expectedRevision: 1, values: { updatedAt: row.updated_at } }],
   }
   expect(
-    taskFlowLocalStore(d).write('stage-update', first, { revisions: { [row.record_id]: 7 } })
+    taskFlowLocalWrite(d).write('stage-update', first, { revisions: { [row.record_id]: 7 } })
       .revisions[row.record_id],
   ).toBe(7)
   expect(
-    taskFlowLocalStore(d).write('stage-update', {
+    taskFlowLocalWrite(d).write('stage-update', {
       ...first,
       stages: [{ ...first.stages[0]!, expectedRevision: 7 }],
     }).revisions[row.record_id],
@@ -336,7 +337,7 @@ test('handoff adopts the hosted successor id in the local mirror', async () => {
       at: row.updated_at,
     },
   }
-  taskFlowLocalStore(d).write('handoff', payload as never, {
+  taskFlowLocalWrite(d).write('handoff', payload as never, {
     revisions: { [row.record_id]: 2, [row.task_flow_record_id!]: 2, [hostedId]: 1 },
     stage: { id: hostedId, number: 2 },
   })
@@ -378,7 +379,7 @@ test('flow mutation preserves state when the payload omits it', async () => {
       "UPDATE task_flow SET state='done' WHERE record_id=? RETURNING record_id,revision",
     )
     .get(row.task_flow_record_id!)!
-  taskFlowLocalStore(d).write('stage-update', {
+  taskFlowLocalWrite(d).write('stage-update', {
     requestId: row.record_id,
     flow: {
       id: flow.record_id,
@@ -409,7 +410,7 @@ test('stale adopt rows avoid partial mutation', async () => {
       [string]
     >('SELECT task_record_id,task_flow_record_id,revision FROM workflow_cursor WHERE record_id=?')
     .get(row.record_id)!
-  taskFlowLocalStore(d).write(
+  taskFlowLocalWrite(d).write(
     'adopt',
     {
       requestId: row.record_id,
@@ -456,7 +457,7 @@ async function adoptFixture(state: string) {
       )
       .get(holder.task_flow_record_id!)!
   const adopt = () =>
-    taskFlowLocalStore(d).write('adopt', {
+    taskFlowLocalWrite(d).write('adopt', {
       requestId: newRecordId(),
       stage: { id: stray.record_id, expectedRevision: stray.revision },
       taskId: 'task-DEV-2234',

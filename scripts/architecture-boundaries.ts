@@ -80,8 +80,8 @@ export const sqliteAdapterAllowedImporters = [
     reason: 'context-item-store.ts and question-store.ts are adapter selectors',
   },
   {
-    path: '^orchestrator/src/workflow/task-flow-store\\.ts$',
-    reason: 'task-flow-store.ts is the task-flow adapter selector',
+    path: '^orchestrator/src/workflow/(?:task-flow-store|task-flow-local-write)\\.ts$',
+    reason: 'task-flow-store.ts and task-flow-local-write.ts select the task-flow adapters',
   },
   {
     path: '^orchestrator/src/record/(?:lifecycle-client-selection|lifecycle-project-references)\\.ts$',
@@ -122,7 +122,7 @@ export const sqliteAdapterAllowedImporters = [
   },
 ] as const
 
-export const sqliteAdapterImportRule = {
+const sqliteAdapterImportRule = {
   name: 'sqlite-adapters-have-selector-gated-importers',
   severity: 'error' as const,
   comment: `Local SQLite adapters are imported only through reviewed local-store paths. ${sqliteAdapterAllowedImporters.map(({ reason }) => reason).join('; ')}.`,
@@ -132,6 +132,23 @@ export const sqliteAdapterImportRule = {
   },
   to: { path: LOCAL_SQLITE_ADAPTER_PATH },
 }
+
+const taskFlowWriteImportRule = {
+  name: 'task-flow-writes-enter-through-save',
+  severity: 'error' as const,
+  from: {
+    path: '^',
+    pathNot: [
+      '^orchestrator/src/workflow/task-flow-save\\.ts$',
+      '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
+    ],
+  },
+  to: {
+    path: '^orchestrator/src/(?:workflow/task-flow-local-write|record/record-task-flow-write-client)\\.ts$',
+  },
+}
+
+export const sqliteAdapterImportRules = [sqliteAdapterImportRule, taskFlowWriteImportRule]
 
 export const commandStaticHeavyImportRule = {
   name: 'commands-load-heavy-packages-only-from-actions',

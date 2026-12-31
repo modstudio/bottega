@@ -2,18 +2,16 @@
 /** Reads open cursor worktrees and clears pointers to trees after removal. */
 
 import type { Database } from 'bun:sqlite'
-import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { db, nowIso } from '../database/db.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectByName } from '../project/project-read.ts'
 import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput, TaskFlowOpenStageWorktreeRow } from './task-flow-store-types.ts'
 import type { ArgumentReboundEvent, CursorTrailEntry } from './workflow-cursor-trail.ts'
 
@@ -214,16 +212,10 @@ export async function clearOpenCursorWorktreesAtPath(
         },
       ],
     }
-    const hosted = await writeHostedTaskFlow(
-      'stage-update',
-      payload,
-      taskFlowWriteTarget(row.project, database),
+    await saveTaskFlow('stage-update', payload, {
+      target: taskFlowWriteTarget(row.project, database),
       client,
-    )
-    writeTransaction(
-      () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
-      database,
-    )
+    })
     cleared += 1
   }
   return cleared

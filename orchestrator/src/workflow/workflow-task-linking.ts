@@ -2,21 +2,16 @@
 /** Owns project-scoped linking of a workflow label to its durable task identity. */
 
 import type { Database } from 'bun:sqlite'
-import { writableDb, writeTransaction } from '../database/db.ts'
+import { writableDb } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
-import type {
-  TaskFlowAdoptResult,
-  TaskFlowIntentInput,
-} from '../record/record-task-flow-write-contract.ts'
+import type { TaskFlowIntentInput } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { linkWorkflowQuestionsTaskReference } from '../run/question-mutation.ts'
 import { decideLinkableStages } from './task-flow-decision.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowTaskLinkStageRow } from './task-flow-store-types.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import {
@@ -59,30 +54,22 @@ export async function linkWorkflowTaskLabel(
   client?: RecordTaskFlowClient,
 ): Promise<{ workflow_cursor: number; question: number }> {
   const { linkable: rows } = await taskLinkStages(database, input, client)
-  const hosted = [] as Array<{
-    row: (typeof rows)[number]
-    payload: TaskFlowIntentInput<'adopt'>
-    result: TaskFlowAdoptResult | null
-  }>
-  const target = taskFlowWriteTarget(input.project, database)
-  for (const row of rows) {
-    const payload = {
-      requestId: taskFlowRequestId('adopt', [row.record_id, String(row.revision)]),
-      stage: { id: row.record_id, expectedRevision: row.revision },
-      taskId: input.taskRecordId,
-      updatedMachineId: machineId(),
-      updatedAt: row.updated_at,
+  function* payloads(): Iterable<TaskFlowIntentInput<'adopt'>> {
+    for (const row of rows) {
+      yield {
+        requestId: taskFlowRequestId('adopt', [row.record_id, String(row.revision)]),
+        stage: { id: row.record_id, expectedRevision: row.revision },
+        taskId: input.taskRecordId,
+        updatedMachineId: machineId(),
+        updatedAt: row.updated_at,
+      }
     }
-    const result = await writeHostedTaskFlow('adopt', payload, target, client)
-    hosted.push({ row, payload, result })
   }
-  const store = taskFlowLocalStore(database)
-  const linkedCursors = writeTransaction(() => {
-    for (const row of hosted) {
-      store.write('adopt', row.payload, row.result)
-    }
-    return hosted.length
-  }, database)
+  const linkedCursors = await saveTaskFlow('adopt', payloads(), {
+    target: taskFlowWriteTarget(input.project, database),
+    client,
+    after: (_store, results) => results.length,
+  })
   const linkedQuestions = await linkWorkflowQuestionsTaskReference(input, database)
   const linked = { workflow_cursor: linkedCursors, question: linkedQuestions }
   return linked

@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { nowIso, writeTransaction } from '../database/db.ts'
+import { nowIso } from '../database/db.ts'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
 import {
   type HubNote,
@@ -14,20 +14,20 @@ import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import {
-  resolveTaskFlowDestination,
-  type TaskFlowWriteTarget,
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
-import {
   type TaskFlowComposeResult,
   taskFlowRequestId,
 } from '../record/record-task-flow-write-contract.ts'
+import {
+  resolveTaskFlowDestination,
+  type TaskFlowWriteTarget,
+  taskFlowWriteTarget,
+} from '../record/record-task-flow-write-target.ts'
 import type { AutonomyResolution } from './autonomy.ts'
 import { exploreGraduation } from './explore-graduation.ts'
 import { refuseTaskFlowStageConflict } from './task-flow.ts'
 import { taskFlowState } from './task-flow-decision.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import { stageRow } from './task-flow-store-record-stage-row.ts'
 import { sqliteTaskFlowLocalStore } from './task-flow-store-sqlite.ts'
 import {
@@ -410,13 +410,11 @@ function composeIntent(
   }
 }
 
-function applyHostedCompose(
+function settledCompose(
   hosted: TaskFlowComposeResult | null,
-  payload: TaskFlowIntentInput<'compose'>,
   facts: ComposeFacts,
   composition: Composition,
-  database: Database,
-): SelectableCursorRow {
+): SelectableCursorRow | undefined {
   if (hosted?.stage) {
     const { rowInput } = facts
     return {
@@ -453,12 +451,6 @@ function applyHostedCompose(
       updated_at: rowInput.updatedAt,
     }
   }
-  return writeTransaction(() => {
-    const result = taskFlowLocalStore(database).write('compose', payload, hosted)
-    return sqliteTaskFlowLocalStore(database).stageByRecordId(
-      result.stage!.id,
-    ) as SelectableCursorRow
-  }, database)
 }
 
 function cacheComposeReplay(
@@ -566,8 +558,13 @@ export async function insertWorkflowCursor(
   const target = taskFlowWriteTarget(composition.project, database)
   try {
     const payload = composeIntent(boundComposition, context, facts, inheritance)
-    const hosted = await writeHostedTaskFlow('compose', payload, target, context.taskFlowClient)
-    return applyHostedCompose(hosted, payload, facts, boundComposition, database)
+    return await saveTaskFlow('compose', payload, {
+      target,
+      client: context.taskFlowClient,
+      settled: (hosted) => settledCompose(hosted, facts, boundComposition),
+      after: (_store, result) =>
+        sqliteTaskFlowLocalStore(database).stageByRecordId(result.stage!.id) as SelectableCursorRow,
+    })
   } catch (error) {
     if (!(error instanceof DocRevisionConflictError) || error.reason !== 'already-exists')
       throw error

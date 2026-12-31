@@ -17,7 +17,7 @@ import { RecordApiRequestError } from '../record/record-api-client-response.ts'
 import {
   resolveTaskFlowDestination,
   taskFlowWriteTarget,
-} from '../record/record-task-flow-write-client.ts'
+} from '../record/record-task-flow-write-target.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'

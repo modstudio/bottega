@@ -2,14 +2,12 @@
 /** Finds and re-owns the one open cursor durably bound to a lifecycle change. */
 
 import type { Database } from 'bun:sqlite'
-import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { db, nowIso } from '../database/db.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
 import type { SelectableCursorRow } from './workflow-cursor-selection.ts'
@@ -59,16 +57,10 @@ export async function rebindChangeWorkflowCursor(input: {
       },
     ],
   }
-  const hosted = await writeHostedTaskFlow(
-    'stage-update',
-    payload,
-    taskFlowWriteTarget(row.project, database),
-    input.taskFlowClient,
-  )
-  const result = writeTransaction(
-    () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
-    database,
-  )
+  const result = await saveTaskFlow('stage-update', payload, {
+    target: taskFlowWriteTarget(row.project, database),
+    client: input.taskFlowClient,
+  })
   const rebound: SelectableCursorRow = {
     ...row,
     session_id: input.session,

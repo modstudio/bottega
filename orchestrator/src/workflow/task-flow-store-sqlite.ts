@@ -11,21 +11,12 @@ import {
   TASK_FLOW_OPEN_STAGE_STATES_SQL,
   type TaskFlowStageState,
 } from '../record/record-task-flow-contract.ts'
-import type {
-  TaskFlowIntentResult,
-  TaskFlowLiveIntent,
-} from '../record/record-task-flow-write-contract.ts'
 import type { TaskFlowLocalReadMethod, TaskFlowWriteMethod } from './task-flow-store-methods.ts'
-import {
-  type TaskFlowSqliteWriteResult,
-  writeSqliteTaskFlow,
-} from './task-flow-store-sqlite-write.ts'
 import type {
   TaskFlowCloseOutStageRow,
   TaskFlowCursorLifecycleRow,
   TaskFlowCursorWorkRow,
   TaskFlowInboxQuestionRow,
-  TaskFlowIntentInput,
   TaskFlowKeylessSessionCursorRow,
   TaskFlowLinkedTaskReferenceRow,
   TaskFlowListedStageRow,
@@ -76,31 +67,6 @@ class SqliteTaskFlowStore {
       )
   }
 
-  write<K extends TaskFlowLiveIntent>(
-    intent: K,
-    payload: TaskFlowIntentInput<K>,
-    applied?: TaskFlowIntentResult<K> | null,
-  ): TaskFlowSqliteWriteResult<K> {
-    return writeTransaction(() => {
-      if (intent === 'compose') {
-        const stage = (payload as TaskFlowIntentInput<'compose'>).stageInsert
-        if (stage?.workflowKey && stage.instanceId === '')
-          this.retireStageIdentity({
-            project: this.database
-              .query<{ name: string }, [string]>('SELECT name FROM project WHERE record_id=?')
-              .get(stage.projectId)!.name,
-            workflow: stage.workflow,
-            mode: stage.mode,
-            key: stage.workflowKey,
-            exceptRecordId: stage.id,
-          })
-      }
-      return writeSqliteTaskFlow(this.database, intent, payload, applied) as unknown as {
-        readonly then?: undefined
-      }
-    }, this.database) as TaskFlowSqliteWriteResult<K>
-  }
-
   retireStageIdentity(input: {
     project: string
     workflow: string
@@ -135,51 +101,6 @@ class SqliteTaskFlowStore {
          ON cursor.record_id=flow.open_stage_cursor_record_id WHERE flow.task_record_id=?`,
       )
       .get(taskRecordId)
-  }
-
-  cacheAdoptedFlow(input: {
-    project: string
-    taskRecordId: string
-    cursorRecordId: string
-    flowRecordId: string
-    flowRevision: number
-    stageRevision: number
-    state: string | null
-    at: string
-    machineId: string
-  }): void {
-    writeTransaction(() => {
-      this.database
-        .query(
-          `INSERT INTO task_flow
-         (record_id,task_record_id,project_record_id,state,open_stage_cursor_record_id,
-          created_at,updated_at,opening_machine_id,updated_machine_id,revision)
-         VALUES (?,?,(SELECT record_id FROM project WHERE name=?),COALESCE(?,'open'),?,?,?,?,?,?)
-         ON CONFLICT(task_record_id) DO UPDATE SET
-         state=COALESCE(excluded.state,task_flow.state),
-         open_stage_cursor_record_id=excluded.open_stage_cursor_record_id,
-         updated_at=excluded.updated_at,updated_machine_id=excluded.updated_machine_id,
-         revision=excluded.revision`,
-        )
-        .run(
-          input.flowRecordId,
-          input.taskRecordId,
-          input.project,
-          input.state,
-          input.cursorRecordId,
-          input.at,
-          input.at,
-          input.machineId,
-          input.machineId,
-          input.flowRevision,
-        )
-      this.database
-        .query(
-          `UPDATE workflow_cursor SET task_record_id=?,task_flow_record_id=?,revision=?
-         WHERE record_id=?`,
-        )
-        .run(input.taskRecordId, input.flowRecordId, input.stageRevision, input.cursorRecordId)
-    }, this.database)
   }
 
   flowProjectionForTask(taskRecordId: string): TaskFlowProjectionRow | null {

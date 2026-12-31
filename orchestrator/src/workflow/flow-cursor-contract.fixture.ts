@@ -5,7 +5,8 @@ import { fixtureProjectRecordId, migratedTestDatabase } from '../database/test-d
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type { FlowCursorRow } from './flow-cursor-row.ts'
 import { flowCursorStore } from './flow-cursor-store.ts'
-import { sqliteTaskFlowLocalStore, sqliteTaskFlowReadStore } from './task-flow-store-sqlite.ts'
+import { taskFlowLocalWrite } from './task-flow-local-write.ts'
+import { sqliteTaskFlowReadStore } from './task-flow-store-sqlite.ts'
 import {
   type TaskFlowIntentInput,
   type TaskFlowListedStageRow,
@@ -105,7 +106,7 @@ async function setup(client: RecordLifecycleClient, projectId: string, versions:
     const first = await flow.start(change, pin, definition.steps[0]!)
     expect(first.attempt?.stage).toBe('open')
     expect(await flow.start(change, pin, definition.steps[0]!)).toEqual(first)
-    const cursor = sqliteTaskFlowLocalStore(database)
+    const cursor = taskFlowLocalWrite(database)
     const readCursor = () => sqliteTaskFlowReadStore(database).stageByRecordId(change.id)
     const stageInsert = workflowStageInsert({
       id: change.id,

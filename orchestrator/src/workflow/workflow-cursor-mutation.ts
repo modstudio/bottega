@@ -1,18 +1,17 @@
 // concern: workflow-cursor-mutation
 /** Persists terminal cursor mutations and their task-flow projection. */
+
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { nowIso, sessionId, writeTransaction } from '../database/db.ts'
+import { nowIso, sessionId } from '../database/db.ts'
 import { removeCursorContextForLifecycle } from '../doc/context-service.ts'
 import { waitingQuestions } from '../question-store/question-store-read.ts'
 import { machineId } from '../record/machine-identity.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import { closeQuestions } from '../run/question-close.ts'
-import { taskFlowLocalStore, taskFlowReadStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
+import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { cursorName } from './workflow-cursor-format.ts'
 import { refuseTerminalCursor } from './workflow-cursor-result.ts'
@@ -99,25 +98,24 @@ export async function abandonWorkflowCursor(
     })),
     deleteTextIds,
   }
-  const hosted = await writeHostedTaskFlow(
-    'abandon',
-    payload,
-    taskFlowWriteTarget(row.project, d),
-    context.taskFlowClient,
-  )
-  if (row.state === 'awaiting-ruling')
-    await closeOpenWorkflowQuestion(row.record_id, 'abandoned', at, d)
-  const result = writeTransaction(() => {
-    taskFlowLocalStore(d).write('abandon', payload, hosted)
-    return {
-      text: [
-        `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} was abandoned at step ${row.ordinal + 1} ${row.step_slug}.`,
-        keptTextNotice,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    }
-  }, d)
+  const result = await saveTaskFlow('abandon', payload, {
+    target: taskFlowWriteTarget(row.project, d),
+    client: context.taskFlowClient,
+    between: async () => {
+      if (row.state === 'awaiting-ruling')
+        await closeOpenWorkflowQuestion(row.record_id, 'abandoned', at, d)
+    },
+    after: () => {
+      return {
+        text: [
+          `${cursorName(row.workflow_slug, row.mode_slug, row.workflow_key, true)} was abandoned at step ${row.ordinal + 1} ${row.step_slug}.`,
+          keptTextNotice,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      }
+    },
+  })
   const warnings = await releaseClosedCursor(row, context.session, 'abandon', d)
   return [result.text, warnings].filter(Boolean).join('\n')
 }

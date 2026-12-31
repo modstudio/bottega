@@ -2,15 +2,12 @@
 /** Resolves one served step and applies its hosted-first cursor transition. */
 
 import type { Database } from 'bun:sqlite'
-import { nowIso, writableDb, writeTransaction } from '../database/db.ts'
+import { nowIso, writableDb } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
 import type { AutonomyResolution, LiveCursorAutonomy } from './autonomy.ts'
-import { taskFlowLocalStore } from './task-flow-store.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose-branch.ts'
 import { selectWorkflowCursorForKeyAdoption } from './workflow-cursor-adoption.ts'
@@ -343,29 +340,27 @@ async function applyServeTransition(
       },
     ],
   }
-  const hosted = await writeHostedTaskFlow(
-    'stage-update',
-    payload,
-    taskFlowWriteTarget(row.project, database),
-    context.taskFlowClient,
-  )
-  if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
-    await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
-  writeTransaction(() => {
-    const store = taskFlowLocalStore(database)
-    const result = store.write('stage-update', payload, hosted)
-    const revision = result.revisions[row.record_id]!
-    row.revision = revision
-    if (resolvedArguments) {
-      row.args = resolvedArguments.encoded
-      row.closed = resolvedArguments.closed
-    }
-    if (decision.move || decision.resume) {
-      row.ordinal = decision.ordinal
-      row.step_slug = decision.slug
-      row.state = 'running'
-    }
-  }, database)
+  await saveTaskFlow('stage-update', payload, {
+    target: taskFlowWriteTarget(row.project, database),
+    client: context.taskFlowClient,
+    between: async () => {
+      if ((decision.move || decision.resume) && row.state === 'awaiting-ruling')
+        await closeOpenWorkflowQuestion(row.record_id, 'advanced-without-ruling', at, database)
+    },
+    after: (_store, result) => {
+      const revision = result.revisions[row.record_id]!
+      row.revision = revision
+      if (resolvedArguments) {
+        row.args = resolvedArguments.encoded
+        row.closed = resolvedArguments.closed
+      }
+      if (decision.move || decision.resume) {
+        row.ordinal = decision.ordinal
+        row.step_slug = decision.slug
+        row.state = 'running'
+      }
+    },
+  })
 }
 
 async function prepareWorkflowStepKeyAdoption(input: {

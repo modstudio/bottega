@@ -4,7 +4,6 @@
 export type TaskFlowWriteMethod =
   | 'write'
   | 'retireStageIdentity'
-  | 'cacheAdoptedFlow'
   | 'relinkProjectReferences'
   | 'renameStageProject'
 

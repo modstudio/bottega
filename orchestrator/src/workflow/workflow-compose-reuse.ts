@@ -2,13 +2,9 @@
 /** Selects or adopts a compose cursor and persists compose-time argument changes. */
 
 import type { Database } from 'bun:sqlite'
-import { writeTransaction } from '../database/db.ts'
-import {
-  taskFlowWriteTarget,
-  writeHostedTaskFlow,
-} from '../record/record-task-flow-write-client.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
-import { taskFlowLocalStore } from './task-flow-store.ts'
+import { taskFlowWriteTarget } from '../record/record-task-flow-write-target.ts'
+import { saveTaskFlow } from './task-flow-save.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { resolveCursorArguments } from './workflow-cursor-arguments.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
@@ -36,23 +32,18 @@ export async function reuseWorkflowCursor(
       },
     ],
   }
-  const hosted = await writeHostedTaskFlow(
-    'stage-update',
-    payload,
-    taskFlowWriteTarget(existing.project, database),
-    context.taskFlowClient,
-  )
-  let row!: SelectableCursorRow
-  writeTransaction(() => {
-    const result = taskFlowLocalStore(database).write('stage-update', payload, hosted)
-    row = {
-      ...existing,
-      args: resolved.encoded,
-      closed: resolved.closed,
-      session_id: context.session ?? existing.session_id,
-      updated_at: resolved.updatedAt,
-      revision: result.revisions[existing.record_id]!,
-    }
-  }, database)
-  return row
+  return saveTaskFlow('stage-update', payload, {
+    target: taskFlowWriteTarget(existing.project, database),
+    client: context.taskFlowClient,
+    after: (_store, result) => {
+      return {
+        ...existing,
+        args: resolved.encoded,
+        closed: resolved.closed,
+        session_id: context.session ?? existing.session_id,
+        updated_at: resolved.updatedAt,
+        revision: result.revisions[existing.record_id]!,
+      }
+    },
+  })
 }
