@@ -26,6 +26,7 @@ const invalid = <Status extends 400 | 422>(status: Status, error: string) =>
   reply(status, { error })
 
 export const lifecycleInvalid = {
+  flows: invalid(400, 'invalid lifecycle flow list query'),
   changes: invalid(400, 'invalid lifecycle change list query'),
   id: invalid(400, 'invalid lifecycle change id'),
   move: invalid(422, 'invalid lifecycle flow move body'),

@@ -317,6 +317,28 @@ export type LifecycleFlowMove = Pick<LifecycleFlowFence, 'session' | 'epoch'> & 
   }[]
 }
 
+export type LifecycleFlowList = {
+  projectId?: string
+  session?: string
+  taskKeys?: string[]
+  keyless?: boolean
+  open?: boolean
+  updatedSince?: string
+  after?: string
+  limit?: number
+}
+
+export type ListedLifecycleFlow = {
+  id: string
+  change: LifecycleFlowPosition['change']
+  project: string
+  workflow: { slug: string; version: number }
+  catalogue: { slug: string; version: number }
+  attempts: LifecycleAttemptRecord[]
+  obligations: LifecycleObligation[]
+  treePaths: string[]
+}
+
 export type LifecycleFlowPosition = {
   change: LifecycleChangeRecord & {
     workflowVersionId: string | null

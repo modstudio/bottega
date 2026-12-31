@@ -17,6 +17,7 @@ import {
   type LifecycleCloseWrite,
   type LifecycleFlowAssign,
   type LifecycleFlowFence,
+  type LifecycleFlowList,
   type LifecycleFlowOpen,
   type LifecycleFlowPosition,
   type LifecycleFlowResult,
@@ -26,6 +27,7 @@ import {
   type LifecycleResourceWriteResult,
   type LifecycleStageFailureCount,
   type LifecycleTenant,
+  type ListedLifecycleFlow,
   lifecycleAttemptHasRequiredTask,
   lifecycleStepNeedsMove,
 } from '../../../shared/lifecycle-contract.ts'
@@ -39,6 +41,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { hostedLifecycleNumberIdentity } from '../identity/lifecycle-flow-identity.ts'
+import { listedFlow } from './record-lifecycle-flow-list.ts'
 import { LifecycleMoveRefusal, lifecycleMoveRefusal } from './record-lifecycle-refusal.ts'
 import {
   attemptRow,
@@ -162,6 +165,65 @@ export async function openLifecycleChange(
     `
     return { kind: 'ok', change: changeRow(rows[0] as Record<string, unknown>) }
   })
+}
+
+async function hostedLifecycleFlowRows(
+  tx: SQL,
+  input: LifecycleFlowList & { spaceId: string; limit: number },
+): Promise<ListedLifecycleFlow[]> {
+  const { spaceId, projectId, session, taskKeys, keyless, open, updatedSince, after, limit } = input
+  const rows = await tx`
+    WITH page AS (
+      SELECT c.*, p.name AS project_name, w.slug AS workflow_slug, wv.n AS workflow_n,
+        sc.slug AS catalogue_slug, cv.n AS catalogue_n
+      FROM lifecycle_change c
+      JOIN project p ON p.id=c.project_id AND p.space_id=c.space_id
+      JOIN workflow_version wv ON wv.id=c.workflow_version_id AND wv.space_id=c.space_id
+      JOIN workflow w ON w.id=wv.workflow_id AND w.space_id=c.space_id
+      JOIN step_catalogue_version cv ON cv.id=c.catalogue_version_id AND cv.space_id=c.space_id
+      JOIN step_catalogue sc ON sc.id=cv.catalogue_id AND sc.space_id=c.space_id
+      JOIN LATERAL (
+        SELECT status FROM lifecycle_stage_attempt
+        WHERE change_id=c.id AND space_id=c.space_id AND step IS NOT NULL
+        ORDER BY created_at DESC,id DESC LIMIT 1
+      ) latest ON true
+      WHERE c.space_id=${spaceId}::uuid
+        AND (${projectId ?? null}::uuid IS NULL OR c.project_id=${projectId ?? null}::uuid)
+        AND (${session ?? null}::text IS NULL OR c.owner_session=${session ?? null})
+        AND (${taskKeys === undefined} OR c.task_key=ANY(${tx.array(taskKeys ?? [], 'text')}))
+        AND (NOT ${keyless ?? false} OR c.task_key IS NULL)
+        AND (NOT ${open ?? false} OR (c.outcome IS NULL AND latest.status IN ('running','waiting')))
+        AND (${updatedSince ?? null}::timestamptz IS NULL OR c.updated_at>=${updatedSince ?? null}::timestamptz)
+        AND (${after ?? null}::uuid IS NULL OR c.id>${after ?? null}::uuid)
+      ORDER BY c.id LIMIT ${limit + 1}
+    )
+    SELECT page.*,
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.created_at,a.id)
+       FROM lifecycle_stage_attempt a
+       WHERE a.change_id=page.id AND a.space_id=page.space_id AND a.step IS NOT NULL) AS attempts,
+      (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
+       FROM workflow_obligation o JOIN lifecycle_stage_attempt a ON a.id=o.stage_attempt_id
+       WHERE a.change_id=page.id AND a.space_id=page.space_id AND a.step IS NOT NULL
+         AND o.space_id=page.space_id AND o.satisfied_at IS NULL AND o.abandoned_at IS NULL) AS obligations,
+      (SELECT jsonb_agg(r.path ORDER BY r.id)
+       FROM lifecycle_resource r
+       WHERE r.change_id=page.id AND r.space_id=page.space_id AND r.kind='tree'
+         AND r.path IS NOT NULL AND r.observed<>'absent') AS tree_paths
+    FROM page ORDER BY page.id
+  `
+  return rows.map((row: Record<string, unknown>) =>
+    listedFlow(
+      row,
+      (row.attempts ?? []) as Record<string, unknown>[],
+      (row.obligations ?? []) as Record<string, unknown>[],
+      (row.tree_paths ?? []) as string[],
+      false,
+    ),
+  )
+}
+
+export function listLifecycleFlows(input: LifecycleTenant & LifecycleFlowList & { limit: number }) {
+  return tenant(input, (tx) => hostedLifecycleFlowRows(tx, input))
 }
 
 export async function listLifecycleChanges(

@@ -2,8 +2,26 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const recordLifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/record/record-lifecycle-flow-list.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/record/record-lifecycle-move-read.ts',
+      'orchestrator/src/record/record-lifecycle-rows.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
+    allowed: [
+      'bun:test',
+      'shared/lifecycle-contract.ts',
+      'shared/record-id.ts',
+      'orchestrator/src/record/record-api-client-lifecycle.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/record/record-lifecycle-input.ts',
     allowed: [
+      'orchestrator/src/record/record-task-flow-contract.ts',
       'zod',
       'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
@@ -17,6 +35,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-flow-list.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-refusal.ts',
       'bun',
@@ -47,6 +66,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-client-lifecycle.ts',
     allowed: [
+      'orchestrator/src/record/record-task-flow-contract.ts',
       'shared/lifecycle-contract.ts',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-lifecycle.ts',
@@ -62,6 +82,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-lifecycle-local.ts',
     allowed: [
+      'orchestrator/src/record/record-lifecycle-flow-list.ts',
       'orchestrator/src/identity/lifecycle-flow-identity.ts',
       'orchestrator/src/record/record-lifecycle-local-move.ts',
       'bun:sqlite',
@@ -129,6 +150,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/lifecycle-client-contract.fixture.ts',
     allowed: [
+      'orchestrator/src/record/lifecycle-flow-list-contract.fixture.ts',
       'orchestrator/src/workflow/flow-command-contract.fixture.ts',
       'orchestrator/src/record/lifecycle-move-contract.fixture.ts',
       'orchestrator/src/workflow/flow-cursor-contract.fixture.ts',

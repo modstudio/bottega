@@ -15,6 +15,7 @@ import type {
   LifecycleCloseWrite,
   LifecycleFlowAssign,
   LifecycleFlowFence,
+  LifecycleFlowList,
   LifecycleFlowMove,
   LifecycleFlowOpen,
   LifecycleFlowPosition,
@@ -27,6 +28,7 @@ import type {
   LifecycleStageFailureCount,
   LifecycleStepText,
   LifecycleTenant,
+  ListedLifecycleFlow,
 } from '../../../shared/lifecycle-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
@@ -64,6 +66,9 @@ export type RecordLifecycleRouteDeps = {
   openLifecycleChange(
     input: Tenant & { projectId: string; taskKey: string; mode: string },
   ): Promise<LifecycleChangeOpenResult>
+  listLifecycleFlows(
+    input: Tenant & LifecycleFlowList & { limit: number },
+  ): Promise<ListedLifecycleFlow[]>
   listLifecycleChanges(
     input: Tenant & {
       projectId: string
@@ -151,6 +156,7 @@ function registerLifecycleReadRoutes(
       ),
     )
   })
+  registerLifecycleFlowListRoute(app, deps, helpers)
   registerLifecycleStageFailureRoute(app, deps, helpers)
   app.get('/v1/lifecycle/changes/:id', async (context) => {
     const tenant = helpers.scope(context)
@@ -194,6 +200,32 @@ function registerLifecycleReadRoutes(
       ...query.data,
       after: query.data.after ?? null,
     })
+    return context.json(
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => item.id,
+        false,
+        (value) => value,
+      ),
+    )
+  })
+}
+
+function registerLifecycleFlowListRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+) {
+  app.get('/v1/lifecycle/flows', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const query = input.flows.safeParse({
+      ...context.req.query(),
+      taskKeys: context.req.queries('taskKeys'),
+    })
+    if (!query.success) return context.json(...invalid.flows)
+    const items = await deps.listLifecycleFlows({ ...tenant, ...query.data })
     return context.json(
       pageRecordItems(
         items,

@@ -166,6 +166,12 @@
     "cap": "LIFECYCLE_CHANGES_PAGE_LIMIT",
     "cursor": "after"
   },
+  {
+    "route": "GET /v1/lifecycle/flows",
+    "kind": "list",
+    "cap": "LIFECYCLE_CHANGES_PAGE_LIMIT",
+    "cursor": "after"
+  },
   { "route": "GET /v1/lifecycle/changes/:id", "kind": "point" },
   { "route": "GET /v1/lifecycle/stage-failures", "kind": "point" },
   {

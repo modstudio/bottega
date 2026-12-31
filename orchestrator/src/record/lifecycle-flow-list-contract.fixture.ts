@@ -1,0 +1,109 @@
+// concern: shared SQLite and real Postgres flow list coverage
+import { expect, test } from 'bun:test'
+import type { LifecycleFlowPin } from '../../../shared/lifecycle-contract.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import type { RecordLifecycleClient } from './record-api-client-lifecycle.ts'
+
+const session = 'list-flow-owner'
+const target = { destinationSpaceId: '' }
+const at = '2026-12-25T12:00:00.000Z'
+
+async function open(client: RecordLifecycleClient, projectId: string) {
+  return client.openLifecycleFlow({ projectId, session, machine: 'list-flow-machine' }, target)
+}
+
+async function startPinned(
+  client: RecordLifecycleClient,
+  projectId: string,
+  pin: LifecycleFlowPin,
+  taskKey?: string,
+) {
+  const flow = await open(client, projectId)
+  const fence = { session, epoch: flow.epoch }
+  if (taskKey)
+    await client.assignLifecycleFlow({ id: flow.id, ...fence, taskKey, kind: 'fix' }, target)
+  return client.moveLifecycleFlow(
+    flow.id,
+    {
+      ...fence,
+      pin,
+      open: { stage: 'explore', step: 'first-step', idempotencyKey: 'first-step' },
+      obligations: {
+        add: [
+          {
+            id: newRecordId(),
+            target: 'open',
+            stepOrdinal: 0,
+            stepSlug: 'first-step',
+            floor: 'proof',
+            reason: 'required',
+            sessionId: session,
+            createdAt: at,
+            operatorRuling: false,
+            requirePullRequest: false,
+            expectedExitCode: 0,
+            expectedStatus: 'done',
+            floorDeferrable: true,
+          },
+        ],
+      },
+    },
+    target,
+  )
+}
+
+export function lifecycleFlowListContract(
+  store: () => RecordLifecycleClient,
+  project: () => string,
+  seed: () => LifecycleFlowPin,
+) {
+  test('lists pinned flows with steps and obligations, and pages the server-filtered rows', async () => {
+    const client = store()
+    const projectId = project()
+    const pin = { ...seed(), arguments: { branch: 'list-proof' } }
+    await open(client, projectId)
+    const incomplete = await open(client, projectId)
+    await client.moveLifecycleFlow(incomplete.id, { session, epoch: incomplete.epoch, pin }, target)
+    const key = 'DEV-LIST-FLOW'
+    const [keyless, keyed] = [
+      await startPinned(client, projectId, pin),
+      await startPinned(client, projectId, pin, key),
+    ]
+    const ids = [keyless.change.id, keyed.change.id].sort()
+    const read = (filters: Parameters<RecordLifecycleClient['listLifecycleFlows']>[0]) =>
+      client.listLifecycleFlows({ session, ...filters }, target)
+    const first = await read({ projectId, open: true, limit: 1 })
+    expect(first.items.map(({ id }) => id)).toEqual(ids.slice(0, 1))
+    expect(first.nextCursor).toBe(ids[0]!)
+    const second = await read({ projectId, open: true, limit: 1, after: first.nextCursor! })
+    expect(second.items.map(({ id }) => id)).toEqual(ids.slice(1))
+    expect(second.nextCursor).toBeNull()
+    expect(first.items[0]).toMatchObject({
+      change: pin,
+      workflow: { slug: expect.any(String), version: 1 },
+      catalogue: { slug: expect.any(String), version: 1 },
+      attempts: [{ step: 'first-step', status: 'running' }],
+      obligations: [{ stepSlug: 'first-step', floor: 'proof' }],
+    })
+    expect((await read({ keyless: true })).items.map(({ id }) => id)).toEqual([keyless.change.id])
+    expect((await read({ taskKeys: ['DEV-OTHER', key] })).items.map(({ id }) => id)).toEqual([
+      keyed.change.id,
+    ])
+    expect((await read({ taskKeys: [] })).items).toEqual([])
+    expect((await read({ projectId: newRecordId() })).items).toEqual([])
+    expect((await read({ session: 'another-session' })).items).toEqual([])
+    expect((await read({ updatedSince: '2099-01-01T00:00:00.000Z' })).items).toEqual([])
+    expect((await read({ updatedSince: at })).items.map(({ id }) => id)).toEqual(ids)
+    await client.moveLifecycleFlow(
+      keyless.change.id,
+      {
+        session,
+        epoch: keyless.change.epoch,
+        close: { attemptId: keyless.attempt!.id, status: 'done', outputs: [], endedAt: at },
+      },
+      target,
+    )
+    expect((await read({ open: true })).items.map(({ id }) => id)).toEqual([keyed.change.id])
+    expect((await read({})).items.map(({ id }) => id)).toEqual(ids)
+  })
+}

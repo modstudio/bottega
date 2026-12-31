@@ -6,7 +6,7 @@ import { jsonColumn } from './record-lifecycle-rows.ts'
 
 export type LifecycleMovePage = { changeId: string; after?: string | null; limit: number }
 
-function obligation(row: MoveRow, sqlite: boolean): LifecycleObligation {
+export function lifecycleObligationRow(row: MoveRow, sqlite: boolean): LifecycleObligation {
   return {
     id: String(row.id),
     stageAttemptId: String(row.stage_attempt_id),
@@ -48,7 +48,7 @@ export function* obligationStatements(page: LifecycleMovePage, sqlite: boolean, 
     ...(page.after ? [page.after] : []),
     page.limit + 1,
   )
-  return result.map((row) => obligation(row, sqlite))
+  return result.map((row) => lifecycleObligationRow(row, sqlite))
 }
 
 function textRow(row: MoveRow): LifecycleStepText {
