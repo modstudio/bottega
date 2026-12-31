@@ -84,6 +84,7 @@ export function treeKeepNamers(
       workflow: cursor.workflow,
       project: cursor.project,
       reference: workflowCursorReference(cursor.number, cursor.project).cli,
+      ...(cursor.flow ? { flow: true as const } : {}),
     })
   }
   for (const run of liveRuns(database)) {

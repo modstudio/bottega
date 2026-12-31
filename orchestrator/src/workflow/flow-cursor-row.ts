@@ -65,8 +65,14 @@ function waitingQuestion(number: number, attempt: LifecycleAttemptRecord): strin
   )
 }
 
-function cursorState(attempt: LifecycleAttemptRecord): TaskFlowStageCursorRow['state'] {
-  switch (attempt.status) {
+export function flowClosedSteps(attempts: readonly LifecycleAttemptRecord[]): string {
+  return JSON.stringify(attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : [])))
+}
+
+export function flowStepState(
+  status: LifecycleAttemptRecord['status'],
+): TaskFlowStageCursorRow['state'] {
+  switch (status) {
     case 'running':
       return 'running'
     case 'waiting':
@@ -111,7 +117,7 @@ export function flowCursorRow(
     updated_at: attempt.updatedAt,
     revision: Date.parse(attempt.updatedAt),
     step_slug: definition.steps[ordinal]!.slug,
-    state: cursorState(attempt),
+    state: flowStepState(attempt.status),
     ordinal,
     total_steps: definition.steps.length,
     workflow_slug: definition.workflow.slug,
@@ -122,7 +128,7 @@ export function flowCursorRow(
     catalogue_version_record_id: change.catalogueVersionId,
     args: JSON.stringify(change.arguments),
     step_plan: change.stepPlan === null ? null : JSON.stringify(change.stepPlan),
-    closed: JSON.stringify(steps.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : []))),
+    closed: flowClosedSteps(steps),
     question: waitingQuestion(change.number, attempt),
     autonomy: null,
     instance_id: '',

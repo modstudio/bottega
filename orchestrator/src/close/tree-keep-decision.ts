@@ -113,7 +113,7 @@ function cursorClaimText(
   namer: Extract<TreeNamer, { kind: 'cursor' }>,
   state: TreeNamingClearState,
 ): string {
-  const cursor = `open workflow cursor ${namer.number} (${namer.workflow}, ${namer.project})`
+  const cursor = `open ${namer.flow ? 'flow' : 'workflow cursor'} ${namer.number} (${namer.workflow}, ${namer.project})`
   switch (state) {
     case 'named':
       return `${cursor} names this tree`

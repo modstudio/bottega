@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { useHostedRecordFixture } from '../../test/fixtures/hosted-record-authority.ts'
 import {
@@ -12,13 +16,21 @@ import {
   workflowVersionRecordId,
 } from '../../test/fixtures/workflow.ts'
 import { boardClaimReleaseTask } from '../board/board-operations.ts'
+import { treeKeepNamers } from '../close/tree-keep.ts'
+import {
+  decideTreeKeep,
+  heldTreeText,
+  treeNamingReleaseReport,
+} from '../close/tree-keep-decision.ts'
 import { openKeyedCursorFacts } from '../monitor/monitor-cursor-claims.ts'
 import { projectByName } from '../project/project-read.ts'
+import { assertPullRequestTaskCursorAdmission } from '../pull-request/task-cursor-admission.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { localLifecycleClient } from '../record/record-lifecycle-local.ts'
 import { releaseSessionCursors } from '../session/session-close-out-cursors.ts'
 import { factsForSession, sessionReport } from '../session-report/session-report-adapter.ts'
 import {
+  flowClosedStepsAndArguments,
   localOpenFlowExists,
   openSessionFlowsInMemberSpaces,
   openShipTaskFlowsForBranch,
@@ -30,14 +42,19 @@ import { closeFinishedChanges } from './workflow-change-close.ts'
 import { listWorkflowCursors } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
 import { clearOpenCursorWorktreesAtPath, openCursorWorktrees } from './workflow-cursor-worktrees.ts'
-import { renewSessionBoundCursorLeases } from './workflow-lease-renewal.ts'
+import { renewBoundCursorLease, renewSessionBoundCursorLeases } from './workflow-lease-renewal.ts'
 
 const project = 'fixture'
 const session = 'open-flow-owner'
 const target = { destinationSpaceId: '' }
 const owner = { session, machine: 'flow-machine' }
 
-async function fixtureFlow(d: ReturnType<typeof database>, keyed: boolean, taskKey = 'DEV-3135') {
+async function fixtureFlow(
+  d: ReturnType<typeof database>,
+  keyed: boolean,
+  taskKey = 'DEV-3135',
+  step = 'start',
+) {
   const client = localLifecycleClient(d)
   const projectId = projectByName(project, d)!.recordId
   const opened = await client.openLifecycleFlow({ ...owner, projectId }, target)
@@ -55,11 +72,139 @@ async function fixtureFlow(d: ReturnType<typeof database>, keyed: boolean, taskK
         arguments: { branch: 'dev-proof', worktree: '/trees/argument' },
         stepPlan: null,
       },
-      open: { stage: 'explore', step: 'start', idempotencyKey: 'start' },
+      open: { stage: 'explore', step, idempotencyKey: 'start' },
     },
     target,
   )
 }
+
+/** Gives the fixture versions two steps, so a flow's place in its definition can be read. */
+function defineTwoSteps(d: ReturnType<typeof database>) {
+  const steps = [
+    { slug: 'open-pr', actions: ['pr-create'] },
+    { slug: 'merge-pr', actions: ['pr-merge'] },
+  ]
+  const modes = [{ slug: 'default', steps: steps.map(({ slug }) => slug) }]
+  d.query('UPDATE workflow_version SET definition=? WHERE record_id=?').run(
+    JSON.stringify({ modes }),
+    workflowVersionRecordId(d, 'ship-task'),
+  )
+  d.query('UPDATE step_catalogue_version SET definition=? WHERE record_id=?').run(
+    JSON.stringify({ steps }),
+    catalogueVersionRecordId(d),
+  )
+}
+
+function admitPullRequest(d: ReturnType<typeof database>) {
+  const fixture = projectByName(project, d)!
+  return assertPullRequestTaskCursorAdmission({
+    command: 'pr merge',
+    project: { ...fixture, settings: { ...fixture.settings, keyPrefixes: ['DEV'] } },
+    branch: 'DEV-3135-proof',
+    env: { CLAUDE_CODE_SESSION_ID: session },
+    database: d,
+    checkoutRoots: [],
+  })
+}
+
+test('a pull request is admitted by the step its flow is at', async () => {
+  const d = database()
+  defineTwoSteps(d)
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr')
+  await expect(admitPullRequest(d)).rejects.toThrow(`cursor ${change.number} (ship-task, DEV-3135)`)
+  const merging = database()
+  defineTwoSteps(merging)
+  await fixtureFlow(merging, true, 'DEV-3135', 'merge-pr')
+  expect(await admitPullRequest(merging)).toBeUndefined()
+})
+
+test('a listed flow supplies its own closed steps and arguments', async () => {
+  const d = database()
+  const { change, attempt } = await fixtureFlow(d, true)
+  const closed = [{ step: 'start', outcome: 'done' }]
+  await localLifecycleClient(d).moveLifecycleFlow(
+    change.id,
+    {
+      session,
+      epoch: change.epoch,
+      close: {
+        attemptId: attempt!.id,
+        status: 'done',
+        outputs: closed,
+        endedAt: new Date().toISOString(),
+      },
+      open: { stage: 'land', step: 'merge-pr', idempotencyKey: 'merge-pr' },
+    },
+    target,
+  )
+  const [row] = await openSessionFlowsInMemberSpaces(d, session)
+  const facts = await flowClosedStepsAndArguments(d, 'not-read', row!.listed_flow)
+  expect(JSON.parse(facts!.closed)).toEqual(closed)
+  expect(JSON.parse(facts!.args)).toMatchObject({ branch: 'dev-proof' })
+})
+
+test('the workflow list shows a flow with its position and next step', async () => {
+  const d = database()
+  defineTwoSteps(d)
+  const { change } = await fixtureFlow(d, true, 'DEV-3135', 'open-pr')
+  const [row] = await listWorkflowCursors({ project, session }, d)
+  expect(row).toMatchObject({ ordinal: 0, total_steps: 2, next_slug: 'merge-pr' })
+  expect(row!.line).toBe(
+    `flow ${change.number} ship-task default DEV-3135 ${project} step 1/2 open-pr running session ${session} next: merge-pr`,
+  )
+})
+
+test('a flow that closed after it was listed is not leased again', async () => {
+  const d = database()
+  const { change, attempt } = await fixtureFlow(d, true)
+  const [row] = await taskFlowReadStore(d).listOpenStages({ project, sessionId: session })
+  const client = localLifecycleClient(d)
+  await client.moveLifecycleFlow(
+    change.id,
+    {
+      session,
+      epoch: change.epoch,
+      close: {
+        attemptId: attempt!.id,
+        status: 'done',
+        outputs: [],
+        endedAt: new Date().toISOString(),
+      },
+    },
+    target,
+  )
+  await client.closeLifecycleChange(
+    change.id,
+    { session, epoch: change.epoch, outcome: 'done' },
+    target,
+  )
+  await renewBoundCursorLease({ row: row!, session, database: d })
+  expect(await client.getLifecycleChange(change.id, target)).toMatchObject({
+    outcome: 'done',
+    ownerSession: null,
+    leaseUntil: null,
+  })
+})
+
+test('a tree held by a flow is refused and reported as a flow', async () => {
+  const d = database()
+  const { change } = await fixtureFlow(d, false)
+  const path = mkdtempSync(join(tmpdir(), 'flow-held-'))
+  try {
+    d.query('UPDATE lifecycle_change SET arguments=? WHERE id=?').run(
+      JSON.stringify({ worktree: path }),
+      change.id,
+    )
+    const namers = treeKeepNamers(path, null, await openCursorWorktrees(d), d)
+    expect(heldTreeText(namers)).toContain(`flow ${change.number} names this tree`)
+    const passed = decideTreeKeep({ intent: 'landed', namers, landed: true })
+    expect(treeNamingReleaseReport(passed, 'named')!.detail).toContain(
+      `open flow ${change.number} (`,
+    )
+  } finally {
+    rmSync(path, { recursive: true })
+  }
+})
 
 test('a flow holds both worktree paths and clearing a removed path leaves the flow intact', async () => {
   const d = database()
@@ -122,7 +267,7 @@ test('a session renews its flow lease and the flow owns the task claim and branc
 
 test('a hosted flow renders without its local version and an unreadable list fails closed', async () => {
   const d = database()
-  await fixtureFlow(d, false)
+  await fixtureFlow(d, true)
   const { items } = await localLifecycleClient(d).listLifecycleFlows({ session }, target)
   const [local] = items
   const flow = { ...local!, change: { ...local!.change, workflowVersionId: newRecordId() } }
@@ -166,6 +311,9 @@ test('a hosted flow renders without its local version and an unreadable list fai
     expect(rows[0]?.line).toContain('this machine does not hold workflow version')
     expect(rows[0]?.next_slug).toBe('')
     expect([stageReads, flowReads]).toEqual([1, 1])
+    await expect(admitPullRequest(d)).rejects.toThrow(
+      `run ${PLATFORM_SLUG} record sync, then retry`,
+    )
     readable = false
     await expect(openCursorWorktrees(d, client)).rejects.toThrow('flow list is unavailable')
   } finally {

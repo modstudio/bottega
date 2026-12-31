@@ -12,6 +12,7 @@ export type RunTreeHolderFact =
       workflow: string
       /** The cli cursor handle, as workflowCursorReference(...).cli spells it, supplied by the caller. */
       reference: string
+      flow?: true
     }
   | { kind: 'live-run'; runId: string }
   | { kind: 'issue-lease'; key: string; process: string }
@@ -56,7 +57,7 @@ export function holderRole(kind: RunTreeHolderFact['kind']): HolderRole {
 export function holderReason(fact: RunTreeHolderFact): string {
   switch (fact.kind) {
     case 'cursor-names-tree':
-      return `${fact.workflow} workflow cursor ${fact.cursorId} names this tree`
+      return `${fact.workflow} ${fact.flow ? 'flow' : 'workflow cursor'} ${fact.cursorId} names this tree`
     case 'live-run':
       return `run ${fact.runId} is live on this tree`
     case 'issue-lease':
@@ -82,7 +83,7 @@ export function holderReason(fact: RunTreeHolderFact): string {
 export function holderRemedy(fact: RunTreeHolderFact): string {
   switch (fact.kind) {
     case 'cursor-names-tree':
-      return `finish the cursor with ${PLATFORM_SLUG} workflow next${fact.reference}, or abandon it with ${PLATFORM_SLUG} workflow abandon${fact.reference}`
+      return `finish the ${fact.flow ? 'flow' : 'cursor'} with ${PLATFORM_SLUG} workflow next${fact.reference}, or abandon it with ${PLATFORM_SLUG} workflow abandon${fact.reference}`
     case 'live-run':
       return `wait for run ${fact.runId} with ${PLATFORM_SLUG} run wait ${fact.runId}, or stop it with ${PLATFORM_SLUG} run stop ${fact.runId}`
     case 'issue-lease':

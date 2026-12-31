@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { questionStore } from '../question-store/question-store.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
+import { flowClosedSteps } from './flow-cursor-row.ts'
 import { localOpenStageExists, taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowOpenSessionStageRow } from './task-flow-store-types.ts'
 import { findPinnedStepCatalogue, findPinnedWorkflow } from './workflow-pinned-versions.ts'
@@ -153,9 +154,7 @@ export async function flowClosedStepsAndArguments(
 ) {
   if (flow)
     return {
-      closed: JSON.stringify(
-        flow.attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : [])),
-      ),
+      closed: flowClosedSteps(flow.attempts),
       args: JSON.stringify(flow.change.arguments),
     }
   const stage = await taskFlowReadStore(database).stageByRecordId(recordId)

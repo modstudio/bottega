@@ -1,6 +1,7 @@
 // concern: merge authoritative lifecycle flow lists with cursor lists
 import type { LifecycleFlowList, ListedLifecycleFlow } from '../../../shared/lifecycle-contract.ts'
 import { isOpenStageState } from '../record/record-task-flow-contract.ts'
+import { flowClosedSteps, flowStepState } from './flow-cursor-row.ts'
 import type {
   TaskFlowCloseOutStageRow,
   TaskFlowCursorLifecycleRow,
@@ -16,18 +17,11 @@ type ListFlows = (input: Selector, spaceIds?: readonly string[]) => Promise<List
 function listedFlowStage(flow: ListedLifecycleFlow): TaskFlowListedStageRow {
   const { change, attempts } = flow
   const last = attempts.at(-1)!
-  const attemptState = (
-    {
-      running: 'running',
-      waiting: 'awaiting-ruling',
-      done: 'done',
-      failed: 'abandoned',
-      pending: 'abandoned',
-      skipped: 'abandoned',
-      compensated: 'abandoned',
-    } as const
-  )[last.status]
-  const state = change.outcome ? (change.outcome === 'done' ? 'done' : 'abandoned') : attemptState
+  const state = change.outcome
+    ? change.outcome === 'done'
+      ? 'done'
+      : 'abandoned'
+    : flowStepState(last.status)
   return {
     listed_flow: flow,
     id: change.number!,
@@ -49,9 +43,7 @@ function listedFlowStage(flow: ListedLifecycleFlow): TaskFlowListedStageRow {
     catalogue_version: flow.catalogue.version,
     args: JSON.stringify(change.arguments ?? {}),
     autonomy: null,
-    closed: JSON.stringify(
-      attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : [])),
-    ),
+    closed: flowClosedSteps(attempts),
     question: null,
     total_steps: 0,
     step_plan: change.stepPlan === null ? null : JSON.stringify(change.stepPlan),

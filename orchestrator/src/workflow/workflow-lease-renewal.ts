@@ -22,7 +22,7 @@ import {
 } from '../record/record-task-flow-write-target.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
 import type { TaskFlowStageCursorRow } from './task-flow-store-types.ts'
-import { workflowCursorBoundChange } from './workflow-cursor-change-arguments.ts'
+import { listedRowChange } from './workflow-cursor-change-arguments.ts'
 
 function handleHeldLease(
   change: Pick<LifecycleChangeRecord, 'taskKey' | 'number'>,
@@ -79,7 +79,7 @@ export async function renewBoundCursorLease(input: {
   heldNotice?: (line: string) => void
   machine?: string
 }): Promise<void> {
-  const changeId = input.row.listed_flow?.id ?? workflowCursorBoundChange(input.row.args)
+  const changeId = listedRowChange(input.row)
   if (!changeId) return
   if (!input.session)
     throw new Error(
@@ -114,6 +114,8 @@ export async function renewBoundCursorLease(input: {
     if (!(error instanceof RecordApiRequestError) || error.code !== 'lifecycle_write_fenced')
       throw error
     const current = await client.getLifecycleChange(changeId, destination)
+    // A flow closed after it was listed has no owner; retaking would lease finished work.
+    if (input.row.listed_flow && current.outcome !== null) return
     if (foreignChangeLeaseHeld(current, input.session, Date.now())) {
       handleHeldLease(
         current,

@@ -14,6 +14,7 @@ const module = (file: string, allowed: string[]): WorkflowCommandModule => ({
 export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/flow-list-reads.ts', [
     '../../../shared/lifecycle-contract.ts',
+    './flow-cursor-row.ts',
     '../record/record-task-flow-contract.ts',
     './task-flow-store-types.ts',
   ]),
@@ -121,6 +122,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-row.ts',
   ]),
   module('orchestrator/src/workflow/current-flow.ts', [
+    './flow-cursor-row.ts',
     './workflow-pinned-versions.ts',
     './task-flow-store-types.ts',
     'bun:sqlite',
