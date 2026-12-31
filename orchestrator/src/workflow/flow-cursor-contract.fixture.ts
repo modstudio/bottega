@@ -555,6 +555,27 @@ async function onlyQuestionsProject(client: RecordLifecycleClient, { flow, id }:
   }
 }
 
+async function unpinnedFlowHasNoRow(client: RecordLifecycleClient, projectId: string) {
+  const { id, epoch } = await client.openLifecycleFlow({ projectId, session, machine }, destination)
+  await client.assignLifecycleFlow(
+    { id, session, epoch, taskKey: `DEV-UNPINNED-${id}`, kind: 'feature' },
+    destination,
+  )
+  for (const [stage, step] of [
+    ['plan', 'design'],
+    ['review', 'triage'],
+  ] as const)
+    await client.writeLifecycleAttempt(
+      id,
+      { session, epoch, stage, step, attempt: 1, status: 'running' },
+      destination,
+    )
+  const flow = flowCursorStore(client, destination, { project, taskRecordId: null }, () => {
+    throw new Error('an unpinned flow has no definition')
+  })
+  expect(await flow.read(id)).toBeNull()
+}
+
 export function flowCursorContract(
   client: () => RecordLifecycleClient,
   projectId: () => string,
@@ -592,6 +613,9 @@ export function flowCursorContract(
       stores.database.close()
     }
   })
+
+  test('a flow without a workflow has no row while engine steps are open', () =>
+    unpinnedFlowHasNoRow(client(), projectId()))
 
   test('a flow is read at one moment and only with a workflow question', async () => {
     const stores = await setup(client(), projectId(), seed())

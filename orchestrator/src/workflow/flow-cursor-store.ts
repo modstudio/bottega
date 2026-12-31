@@ -40,6 +40,7 @@ async function readFlow(
   changeId: string,
 ) {
   let before = await client.getLifecycleChange(changeId, destination)
+  if (before.workflowVersionId === null) return null
   for (let tries = 0; tries < READ_TRIES; tries += 1) {
     const attempts = await readAttempts(client, destination, changeId)
     const change = await client.getLifecycleChange(changeId, destination)
@@ -60,8 +61,9 @@ export function flowCursorStore(
 ) {
   return {
     async read(changeId: string) {
-      const { change, attempts } = await readFlow(client, destination, changeId)
-      if (change.workflowVersionId === null) return null
+      const saved = await readFlow(client, destination, changeId)
+      if (!saved) return null
+      const { change, attempts } = saved
       const definition = await readDefinition(change)
       return flowCursorRow(change, attempts, identity, definition)
     },
