@@ -26,6 +26,7 @@ test('each cause is returned for its fact set', () => {
   expect(cause({ lastPullAgeSeconds: null })).toEqual({ reached: false, cause: 'no-watcher' })
   expect(cause({ lastPullAgeSeconds: 121 })).toEqual({ reached: false, cause: 'no-watcher' })
   expect(cause({ registryState: 'idle' })).toEqual({ reached: false, cause: 'idle' })
+  expect(cause({ registryState: 'waiting' })).toEqual({ reached: false, cause: 'unknown' })
   expect(cause({})).toEqual({ reached: false, cause: 'unknown' })
   expect(cause({ local: false, registryState: null, relayEnabled: false })).toEqual({
     reached: false,

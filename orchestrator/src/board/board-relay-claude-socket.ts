@@ -10,13 +10,16 @@ import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
+const REGISTRY_STATUSES = ['busy', 'waiting', 'idle'] as const
+export type RegistryStatus = (typeof REGISTRY_STATUSES)[number]
+
 export type RegistryEntry = {
   sessionId: string
   messagingSocketPath: string
   pid: number
   procStart: string
-  /** The session's busy or idle state; null when the entry does not say. */
-  status: 'busy' | 'idle' | null
+  /** The session's known status, or null when missing or unrecognized. */
+  status: RegistryStatus | null
   /** When the status last changed, in epoch milliseconds; null when the entry does not say. */
   statusUpdatedAt: number | null
 }
@@ -64,7 +67,7 @@ export function registryEntry(value: unknown): RegistryEntry | null {
     typeof row.procStart === 'string'
     ? ({
         ...row,
-        status: row.status === 'busy' || row.status === 'idle' ? row.status : null,
+        status: REGISTRY_STATUSES.find((status) => status === row.status) ?? null,
         statusUpdatedAt:
           typeof row.statusUpdatedAt === 'number' && Number.isFinite(row.statusUpdatedAt)
             ? row.statusUpdatedAt

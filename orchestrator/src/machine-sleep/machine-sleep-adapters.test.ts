@@ -135,7 +135,14 @@ test('only a busy or recently active architect holds the machine awake', async (
       `INSERT INTO presence (session_id,harness,role,machine,project,cwd,last_seen)
        VALUES (?,?,?,?,?,?,?)`,
     )
-    for (const id of ['idle-session', 'busy-session', 'fresh-idle-session'])
+    for (const id of [
+      'idle-session',
+      'busy-session',
+      'fresh-idle-session',
+      'old-waiting-session',
+      'fresh-waiting-session',
+      'shell-session',
+    ])
       insert.run(
         id,
         'claude',
@@ -159,10 +166,21 @@ test('only a busy or recently active architect holds the machine awake', async (
     writeFileSync(join(sessions, '1.json'), entry('idle-session', 'idle', now - 48 * 3_600_000))
     writeFileSync(join(sessions, '2.json'), entry('busy-session', 'busy', now - 48 * 3_600_000))
     writeFileSync(join(sessions, '3.json'), entry('fresh-idle-session', 'idle', now - 10 * 60_000))
+    writeFileSync(
+      join(sessions, '4.json'),
+      entry('old-waiting-session', 'waiting', now - 7 * 3_600_000),
+    )
+    writeFileSync(
+      join(sessions, '5.json'),
+      entry('fresh-waiting-session', 'waiting', now - 10 * 60_000),
+    )
+    writeFileSync(join(sessions, '6.json'), entry('shell-session', 'shell', now - 7 * 3_600_000))
     const facts = await gatherMachineSleepFacts(database, now, 30, sessions)
     expect(facts.find((fact) => fact.name === 'architect presence')?.ids).toEqual([
       'busy-session',
       'fresh-idle-session',
+      'fresh-waiting-session',
+      'shell-session',
     ])
   } finally {
     database.close()
