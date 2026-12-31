@@ -333,6 +333,30 @@ function recordLegs({ port, container }: Fixture): Leg[] {
       },
     ),
     leg(
+      'outsideIntake',
+      ['bun', 'test', '--timeout', '30000', 'src/record/record-outside-intake-postgres.test.ts'],
+      {
+        BOTTEGA_TEST_CATALOGUE_IMPORT_URL: actorUrl,
+        BOTTEGA_TEST_CATALOGUE_IMPORT_SETUP_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+      },
+    ),
+    leg(
+      'docCreateCollision',
+      ['bun', 'test', '--timeout', '30000', 'src/record/record-docs-create-collision.test.ts'],
+      {
+        BOTTEGA_TEST_POSTGRES_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+        BOTTEGA_RECORD_URL: actorUrl,
+      },
+    ),
+    leg(
+      'docResumeWrite',
+      ['bun', 'test', '--timeout', '30000', 'src/doc/doc-resume-write.test.ts'],
+      {
+        BOTTEGA_TEST_POSTGRES_URL: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+        BOTTEGA_RECORD_URL: actorUrl,
+      },
+    ),
+    leg(
       'runTaskReference',
       ['bun', 'test', '--timeout', '30000', 'src/record/record-sync-service.test.ts'],
       {

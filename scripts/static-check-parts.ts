@@ -1,12 +1,12 @@
-import { CHECK_LEGS, STATIC_PARTS } from './check-plan.ts'
-import { staticCheckPlan, typecheckLegCheckName } from './static-check-plan.ts'
+import { STATIC_PARTS } from './check-plan.ts'
+import { staticCheckPlan } from './static-check-plan.ts'
 
 export const DEPENDENCY_AUDIT_CHECK = 'dependency audit'
 
 export function staticCheckNames(): string[] {
   return [
     DEPENDENCY_AUDIT_CHECK,
-    ...CHECK_LEGS.filter((leg) => leg.typecheck !== null).map(typecheckLegCheckName),
+    ...STATIC_PARTS.types,
     ...staticCheckPlan().map(({ name }) => name),
   ]
 }

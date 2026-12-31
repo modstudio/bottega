@@ -184,7 +184,7 @@ test('pins the real-Postgres leg', () => {
         'run: bun run --cwd orchestrator test:postgres',
       ),
     ),
-  ).toThrow('must run the real-Postgres suite without the live import proof')
+  ).toThrow('postgres matrix must run exactly one unconditional step')
 })
 
 test('requires the story job to run the hub-ui story-test script', () => {

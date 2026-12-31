@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { postgresLegs } from './test-postgres-plan.ts'
 
 const fixture = {
@@ -22,4 +24,22 @@ test('Postgres parts select every leg exactly once', () => {
   expect(
     postgresLegs({ ...fixture, falsifyMode: 'revoke-project-select' }, { part: 'rls' })[0]?.env,
   ).toHaveProperty('BOTTEGA_TEST_POSTGRES_FALSIFY', 'revoke-project-select')
+})
+
+// A test file that takes its database from the environment skips silently when no leg provides one.
+function testsNeedingPostgres(): string[] {
+  const root = join(import.meta.dir, '..')
+  return [...new Bun.Glob('src/**/*.test.ts').scanSync(root)].filter((file) => {
+    const source = readFileSync(join(root, file), 'utf8')
+    const reads = /process\.env\.BOTTEGA_TEST_\w*(?:URL|CONTAINER)/.test(source)
+    const setsItsOwn = /process\.env\.BOTTEGA_TEST_\w+ = /.test(source)
+    return reads && !setsItsOwn
+  })
+}
+
+test('every test file that needs real Postgres has exactly one leg', () => {
+  const legFiles = postgresLegs(fixture)
+    .map(({ argv }) => argv.at(-1)!)
+    .filter((argument) => argument.endsWith('.test.ts'))
+  expect(legFiles.sort()).toEqual(testsNeedingPostgres().sort())
 })

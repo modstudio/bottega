@@ -1,4 +1,5 @@
 import { POSTGRES_PARTS } from '../orchestrator/scripts/test-postgres-plan.ts'
+import { CI_INSTALL_TIMEOUT_MS } from './check-install-timeout.ts'
 import { STATIC_PARTS } from './check-plan.ts'
 
 type Step = { name?: string; run?: string; if?: unknown; 'timeout-minutes'?: unknown }
@@ -9,6 +10,7 @@ type Job = {
 }
 type Workflow = { env?: Record<string, unknown>; jobs: Record<string, Job> }
 
+const INSTALL_TIMEOUT_MINUTES = CI_INSTALL_TIMEOUT_MS / 60_000
 const partArgument = `--part=\${{ matrix.part }}`
 
 function verifyMatrix(job: Job | undefined, name: string, axis: string, expected: unknown[]): void {
@@ -62,9 +64,13 @@ function verifyInstallTimeouts(jobs: Workflow['jobs']): void {
   const installCommand = /\b(?:bun\s+install|npm\s+install\s+--global|apt-get)\b/
   for (const [name, job] of Object.entries(jobs)) {
     for (const step of job.steps ?? []) {
-      if (step.run && installCommand.test(step.run) && step['timeout-minutes'] !== 3)
+      if (
+        step.run &&
+        installCommand.test(step.run) &&
+        step['timeout-minutes'] !== INSTALL_TIMEOUT_MINUTES
+      )
         throw new Error(
-          `${name} install step "${step.name ?? step.run}" must set timeout-minutes: 3`,
+          `${name} install step "${step.name ?? step.run}" must set timeout-minutes: ${INSTALL_TIMEOUT_MINUTES}`,
         )
     }
   }
