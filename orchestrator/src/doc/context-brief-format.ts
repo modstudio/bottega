@@ -5,6 +5,7 @@ import { isAbsolute, relative, sep } from 'node:path'
 
 export type ContextBriefCursorLine = {
   number: number
+  flow?: { state: string; session: string | null; missingVersion?: number }
   key: string | null
   workflow: string
   mode: string
@@ -38,12 +39,16 @@ export function contextBriefWorktreePath(worktree: string, mainCheckout: string 
 /** Render one task-bound cursor with only the handles that exist. */
 export function formatContextBriefCursorLine(cursor: ContextBriefCursorLine): string {
   const identity = [
-    `cursor ${cursor.number}`,
+    `${cursor.flow ? 'flow' : 'cursor'} ${cursor.number}`,
     cursor.key,
     cursor.workflow,
     cursor.mode,
-    `step ${cursor.step}/${cursor.totalSteps}`,
+    cursor.flow?.missingVersion
+      ? `this machine does not hold workflow version ${cursor.flow.missingVersion}`
+      : `step ${cursor.step}/${cursor.totalSteps}`,
     cursor.stepSlug,
+    cursor.flow?.state,
+    cursor.flow?.session,
   ]
     .filter((part): part is string => Boolean(part))
     .join(' ')

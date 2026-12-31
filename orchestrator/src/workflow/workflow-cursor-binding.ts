@@ -322,7 +322,7 @@ export async function bindTaskKeyWorktree(
   client?: RecordTaskFlowClient,
 ): Promise<TaskKeyWorktreeBindingResult> {
   const rows = (
-    await taskFlowReadStore(database, client).listStages({
+    await taskFlowReadStore(database, client).listCursorStages({
       project: input.project,
       states: TASK_FLOW_OPEN_STAGE_STATES,
     })

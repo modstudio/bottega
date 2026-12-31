@@ -109,8 +109,9 @@ export async function openQuestionStages(
   database: Database,
   sessionId: string,
   spaceId?: string,
+  store = questionStore(database, spaceId),
 ): Promise<TaskFlowOpenSessionStageRow[]> {
-  return (await questionStore(database, spaceId).read({ read: 'open-for-session', sessionId }))
+  return (await store.read({ read: 'open-for-session', sessionId }))
     .items as TaskFlowOpenSessionStageRow[]
 }
 

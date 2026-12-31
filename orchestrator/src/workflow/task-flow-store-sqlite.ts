@@ -2,6 +2,7 @@
 /** Carries the local task-flow SQL behind the task-flow store ports. */
 
 import type { Database } from 'bun:sqlite'
+import { LIFECYCLE_OPEN_STEP_STATUSES_SQL } from '../../../shared/lifecycle-stages.ts'
 import { writeTransaction } from '../database/db.ts'
 import { openQuestionsForCursors } from '../question-store/question-store-read.ts'
 import * as questions from '../question-store/question-store-sqlite-reads.ts'
@@ -762,8 +763,16 @@ export function localOpenStageExists(
       .query(
         `SELECT 1 FROM workflow_cursor
          WHERE project=? AND workflow_key=? AND session_id=?
-           AND state IN (${TASK_FLOW_OPEN_STAGE_STATES_SQL}) LIMIT 1`,
+           AND state IN (${TASK_FLOW_OPEN_STAGE_STATES_SQL})
+         UNION ALL
+         SELECT 1 FROM lifecycle_change c JOIN project p ON p.record_id=c.project_id
+         WHERE p.name=? AND c.task_key=? AND c.owner_session=? AND c.workflow_version_id IS NOT NULL
+           AND c.outcome IS NULL AND (
+             SELECT status FROM lifecycle_stage_attempt
+             WHERE change_id=c.id AND step IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 1
+           ) IN (${LIFECYCLE_OPEN_STEP_STATUSES_SQL})
+         LIMIT 1`,
       )
-      .get(project, key, session),
+      .get(project, key, session, project, key, session),
   )
 }

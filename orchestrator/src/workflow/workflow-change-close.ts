@@ -118,7 +118,10 @@ async function projectEvidence(
     service: lifecycleService(client),
     destination,
     tasks: taskKeyMap(tasks),
-    cursors: Map.groupBy(cursors, (cursor) => workflowCursorBoundChange(cursor.args)),
+    cursors: Map.groupBy(
+      cursors,
+      (cursor) => cursor.listed_flow?.id ?? workflowCursorBoundChange(cursor.args),
+    ),
     disposals: readBranchDisposals(database, project.recordId),
   }
 }

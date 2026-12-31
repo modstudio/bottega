@@ -207,7 +207,14 @@ export interface TaskFlowLocalStore
   extends Pick<TaskFlowQueries, Exclude<TaskFlowWriteMethod, 'write'>> {}
 
 /** Async task-flow reads, implemented locally now and by the hosted record in the next slice. */
-export interface TaskFlowReadStore extends AsyncTaskFlowReads {}
+export interface TaskFlowReadStore extends AsyncTaskFlowReads {
+  listCursorStages: AsyncTaskFlowReads['listStages']
+  listOpenCursorStages: AsyncTaskFlowReads['listOpenStages']
+  listOpenMemberFlows(
+    session: string,
+    spaceIds: readonly string[],
+  ): Promise<TaskFlowListedStageRow[]>
+}
 
 export interface TaskFlowHistoryMaintenanceStore {
   repairUnlinkedKeylessStages(): number

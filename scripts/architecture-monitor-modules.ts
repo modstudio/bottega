@@ -48,6 +48,7 @@ export const monitorModules: MonitorModule[] = [
     '../database/db.ts',
   ]),
   module('orchestrator/src/monitor/monitor-cursor-claims.ts', [
+    '../../../shared/lifecycle-contract.ts',
     'bun:sqlite',
     '../../../shared/brand.ts',
     '../../../shared/session-liveness.ts',

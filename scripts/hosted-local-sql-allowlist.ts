@@ -498,8 +498,8 @@ export const HOSTED_LOCAL_SQL_ALLOWED_FILES: readonly HostedLocalSqlAllowedFile[
     pattern: /^orchestrator\/src\/record\/record-cache-workflow\.ts$/,
     reason: 'cache',
     detail:
-      'Workflow record-cache SQL is selected only when hostedRecordOwnsHostedTables(local) is false',
-    expectedSites: 1,
+      'Workflow cursor and lifecycle flow pin checks are selected only when hostedRecordOwnsHostedTables(local) is false',
+    expectedSites: 2,
   },
   {
     pattern: /^orchestrator\/src\/session-report\/session-report-adapter\.ts$/,

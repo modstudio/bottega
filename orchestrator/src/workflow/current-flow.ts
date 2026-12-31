@@ -2,17 +2,58 @@
 /** Reads the current cursor-backed facts used by admission and lifecycle checks. */
 
 import type { Database } from 'bun:sqlite'
+import { questionStore } from '../question-store/question-store.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { hostedRecordOwnsHostedTables } from '../record/record-write-authority.ts'
 import { localOpenStageExists, taskFlowReadStore } from './task-flow-store.ts'
+import type { TaskFlowOpenSessionStageRow } from './task-flow-store-types.ts'
+import { findPinnedStepCatalogue, findPinnedWorkflow } from './workflow-pinned-versions.ts'
 
 /** Open session flows in hosted member spaces (or one explicit space), in number order within each space. */
-export function openSessionFlowsInMemberSpaces(
+export async function openSessionFlowsInMemberSpaces(
   database: Database,
   session: string,
   spaceId?: string,
 ) {
-  return openQuestionStages(database, session, spaceId)
+  const questions = questionStore(database, spaceId)
+  const spaces = await questions.memberSpaceIds?.()
+  if (!spaces) return openSessionFlowsInSpace(database, session, questions, [])
+  return (
+    await Promise.all(
+      spaces.map((id) =>
+        openSessionFlowsInSpace(database, session, questionStore(database, id), [id]),
+      ),
+    )
+  ).flat()
+}
+
+async function openSessionFlowsInSpace(
+  database: Database,
+  session: string,
+  questions: ReturnType<typeof questionStore>,
+  spaceIds: readonly string[],
+): Promise<TaskFlowOpenSessionStageRow[]> {
+  const [cursors, flows] = await Promise.all([
+    openQuestionStages(database, session, undefined, questions),
+    taskFlowReadStore(database).listOpenMemberFlows(session, spaceIds),
+  ])
+  if (flows.length === 0) return cursors
+  return [...cursors, ...flows.map((row) => memberFlowRow(row, database))].sort(
+    (left, right) => left.number - right.number,
+  )
+}
+
+function memberFlowRow(row: ListedStage, database: Database): TaskFlowOpenSessionStageRow {
+  const catalogue = findPinnedStepCatalogue(row.catalogue_version_record_id, database)
+  const workflow = findPinnedWorkflow(row.workflow_version_record_id, database)
+  return {
+    ...row,
+    number: row.id,
+    step_actions:
+      catalogue?.definition.steps.find(({ slug }) => slug === row.step_slug)?.actions ?? [],
+    pinned_definition_missing: !workflow || !catalogue,
+    open_question_record_id: null,
+  }
 }
 
 type FlowStore = ReturnType<typeof taskFlowReadStore>
@@ -37,6 +78,7 @@ export type ShipTaskFlow = {
   workflow_slug: string
   project: string
   args: string
+  listed_flow?: ListedStage['listed_flow']
 }
 
 function listedFlow(row: ListedStage): ListedFlow {
@@ -55,6 +97,15 @@ function listedFlow(row: ListedStage): ListedFlow {
 }
 
 /** Open session flows in registered project destinations, ordered by update time then number. */
+export async function openSessionCursorsOnly(
+  database: Database,
+  session: string,
+): Promise<ListedFlow[]> {
+  return (await taskFlowReadStore(database).listOpenCursorStages({ sessionId: session })).map(
+    listedFlow,
+  )
+}
+
 export async function openSessionFlowsInRegisteredProjects(
   database: Database,
   session: string,
@@ -95,7 +146,18 @@ export function localOpenFlowExists(
   return localOpenStageExists(database, project, key, session)
 }
 
-export async function flowClosedStepsAndArguments(database: Database, recordId: string) {
+export async function flowClosedStepsAndArguments(
+  database: Database,
+  recordId: string,
+  flow?: ListedStage['listed_flow'],
+) {
+  if (flow)
+    return {
+      closed: JSON.stringify(
+        flow.attempts.flatMap(({ outputs }) => (Array.isArray(outputs) ? outputs : [])),
+      ),
+      args: JSON.stringify(flow.change.arguments),
+    }
   const stage = await taskFlowReadStore(database).stageByRecordId(recordId)
   return stage ? { closed: stage.closed, args: stage.args } : null
 }

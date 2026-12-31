@@ -58,18 +58,20 @@ const STOP_SUMMARY_TASK_FLOW_CALL_LIMIT = 3
 const CONTEXT_BRIEF_TASK_FLOW_CALL_LIMIT = 3
 const CONTEXT_REVIEW_TASK_FLOW_CALL_LIMIT = 3
 // shared/config-client.ts calls are excluded; shared/config-client.test.ts pins its S8 memo.
-const BRIEF_RECORD_API_CALL_BUDGET = 10
+const BRIEF_RECORD_API_CALL_BUDGET = 11
 // shared/config-client.ts calls are excluded; shared/config-client.test.ts pins its S8 memo.
-const REVIEW_RECORD_API_CALL_BUDGET = 10
+const REVIEW_RECORD_API_CALL_BUDGET = 11
 const BRIEF_RECORD_API_BREAKDOWN = {
   'record-whoami': 3,
   'record-task-flow': 3,
+  'record-lifecycle-flows': 1,
   'record-questions': 3,
   'record-context-items': 1,
 }
 const REVIEW_RECORD_API_BREAKDOWN = {
   'record-whoami': 3,
   'record-task-flow': 3,
+  'record-lifecycle-flows': 1,
   'record-questions': 3,
   'record-context-items': 1,
 }
@@ -101,6 +103,7 @@ function recordApiRouteClass(method: string): string {
   if (method === 'whoami') return 'record-whoami'
   if (method === 'listContextItems') return 'record-context-items'
   if (method === 'readQuestions' || method === 'readMembershipQuestions') return 'record-questions'
+  if (method === 'listLifecycleFlows') return 'record-lifecycle-flows'
   if (/TaskFlow/.test(method)) return 'record-task-flow'
   throw new Error(`unclassified fixture record API call ${method}`)
 }

@@ -8,6 +8,8 @@ import { LIFECYCLE_LEASE_MAX_SECONDS } from '../../../shared/lifecycle-contract.
 import { renderRefusalLine } from '../../../shared/refusal.ts'
 import { foreignChangeLeaseHeld } from '../lifecycle/change-lease.ts'
 import { lifecycleLeaseHeldRefusal } from '../lifecycle/lifecycle-lease-refusal.ts'
+import { projectByName } from '../project/project-read.ts'
+import { lifecycleProjectClient } from '../record/lifecycle-client-selection.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
@@ -67,7 +69,9 @@ async function retakeBoundCursorLease(input: {
 }
 
 export async function renewBoundCursorLease(input: {
-  row: TaskFlowStageCursorRow
+  row: TaskFlowStageCursorRow & {
+    listed_flow?: import('../../../shared/lifecycle-contract.ts').ListedLifecycleFlow
+  }
   session: string | null | undefined
   database: Database
   lifecycle?: RecordLifecycleClient
@@ -75,20 +79,27 @@ export async function renewBoundCursorLease(input: {
   heldNotice?: (line: string) => void
   machine?: string
 }): Promise<void> {
-  const changeId = workflowCursorBoundChange(input.row.args)
+  const changeId = input.row.listed_flow?.id ?? workflowCursorBoundChange(input.row.args)
   if (!changeId) return
   if (!input.session)
     throw new Error(
       `cursor ${input.row.id} is bound to a change but the caller has no session; run ${PLATFORM_SLUG} change resume ${input.row.workflow_key}`,
     )
-  const client = input.lifecycle ?? recordApiClient()
+  const flowTarget = input.row.listed_flow
+    ? await lifecycleProjectClient(projectByName(input.row.project, input.database)!, {
+        database: input.database,
+      })
+    : undefined
+  const client = input.lifecycle ?? flowTarget?.client ?? recordApiClient()
   const destination =
     input.destination ??
+    flowTarget?.destination ??
     (await resolveTaskFlowDestination(
       taskFlowWriteTarget(input.row.project, input.database),
       recordApiClient(),
     ))
-  const change = await client.getLifecycleChange(changeId, destination)
+  const change =
+    input.row.listed_flow?.change ?? (await client.getLifecycleChange(changeId, destination))
   try {
     await client.renewLifecycleLease(
       changeId,

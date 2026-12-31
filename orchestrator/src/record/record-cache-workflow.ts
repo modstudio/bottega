@@ -246,7 +246,7 @@ function setAsideOrDeleteVersion(
   const pinned = hosted
     ? null
     : local.query(`SELECT 1 FROM workflow_cursor WHERE ${cursorForeign}=? LIMIT 1`).get(recordId)
-  if (pinned) {
+  if (pinned || flowPinExists(local, n.version, recordId)) {
     // Residue is bounded by versions a cursor pinned when a replace-seed set them aside.
     local
       .query(`UPDATE ${n.version} SET superseded_at=? WHERE record_id=? AND space_id=?`)
@@ -257,6 +257,18 @@ function setAsideOrDeleteVersion(
     .query(`DELETE FROM ${n.event} WHERE ${n.eventForeign}=? AND space_id=?`)
     .run(recordId, spaceId)
   local.query(`DELETE FROM ${n.version} WHERE record_id=? AND space_id=?`).run(recordId, spaceId)
+}
+
+function flowPinExists(local: Database, table: Names['version'], id: string): boolean {
+  if (hostedRecordOwnsHostedTables(local)) return false
+  const workflow = table === 'workflow_version'
+  return Boolean(
+    local
+      .query(`
+    SELECT 1 FROM lifecycle_change WHERE workflow_version_id=? OR catalogue_version_id=? LIMIT 1
+  `)
+      .get(workflow ? id : null, workflow ? null : id),
+  )
 }
 
 function releaseSupersededVersions(local: Database): void {
@@ -275,7 +287,8 @@ function releaseSupersededVersions(local: Database): void {
       )
       .all()
     for (const version of versions)
-      setAsideOrDeleteVersion(local, n, version.space_id, version.record_id)
+      if (!flowPinExists(local, n.version, version.record_id))
+        setAsideOrDeleteVersion(local, n, version.space_id, version.record_id)
   }
 }
 

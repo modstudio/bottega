@@ -11,6 +11,7 @@ import { formatStopTime } from './stop-summary-time.ts'
 export const OWED_ITEM_OVERDUE_MS = 60 * 60 * 1000
 
 type StopSummaryCursor = {
+  flowLine?: string
   number: number
   project: string
   key: string | null
@@ -100,6 +101,7 @@ function blockKey(items: readonly StopSummaryOwedItem[]): string {
 }
 
 function cursorLine(cursor: StopSummaryCursor): string {
+  if (cursor.flowLine) return cursor.flowLine
   const owner = cursor.key ? `${cursor.key} · ${cursor.workflow}` : cursor.workflow
   return `${owner} · step ${cursor.step} (${cursor.ordinal} of ${cursor.total})`
 }
@@ -114,6 +116,7 @@ function epicWorkLines(work: NonNullable<StopSummaryFacts['epicWork']>[number]):
 }
 
 function idleCursorLine(cursor: StopSummaryCursor, now: number): string | null {
+  if (cursor.flowLine) return null
   const idle = idleKeylessCursor(cursor, now)
   if (!idle) return null
   return `${cursor.workflow} cursor ${cursor.number} ${idle.label} → ${PLATFORM_SLUG} workflow abandon${workflowCursorReference(cursor.number, cursor.project).cli}`

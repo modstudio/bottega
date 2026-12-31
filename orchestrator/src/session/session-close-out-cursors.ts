@@ -40,7 +40,18 @@ function reportRemainingCursor(
   })
 }
 
-export async function releaseSessionCursors(input: {
+function reportHeldTasklessFlow(cursor: OpenCursor, process: SessionProcessLine[]): boolean {
+  if (!cursor.listed_flow || cursor.workflow_key) return false
+  process.push({
+    item: `flow ${cursor.number}`,
+    reason: 'open flow without a task is held',
+    evidence: cursor.record_id,
+    remedy: `${PLATFORM_SLUG} change show ${cursor.record_id}`,
+  })
+  return true
+}
+
+type CursorRelease = {
   session: string
   dryRun: boolean
   cursors: readonly OpenCursor[]
@@ -51,31 +62,37 @@ export async function releaseSessionCursors(input: {
     process: SessionProcessLine[]
     errors: SessionErrorLine[]
   }
-}): Promise<void> {
+}
+async function finishIdleExplore(input: CursorRelease, cursor: OpenCursor): Promise<boolean> {
+  if (!isKeylessExplore(cursor) || cursor.open_question_record_id) return false
+  const label = `workflow cursor ${cursor.number} (explore) as answered`
+  if (input.dryRun) {
+    input.report.mechanical.push(`would close ${label}`)
+    return true
+  }
+  try {
+    await closeExploreForLifecycle(
+      cursor.record_id,
+      'answered',
+      input.database,
+      writeFinishingWorkflowAdvance,
+    )
+    input.report.mechanical.push(`closed ${label}`)
+    return true
+  } catch (cause) {
+    input.report.errors.push({
+      item: `workflow cursor ${cursor.number}`,
+      detail: cause instanceof Error ? cause.message : String(cause),
+      retry: `${PLATFORM_SLUG} session close-out --session ${input.session}`,
+    })
+  }
+  return false
+}
+
+export async function releaseSessionCursors(input: CursorRelease): Promise<void> {
   for (const cursor of input.cursors) {
-    if (isKeylessExplore(cursor) && !cursor.open_question_record_id) {
-      const label = `workflow cursor ${cursor.number} (explore) as answered`
-      if (input.dryRun) {
-        input.report.mechanical.push(`would close ${label}`)
-        continue
-      }
-      try {
-        await closeExploreForLifecycle(
-          cursor.record_id,
-          'answered',
-          input.database,
-          writeFinishingWorkflowAdvance,
-        )
-        input.report.mechanical.push(`closed ${label}`)
-        continue
-      } catch (cause) {
-        input.report.errors.push({
-          item: `workflow cursor ${cursor.number}`,
-          detail: cause instanceof Error ? cause.message : String(cause),
-          retry: `${PLATFORM_SLUG} session close-out --session ${input.session}`,
-        })
-      }
-    }
+    if (reportHeldTasklessFlow(cursor, input.report.process)) continue
+    if (await finishIdleExplore(input, cursor)) continue
     reportRemainingCursor(cursor, input.session, input.report)
   }
 }

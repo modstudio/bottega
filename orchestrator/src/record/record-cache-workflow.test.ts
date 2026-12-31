@@ -7,6 +7,7 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { applyMigrations, applyMigrationsBefore } from '../database/migrations.ts'
+import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
 import { upsertProject } from '../project/projects.ts'
 import { effectiveProjectSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
@@ -23,6 +24,7 @@ import {
   pullWorkflowCatalogue,
 } from './record-cache-workflow.ts'
 import { encodeRecordCursor } from './record-cursor.ts'
+import { localLifecycleClient } from './record-lifecycle-local.ts'
 
 afterEach(() => installRecordApiClient(createMemoryRecordApiClient()))
 const at = '2026-10-18T12:00:00.000Z'
@@ -829,4 +831,58 @@ test('generation migration resets old-client cursors so replacement history repl
   } finally {
     local.close()
   }
+})
+
+test('a pinned change without a workflow step is omitted from lists and keeps both versions', async () => {
+  const local = db()
+  const projectId = fixtureProjectRecordId(local)
+  const space = newRecordId()
+  const workflow = identity(space, 'flow-pin-proof')
+  const catalogue = identity(space, 'flow-pin-catalogue')
+  const workflowPin = version(space, workflow.id, {})
+  const cataloguePin = version(space, catalogue.id, {})
+  const client = localLifecycleClient(local)
+  const destination = { destinationSpaceId: '' }
+  const session = 'incomplete-flow-version-proof'
+  applyWorkflowCatalogueRows(local, [
+    ['workflow', workflow],
+    ['workflow_version', workflowPin],
+    ['step_catalogue', catalogue],
+    ['step_catalogue_version', cataloguePin],
+  ])
+  const change = await client.openLifecycleFlow(
+    { projectId, session, machine: 'fixture' },
+    destination,
+  )
+  await client.moveLifecycleFlow(
+    change.id,
+    {
+      session,
+      epoch: change.epoch,
+      pin: {
+        workflowVersionId: workflowPin.id,
+        catalogueVersionId: cataloguePin.id,
+        arguments: {},
+        stepPlan: null,
+      },
+    },
+    destination,
+  )
+  expect((await client.listLifecycleFlows({ session }, destination)).items).toEqual([])
+  await client.closeLifecycleChange(
+    change.id,
+    { session, epoch: change.epoch, outcome: 'abandoned' },
+    destination,
+  )
+  applyWorkflowCatalogueRows(local, [
+    ['workflow_version', { ...workflowPin, id: newRecordId() }],
+    ['step_catalogue_version', { ...cataloguePin, id: newRecordId() }],
+  ])
+  for (const [table, pin] of [
+    ['workflow_version', workflowPin],
+    ['step_catalogue_version', cataloguePin],
+  ] as const)
+    expect(local.query(`SELECT superseded_at FROM ${table} WHERE record_id=?`).get(pin.id)).toEqual(
+      { superseded_at: expect.any(String) },
+    )
 })

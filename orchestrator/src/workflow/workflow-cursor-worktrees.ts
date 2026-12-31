@@ -20,6 +20,7 @@ export type OpenCursorWorktree = {
   workflow: string
   project: string
   worktree: string
+  flow?: true
 }
 
 export type CursorWorktreeTaskFlowClient = RecordTaskFlowClient
@@ -124,6 +125,12 @@ async function readOpenCursorWorktreeRows(
 ): Promise<OpenCursorWorktreeRow[]> {
   const resolved: OpenCursorWorktreeRow[] = []
   for (const row of await taskFlowReadStore(database, client).openStageWorktrees()) {
+    if (row.listed_flow) {
+      const argument = workflowCursorBranchAndWorktree(row.args).worktree
+      const worktrees = new Set([argument, ...row.listed_flow.treePaths])
+      for (const worktree of worktrees) if (worktree) resolved.push({ ...row, worktree })
+      continue
+    }
     const worktree = (
       await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database, resolveChange)
     ).worktree
@@ -138,6 +145,7 @@ function publicOpenCursorWorktree(row: OpenCursorWorktreeRow): OpenCursorWorktre
     workflow: row.workflow,
     project: row.project,
     worktree: row.worktree,
+    ...(row.listed_flow ? { flow: true } : {}),
   }
 }
 
@@ -173,6 +181,12 @@ export async function openCursorWorktreesAtSpellings(
   ).map(publicOpenCursorWorktree)
 }
 
+export class RemovedWorktreeHeldByFlows extends Error {
+  constructor(flowNames: string[]) {
+    super(`the removed worktree is still referenced by ${flowNames.join(', ')}`)
+  }
+}
+
 /** Clear open cursor claims that point at a tree which has just been removed. */
 export async function clearOpenCursorWorktreesAtPath(
   capturedSpellings: readonly string[],
@@ -186,8 +200,13 @@ export async function clearOpenCursorWorktreesAtPath(
     client,
     resolveChange,
   )
+  const heldFlows = new Map<string, string>()
   let cleared = 0
   for (const row of rows) {
+    if (row.listed_flow) {
+      heldFlows.set(row.record_id, `flow ${row.number} in ${row.project}`)
+      continue
+    }
     const args = JSON.parse(row.args) as Record<string, string>
     if (typeof args.change === 'string' && args.change.trim()) continue
     const oldValue = args.worktree!
@@ -218,5 +237,6 @@ export async function clearOpenCursorWorktreesAtPath(
     })
     cleared += 1
   }
+  if (heldFlows.size) throw new RemovedWorktreeHeldByFlows([...heldFlows.values()])
   return cleared
 }
