@@ -386,7 +386,7 @@ function registerTaskShapeCommand(task: Command): void {
   registerTaskShapeExportCommand(shape)
   shape
     .description(
-      'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread; counts only tasks changed or closed in the last 30 days, reaching back to the last complete read when that is older, unless --since says otherwise',
+      'count the tasks whose title or description breaks the task shape, and the unfinished tasks holding requirements in both the description and a document; closed tracker descriptions are read only with --list, and are otherwise reported as unread; counts only tasks changed or closed in the last 30 days, reaching back to the last complete read when that is older, unless --since says otherwise; skips tasks deleted in their tracker',
     )
     .option('--project <X>', 'limit the count to this project')
     .option(

@@ -121,6 +121,7 @@ test('a task deleted in its tracker is neither read nor counted, and a canceled 
   )
   expect(found.calls).toHaveLength(1)
   expect(found.report.closed).toMatchObject({ tasks: 1, unread: 0 })
+  expect(recorded()?.app.closed).toBe(NOW.toISOString())
 })
 
 test('a local task makes no tracker call', async () => {
