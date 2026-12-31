@@ -138,6 +138,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './flow-cursor-store.ts',
     './flow-read-store.ts',
     './task-flow-save.ts',
+    './workflow-cursor-format.ts',
     './workflow-cursor-arguments.ts',
     './workflow-cursor-selection.ts',
     './workflow-step-plan.ts',

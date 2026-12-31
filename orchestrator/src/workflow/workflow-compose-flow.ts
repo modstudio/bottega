@@ -9,6 +9,7 @@ import { flowCursorStore, flowProjectClient } from './flow-cursor-store.ts'
 import { listedPinnedDefinition } from './flow-read-store.ts'
 import { requireFlowOwner, saveComposedFlow } from './task-flow-save.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
+import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { recordedStepPlan } from './workflow-step-plan.ts'
 import type { composeWorkflow } from './workflows.ts'
@@ -83,7 +84,7 @@ function refuseChangedArguments(
   if (changed.length)
     throw new Error(
       `flow ${row.id} is already open with other values for ${changed.join(', ')}; ` +
-        `give the new values to ${PLATFORM_SLUG} workflow next ${row.workflow_slug} --cursor ${row.id}`,
+        `give the new values to ${PLATFORM_SLUG} workflow next ${row.workflow_slug}${workflowCursorReference(row.id, row.project).cli}`,
     )
 }
 
